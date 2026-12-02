@@ -56,7 +56,11 @@ dev and production have dropped that value and their `COMPUTERS_INCUS_*` keys
    cloning ([host agent](../architecture/firecracker-computers.md), **Storage**).
 2. **Connect the control plane**: pin the agent's certificate in the harness
    config, then register the host row with `admitting = false` (the column
-   defaults to true). The overcommit settings are per host and change without
+   defaults to true). A row added this way has no `images_staged_at`: it
+   takes no purchase, even once admitting, until the channel image pass has
+   staged every release channel's image target and candidate on it and set
+   it (`computer.channel_images.pass`, `opened`; an error is logged each pass
+   once it has waited 2 h). The overcommit settings are per host and change without
    a deploy. Measured defaults for a 32 vCPU / 128 GiB host: 2 vCPUs and 16 GiB
    reserved, CPU ratio 600 %, RAM ratio 400 %, two sold per awake computer,
    memory watermarks 70 / 80 / 90 % (relieve, stop admitting and hibernate the
@@ -121,8 +125,8 @@ not shared across `zfs send`.
 
 - **Release unit**: a `macro-box` image version, fetched by each host from the
   signed Nix binary cache.
-- **First image**: build the first published `macro-box` image (and the agent
-  image `COMPUTERS_AGENT_IMAGE` names) from a commit that includes #11336, and
+- **First image**: build the first published `macro-box` image from a commit
+  that includes #11336, and
   publish it before the harness that checks the capability deploys. #11336's
   macrod is the first to declare `apply-agent` in its dial header; an agent
   computer whose macrod doesn't declare it fails at connect with
@@ -134,7 +138,8 @@ not shared across `zfs send`.
 - **Who moves**: new purchases always restore the newest golden for their size.
   An existing computer keeps its image until an operator's rolling upgrade
   moves it: the **Firecracker image rollout** workflow (dev only for now;
-  inputs: the immutable version, the `main` commit it is built from, the
+  inputs: the immutable version — a release such as `macro-box/1.4.2` reuses
+  that release's files — the `main` commit it is built from, the
   computer ids, batch size, idle wait and reconnect timeout). It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix
   cache bucket, and builds the rollout CLI. The in-VPC migrator runner verifies
@@ -169,6 +174,86 @@ not shared across `zfs send`.
   upgrade back to the previous version (one the workflow published): each computer gets its previous system
   disk itself back (it is kept until the next upgrade). Nothing deletes
   goldens or images on a host yet.
+- **Image releases**: the **Firecracker image release** workflow publishes
+  the image `main` builds, on pushes that touch `nix/macro-box/**` or the
+  flake and nightly for the rest of what the image bakes (macrod, harnessd,
+  the teammate runtime). `nix/macro-box/version.json` owns major.minor and
+  the workflow numbers the patch: it evaluates `.#macro-box-firecracker`,
+  stops when the newest release of that major.minor has the same
+  derivation (or, after a build, the same files), and otherwise publishes
+  the files under `firecracker-images/macro-box/<x.y.z>/` and the record
+  `firecracker-images/releases/<x.y.z>.json` (files and digests, source
+  commit, derivation, the baked `@macro-inc/teammate` version). Nothing is
+  overwritten; the workflow writes no database and stages nothing.
+- **Channel images**: a release channel (below) also names an image
+  release: `image` (its target) and `image candidate`. A channel that
+  follows the newest release takes the newest image whose baked teammate
+  runtime has the channel's major; `release-channel $db promote-image
+  <channel> <x.y.z> --yes` sets the candidate of one that does not. Every
+  30 s the harness's channel image pass (`computer.channel_images.pass`)
+  stages each channel's image target and candidate on every admitting
+  Firecracker host, and only those, and makes a candidate every such host
+  holds the channel's image. With no admitting Firecracker host a
+  candidate stays a candidate (`held_back`). A new computer is created from
+  its channel's image target: the channel it is pinned to, else the default
+  channel, for agent teammates' computers and everyone else's alike (an
+  agent computer differs by role, not image). A pinned channel without a
+  target refuses the creation for good (the team is told the setup
+  failed); it never falls back to the default's image. A host that lacks
+  the image refuses the creation too (`imageMissing`), which the image pass
+  above makes rare: hosts open only once they hold every channel image.
+  Without a default channel that has an image target the harness still
+  starts, logs `new computers have no image to be created from`
+  (`computers.default_channel_image_missing = true`) at startup and on
+  every channel image pass while it holds (monitor
+  `computers-default-channel-image-missing-{dev,prod}`), and refuses every
+  creation that resolves to no image. Existing computers move only through
+  the image rollout above. Local Docker computers run the locally built
+  `macro-box:latest` / `macro-box-agent:latest`, not releases.
+- **Moving an environment off the Doppler image keys** (`COMPUTERS_IMAGE`,
+  `COMPUTERS_AGENT_IMAGE`), in this order:
+  1. Give the environment a default channel with an image target (see
+     **Bootstrap and break-glass** below).
+  2. Deploy the harness that reads images from channels. Until step 1 is
+     done it starts but refuses every new computer, and the monitor above
+     fires.
+  3. Only then delete `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` from
+     the environment's Doppler config: a harness still running the
+     previous release requires them until it is replaced.
+
+### Bootstrap and break-glass: setting a channel's image by hand
+
+A channel's image target normally moves only by promotion: a candidate
+becomes the target once every admitting Firecracker host holds it. That
+cannot give an environment its first image when no host admits yet, nor
+undo a bad target fast. `set-image` writes the target directly:
+
+```sh
+release-channel --database-url-file <file> set-image <channel> <x.y.z> \
+  --actor <your name> --catalog-bucket <TEAMMATE_RUNTIME_BUCKET> --yes
+```
+
+- It refuses an image the catalog
+  (`firecracker-images/releases/<x.y.z>.json`) does not have, and one whose
+  baked teammate runtime is not the channel's major. Without `--yes` it only
+  prints the plan.
+- It leaves the image candidate alone, and stages nothing itself: the
+  channel image pass stages the new target on every admitting host within
+  a pass or two. Until a host holds it, that host refuses new computers
+  (`imageMissing`, the team is told setup failed); for an environment's
+  first image, no host is admitting yet, so nothing is refused.
+- Each write is audited on the channel row: `image_target_set_by` (the
+  `--actor`) and `image_target_set_at`, which `release-channel ... show
+  <channel>` prints as `image <x.y.z> (set by hand by <actor> at <time>)`;
+  a later promotion of a candidate clears them.
+  The write also logs one warning event, `release channel image target set
+  by hand` (`release_channel.image_set = true`, `channel`, `from`, `to`,
+  `at`), without the actor.
+- Bootstrap: `release-channel ... create <channel> --major <n> --default
+  --yes`, then `set-image` it to the newest released image of that major.
+- Break-glass: `set-image` the last good image; if the channel follows the
+  newest image, `edit <channel> --follow-newest=false` first or the pass
+  makes the bad one the candidate again.
 
 ### Service-only runtime updates in dev
 
@@ -334,6 +419,16 @@ resume (`release_channel.resumed_at`) does not pause it again: the computer
 that rolled back is retried, and the batch whose downtime was too long is
 taken as passed. To give up on a candidate instead, promote another
 release (or edit the channel to follow the newest) and then unpause.
+
+**Who sees an update.** People never see runtime updates. An applied update
+leaves only the teammate's own lifecycle-log row, written by the teammate on
+its first boot after the update ("Updated to x.y.z from w, down N s",
+`bootLine` in `packages/teammate`, #12623). `rolled_back`,
+`rollback_failed` and a held computer reach only the team: the pause above,
+its one `rollout.halted` event and the `teammate-release-channel-halted-{dev,prod}`
+monitor, then the resume steps above. A held computer always pauses the
+channel; `rolled_back` and `rollback_failed` pause it only while the channel
+pauses on rollback (the default), and otherwise are retried with no page.
 
 Local stacks run the pass too, but their S3 is a local stand-in: its presigned
 URLs fail `RuntimeBundle::valid` (not HTTPS on `*.amazonaws.com`), so no

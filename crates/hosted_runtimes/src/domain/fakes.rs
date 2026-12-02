@@ -131,6 +131,11 @@ pub struct FakeRepo {
     pub agents: Mutex<HashMap<ComputerId, MacroUserIdStr<'static>>>,
     /// Host rows besides the home host [`HOST`].
     pub other_hosts: Mutex<Vec<HostRecord>>,
+    /// Hosts besides [`HOST`] that admit purchases, with nothing on them.
+    pub other_admitting: Mutex<Vec<HostId>>,
+    /// Hosts awaiting the channel images, and when each was registered;
+    /// marking one staged moves it to `other_admitting`.
+    pub awaiting_images: Mutex<Vec<(HostId, DateTime<Utc>)>>,
     /// Registrations of other hosts, by name.
     pub registered: Mutex<Vec<crate::domain::models::HostName>>,
     /// The home host row's `max_concurrent_starts`; one when unset.
@@ -151,7 +156,12 @@ pub struct FakeRepo {
     pub fail_runtime_update_stamps: AtomicBool,
     /// Notified after each runtime update progress stamp is written.
     pub runtime_update_stamped: tokio::sync::Notify,
+    /// Each computer's channel image; [`FAKE_CHANNEL_IMAGE`] when absent.
+    pub channel_images: Mutex<HashMap<ComputerId, crate::domain::image::ChannelImage>>,
 }
+
+/// The channel image target computers have unless a test sets another.
+pub const FAKE_CHANNEL_IMAGE: &str = "macro-box/1.0.0";
 
 impl crate::domain::agent::ComputerAgents for FakeRepo {
     type Error = std::convert::Infallible;
@@ -602,6 +612,23 @@ impl ComputerRepo for FakeRepo {
             .collect())
     }
 
+    async fn channel_image(
+        &self,
+        computer_id: ComputerId,
+    ) -> Result<crate::domain::image::ChannelImage, FakeError> {
+        Ok(self
+            .channel_images
+            .lock()
+            .unwrap()
+            .get(&computer_id)
+            .cloned()
+            .unwrap_or_else(|| {
+                crate::domain::image::ChannelImage::Target(
+                    crate::domain::image::GuestImage::try_new(FAKE_CHANNEL_IMAGE).unwrap(),
+                )
+            }))
+    }
+
     async fn record_image(
         &self,
         computer_id: ComputerId,
@@ -864,6 +891,25 @@ impl ComputerRepo for FakeRepo {
         Ok(hosts)
     }
 
+    async fn hosts_awaiting_images(&self) -> Result<Vec<(HostId, DateTime<Utc>)>, FakeError> {
+        Ok(self.awaiting_images.lock().unwrap().clone())
+    }
+
+    async fn mark_host_images_staged(
+        &self,
+        host: HostId,
+        _now: DateTime<Utc>,
+    ) -> Result<bool, FakeError> {
+        let mut awaiting = self.awaiting_images.lock().unwrap();
+        let before = awaiting.len();
+        awaiting.retain(|(awaiting, _)| *awaiting != host);
+        if awaiting.len() == before {
+            return Ok(false);
+        }
+        self.other_admitting.lock().unwrap().push(host);
+        Ok(true)
+    }
+
     async fn allocation(&self) -> Result<Vec<HostAllocation>, FakeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let computers = self.computers.lock().unwrap();
@@ -878,7 +924,7 @@ impl ComputerRepo for FakeRepo {
                     .map(|reservation| reservation.resources),
             )
             .collect();
-        Ok(vec![HostAllocation {
+        let mut allocation = vec![HostAllocation {
             host: Host {
                 id: HOST,
                 name: crate::domain::models::HostName::try_new("fake").unwrap(),
@@ -892,7 +938,26 @@ impl ComputerRepo for FakeRepo {
                 .map(|resources| resources.memory_gib.get())
                 .sum(),
             disk_gib: held.iter().map(|resources| resources.disk_gib.get()).sum(),
-        }])
+        }];
+        allocation.extend(
+            self.other_admitting
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|id| HostAllocation {
+                    host: Host {
+                        id: *id,
+                        name: crate::domain::models::HostName::try_new("other").unwrap(),
+                        awake_capacity_units: 0,
+                        sold_capacity_units: 0,
+                    },
+                    sold_units: 0,
+                    vcpus: 0,
+                    memory_gib: 0,
+                    disk_gib: 0,
+                }),
+        );
+        Ok(allocation)
     }
 }
 

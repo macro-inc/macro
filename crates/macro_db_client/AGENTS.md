@@ -76,6 +76,14 @@ teammate unavailable (`crates/hosted_runtimes`).
 `hosted_runtimes` (`domain/release_channel.rs`). Rows are environment data
 written by its `release-channel` CLI; migrations never seed them. Deleting
 a channel returns its computers to the default channel. `release_channel.resumed_at` is the last unpause.
+`release_channel.image_version` / `candidate_image_version` name guest image
+releases (`firecracker-images/releases/<version>.json`), plain
+major.minor.patch, NULL while a channel names none.
+`release_channel.image_target_set_by` / `image_target_set_at` record who
+(`release-channel set-image --actor`) set the current image target by hand
+and when; a promotion clears both.
+`hosted_runtime_host.images_staged_at` is when a host was found holding every
+channel image; purchases go only to hosts with it and `admitting`.
 
 ## Boundaries
 

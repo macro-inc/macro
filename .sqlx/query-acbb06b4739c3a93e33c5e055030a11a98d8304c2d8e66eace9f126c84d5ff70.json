@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT channel.channel AS \"channel?\", channel.image_version AS \"image_version?\"\n            FROM hosted_runtime computer\n            LEFT JOIN release_channel channel\n                ON channel.channel = computer.runtime_channel\n                OR (computer.runtime_channel IS NULL AND channel.is_default)\n            WHERE computer.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "image_version?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "acbb06b4739c3a93e33c5e055030a11a98d8304c2d8e66eace9f126c84d5ff70"
+}

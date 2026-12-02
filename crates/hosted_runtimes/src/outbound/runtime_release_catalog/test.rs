@@ -249,3 +249,89 @@ async fn a_record_denied_for_lack_of_listing_is_missing_only_if_unlisted() {
         Err(RuntimeCatalogError::Unavailable(_))
     ));
 }
+
+const IMAGE_RECORD: &str = r#"{"version":"1.4.2","sourceSha":"4f5c7d69c7fc685164701f4ec0a0b9b1768430a6","drvPath":"/nix/store/aaaaaaaa-macro-box-firecracker.drv","runtimeVersion":"2.3.0","files":[{"name":"vmlinux","sha256":"2222222222222222222222222222222222222222222222222222222222222222","bytes":2},{"name":"rootfs.ext4","sha256":"1111111111111111111111111111111111111111111111111111111111111111","bytes":3},{"name":"boot_args","sha256":"3333333333333333333333333333333333333333333333333333333333333333","bytes":1}]}"#;
+
+#[tokio::test]
+async fn lists_and_reads_image_releases_beside_the_runtime_catalog() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/{BUCKET}/")))
+        .and(query_param("list-type", "2"))
+        .and(query_param("prefix", IMAGE_RELEASES_PREFIX))
+        .respond_with(listing(
+            &[
+                "firecracker-images/releases/1.4.2.json",
+                "firecracker-images/releases/1.10.0.json",
+            ],
+            None,
+        ))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/{BUCKET}/firecracker-images/releases/1.4.2.json"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_string(IMAGE_RECORD))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/{BUCKET}/firecracker-images/releases/1.10.0.json"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_string("{}"))
+        .mount(&server)
+        .await;
+    let catalog = catalog(&server);
+
+    let versions = catalog.list_image_versions().await.unwrap();
+    assert_eq!(
+        versions,
+        vec![
+            parse_version("1.4.2").unwrap(),
+            parse_version("1.10.0").unwrap()
+        ]
+    );
+    // 1.10.0's record is malformed, so the newest of runtime major 2 is 1.4.2.
+    let newest = catalog
+        .newest_image_for_runtime_major(2)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(newest.image().as_str(), "macro-box/1.4.2");
+    assert!(
+        catalog
+            .newest_image_for_runtime_major(3)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn presigns_each_image_file_for_the_host() {
+    let config = aws_sdk_s3::Config::builder()
+        .behavior_version(BehaviorVersion::latest())
+        .region(Region::new("us-east-1"))
+        .credentials_provider(Credentials::new("test", "test", None, None, "test"))
+        .build();
+    let catalog =
+        S3RuntimeReleaseCatalog::from_client(Client::from_conf(config), "teammate-runtime");
+    let version = parse_version("1.4.2").unwrap();
+    let release = read_image_release(&version, IMAGE_RECORD.as_bytes()).unwrap();
+
+    let sources = catalog
+        .image_sources(&release, std::time::Duration::from_secs(60 * 60))
+        .await
+        .unwrap();
+
+    assert_eq!(sources.len(), 3);
+    for source in &sources {
+        assert!(source.url.expose().starts_with(&format!(
+            "https://teammate-runtime.s3.us-east-1.amazonaws.com/firecracker-images/macro-box/1.4.2/{}-{}.zst?",
+            source.file.sha256.as_str(),
+            source.file.name
+        )));
+        assert!(source.url.expose().contains("X-Amz-Expires=3600"));
+    }
+}

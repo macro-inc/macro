@@ -57,15 +57,21 @@ trait DockerCommand: std::fmt::Debug + Send + Sync {
     fn run(&self, command: &str, args: &[String]) -> Result<String, DockerFleetError>;
 }
 
+/// The images Docker computers run: local builds the local stack loads
+/// (`nix build .#macro-box-docker` tagged `macro-box:latest`, and
+/// `.#macro-box-agent-docker` tagged `macro-box-agent:latest`, see
+/// `xtask_local`), never releases. So a Docker computer ignores its release
+/// channel's image target.
+pub const DOCKER_IMAGES: GuestImages<&str> = GuestImages {
+    regular: computer_types::DOCKER_IMAGE,
+    agent: computer_types::DOCKER_AGENT_IMAGE,
+};
+
 /// What the Docker fleet runs and how it reports its host.
 #[derive(Debug, Clone)]
 pub struct DockerFleetConfig {
     /// Owner identity shared by control-plane replicas.
     pub control_plane_id: ControlPlaneId,
-    /// The images new computers are created from: `macro-box:latest`
-    /// (`nix build .#macro-box-docker`) and `macro-box-agent:latest`
-    /// (`.#macro-box-agent-docker`).
-    pub images: GuestImages<GuestImage>,
     /// The local stack's Docker network, so computers reach its services by name.
     pub network: String,
     /// Host directory holding one enrollment directory per computer.
@@ -251,6 +257,7 @@ impl Fleet for DockerFleet {
         computer: &Computer,
         generation: EnrollmentGeneration,
         enrollment: &impl FleetEnrollment,
+        _image: &crate::domain::image::ChannelImage,
         start: bool,
     ) -> Result<GuestImage, DockerFleetError> {
         if let Some(state) = self.state(computer.id).await? {
@@ -295,7 +302,7 @@ impl Fleet for DockerFleet {
             }
             let enrollment = enrollment.issue().await?;
             let dir = self.write_enrollment(computer.id, &enrollment).await?;
-            let image = self.config.images.for_enrollment(&enrollment).clone();
+            let image = GuestImage::try_new(DOCKER_IMAGES.for_enrollment(&enrollment))?;
             let spec = CreateSpec {
                 image: image.clone(),
                 network: self.config.network.clone(),

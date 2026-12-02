@@ -1,5 +1,6 @@
 use super::*;
 use crate::domain::enrollment::DeviceSecret;
+use crate::domain::image::ChannelImage;
 use crate::domain::models::ComputerName;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::{
@@ -25,7 +26,7 @@ impl DockerCommand for FakeDocker {
         Ok(match command {
             "ps" if self.exists => "running".to_owned(),
             "ps" => String::new(),
-            "inspect" => "test-a\t1\t00000000-0000-0000-0000-000000000001\t2026-11-05T10:00:00+00:00\tfixture-image\n".to_owned(),
+            "inspect" => "test-a\t1\t00000000-0000-0000-0000-000000000001\t2026-11-05T10:00:00+00:00\tmacro-box:latest\n".to_owned(),
             "create" | "start" | "restart" | "stop" | "exec" | "volume" => String::new(),
             _ => panic!("unexpected Docker command"),
         })
@@ -73,10 +74,6 @@ async fn docker_create_replays_refresh_unclaimed_enrollment_without_rebooting() 
         let mut fleet = DockerFleet::new(
             DockerFleetConfig {
                 control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
-                images: GuestImages {
-                    regular: GuestImage::try_new("fixture-image").unwrap(),
-                    agent: GuestImage::try_new("macro-box-agent:latest").unwrap(),
-                },
                 network: "fixture-network".to_owned(),
                 enrollment_dir: root.path().to_owned(),
                 host_name: crate::domain::models::HostName::try_new("fixture-host").unwrap(),
@@ -131,10 +128,16 @@ async fn docker_create_replays_refresh_unclaimed_enrollment_without_rebooting() 
             calls: AtomicU32::new(0),
         };
         let image = fleet
-            .create(&computer, EnrollmentGeneration::new(1), &source, true)
+            .create(
+                &computer,
+                EnrollmentGeneration::new(1),
+                &source,
+                &ChannelImage::NoChannel,
+                true,
+            )
             .await
             .unwrap();
-        assert_eq!(image.as_str(), "fixture-image");
+        assert_eq!(image.as_str(), "macro-box:latest");
         assert_eq!(source.calls.load(Ordering::SeqCst), expected_issue_calls);
         assert_eq!(*runner.calls.lock().unwrap(), expected_commands);
         let file = fleet.enrollment_dir(COMPUTER_ID).join(ENROLLMENT_FILE);
@@ -180,10 +183,6 @@ async fn docker_destroy_removes_the_container_then_its_volumes() {
     let mut fleet = DockerFleet::new(
         DockerFleetConfig {
             control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
-            images: GuestImages {
-                regular: GuestImage::try_new("macro-box:2026-11-01").unwrap(),
-                agent: GuestImage::try_new("macro-box-agent:latest").unwrap(),
-            },
             network: "fixture-network".to_owned(),
             enrollment_dir: root.path().to_owned(),
             host_name: crate::domain::models::HostName::try_new("fixture-host").unwrap(),
@@ -249,10 +248,6 @@ async fn an_agent_computer_is_created_and_recreated_from_the_agent_image() {
         let mut fleet = DockerFleet::new(
             DockerFleetConfig {
                 control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
-                images: GuestImages {
-                    regular: GuestImage::try_new("macro-box:latest").unwrap(),
-                    agent: GuestImage::try_new("macro-box-agent:latest").unwrap(),
-                },
                 network: "fixture-network".to_owned(),
                 enrollment_dir: root.path().to_owned(),
                 host_name: crate::domain::models::HostName::try_new("fixture-host").unwrap(),
@@ -299,6 +294,7 @@ async fn an_agent_computer_is_created_and_recreated_from_the_agent_image() {
                 &computer,
                 EnrollmentGeneration::new(generation),
                 &AgentEnrollment { agent },
+                &ChannelImage::NoChannel,
                 true,
             )
             .await

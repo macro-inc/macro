@@ -40,7 +40,7 @@ ports = []
 image-upgrade-cli = ["outbound", "dep:clap", "tokio/macros"]
 runtime-update-cli = ["outbound", "dep:clap", "tokio/macros"]
 # The `release-channel` binary operators use to manage release channels.
-release-channel-cli = ["outbound", "dep:clap", "tokio/macros"]
+release-channel-cli = ["outbound", "dep:clap", "dep:macro_entrypoint", "tokio/macros"]
 # OpenAPI schemas for the shared types other crates' routes return.
 schema = ["dep:utoipa"]
 
@@ -61,6 +61,7 @@ harness_id = { path = "../harness_id" }
 harnesses = { path = "../harnesses", optional = true, default-features = false, features = ["outbound"] }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false }
 macro_aws_config = { path = "../macro_aws_config", optional = true, features = ["s3"] }
+macro_entrypoint = { path = "../macro_entrypoint", optional = true }
 macro_env = { path = "../macro_env", optional = true }
 macro_user_id = { path = "../macro_user_id" }
 model-error-response = { path = "../model-error-response", optional = true }

@@ -273,18 +273,25 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   and `GET /internal/computers/{id}/moves` (internal API key only): start and
   watch moving a computer to another host; the operator's move pass (every
   5 s) does the work.
-- The operator's image upgrade pass (every 10 s, development only:
-  `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
-  image upgrade (`hosted_runtimes::domain::image_upgrade`), which the
-  Firecracker image rollout workflow records with the `image-upgrade` binary.
+- The operator's image upgrade pass (every 10 s, every environment)
+  advances the one unfinished image upgrade
+  (`hosted_runtimes::domain::image_upgrade`), which the Firecracker image
+  rollout workflow records with the `image-upgrade` binary. With no upgrade
+  row it does nothing.
+- The channel image pass (every 30 s, every environment,
+  `computers::releases`) stages the images release channels target or have
+  as candidates on the admitting Firecracker hosts and promotes a candidate
+  every such host holds; it reads the image catalog in
+  `TEAMMATE_RUNTIME_BUCKET`.
 - The runtime update pass (every 10 s) and the release rollout pass (every
-  30 s, `computers::release_rollout`) run in every environment; release
+  30 s, `computers::releases`) run in every environment; release
   channel rows decide what rolls, and with none nothing does. The rollout
   pass reads release records from, and presigns bundle downloads in, the
   required `TEAMMATE_RUNTIME_BUCKET` in the process's AWS region. The
   agent-harness-service Pulumi stack owns the value (`macro-nix-cache`) and
-  writes it into Doppler dev/prd; `local/lcl_personal` sets it by hand; the task role may list that bucket and read
-  only `agent-runtime-bundles/*` in it.
+  writes it into Doppler dev/prd; `local/lcl_personal` sets it by hand. The
+  task role may list that bucket and read only `agent-runtime-bundles/*` and
+  `firecracker-images/*` in it.
   See hosted_runtimes' `domain::release_rollout`.
 - `src/computers/agent_enrollment.rs`: the operator's `AgentEnrollmentSource`;
   every computer creation asks the auth service's internal
@@ -302,12 +309,13 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   on their TaskTracker; fleet effects drain for up to thirty seconds and release
   unfinished leases. See hosted_runtimes' AGENTS.md for redeploy grace,
   bounded effect execution, and hard-kill recovery.
-  `COMPUTERS_IMAGE` names the versioned image new computers are created
-  from: a Firecracker image such as `macro-box/2026-11-10`, or a Docker tag;
-  `COMPUTERS_AGENT_IMAGE` the agent-mode one agent teammates' computers get
-  (`macro-box-agent/2026-11-10`, `macro-box-agent:latest`). Each
-  computer records its own image; existing computers move only through an
-  image upgrade (the pass above), never by changing this value.
+  New Firecracker computers are created from their release channel's image
+  target (pinned channel, else the default). Without a default channel that
+  has one the service still starts, logs an error
+  (`computers.default_channel_image_missing`, `check_default_image` in
+  `src/computers.rs`) and refuses each creation with no image. Docker computers run the
+  local builds. No image is configured. Each computer records its own image;
+  existing computers move only through an image upgrade (the pass above).
   HostedHarnesses pairing records the buyer as the harness owner, but the
   harness belongs to the computer's team: its owner and admins manage it
   (Claude sign-in included) and every member can run agents on it.
@@ -722,7 +730,8 @@ Read the stable identity from Doppler in deployed environments; local stacks
 explicitly set `local-<instance>`. Distinct control planes sharing a host
 must use distinct identities; replicas of one control plane share an identity.
 
-An enabled fleet also requires `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE`; how
+A Firecracker fleet also requires a default release channel with an image
+target (see the rollout runbook); how
 far each host is overcommitted is its own row's settings
 (`docs/runbooks/computer-overcommit.md`).
 The computer operator leases service-only runtime update requests (the dev

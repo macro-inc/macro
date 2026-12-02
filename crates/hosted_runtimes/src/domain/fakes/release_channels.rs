@@ -11,7 +11,7 @@ use crate::domain::ids::ComputerId;
 use crate::domain::ports::{ChannelResult, ReleaseChannels};
 use crate::domain::release_channel::{
     ChannelName, ChannelPause, ChannelSettings, NewReleaseChannel, PauseReason, ReleaseChannel,
-    ReleaseChannelError, check_release_version,
+    ReleaseChannelError, check_image_version, check_release_version,
 };
 use crate::domain::release_rollout::ChannelComputer;
 
@@ -103,6 +103,9 @@ impl ReleaseChannels for FakeReleaseChannels {
             major: channel.major,
             target: None,
             candidate: None,
+            image_target: None,
+            image_candidate: None,
+            image_target_set: None,
             settings: channel.settings,
             pause: None,
             resumed_at: None,
@@ -172,6 +175,60 @@ impl ReleaseChannels for FakeReleaseChannels {
             }
             channel.target = channel.candidate.take();
             channel.set_at = now;
+            channel.updated_at = now;
+            true
+        })
+    }
+
+    async fn set_image_candidate(
+        &self,
+        name: &ChannelName,
+        version: &Version,
+        now: DateTime<Utc>,
+    ) -> FakeResult<ReleaseChannel> {
+        check_image_version(version)?;
+        self.change(name, |channel| {
+            channel.image_candidate = Some(version.clone());
+            channel.updated_at = now;
+            true
+        })?;
+        Ok(self.channels.lock().unwrap()[name].clone())
+    }
+
+    async fn set_image_target(
+        &self,
+        name: &ChannelName,
+        version: &Version,
+        actor: &str,
+        now: DateTime<Utc>,
+    ) -> FakeResult<Option<Version>> {
+        check_image_version(version)?;
+        let mut previous = None;
+        self.change(name, |channel| {
+            previous = channel.image_target.replace(version.clone());
+            channel.image_target_set = Some(crate::domain::release_channel::ImageTargetSet {
+                by: actor.to_owned(),
+                at: now,
+            });
+            channel.updated_at = now;
+            true
+        })?;
+        Ok(previous)
+    }
+
+    async fn promote_image_candidate(
+        &self,
+        name: &ChannelName,
+        candidate: &Version,
+        now: DateTime<Utc>,
+    ) -> FakeResult<bool> {
+        check_image_version(candidate)?;
+        self.change(name, |channel| {
+            if channel.image_candidate.as_ref() != Some(candidate) {
+                return false;
+            }
+            channel.image_target = channel.image_candidate.take();
+            channel.image_target_set = None;
             channel.updated_at = now;
             true
         })

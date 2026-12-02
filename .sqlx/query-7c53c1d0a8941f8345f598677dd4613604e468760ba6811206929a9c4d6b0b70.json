@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE hosted_runtime_host SET images_staged_at = $2 WHERE id = $1 AND images_staged_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7c53c1d0a8941f8345f598677dd4613604e468760ba6811206929a9c4d6b0b70"
+}

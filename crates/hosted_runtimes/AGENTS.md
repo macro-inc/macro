@@ -70,8 +70,8 @@ read it before changing behaviour.
 - `src/domain/image_upgrade.rs` + `src/domain/operator/image_upgrade.rs`: an
   operator's image upgrade of named computers (stage on their hosts, then a
   fresh system disk per idle computer, a batch at a time; rollback and pause
-  when macrod does not come back), advanced by the upgrade pass (dev only,
-  `agent_harness_service`). One unfinished upgrade at a time, leased by one
+  when macrod does not come back), advanced by the upgrade pass (every
+  environment, `agent_harness_service`). One unfinished upgrade at a time, leased by one
   replica; computers under way are held like a move's. Recorded by the
   `image-upgrade` binary (`src/bin/image_upgrade.rs`, feature
   `image-upgrade-cli`), which the Firecracker image rollout workflow runs.
@@ -107,7 +107,9 @@ read it before changing behaviour.
 - `src/domain/release_channel.rs`, port `ports/release_channels.rs`
   (`ReleaseChannels`), adapter `outbound/pg/release_channels.rs`
   (`PgReleaseChannels`), fake `domain/fakes/release_channels.rs`: teammate
-  runtime release channels, rows in each environment's `release_channel`
+  runtime release channels, each also naming a guest image release
+  (`image_target`, `image_candidate`; `set_image_candidate`,
+  `promote_image_candidate`), rows in each environment's `release_channel`
   (none seeded; with none, nothing rolls), each computer's
   `hosted_runtime.runtime_channel` (NULL: the default channel) and
   `runtime_version` (NULL: the image's runtime). A channel's major is
@@ -121,6 +123,34 @@ read it before changing behaviour.
   `resumed_at`). See the
   [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
+- `src/domain/image_release.rs`, port `ports/image_releases.rs`
+  (`ImageReleaseCatalog`), adapter `outbound/runtime_release_catalog.rs`
+  (the same S3 catalog struct): the guest image release catalog,
+  `firecracker-images/releases/<version>.json` (files, source commit,
+  derivation, baked teammate runtime version), which the Firecracker image
+  release workflow writes; `image_sources` presigns each file for a host.
+  `ImageVersion::release` names a release's image, `macro-box/<x.y.z>`.
+- `src/domain/operator/channel_images.rs`
+  (`ComputerOperator::stage_channel_images`, wired in
+  `services/agent_harness_service/src/computers.rs`): the channel image
+  pass. Unpaused following channels take the newest image baking their
+  runtime major as image candidate; every channel's image target and
+  candidate are staged on each admitting Firecracker host this control
+  plane drives (no other image is staged); a candidate every such host
+  holds becomes the image target, and none is promoted with no such host.
+  A host added later (`hosted_runtime_host.images_staged_at` NULL) takes no
+  purchase (`reserve`, `allocation`) until the pass has staged all of them
+  on it and marked it (`mark_host_images_staged`); past
+  `HOST_IMAGE_DEADLINE` each pass logs an error. A new computer is created
+  from its channel's image target (`ComputerRepo::channel_image`: the pinned
+  channel, else the default; `image::ChannelImage`), read at each Create
+  effect; `FirecrackerFleet::create` refuses for good without one, and the
+  Docker fleet ignores it for its local builds (`docker_fleet::DOCKER_IMAGES`).
+  `operator::channel_images::check_default_channel_image` is the harness's
+  startup check (it logs; it never stops startup), and
+  `operator::channel_images::set_image_target` the audited `release-channel
+  set-image` write for bootstrap and break-glass. Nothing moves an existing
+  computer to its channel's image yet.
 - `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
   `src/domain/operator/release_rollout.rs` (`ReleaseRollout::pass`, wired in
   `services/agent_harness_service/src/computers.rs`): the release rollout.

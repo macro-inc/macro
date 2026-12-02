@@ -1,5 +1,6 @@
 use std::str::FromStr;
 mod agent;
+mod channel_images;
 mod data_disk;
 mod effect_concurrency;
 mod host_scope;
@@ -68,6 +69,8 @@ struct FakeFleet {
     lose_during_create: std::sync::atomic::AtomicBool,
     calls: Mutex<Vec<String>>,
     enrollments: Mutex<Vec<(Enrollment, bool)>>,
+    /// The channel image each `create` was given.
+    channel_images: Mutex<Vec<crate::domain::image::ChannelImage>>,
     created: Mutex<HashMap<ComputerId, (EnrollmentGeneration, PairingId)>>,
     /// Each guest's data disk, named by the generation that created it.
     volumes: Mutex<HashMap<ComputerId, String>>,
@@ -78,6 +81,8 @@ struct FakeFleet {
     stage_failures: Mutex<u32>,
     /// What `staged_image` answers, first to last; the last one repeats.
     staged: Mutex<Vec<crate::domain::image_upgrade::StagedImage>>,
+    /// What `staged_image` answers for these images, before `staged`.
+    staged_by_image: Mutex<HashMap<String, crate::domain::image_upgrade::StagedImage>>,
     /// Images whose system disk does not boot.
     broken_images: Mutex<Vec<String>>,
     /// Images whose golden is still being built.
@@ -154,8 +159,13 @@ impl Fleet for FakeFleet {
         computer: &Computer,
         generation: EnrollmentGeneration,
         enrollment: &impl FleetEnrollment,
+        channel_image: &crate::domain::image::ChannelImage,
         start: bool,
     ) -> Result<GuestImage, FakeFleetError> {
+        self.channel_images
+            .lock()
+            .unwrap()
+            .push(channel_image.clone());
         let image = GuestImage::try_new(BASE_IMAGE).unwrap();
         if self.rejects {
             return Err(FakeFleetError::Rejected);
@@ -571,6 +581,24 @@ async fn create_enrolls_the_computer_and_connection_makes_it_ready() {
         *operator.fleet.calls.lock().unwrap(),
         vec![format!("clear_enrollment {id}")]
     );
+}
+
+#[tokio::test]
+async fn a_new_guest_is_created_from_its_channels_image_target_read_at_creation() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = paid_computer(&operator).await;
+    let target =
+        crate::domain::image::ChannelImage::Target(GuestImage::try_new("macro-box/1.2.3").unwrap());
+    operator
+        .repo
+        .channel_images
+        .lock()
+        .unwrap()
+        .insert(id, target.clone());
+
+    assert_eq!(operator.run_fleet_effects().await.unwrap(), 1);
+
+    assert_eq!(*operator.fleet.channel_images.lock().unwrap(), vec![target]);
 }
 
 #[tokio::test]

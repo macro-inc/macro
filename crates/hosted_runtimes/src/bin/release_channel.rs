@@ -1,11 +1,13 @@
-//! Read and change teammate runtime release channels in one environment's
-//! MacroDB: the channels exist only as the rows written here.
+//! Read and change teammate runtime release channels, with the guest image
+//! each names, in one environment's MacroDB: the channels exist only as the
+//! rows written here.
 
 use std::path::PathBuf;
 
 use chrono::Utc;
 use clap::{Args as ClapArgs, Parser, Subcommand};
 use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes::domain::operator::channel_images::set_image_target;
 use hosted_runtimes::domain::ports::ReleaseChannels;
 use hosted_runtimes::domain::release_channel::{
     BatchPlan, ChannelName, ChannelSettings, MaxUnavailableMs, NewReleaseChannel, PauseReason,
@@ -13,6 +15,7 @@ use hosted_runtimes::domain::release_channel::{
 };
 use hosted_runtimes::domain::runtime_release::parse_version;
 use hosted_runtimes::outbound::pg::{PgComputerError, PgReleaseChannels};
+use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use rootcause::Report;
 use semver::Version;
 use url::Url;
@@ -76,6 +79,32 @@ enum Command {
         #[arg(value_parser = parse_release)]
         version: Version,
     },
+    /// Make an image release the channel's image candidate; it becomes the
+    /// image target once every admitting host has staged it.
+    PromoteImage {
+        /// The channel.
+        channel: ChannelName,
+        /// An image release, major.minor.patch.
+        #[arg(value_parser = parse_release)]
+        version: Version,
+    },
+    /// Make a released image the channel's image target at once, for an
+    /// environment's first image or as a break-glass: it waits for no host to
+    /// stage it. Checked against the image catalog; `--actor` and the time
+    /// are stored on the channel (`show` prints them).
+    SetImage {
+        /// The channel.
+        channel: ChannelName,
+        /// An image release, major.minor.patch.
+        #[arg(value_parser = parse_release)]
+        version: Version,
+        /// Who sets it, stored on the channel.
+        #[arg(long)]
+        actor: String,
+        /// The bucket holding the image catalog (`TEAMMATE_RUNTIME_BUCKET`).
+        #[arg(long)]
+        catalog_bucket: String,
+    },
     /// Pin a computer to a channel, or return it to the default channel.
     Pin {
         /// The computer.
@@ -94,7 +123,8 @@ enum Command {
 /// `--flag=false` turns it off.
 #[derive(ClapArgs)]
 struct SettingsArgs {
-    /// Make the newest release of the major its candidate.
+    /// Make the newest release of the major, and the newest image baking
+    /// that major, its candidates.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     follow_newest: Option<bool>,
     /// Cumulative percents of its computers per batch, such as 1,10,50,100.
@@ -180,13 +210,19 @@ fn describe(channel: &ReleaseChannel) -> String {
             format!("since {} ({}), {paged}", pause.at, pause.reason)
         }
     };
+    let image_set = channel.image_target_set.as_ref().map_or_else(
+        || "by promotion".to_owned(),
+        |set| format!("by hand by {} at {}", set.by, set.at),
+    );
     format!(
-        "{name}\n  major {major}\n  target {target} (set {set_at})\n  candidate {candidate}\n{settings}\n  paused {pause}",
+        "{name}\n  major {major}\n  target {target} (set {set_at})\n  candidate {candidate}\n  image {image} (set {image_set})\n  image candidate {image_candidate}\n{settings}\n  paused {pause}",
         name = channel.name,
         major = channel.major,
         target = version_text(channel.target.as_ref()),
         set_at = channel.set_at,
         candidate = version_text(channel.candidate.as_ref()),
+        image = version_text(channel.image_target.as_ref()),
+        image_candidate = version_text(channel.image_candidate.as_ref()),
         settings = describe_settings(&channel.settings),
     )
 }
@@ -204,6 +240,7 @@ fn confirm(target: &str, yes: bool, plan: &str) -> Result<(), String> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Report> {
+    macro_entrypoint::MacroEntrypoint::default().init();
     // Print refusals (an unknown channel, a second default) as sentences.
     run(Args::parse())
         .await
@@ -318,6 +355,57 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
             confirm(&target, yes, &plan)?;
             let promoted = channels.set_candidate(&channel, &version, now).await?;
             println!("{}", describe(&promoted));
+        }
+        Command::PromoteImage { channel, version } => {
+            let stored =
+                channels.get(&channel).await?.ok_or(
+                    ReleaseChannelError::<PgComputerError>::NotFound(channel.clone()),
+                )?;
+            if stored.settings.follow_newest {
+                return Err(format!(
+                    "{channel} follows the newest image, which would replace a promoted candidate: \
+                     set --follow-newest=false with edit first, or let the operator choose the candidate"
+                )
+                .into());
+            }
+            let plan = format!(
+                "Make image {version} {channel}'s image candidate (was {}); hosts stage it and the \
+                 operator makes it the image target once every admitting host holds it.\n\
+                 {version} is not checked against the image catalog: check it is released, with a \
+                 teammate runtime of major {}, first.",
+                version_text(stored.image_candidate.as_ref()),
+                stored.major,
+            );
+            confirm(&target, yes, &plan)?;
+            let promoted = channels
+                .set_image_candidate(&channel, &version, now)
+                .await?;
+            println!("{}", describe(&promoted));
+        }
+        Command::SetImage {
+            channel,
+            version,
+            actor,
+            catalog_bucket,
+        } => {
+            let stored =
+                channels.get(&channel).await?.ok_or(
+                    ReleaseChannelError::<PgComputerError>::NotFound(channel.clone()),
+                )?;
+            let plan = format!(
+                "Make image {version} {channel}'s image target now (was {}), as {actor}. New \
+                 computers on {channel} are created from it; a host that has not staged it yet \
+                 refuses them until the channel image pass stages it.",
+                version_text(stored.image_target.as_ref()),
+            );
+            confirm(&target, yes, &plan)?;
+            let catalog = S3RuntimeReleaseCatalog::from_client(
+                macro_aws_config::s3_client().await,
+                catalog_bucket,
+            );
+            let set =
+                set_image_target(&channels, &catalog, &channel, &version, &actor, now).await?;
+            println!("{}", describe(&set));
         }
         Command::Pin {
             computer,

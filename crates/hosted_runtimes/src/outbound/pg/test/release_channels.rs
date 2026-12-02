@@ -39,6 +39,9 @@ async fn a_channel_is_created_promoted_and_edited(pool: PgPool) {
             major: RuntimeMajor::try_new(1).unwrap(),
             target: None,
             candidate: None,
+            image_target: None,
+            image_candidate: None,
+            image_target_set: None,
             settings: ChannelSettings {
                 follow_newest: false,
                 batches: BatchPlan::try_new(vec![1, 10, 50, 100]).unwrap(),
@@ -449,5 +452,235 @@ async fn a_computer_is_pinned_to_a_channel_and_records_its_runtime(pool: PgPool)
             .record_runtime_version(unknown, &Version::parse("1.4.0").unwrap())
             .await,
         Err(ReleaseChannelError::UnknownComputer(id)) if id == unknown
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_channel_takes_an_image_candidate_and_promotes_it(pool: PgPool) {
+    let channels = PgReleaseChannels::new(pool);
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: stable.clone(),
+                major: RuntimeMajor::try_new(1).unwrap(),
+                settings: ChannelSettings::default(),
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    let first = Version::new(3, 0, 4);
+
+    // Images are released major.minor.patch only.
+    for refused in ["3.0.5-rc.1", "3.0.5+build"] {
+        assert!(matches!(
+            channels
+                .set_image_candidate(&stable, &Version::parse(refused).unwrap(), now())
+                .await,
+            Err(ReleaseChannelError::ImageVersion(_))
+        ));
+    }
+    let channel = channels
+        .set_image_candidate(&stable, &first, now())
+        .await
+        .unwrap();
+    assert_eq!(channel.image_candidate, Some(first.clone()));
+    assert_eq!(channel.image_target, None);
+    // The runtime release is untouched.
+    assert_eq!(channel.candidate, None);
+
+    // Only the candidate as read is promoted.
+    assert!(
+        !channels
+            .promote_image_candidate(&stable, &Version::new(3, 0, 5), now())
+            .await
+            .unwrap()
+    );
+    assert!(
+        channels
+            .promote_image_candidate(&stable, &first, now())
+            .await
+            .unwrap()
+    );
+    let channel = channels.get(&stable).await.unwrap().unwrap();
+    assert_eq!(channel.image_target, Some(first.clone()));
+    assert_eq!(channel.image_candidate, None);
+    assert!(
+        !channels
+            .promote_image_candidate(&stable, &first, now())
+            .await
+            .unwrap()
+    );
+    let missing = ChannelName::try_new("missing").unwrap();
+    assert!(matches!(
+        channels.set_image_candidate(&missing, &first, now()).await,
+        Err(ReleaseChannelError::NotFound(_))
+    ));
+    assert!(matches!(
+        channels
+            .promote_image_candidate(&missing, &first, now())
+            .await,
+        Err(ReleaseChannelError::NotFound(_))
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_new_computer_takes_its_channels_image_target_and_nothing_else(pool: PgPool) {
+    use crate::domain::image::{ChannelImage, GuestImage};
+    use crate::domain::ports::ComputerRepo;
+
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone(), policy());
+    host(&repo, "channel-image-host", 32, 0, 2).await;
+    let computer = bought(&repo, 1).await.id;
+    let channels = PgReleaseChannels::new(pool.clone());
+    let stable = ChannelName::try_new("stable").unwrap();
+    let canary = ChannelName::try_new("canary").unwrap();
+
+    // No channel at all.
+    assert_eq!(
+        repo.channel_image(computer).await.unwrap(),
+        ChannelImage::NoChannel
+    );
+
+    for (name, is_default) in [(&stable, true), (&canary, false)] {
+        channels
+            .create(
+                NewReleaseChannel {
+                    name: name.clone(),
+                    major: RuntimeMajor::try_new(1).unwrap(),
+                    settings: ChannelSettings {
+                        is_default,
+                        ..ChannelSettings::default()
+                    },
+                },
+                now(),
+            )
+            .await
+            .unwrap();
+    }
+    // The default channel, before it has an image.
+    assert_eq!(
+        repo.channel_image(computer).await.unwrap(),
+        ChannelImage::NoTarget(stable.clone())
+    );
+
+    let release = Version::new(1, 2, 3);
+    channels
+        .set_image_candidate(&stable, &release, now())
+        .await
+        .unwrap();
+    assert!(
+        channels
+            .promote_image_candidate(&stable, &release, now())
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repo.channel_image(computer).await.unwrap(),
+        ChannelImage::Target(GuestImage::try_new("macro-box/1.2.3").unwrap())
+    );
+
+    // A computer pinned to a channel without an image never falls back to
+    // the default's.
+    channels
+        .set_computer_channel(computer, Some(&canary))
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.channel_image(computer).await.unwrap(),
+        ChannelImage::NoTarget(canary.clone())
+    );
+    let pinned = Version::new(1, 3, 0);
+    channels
+        .set_image_candidate(&canary, &pinned, now())
+        .await
+        .unwrap();
+    channels
+        .promote_image_candidate(&canary, &pinned, now())
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.channel_image(computer).await.unwrap(),
+        ChannelImage::Target(GuestImage::try_new("macro-box/1.3.0").unwrap())
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_image_target_is_set_directly_and_names_the_one_it_replaced(pool: PgPool) {
+    let channels = PgReleaseChannels::new(pool);
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: stable.clone(),
+                major: RuntimeMajor::try_new(1).unwrap(),
+                settings: ChannelSettings::default(),
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    let candidate = Version::new(3, 0, 9);
+    channels
+        .set_image_candidate(&stable, &candidate, now())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        channels
+            .set_image_target(&stable, &Version::new(3, 0, 4), "ops-a", now())
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        channels
+            .set_image_target(&stable, &Version::new(3, 0, 5), "ops-b", now())
+            .await
+            .unwrap(),
+        Some(Version::new(3, 0, 4))
+    );
+    let channel = channels.get(&stable).await.unwrap().unwrap();
+    assert_eq!(channel.image_target, Some(Version::new(3, 0, 5)));
+    // Who set it last, and when, is kept on the row.
+    assert_eq!(
+        channel.image_target_set,
+        Some(crate::domain::release_channel::ImageTargetSet {
+            by: "ops-b".to_owned(),
+            at: now(),
+        })
+    );
+    // The candidate stays.
+    assert_eq!(channel.image_candidate, Some(candidate.clone()));
+    // A promotion sets the target, so no one set it by hand any more.
+    assert!(
+        channels
+            .promote_image_candidate(&stable, &candidate, now())
+            .await
+            .unwrap()
+    );
+    let channel = channels.get(&stable).await.unwrap().unwrap();
+    assert_eq!(channel.image_target, Some(candidate));
+    assert_eq!(channel.image_target_set, None);
+
+    assert!(matches!(
+        channels
+            .set_image_target(
+                &stable,
+                &Version::parse("3.0.6-rc.1").unwrap(),
+                "ops-a",
+                now()
+            )
+            .await,
+        Err(ReleaseChannelError::ImageVersion(_))
+    ));
+    let missing = ChannelName::try_new("missing").unwrap();
+    assert!(matches!(
+        channels
+            .set_image_target(&missing, &Version::new(3, 0, 5), "ops-a", now())
+            .await,
+        Err(ReleaseChannelError::NotFound(_))
     ));
 }

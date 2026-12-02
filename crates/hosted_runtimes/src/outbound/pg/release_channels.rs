@@ -10,8 +10,9 @@ use super::PgComputerError;
 use crate::domain::ids::ComputerId;
 use crate::domain::ports::{ChannelResult, ReleaseChannels};
 use crate::domain::release_channel::{
-    BatchPlan, ChannelName, ChannelPause, ChannelSettings, MaxUnavailableMs, NewReleaseChannel,
-    PauseReason, ReleaseChannel, ReleaseChannelError, RuntimeMajor, check_release_version,
+    BatchPlan, ChannelName, ChannelPause, ChannelSettings, ImageTargetSet, MaxUnavailableMs,
+    NewReleaseChannel, PauseReason, ReleaseChannel, ReleaseChannelError, RuntimeMajor,
+    check_image_version, check_release_version,
 };
 use crate::domain::release_rollout::{ChannelComputer, MAX_GUEST_REFUSALS};
 use crate::domain::runtime_release::parse_version;
@@ -45,6 +46,10 @@ struct ChannelRow {
     major: i16,
     runtime_version: Option<String>,
     candidate_runtime_version: Option<String>,
+    image_version: Option<String>,
+    candidate_image_version: Option<String>,
+    image_target_set_by: Option<String>,
+    image_target_set_at: Option<DateTime<Utc>>,
     follow_newest: bool,
     batch_percents: Vec<i16>,
     pause_on_rollback: bool,
@@ -110,6 +115,13 @@ impl TryFrom<ChannelRow> for ReleaseChannel {
             major: RuntimeMajor::try_new(major).map_err(corrupt)?,
             target: stored_version(row.runtime_version)?,
             candidate: stored_version(row.candidate_runtime_version)?,
+            image_target: stored_version(row.image_version)?,
+            image_candidate: stored_version(row.candidate_image_version)?,
+            image_target_set: match (row.image_target_set_by, row.image_target_set_at) {
+                (Some(by), Some(at)) => Some(ImageTargetSet { by, at }),
+                (None, None) => None,
+                _ => return Err(corrupt("a channel's image target setter and time disagree")),
+            },
             settings: ChannelSettings {
                 follow_newest: row.follow_newest,
                 batches: BatchPlan::try_new(percents).map_err(corrupt)?,
@@ -185,7 +197,8 @@ impl ReleaseChannels for PgReleaseChannels {
         let rows = sqlx::query_as!(
             ChannelRow,
             r#"
-            SELECT channel, major, runtime_version, candidate_runtime_version, follow_newest,
+            SELECT channel, major, runtime_version, candidate_runtime_version, image_version,
+                   candidate_image_version, image_target_set_by, image_target_set_at, follow_newest,
                    batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
                    paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             FROM release_channel
@@ -204,7 +217,8 @@ impl ReleaseChannels for PgReleaseChannels {
         sqlx::query_as!(
             ChannelRow,
             r#"
-            SELECT channel, major, runtime_version, candidate_runtime_version, follow_newest,
+            SELECT channel, major, runtime_version, candidate_runtime_version, image_version,
+                   candidate_image_version, image_target_set_by, image_target_set_at, follow_newest,
                    batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
                    paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             FROM release_channel
@@ -224,7 +238,8 @@ impl ReleaseChannels for PgReleaseChannels {
         sqlx::query_as!(
             ChannelRow,
             r#"
-            SELECT channel, major, runtime_version, candidate_runtime_version, follow_newest,
+            SELECT channel, major, runtime_version, candidate_runtime_version, image_version,
+                   candidate_image_version, image_target_set_by, image_target_set_at, follow_newest,
                    batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
                    paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             FROM release_channel
@@ -253,7 +268,8 @@ impl ReleaseChannels for PgReleaseChannels {
                 (channel, major, follow_newest, batch_percents, pause_on_rollback,
                  max_unavailable_ms, is_default, set_at, updated_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
-            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
+            RETURNING channel, major, runtime_version, candidate_runtime_version, image_version,
+                   candidate_image_version, image_target_set_by, image_target_set_at, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
                       paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             "#,
@@ -293,7 +309,8 @@ impl ReleaseChannels for PgReleaseChannels {
             SET follow_newest = $2, batch_percents = $3, pause_on_rollback = $4,
                 max_unavailable_ms = $5, is_default = $6, updated_at = $7
             WHERE channel = $1
-            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
+            RETURNING channel, major, runtime_version, candidate_runtime_version, image_version,
+                   candidate_image_version, image_target_set_by, image_target_set_at, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
                       paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             "#,
@@ -344,7 +361,8 @@ impl ReleaseChannels for PgReleaseChannels {
             UPDATE release_channel
             SET candidate_runtime_version = $2, updated_at = $3
             WHERE channel = $1
-            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
+            RETURNING channel, major, runtime_version, candidate_runtime_version, image_version,
+                   candidate_image_version, image_target_set_by, image_target_set_at, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
                       paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             "#,
@@ -375,6 +393,105 @@ impl ReleaseChannels for PgReleaseChannels {
                 set_at = $3,
                 updated_at = $3
             WHERE channel = $1 AND candidate_runtime_version = $2
+            "#,
+            name.as_str(),
+            candidate.to_string(),
+            now,
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(storage)?
+        .rows_affected();
+        if promoted == 0 {
+            self.require(name).await?;
+        }
+        Ok(promoted > 0)
+    }
+
+    #[tracing::instrument(name = "release_channel.set_image_candidate", skip_all, fields(channel = %name, version = %version), err)]
+    async fn set_image_candidate(
+        &self,
+        name: &ChannelName,
+        version: &Version,
+        now: DateTime<Utc>,
+    ) -> PgResult<ReleaseChannel> {
+        check_image_version(version)?;
+        let row = sqlx::query_as!(
+            ChannelRow,
+            r#"
+            UPDATE release_channel
+            SET candidate_image_version = $2, updated_at = $3
+            WHERE channel = $1
+            RETURNING channel, major, runtime_version, candidate_runtime_version, image_version,
+                      candidate_image_version, image_target_set_by, image_target_set_at, follow_newest,
+                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
+                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
+            "#,
+            name.as_str(),
+            version.to_string(),
+            now,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(storage)?
+        .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
+        ReleaseChannel::try_from(row)
+    }
+
+    #[tracing::instrument(name = "release_channel.set_image_target", skip_all, fields(channel = %name, version = %version), err)]
+    async fn set_image_target(
+        &self,
+        name: &ChannelName,
+        version: &Version,
+        actor: &str,
+        now: DateTime<Utc>,
+    ) -> PgResult<Option<Version>> {
+        check_image_version(version)?;
+        // The row lock makes the replaced target the one this write saw.
+        let row = sqlx::query!(
+            r#"
+            UPDATE release_channel channel
+            SET image_version = $2, image_target_set_by = $4, image_target_set_at = $3,
+                updated_at = $3
+            FROM (
+                SELECT channel, image_version FROM release_channel
+                WHERE channel = $1
+                FOR UPDATE
+            ) previous
+            WHERE channel.channel = previous.channel
+            RETURNING previous.image_version AS previous_image_version
+            "#,
+            name.as_str(),
+            version.to_string(),
+            now,
+            actor,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(storage)?
+        .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
+        row.previous_image_version
+            .map(|previous| Version::parse(&previous).map_err(corrupt))
+            .transpose()
+    }
+
+    #[tracing::instrument(name = "release_channel.promote_image_candidate", skip_all, fields(channel = %name, version = %candidate), err)]
+    async fn promote_image_candidate(
+        &self,
+        name: &ChannelName,
+        candidate: &Version,
+        now: DateTime<Utc>,
+    ) -> PgResult<bool> {
+        check_image_version(candidate)?;
+        let promoted = sqlx::query!(
+            r#"
+            UPDATE release_channel
+            SET image_version = candidate_image_version,
+                candidate_image_version = NULL,
+                image_target_set_by = NULL,
+                image_target_set_at = NULL,
+                updated_at = $3
+            WHERE channel = $1 AND candidate_image_version = $2
             "#,
             name.as_str(),
             candidate.to_string(),

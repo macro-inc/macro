@@ -26,6 +26,9 @@ use crate::domain::models::{
 };
 use crate::domain::size::ComputerSize;
 
+mod image_releases;
+pub use image_releases::ImageReleaseCatalog;
+
 mod overcommit;
 pub use overcommit::{
     ComputersInUse, ComputersInUseFuture, EveryComputerInUse, GuestUsage, HostLimitsState,
@@ -292,6 +295,13 @@ pub trait ComputerRepo: Send + Sync + 'static {
         computer_ids: &[ComputerId],
     ) -> impl Future<Output = Result<HashMap<ComputerId, u32>, Self::Err>> + Send;
 
+    /// The image a new guest of `computer_id` is created from: its release
+    /// channel's image target, read when asked (targets move).
+    fn channel_image(
+        &self,
+        computer_id: ComputerId,
+    ) -> impl Future<Output = Result<crate::domain::image::ChannelImage, Self::Err>> + Send;
+
     /// Record the image the guest was created from.
     fn record_image(
         &self,
@@ -413,6 +423,23 @@ pub trait ComputerRepo: Send + Sync + 'static {
 
     /// Every host row, with its backend and connection, oldest first.
     fn hosts(&self) -> impl Future<Output = Result<Vec<HostRecord>, Self::Err>> + Send;
+
+    /// Hosts not yet confirmed to hold the release channels' images, with
+    /// when each was registered: they take no purchase, whatever
+    /// `admitting` says, until [`Self::mark_host_images_staged`]. A host
+    /// added by hand starts here; one its control plane registers (the
+    /// local Docker host, which holds no image files) does not.
+    fn hosts_awaiting_images(
+        &self,
+    ) -> impl Future<Output = Result<Vec<(HostId, DateTime<Utc>)>, Self::Err>> + Send;
+
+    /// Record that `host` holds every image the channels want, so it may
+    /// admit purchases. False when it already was recorded.
+    fn mark_host_images_staged(
+        &self,
+        host: HostId,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 }
 
 /// Takes back an agent teammate whose computer was released after failing
@@ -617,14 +644,18 @@ pub trait Fleet: Send + Sync + 'static {
     /// Create lazily: an existing guest with the same generation and claimed
     /// pairing completes without polling `enrollment.issue()`. An unclaimed
     /// guest gets a fresh payload and restarts its enrollment units, preserving guest uptime.
-    /// A new guest gets the fleet's configured image and a data disk, reusing
-    /// one a lost guest left (the guest enrolls again for the newer
-    /// generation). Returns the image the guest runs.
+    /// A new guest gets `image`, its release channel's image target, and a
+    /// data disk, reusing one a lost guest left (the guest enrolls again for
+    /// the newer generation); without a target the creation is refused for
+    /// good. A fleet whose guests run local builds rather than releases (the
+    /// Docker fleet) creates from those and ignores `image`. Returns the
+    /// image the guest runs.
     fn create(
         &self,
         computer: &Computer,
         generation: EnrollmentGeneration,
         enrollment: &impl FleetEnrollment,
+        image: &crate::domain::image::ChannelImage,
         start: bool,
     ) -> impl Future<Output = Result<GuestImage, Self::Err>> + Send;
 

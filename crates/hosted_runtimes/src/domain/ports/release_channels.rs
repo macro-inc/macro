@@ -79,6 +79,41 @@ pub trait ReleaseChannels: Send + Sync {
         now: DateTime<Utc>,
     ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
 
+    /// Make image release `version` `name`'s image candidate, replacing any
+    /// other; [`ReleaseChannelError::ImageVersion`] unless it is a plain
+    /// major.minor.patch. As for [`Self::set_candidate`], callers check the
+    /// image catalog first.
+    fn set_image_candidate(
+        &self,
+        name: &ChannelName,
+        version: &Version,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = ChannelResult<ReleaseChannel, Self::Err>> + Send;
+
+    /// Make `name`'s image candidate its image target and clear it, only
+    /// while it is still `candidate`: false when it changed or was already
+    /// promoted. Callers promote only once every admitting host holds it.
+    fn promote_image_candidate(
+        &self,
+        name: &ChannelName,
+        candidate: &Version,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
+
+    /// Make image release `version` `name`'s image target directly, by hand,
+    /// leaving its image candidate, and record `actor` and `now` as who set
+    /// it and when; returns the target it replaced.
+    /// [`ReleaseChannelError::ImageVersion`] unless it is a plain
+    /// major.minor.patch. Callers check the image catalog first
+    /// ([`crate::domain::operator::channel_images::set_image_target`]).
+    fn set_image_target(
+        &self,
+        name: &ChannelName,
+        version: &Version,
+        actor: &str,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = ChannelResult<Option<Version>, Self::Err>> + Send;
+
     /// Pause `name` for `reason`. True when this newly paused it; a channel
     /// already paused keeps its first reason and time.
     fn pause(

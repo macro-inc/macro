@@ -476,8 +476,6 @@ pub enum ComputerFleetConfig {
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct FirecrackerFleetSettings {
     pub computers_control_plane_id: String,
-    pub computers_image: String,
-    pub computers_agent_image: String,
     pub computers_firecracker_client_cert: String,
     pub computers_firecracker_client_key: String,
 }
@@ -489,8 +487,6 @@ impl FirecrackerFleetSettings {
                 "COMPUTERS_CONTROL_PLANE_ID",
                 self.computers_control_plane_id.as_str(),
             ),
-            ("COMPUTERS_IMAGE", self.computers_image.as_str()),
-            ("COMPUTERS_AGENT_IMAGE", self.computers_agent_image.as_str()),
             (
                 "COMPUTERS_FIRECRACKER_CLIENT_CERT",
                 self.computers_firecracker_client_cert.as_str(),
@@ -590,8 +586,6 @@ impl Config {
 pub struct DockerFleetSettings {
     pub computers_control_plane_id: String,
     pub computers_host_name: String,
-    pub computers_image: String,
-    pub computers_agent_image: String,
     pub computers_docker_network: String,
     pub computers_docker_enrollment_dir: String,
     pub computers_docker_memory_gb: u32,
@@ -605,8 +599,6 @@ impl DockerFleetSettings {
                 self.computers_control_plane_id.as_str(),
             ),
             ("COMPUTERS_HOST_NAME", self.computers_host_name.as_str()),
-            ("COMPUTERS_IMAGE", self.computers_image.as_str()),
-            ("COMPUTERS_AGENT_IMAGE", self.computers_agent_image.as_str()),
             (
                 "COMPUTERS_DOCKER_NETWORK",
                 self.computers_docker_network.as_str(),

@@ -21,6 +21,8 @@ use crate::domain::ports::{
 };
 use crate::domain::service::{Clock, ComputerError};
 
+pub mod channel_images;
+pub use channel_images::{ChannelImagesPass, IMAGE_SOURCE_LIFETIME};
 mod effects;
 mod hosts;
 mod image_upgrade;

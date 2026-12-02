@@ -73,7 +73,10 @@ impl HostImages for FakeFleet {
         Ok(StagedImage::Staging)
     }
 
-    async fn staged_image(&self, _image: &ImageVersion) -> Result<StagedImage, FakeFleetError> {
+    async fn staged_image(&self, image: &ImageVersion) -> Result<StagedImage, FakeFleetError> {
+        if let Some(staged) = self.staged_by_image.lock().unwrap().get(image.as_str()) {
+            return Ok(staged.clone());
+        }
         let mut staged = self.staged.lock().unwrap();
         Ok(if staged.len() > 1 {
             staged.remove(0)
