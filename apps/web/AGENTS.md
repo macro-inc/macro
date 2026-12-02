@@ -1713,7 +1713,10 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Ready document/chat/PR/email details mark read on mount for direct links.
   A host that shows an email thread before the reader opened it (a card of
   the Notifications feed) passes `EmailThreadLoadGate` `holdRead`: its read
-  marker waits until the hold clears.
+  marker waits until the hold clears. It passes the thread view
+  `holdOpenSignals` too: rendering a message loads Macro's read-receipt pixel
+  and the mail's remote images, which tell the sender it was opened, and held
+  neither loads (`email-thread/primitives/open-signals.ts`).
   Calendar grid selections and links mark the canonical event, excluding team projections.
 - Target modern projects as `initiative` / `INITIATIVE` for entity-wide
   notification writes; reserve `project` / `PROJECT` for legacy Drive folders.
