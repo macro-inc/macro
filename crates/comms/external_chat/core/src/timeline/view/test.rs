@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::rich::{Call, CallOutcome, Poll, PollOption, SystemAction};
+use crate::rich::{Call, CallOutcome, Poll, PollOption, SystemAction};
 
 /// How a provider names an id nobody named: here, a phone number.
 fn phone_number(id: &str) -> Option<String> {
@@ -193,7 +193,7 @@ fn a_system_line_names_who_did_it_and_to_whom() {
 
 #[test]
 fn a_poll_vote_is_never_shown_on_its_own() {
-    let vote = RichContent::PollVote(crate::domain::rich::PollVote {
+    let vote = RichContent::PollVote(crate::rich::PollVote {
         selected: vec!["aa".to_owned()],
     });
 

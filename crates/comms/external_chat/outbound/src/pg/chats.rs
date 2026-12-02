@@ -1,7 +1,7 @@
 //! Added external chat entities, their attachments and staged uploads.
 use super::*;
-use crate::domain::ports::{ChatRepository, StagedUpload};
 use async_trait::async_trait;
+use external_chat_core::ports::{ChatRepository, StagedUpload};
 use macro_user_id::user_id::MacroUserIdStr;
 
 /// A shape value as an integer column.

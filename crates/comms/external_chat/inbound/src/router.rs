@@ -5,7 +5,6 @@
 //! and [`no_store`]. The OpenAPI tag keeps the routes' original module name,
 //! which the generated clients group by.
 
-use crate::domain::{models::*, ports::ChatProvider, service::ExternalChatService, timeline::*};
 use axum::extract::Query;
 use axum::{
     Json, Router,
@@ -17,6 +16,9 @@ use axum::{
 use entity_access::domain::models::{OwnerAccessLevel, ViewAccessLevel};
 use entity_access::{
     domain::ports::EntityAccessService, inbound::axum_extractors::ExternalChatAccessLevelExtractor,
+};
+use external_chat_core::{
+    models::*, ports::ChatProvider, service::ExternalChatService, timeline::*,
 };
 use macro_authorization::{
     CredentialAttribution, CredentialOrigin, MacroAuthorizationExtractor,

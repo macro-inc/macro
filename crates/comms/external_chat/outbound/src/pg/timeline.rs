@@ -1,11 +1,11 @@
 //! Queries over external chat entities, messages and read cursors.
 use super::*;
-use crate::domain::{
+use async_trait::async_trait;
+use external_chat_core::{
     ports::ChatRepository,
     rich::RichContent,
     timeline::{view::StoredVote, *},
 };
-use async_trait::async_trait;
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::{
     LinkShare, SharePermissionV2, UpdateSharePermissionRequestV2, access_level::AccessLevel,

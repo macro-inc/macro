@@ -5,8 +5,8 @@
 //! lets go of is queued in `external_chat_file_deletion` by a trigger.
 
 use super::*;
-use crate::domain::ports::{FileImport, MediaRepository};
 use async_trait::async_trait;
+use external_chat_core::ports::{FileImport, MediaRepository};
 
 /// Mark one attachment failed and tell readers on its message.
 pub async fn fail_attachment_in(

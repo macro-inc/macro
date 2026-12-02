@@ -2,8 +2,8 @@
 //! `external_chat*` tables. The helpers taking a transaction are public so a
 //! provider's own adapter writes these tables and signals the same way.
 
-use crate::domain::{models::*, ports::ExternalChatResult};
 use crate::signals;
+use external_chat_core::{models::*, ports::ExternalChatResult};
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 

@@ -1,10 +1,10 @@
 //! Publication outbox over `external_chat_message` revisions.
 
 use super::*;
-use crate::domain::ports::{
+use async_trait::async_trait;
+use external_chat_core::ports::{
     AudienceRepository, ChatEffect, EffectsRepository, MessageNotice, Origin,
 };
-use async_trait::async_trait;
 
 #[async_trait]
 impl EffectsRepository for PgExternalChatRepository {

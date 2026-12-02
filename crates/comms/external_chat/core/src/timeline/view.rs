@@ -2,7 +2,7 @@
 //! ids become people's names, votes become tallies.
 
 use super::*;
-use crate::domain::rich::{
+use crate::rich::{
     Event, Location, PollOption, RichContent, SystemAction, SystemLine, created_subject, web_link,
 };
 use std::collections::HashMap;

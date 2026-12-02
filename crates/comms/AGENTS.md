@@ -40,6 +40,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`contacts_inbound`](contacts_inbound/AGENTS.md) | Part of Contacts: the HTTP handlers, router, DTOs and swagger (feature `axum`) and the SQS worker that ingests contact-affecting events (feature `worker`), both driving … |
 | [`contacts_outbound`](contacts_outbound/AGENTS.md) | Part of Contacts: the adapters behind `contacts_core`'s ports. |
 | [`external_chat`](external_chat/AGENTS.md) | External chats: a chat from another messaging service (WhatsApp is the one provider) added to Macro as an independently shared `ExternalChat` entity. |
+| [`external_chat/core`](external_chat/core/AGENTS.md) (package `external_chat_core`) | Part of `external_chat`: the domain: models, ports and services. No I/O. |
+| [`external_chat/inbound`](external_chat/inbound/AGENTS.md) (package `external_chat_inbound`) | Part of `external_chat`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`external_chat/outbound`](external_chat/outbound/AGENTS.md) (package `external_chat_outbound`) | Part of `external_chat`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`mention_utils`](mention_utils/AGENTS.md) | Shared infrastructure for the `@mention` feature, used by messages, documents, and notifications. |
 | [`messages`](messages/AGENTS.md) | The messaging/discussions feature: anchored discussions on channels and documents. |
 | [`messages/core`](messages/core/AGENTS.md) (package `messages_core`) | Part of `messages`: the domain: models, ports and services. No direct adapter I/O. |

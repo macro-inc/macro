@@ -1,6 +1,6 @@
 //! Authorized timeline, read state and sharing operations.
 use super::*;
-use crate::domain::rich::RichContent;
+use crate::rich::RichContent;
 use entity_access::domain::models::{AccessLevel, EntityPermission};
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::{

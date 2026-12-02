@@ -522,6 +522,9 @@ members = [
   "crates/comms/channel_labels/core",
   "crates/comms/channel_labels/inbound",
   "crates/comms/channel_labels/outbound",
+  "crates/comms/external_chat/core",
+  "crates/comms/external_chat/inbound",
+  "crates/comms/external_chat/outbound",
 ]
 
 [workspace.dependencies]
@@ -1115,6 +1118,9 @@ entity_registry_db_utils = { path = "crates/entities/entity_registry_db_utils" }
 entity_registry_inbound = { path = "crates/entities/entity_registry/inbound", default-features = false }
 entity_registry_outbound = { path = "crates/entities/entity_registry/outbound", default-features = false }
 external_chat = { path = "crates/comms/external_chat" }
+external_chat_core = { path = "crates/comms/external_chat/core", default-features = false }
+external_chat_inbound = { path = "crates/comms/external_chat/inbound", default-features = false }
+external_chat_outbound = { path = "crates/comms/external_chat/outbound", default-features = false }
 favorites = { path = "crates/entities/favorites" }
 feature_flags = { path = "crates/platform/feature_flags" }
 fig_engine = { path = "crates/engines/fig_engine", default-features = false }
