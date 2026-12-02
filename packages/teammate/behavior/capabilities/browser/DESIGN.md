@@ -46,8 +46,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   Desktop tool calls are held the same way, in the session's `PreToolUse` hook
   (`behavior/agent/computer.ts`): denied as `blocked_owner_control` or `blocked_solver`, and
   refused when who drives can't be read. Their spans also say who drove when a call ended
-  (`computer.driver_end`) and whether a take-over froze the agent mid-call (`computer.paused`:
-  the event loop stood still over 5 s, so a shorter freeze goes unseen and a long stall counts).
+  (`computer.driver_end`) and whether the process was stopped mid-call (`computer.paused`: the event loop stood still
+  over 5 s, so a shorter stop goes unseen and a long stall counts).
   A take-over pauses only this computer use: the rest of the agent keeps running, a refused
   step records its drive (`capabilities/screen`), and the hand-back wakes the agent to look again
   and carry on. Anything else the agent runs (a Bash `xdotool`) is stopped at its display by the

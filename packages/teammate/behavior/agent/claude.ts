@@ -151,7 +151,7 @@ export const agentClaude = ({
   readonly screenDriver: () => Promise<ScreenDriver>;
   /** A desktop call was refused because the owner drives (`desktopActions`' `ownerRefused`). */
   readonly ownerRefused?: () => Promise<void>;
-  /** How many times this process was stopped so far (`processStops`), so a desktop call that a take-over froze says so. */
+  /** How many times this process was stopped so far (`processStops`), so a desktop call the process was stopped during says so. */
   readonly processStopped?: () => number;
   /** Told each wake's id as it starts, with its event (`wakes.ts`). */
   readonly started?: (event: EventContext, id: string) => void | Promise<void>;
