@@ -27,6 +27,25 @@ fn ids(program: &RoutineProgram) -> Vec<String> {
         .collect()
 }
 
+/// A code step's `apps` names exactly the apps its routine lists, so code
+/// that reaches for another fails the type check.
+#[test]
+fn a_code_step_sees_only_the_apps_its_routine_lists() {
+    let routine = RoutineProgram::from_task(&json!({
+        "steps": [code("Feed", None)],
+        "mcp_servers": [
+            { "app_slug": "stripe", "server_name": "Stripe" },
+            { "app_slug": "posthog", "server_name": "PostHog" },
+        ],
+    }))
+    .unwrap();
+    let files = routine.check_files();
+    assert_eq!(
+        files[0].source.lines().rev().nth(1).unwrap(),
+        r#"type StepContext = RoutineStepContext<{  }, {  }, "stripe" | "posthog">;"#
+    );
+}
+
 #[test]
 fn steps_get_ids_from_their_titles_unique_in_the_routine() {
     let mut routine = program(json!([
@@ -77,11 +96,11 @@ fn each_code_step_sees_the_outputs_of_the_steps_before_it() {
     }
     assert_eq!(
         context(&files[0]),
-        "type StepContext = RoutineStepContext<{  }, {  }>;"
+        "type StepContext = RoutineStepContext<{  }, {  }, never>;"
     );
     assert_eq!(
         context(&files[1]),
-        "type StepContext = RoutineStepContext<{ read: StepOutput<Awaited<ReturnType<typeof import('./step_0.ts')['main']>>> }, {  }>;"
+        "type StepContext = RoutineStepContext<{ read: StepOutput<Awaited<ReturnType<typeof import('./step_0.ts')['main']>>> }, {  }, never>;"
     );
     assert_eq!(files[1].title, "Last");
     // The source's own lines come first, unchanged.
@@ -111,7 +130,7 @@ fn a_step_sees_its_knobs_typed_but_not_their_values() {
     let files = with("Low", 7.0).check_files();
     assert_eq!(
         files[0].source.lines().rev().nth(1).unwrap(),
-        r#"type StepContext = RoutineStepContext<{  }, { priority: "Low" | "High \"now\""; days: number; note: string; urgent: string; notify: boolean }>;"#
+        r#"type StepContext = RoutineStepContext<{  }, { priority: "Low" | "High \"now\""; days: number; note: string; urgent: string; notify: boolean }, never>;"#
     );
     // Changing a value changes nothing the checker sees.
     assert_eq!(with(r#"High "now""#, 30.0).check_files(), files);
@@ -133,7 +152,7 @@ fn a_step_sees_an_entity_knob_as_the_sdk_handle_for_its_kinds() {
     let files = with("c1").check_files();
     assert_eq!(
         files[0].source.lines().rev().nth(1).unwrap(),
-        "type StepContext = RoutineStepContext<{  }, { bugs: ReturnType<import('@macro-inc/sdk').Macro['channels']['byId']>; target: ReturnType<import('@macro-inc/sdk').Macro['documents']['byId']> | ReturnType<import('@macro-inc/sdk').Macro['projects']['byId']> | ReturnType<import('@macro-inc/sdk').Macro['databases']['byId']> | ReturnType<import('@macro-inc/sdk').Macro['users']['byId']> }>;"
+        "type StepContext = RoutineStepContext<{  }, { bugs: ReturnType<import('@macro-inc/sdk').Macro['channels']['byId']>; target: ReturnType<import('@macro-inc/sdk').Macro['documents']['byId']> | ReturnType<import('@macro-inc/sdk').Macro['projects']['byId']> | ReturnType<import('@macro-inc/sdk').Macro['databases']['byId']> | ReturnType<import('@macro-inc/sdk').Macro['users']['byId']> }, never>;"
     );
     // Picking another item changes nothing the checker sees.
     assert_eq!(with("c2").check_files(), files);

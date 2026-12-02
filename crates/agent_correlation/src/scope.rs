@@ -163,6 +163,7 @@ const SENDS: &[(&str, &str)] = &[
         "POST",
         "/agent-sessions/{id}/code-executions/{id}/connected-apps/servers",
     ),
+    ("POST", "/routines/{id}/connected-apps/{id}/calls"),
     ("POST", "/call/{id}"),
     ("POST", "/call/meetings"),
     ("PATCH", "/call/meetings/{id}"),
