@@ -75,6 +75,9 @@ const mocks = vi.hoisted(() => {
     };
   }> = [];
   const websocketTerminations = vi.fn();
+  // The URL each graphql-ws client resolves before it opens a socket.
+  const websocketUrls: Array<() => Promise<string>> = [];
+  const resolveWebSocketUrl = vi.fn(async () => 'ws://dss.test');
   const websocketDisposals = vi.fn(async () => {});
   // The live notification handlers each client's receipt exchange was given.
   const notificationPatchHandlers: Array<
@@ -107,6 +110,7 @@ const mocks = vi.hoisted(() => {
     releaseApi: () => releaseApi?.(),
     resetQueue: () => {
       websocketHandlers.length = 0;
+      websocketUrls.length = 0;
       websocketQueries.length = 0;
       notificationPatchHandlers.length = 0;
       queuedMutationCount = 0;
@@ -137,6 +141,8 @@ const mocks = vi.hoisted(() => {
     websocketHandlers,
     websocketQueries,
     websocketTerminations,
+    websocketUrls,
+    resolveWebSocketUrl,
     websocketDisposals,
     notificationPatchHandlers,
     initializeCrmCacheOwner: vi.fn(async () => {}),
@@ -312,9 +318,11 @@ vi.mock('@macro-inc/observability', async (importOriginal) => {
 vi.mock('@service-auth/fetch', () => ({ getMacroApiToken: vi.fn() }));
 vi.mock('graphql-ws', () => ({
   createClient: (options: {
+    url: () => Promise<string>;
     on?: (typeof mocks.websocketHandlers)[number];
   }) => {
     mocks.websocketHandlers.push(options.on ?? {});
+    mocks.websocketUrls.push(options.url);
     return {
       subscribe: vi.fn(
         (
@@ -354,7 +362,8 @@ vi.mock('./graphql-soup-websocket', () => ({
   SOUP_GRAPHQL_WEBSOCKET_RETRY_ATTEMPTS: 0,
   shouldRetryGraphqlSoupWebSocket: () => false,
   waitToRetryGraphqlSoupWebSocket: vi.fn(),
-  createGraphqlSoupWebSocketUrlResolver: () => () => 'ws://dss.test',
+  createGraphqlSoupWebSocketUrlResolver: () => mocks.resolveWebSocketUrl,
+  GraphqlSoupWebSocketAuthUnavailableError: class extends Error {},
   createGraphqlSoupWebSocketLiveness: () => ({
     connected: vi.fn(),
     pong: vi.fn(),
@@ -1984,6 +1993,57 @@ describe('GraphQL Soup browser cache session gate', () => {
       }
     }
   );
+
+  it('drops notifications from a socket that named another account before its check timed out', async () => {
+    vi.useFakeTimers();
+    try {
+      const soup = await import('./graphql-soup');
+      const { publishNotificationPatch } = await import(
+        './graphql-soup-websocket'
+      );
+      const { SOCKET_IDENTITY_TIMEOUT_MS } = await import(
+        './graphql-soup-socket-identity'
+      );
+      soup.setGraphqlSoupSessionAccount('macro|new@example.com');
+      soup.getGraphqlSoupClient();
+      mocks.websocketHandlers.at(-1)?.connected?.({});
+      const check = mocks.websocketQueries.at(-1);
+      mocks.notificationPatchHandlers.at(-1)?.(
+        { __typename: 'GraphqlCacheDeletion' },
+        { error: vi.fn(), setAttr: vi.fn() }
+      );
+
+      // The result frame arrives; its `complete` does not before the timeout.
+      check?.sink.next({ data: { user: { id: 'macro|old@example.com' } } });
+      await vi.advanceTimersByTimeAsync(SOCKET_IDENTITY_TIMEOUT_MS + 1);
+
+      expect(publishNotificationPatch).not.toHaveBeenCalled();
+      expect(mocks.websocketTerminations).toHaveBeenCalledOnce();
+    } finally {
+      mocks.websocketTerminations.mockReset();
+      vi.useRealTimers();
+    }
+  });
+
+  it('fails a websocket URL resolved across a login as another account', async () => {
+    const soup = await import('./graphql-soup');
+    soup.setGraphqlSoupSessionAccount('macro|a@example.com');
+    soup.getGraphqlSoupClient();
+    const url = mocks.websocketUrls.at(-1);
+
+    await expect(url?.()).resolves.toBe('ws://dss.test');
+
+    let resolve: (url: string) => void = () => {};
+    mocks.resolveWebSocketUrl.mockImplementationOnce(
+      () => new Promise((done) => (resolve = done))
+    );
+    const resolving = url?.();
+    soup.setGraphqlSoupSessionAccount('macro|b@example.com');
+    resolve('ws://dss.test?token=old');
+    await expect(resolving).rejects.toThrow();
+
+    await expect(url?.()).resolves.toBe('ws://dss.test');
+  });
 
   it.each([
     [

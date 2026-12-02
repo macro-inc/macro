@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createGraphqlSoupSocketIdentityGate,
+  SOCKET_IDENTITY_MAX_HELD,
   SOCKET_IDENTITY_MAX_RECONNECTS,
   SOCKET_IDENTITY_TIMEOUT_MS,
 } from './graphql-soup-socket-identity';
@@ -518,6 +519,56 @@ describe('GraphQL websocket identity gate', () => {
       expect(shown).toEqual(['n3']);
     }
   );
+
+  it('keeps dropping when a login hides the account and reports it again', async () => {
+    const { gate, answers, shown, notify, terminate, report } =
+      createSessionHarness();
+    report('macro|new@example.com');
+    for (let socket = 0; socket <= SOCKET_IDENTITY_MAX_RECONNECTS; socket++) {
+      gate.connected();
+      answers[socket]?.resolve('macro|old@example.com');
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(terminate).toHaveBeenCalledTimes(SOCKET_IDENTITY_MAX_RECONNECTS);
+
+    // The same account signs in again over the socket that ran out.
+    report(undefined);
+    notify('maybe-old-account');
+    report('macro|new@example.com');
+    answers.at(-1)?.reject(new Error('server error'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(shown).toEqual([]);
+    expect(notify('n2')).toBe('dropped');
+    // The login gave the account its reconnects back.
+    expect(terminate).toHaveBeenCalledTimes(SOCKET_IDENTITY_MAX_RECONNECTS + 1);
+
+    // A verified socket delivers again.
+    gate.connected();
+    notify('n3');
+    answers.at(-1)?.resolve('macro|new@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown).toEqual(['n3']);
+  });
+
+  it('holds a bounded number of notifications while a login replaces the session', async () => {
+    const { gate, answers, shown, notify, report } = createSessionHarness();
+    report('macro|old@example.com');
+    gate.connected();
+    answers[0]?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+
+    report(undefined);
+    for (let n = 0; n < SOCKET_IDENTITY_MAX_HELD; n++)
+      expect(notify(`n${n}`)).toBe('held');
+    expect(notify('overflow')).toBe('dropped');
+
+    report('macro|old@example.com');
+    answers.at(-1)?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown).toHaveLength(SOCKET_IDENTITY_MAX_HELD);
+    expect(shown).not.toContain('overflow');
+  });
 
   it('stops reconnecting unanswered sockets after a mismatch at the same limit', async () => {
     const { gate, answers, terminate } = createHarness();

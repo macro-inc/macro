@@ -15,6 +15,13 @@ export const SOCKET_IDENTITY_TIMEOUT_MS = 5_000;
  */
 export const SOCKET_IDENTITY_MAX_RECONNECTS = 3;
 
+/**
+ * How many notifications one check holds. A login can hold the check for as
+ * long as it takes, so past this the rest are dropped: they stay in the inbox,
+ * only their banner is lost.
+ */
+export const SOCKET_IDENTITY_MAX_HELD = 50;
+
 /** What became of a notification handed to the gate. */
 export type SocketIdentityDelivery = 'delivered' | 'held' | 'dropped';
 
@@ -45,6 +52,8 @@ type Checking = {
    */
   unanswered?: boolean;
   held: HeldDelivery[];
+  /** Notifications dropped because `held` was full. */
+  overflowed: number;
   abort: AbortController;
   span: Span;
   /** Settles once the account's stand-in is on the span, which then ends. */
@@ -124,9 +133,17 @@ export function createGraphqlSoupSocketIdentityGate({
 }): SocketIdentityGate {
   let state: State = { kind: 'closed' };
   let socketOpen = false;
+  /** Reconnects spent on this signed-in account: a new account starts over. */
   let mismatches = 0;
   /** The signed-in account last reported, so a repeated report changes nothing. */
   let reportedAccount = initialAccount;
+  /**
+   * Evidence, kept apart from the reconnect count: a socket was found to be
+   * another account's while `account` was signed in, and none has been
+   * verified since. A login that hides the account and then reports the same
+   * one again leaves it in place.
+   */
+  let mismatchedFor: { account: string | undefined } | undefined;
   /**
    * A login is replacing the session, so the account is unknown on purpose:
    * the open socket may still be the previous account's, and its check waits
@@ -160,8 +177,10 @@ export function createGraphqlSoupSocketIdentityGate({
     check.abort.abort();
     check.span.setAttr('websocket.identity.outcome', outcome);
     check.span.setAttr('websocket.identity.held', check.held.length);
+    check.span.setAttr('websocket.identity.overflowed', check.overflowed);
     if (outcome === 'mismatch') {
       state = { kind: 'mismatched' };
+      mismatchedFor = { account: reportedAccount };
       mismatches += 1;
       const reconnect = mismatches <= SOCKET_IDENTITY_MAX_RECONNECTS;
       check.span.setAttr('websocket.identity.mismatches', mismatches);
@@ -182,7 +201,7 @@ export function createGraphqlSoupSocketIdentityGate({
       // account is most likely that account's again: an unanswered check
       // keeps dropping rather than showing what it held, and reconnects to
       // try again, within the same limit.
-      if (mismatches > 0) {
+      if (mismatchedFor && mismatchedFor.account === reportedAccount) {
         state = { kind: 'mismatched' };
         mismatches += 1;
         const reconnect = mismatches <= SOCKET_IDENTITY_MAX_RECONNECTS;
@@ -194,7 +213,10 @@ export function createGraphqlSoupSocketIdentityGate({
         return;
       }
     }
-    if (outcome === 'verified') mismatches = 0;
+    if (outcome === 'verified') {
+      mismatches = 0;
+      mismatchedFor = undefined;
+    }
     state = { kind: 'open', account };
     check.span.run(() => {
       for (const deliver of check.held) run(deliver, check.span);
@@ -248,6 +270,7 @@ export function createGraphqlSoupSocketIdentityGate({
       account: reportedAccount,
       timed: false,
       held,
+      overflowed: 0,
       abort: new AbortController(),
       // The runtime would tag the span with the email-bearing user id;
       // `user.id_hash` stands in for it.
@@ -266,6 +289,7 @@ export function createGraphqlSoupSocketIdentityGate({
     check.abort.abort();
     check.span.setAttr('websocket.identity.outcome', outcome);
     check.span.setAttr('websocket.identity.dropped', check.held.length);
+    check.span.setAttr('websocket.identity.overflowed', check.overflowed);
     endSpan(check);
   };
 
@@ -322,6 +346,7 @@ export function createGraphqlSoupSocketIdentityGate({
           state.unanswered ? 'unanswered' : 'account_changed'
         );
         state.span.setAttr('websocket.identity.held', state.held.length);
+        state.span.setAttr('websocket.identity.overflowed', state.overflowed);
         state.abort.abort();
         endSpan(state);
         startCheck(state.held);
@@ -347,6 +372,10 @@ export function createGraphqlSoupSocketIdentityGate({
             return 'delivered';
           })
           .with({ kind: 'checking' }, (check): SocketIdentityDelivery => {
+            if (check.held.length >= SOCKET_IDENTITY_MAX_HELD) {
+              check.overflowed += 1;
+              return 'dropped';
+            }
             check.held.push(deliver);
             return 'held';
           })

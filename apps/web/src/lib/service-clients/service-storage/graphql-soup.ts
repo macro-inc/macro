@@ -127,6 +127,7 @@ import {
   createGraphqlSoupWebSocketLiveness,
   createGraphqlSoupWebSocketUrlResolver,
   type GraphqlNotificationPatch,
+  GraphqlSoupWebSocketAuthUnavailableError,
   publishNotificationPatch,
   SOUP_GRAPHQL_WEBSOCKET_RETRY_ATTEMPTS,
   shouldRetryGraphqlSoupWebSocket,
@@ -307,18 +308,18 @@ function querySocketViewer(
 ): Promise<string | undefined> {
   if (signal.aborted) return Promise.reject(signal.reason);
   return new Promise((resolve, reject) => {
-    let viewer: string | undefined;
     const unsubscribe = client.subscribe<SocketViewerQuery>(
       { query: SOCKET_VIEWER_QUERY },
       {
-        next: (result) => {
-          // `user` is non-null in the schema, but a throw here reaches
-          // graphql-ws's message handler, which closes the socket for good
-          // (4400). An unexpected shape reads as no viewer instead.
-          viewer = result.data?.user?.id;
-        },
+        // Answered from the result frame, not the `complete` after it: the
+        // check's timeout could otherwise land between the two and release
+        // notifications from a socket that had just named another account.
+        // `user` is non-null in the schema, but a throw here reaches
+        // graphql-ws's message handler, which closes the socket for good
+        // (4400). An unexpected shape reads as no viewer instead.
+        next: (result) => resolve(result.data?.user?.id),
         error: reject,
-        complete: () => resolve(viewer),
+        complete: () => resolve(undefined),
       }
     );
     signal.addEventListener(
@@ -380,7 +381,16 @@ function createGraphqlSoupWebSocketClient(
     hashAccount: (account) => contentHash(new TextEncoder().encode(account)),
   });
   const client = createGraphqlWsClient({
-    url: resolveWebSocketUrl,
+    url: async () => {
+      const switches = sessionAccountSwitches;
+      const url = await resolveWebSocketUrl();
+      // terminate() cannot stop an attempt still resolving its URL, and one
+      // resolved across a login as another account would authenticate as the
+      // previous one: it fails and retries with the new account's credentials.
+      if (switches !== sessionAccountSwitches)
+        throw new GraphqlSoupWebSocketAuthUnavailableError();
+      return url;
+    },
     connectionParams: () =>
       Telemetry.span('graphql.websocket.connection_params', async (span) => {
         const mail = await mailCacheProfile();
@@ -628,6 +638,9 @@ let sessionAccountReplacing = false;
 // The last account the session reported, kept through a login's pending
 // window, so a login as another account is told apart from a cold start.
 let lastSessionAccount: string | undefined;
+// Counts logins as another account. A websocket URL resolved across one may
+// carry the previous account's token.
+let sessionAccountSwitches = 0;
 // This tab's live websockets, whose identity gates hear account changes.
 const liveWebsockets = new Set<GraphqlSoupWebSocket>();
 
@@ -655,6 +668,7 @@ export function setGraphqlSoupSessionAccount(
     lastSessionAccount !== undefined &&
     accountId !== lastSessionAccount;
   if (accountId !== undefined) lastSessionAccount = accountId;
+  if (switched) sessionAccountSwitches += 1;
   for (const websocket of liveWebsockets) {
     // Before the gate hears of it, so it checks the reopened socket rather
     // than the one being closed.
