@@ -213,7 +213,10 @@ impl<E: SoupEntityEdges> TaskMutationRoot<E> {
             Some(_) => Err(async_graphql::Error::new(
                 "Soup returned a non-document entity for a task",
             )),
-            None => Err(async_graphql::Error::new("the created task is unavailable")),
+            // The create committed: an error the client would retry would
+            // send it again, so this one is terminal.
+            None => Err(async_graphql::Error::new("the created task is unavailable")
+                .extend_with(|_, ext| ext.set("code", "NOT_FOUND"))),
         }
     }
 }
