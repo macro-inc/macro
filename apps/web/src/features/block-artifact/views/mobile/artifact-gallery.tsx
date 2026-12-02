@@ -1,7 +1,7 @@
 /**
  * The Artifacts page on touch: the view's mobile header over the page's
- * tabs, a search field and a list of rows; a tap opens an artifact, Remix
- * remixes it.
+ * tabs, a search field and a list of rows, each with a small live preview of
+ * its page while in view; a tap opens an artifact, Remix remixes it.
  */
 
 import { SearchBar } from '@app/components/view-shell';
@@ -11,19 +11,23 @@ import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import { For } from 'solid-js';
 import { GalleryRow } from '../../components/gallery-entry';
 import type { ArtifactsPageModel } from '../../core/gallery';
+import { createPreviewSlotPool } from '../../primitives/create-preview-slots';
 import { ArtifactsTabs } from '../shared/artifacts-tabs';
 import { GalleryBody } from '../shared/gallery-body';
 
 function RowSkeletons() {
   return (
     <ListSkeleton.Root label={t('artifacts.gallery')} class="px-4 pt-2">
-      <ListSkeleton.Row>
+      <ListSkeleton.Row class="gap-3 touch:h-14">
+        <ListSkeleton.Bar class="h-10 w-16 rounded-md" />
         <ListSkeleton.Bar class="h-4 w-48" />
       </ListSkeleton.Row>
-      <ListSkeleton.Row>
+      <ListSkeleton.Row class="gap-3 touch:h-14">
+        <ListSkeleton.Bar class="h-10 w-16 rounded-md" />
         <ListSkeleton.Bar class="h-4 w-40" />
       </ListSkeleton.Row>
-      <ListSkeleton.Row>
+      <ListSkeleton.Row class="gap-3 touch:h-14">
+        <ListSkeleton.Bar class="h-10 w-16 rounded-md" />
         <ListSkeleton.Bar class="h-4 w-56" />
       </ListSkeleton.Row>
     </ListSkeleton.Root>
@@ -33,6 +37,7 @@ function RowSkeletons() {
 export function MobileArtifactGalleryView(props: {
   model: ArtifactsPageModel;
 }) {
+  const slots = createPreviewSlotPool();
   return (
     <div class="flex size-full min-h-0 min-w-0 flex-col pt-(--mobile-content-inset-top)">
       <MobileHeader>
@@ -55,6 +60,7 @@ export function MobileArtifactGalleryView(props: {
                 <GalleryRow
                   item={item}
                   remixing={props.model.remixingId() === item.documentId}
+                  slots={slots}
                   onOpen={() => props.model.open(item.documentId)}
                   onRemix={() => props.model.remix(item.documentId)}
                 />

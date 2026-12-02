@@ -1,7 +1,7 @@
 /**
  * The Artifacts page on desktop: a list header with the page's tabs, New
- * (ask an agent) and Search over a grid of cards, each opening or remixing
- * its artifact.
+ * (ask an agent) and Search over a grid of cards, each with a live preview
+ * of its page while in view, opening or remixing its artifact.
  */
 
 import { useViewTabHotkeys } from '@app/components/view-shell';
@@ -20,6 +20,7 @@ import { Card } from '@ui';
 import { createSignal, For, Index } from 'solid-js';
 import { GalleryCard } from '../components/gallery-entry';
 import type { ArtifactsPageModel, ArtifactsTab } from '../core/gallery';
+import { createPreviewSlotPool } from '../primitives/create-preview-slots';
 import { ArtifactsTabs, artifactsTabLabel } from './shared/artifacts-tabs';
 import { GalleryBody } from './shared/gallery-body';
 
@@ -32,6 +33,7 @@ function CardSkeletons() {
       <Index each={Array.from({ length: 6 })}>
         {() => (
           <Card variant="raised">
+            <Card.Media class="aspect-[16/10] border-b border-edge-divider" />
             <Card.Header>
               <ListSkeleton.Bar class="h-4 w-1/2" />
               <ListSkeleton.Bar class="h-3 w-3/4" />
@@ -49,6 +51,7 @@ function CardSkeletons() {
 
 export function ArtifactGalleryView(props: { model: ArtifactsPageModel }) {
   const [tabsElement, setTabsElement] = createSignal<HTMLElement>();
+  const slots = createPreviewSlotPool();
   const panel = useSplitPanel();
   if (panel) {
     useViewTabHotkeys<ArtifactsTab>({
@@ -93,6 +96,7 @@ export function ArtifactGalleryView(props: { model: ArtifactsPageModel }) {
                 <GalleryCard
                   item={item}
                   remixing={props.model.remixingId() === item.documentId}
+                  slots={slots}
                   onOpen={(shiftKey) =>
                     props.model.open(item.documentId, shiftKey)
                   }
