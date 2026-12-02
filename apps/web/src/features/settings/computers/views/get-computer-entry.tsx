@@ -2,7 +2,7 @@ import { t } from '@app/lib/i18n';
 import { useSettingsState } from '@core/constant/SettingsState';
 import CheckIcon from '@icon/system/regular/check.svg';
 import HardDrivesIcon from '@icon/system/regular/hard-drives.svg';
-import { useComputerOffersQuery } from '@queries/computers/computers';
+import { useComputerOfferQuery } from '@queries/computers/computers';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import { Button } from '@ui';
 import { For, Show } from 'solid-js';
@@ -10,7 +10,7 @@ import { MachineRow } from '../../components/connected-runtimes-section';
 import { HarnessIcon } from '../../integration-ui';
 import { SettingsCard, SettingsSurface } from '../../primitives';
 import { useTeamComputers } from '../primitives/team-computers';
-import { fromPriceText, offersBlockedByPlan } from './MacroComputers';
+import { offerBlockedByPlan, offerPriceText } from './MacroComputers';
 
 /**
  * The top of Settings → Machines for a team admin who can buy a computer: a
@@ -25,17 +25,16 @@ export function GetComputerEntry(props: {
   const isAdmin = useIsTeamAdmin();
   const { canPurchase } = useTeamComputers();
   const shown = () => canPurchase() && isAdmin();
-  // Runs as soon as the entry shows, so the dialog opens with the sizes.
-  const offers = useComputerOffersQuery(shown);
+  // Runs as soon as the entry shows, so the dialog opens with the offer.
+  const offer = useComputerOfferQuery(shown);
   const settings = useSettingsState();
-  const planBlock = () => offersBlockedByPlan(offers);
-  const price = (placement: 'leading' | 'inline') =>
-    fromPriceText(offers.isSuccess ? offers.data : undefined, placement);
+  const planBlock = () => offerBlockedByPlan(offer);
+  const price = () => offerPriceText(offer.isSuccess ? offer.data : undefined);
   const facts = () =>
     [
       t('computers.factAlwaysOn'),
       t('computers.factClaudePlans'),
-      price('leading'),
+      price(),
     ].filter((fact): fact is string => Boolean(fact));
 
   const action = (size: 'sm' | 'lg') => (
@@ -111,7 +110,7 @@ export function GetComputerEntry(props: {
               name={t('computers.getComputer')}
               meta={
                 planBlock()?.message ??
-                [t('computers.getComputerValueShort'), price('inline')]
+                [t('computers.getComputerValueShort'), price()]
                   .filter(Boolean)
                   .join(' · ')
               }

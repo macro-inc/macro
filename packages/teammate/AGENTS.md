@@ -4,7 +4,7 @@
 
 `@macro-inc/teammate`: everything an agent teammate does, as one versioned
 package (`version` in `package.json`, semver). Its capabilities, their prompts,
-the charter, the composer, the guards and the Claude brain. An agent's own
+the charter, the composer, the guards and the brain (Pi, `behavior/agent/pi/`). An agent's own
 repository (rendered from `../starter-agent`) is who it is: `agent.json`,
 `AGENT.md` (standing instructions), `config/`, its own `capabilities/`
 (loaded by `behavior/context/own.ts`), its memory, and the `teammate`
@@ -16,14 +16,27 @@ version it was made for. The repository's `cli.ts` imports this package's.
   `behavior/context`, paths only through config).
 - `PROMPTS.md`: every prompt each wake, call and side model gets, and the plan.
 - `behavior/index.ts`: the whole behavior; `index.ts` builds the real context;
-  `cli.ts` is `bin/agent`.
+  `cli.ts` is `bin/agent` (`commands.ts` for everything run as the agent).
+- `eval/`: `bin/agent eval`, the brain evaluation (Pi brain spec): 27 fixtures
+  woken through each arm's real brain, charter, requests and guards, in a world
+  of stand-in Macro capabilities. Each stand-in is checked against the real
+  function with `mirror` (`eval/world/mirror.ts`), so a changed signature fails
+  the typecheck: change the stand-in with it. Pi runs on the configured arm's
+  model roles, using an existing teammate relay or `MUPPET_CREDENTIALS_FILE`.
+  Browser tasks need `EVAL_CHROMIUM` or `chromium` on PATH. Results land in
+  `results.md`.
 
 ## Prompts
 
 Prompt prose is a `.md` file beside the code that fills it in (`fill` from
 `behavior/prompt/fill.ts`: `{{name}}` placeholders; a missing or unused value
-throws). The charter is `behavior/prompt/charter.ts`: product sections around
-the repository's `AGENT.md`. Change wording in the file, never in a TypeScript
+throws). The charter is `behavior/prompt/charter.ts`, in layers:
+`charter({ principles, standing })` gives the packaged base under "From Macro,
+who made you" (ending with `charter/base-wins.md`), then the repository's
+`PRINCIPLES.md`, then its `AGENT.md` under "From your owner".
+`charter/mention-tags.md` is a copy of `crates/prompt/src/mention_tags.md`,
+since the runtime ships this package alone; `prompt/test/mention-tags.test.ts`
+holds them equal, so change both together. Change wording in the file, never in a TypeScript
 string; `behavior/prompt/test/prompts.test.ts` snapshots every prompt, so a
 wording change is reviewed as its snapshot diff (`bun test --update-snapshots`).
 
@@ -44,11 +57,43 @@ in `packages/sdk`:
 
 ## Gotchas
 
+- `capabilities/<area>/index.ts` re-exports `behavior/capabilities/<area>`:
+  the path models guess for a capability (`@macro-inc/teammate/capabilities/chat`),
+  named in the charter's "How you run". A new area gets its file there too
+  (`test/capability-paths.test.ts` fails without it).
+
 - Anything in an agent's repository is read from `config.root` (the
   workspace), never beside this package: the package is read-only on a
   computer. `config/screen.json` is the example: the agent tunes it.
 - Raise `version` once per release, not per change: it is in the root
   `bun.lock`, so a bump also refreshes `nix-support/node_modules-hashes.json`.
   Raise `muppetApi` only after muppet's `apiLevel`.
+- A change to files every existing brain has (`AGENT.md` wording, a config
+  key, a state layout) is a brain migration in `.migrations/<NN>/` plus the
+  same change in `../starter-agent`, not code here: see
+  `docs/design/brain-migrations.md` and `.migrations/README.md`.
+- The brain is Pi, in this process: `behavior/agent/pi/` (the adapter),
+  `behavior/context/pi.ts` (runtime and sessions; nothing discovered, only the packaged skills, `behavior/agent/skills.ts`),
+  `behavior/context/tool-host/` (`bash`/`read`/`write`/`edit` in a sandboxed
+  child) and `behavior/context/sessions.ts` (the live session files, one
+  writer each). Code asks for a model role, never a model
+  (`behavior/agent/roles.ts`). See `ARCHITECTURE.md` for overrides, escalation,
+  and eval arms. Voice calls have their own Pi session on the `call` role,
+  copied scrubbed to `state/private/sessions/call/<month>/` at the end.
+  Side questions use single model calls through `behavior/context/side.ts`.
+  `offline.test.ts` needs
+  `unshare` and `strace` and is skipped without them.
+- The harness knows each wake, never from the model: every wake's model
+  calls carry its wake id (Pi's request headers, `wakeHeader` in
+  `context/wake-header.ts`), and every wake, however it ends, finishes
+  (`spannedWakes` in `agent/wake.ts`, `finishWake` in `agent/billing.ts`)
+  through `/brain/teammate/*` on the relay
+  (`behavior/context/harness.ts`: one POST, answers read against the Rust
+  route's type, every failure a value, every call given up after
+  `harnessTimeoutMs` so a hung harness never holds a wake or a script). What the agent costs is its model
+  calls at API prices, metered by the harness. The work
+  log (`capabilities/work-log`) is for people; a failed write is logged in
+  the `work-log` stream, a failed finish in `wakes`. The local budget
+  ledger (`budget.ts`) stays a safety cap on model spend.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

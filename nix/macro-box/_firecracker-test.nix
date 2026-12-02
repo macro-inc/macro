@@ -157,6 +157,10 @@ pkgs.testers.runNixOSTest {
         machine.fail("test -e /var/lib/macrod/agent.env")
         machine.succeed("test ! -e /run/macro-agent-inbox/agent.env")
         machine.succeed("rm -r /run/macro-agent-inbox")
+        # Its desktop starts with macro's session, not after an agent.
+        machine.fail("test -e /run/macro/desktop-deferred")
+        machine.fail("systemctl is-active --quiet macro-agent-desktop.timer")
+        machine.wait_for_open_port(5900)
 
     with subtest("a drive the host grows grows its mounted filesystem"):
         # drive1 is the root disk (vda); drive2, the first empty disk, is /dev/vdb.
@@ -179,8 +183,21 @@ pkgs.testers.runNixOSTest {
     with subtest("an agent's computer gives macro no sudo and installs the agent's environment"):
         machine.fail("runuser -u macro -- sudo -n true")
         machine.wait_for_unit("macro-agent.target")
+
+    with subtest("an agent's desktops start once the agent has started"):
+        machine.succeed("systemctl is-active --quiet macro-agent-desktop.path")
+        machine.succeed("systemctl is-active --quiet macro-agent-desktop.timer")
+        machine.fail("systemctl is-active --quiet macro-agent-desktop.target")
+        machine.fail("systemctl is-active --quiet macro-agent-display.service")
+        # What the runtime writes once its boot is healthy, as it reports
+        # online (MUPPET_LAST_GOOD_FILE).
+        last_good = "/home/macro/agent/state/last-good"
+        machine.succeed(f"runuser -u macro -- sh -c 'echo 0000000000000000000000000000000000000000 > {last_good}'")
+        machine.wait_for_unit("macro-agent-desktop.target")
         machine.wait_for_unit("macro-agent-display.service")
         machine.wait_for_unit("macro-agent-browser.service")
+        machine.wait_for_unit("macro-desktop.service")
+        machine.succeed(f"rm {last_good}")
 
     with subtest("the service's ApplyAgent reaches the agent through macrod and starts it"):
         # macrod enrolls from MMDS against the fake Macro, which sends
@@ -189,7 +206,7 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds("grep -Fx 'MACRO_AGENT_NAME=\"Applied\"' /var/lib/macrod/agent.env", timeout=60)
         machine.succeed("stat -c '%U %a' /var/lib/macrod/agent.env | grep -x 'macro 600'")
         machine.wait_until_succeeds("journalctl -u macro-agent.service -o cat | grep -F 'Started Macro agent teammate'")
-        machine.succeed("test ! -e /run/macro-agent-inbox/agent.env")
+        machine.wait_until_succeeds("test ! -e /run/macro-agent-inbox/agent.env")
 
     with subtest("macro's own write to the inbox is installed the same way"):
         # The fake Macro sends ApplyAgent again on every reconnect, which
@@ -202,7 +219,7 @@ pkgs.testers.runNixOSTest {
         machine.succeed("runuser -u macro -- sh -c 'echo MACRO_AGENT_NAME=Ada > /run/macro-agent-inbox/agent.partial && mv /run/macro-agent-inbox/agent.partial /run/macro-agent-inbox/agent.env'")
         machine.wait_until_succeeds("grep -x MACRO_AGENT_NAME=Ada /var/lib/macrod/agent.env")
         machine.succeed("stat -c '%U %a' /var/lib/macrod/agent.env | grep -x 'macro 600'")
-        machine.succeed("test ! -e /run/macro-agent-inbox/agent.env")
+        machine.wait_until_succeeds("test ! -e /run/macro-agent-inbox/agent.env")
         # The setup trace is installed root-owned and read-only, once.
         machine.succeed(f"grep -x {trace} /run/macrod/agent-traceparent")
         machine.succeed("stat -c '%U %a' /run/macrod/agent-traceparent | grep -x 'root 644'")
@@ -246,11 +263,31 @@ pkgs.testers.runNixOSTest {
         machine.succeed("test ! -e /var/lib/macrod/agent.env.new")
 
     with subtest("a cold boot of a restored computer mounts its /home at boot"):
+        # Lingering stays enabled on the root disk, so logind starts macro's
+        # session at boot, before macro-restore has the role.
         machine.shutdown()
         machine.start()
         machine.wait_for_unit("macro-home.target")
         machine.succeed("grep -x kept /home/macro/work/kept")
         machine.wait_for_unit(macro_session)
         assert machine.succeed("cat /etc/machine-id").strip() == second_id
+
+    with subtest("an agent that never starts still gets its desktops, after a while"):
+        # The agent can't clone its repository here, so it never marks a
+        # healthy boot: macro's desktop and the agent's wait for the timer.
+        machine.wait_for_unit("macro-agent-desktop.target", timeout=120)
+        machine.wait_for_unit("macro-agent-browser.service")
+        machine.wait_for_unit("macro-desktop.service")
+        machine.fail("test -e /run/macro/desktop-deferred")
+        machine.wait_for_open_port(5901)
+        machine.wait_until_succeeds("curl --silent --fail http://127.0.0.1:9222/json/version", timeout=120)
+        def started_us(unit):
+            return int(machine.succeed(f"systemctl show {unit} --property=ActiveEnterTimestampMonotonic --value"))
+        waited = started_us("macro-agent-display.service") - started_us("macro-agent-desktop.timer")
+        assert waited >= 29_000_000, waited
+        # macro's lingering session skipped its desktop until then: the
+        # marker was there before logind.
+        machine.succeed("systemctl show macro-desktop-defer.service --property=Result --value | grep -x success")
+        machine.succeed("journalctl -b | grep -F 'ConditionPathExists=!/run/macro/desktop-deferred'")
   '';
 }

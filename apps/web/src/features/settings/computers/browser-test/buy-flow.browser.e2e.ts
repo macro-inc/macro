@@ -5,65 +5,32 @@ import {
   type Route,
   test,
 } from '@playwright/test';
-import type { ComputerStatus, SizeOffer } from '@service-auth/computers';
+import type { ComputerOffer, ComputerStatus } from '@service-auth/computers';
 import type { Harness as RegisteredHarness } from '@service-storage/client';
 
 /** Where to also copy every screenshot, for a PR; unset keeps them in test-results. */
 const screenshotDirectory = process.env.COMPUTERS_SCREENSHOT_DIR;
 
-const offers: SizeOffer[] = [
-  {
-    size: 'standard',
-    vcpus: 2,
-    memoryGb: 8,
-    diskGb: 64,
-    quote: {
-      size: 'standard',
-      priceId: 'price_standard',
-      amount: 4000,
-      currency: 'usd',
-      interval: 'month',
-    },
-    soldOut: false,
+const offer: ComputerOffer = {
+  vcpus: 4,
+  memoryGb: 8,
+  diskGb: 100,
+  quote: {
+    priceId: 'price_computer',
+    amount: 4000,
+    currency: 'usd',
+    interval: 'month',
   },
-  {
-    size: 'large',
-    vcpus: 4,
-    memoryGb: 16,
-    diskGb: 128,
-    quote: {
-      size: 'large',
-      priceId: 'price_large',
-      amount: 8000,
-      currency: 'usd',
-      interval: 'month',
-    },
-    soldOut: false,
-  },
-  {
-    size: 'xl',
-    vcpus: 8,
-    memoryGb: 32,
-    diskGb: 256,
-    quote: {
-      size: 'xl',
-      priceId: 'price_xl',
-      amount: 16000,
-      currency: 'usd',
-      interval: 'month',
-    },
-    soldOut: true,
-  },
-];
+  soldOut: false,
+};
 
 const computer: ComputerStatus = {
   id: 'computer-1',
   name: "Maya's Agent Box",
-  size: 'large',
   vcpus: 4,
-  memoryGib: 16,
-  diskGib: 128,
-  catalogEntry: 'large@2026-11',
+  memoryGib: 8,
+  diskGib: 100,
+  catalogEntry: 'standard@2026-11',
   status: 'setting_up',
   billing: 'active',
   setup: { step: 'creating', position: 1, total: 4 },
@@ -127,7 +94,7 @@ test.beforeEach(async ({ page }) => {
 
 /**
  * A Machines page whose team has no computers, with Get a computer pressed
- * while the sizes are still loading. Only then does `answer` reply: a refusal
+ * while the offer is still loading. Only then does `answer` reply: a refusal
  * that lands first turns the row into its own notice, and there is no dialog
  * to open.
  */
@@ -143,7 +110,7 @@ async function openBuyFlow(
     if (route.request().method() === 'GET') return json(route, 200, []);
     return route.fallback();
   });
-  await page.route('**/auth/team/computers/offers', async (route) => {
+  await page.route('**/auth/team/computers/offer', async (route) => {
     await dialogOpened;
     return answer(route);
   });
@@ -154,14 +121,14 @@ async function openBuyFlow(
 }
 
 for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
-  test(`shows a skeleton while sizes load, then the sizes, and buys through to ${ending}`, async ({
+  test(`shows a skeleton while the offer loads, then the computer, and buys through to ${ending}`, async ({
     page,
   }) => {
     // Agents settings are a large graph on a cold server.
     test.setTimeout(120_000);
-    let releaseOffers = () => {};
-    const offersReady = new Promise<void>((resolve) => {
-      releaseOffers = resolve;
+    let releaseOffer = () => {};
+    const offerReady = new Promise<void>((resolve) => {
+      releaseOffer = resolve;
     });
     let computers: ComputerStatus[] = [];
     let chargeConfirmedAt = Number.POSITIVE_INFINITY;
@@ -184,9 +151,9 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
         state: 'confirming',
       });
     });
-    await page.route('**/auth/team/computers/offers', async (route) => {
-      await offersReady;
-      return json(route, 200, offers);
+    await page.route('**/auth/team/computers/offer', async (route) => {
+      await offerReady;
+      return json(route, 200, offer);
     });
     await page.route('**/auth/team/computers/*/setup-complete', (route) => {
       computers = computers.map((current) => ({
@@ -205,11 +172,11 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
     await page.getByRole('button', { name: 'Get a computer' }).click();
     await expect(dialog(page)).toBeVisible();
     await expect(
-      dialog(page).getByRole('status', { name: 'Loading computer sizes' })
+      dialog(page).getByRole('status', { name: 'Loading the computer' })
     ).toBeVisible();
     await shoot(page, 'buy-loading');
 
-    releaseOffers();
+    releaseOffer();
     const steps = dialog(page).getByRole('list', { name: 'Setup steps' });
     const phone = test.info().project.name === 'phone';
     await expect(steps.getByRole('listitem')).toHaveText(
@@ -225,16 +192,12 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
       );
     expect(new Set(tops).size).toBe(1);
     await expect(
-      dialog(page).getByRole('radio', { name: 'Large' })
+      dialog(page).getByText('4 vCPU · 8 GB · 100 GB · $40.00/month')
     ).toBeVisible();
-    await expect(
-      dialog(page).getByRole('radio', { name: 'XL' })
-    ).toBeDisabled();
-    await shoot(page, 'buy-sizes');
+    await shoot(page, 'buy-computer');
 
-    await dialog(page).getByRole('radio', { name: 'Large' }).check();
     await dialog(page)
-      .getByRole('button', { name: 'Buy · $80.00/month' })
+      .getByRole('button', { name: 'Buy · $40.00/month' })
       .click();
     // Buy waits up to five seconds for the computer before setup goes on.
     await expect(
@@ -489,8 +452,8 @@ test('keeps both Claude options reachable above the footer at short heights, wit
     computers = [computer];
     return json(route, 200, { computerId: 'computer-1', state: 'ready' });
   });
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
+  await page.route('**/auth/team/computers/offer', (route) =>
+    json(route, 200, offer)
   );
 
   await page.goto('/?after=guided');
@@ -558,8 +521,8 @@ test('a failed setup says why, offers Retry, and carries on after it', async ({
     computers = [failedWithReason];
     return json(route, 200, { computerId: 'computer-1', state: 'ready' });
   });
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
+  await page.route('**/auth/team/computers/offer', (route) =>
+    json(route, 200, offer)
   );
   await page.route('**/auth/team/computers/*/retry', (route) => {
     computers = [computer];
@@ -687,12 +650,12 @@ test('computers being unavailable, and a billing provider failure, each read as 
   await shoot(page, 'error-provider');
 });
 
-test('a dropped connection says so and Retry loads the sizes', async ({
+test('a dropped connection says so and Retry loads the computer', async ({
   page,
 }) => {
   let failing = true;
   await openBuyFlow(page, (route) =>
-    failing ? route.abort('failed') : json(route, 200, offers)
+    failing ? route.abort('failed') : json(route, 200, offer)
   );
   const alert = dialog(page).getByRole('alert');
   await expect(alert).toHaveText(
@@ -703,7 +666,7 @@ test('a dropped connection says so and Retry loads the sizes', async ({
   failing = false;
   await dialog(page).getByRole('button', { name: 'Retry' }).click();
   await expect(
-    dialog(page).getByRole('radio', { name: 'Large' })
+    dialog(page).getByText('4 vCPU · 8 GB · 100 GB · $40.00/month')
   ).toBeVisible();
 });
 
@@ -713,14 +676,14 @@ test('a request that never answers times out instead of spinning forever', async
   test.setTimeout(90_000);
   let hanging = true;
   await openBuyFlow(page, async (route) => {
-    if (!hanging) return json(route, 200, offers);
+    if (!hanging) return json(route, 200, offer);
     // Never answered; the client gives up first.
     await new Promise<void>((resolve) => setTimeout(resolve, 40_000));
     return route.abort('timedout');
   });
   const alert = dialog(page).getByRole('alert');
   await expect(alert).toHaveText(
-    'Loading computer sizes took too long. Try again.',
+    'Loading the computer took too long. Try again.',
     { timeout: 40_000 }
   );
   await shoot(page, 'error-timeout');
@@ -728,14 +691,18 @@ test('a request that never answers times out instead of spinning forever', async
   hanging = false;
   await dialog(page).getByRole('button', { name: 'Retry' }).click();
   await expect(
-    dialog(page).getByRole('radio', { name: 'Large' })
+    dialog(page).getByText('4 vCPU · 8 GB · 100 GB · $40.00/month')
   ).toBeVisible();
 });
 
-test('with no size on offer, the step shows only why', async ({ page }) => {
-  await openBuyFlow(page, (route) => json(route, 200, []));
+test('with the computer sold out, the step shows only why', async ({
+  page,
+}) => {
+  await openBuyFlow(page, (route) =>
+    json(route, 200, { ...offer, soldOut: true })
+  );
   await expect(dialog(page)).toContainText(
-    'No computer sizes are available right now.'
+    'No computers are available right now.'
   );
   await expect(dialog(page)).toContainText(
     "Macro's hosts have no room for a new computer. Try again later."
@@ -744,7 +711,7 @@ test('with no size on offer, the step shows only why', async ({ page }) => {
   await expect(dialog(page).getByRole('button', { name: /^Buy/ })).toHaveCount(
     0
   );
-  await shoot(page, 'no-sizes');
+  await shoot(page, 'sold-out');
 });
 
 test('Buy is one dialog with no steps: it gets the computer, sets up its agent, and ends on Chat', async ({
@@ -772,8 +739,8 @@ test('Buy is one dialog with no steps: it gets the computer, sets up its agent, 
     computers = [{ ...computer, status: 'setting_up' }];
     return json(route, 200, { computerId: 'computer-1', state: 'ready' });
   });
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
+  await page.route('**/auth/team/computers/offer', (route) =>
+    json(route, 200, offer)
   );
   await page.route('**/auth/team/computers/*/setup-complete', (route) => {
     computers = computers.map((current) => ({
@@ -845,8 +812,8 @@ test('a runtime outside the rollout says so, and Retry visibly tries again', asy
     computers = [up];
     return json(route, 200, { computerId: 'computer-1', state: 'ready' });
   });
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
+  await page.route('**/auth/team/computers/offer', (route) =>
+    json(route, 200, offer)
   );
   await page.route('**/auth/team/computers/*/setup-complete', (route) => {
     computers = computers.map((current) => ({
@@ -923,8 +890,8 @@ test('a caller without rights to the computer is told so, with no Retry', async 
     computers = [up];
     return json(route, 200, { computerId: 'computer-1', state: 'ready' });
   });
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
+  await page.route('**/auth/team/computers/offer', (route) =>
+    json(route, 200, offer)
   );
   await page.route('**/auth/team/computers/*/setup-complete', (route) => {
     computers = computers.map((current) => ({
@@ -964,26 +931,36 @@ test('a caller without rights to the computer is told so, with no Retry', async 
   );
 });
 
-test('a declined card keeps Buy open with Update card, and no room marks the size', async ({
+test('a declined card keeps Buy open with Update card, and no room reads as sold out', async ({
   page,
 }) => {
   const refusals = [
     { status: 402, body: { message: 'Declined', code: 'payment_declined' } },
     {
       status: 409,
-      body: { message: 'No room', code: 'no_room', size: 'standard' },
+      body: { message: 'No room', code: 'no_room' },
     },
   ];
+  // After the no-room refusal the offer is read again; that read waits
+  // until the test releases it, so the refusal's sold-out state holds.
+  let offerHeld: Promise<void> | undefined;
+  let releaseOffer = () => {};
   await page.route('**/auth/team/computers', (route) => {
     if (route.request().method() === 'GET') return json(route, 200, []);
     const refusal = refusals.shift();
+    if (refusal?.body.code === 'no_room') {
+      offerHeld = new Promise<void>((resolve) => {
+        releaseOffer = resolve;
+      });
+    }
     return refusal
       ? json(route, refusal.status, refusal.body)
       : json(route, 500, { message: 'unexpected' });
   });
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
-  );
+  await page.route('**/auth/team/computers/offer', async (route) => {
+    if (offerHeld) await offerHeld;
+    return json(route, 200, offer);
+  });
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Get a computer' }).click();
@@ -998,8 +975,17 @@ test('a declined card keeps Buy open with Update card, and no room marks the siz
   await dialog(page)
     .getByRole('button', { name: 'Try again · $40.00/month' })
     .click();
-  await expect(dialog(page)).toContainText('No room for a Standard computer');
+  await expect(dialog(page)).toContainText('No room for a computer right now');
   await expect(
-    dialog(page).getByRole('radio', { name: 'Standard' })
+    dialog(page).getByText('4 vCPU · 8 GB · 100 GB · Sold out')
+  ).toBeVisible();
+  await expect(
+    dialog(page).getByRole('button', { name: 'Buy', exact: true })
   ).toBeDisabled();
+
+  // The offer read again after the refusal has room: Buy is priced again.
+  releaseOffer();
+  await expect(
+    dialog(page).getByRole('button', { name: 'Buy · $40.00/month' })
+  ).toBeEnabled();
 });

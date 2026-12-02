@@ -112,6 +112,11 @@ the error's message plus the readable detail in its `data` (a string, or a
 with a bare `-32603 "Internal error"`. A `data` that is a `FailureNotice`
 becomes the notice instead.
 
+A prompt the harness resends after a failed delivery and reconnect carries
+the same action id; `begin_turn` reopens the unanswered turn the first send
+opened (`reopen_resent_turn`) instead of showing the prompt twice. Runtime
+request ids restart per connection and never match this way.
+
 Terminal failures remain `TurnState::Failed` until a new turn starts; the existing
 session projection carries that state to list rows without loading transcripts.
 

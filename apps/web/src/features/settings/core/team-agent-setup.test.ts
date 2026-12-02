@@ -10,7 +10,6 @@ import {
 const computer: ComputerStatus = {
   id: 'computer-ada',
   name: 'Ada',
-  size: 'standard',
   vcpus: 4,
   memoryGib: 8,
   diskGib: 100,

@@ -4,6 +4,9 @@ const mocks = vi.hoisted(() => ({
   openWithSplit: vi.fn(),
   getOrCreate: vi.fn(),
   toastFailure: vi.fn(),
+  showAgentNotice: vi.fn(),
+  showComputerNotice: vi.fn(),
+  agentTeammates: true,
   // The signed-in account and its session, as account-scope reports it.
   account: { userId: 'macro|maya@example.com', session: 1 } as
     | { userId: string; session: number }
@@ -12,7 +15,12 @@ const mocks = vi.hoisted(() => ({
 
 // The notice code this module also holds is not under test here.
 vi.mock('@app/features/settings/computers/primitives/setup-notice', () => ({
-  showComputerSetupNotice: vi.fn(),
+  showComputerSetupNotice: mocks.showComputerNotice,
+}));
+vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  isFeatureEnabled: (flag: { key?: string }) =>
+    flag.key === 'enable-agent-teammates' && mocks.agentTeammates,
 }));
 vi.mock('@app/features/settings/computers/primitives/setup-request', () => ({
   requestComputerSetup: vi.fn(),
@@ -21,7 +29,7 @@ vi.mock('@app/features/settings/primitives/team-agent-claude-request', () => ({
   requestAgentClaude: vi.fn(),
 }));
 vi.mock('@app/features/settings/primitives/team-agent-setup-notice', () => ({
-  showTeamAgentSetupNotice: vi.fn(),
+  showTeamAgentSetupNotice: mocks.showAgentNotice,
 }));
 vi.mock('@app/features/settings/primitives/team-agent-status', () => ({
   retryTeamAgentComputer: vi.fn(),
@@ -53,13 +61,42 @@ vi.mock('@queries/channel/channels', () => ({
 }));
 
 import { err, ok } from 'neverthrow';
-import { openAgentDirectMessage } from './computer-setup-toast';
+import {
+  openAgentDirectMessage,
+  showComputerSetupToast,
+} from './computer-setup-toast';
 
 beforeEach(() => {
   mocks.account = { userId: 'macro|maya@example.com', session: 1 };
   mocks.openWithSplit.mockReset();
   mocks.getOrCreate.mockReset();
   mocks.toastFailure.mockReset();
+  mocks.showAgentNotice.mockReset();
+  mocks.showComputerNotice.mockReset();
+  mocks.agentTeammates = true;
+});
+
+describe('showComputerSetupToast', () => {
+  const notice = {
+    computerId: 'computer-ada',
+    harnessId: 'harness-ada',
+    computerName: 'Ada',
+    agent: { userId: 'macro|ada@agents.macro.invalid', name: 'Ada' },
+    outcome: { kind: 'failed' },
+  } as unknown as Parameters<typeof showComputerSetupToast>[0];
+
+  it("shows an agent teammate's notice with agent teammates on", async () => {
+    showComputerSetupToast(notice);
+    await vi.waitFor(() => expect(mocks.showAgentNotice).toHaveBeenCalled());
+  });
+
+  it("shows nothing for an agent teammate's notice with agent teammates off", async () => {
+    mocks.agentTeammates = false;
+    showComputerSetupToast(notice);
+    await Promise.resolve();
+    expect(mocks.showAgentNotice).not.toHaveBeenCalled();
+    expect(mocks.showComputerNotice).not.toHaveBeenCalled();
+  });
 });
 
 describe('openAgentDirectMessage', () => {

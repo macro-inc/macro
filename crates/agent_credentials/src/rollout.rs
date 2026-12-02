@@ -44,13 +44,34 @@ pub trait AgentCreators: Send + Sync {
 
 /// Whether agent teammates are on for `agent`: the flag as its creator sees
 /// it. See the [module docs](self).
+///
+/// Its span records the agent (as a telemetry id) and the outcome:
+/// `agent_teammates.enabled`, or `agent_teammates.off_reason` when it fails
+/// closed (`no_flags`, `no_creator`, `creator_lookup_failed`,
+/// `flags_failed`).
+#[tracing::instrument(
+    name = "agent_teammates.rollout",
+    skip_all,
+    fields(
+        agent = %crate::telemetry_id(agent.as_ref()),
+        agent_teammates.enabled = tracing::field::Empty,
+        agent_teammates.off_reason = tracing::field::Empty,
+    )
+)]
 pub async fn agent_teammates_enabled<Creators: AgentCreators, Flags: FeatureFlags>(
     creators: &Creators,
     flags: Option<&Flags>,
     agent: &MacroUserIdStr<'_>,
 ) -> bool {
+    let span = tracing::Span::current();
+    let off = |reason: &str| {
+        span.record("agent_teammates.enabled", false);
+        span.record("agent_teammates.off_reason", reason);
+        false
+    };
+
     let Some(flags) = flags else {
-        return false;
+        return off("no_flags");
     };
 
     let agent_id = crate::telemetry_id(agent.as_ref());
@@ -62,7 +83,7 @@ pub async fn agent_teammates_enabled<Creators: AgentCreators, Flags: FeatureFlag
                 agent = %agent_id,
                 "this agent has no creator or team owner; agent teammates are off for it"
             );
-            return false;
+            return off("no_creator");
         }
         Err(error) => {
             tracing::warn!(
@@ -70,19 +91,23 @@ pub async fn agent_teammates_enabled<Creators: AgentCreators, Flags: FeatureFlag
                 ?error,
                 "could not read this agent's creator; agent teammates are off for it"
             );
-            return false;
+            return off("creator_lookup_failed");
         }
     };
 
     match flags.load(&creator).await {
-        Ok(snapshot) => snapshot.is_enabled(AGENT_TEAMMATES_FLAG),
+        Ok(snapshot) => {
+            let enabled = snapshot.is_enabled(AGENT_TEAMMATES_FLAG);
+            span.record("agent_teammates.enabled", enabled);
+            enabled
+        }
         Err(error) => {
             tracing::warn!(
                 agent = %agent_id,
                 ?error,
                 "could not load the feature flags of this agent's creator; agent teammates are off for it"
             );
-            false
+            off("flags_failed")
         }
     }
 }

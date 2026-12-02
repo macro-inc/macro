@@ -7,7 +7,6 @@
 		"allowJs": true,
 		"resolveJsonModule": true,
 		"moduleDetection": "force",
-		"downlevelIteration": true,
 		"noImplicitAny": false,
 		"strictNullChecks": false,
 		"strict": true,
@@ -23,7 +22,6 @@
 			"@types/node",
 			"bun-types"
 		],
-		"baseUrl": ".",
 		"paths": {
 			"@macro-inc/lexical-core": [
 				"../../packages/lexical-core"

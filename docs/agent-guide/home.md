@@ -44,6 +44,18 @@ lacks it, and that page then decides (a continuation page decides nothing);
 marking it done removes it at once, while only seeing it leaves it in place, as
 the server does.
 
+Every Mark Done (Home and its notification stacks, the Notifications inbox,
+Mail's lists and thread view, by click or E) shares one **Marked as
+done** notice (`next-soup/actions/marked-done-notice.ts`): each done changes
+the open notice in place and restarts its 3 seconds, so a run of dones never
+stacks or queues. Its Undo takes back the latest done; Cmd/Ctrl+Z (Z in Mail)
+walks back through the earlier ones, and × closes it for good. A done that only
+partly applied gets a notice of its own. While a toast that opened after the
+notice is still open, the next done opens the notice fresh in front of it
+rather than changing it out of sight; once that toast has gone, the notice is
+newest again and changes in place. Phones show no done notice (`hideOnMobile`); tablets show the desktop one.
+Check a run of three on desktop and that a swipe at 390px shows none.
+
 GraphQL-attached notification rows share the global feed's local seen/done
 overrides: Mark Done and Undo reflect local intent without waiting for an older
 cached notification snapshot to be replaced. These display overrides do not turn
@@ -203,9 +215,9 @@ create and open an AI chat. If chat creation fails, the submitted text and attac
 are restored, including before a chat-limit paywall opens. With agents disabled,
 the input stays 32px above the vertical center. With agents enabled, the
 composer uses the same topbar offset and 24/64 padding as the Agents
-new-conversation page so the two inputs share a baseline. With
-`enable-suggestions` on, today and the top priorities appear below the
-composer; otherwise the space below it is empty. Shift+Enter adds a line. Selecting a Home row replaces
+new-conversation page so the two inputs share a baseline. The space below
+the composer is empty, with or without `enable-suggestions`: Home shows no
+calendar strip and no suggestions; suggestions are on For you. Shift+Enter adds a line. Selecting a Home row replaces
 the composer with its preview. Desktop Home uses the shared 256px sidebar and collapses
 navigation below 720px. The hamburger or `Cmd+.` opens the full feed as a
 slide-over. Activating a row or **New chat** closes that overlay to show content;
@@ -332,19 +344,10 @@ use a glass sheet with a title, description, Close confirmation button, and
 side-by-side cancel and confirm actions. Pending actions disable both buttons
 and prevent dismissal; canceling leaves the underlying data unchanged.
 
-## Suggestions on Home
+## For you
 
-With `enable-suggestions` on (desktop only), the idle pane shows, below the composer:
-
-- **Today**: the day's timed events across working hours (8am to 8pm) as
-  neutral chips with a thin line at now; a chip opens the event in Calendar.
-  It needs the calendar to be on.
-- **Your top priorities**: the five most important open suggestions, as the
-  server ranks them. A row opens For you with that suggestion first; **All in
-  For you** opens the page.
-
-For you has a sidebar of lists, each with its count: **Today** (everything
-that waits or runs), **To do** (the person's own mail and documents),
+With `enable-suggestions` on (desktop only), For you has a sidebar of lists,
+each with its count: **Today** (everything that waits or runs), **To do** (the person's own mail and documents),
 **Suggestions** (work Macro can do: runs, chats and routines) and **Done**
 (finished in the last day). Under them, **Routines** links **Ideas** (a dot
 when a routine was proposed since the last visit) and **Your routines**, both

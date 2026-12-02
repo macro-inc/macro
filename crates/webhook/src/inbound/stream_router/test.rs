@@ -1,7 +1,8 @@
 use super::{WebhookStreamRouterState, webhook_stream_router};
 use crate::domain::models::{NormalizedWebhookEvent, WebhookFilters, WebhookScope};
 use crate::domain::stream::{
-    StreamCursor, StreamItem, WebhookEventStreamService, WebhookStreamError,
+    DeliveredEvent, StreamAudience, StreamCandidateEvent, StreamCursor, StreamItem,
+    WebhookEventStreamService, WebhookStreamError,
 };
 use axum::{
     body::Body,
@@ -72,7 +73,16 @@ async fn the_stream_advertises_and_encodes_heartbeats() {
     };
     let router = webhook_stream_router::<_, _, ()>(WebhookStreamRouterState::new(
         FixedStream(vec![
-            StreamItem::Event(event.clone()),
+            StreamItem::Event(DeliveredEvent {
+                candidate: Arc::new(StreamCandidateEvent {
+                    event: event.clone(),
+                    audience: StreamAudience::User {
+                        user_id: SUBSCRIBER_ID.to_string(),
+                    },
+                    trace_context: None,
+                }),
+                traceparent: None,
+            }),
             StreamItem::Heartbeat,
         ]),
         MacroAuthorizationState::new(Arc::new(SignedIn)),
@@ -101,6 +111,74 @@ async fn the_stream_advertises_and_encodes_heartbeats() {
     let (first, heartbeat) = body.split_once("\n\n").unwrap();
     assert!(first.contains(&format!("id: {}", event.event_id)), "{body}");
     assert_eq!(heartbeat, "event: heartbeat\ndata: {}\n\n");
+}
+
+/// A delivery with a `traceparent` (to an agent teammate) carries it beside
+/// the envelope; any other is the envelope alone, exactly as persisted
+/// webhooks deliver it.
+#[tokio::test]
+async fn a_traced_delivery_carries_its_traceparent_beside_the_envelope() {
+    let traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+    let candidate = |traceparent: Option<&str>| {
+        StreamItem::Event(DeliveredEvent {
+            candidate: Arc::new(StreamCandidateEvent {
+                event: NormalizedWebhookEvent {
+                    event_id: uuid::Uuid::now_v7().to_string(),
+                    schema_version: 1,
+                    event_name: "message.posted".to_string(),
+                    entity_type: "channel".to_string(),
+                    entity_id: "channel".to_string(),
+                    ordering_key: "channel".to_string(),
+                    occurred_at: chrono::Utc::now(),
+                    broker_envelope: serde_json::json!({
+                        "event_type": "message.posted",
+                        "metadata": { "message_id": "m1" },
+                    }),
+                },
+                audience: StreamAudience::User {
+                    user_id: SUBSCRIBER_ID.to_string(),
+                },
+                trace_context: None,
+            }),
+            traceparent: traceparent.map(str::to_string),
+        })
+    };
+    let router = webhook_stream_router::<_, _, ()>(WebhookStreamRouterState::new(
+        FixedStream(vec![candidate(Some(traceparent)), candidate(None)]),
+        MacroAuthorizationState::new(Arc::new(SignedIn)),
+    ));
+    let filters = "%5B%7B%22events%22%3A%5B%22message.posted%22%5D%7D%5D";
+    let request = Request::builder()
+        .uri(format!("/events/stream?scope=user&filters={filters}"))
+        .header(header::AUTHORIZATION, "Bearer valid")
+        .body(Body::empty())
+        .unwrap();
+
+    let response = router.oneshot(request).await.unwrap();
+
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body = String::from_utf8(body.to_vec()).unwrap();
+    let data: Vec<serde_json::Value> = body
+        .lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .map(|data| serde_json::from_str(data).unwrap())
+        .collect();
+    assert_eq!(
+        data,
+        vec![
+            serde_json::json!({
+                "event_type": "message.posted",
+                "metadata": { "message_id": "m1" },
+                "traceparent": traceparent,
+            }),
+            serde_json::json!({
+                "event_type": "message.posted",
+                "metadata": { "message_id": "m1" },
+            }),
+        ]
+    );
 }
 
 #[derive(Clone, Default)]

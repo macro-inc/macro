@@ -161,7 +161,20 @@ test('a new agent is woken once to introduce itself, and never again', async () 
   await ensureIntroduction(context, schedules);
   expect(
     (await schedules.list()).map(({ name, schedule }) => [name, schedule.data])
-  ).toEqual([[introduction, { wake: introduce }]]);
+  ).toEqual([
+    [
+      introduction,
+      {
+        wake: introduce,
+        owesOwnerDm: {
+          fallback:
+            "Hi, I'm Sam, your new agent. I don't know yet what I'm here to do: what would you like me to take on first?",
+          tries: 3,
+          attempt: 1,
+        },
+      },
+    ],
+  ]);
   await schedules.remove(introduction);
   await ensureIntroduction(context, schedules);
   expect(await schedules.list()).toEqual([]);

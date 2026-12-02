@@ -16,6 +16,7 @@ use crate::domain::ports::{
     Billing as _, BillingError, ChargeStatus, ItemCharge, StaticFleetAttachment,
 };
 use crate::domain::service::{Clock, ComputerError, ComputerService, TeamComputerRelease};
+use crate::domain::size::ComputerSize;
 
 /// How the next add goes wrong.
 #[derive(Debug, Clone, Copy)]
@@ -314,7 +315,6 @@ fn purchase_request(key: &str) -> PurchaseRequest {
         purchase_key: PurchaseKey::try_new(key.to_owned()).unwrap(),
         team_id: TEAM,
         created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
-        size: ComputerSize::Standard,
         name: None,
         extra_items: vec![],
     }
