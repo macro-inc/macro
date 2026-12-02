@@ -1,6 +1,6 @@
 /crates/macro_db_client/migrations/ @macro-inc/infra
 /infra/ @macro-inc/infra
-/teammates/broadcasts/ @macro-inc/infra
-/.github/workflows/teammate-broadcast.yml @macro-inc/infra
-/tooling/xtask/crates/xtask_workflows/src/workflows/teammate_broadcast.rs @macro-inc/infra
-/tooling/xtask/crates/xtask_workflows/src/workflows/scripts/teammate_broadcast.ts @macro-inc/infra
+/teammates/broadcasts/ @404Wolf
+/.github/workflows/teammate-broadcast.yml @404Wolf
+/tooling/xtask/crates/xtask_workflows/src/workflows/teammate_broadcast.rs @404Wolf
+/tooling/xtask/crates/xtask_workflows/src/workflows/scripts/teammate_broadcast.ts @404Wolf
