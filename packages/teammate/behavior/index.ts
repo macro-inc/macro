@@ -253,6 +253,8 @@ export const assistant = (
           ...heartbeat.decorations,
           schedules: scheduled.decorations.schedules,
           chat: chat.decorations.chat,
+          jobs: later.decorations.jobs,
+          commits,
           ...self.decorations,
         },
         change
