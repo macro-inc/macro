@@ -157,6 +157,7 @@ export function SubRoutineDefinition(props: {
   const appearance = () =>
     props.definition.appearance as EntityAppearance | undefined;
   let tile: HTMLButtonElement | undefined;
+  let nameBox: HTMLDivElement | undefined;
   // A picker left open would change a definition no longer on the page.
   let picker: SubRoutineIconPicker | undefined;
   onCleanup(() => picker?.close());
@@ -197,15 +198,29 @@ export function SubRoutineDefinition(props: {
               </Button>
             )}
           </Show>
-          <div class="min-w-0 max-w-full flex-1 basis-40">
-            <InlineTitleEditor
-              value={props.definition.name}
-              placeholder={t('subRoutines.namePlaceholder')}
-              ariaLabel={t('subRoutines.nameLabel')}
-              class="text-sm font-medium"
-              onRename={(name) => props.onPatch({ name })}
-            />
-          </div>
+          {/* The whole name on hover, while the field cuts it short. */}
+          <Tooltip.Root
+            measureTarget={() => nameBox?.querySelector('input') ?? undefined}
+          >
+            <Tooltip.Trigger
+              as="div"
+              ref={nameBox}
+              class="flex min-w-0 max-w-full flex-1 basis-40"
+            >
+              <InlineTitleEditor
+                value={props.definition.name}
+                placeholder={t('subRoutines.namePlaceholder')}
+                ariaLabel={t('subRoutines.nameLabel')}
+                class="text-sm font-medium"
+                onRename={(name) => props.onPatch({ name })}
+              />
+            </Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>
+                <span class="text-xs">{props.definition.name}</span>
+              </Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
           <StartPill
             label={startLabel(start())}
             details={startDetails(start())}
