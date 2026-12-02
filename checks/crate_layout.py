@@ -1,0 +1,80 @@
+"""Every Cargo package under crates/ sits at `crates/<group>/<name>`, or at
+`crates/<group>/<name>/{core,inbound,outbound}` for a hexagonal family.
+
+Groups keep the tree navigable: no package sits loose under crates/, and there
+is one client group, `crates/clients`. The workspace member list in the root
+Cargo.toml is the truth. `crates/workspace-hack` is the only exemption.
+"""
+import sys
+import tomllib
+from pathlib import Path
+
+EXEMPT = {"crates/workspace-hack"}
+SIDES = ("core", "inbound", "outbound")
+
+
+def dependency_tables(manifest: dict) -> list[tuple[str, dict]]:
+    """(kind, table) for every dependency table, target-specific ones included;
+    kind is "dependencies", "dev-dependencies" or "build-dependencies"."""
+    kinds = ("dependencies", "dev-dependencies", "build-dependencies")
+    tables = [(kind, manifest.get(kind, {})) for kind in kinds]
+    for target in manifest.get("target", {}).values():
+        tables += [(kind, target.get(kind, {})) for kind in kinds]
+    return tables
+
+
+def workspace_members(root: Path) -> list[str]:
+    """Member directories of the root workspace, relative to `root`: the
+    `members` globs, plus every path dependency they reach, which Cargo makes a
+    member too, minus `exclude`."""
+    root = root.resolve()
+    workspace = tomllib.loads((root / "Cargo.toml").read_text())["workspace"]
+    excluded = {root / path for path in workspace.get("exclude", [])}
+    shared = workspace.get("dependencies", {})
+    pending = []
+    for pattern in workspace.get("members", []):
+        pending += sorted(root.glob(pattern)) if any(c in pattern for c in "*?[") else [root / pattern]
+    members = set()
+    while pending:
+        path = Path(pending.pop()).resolve()
+        manifest_path = path / "Cargo.toml"
+        if (path in members or not manifest_path.is_file()
+                or any(path == e or e in path.parents for e in excluded)
+                or root not in path.parents):
+            continue
+        members.add(path)
+        for _, table in dependency_tables(tomllib.loads(manifest_path.read_text())):
+            for name, spec in table.items():
+                if isinstance(spec, dict) and spec.get("workspace"):
+                    spec = shared.get(name, {})
+                    if isinstance(spec, dict) and "path" in spec:
+                        pending.append(root / spec["path"])
+                elif isinstance(spec, dict) and "path" in spec:
+                    pending.append(path / spec["path"])
+    return sorted(member.relative_to(root).as_posix() for member in members)
+
+
+def problems(root: Path) -> list[str]:
+    found = []
+    for member in workspace_members(root):
+        parts = member.split("/")
+        if parts[0] != "crates" or member in EXEMPT:
+            continue
+        if len(parts) == 3 or (len(parts) == 4 and parts[3] in SIDES):
+            continue
+        found.append(f"{member}: move to crates/<group>/<name>"
+                     " or crates/<group>/<name>/{core,inbound,outbound}")
+    if (root / "crates/client").exists():
+        found.append("crates/client: merge into crates/clients, the one client group")
+    return found
+
+
+def main() -> int:
+    found = problems(Path("."))
+    for problem in found:
+        print(problem)
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
