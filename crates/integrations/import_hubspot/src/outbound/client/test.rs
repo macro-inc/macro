@@ -1,6 +1,7 @@
 use super::*;
+use connectors::ApiResponse;
 use connectors::fake::{FakeConnection, FakeConnectors};
-use connectors::{ApiResponse, Connectors};
+use connectors::outbound::composition::Connectors;
 use http::{HeaderMap, StatusCode};
 use std::sync::Mutex;
 use strum::IntoEnumIterator;

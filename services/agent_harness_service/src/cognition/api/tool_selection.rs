@@ -1,6 +1,7 @@
 use crate::cognition::model::stream::ToolSet;
 use agent_tools::{AiToolSet, ToolServiceContext};
-use connectors::{McpConnectionsService, McpHandle, UserMcpTools};
+use connectors::outbound::composition::McpHandle;
+use connectors::{McpConnectionsService, UserMcpTools};
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use std::sync::{Arc, LazyLock};

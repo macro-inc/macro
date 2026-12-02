@@ -29,19 +29,8 @@ pub use domain::models::{
 };
 pub use outbound::mcp_runtime::{RmcpRuntime, UserMcpTools};
 
-/// Proof that a connection may be dialed for MCP tools, over rmcp sessions.
-pub type McpHandle = domain::models::McpHandle<mcp_toolset::McpServer>;
-/// Everything one user has, over rmcp sessions.
-pub type McpConnections = domain::models::McpConnections<mcp_toolset::McpServer>;
-/// Proof that a session's scope allows a destination, over rmcp sessions.
-pub type Permitted<'a> = domain::models::Permitted<'a, mcp_toolset::McpServer>;
-/// The connection services over every source, dialing with rmcp.
-pub type Connectors = domain::service::Connectors<RmcpRuntime>;
-
-/// The crate's exported service: the three traits and [`Connectors`], their
-/// one implementation. Also re-exported at the crate root.
+/// The crate's exported service traits. Also re-exported at the crate root.
 pub mod service {
-    pub use super::Connectors;
     pub use connectors_core::service::{
         ApiConnectionsService, ConnectionManagementService, McpConnectionsService,
     };

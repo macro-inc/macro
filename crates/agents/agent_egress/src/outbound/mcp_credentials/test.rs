@@ -45,7 +45,9 @@ fn connectors() -> FakeConnectors {
         .with_connection(&owner(), FakeConnection::server(WIKI).named("Team wiki"))
 }
 
-fn credentials(fake: &FakeConnectors) -> ConnectorsMcpCredentials<connectors::Connectors> {
+fn credentials(
+    fake: &FakeConnectors,
+) -> ConnectorsMcpCredentials<connectors::outbound::composition::Connectors> {
     ConnectorsMcpCredentials::new(Arc::new(fake.build()))
 }
 
@@ -327,8 +329,12 @@ async fn body_json(response: ProxyResponse) -> serde_json::Value {
     serde_json::from_slice(&bytes).expect("a JSON body")
 }
 
-type Proxy =
-    EgressServiceImpl<Granting, ConnectorsMcpCredentials<connectors::Connectors>, NoGit, Recording>;
+type Proxy = EgressServiceImpl<
+    Granting,
+    ConnectorsMcpCredentials<connectors::outbound::composition::Connectors>,
+    NoGit,
+    Recording,
+>;
 
 fn proxy(selection: Selection) -> (Proxy, Forwarded) {
     let (proxy, forwarded, _) = proxy_over(selection, &connectors());
@@ -340,7 +346,11 @@ fn proxy(selection: Selection) -> (Proxy, Forwarded) {
 fn proxy_over(
     selection: Selection,
     fake: &FakeConnectors,
-) -> (Proxy, Forwarded, Arc<connectors::Connectors>) {
+) -> (
+    Proxy,
+    Forwarded,
+    Arc<connectors::outbound::composition::Connectors>,
+) {
     let forwarded = Forwarded::default();
     let services = Arc::new(fake.build());
     let proxy = EgressServiceImpl::new(

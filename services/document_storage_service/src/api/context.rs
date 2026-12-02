@@ -562,7 +562,7 @@ pub(crate) type DssBotService = BotServiceImpl<
     PgBotsRepo,
     DssEventBroker,
     DssHarnessService,
-    agent_tools::ConnectorsAppCatalog<connectors::Connectors>,
+    agent_tools::ConnectorsAppCatalog<connectors::outbound::composition::Connectors>,
 >;
 
 /// Type alias for the bots router state.

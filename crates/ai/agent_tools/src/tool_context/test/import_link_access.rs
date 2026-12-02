@@ -213,7 +213,7 @@ async fn team_folder_link_does_not_open_an_owner_only_child(pool: PgPool) -> any
 }
 
 /// No user holds any connection.
-fn no_connections() -> Arc<connectors::Connectors> {
+fn no_connections() -> Arc<connectors::outbound::composition::Connectors> {
     Arc::new(connectors::fake::FakeConnectors::new().build())
 }
 

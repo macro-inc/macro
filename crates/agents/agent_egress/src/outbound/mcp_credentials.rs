@@ -12,9 +12,10 @@
 //! The bearer and scoping headers it stamps are the owner's, which is why
 //! this traffic flows through the proxy: the sandbox never holds them.
 
+use connectors::outbound::composition::{McpConnections, Permitted};
 use connectors::{
-    ConnectorId, ConnectorKey, ConnectorsError, McpConnections, McpConnectionsService,
-    PermitRefused, Permitted, Selection, Sought, Upstream,
+    ConnectorId, ConnectorKey, ConnectorsError, McpConnectionsService, PermitRefused, Selection,
+    Sought, Upstream,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;

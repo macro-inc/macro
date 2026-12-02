@@ -35,7 +35,7 @@ use uuid::Uuid;
 
 /// Connectors for a user with no connections: deterministic Slack imports
 /// never invoke MCP.
-fn no_connections() -> Arc<connectors::Connectors> {
+fn no_connections() -> Arc<connectors::outbound::composition::Connectors> {
     Arc::new(connectors::fake::FakeConnectors::new().build())
 }
 

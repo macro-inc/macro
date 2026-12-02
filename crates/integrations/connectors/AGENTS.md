@@ -11,10 +11,10 @@ a connection.
 
 ## Start here
 
-- `src/lib.rs`: the public surface, kept stable across the split. It pins the
-  core's MCP session parameter to rmcp: `Connectors`, `McpHandle`,
-  `McpConnections` and `Permitted<'a>` are aliases over `McpServer`, and
-  `UserMcpTools` is re-exported from `connectors_outbound`.
+- `src/lib.rs`: the facade; it only re-exports the layers.
+- `outbound/src/composition.rs` pins the core's MCP session parameter to
+  rmcp: `Connectors`, `McpHandle`, `McpConnections` and `Permitted<'a>` are
+  the production bindings over `McpServer`; callers name them there.
 - `core/` (`connectors_core`): models, ports, the rules, the services and the
   tool request/response types (`tools.rs`). No I/O: the live MCP session is
   the `McpRuntime::Server` parameter and toolsets are `McpRuntime::Tools`.
