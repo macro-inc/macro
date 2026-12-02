@@ -123,6 +123,7 @@ members = [
   "crates/computer_id",
   "crates/computer_screen",
   "crates/pairing_id",
+  "crates/computer_wake_client",
   "crates/harness_id",
   "crates/harness_token",
   "crates/harnessd",
