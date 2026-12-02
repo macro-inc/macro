@@ -8,6 +8,7 @@ import { usePlatformNotificationState } from '@notifications';
 import { DefaultUserNameResolver } from '@notifications/notification-resolvers';
 import {
   invalidateActiveCallQueries,
+  refreshLiveCallRecord,
   setActiveCallEndedCache,
   setActiveCallStartedCache,
 } from '@queries/call/call';
@@ -299,6 +300,10 @@ export function CallStartedNotifier() {
   });
 
   createCallEventsEffect({
+    onParticipantsChanged: (callId) => {
+      fireAndForget(refreshLiveCallRecord(callId), 'call-membership');
+    },
+
     onCallEnded: ({ channelId, callId }) => {
       publishCallResolution({ type: 'ended', channelId, callId });
     },

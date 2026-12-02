@@ -13,9 +13,11 @@ vi.mock('@service-connection/websocket', () => ({
 const wire = (payload: unknown) => JSON.stringify(payload);
 
 describe('isCallEventType', () => {
-  it('accepts the five call events', () => {
+  it('accepts call events', () => {
     expect(isCallEventType('call_started')).toBe(true);
     expect(isCallEventType('call_ended')).toBe(true);
+    expect(isCallEventType('call_participant_joined')).toBe(true);
+    expect(isCallEventType('call_participant_left')).toBe(true);
     expect(isCallEventType('call_answered')).toBe(true);
     expect(isCallEventType('call_declined')).toBe(true);
     expect(isCallEventType('call_share_with_team_toggled')).toBe(true);
@@ -28,6 +30,17 @@ describe('isCallEventType', () => {
 });
 
 describe('parseCallEvent', () => {
+  it.each(['call_participant_joined', 'call_participant_left'])(
+    'parses %s with just the call ID',
+    (type) => {
+      expect(parseCallEvent(type, wire({ call_id: 'call-1' }))).toEqual({
+        type,
+        callId: 'call-1',
+      });
+      expect(parseCallEvent(type, wire({ call_id: 123 }))).toBeNull();
+    }
+  );
+
   it('parses call_started from a JSON string', () => {
     expect(
       parseCallEvent(

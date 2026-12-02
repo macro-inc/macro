@@ -52,6 +52,7 @@ where
             .get_participants(&call.id)
             .await
             .map_err(|e| CallError::Internal(e.into()))?;
+        let mut participant_left = false;
         for participant in participants {
             if !settled(participant.joined_at) || connected.contains(&participant.user_id) {
                 continue;
@@ -63,6 +64,7 @@ where
                 .remove_participant(&call.id, user_id)
                 .await
                 .map_err(|e| CallError::Internal(e.into()))?;
+            participant_left = true;
         }
 
         let guests = self
@@ -76,11 +78,13 @@ where
             }
             tracing::info!(%guest_id, "marking disconnected guest as left");
             self.repo.reconcile_guest(&call.id, guest_id, false).await?;
+            participant_left = true;
         }
 
         // A call created moments ago may not have anyone connected yet.
+        let mut ended = Ok(false);
         if settled(call.created_at) {
-            self.finish_empty_call(call).await?;
+            ended = self.finish_empty_call(call).await;
         } else if now - call.created_at >= TimeDelta::seconds(60) {
             let has_participants = self
                 .repo
@@ -89,9 +93,14 @@ where
                 .map_err(|e| CallError::Internal(e.into()))?
                 > 0;
             if has_participants {
-                self.finish_empty_call(call).await?;
+                ended = self.finish_empty_call(call).await;
             }
         }
+        if participant_left || matches!(ended, Ok(true)) {
+            self.send_call_record_event(call, "call_participant_left")
+                .await;
+        }
+        ended?;
         Ok(())
     }
 }

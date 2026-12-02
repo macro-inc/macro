@@ -212,10 +212,17 @@ export function useCallRecordQuery(callId: Accessor<string>) {
 function liveCallRecordQueryOptions(callId: string) {
   return queryOptions({
     ...callRecordQueryOptions(callId),
-    // Participants join and leave without an event; poll like the active call.
+    // A stale record refreshes on mount and reconnect.
     staleTime: 0,
-    refetchInterval: 15_000,
   });
+}
+
+/** Refresh just the record addressed by a gateway participant event. */
+export async function refreshLiveCallRecord(callId: string) {
+  const filters = { queryKey: callKeys.record(callId).queryKey, exact: true };
+  // An initial read already in flight can predate the membership write.
+  await queryClient.cancelQueries(filters);
+  await queryClient.invalidateQueries(filters);
 }
 
 /** The call record with current participants, for presence in a live call. */

@@ -33,6 +33,7 @@ import {
   fetchCallSharePermission,
   isCallSharedWithTeam,
   refetchLeftCallRecord,
+  refreshLiveCallRecord,
   setActiveCallEndedCache,
   setActiveCallStartedCache,
   setCallRecordTeamShareCache,
@@ -381,5 +382,44 @@ describe('refetchLeftCallRecord', () => {
   it('does nothing when the channel has no cached call', () => {
     refetchLeftCallRecord('channel-1');
     expect(callClient.getCallRecord).not.toHaveBeenCalled();
+  });
+});
+
+describe('refreshLiveCallRecord', () => {
+  beforeEach(() => {
+    queryClient.clear();
+  });
+
+  it('refreshes only the active record addressed by a participant event', async () => {
+    const { QueryObserver } = await import('@tanstack/solid-query');
+    const callKey = callKeys.record('call-1').queryKey;
+    const otherKey = callKeys.record('call-2').queryKey;
+    const queryFn = vi.fn(() => record({ isActive: true }));
+    const otherQueryFn = vi.fn(() => record({ callId: 'call-2' }));
+    const stop = new QueryObserver(queryClient, {
+      queryKey: callKey,
+      queryFn,
+    }).subscribe(() => {});
+    const stopOther = new QueryObserver(queryClient, {
+      queryKey: otherKey,
+      queryFn: otherQueryFn,
+    }).subscribe(() => {});
+
+    try {
+      await refreshLiveCallRecord('call-1');
+      expect(queryFn).toHaveBeenCalledTimes(2);
+      expect(otherQueryFn).toHaveBeenCalledOnce();
+      expect(queryClient.getQueryData(callKey)).toMatchObject({
+        isActive: true,
+      });
+
+      stop();
+      await refreshLiveCallRecord('call-1');
+      expect(queryFn).toHaveBeenCalledTimes(2);
+      expect(queryClient.getQueryState(callKey)?.isInvalidated).toBe(true);
+    } finally {
+      stop();
+      stopOther();
+    }
   });
 });

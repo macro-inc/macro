@@ -84,6 +84,8 @@ export type CallShareWithTeamToggledEvent = {
 export type CallEvent =
   | ({ type: 'call_started' } & CallStartedEvent)
   | ({ type: 'call_ended' } & CallEndedEvent)
+  | { type: 'call_participant_joined'; callId: string }
+  | { type: 'call_participant_left'; callId: string }
   | ({ type: 'call_answered' } & CallAnsweredEvent)
   | ({ type: 'call_declined' } & CallDeclinedEvent)
   | ({
@@ -95,6 +97,8 @@ export type CallEventType = CallEvent['type'];
 const CALL_EVENT_TYPES = new Set<string>([
   'call_started',
   'call_ended',
+  'call_participant_joined',
+  'call_participant_left',
   'call_answered',
   'call_declined',
   'call_share_with_team_toggled',
@@ -138,6 +142,14 @@ export function parseCallEvent(
         payload as CallEndedWirePayload;
       if (!channelId || !callId) return null;
       return { type: eventType, channelId, callId };
+    })
+    .with('call_participant_joined', 'call_participant_left', (eventType) => {
+      if (!('call_id' in payload) || typeof payload.call_id !== 'string') {
+        return null;
+      }
+      return payload.call_id
+        ? { type: eventType, callId: payload.call_id }
+        : null;
     })
     .with('call_answered', (eventType) => {
       // `channel_id` is on the wire but no consumer needs it, so only the call
@@ -198,6 +210,7 @@ type CallEventHandlers = {
    */
   onCallStarted?: (event: CallStartedEvent & { isFromSelf: boolean }) => void;
   onCallEnded?: (event: CallEndedEvent) => void;
+  onParticipantsChanged?: (callId: string) => void;
   onCallAnswered?: (event: CallAnsweredEvent) => void;
   onCallDeclined?: (event: CallDeclinedEvent) => void;
   onShareWithTeamToggled?: (event: CallShareWithTeamToggledEvent) => void;
@@ -237,6 +250,11 @@ export function createCallEventsEffect(handlers: CallEventHandlers) {
           callId: event.callId,
         });
       })
+      .with(
+        { type: 'call_participant_joined' },
+        { type: 'call_participant_left' },
+        ({ callId }) => handlers.onParticipantsChanged?.(callId)
+      )
       .with({ type: 'call_answered' }, (event) => {
         // Sent only to the answering user's connections, but guard anyway.
         if (event.answeredBy && event.answeredBy !== userId()) return;

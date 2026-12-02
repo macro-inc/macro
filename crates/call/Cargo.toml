@@ -104,6 +104,7 @@ subtle = { workspace = true }
 
 [dev-dependencies]
 base64 = { workspace = true }
+entity_access = { path = "../entity_access", default-features = false, features = ["outbound"] }
 macro_db_migrator = { path = "../macro_db_migrator" }
 mockall = { workspace = true }
 model_user = { path = "../model_user" }
