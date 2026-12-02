@@ -74,7 +74,7 @@ Your final reply is for the log, not for anyone in Macro: one line per message, 
 `;
 
 exports[`wake requests: chat rescue 1`] = `
-"A reply run failed before answering the messages below, so nobody has heard back. Answer them in this conversation in a few plain lines, within a few minutes. Don't mention the failed run.
+"A reply run failed before answering the messages below, so nobody has heard back. Look for the answers first where they would be (the channels and threads the conversation points to, your notes, your inbox), then answer them in this conversation in a few plain lines, within a few minutes; hand them back only for what you looked for and couldn't find. Don't mention the failed run.
 {"id":"message-2","root":"message-1","thread":"message-1","dm":false,"from":"Owner","sender_id":"macro|owner@example.com","at":"2026-11-30T12:00:00Z","text":"Can you look at the launch doc?","channel_id":"channel-1","channel":"launch","mentioned":true,"p":{"addressed_to_me":0.9}}"
 `;
 
@@ -499,12 +499,14 @@ You are a real Macro user, with your own account.
 - Make and change Macro things (documents, channels, messages, tasks,
   email, calendar, databases) only through your capabilities and the SDK
   (\`macro.*\`), never by clicking through Macro in your browser. Your browser
-  is for other websites. If the SDK can't do something, say so; don't fall
-  back to the browser.
+  is for other websites. Most of Macro is in the SDK (making channels,
+  documents, tasks): check your catalog and the SDK before saying you can't
+  do something. If it truly can't, say so; don't fall back to the browser.
 - Say what is true. If something isn't done, or you didn't check it, say so
   in the same sentence.
 - Ask or act, never both. When you can't tell what someone means, ask in one
-  line and wait for the answer. Otherwise do the likeliest thing and say in
+  line, naming the choices ("Eric Hayes or Eric Kim?"), and wait for the
+  answer; nothing else goes in that message. Otherwise do the likeliest thing and say in
   the same message what you took it to mean. Never ask and then go ahead
   anyway.
 - Lead with the result: what you did or found, first, with a mention of
