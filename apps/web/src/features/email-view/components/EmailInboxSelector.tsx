@@ -1,6 +1,4 @@
 import { MobileFilterDrawer, ViewSidebar } from '@app/components/view-shell';
-import { inboxIconProps } from '@core/component/inboxIcon';
-import { UserIcon, type UserIconSize } from '@core/component/UserIcon';
 import { useAddInboxFlow } from '@core/email-link';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -21,6 +19,7 @@ import {
 import { createMemo, For, type JSX, Show } from 'solid-js';
 import { fromInboxOptions } from '../../email-compose/core/email-sender';
 import { useEmailView } from '../email-view-context';
+import { InboxAvatar } from './InboxAvatar';
 
 const ALL_INBOXES_ID = 'all';
 
@@ -138,11 +137,7 @@ function useInboxSelection() {
 }
 
 /** An alias is another address of an inbox, so it never gets an account avatar. */
-function InboxAvatar(props: {
-  option: InboxOption;
-  size: UserIconSize;
-  class?: string;
-}) {
+function InboxOptionAvatar(props: { option: InboxOption; class?: string }) {
   return (
     <Show
       when={!props.option.aliasAddress}
@@ -153,13 +148,10 @@ function InboxAvatar(props: {
         />
       }
     >
-      <UserIcon
-        {...inboxIconProps(props.option.label)}
+      <InboxAvatar
+        address={props.option.label}
         photoUrl={props.option.photoUrl}
-        size={props.size}
         class={props.class}
-        suppressClick
-        showTooltip={false}
       />
     </Show>
   );
@@ -196,7 +188,7 @@ function AllInboxesAvatar(props: { options: readonly InboxOption[] }) {
     >
       <AvatarGroup size="sm" aria-hidden="true">
         <For each={inboxes()}>
-          {(option) => <InboxAvatar option={option} size="sm" />}
+          {(option) => <InboxOptionAvatar option={option} />}
         </For>
       </AvatarGroup>
     </Show>
@@ -216,16 +208,21 @@ function InboxAccountGroup(props: {
     (selection.options().length ? selection.label() : 'No inboxes connected');
 
   return (
-    <section
+    <ViewSidebar.Section
+      id="accounts"
+      label="Accounts"
       aria-label="Email accounts"
+      pinned
       class={cn(
         'shrink-0 rounded-xl border border-edge-button bg-control not-touch:elevated p-1',
         props.class
       )}
     >
-      <h2 class="px-2 pt-1 pb-1.5 text-xs font-medium text-ink-muted">
-        Accounts
-      </h2>
+      <ViewSidebar.SectionHeader>
+        <h2 class="px-2 pt-1 pb-1.5 text-xs font-medium text-ink-muted">
+          Accounts
+        </h2>
+      </ViewSidebar.SectionHeader>
       <Dropdown placement="bottom-start">
         <Dropdown.Trigger
           variant="ghost"
@@ -239,9 +236,7 @@ function InboxAccountGroup(props: {
             when={selectedOption()}
             fallback={<AllInboxesAvatar options={selection.options()} />}
           >
-            {(option) => (
-              <InboxAvatar option={option()} size="sm" class="size-5" />
-            )}
+            {(option) => <InboxOptionAvatar option={option()} class="size-5" />}
           </Show>
           <span class="min-w-0 flex-1 truncate text-left">{label()}</span>
           <CaretDownIcon aria-hidden="true" class="size-3.5 shrink-0" />
@@ -270,7 +265,7 @@ function InboxAccountGroup(props: {
                 {(option) => (
                   <InboxRadioItem
                     value={option.id}
-                    icon={<InboxAvatar option={option} size="sm" />}
+                    icon={<InboxOptionAvatar option={option} />}
                   >
                     <InboxOptionLabel option={option} />
                   </InboxRadioItem>
@@ -291,7 +286,7 @@ function InboxAccountGroup(props: {
           Connect another account
         </Button>
       </div>
-    </section>
+    </ViewSidebar.Section>
   );
 }
 
@@ -338,7 +333,7 @@ function InboxAccountList(props: {
                 <Show
                   when={selection.isSelected(option.id)}
                   fallback={
-                    <InboxAvatar option={option} size="sm" class="size-5" />
+                    <InboxOptionAvatar option={option} class="size-5" />
                   }
                 >
                   <CheckIcon class="size-4 text-accent" />
@@ -416,7 +411,7 @@ export function EmailInboxFilter(props: { class?: string }) {
                     {(option) => (
                       <InboxRadioItem
                         value={option.id}
-                        icon={<InboxAvatar option={option} size="sm" />}
+                        icon={<InboxOptionAvatar option={option} />}
                       >
                         <InboxOptionLabel option={option} />
                       </InboxRadioItem>
@@ -468,7 +463,7 @@ export function EmailInboxMenu(props: { class?: string; grouped?: boolean }) {
               when={selection.selectedOption()}
               fallback={<AllInboxesAvatar options={selection.options()} />}
             >
-              {(option) => <InboxAvatar option={option()} size="sm" />}
+              {(option) => <InboxOptionAvatar option={option()} />}
             </Show>
           </span>
         </Dropdown.Trigger>
@@ -485,7 +480,7 @@ export function EmailInboxMenu(props: { class?: string; grouped?: boolean }) {
                 {(option) => (
                   <InboxRadioItem
                     value={option.id}
-                    icon={<InboxAvatar option={option} size="sm" />}
+                    icon={<InboxOptionAvatar option={option} />}
                   >
                     <InboxOptionLabel option={option} />
                   </InboxRadioItem>
@@ -561,7 +556,7 @@ export function EmailInboxDrawerSection(props: { value: string }) {
                 selectionMode="multiple"
                 checked={selection.isSelected(option.id)}
                 onChange={() => selection.toggle(option.id)}
-                icon={<InboxAvatar option={option} size="sm" />}
+                icon={<InboxOptionAvatar option={option} />}
               >
                 <InboxOptionLabel option={option} />
               </MobileFilterDrawer.Option>

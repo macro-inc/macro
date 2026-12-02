@@ -99,13 +99,12 @@ async fn docker_create_replays_refresh_unclaimed_enrollment_without_rebooting() 
             id: COMPUTER_ID,
             team_id: Uuid::nil(),
             name: ComputerName::try_new("Fixture computer").unwrap(),
-            size: crate::domain::size::ComputerSize::Standard,
-            resources: crate::domain::size::ComputerResources {
-                vcpus: crate::domain::size::Vcpus::new(6),
-                memory_gib: crate::domain::size::MemoryGib::new(12),
-                disk_gib: crate::domain::size::DiskGib::new(100),
+            resources: crate::domain::spec::ComputerResources {
+                vcpus: crate::domain::spec::Vcpus::new(6),
+                memory_gib: crate::domain::spec::MemoryGib::new(12),
+                disk_gib: crate::domain::spec::DiskGib::new(100),
             },
-            catalog_entry: crate::domain::size::CatalogEntryId::try_new(
+            catalog_entry: crate::domain::spec::CatalogEntryId::try_new(
                 "standard@2026-11".to_owned(),
             )
             .unwrap(),
@@ -120,6 +119,7 @@ async fn docker_create_replays_refresh_unclaimed_enrollment_without_rebooting() 
             created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
             created_at: Utc::now(),
             enrolled_at: None,
+            hibernated_at: None,
             setup_completed_at: None,
             default_agent_id: None,
             image: None,
@@ -265,13 +265,12 @@ async fn an_agent_computer_is_created_and_recreated_from_the_agent_image() {
             id: COMPUTER_ID,
             team_id: Uuid::nil(),
             name: ComputerName::try_new("Fixture computer").unwrap(),
-            size: crate::domain::size::ComputerSize::Standard,
-            resources: crate::domain::size::ComputerResources {
-                vcpus: crate::domain::size::Vcpus::new(4),
-                memory_gib: crate::domain::size::MemoryGib::new(8),
-                disk_gib: crate::domain::size::DiskGib::new(100),
+            resources: crate::domain::spec::ComputerResources {
+                vcpus: crate::domain::spec::Vcpus::new(4),
+                memory_gib: crate::domain::spec::MemoryGib::new(8),
+                disk_gib: crate::domain::spec::DiskGib::new(100),
             },
-            catalog_entry: crate::domain::size::CatalogEntryId::try_new(
+            catalog_entry: crate::domain::spec::CatalogEntryId::try_new(
                 "standard@2026-11".to_owned(),
             )
             .unwrap(),
@@ -286,6 +285,7 @@ async fn an_agent_computer_is_created_and_recreated_from_the_agent_image() {
             created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
             created_at: Utc::now(),
             enrolled_at: None,
+            hibernated_at: None,
             setup_completed_at: None,
             default_agent_id: None,
             image: recorded.map(|image| GuestImage::try_new(image).unwrap()),

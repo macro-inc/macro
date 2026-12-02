@@ -7,6 +7,8 @@ use crate::domain::models::{
 use crate::domain::outlook::*;
 use crate::domain::ports::{CalendarProviderErrorKind, CalendarSyncHealthReader};
 
+mod certification;
+
 async fn mailbox(pool: &PgPool) -> (PgCalendarRepository, Uuid, String) {
     let owner = "macro|outlook-owner@example.com".to_owned();
     insert_user(pool, &owner).await;
@@ -316,7 +318,7 @@ async fn outlook_discovery_preserves_coverage_without_google_snapshot_certificat
 
     let mut tx = pool.begin().await.unwrap();
     let mut log = ChangeLogBatch::default();
-    let (stored, _) = upsert_calendar_tx(
+    let stored = upsert_calendar_tx(
         &mut tx,
         &mut log,
         link,
@@ -335,7 +337,8 @@ async fn outlook_discovery_preserves_coverage_without_google_snapshot_certificat
         Some(CalendarProvider::Outlook),
     )
     .await
-    .unwrap();
+    .unwrap()
+    .row;
     assert!(stored.synced_at.is_some());
     assert_eq!(stored.materialized_starts_at, Some(target.range.starts_at));
     assert_eq!(stored.materialized_ends_at, Some(target.range.ends_at));
@@ -2820,4 +2823,212 @@ async fn a_calendar_shared_read_only_keeps_its_two_minute_rounds(pool: PgPool) {
     );
     assert!((110..=120).contains(&wait), "next round in {wait} s");
     assert_eq!(due_after, 0);
+}
+
+/// The calendars a mailbox lists: its own calendar and holidays, a calendar
+/// a colleague shares read-only, and one subscribed from the web, which Graph
+/// lists as read-only with no owner.
+fn calendars_with_a_web_subscription(mailbox: &str) -> Vec<OutlookCalendar> {
+    [
+        ("primary", "writer", Some(mailbox), false),
+        ("holidays", "reader", Some(mailbox), false),
+        ("ada", "reader", Some("ada@example.com"), true),
+        ("web", "reader", None, true),
+    ]
+    .into_iter()
+    .map(|(id, access_role, owner, shared_with_me)| {
+        let mut calendar = discovered_calendar(id);
+        calendar.calendar.name = id.into();
+        calendar.calendar.access_role = Some(access_role.into());
+        calendar.owner_address = owner.map(str::to_owned);
+        calendar.shared_with_me = shared_with_me;
+        calendar
+    })
+    .collect()
+}
+
+async fn subscriptions(repo: &PgCalendarRepository, owner: &str) -> Vec<(String, bool)> {
+    let mut marked = repo
+        .list_visible_calendars(owner)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|calendar| (calendar.name, calendar.is_subscription))
+        .collect::<Vec<_>>();
+    marked.sort();
+    marked
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn discovery_marks_a_calendar_subscribed_from_the_web_as_a_subscription(pool: PgPool) {
+    let (repo, link, owner) = mailbox(&pool).await;
+    let discovery = claim(&repo).await.unwrap();
+    let mailbox_address = discovery.token_identity.email_address.clone();
+    repo.commit_outlook_calendars(
+        &discovery,
+        calendars_with_a_web_subscription(&mailbox_address),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        subscriptions(&repo, &owner).await,
+        [
+            ("ada".to_string(), false),
+            ("holidays".to_string(), false),
+            ("primary".to_string(), false),
+            ("web".to_string(), true),
+        ],
+        "only the web subscription; the mailbox's own holidays keep Outlook's look"
+    );
+
+    // As a calendar stored before discovery marked subscriptions.
+    sqlx::query!("UPDATE calendars SET web_subscription=false")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let web = sqlx::query_scalar!("SELECT id FROM calendars WHERE provider_calendar_id='web'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let before = counter(&pool, link).await;
+    let discovery = reclaim(&pool, &repo, discovery.id).await;
+    let change = repo
+        .commit_outlook_calendars(
+            &discovery,
+            calendars_with_a_web_subscription(&mailbox_address),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        change,
+        OutlookCalendarsChange {
+            changed: true,
+            team_ooo_changed: false,
+        },
+        "viewers refresh to see it; no out-of-office row moves"
+    );
+    assert_eq!(
+        ops_after(&pool, link, before).await,
+        vec![CalendarChangeOp::UpsertCalendar(web)],
+        "calendar caches refetch the calendar"
+    );
+    assert!(
+        subscriptions(&repo, &owner)
+            .await
+            .contains(&("web".to_string(), true))
+    );
+
+    let before = counter(&pool, link).await;
+    let discovery = reclaim(&pool, &repo, discovery.id).await;
+    let change = repo
+        .commit_outlook_calendars(
+            &discovery,
+            calendars_with_a_web_subscription(&mailbox_address),
+        )
+        .await
+        .unwrap();
+    assert_eq!(change, OutlookCalendarsChange::default());
+    assert_eq!(ops_after(&pool, link, before).await, vec![]);
+}
+
+/// The migration that logs every visible Google calendar added by URL and
+/// Outlook calendar subscribed from the web once more, after the release that
+/// reads both marks.
+const LOG_SUBSCRIPTION_CALENDARS_AFTER_RELEASE: &str = include_str!(
+    "../../../../../macro_db_client/migrations/20261201001618_log_subscription_calendars_after_release.sql"
+);
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_release_backfill_logs_each_visible_subscription_calendar(pool: PgPool) {
+    let (repo, outlook, owner) = mailbox(&pool).await;
+    let discovery = claim(&repo).await.unwrap();
+    let mailbox_address = discovery.token_identity.email_address.clone();
+    let mut with_removed = calendars_with_a_web_subscription(&mailbox_address);
+    let mut removed = calendars_with_a_web_subscription(&mailbox_address)
+        .pop()
+        .unwrap();
+    removed.calendar.provider_calendar_id = "removed-web".into();
+    with_removed.push(removed);
+    repo.commit_outlook_calendars(&discovery, with_removed)
+        .await
+        .unwrap();
+    let discovery = reclaim(&pool, &repo, discovery.id).await;
+    repo.commit_outlook_calendars(
+        &discovery,
+        calendars_with_a_web_subscription(&mailbox_address),
+    )
+    .await
+    .unwrap();
+    let outlook_marked = sqlx::query!(
+        r#"SELECT id, provider_calendar_id, is_deleted FROM calendars
+        WHERE web_subscription ORDER BY provider_calendar_id"#
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        outlook_marked
+            .iter()
+            .map(|c| (c.provider_calendar_id.as_str(), c.is_deleted))
+            .collect::<Vec<_>>(),
+        [("removed-web", true), ("web", false)]
+    );
+
+    let google = insert_link(&pool, &owner).await;
+    let (account_id, _) = grant_and_provider_ids(&repo, google).await;
+    let mut google_ids = Vec::new();
+    for provider_calendar_id in [
+        format!("1f0e4ab52d4b0b9d{GOOGLE_CALENDAR_ADDED_BY_URL_SUFFIX}"),
+        format!("8c1f0e4ab52d4b0b{GOOGLE_CALENDAR_ADDED_BY_URL_SUFFIX}"),
+        format!("en.usa#holiday{GOOGLE_SYSTEM_CALENDAR_SUFFIX}"),
+        "ada@example.com".to_string(),
+    ] {
+        google_ids.push(
+            repo.upsert_calendar_fixture(
+                account_id,
+                ProviderCalendar {
+                    name: provider_calendar_id.clone(),
+                    provider_calendar_id,
+                    description: None,
+                    time_zone: Some("UTC".to_string()),
+                    color: None,
+                    access_role: Some("reader".to_string()),
+                    is_primary: false,
+                    is_selected: true,
+                    default_reminders: Vec::new(),
+                },
+            )
+            .await
+            .unwrap(),
+        );
+    }
+    sqlx::query!(
+        "UPDATE calendars SET is_deleted = true WHERE id = $1",
+        google_ids[1]
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let outlook_before = counter(&pool, outlook).await;
+    let google_before = counter(&pool, google).await;
+
+    sqlx::raw_sql(LOG_SUBSCRIPTION_CALENDARS_AFTER_RELEASE)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        ops_after(&pool, outlook, outlook_before).await,
+        vec![CalendarChangeOp::UpsertCalendar(outlook_marked[1].id)],
+        "only the visible web subscription logs; a removed one, the mailbox's \
+        holidays and a colleague's calendar do not"
+    );
+    assert_eq!(counter(&pool, outlook).await, outlook_before + 1);
+    assert_eq!(
+        ops_after(&pool, google, google_before).await,
+        vec![CalendarChangeOp::UpsertCalendar(google_ids[0])],
+        "only the visible calendar added by URL logs; a removed one, a system \
+        calendar and a colleague's calendar do not"
+    );
+    assert_eq!(counter(&pool, google).await, google_before + 1);
 }

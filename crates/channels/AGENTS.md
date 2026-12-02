@@ -11,6 +11,9 @@ DMs, and the shared message store other domains discuss things on.
 - `src/domain/message_delivery.rs`, `src/domain/broker_events.rs`: realtime
   fan-out of new messages to connection gateway.
 - `src/domain/dm.rs`, `src/domain/teammate_dms.rs`: direct-message channels.
+- `src/domain/dm.rs` `OneToOneDms` (Postgres in
+  `src/outbound/pg_channels_repo/one_to_one_dms.rs`): the DMs a user is in
+  with exactly one other active member (agent teammates' status line).
 - `src/domain/reference_sharing.rs`: sharing an external item (PDF, doc, CRM
   record) into a channel.
 - `src/domain/access_requests.rs`, `src/domain/service/access_requests.rs`:
@@ -64,10 +67,12 @@ DMs, and the shared message store other domains discuss things on.
 ## Gotchas
 
 - Deletion is authorized in `ChannelServiceImpl::delete_channel`: the channel
-  participant owner may delete it; a team owner/admin may delete only a `team`
-  channel whose `team_id` matches their membership. Membership in a channel or
-  the channel creator's team never grants deletion authority on its own. Both
-  REST deletion and permanent entity deletion call this policy.
+  participant owner may delete any channel; a team owner/admin may delete a
+  `team` channel whose `team_id` matches their membership, or a `private` or
+  `public` channel they actively participate in whose active owner belongs to
+  their team. Direct messages and direct agent conversations stay with the
+  channel owner. Both REST deletion and permanent entity deletion call this
+  policy.
   It reads the active members before the delete removes them, and
   `channel.deleted` carries them so `soup_realtime` can drop the channel from
   their open lists.
@@ -79,8 +84,55 @@ DMs, and the shared message store other domains discuss things on.
   viewer's channels in a nested loop, seconds for a viewer in thousands of
   channels. Its plan test runs custom and generic plans.
 
+- `historical::find_dm` (get-or-create, the read-only
+  `ChannelService::find_direct_message`, the Slack importer) intersects the two
+  people's participant rows behind an `OFFSET 0` fence, through the partial
+  `(user_id, channel_id)` indexes on active rows and on left rows
+  (`idx_comms_cp_left_by_user_channel`), then reads the rows of each shared
+  direct message once. A DM has rows of exactly the two of them, active or
+  left: an imported DM both people left is still the one to reuse. A third
+  member still in it (a bot) makes it a group. The Slack importer
+  (`DmRoster::Stored`) counts every row and takes the oldest, then the lowest
+  id, the rule it reserved its channels by. Live get-or-create
+  (`DmRoster::Listed`) and the lookup (`DmRoster::Joined`) also take a DM
+  both people are still in whose other rows are members who left (a removed
+  bot, a person who left a legacy group), as channel lists show it. Once one
+  of the two has left, every row counts again, as before: reuse rejoins
+  nobody, so such a DM would take a first message its sender cannot post or
+  the other person never sees. Of several DMs, live get-or-create takes one
+  both people are still in, then one only the other left, then one its actor
+  left, then one both left; then the oldest, then the lowest id, so a legacy
+  duplicate never takes over the DM in use. The lookup ranks the same among
+  the DMs its viewer is still in: it answers the DM their first message would
+  reuse whenever they can open it, and nothing otherwise. Unlike the web
+  opener it replaces, which read the channel list and found only a DM both
+  people were in, that includes one only the other person left, which
+  get-or-create already reused. So when a pair's only DM had a bot removed,
+  a Slack import of that pair creates a DM of its own while live messages
+  keep reusing the first. Keep that shape; checking every direct-message
+  channel for both people reads the whole table.
+
+- The channel list picks its candidates from the filter
+  (`ChannelCandidates::for_filter`): joined channels by default, plus the
+  user's team channels when the filter mentions `IsParticipant`, plus public
+  channels when it also names only channels by id (the soup item loader's
+  by-id read). The by-id read looks activity up per named channel behind an
+  `OFFSET 0` fence and runs under a 15 s statement timeout, since its cost
+  follows the ids a client sends.
+
+- A list page takes each listed channel's viewed and interacted times from
+  that channel's own activity row (`get_channel_activities`, one fenced probe
+  per id). The SQL sorted the page on them, and Soup and REST build the next
+  cursor from them: a channel left without its row moves the cursor, and the
+  next page skips channels. `get_channel_list_activities` (the user's latest
+  100) is only the legacy `/activity` read.
+  `ChannelService::channel_viewed_at` reads one row of that table by its
+  unique `(user_id, channel_id)` key, with no access check: it is the
+  caller's own row, kept after they leave the channel.
+
 - Human DM messages to nonusers use immediate email, including mentions and replies; empty DM creation, bot messages, and silent/mentions-only policies do not trigger this path. Keep registered recipients on their normal notification routes.
-- A person's first top-level message with the default notification policy invites the channel's recipients who are not mentioned in it. In a DM or unnamed group chat (`ChannelMetadata::is_dm_or_group_chat`) that message creates the conversation, so those recipients with an account get the ordinary channel message notification instead, which counts as unread; only people without an account get the invite. Bot first messages and mentions-only posts never invite.
+- In an agent DM (`comms_channel_agents` kind `direct`), a user mention notifies only the DM's members: naming someone to the agent, or the agent naming them, tells the agent who is meant, not them (`ChannelSideEffectContext::is_agent_dm`, checked only for a DM that names somebody). Other channels, threads and documents notify everyone they name.
+- A person's first top-level message with the default notification policy is the first that the people the conversation was made with hear of it, in a named channel as in a DM or group chat (people added later got an invite when they were added): those with an account who are not mentioned in it get the ordinary channel message notification, which counts as unread (an invite never does); only people without an account get the invite, which emails them. Bot first messages and mentions-only posts never invite.
 - Channel access requests are separate from `crates/access_requests`: access is
   membership, and every participant reviews. Each attempt is its own row so a
   timeline entry keeps its outcome. Approval adds the member in the request's
@@ -105,6 +157,19 @@ DMs, and the shared message store other domains discuss things on.
   re-checked after 5 s and 30 s in a spawned task. Creations recorded under
   another bot (`MACRO_AI_BOT_ID` for Claude/Codex/Cursor MCP tools) or the
   user (projects, chats, calls) never match, and fail safe as unshared.
+- Side effects record who "interacted on Macro" (`interactions_for_event` in
+  `domain/side_effects.rs`, `ChannelContactsDispatcher::record_interactions`):
+  creating a non-DM channel pairs everyone in it unless the Macro system bot
+  created it (the signup support channel), and an add, a join, an approved
+  request or a team auto-join pairs the newcomers with every active member.
+  A DM counts only from a person's message in it, never from its creation,
+  since Macro opens teammate and inbox DMs on its own; bot and guest posts
+  never count, and nothing else posted in a channel does. The two team
+  auto-join paths (`auto_join_by_team_id`, turning auto-join on in
+  `patch_channel`) dispatch `MembersAutoJoined`, which only feeds contacts.
+  Every host wraps the contacts ingress in `contacts::domain::list_writes::ListWritesGate`,
+  so these sends wait for the `contacts-list-writes` flag; the legacy
+  `enqueue_contacts` sync is unchanged.
 - DM invitation emails must stay distinguishable from channel invites (#7964) —
   don't collapse the two email templates.
 - Legacy document/CRM/channel message paths were removed (#6732); don't

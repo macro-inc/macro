@@ -72,6 +72,7 @@ fn search<'a>(patterns: &'a [String], limit: i64) -> ChannelNameSearch<'a> {
     ChannelNameSearch {
         viewer_user_id: viewer(),
         patterns,
+        excluded_patterns: &[],
         regex_patterns: false,
         channel_ids: &[],
         channel_types: &[],
@@ -349,7 +350,7 @@ async fn every_table_is_read_by_key_and_work_stays_within_the_viewers_channels(
     seed_plan_data(&pool).await?;
     let mut connection = pool.acquire().await?;
     sqlx::raw_sql(&format!(
-        "PREPARE match_channel_names(text, uuid[], text[], timestamptz, uuid, text[], bool, uuid[], text[], bigint) AS {MATCH_CHANNEL_NAMES_SQL}"
+        "PREPARE match_channel_names(text, uuid[], text[], timestamptz, uuid, text[], bool, uuid[], text[], bigint, text[]) AS {MATCH_CHANNEL_NAMES_SQL}"
     ))
     .execute(&mut *connection)
     .await?;
@@ -376,14 +377,24 @@ async fn every_table_is_read_by_key_and_work_stays_within_the_viewers_channels(
         sqlx::raw_sql(&format!("SET plan_cache_mode = {plan_cache_mode}"))
             .execute(&mut *connection)
             .await?;
-        for patterns in [
-            vec!["%person%"],
-            vec!["%zzz%"],
-            vec!["%zzz%", "%person%", "%plan%"],
+        for (channel_types, regex, patterns, excluded) in [
+            ("", false, vec!["%person%"], vec![]),
+            ("", false, vec!["%zzz%"], vec![]),
+            ("", false, vec!["%zzz%", "%person%", "%plan%"], vec![]),
+            ("", false, vec!["%person%"], vec!["%plan%", "%bot%"]),
+            // The search service's `in:#` lookup: every type named, DMs
+            // included, and one anchored name that matches nothing.
+            (
+                "public,private,team,direct_message",
+                true,
+                vec!["^zzz$"],
+                vec![],
+            ),
         ] {
             let row = sqlx::raw_sql(&format!(
-                "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF, FORMAT JSON) EXECUTE match_channel_names('{VIEWER}', '{{}}', '{{}}', NULL, NULL, '{{{}}}', false, '{{{system_bot_ids}}}', '{{{system_bot_names}}}', 51)",
-                patterns.join(",")
+                "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF, FORMAT JSON) EXECUTE match_channel_names('{VIEWER}', '{{}}', '{{{channel_types}}}', NULL, NULL, '{{{}}}', {regex}, '{{{system_bot_ids}}}', '{{{system_bot_names}}}', 51, '{{{}}}')",
+                patterns.join(","),
+                excluded.join(",")
             ))
             .fetch_one(&mut *connection)
             .await?;
@@ -392,7 +403,7 @@ async fn every_table_is_read_by_key_and_work_stays_within_the_viewers_channels(
             let mut nodes = Vec::new();
             plan_nodes(&explain[0]["Plan"], &mut nodes);
             let context = format!(
-                "{plan_cache_mode}, {patterns:?}:\n{}",
+                "{plan_cache_mode}, {channel_types:?}, {patterns:?} leaving out {excluded:?}:\n{}",
                 serde_json::to_string_pretty(&explain)?
             );
 
@@ -410,7 +421,7 @@ async fn every_table_is_read_by_key_and_work_stays_within_the_viewers_channels(
                 // EXPLAIN reports removed rows per loop, rounded to a whole row.
                 if let Some(removed_per_loop) = node["Rows Removed by Join Filter"].as_f64() {
                     let loops = node["Actual Loops"].as_f64().unwrap_or(1.0);
-                    let bound = viewer_channels * patterns.len() as f64;
+                    let bound = viewer_channels * (patterns.len() + excluded.len()) as f64;
                     assert!(
                         removed_per_loop * loops <= bound + loops / 2.0,
                         "a join compared {removed_per_loop} rows in each of {loops} loops, more than {bound} in all, {context}"
@@ -433,4 +444,59 @@ fn plan_nodes<'a>(node: &'a serde_json::Value, nodes: &mut Vec<&'a serde_json::V
     for child in node["Plans"].as_array().into_iter().flatten() {
         plan_nodes(child, nodes);
     }
+}
+
+/// Every field of the `batch_resolve_channel_names` span, as recorded when it
+/// opens.
+#[derive(Clone, Default)]
+struct ResolveSpanFields(
+    std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<&'static str, String>>>,
+);
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for ResolveSpanFields {
+    fn on_new_span(
+        &self,
+        attrs: &tracing::span::Attributes<'_>,
+        _id: &tracing::span::Id,
+        _ctx: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        if attrs.metadata().name() == "batch_resolve_channel_names" {
+            attrs.record(&mut SpanFieldValues(
+                &mut self.0.lock().expect("span fields lock poisoned"),
+            ));
+        }
+    }
+}
+
+struct SpanFieldValues<'a>(&'a mut std::collections::BTreeMap<&'static str, String>);
+
+impl tracing::field::Visit for SpanFieldValues<'_> {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.0.insert(field.name(), format!("{value:?}"));
+    }
+}
+
+/// Resolving names records how many channels it looked up, never the viewer,
+/// whose user id is an email address, nor the ids themselves.
+#[tokio::test]
+async fn the_batch_resolve_span_counts_channels_and_leaves_out_the_viewer() {
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let fields = ResolveSpanFields::default();
+    let _guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(fields.clone()));
+    tracing::callsite::rebuild_interest_cache();
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://localhost/unused")
+        .expect("a lazy pool never connects");
+    let viewer = MacroUserIdStr::try_from("macro|viewer@example.com".to_string()).unwrap();
+
+    let names = batch_resolve_channel_names(&pool, &[], viewer)
+        .await
+        .expect("no channels resolve before the database");
+
+    assert!(names.is_empty());
+    let span = fields.0.lock().expect("span fields lock poisoned").clone();
+    assert_eq!(span.keys().copied().collect::<Vec<_>>(), ["channel_count"]);
+    assert_eq!(span["channel_count"], "0");
 }

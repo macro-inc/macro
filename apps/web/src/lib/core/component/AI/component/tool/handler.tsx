@@ -1,8 +1,12 @@
 import {
+  addCompanyDomainHandler,
   createCompanyHandler,
   createContactHandler,
   getCompanyHandler,
   listCompaniesHandler,
+  mergeRecordsHandler,
+  previewMergeHandler,
+  removeCompanyDomainHandler,
 } from '@app/features/crm/crm-tool-renderers';
 import { pipelineToolHandlers } from '@app/features/crm/pipeline-tool-renderers';
 import {
@@ -119,6 +123,10 @@ import { getThreadHandler } from './GetThread';
 import {
   createImportEntityHandler,
   deleteImportEntityHandler,
+  importFromAsanaHandler,
+  importFromAttioHandler,
+  importFromClickupHandler,
+  importFromHubspotHandler,
   importFromJiraHandler,
   importFromLinearHandler,
   importFromNotionHandler,
@@ -195,6 +203,7 @@ import {
 import { subagentHandler } from './Subagent';
 import { getTeamAvailabilityHandler } from './TeamAvailability';
 import { textEditorCodeExecutionHandler } from './TextEditorCodeExecution';
+import { timeTrackingHandlers } from './TimeTracking';
 import {
   type RenderContext,
   type ToolEnding,
@@ -214,6 +223,7 @@ import {
 
 const toolHandlers: ToolHandlerMap<RenderContext> = {
   ...initiativeToolHandlers,
+  ...timeTrackingHandlers,
   ExecuteCode: executeCodeHandler,
   DescribeCodeTools: describeCodeToolsHandler,
   ReadCodeDocs: readCodeDocsHandler,
@@ -268,11 +278,19 @@ const toolHandlers: ToolHandlerMap<RenderContext> = {
   ImportFromNotion: importFromNotionHandler,
   ImportFromLinear: importFromLinearHandler,
   ImportFromJira: importFromJiraHandler,
+  ImportFromAsana: importFromAsanaHandler,
+  ImportFromHubspot: importFromHubspotHandler,
+  ImportFromAttio: importFromAttioHandler,
+  ImportFromClickup: importFromClickupHandler,
   ImportNotionPage: importNotionPageHandler,
   ConnectMcpServer: connectMcpServerHandler,
   GetCompany: getCompanyHandler,
   CreateCompany: createCompanyHandler,
   CreateContact: createContactHandler,
+  AddCompanyDomain: addCompanyDomainHandler,
+  RemoveCompanyDomain: removeCompanyDomainHandler,
+  PreviewMerge: previewMergeHandler,
+  MergeRecords: mergeRecordsHandler,
   GetEntityProperties: getEntityPropertiesHandler,
   ListCompanies: listCompaniesHandler,
   ...pipelineToolHandlers,

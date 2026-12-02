@@ -75,7 +75,6 @@ vi.mock('./claude-sign-in-flow', () => ({ ClaudeSignInFlow: () => null }));
 const ready: ComputerStatus = {
   id: 'computer-1',
   name: "Maya's Agent Box",
-  size: 'standard',
   vcpus: 4,
   memoryGib: 8,
   diskGib: 100,

@@ -108,8 +108,15 @@ pub(crate) enum Handled {
     Indexed,
     /// The event needs no search-index operation.
     Ignored,
+    /// The event's write found nothing in the index to change: a property
+    /// write for an entity the index does not hold yet.
+    NoIndexChange,
     /// The event's source is gone for good, so there is nothing to index.
     SourceMissing,
+    /// The index refused some of the event's writes as stale: a later writer
+    /// already wrote or deleted those documents. Not a failure, and not
+    /// indexed by this event.
+    RefusedStale,
 }
 
 /// How a handled event ended, and after how many attempts.

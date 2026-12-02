@@ -24,7 +24,7 @@ use sqlx::PgPool;
 use model_entity::{Entity, EntityType};
 use sqlx::Row;
 
-use crate::domain::content::{DocumentContent, DocumentContentState};
+use crate::domain::content::{DocumentContent, DocumentContentLocation, DocumentContentState};
 use crate::domain::models::{
     BranchNameContext, CopyDocumentRepoArgs, CreateDocumentRepoArgs, DocumentError,
     DocumentTeamShare, EditDocumentRepoArgs, EmailImportRepoOutcome, ImportEmailAttachmentRepoArgs,
@@ -557,7 +557,8 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
         Ok(content.content)
     }
 
-    #[tracing::instrument(err, skip(self))]
+    // The owner is never recorded: a user owner's id is an email.
+    #[tracing::instrument(err, skip(self, owner))]
     async fn get_owner_team(&self, owner: &Owner) -> Result<Option<OwnerTeam>, Self::Err> {
         let row = sqlx::query!(
             r#"
@@ -933,6 +934,35 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, fields(document_id), err)]
+    async fn ready_imported_document(
+        &self,
+        document_id: &str,
+        edited_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), Self::Err> {
+        let content = DocumentContent::ready(DocumentContentLocation::SyncService);
+        let result = sqlx::query!(
+            r#"
+            UPDATE "Document"
+            SET "uploaded" = TRUE,
+                "contentState" = $2,
+                "contentLocation" = $3,
+                "updatedAt" = $4
+            WHERE id = $1 AND NOT "uploaded"
+            "#,
+            document_id,
+            content.state_db_value(),
+            content.location_db_value(),
+            edited_at.naive_utc(),
+        )
+        .execute(&self.pool)
+        .await?;
+        if result.rows_affected() == 0 {
+            return Err(sqlx::Error::RowNotFound);
+        }
+        Ok(())
+    }
+
     #[tracing::instrument(err, skip(self))]
     async fn get_team_ids_for_user(&self, user_id: &str) -> Result<Vec<uuid::Uuid>, Self::Err> {
         let rows = sqlx::query!(
@@ -1114,7 +1144,13 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
         share::get_team_share(&self.pool, document_id).await
     }
 
-    #[tracing::instrument(err, skip(self))]
+    // The command names the owner, whose id is an email: never recorded.
+    #[tracing::instrument(err, skip(self, command), fields(
+        entity_id = %command.expected().entity.entity_id,
+        owner_team_id = ?command.expected().owner_team_id,
+        target_team_id = ?command.target().map(|grant| grant.team_id),
+        next_revision = command.next_revision(),
+    ))]
     async fn set_team_share(
         &self,
         command: models_permissions::share_permission::team_share::AuthorizedTeamShareCommand,

@@ -6,14 +6,9 @@ import {
 import {
   getGraphqlCacheHost,
   getGraphqlSoupClient,
-  graphqlCacheEnabled,
 } from '@service-storage/graphql-soup';
 import { queryAccountSession } from '../auth/account-scope';
-import {
-  getUnmaintainedGraphqlSoupRevalidations,
-  refreshActiveGraphqlSoupQueries,
-} from '../soup/graphql/active-queries';
-import { invalidateEmailFolderQueries } from './folder-cache';
+import { getUnmaintainedGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
 
 export type MarkThreadAsSeenParams = { threadId: string };
 export type MarkThreadAsUnreadParams = { threadId: string };
@@ -28,18 +23,11 @@ export type MarkThreadAsUnreadResult =
 export async function markEmailThreadSeen(
   params: MarkThreadAsSeenParams
 ): Promise<void> {
-  try {
-    const disposition = await markGraphqlEmailThreadSeen(
-      getGraphqlSoupClient(),
-      params.threadId,
-      getUnmaintainedGraphqlSoupRevalidations()
-    );
-    if (disposition === 'committed' && !graphqlCacheEnabled()) {
-      await refreshActiveGraphqlSoupQueries();
-    }
-  } finally {
-    await invalidateEmailFolderQueries();
-  }
+  await markGraphqlEmailThreadSeen(
+    getGraphqlSoupClient(),
+    params.threadId,
+    getUnmaintainedGraphqlSoupRevalidations()
+  );
 }
 
 function observeUnreadSettlement(host: CacheHost, uuid: string) {
@@ -57,7 +45,7 @@ function observeUnreadSettlement(host: CacheHost, uuid: string) {
     finish(result.status === 'superseded' ? undefined : result.status);
   });
   const unsubscribeGeneration = host.onCacheGenerationChanged((change) => {
-    if (change.storage === 'reset') finish(undefined);
+    if (change.queue === 'reset') finish(undefined);
   });
   return { settlement, stop: () => finish(undefined) };
 }
@@ -83,7 +71,6 @@ export async function markEmailThreadUnread(
     );
     queued = disposition === 'queued';
     if (queued) return { kind: 'queued', settlement: tracked?.settlement };
-    if (!graphqlCacheEnabled()) await refreshActiveGraphqlSoupQueries();
     return { kind: 'committed' };
   } finally {
     if (!queued) tracked?.stop();

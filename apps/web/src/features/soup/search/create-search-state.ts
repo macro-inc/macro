@@ -8,6 +8,7 @@ import {
   useSearchSoupQuery,
   validateSearchServiceText,
 } from '@queries/soup/search';
+import { straightenQuotes } from '@queries/soup/search-quotes';
 import {
   type Accessor,
   createEffect,
@@ -16,10 +17,10 @@ import {
   untrack,
 } from 'solid-js';
 import type { SoupSearchPoolEntry } from './context';
+import { SERVICE_SEARCH_DEBOUNCE_MS } from './service-debounce';
 import { createSoupFreshSearch, nameFuzzySearchFilter } from './utils';
 
 const LOCAL_SEARCH_DEBOUNCE_MS = 20;
-const SERVICE_SEARCH_DEBOUNCE_MS = 300;
 const FEATURED_RESULT_COUNT = 3;
 /** A query whose results stay unreplaced this long counts as one search. */
 const SEARCH_SETTLE_MS = 1500;
@@ -35,16 +36,27 @@ export type CreateSearchStateOptions = {
   /** Where the search runs (a view id such as 'search' or 'email'), for analytics. */
   surface: Accessor<string>;
   text: Accessor<string>;
+  /**
+   * The words names are matched with, when they differ from `text`: a query's
+   * operators are not part of any name.
+   */
+  nameText?: Accessor<string>;
   buildRequest: (search: SoupSearchRequest) => SearchSoupQueryArgs;
   enabled?: Accessor<boolean>;
   localPool?: Accessor<SoupSearchPoolEntry[]>;
   disableLocalSearch?: Accessor<boolean>;
   hideLocalResults?: Accessor<boolean>;
   searchPaused?: Accessor<boolean>;
+  /**
+   * Keeps the last search's service results while the next one waits or
+   * loads, so the list doesn't drop to the few name matches, or to nothing,
+   * for a moment that reads as a final answer.
+   */
+  keepRowsWhileSearching?: Accessor<boolean>;
 };
 
 export function soupSearchMatchType(query: string): SoupSearchMatchType {
-  const trimmed = query.trim();
+  const trimmed = straightenQuotes(query).trim();
   const quoted =
     trimmed.length >= 2 &&
     trimmed.startsWith('"') &&
@@ -112,7 +124,10 @@ function trackSettledSearches(
  */
 export function createSearchState(options: CreateSearchStateOptions) {
   const text = createMemo(() => options.text().trim());
-  const localText = debouncedDependent(text, LOCAL_SEARCH_DEBOUNCE_MS);
+  const nameText = createMemo(() =>
+    (options.nameText ?? options.text)().trim()
+  );
+  const localText = debouncedDependent(nameText, LOCAL_SEARCH_DEBOUNCE_MS);
   const serviceText = debouncedDependent(text, SERVICE_SEARCH_DEBOUNCE_MS);
 
   const isSearching = () => text().length > 0;
@@ -159,9 +174,22 @@ export function createSearchState(options: CreateSearchStateOptions) {
     return [...channels, ...nonChannels];
   });
 
-  const serviceSearchResults = createMemo<EntityData[]>(() => {
+  const serviceSearchResults = createMemo<EntityData[]>((previous) => {
+    // A cleared field drops what it kept, even while the debounce still
+    // holds the old query.
+    if (!isSearching() || isServiceDisabled()) return [];
+
+    if (options.keepRowsWhileSearching?.()) {
+      // Until the next search has rows of its own, the last ones stay; rows
+      // it already has stay through a refetch, and through one that fails.
+      const waiting =
+        !isServiceDebounceSettled() ||
+        searchQuery.isPending ||
+        searchQuery.isPlaceholderData;
+      return waiting ? previous : (searchQuery.data ?? []);
+    }
+
     if (
-      isServiceDisabled() ||
       !isServiceDebounceSettled() ||
       !searchQuery.isSuccess ||
       searchQuery.isPlaceholderData
@@ -171,7 +199,7 @@ export function createSearchState(options: CreateSearchStateOptions) {
     if (searchQuery.isFetching && !searchQuery.isFetchingNextPage) return [];
 
     return searchQuery.data ?? [];
-  });
+  }, []);
 
   trackSettledSearches(options.surface, queryEnabled, () => {
     const query = serviceText();
@@ -201,7 +229,11 @@ export function createSearchState(options: CreateSearchStateOptions) {
     const service = serviceSearchResults();
     const merged = [...service, ...local];
 
-    if (merged.length === 0 && previous.length > 0 && text() !== localText()) {
+    if (
+      merged.length === 0 &&
+      previous.length > 0 &&
+      nameText() !== localText()
+    ) {
       return previous;
     }
 
@@ -222,7 +254,8 @@ export function createSearchState(options: CreateSearchStateOptions) {
     ];
   }, []);
 
-  const isLocalSearchSettling = () => isSearching() && text() !== localText();
+  const isLocalSearchSettling = () =>
+    isSearching() && nameText() !== localText();
 
   const isSearchServiceLoading = () => {
     if (!isSearching() || !validateSearchServiceText(text())) return false;
@@ -239,11 +272,15 @@ export function createSearchState(options: CreateSearchStateOptions) {
     data,
     isSearching,
     localFuzzyResults,
+    /** The trimmed text the local name matches were found with. */
+    localSearchText: localText,
     serviceSearchResults,
     featuredIds,
     searchQuery,
     isSearchServiceLoading,
     isLocalSearchSettling,
+    /** The service's text has caught up with the typed text. */
+    isServiceDebounceSettled,
     isSettling: () => isLocalSearchSettling() || isSearchServiceLoading(),
     usesServiceSearch: queryEnabled,
     isLoading: () => isSearchServiceLoading() && data().length === 0,

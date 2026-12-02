@@ -24,7 +24,21 @@ Their isolation and threat model is in
   The host is a column and a `Computer` field, not part of the phase. Billing
   events change only `Billing` and emit the machine effects billing calls for.
   `Crashed` with no `retry` gave up (too many crashes, a failed effect, a lost
-  host): it paged, and `OperatorRetry` restarts it.
+  host): it paged, and `OperatorRetry` restarts it. A give-up stops nothing,
+  so a sign of life ends one whose cause can pass (`Failure::ended_by`):
+  macrod connecting ends `Power` and `KeptCrashing`, the agent reporting
+  online ends those and `AgentNotStarted`; the computer is `Running` again
+  with its failure cleared. `Create`, `SetupExhausted`, `AgentUnsupported`,
+  `HostLost` and `Payment` wait for a retry. A give-up leaves
+  `macrod_connected` as observed.
+- The team sees `ComputerStatusKind::Unhealthy` for a computer past its
+  first connection that is `Running` with macrod missing at one or more
+  `MACROD_GRACE` checks (`macrod_misses >= 1`, so a reconnect flap stays
+  Ready; never while hibernated), `Crashed` with a restart scheduled, or
+  `Booting` again after a crash inside `CRASH_WINDOW` or with a missed check
+  (a retry boot, or a power-on or move with no recent crash, reads
+  Starting). Before the first
+  connection the same states read as setting up; only a give-up reads Failed.
 - Effects run in workers keyed by outbox id: `Billing` effects where Stripe lives
   (authentication_service), `Fleet` effects and timers in agent_harness_service.
   A failed fleet effect retries with backoff up to `MAX_EFFECT_ATTEMPTS`, except
@@ -34,7 +48,24 @@ Their isolation and threat model is in
   is its fixed user-safe sentence, and the raw error stays in the logs and the
   operator page. `setup.stepStartedAt` is when the current setup step began
   (null for Booting, which records no start).
-- Keep literal purchase resources in the versioned `domain::size::current_catalog`.
+- There is one computer: every purchase buys `domain::spec::COMPUTER_SPEC`,
+  which writes out every quantity; the spec tests fail if its root disk,
+  `/home` disk or units disagree with what the fleet derives from a recorded
+  purchase:
+
+  | Catalog entry | vCPUs | Memory | Root disk | `/home` | Disk quota | Units |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | `standard@2026-11` | 4 | 8 GiB | 32 GiB | 68 GiB | 100 GiB | 1 |
+
+  Computers bought when there were sizes keep what their row saved
+  (`large@2026-11`: 8 vCPU, 16 GiB, 200 GiB, 2 units; `xl@2026-11`: 16 vCPU,
+  32 GiB, 400 GiB, 4 units) and bill at their saved price until released; a
+  `/home` disk can't shrink. Hosts prepare the `/home` size of every computer
+  still holding capacity as well as the new one's (`image::sold_home_disk_gib`
+  over `OvercommitRepo::held_disk_gib`).
+  The price is Stripe config (`computer_billing`), not derived from
+  resources; pricing still looks it up by `size::ComputerSize`, always
+  `Standard`, which is in no computer API and leaves with computer charging. `ComputerOffer.memoryGb`/`diskGb` carry GiB despite their wire names.
 - Capacity is in units: `max(ceil(memory_gib / 8), ceil(vcpus / 4))`. Purchase
   reserves sold units on a host; starting checks awake units (`Context::host_has_room`).
 - A powered-on computer stays Running until the team turns it off (Stopped).
@@ -45,7 +76,7 @@ Their isolation and threat model is in
 `domain::rollout::ComputerRollout` reads `enable-macro-computers` for the
 authenticated Macro user through `feature_flags`. Missing providers, missing
 flags and load errors refuse team purchase and offers with 403.
-Composition roots inject it with `with_rollout`; `offers` takes the caller
+Composition roots inject it with `with_rollout`; `offer_for` takes the caller
 user id. Existing reads and management, Stripe reconciliation and workers remain
 available when rollout is off. The web hides the computer UI with rollout off
 while existing computers keep running and billing: the flag is a sales kill
@@ -97,10 +128,10 @@ attempt, so a busy database never fails a computer or abandons a removal.
   attachment-source failures return `ComputerError::Internal`. `FleetAttachment`
   is `Attached` or `Detached` with no default; `FleetUnavailable` displays
   "computers are not available" and maps to HTTP 503 with `{message}`.
-  Gate purchase, purchase_for_team (including comps), offers, set_power, retry, cancel, undo_cancel and release_now
+  Gate purchase, purchase_for_team (including comps), offer_for, set_power, retry, cancel, undo_cancel and release_now
   before reads, billing or writes; preserve existing rollout denial
   first. Missing rows on a detached fleet return 503.
-  Do not gate catalog(), size_spec(), observe_subscription, confirm_reservations,
+  Do not gate offer(), observe_subscription, confirm_reservations,
   run_billing_effects, operator methods or `list`: every team member's
   Settings and Billing list the team's computers, so a detached fleet still
   answers 200 with its rows (empty for a team without computers). PostgreSQL reports attached iff any
@@ -113,17 +144,16 @@ attempt, so a busy database never fails a computer or abandons a removal.
   `CatalogEntryId` and the price (or comp reason) once at purchase. Comped rows
   have NULL price IDs; restores copy the saved price, and a comped restore asks
   `CompPolicy` again (refused once the team is no longer comped). Use the versioned catalog only
-  for new offers and purchases; never infer size from resources. Fleet CPU/RAM/root
+  for new offers and purchases; never infer a catalog entry from resources. Fleet CPU/RAM/root
   limits, capacity and reconcile drift checks read recorded resources.
   Drift logs an operator error without resizing.
   Docker enforces/checks CPU and RAM only (overlayfs has no disk quota).
   The disk quota splits into a fixed `image::ROOT_DISK_GIB` (32 GiB) root disk
-  and a data disk of the rest (`image::data_disk_gib`; 68/168/368 GiB for the
-  current sizes); drift checks compare the root disk only.
+  and a data disk of the rest (`image::data_disk_gib`; see the table above);
+  drift checks compare the root disk only.
   Subscription reconcile matches computer ids, never prices.
   `ComputerStatus` exposes `vcpus`, `memoryGib`, `diskGib`, `catalogEntry`.
-  Read configured offers without billing through `ComputerService::catalog()`
-  and `size_spec(size)`; omitted sizes return `ComputerError::SizeNotOffered`.
+  Read the offer without billing through `ComputerService::offer()`.
   The schema is one migration (`*_macro_computers.sql`, plus the concurrent
   harness index); a row with both or neither of a price and a comp reason is
   quarantined.
@@ -164,20 +194,18 @@ attempt, so a busy database never fails a computer or abandons a removal.
 - **Capacity**: free sold units are sold capacity minus the units of live
   computers (phase not `destroying`) and every reservation, expired or not
   (an expired one may still settle as charged), reserved under
-  the host lock. A size is only reserved on a host whose awake capacity
+  the host lock. A computer is only reserved on a host whose awake capacity
   fits it, so a sold computer can always be powered on somewhere.
-  `GET /team/computers/offers`, computed from `ComputerRepo::allocation`,
-  omits sizes no host can run awake (waiting would never make them
-  available) and reports `soldOut` for the rest; a purchase no host can fit
-  returns `ComputerError::SoldOut(size)` (409, "No capacity for <size> right
-  now") before billing. `GET /team/computers/purchase-offers` lists the same
-  sizes for the buy dialog (admins only: it names the card), each with
+  `GET /team/computers/offer`, computed from `ComputerRepo::allocation`,
+  reports `soldOut` while no host can sell one; a purchase no host can fit
+  returns `ComputerError::SoldOut` (409, "No capacity for a computer right
+  now") before billing. `GET /team/computers/purchase-offer`
+  is the offer for the buy dialog (admins only: it names the card), with
   `dueToday` (the prorated rest of the period a purchase invoices, less the
   customer's credit balance; 0 when comped), plus `renewsAt` and the `card`
   charged (brand and last four; `null` when comped or paid another way). It
   comes from `Billing::purchase_terms`: one expanded subscription read and one
-  `invoices/upcoming/lines` preview for every size, never on the purchase
-  path. `/offers` stays unchanged for clients that predate it. `allocation`
+  `invoices/upcoming/lines` preview, never on the purchase path. `allocation`
   reads the same holdings per host; see
   Observability for its gauges.
 - **Overcommit** (`domain/overcommit.rs`, pure): each host row holds its
@@ -203,7 +231,12 @@ attempt, so a busy database never fails a computer or abandons a removal.
   limits (`memory.max` of the VMs' cgroup at the hard ceiling, and the zram
   squeeze window from the low to the high watermark), mirrors which
   guests are hibernated into `hosted_runtime.hibernated_at`, and above the
-  high watermark hibernates the idlest guests until under the low one. Idle
+  high watermark hibernates the idlest guests until under the low one. It
+  never hibernates a computer whose agent teammate has something scheduled
+  within 10 minutes (`SCHEDULE_LEAD`): the teammate reports its earliest
+  scheduled firing, other than the heartbeat's tick, with `PUT
+  /computers/agents/me/next-wake`, kept in `hosted_runtime.next_wake_at`
+  (a value more than an hour past, `SCHEDULE_STALE`, is ignored). Idle
   means under 10 % of a vCPU between passes for `minimum_idle`, and no agent
   session on the computer's harness with a turn under way or prompts queued
   (asked only under pressure). A hibernated computer stays `Running` to its
@@ -211,6 +244,15 @@ attempt, so a busy database never fails a computer or abandons a removal.
   its team powers it on (`wake_requested_at`) or when a prompt finds its
   runtime absent (`computers/wake.rs` wraps the runtime connections, waits up
   to 20 s for macrod's dial, else the prompt stays queued until macrod dials).
+  An agent teammate's computer also wakes for what the teammate must hear
+  about: a message that mentions it, a direct message to it, or a reply in a
+  thread it posted in (the harness's `agent-teammate-wake` consumer of
+  `macro.messages`, `computers/agent_wake/messages.rs`); mail, through the
+  internal `POST /internal/computers/agents/{user_id}/wake`
+  (`computer_wake_client`); and its own schedules, which the pass wakes
+  within `SCHEDULE_LEAD` of `next_wake_at`. The teammate catches up on what
+  it missed once its streams reopen, and a one-off reminder that came due
+  while it slept fires late instead of being dropped.
   Wakes are admitted like starts and run through a per-host queue
   `max_concurrent_starts` wide; refused ones stay requested and the pass
   retries them, longest waiting first. The host agent does the rest on its
@@ -219,12 +261,12 @@ attempt, so a busy database never fails a computer or abandons a removal.
   between the low and high watermarks, before relief hibernates anyone.
   Each setting, its default and how to change it on a live host:
   [computer overcommit runbook](../runbooks/computer-overcommit.md).
-- **Purchase**: `ComputerService::purchase(PurchaseRequest { billing, purchase_key, team_id, created_by, size, name, extra_items })`
+- **Purchase**: `ComputerService::purchase(PurchaseRequest { billing, purchase_key, team_id, created_by, name, extra_items })`
   → `Purchase::{Ready(id), Confirming(id)}`. The client's `purchase_key` (one
   per Buy dialog, reused on retry) makes `ComputerRepo::reserve` return what
   the key already led to (`Reserved::{New, Pending, Purchased}`), so a retry
   never charges twice or buys a second computer; a key used by another team
-  or size is `PurchaseKeyConflict`. A `computer_reservation` row (id = the
+  is `PurchaseKeyConflict`. A `computer_reservation` row (id = the
   future computer id) holds the units until `expires_at` (`RESERVATION_TTL`,
   15 minutes). The charge is ONE subscription update adding the computer's
   own item (`computer_id` metadata, a price of its own) plus `extra_items`,
@@ -248,8 +290,15 @@ attempt, so a busy database never fails a computer or abandons a removal.
   Later}`, which notifies `Failed{Payment}` and queues `UndoAgentInvite`. The
   takeover timer does the same for a request that died part way. While
   charging, cancel/undo/restore are `Rejected::PaymentPending` (409), an
-  agent's credentials wait (`DeliverAgent` comes with `ChargeSucceeded` if
-  macrod already connected), and subscription snapshots skip the computer. A
+  agent's credentials do not wait (`DeliverAgent` comes on macrod's connect,
+  so the agent starts while Stripe invoices, and may report online and greet
+  before a decline takes it back: its inviter can see ready, then failed). A
+  decline revokes them: an agent's computer queues `UndoAgentInvite` whether
+  the buyer saw the decline (beside the request's own undo, which also
+  revokes the keys and mailbox, in case that request dies) or it was found
+  later, and enrollment issues nothing to a released computer and revokes the
+  key and voids the repo token it issued while the computer was released.
+  Subscription snapshots skip the computer. A
   release while charging (team release, team deletion, a second failed first
   start) queues `SettleCharge{landed: Remove | Refund}`, which waits on the
   billing guard, fences the add and removes (or refunds, then removes) an
@@ -309,7 +358,7 @@ attempt, so a busy database never fails a computer or abandons a removal.
   normal effects;
   teams calls it before cancelling the subscription. `hosted_runtime.team_id`
   has no foreign key, so rows outlive the team until their effects ran.
-- **Quote**: `ComputerService::quote(team_id, size, &PurchaseBilling)` → `Quote { price_id, amount, currency, interval }`
+- **Quote**: `ComputerService::quote(team_id, &PurchaseBilling)` → `Quote { price_id, amount, currency, interval }`
   at the team subscription's interval.
 - **Comped computers**: `PurchaseBilling::{Stripe, Comped { reason: String }}`
   selects funding on `PurchaseRequest`; it is saved as `Funding` (price id or
@@ -317,7 +366,7 @@ attempt, so a busy database never fails a computer or abandons a removal.
   returns `Result<Option<String>, Self::Err>`; inject it with `with_comp_policy`.
   authentication_service wires `MacroStaffCompPolicy`. Team purchase calls
   `purchase_for_team(PurchaseRequest)` and overwrites billing from policy; its
-  JSON body only accepts `purchaseKey`, `size` and `name`. Offers also use
+  JSON body only accepts `purchaseKey` and `name`. Offers also use
   policy. Computers are for paying teams:
   `Billing::require_paid_plan` refuses a trialing subscription with
   `BillingError::TeamOnTrial` (403, body `code: "team_on_trial"`) before a
@@ -470,7 +519,8 @@ attempt, so a busy database never fails a computer or abandons a removal.
   `apply-agent` in its `x-macro-runtime-accepts` dial header fails it at once
   with `Failure::AgentUnsupported`). A lost host is no strike: a
   host outage must not release every computer setting up on it. The first
-  give-up in it waits for a team retry on the same computer, with no new charge. The second
+  give-up in it waits for a team retry on the same computer, with no new charge,
+  unless the agent then reports online after all, which recovers it. The second
   (`MAX_FIRST_START_FAILURES`) releases the computer (`EndsAt{now}`, Destroy,
   RevokeHarness), queues `RefundPurchase` and `UndoAgentInvite`, and notifies
   `SetupOutcome::Released` (a `computer_setup` `Failed` notice with
@@ -497,7 +547,8 @@ the operator publishes `{harness, computer, generation}` (plus trace context)
 on the runtime bus via `Harnesses::deliver_agent`, and only the replica
 holding macrod's socket issues the agent's environment through its
 `AgentEnrollmentSource` (team_agents' `issue_enrollment`, which rotates the
-agent's key) and sends it down that socket as `ToRuntimeMessage::ApplyAgent`.
+agent's key) and sends it down that socket as `ToRuntimeMessage::ApplyAgent`,
+with the setup `traceparent` the agent's start joins.
 Each macrod connection hands it over again until the agent reports online.
 team_agents reads an agent computer's roster state with
 `ComputerService::status_for_roster` (answered on a detached fleet too) and
@@ -539,8 +590,8 @@ runtime lists read `useRunnableHarnessesQuery` /
 
 - Lifecycle state stores the phase tag at `state.phase.phase` and the billing
   tag at `state.billing.billing`; SQL selectors must read those nested tags.
-  Size, effect worker, timer kind, notice stage and provider are Postgres
-  enums mapped with `sqlx::Type` (`ComputerSize`, the adapter's
+  Effect worker, timer kind, notice stage and provider are Postgres
+  enums mapped with `sqlx::Type` (the adapter's
   `OutboxWorker`, `TimerKind`, `ClaudeSignInStage`, `AgentProvider`).
 - A deployed control plane drives every Firecracker host: each
   `hosted_runtime_host` row with an `endpoint` and pinned
@@ -578,7 +629,10 @@ One computer's first setup is one trace, rooted at the purchase (Buy computer). 
   tracer: `computer.setup.payment` (reservation → charge settled or comp;
   it overlaps the next waits), `computer.setup.create` (conversion → guest
   booting, including outbox and capacity waits), `computer.setup.boot` (→ first macrod connection) and the total
-  `computer.setup`. They carry `computer_id`, `team_id`, `size`, `host_id`,
+  `computer.setup`; for an agent teammate also `computer.setup.agent_handoff`
+  (→ macrod took the agent, `Event::AgentDelivered` from the finished hand-off) and `computer.setup.agent_start` (→ the agent
+  online). Work parents under the purchase for the whole first start
+  (`ComputerState::first_start`), so the hand-off joins the setup trace. They carry `computer_id`, `team_id`, `catalog_entry`, `host_id`,
   `generation`, `billing_kind` and `capacity_waited`. A rolled-back
   transaction can export a wait that a retry exports again.
 - `Enrollment.traceparent` carries the setup context to macrod; see

@@ -1,4 +1,5 @@
 //! PostgreSQL implementation of the calendar repository port.
+mod calendar_color;
 mod change_log;
 mod changes;
 mod details;
@@ -6,6 +7,7 @@ mod export;
 mod guest_policy;
 mod invitations;
 mod join_requests;
+mod nul_characters;
 #[cfg(feature = "outlook")]
 mod outlook;
 mod replacement;
@@ -43,13 +45,14 @@ use crate::domain::{
         GOOGLE_CALENDAR_SCOPES, GoogleCalendarSyncSnapshot, GoogleScopeSet, GoogleWatchChannel,
         GuestPolicy, MeetingCopy, OccurrenceException, OccurrenceListing, OccurrenceRange,
         OwnedInbox, ProviderCalendar, StoredGoogleCalendar, TeamOutOfOffice, ViewerCapabilities,
-        VisibleCalendar, is_system_calendar,
+        VisibleCalendar, is_google_subscription, is_system_calendar,
     },
     ports::{
         CalendarBackfillRepository, CalendarEventChange, CalendarEventWrite,
         CalendarEventWriteOutcome, CalendarReminderDispatchRepo, CalendarRepository,
         GoogleCalendarSyncRepository, RetiredCalendarEvent,
     },
+    time_zone::{TimeZoneFacts, TimeZoneSettingsChange, TimeZoneUpdate},
 };
 
 /// PostgreSQL calendar repository.
@@ -252,7 +255,7 @@ impl PgCalendarRepository {
         let mut log = ChangeLogBatch::default();
         let id = upsert_calendar_tx(&mut tx, &mut log, email_link_id, account_id, calendar, None)
             .await?
-            .0
+            .row
             .id;
         log.commit(tx).await?;
         Ok(id)
@@ -313,6 +316,7 @@ struct VisibleCalendarRow {
     email_address: String,
     name: String,
     color: Option<String>,
+    custom_color: Option<String>,
     is_primary: bool,
     access_role: Option<String>,
     provider_calendar_id: String,
@@ -323,6 +327,7 @@ struct VisibleCalendarRow {
     provider: String,
     online_meeting_providers: Vec<String>,
     contributes_to_availability: bool,
+    web_subscription: bool,
 }
 
 fn visible_calendar(row: VisibleCalendarRow) -> VisibleCalendar {
@@ -347,9 +352,14 @@ fn visible_calendar(row: VisibleCalendarRow) -> VisibleCalendar {
         email_address: row.email_address,
         name: row.name,
         color: row.color,
+        custom_color: row.custom_color,
         is_primary: row.is_primary,
         is_writable: matches!(row.access_role.as_deref(), Some("owner" | "writer")),
-        is_subscription: is_system_calendar(&row.provider_calendar_id),
+        is_subscription: if outlook {
+            row.web_subscription
+        } else {
+            is_google_subscription(&row.provider_calendar_id)
+        },
         contributes_to_availability: row.contributes_to_availability,
         sync_error: VisibleCalendar::sync_issue(
             row.last_sync_error,
@@ -868,6 +878,7 @@ impl CalendarRepository for PgCalendarRepository {
             #[cfg(test)]
             CalendarEventWrite::Fixture(upsert) => upsert,
         };
+        nul_characters::remove_from_upsert(&mut upsert);
         let source = upsert.source.details();
         let source_kind = upsert.source.kind();
         let source_link_id = source.email_link_id;
@@ -1777,7 +1788,7 @@ impl CalendarRepository for PgCalendarRepository {
         let mut tx = self.pool.begin().await.map_err(report)?;
         fence_google_mutation_tx(&mut tx, key, lease_token, Some(account_id)).await?;
         let mut log = ChangeLogBatch::default();
-        let (calendar, team_ooo_changed) = upsert_calendar_tx(
+        let upserted = upsert_calendar_tx(
             &mut tx,
             &mut log,
             key.email_link_id,
@@ -1787,7 +1798,7 @@ impl CalendarRepository for PgCalendarRepository {
         )
         .await?;
         log.commit(tx).await?;
-        stored_google_calendar(calendar, team_ooo_changed)
+        stored_google_calendar(upserted.row, upserted.team_ooo_changed)
     }
 
     #[tracing::instrument(skip(self, sync), fields(job_id = %key.job_id), err)]
@@ -2138,7 +2149,9 @@ impl CalendarRepository for PgCalendarRepository {
             ),
             republished AS (
                 UPDATE calendar_sync_outbox outbox
-                SET published_at = NULL
+                SET published_at = NULL,
+                    armed_at = now(),
+                    routine = true
                 FROM due
                 WHERE outbox.backfill_job_id = due.id
             )
@@ -2640,37 +2653,87 @@ impl CalendarRepository for PgCalendarRepository {
     }
 
     #[tracing::instrument(skip(self, requester_id), err)]
-    async fn primary_time_zone(&self, requester_id: &str) -> Result<Option<String>, Report> {
-        let time_zone = sqlx::query_scalar!(
+    async fn time_zone_facts(&self, requester_id: &str) -> Result<TimeZoneFacts, Report> {
+        // The requester's inboxes are found from both ends (owned by
+        // `macro_id`, delegated through `macro_user_links`) so each side
+        // probes its index; one `OR EXISTS` over `email_links` scanned every
+        // inbox and every calendar. The calendar's zone is read even when a
+        // zone is stored, so `TimeZoneFacts::resolve` alone decides which
+        // answers.
+        let row = sqlx::query!(
             r#"
-            SELECT calendar.time_zone
-            FROM email_links link
-            JOIN calendar_accounts account ON account.email_link_id = link.id
-            JOIN calendars calendar ON calendar.account_id = account.id
-            WHERE NOT calendar.is_deleted
-              AND account.sync_status <> 'disabled'
-              AND calendar.is_primary
-              AND (
-                    link.macro_id = $1
-                    OR EXISTS (
-                        SELECT 1
+            SELECT
+                preference.time_zone AS setting,
+                COALESCE(preference.ask_to_update, true) AS "ask_to_update!",
+                (
+                    SELECT calendar.time_zone
+                    FROM (
+                        SELECT link.id, link.is_primary, link.created_at, true AS owned
+                        FROM email_links link
+                        WHERE link.macro_id = requester.id
+                        UNION ALL
+                        SELECT link.id, link.is_primary, link.created_at, false AS owned
                         FROM macro_user_links delegation
-                        WHERE delegation.link_id = link.id
-                          AND delegation.primary_macro_id = $1
-                    )
-              )
-            ORDER BY
-                (link.macro_id = $1) DESC,
-                link.is_primary DESC,
-                link.created_at ASC
-            LIMIT 1
+                        JOIN email_links link ON link.id = delegation.link_id
+                        WHERE delegation.primary_macro_id = requester.id
+                          AND link.macro_id <> requester.id
+                    ) link
+                    JOIN calendar_accounts account ON account.email_link_id = link.id
+                    JOIN calendars calendar ON calendar.account_id = account.id
+                    WHERE NOT calendar.is_deleted
+                      AND account.sync_status <> 'disabled'
+                      AND calendar.is_primary
+                    ORDER BY link.owned DESC, link.is_primary DESC, link.created_at ASC
+                    LIMIT 1
+                ) AS primary_calendar
+            FROM (SELECT $1::text AS id) requester
+            LEFT JOIN calendar_time_zone_preferences preference
+                ON preference.user_id = requester.id
             "#,
             requester_id,
         )
-        .fetch_optional(&self.pool)
+        .fetch_one(&self.pool)
         .await
         .map_err(report)?;
-        Ok(time_zone.flatten())
+        Ok(TimeZoneFacts {
+            setting: row.setting,
+            primary_calendar: row.primary_calendar,
+            ask_to_update: row.ask_to_update,
+        })
+    }
+
+    #[tracing::instrument(skip(self, requester_id), err)]
+    async fn set_time_zone_settings(
+        &self,
+        requester_id: &str,
+        change: TimeZoneSettingsChange,
+    ) -> Result<(), Report> {
+        let (stored_zone, zone_changes) = match change.time_zone {
+            TimeZoneUpdate::Keep => (None, false),
+            TimeZoneUpdate::Set(zone) => (Some(zone.name()), true),
+            TimeZoneUpdate::Clear => (None, true),
+        };
+        sqlx::query!(
+            r#"
+            INSERT INTO calendar_time_zone_preferences (user_id, time_zone, ask_to_update)
+            VALUES ($1, $2, COALESCE($3, true))
+            ON CONFLICT (user_id) DO UPDATE SET
+                time_zone = CASE
+                    WHEN $4 THEN EXCLUDED.time_zone
+                    ELSE calendar_time_zone_preferences.time_zone
+                END,
+                ask_to_update = COALESCE($3, calendar_time_zone_preferences.ask_to_update),
+                updated_at = now()
+            "#,
+            requester_id,
+            stored_zone,
+            change.ask_to_update,
+            zone_changes,
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(report)?;
+        Ok(())
     }
 
     #[tracing::instrument(skip(self, requester_id), err)]
@@ -2687,6 +2750,7 @@ impl CalendarRepository for PgCalendarRepository {
                 link.email_address,
                 calendar.name,
                 calendar.color,
+                color_preference.color AS "custom_color?",
                 calendar.is_primary,
                 calendar.access_role,
                 calendar.provider_calendar_id,
@@ -2695,12 +2759,15 @@ impl CalendarRepository for PgCalendarRepository {
                 EXISTS(SELECT 1 FROM calendar_outlook_declines d
                     WHERE d.mailbox_key=calendar_outlook_mailbox_key(link.id) AND d.provider_calendar_id=calendar.provider_calendar_id AND d.confirmed_at IS NULL AND d.submitted_at<now()-interval '5 minutes') AS "unconfirmed_reply!",
                 calendar.consecutive_sync_failures,account.provider,calendar.online_meeting_providers,
-                COALESCE(preference.contributes_to_availability, true) AS "contributes_to_availability!"
+                COALESCE(preference.contributes_to_availability, true) AS "contributes_to_availability!",
+                calendar.web_subscription
             FROM email_links link
             JOIN calendar_accounts account ON account.email_link_id = link.id
             JOIN calendars calendar ON calendar.account_id = account.id
             LEFT JOIN calendar_availability_preferences preference
                 ON preference.calendar_id = calendar.id AND preference.user_id = $1
+            LEFT JOIN calendar_color_preferences color_preference
+                ON color_preference.calendar_id = calendar.id AND color_preference.user_id = $1
             WHERE NOT calendar.is_deleted
               AND account.sync_status <> 'disabled'
               AND (
@@ -2726,6 +2793,17 @@ impl CalendarRepository for PgCalendarRepository {
         .await
         .map_err(report)?;
         Ok(rows.into_iter().map(visible_calendar).collect())
+    }
+
+    #[tracing::instrument(skip(self, requester_id, color), err)]
+    async fn set_calendar_color(
+        &self,
+        requester_id: &str,
+        calendar_id: Uuid,
+        color: Option<&crate::domain::calendar_color::CalendarColor>,
+    ) -> Result<crate::domain::calendar_color::CalendarColorWrite, Report> {
+        self.write_calendar_color(requester_id, calendar_id, color)
+            .await
     }
 
     #[tracing::instrument(skip(self, event_ids), fields(event_count = event_ids.len()), err)]
@@ -2932,7 +3010,9 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
             ),
             republished AS (
                 UPDATE calendar_sync_outbox outbox
-                SET published_at = NULL
+                SET published_at = NULL,
+                    armed_at = now(),
+                    routine = true
                 FROM due
                 WHERE outbox.backfill_job_id = due.id
             )
@@ -2997,7 +3077,8 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
             ),
             republished AS (
                 UPDATE calendar_sync_outbox outbox
-                SET published_at = NULL
+                SET published_at = NULL,
+                    armed_at = now()
                 FROM wedged
                 WHERE outbox.backfill_job_id = wedged.id
             )
@@ -3108,6 +3189,22 @@ async fn fence_google_mutation_tx(
     Ok(())
 }
 
+/// A calendar `upsert_calendar_tx` stored, and what the provider's view of it
+/// changed.
+struct UpsertedCalendar {
+    row: StoredCalendarRow,
+    /// Teammates' cached out-of-office rows may no longer hold.
+    team_ooo_changed: bool,
+    /// The provider gives the account another role on the calendar than the
+    /// stored one.
+    #[cfg(feature = "outlook")]
+    role_changed: bool,
+    /// The calendar was not certified for team reads, or holds a source
+    /// written since its last committed sync under another role.
+    #[cfg(feature = "outlook")]
+    needs_verification: bool,
+}
+
 async fn upsert_calendar_tx(
     tx: &mut Transaction<'_, Postgres>,
     log: &mut ChangeLogBatch,
@@ -3115,7 +3212,7 @@ async fn upsert_calendar_tx(
     account_id: Uuid,
     calendar: ProviderCalendar,
     provider_sync: Option<CalendarProvider>,
-) -> Result<(StoredCalendarRow, bool), Report> {
+) -> Result<UpsertedCalendar, Report> {
     // Snapshot the reminder-relevant state before the upsert: a change to the
     // default reminders or the zone that anchors all-day starts invalidates
     // the firing schedule of every event that follows this calendar.
@@ -3163,13 +3260,20 @@ async fn upsert_calendar_tx(
     // The migration preserves old workers' incremental state; this strict
     // worker invalidates it before requesting the verified snapshot.
     // Old sources remain ineligible for team reads until verified.
-    // Outlook maintains its own cursor/coverage state and does not yet certify
-    // snapshots for team sharing. Do not erase its coverage on every discovery
-    // merely because its Google snapshot certificate remains unset.
-    let access_changed = previous.as_ref().is_some_and(|previous| {
-        previous.access_role != calendar.access_role
-            || (provider_sync != Some(CalendarProvider::Outlook) && previous.needs_verification)
-    });
+    // Outlook keeps its coverage while it verifies: its discovery runs apart
+    // from its rounds, and a full scan of a large calendar spans many of them,
+    // so clearing coverage on each discovery would mark the calendar syncing
+    // until that scan ends. Its discovery schedules the full scan instead
+    // (`outlook::rescan_for_verification`), and the round that finishes it
+    // certifies the calendar.
+    let role_changed = previous
+        .as_ref()
+        .is_some_and(|previous| previous.access_role != calendar.access_role);
+    let needs_verification = previous
+        .as_ref()
+        .is_some_and(|previous| previous.needs_verification);
+    let access_changed =
+        role_changed || (provider_sync != Some(CalendarProvider::Outlook) && needs_verification);
     let row = sqlx::query_as!(
         StoredCalendarRow,
         r#"
@@ -3246,10 +3350,14 @@ async fn upsert_calendar_tx(
     if visibly_changed {
         log.record(email_link_id, CalendarChangeOp::UpsertCalendar(row.id));
     }
-    Ok((
+    Ok(UpsertedCalendar {
         row,
-        visibly_changed || reminders_invalidated || access_changed,
-    ))
+        team_ooo_changed: visibly_changed || reminders_invalidated || access_changed,
+        #[cfg(feature = "outlook")]
+        role_changed,
+        #[cfg(feature = "outlook")]
+        needs_verification,
+    })
 }
 
 /// The sync error a calendar shows clients, if any, locking its row for the
@@ -3342,7 +3450,7 @@ impl CalendarBackfillRepository for PgCalendarRepository {
         let lease_token = Uuid::now_v7();
         let required_scopes = GOOGLE_CALENDAR_SCOPES.map(str::to_owned);
         let mut tx = self.pool.begin().await.map_err(report)?;
-        let claimed_account_id = sqlx::query_scalar!(
+        let claimed = sqlx::query!(
             r#"
             UPDATE calendar_backfill_jobs
             SET status = 'running',
@@ -3375,7 +3483,7 @@ impl CalendarBackfillRepository for PgCalendarRepository {
                       AND lease_expires_at < now()
                   )
               )
-            RETURNING account_id
+            RETURNING account_id, started_at AS "started_at!"
             "#,
             key.job_id,
             key.email_link_id,
@@ -3385,8 +3493,8 @@ impl CalendarBackfillRepository for PgCalendarRepository {
         .fetch_optional(&mut *tx)
         .await
         .map_err(report)?;
-        if let Some(account_id) = claimed_account_id {
-            let Some(account_id) = account_id else {
+        if let Some(claimed) = claimed {
+            let Some(account_id) = claimed.account_id else {
                 tx.rollback().await.map_err(report)?;
                 return Err(rootcause::report!(
                     "Google Calendar backfill job has no calendar account"
@@ -3396,6 +3504,7 @@ impl CalendarBackfillRepository for PgCalendarRepository {
             return Ok(CalendarBackfillClaim::Claimed {
                 lease_token,
                 account_id,
+                round_started_at: claimed.started_at,
             });
         }
 
@@ -3577,6 +3686,52 @@ impl CalendarBackfillRepository for PgCalendarRepository {
     ) -> Result<CalendarBackfillFailureOutcome, Report> {
         self.persist_google_backfill_failure(key, Some(lease_token), disposition, message)
             .await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn defer_google_backfill(
+        &self,
+        key: CalendarBackfillJobKey,
+        lease_token: Uuid,
+    ) -> Result<(), Report> {
+        let required_scopes = GOOGLE_CALENDAR_SCOPES.map(str::to_owned);
+        // started_at stays, so the round's next delivery skips what this one
+        // synced; the account keeps its status and error, as nothing failed.
+        let deferred = sqlx::query!(
+            r#"
+            UPDATE calendar_backfill_jobs
+            SET status = 'pending',
+                lease_token = NULL,
+                lease_expires_at = NULL,
+                updated_at = now()
+            WHERE id = $1
+              AND email_link_id = $2
+              AND kind = 'google_calendar'
+              AND status = 'running'
+              AND lease_token = $3
+              AND lease_expires_at > now()
+              AND EXISTS (
+                    SELECT 1
+                    FROM email_link_google_scopes scopes
+                    WHERE scopes.link_id = calendar_backfill_jobs.email_link_id
+                      AND scopes.grant_version = calendar_backfill_jobs.grant_version
+                      AND scopes.granted_scopes @> $4::text[]
+              )
+            "#,
+            key.job_id,
+            key.email_link_id,
+            lease_token,
+            &required_scopes,
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(report)?;
+        if deferred.rows_affected() != 1 {
+            return Err(rootcause::report!(
+                "Google Calendar backfill lease was lost"
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -3805,7 +3960,9 @@ async fn retry_failed_backfills_tx(
         sqlx::query!(
             r#"
             UPDATE calendar_sync_outbox
-            SET published_at = NULL
+            SET published_at = NULL,
+                armed_at = now(),
+                routine = false
             WHERE backfill_job_id = $1
             "#,
             row.id,

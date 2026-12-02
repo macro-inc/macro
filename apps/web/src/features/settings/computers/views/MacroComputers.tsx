@@ -1,5 +1,11 @@
+import {
+  useOpenAgentScreen,
+  useOpenAgentScreenInPlace,
+} from '@app/features/agent-screen/screen-user-action';
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
+import { useSettingsState } from '@core/constant/SettingsState';
+import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import HardDrivesIcon from '@icon/system/regular/hard-drives.svg';
 import { useAgentsQuery } from '@queries/agents/agents';
@@ -19,9 +25,9 @@ import {
 } from '@queries/computers/computers';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import type {
+  ComputerOffer,
   ComputerStatus,
   ComputerUsage,
-  SizeOffer,
 } from '@service-auth/computers';
 import type { Harness as RegisteredHarness } from '@service-storage/client';
 import { Button, confirmDialog } from '@ui';
@@ -42,8 +48,8 @@ import {
   computerFailureMessage,
   formatComputerDate,
   formatQuote,
-  type OffersFailure,
-  offersFailure,
+  type OfferFailure,
+  offerFailure,
 } from '../core/computer-display';
 import { hasReadings } from '../core/computer-usage';
 import {
@@ -59,48 +65,30 @@ import type { SetupStepId } from './computer-setup-dialog';
  * The offers failed for a reason Billing settles: a trial, or no paid plan.
  * The buy row says so instead of offering a dialog that would say the same.
  */
-export function offersBlockedByPlan(offers: {
+export function offerBlockedByPlan(offers: {
   isError: boolean;
   error: unknown;
-}): OffersFailure | undefined {
+}): OfferFailure | undefined {
   if (!offers.isError) return undefined;
-  const failure = offersFailure(offers.error);
+  const failure = offerFailure(offers.error);
   return failure.remedy === 'billing' ? failure : undefined;
 }
 
 /**
- * "From $20/month" (or "from $20/month" mid-line) for the cheapest size on
- * sale; "Included" when the team's computers are comped.
+ * "$20/month" for the computer on sale; "Included" when the team's computers
+ * are comped. Nothing while it loads or is sold out.
  */
-export function fromPriceText(
-  offers: readonly SizeOffer[] | undefined,
-  placement: 'leading' | 'inline'
+export function offerPriceText(
+  offer: ComputerOffer | undefined
 ): string | undefined {
-  const offer = offers ? cheapestOffer(offers) : undefined;
-  if (!offer) return undefined;
+  if (!offer || offer.soldOut) return undefined;
   if (offer.quote.amount === 0) return t('computers.included');
-  const price = formatQuote(offer.quote);
-  return placement === 'leading'
-    ? t('computers.fromPrice', { price })
-    : t('computers.fromPriceLower', { price });
-}
-
-/** The cheapest size on sale. */
-function cheapestOffer(offers: readonly SizeOffer[]): SizeOffer | undefined {
-  return offers
-    .filter((offer) => !offer.soldOut)
-    .reduce<SizeOffer | undefined>(
-      (cheapest, offer) =>
-        !cheapest || offer.quote.amount < cheapest.quote.amount
-          ? offer
-          : cheapest,
-      undefined
-    );
+  return formatQuote(offer.quote);
 }
 
 /**
- * A team's call to get a computer: one row like the others, with sizes and
- * prices in the picker it opens.
+ * A team's call to get a computer: one row like the others, with the
+ * computer and its price in the dialog it opens.
  */
 export function GetComputerRow(props: {
   title: string;
@@ -147,6 +135,9 @@ function ManagedComputerRow(props: {
       : undefined
   );
   const power = useSetComputerPowerMutation();
+  const openScreen = useOpenAgentScreen();
+  const openScreenInPlace = useOpenAgentScreenInPlace();
+  const { closeSettings } = useSettingsState();
   const cancel = useCancelComputerMutation();
   const undoCancel = useUndoCancelComputerMutation();
   const restore = useRestoreComputerMutation();
@@ -334,6 +325,25 @@ function ManagedComputerRow(props: {
     const canPower =
       canTogglePower(computer) &&
       (computer.poweredOn || computer.billing !== 'ended');
+    // Any team member may watch a running computer's screen.
+    const harnessId = computer.harnessId;
+    if (harnessId && computer.poweredOn) {
+      items.push({
+        label: t('agentScreen.viewScreen'),
+        icon: 'screen',
+        onSelect: () => {
+          // Phones show Settings as a sheet over the page: close it and open
+          // the screen there. Elsewhere the screen takes Settings' split, so
+          // it is in front and Back returns to Machines.
+          if (isMobile()) {
+            closeSettings();
+            openScreen(harnessId);
+            return;
+          }
+          openScreenInPlace(harnessId);
+        },
+      });
+    }
     // Retry setup is the row's action; the menu keeps the rest.
     if (props.canManage && computer.status === 'failed' && !primary()) {
       items.push({

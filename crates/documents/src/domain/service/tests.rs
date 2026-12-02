@@ -17,6 +17,7 @@ use crate::domain::ports::{DocumentContentEventService, MockDocumentRepo};
 use super::*;
 
 mod sync_content;
+mod upload_ready;
 
 fn make_test_metadata() -> DocumentMetadata {
     DocumentMetadata {
@@ -120,6 +121,9 @@ struct TestUploadUrlPort;
 impl PresignedUploadUrlPort for TestUploadUrlPort {
     async fn delete_object(&self, _key: &str) -> anyhow::Result<()> {
         Ok(())
+    }
+    async fn document_object_exists(&self, _key: &str) -> anyhow::Result<bool> {
+        Ok(false)
     }
     async fn put_document_storage_presigned_url(
         &self,
@@ -2196,7 +2200,9 @@ struct RecordingUploadUrlPort {
     copies: Arc<Mutex<Vec<(String, String)>>>,
     deletions: Arc<Mutex<Vec<String>>>,
     uploads: Arc<Mutex<Vec<(String, String)>>>,
+    lookups: Arc<Mutex<Vec<String>>>,
     fail_delete: bool,
+    stored: bool,
 }
 
 impl PresignedUploadUrlPort for RecordingUploadUrlPort {
@@ -2206,6 +2212,10 @@ impl PresignedUploadUrlPort for RecordingUploadUrlPort {
             anyhow::bail!("storage cleanup unavailable");
         }
         Ok(())
+    }
+    async fn document_object_exists(&self, key: &str) -> anyhow::Result<bool> {
+        self.lookups.lock().unwrap().push(key.to_string());
+        Ok(self.stored)
     }
     async fn put_document_storage_presigned_url(
         &self,
@@ -2336,6 +2346,7 @@ impl crate::domain::ports::markdown::MarkdownInitializationPort for RejectUnexpe
         &self,
         _: &str,
         _: &str,
+        _: crate::domain::ports::markdown::MarkdownInitializationOptions,
     ) -> Result<Vec<u8>, DocumentError> {
         panic!("failed repository creation must not initialize markdown");
     }
@@ -2385,6 +2396,7 @@ async fn creator_forwards_explicit_consent_and_stops_after_repository_failure() 
         (
             MarkdownSubtype::Task {
                 property_values: None,
+                pinned_property_definition_ids: None,
                 share_with_team: false,
                 team_id: None,
             },
@@ -2881,6 +2893,7 @@ async fn default_task_properties_assign_the_acting_user_and_never_a_team_bot() {
                 project_id: None,
                 team_id: None,
                 property_values: None,
+                pinned_property_definition_ids: None,
                 share_with_team: false,
             },
         )
@@ -2901,6 +2914,61 @@ async fn default_task_properties_assign_the_acting_user_and_never_a_team_bot() {
             expected
         );
     }
+}
+
+#[tokio::test]
+async fn creation_assigns_empty_pinned_fields_without_clearing_provided_values() {
+    let task_properties = RecordingTaskPropertiesPort::default();
+    let service = DocumentServiceImpl::new(
+        make_mock_repo(),
+        test_cloudfront_config(),
+        sync_service_client::SyncServiceClient::new(
+            "test-sync-key".to_string(),
+            "http://sync-service.test".to_string(),
+        ),
+        TestUploadUrlPort,
+        task_properties.clone(),
+        TestConnectionService::default(),
+        TestEntityAccessManagementService::default(),
+        TestForeignEntityService::default(),
+        TestEventBroker::default(),
+    );
+    let provided = uuid::Uuid::now_v7();
+    let empty = uuid::Uuid::now_v7();
+    let principal = CreationPrincipal::User(test_user());
+    let value = SetPropertyValue::Number { value: 0.0 };
+    crate::domain::ports::DocumentService::handle_task_properties(
+        &service,
+        &principal,
+        "task-1",
+        &CreateTaskRequest {
+            task_name: "Template task".to_string(),
+            markdown: None,
+            project_id: None,
+            team_id: None,
+            property_values: Some(vec![PropertyInput {
+                property_id: provided.to_string(),
+                value: value.clone(),
+            }]),
+            pinned_property_definition_ids: Some(vec![
+                provided.to_string(),
+                empty.to_string(),
+                empty.to_string(),
+            ]),
+            share_with_team: false,
+        },
+    )
+    .await
+    .unwrap();
+    let writes = task_properties.writes.lock().unwrap().clone();
+    assert!(writes.iter().all(|(actor, _, _)| actor == &principal));
+    assert_eq!(
+        writes
+            .into_iter()
+            .map(|(_, id, value)| (id, value))
+            .collect::<Vec<_>>(),
+        vec![(provided, Some(value)), (empty, None)]
+    );
 }
 
 #[tokio::test]

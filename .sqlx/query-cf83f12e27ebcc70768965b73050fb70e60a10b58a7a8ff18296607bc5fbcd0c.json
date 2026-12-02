@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_repo_clone_tokens\n            SET spent_at = now()\n            WHERE token_hash = $1\n              AND agent_user_id = $2\n              AND spent_at IS NULL\n              AND expires_at > now()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf83f12e27ebcc70768965b73050fb70e60a10b58a7a8ff18296607bc5fbcd0c"
+}

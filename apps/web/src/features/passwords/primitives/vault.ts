@@ -692,6 +692,20 @@ export function createVault(options: { entry?: PasswordListViewEntry } = {}) {
     await items.refetch();
     return true;
   }
+  /** Unpin where agents may send the selected item's value. */
+  async function clearCredentialUse() {
+    const item = selected();
+    if (!item?.canEdit || !item.credentialUse) return;
+    const response = await source.clearCredentialUse(item.id);
+    if (stale()) return;
+    if (response.isErr()) {
+      setFailure(response.error);
+      return false;
+    }
+    setFailure(undefined);
+    await items.refetch();
+    return true;
+  }
   async function loadCode() {
     const item = selected();
     if (!item || codePending) return;
@@ -788,6 +802,7 @@ export function createVault(options: { entry?: PasswordListViewEntry } = {}) {
     codeFailed,
     loadCode,
     setTotp,
+    clearCredentialUse,
     visibleItems: () =>
       filterItems(
         loadedItems(),

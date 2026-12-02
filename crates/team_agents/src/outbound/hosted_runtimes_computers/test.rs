@@ -1,4 +1,3 @@
-use crate::domain::models::ComputerSize;
 use hosted_runtimes::domain::models::ComputerStatusKind;
 
 use super::*;
@@ -8,6 +7,7 @@ fn an_attached_computer_maps_to_the_agents_state() {
     for (kind, state) in [
         (ComputerStatusKind::SettingUp, ComputerState::SettingUp),
         (ComputerStatusKind::Ready, ComputerState::Ready),
+        (ComputerStatusKind::Unhealthy, ComputerState::Unhealthy),
         (
             ComputerStatusKind::WaitingForCapacity,
             ComputerState::Paused,
@@ -73,10 +73,10 @@ fn a_purchase_still_confirming_lists_as_purchasing() {
 }
 
 #[test]
-fn no_room_keeps_the_size_it_had_no_room_for() {
+fn no_room_is_its_own_refusal() {
     assert!(matches!(
-        purchase_error(ComputerError::SoldOut(ComputerSize::Large)),
-        TeamAgentError::NoRoom(ComputerSize::Large)
+        purchase_error(ComputerError::SoldOut),
+        TeamAgentError::NoRoom
     ));
 }
 

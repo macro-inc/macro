@@ -33,6 +33,26 @@ vi.mock('@core/context/user', () => ({
 vi.mock('@app/features/universal-input/use-universal-input', () => ({
   useUniversalInputEnabled: () => () => false,
 }));
+vi.mock('@app/features/command/mobile/use-typed-search', () => ({
+  useTypedSearch: () => () => true,
+}));
+vi.mock(
+  '@app/features/next-soup/soup-view/filters-bar/tag-filter-state',
+  () => ({
+    createTagOptions: () => ({
+      options: () => [],
+      defByOption: () => new Map(),
+    }),
+  })
+);
+vi.mock('@app/features/next-soup/soup-view/search-operator-lookup', () => ({
+  createSearchOperatorLookup: () => () => ({
+    userId: 'dock-test-user',
+    tags: () => [],
+    inboxes: () => [],
+    channels: () => [],
+  }),
+}));
 vi.mock('@core/constant/SettingsState', () => ({
   useSettingsState: () => ({ settingsOpen: () => false, toggleSettings }),
 }));
@@ -304,6 +324,17 @@ it('returns from customization to More without navigating', async () => {
   expect(document.activeElement).toBe(
     screen.getByRole('button', { name: 'Customize dock' })
   );
+});
+
+it('keeps Tasks active while a project view is open', () => {
+  foreground.id = 'projects';
+  setIslandWidth(400);
+  render(() => <MobileDockRow />);
+  expect(
+    screen
+      .getByRole('button', { name: 'Tasks' })
+      .classList.contains('text-ink-extra-muted')
+  ).toBe(false);
 });
 
 describe('dock unread indicators', () => {

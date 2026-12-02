@@ -30,7 +30,9 @@ consumer talks to.
   draws the cards, only for sessions the viewer owns.
 - `src/domain/session_task.rs`: a session's task. The `link_task` MCP tool and
   `PUT /agent-sessions/{id}/task` (`inbound/axum_router/task.rs`, owner only)
-  share `SessionTasks::link_task`.
+  share `SessionTasks::link_task`. Linking the session's pull request to its
+  task (`TaskPullRequestLinker`, given the session owner) also stores the pull
+  request's record, in `github`'s `PullRequestTaskLinkService`.
 - `src/outbound/postgres.rs`: the session repository.
 - `src/outbound/broker_lifecycle_publisher.rs` /
   `broker_log_realtime.rs`: Kafka publication of lifecycle and log events.
@@ -76,6 +78,8 @@ see goes through `close_session`.
 Internal action recovery uses `AgentSessionService::recorded_action`, which reads
 one durable log snapshot including pre-load frames. Keep this separate from the
 effective history served to transcript readers: replayed prompts lose action IDs.
+A prompt sent again after a disconnect reads as running; only a disconnect
+after its latest send makes it interrupted.
 
 `domain/notifications.rs` owns durable typed system-event production and the
 transaction-aware producer port. `outbound/notifications.rs` owns the outbox
@@ -87,7 +91,11 @@ Await rollback on empty or blocked claims so their session lock is released
 before the next real prompt attempts to attach quiet events.
 Discovery uses bounded cursor pages so callers can
 advance past unavailable sessions. Quiet batches bind to the actual prompt action ID;
-notification-only turns record `PrompterKind::System` and no human authority.
+notification-only turns record `PrompterKind::System` and no human authority,
+except a batch of only `app.connected` events after the owner's turn that
+offered those apps' connect buttons, which the harness records as `Program`
+for the owner (see
+`agent_harness`'s `continues_for_owner`).
 A prompt from a program (`ControlPrincipal::Program`, including a session
 created with a first prompt) or a routine's agent step, and a queued prompt a
 program rewrote, record `PrompterKind::Program`: the user's access, never the
@@ -149,8 +157,13 @@ agent) is `hidden`. The harness calls `add_follower` beside `set_turn_prompter`
 for a prompt typed into the session itself (`QueuedEntry::direct_prompter`: a
 human prompt with no `announce` origin and no trigger `context`), recording an
 `agent_session_follower` row; Soup lists hidden sessions for their followers.
-Thread mentions, runtime-forwarded triggers, system and bot turns record
-nothing. Following never grants access.
+A session a task assignment opens (origin `task_assigned`, or
+`project_inherited` when a task takes a Project's agents) is followed by its
+owner in the transaction that creates it (`SessionPurpose::owner_follows`),
+managed or opened by an external runtime: the owner is the person behind the
+assignment, or the runtime's acting user. Thread mentions stay unfollowed, as
+do runtime-forwarded triggers, system and bot turns. Following never grants
+access.
 
 Session names: the first prompt names a session (`set_name_if_default`), and
 after each turn that ends with a reply, `domain/retitle.rs` hands the
@@ -204,8 +217,9 @@ skips the turn before any model call; unset or unreadable, summaries run.
   (`outbound/postgres/source.rs`). It holds references only, as
   `trigger_context::TriggerOrigin`. Null means unknown: a session older than this,
   an unclaimed warm session, or an older runtime. It describes a session; `source`
-  and `visibility` decide what happens to it (only `is_background` also reads the
-  origin), and a runtime's claim never sets them.
+  and `visibility` decide what happens to it (only `is_background` and the
+  owner's follow at creation also read the origin), and a runtime's claim never
+  sets them.
   Whoever can view a session reads its origin: `AgentSessionResponse`, the SDK's
   `AgentSession.origin()`, and `ReadAgentSession`.
 - Where a session is shown is `agent_session.visibility` (`listed`,

@@ -1,7 +1,7 @@
 import type { InboxRowType } from '@app/features/notifications-inbox/core/inbox-row';
 import {
-  CHANNEL_ROW_TYPES,
   MAIL_ROW_TYPES,
+  unreadChatRows,
   unreadRows,
 } from '@app/features/notifications-inbox/core/inbox-unread';
 import { createInboxUnread } from '@app/features/notifications-inbox/queries/inbox-unread';
@@ -51,7 +51,8 @@ export type NavigationUnreadOptions = {
  * its Important tab's unread threads and Channels its conversations with an
  * unread dot, by their views' own queries. Those queries run only while
  * numbers show; without numbers the two sections' dots come from their inbox
- * rows. A dot and its number always agree.
+ * rows, Chat's as its own sidebar counts them (thread replies and reactions
+ * leave it read). A dot and its number always agree.
  */
 function useCountedUnread(options: NavigationUnreadOptions): NavigationUnread {
   const userId = useUserId();
@@ -80,7 +81,7 @@ function useCountedUnread(options: NavigationUnreadOptions): NavigationUnread {
     const counted = views();
     if (id === 'mail') return counted?.mail() ?? inboxRows(MAIL_ROW_TYPES);
     if (id === 'channels')
-      return counted?.channels() ?? inboxRows(CHANNEL_ROW_TYPES);
+      return counted?.channels() ?? unreadChatRows(inbox() ?? []);
     return undefined;
   };
 

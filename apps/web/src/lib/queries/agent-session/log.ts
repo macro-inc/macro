@@ -1,3 +1,5 @@
+import { responseGeneration } from '@graphql-cache/exchange/session-exchange';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 /**
  * The session log over GraphQL, through the normalized cache.
  *
@@ -141,8 +143,16 @@ function toSnapshot(sessionId: string, log: LogData): SessionLogSnapshot {
   };
 }
 
-/** How long appended rows wait for company before they are written. */
-const CACHE_WRITE_DEBOUNCE_MS = 1_000;
+/**
+ * How long the follow must stay quiet before appended rows are written.
+ * Each write reads the whole cached log and writes it back, both copied
+ * across the cache worker's boundary on the main thread, so it costs time
+ * in proportion to the log: about 150-250 ms for a log of 40-50k rows. While
+ * the agent streams, the harness flushes a run every 1.5 s, so a write
+ * scheduled per run blocked typing anywhere in the app every second or two.
+ * Waiting for a pause writes once when the turn settles instead.
+ */
+const CACHE_WRITE_QUIET_MS = 5_000;
 
 /**
  * Watch one session's log: the cached copy first when there is one, then
@@ -213,7 +223,7 @@ export function watchAgentSessionLog(
     }
     try {
       const snapshot = toSnapshot(sessionId, log);
-      appender?.fetched(snapshot.rows);
+      appender?.fetched(snapshot.rows, responseGeneration(result));
       resolveFetched(snapshot);
     } catch (error) {
       rejectFetched(
@@ -349,7 +359,7 @@ function followAppended(
           follow.gap();
           return;
         }
-        appender?.appended(rows);
+        appender?.appended(rows, responseGeneration(result));
         follow.rows(rows);
       })
     ));
@@ -365,9 +375,9 @@ function followAppended(
 
 type Appender = {
   /** The fetched log landed in the cache; rows held until now go after it. */
-  fetched: (rows: AgentSessionLogEntryDto[]) => void;
+  fetched: (rows: AgentSessionLogEntryDto[], generation: string) => void;
   /** The subscription delivered a run. */
-  appended: (rows: AgentSessionLogEntryDto[]) => void;
+  appended: (rows: AgentSessionLogEntryDto[], generation: string) => void;
   /** Write now what a pending timer would have. */
   flush: () => void;
 };
@@ -381,6 +391,7 @@ type Appender = {
  * row delivered twice is stored once.
  */
 function createAppender(sessionId: string): Appender {
+  let generation = cacheSessionGeneration.capture();
   let known: Set<string> | undefined;
   let pending: AgentSessionLogEntryDto[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -389,20 +400,30 @@ function createAppender(sessionId: string): Appender {
     const rows = pending;
     if (rows.length === 0) return;
     pending = [];
+    if (!cacheSessionGeneration.isCurrent(generation)) return;
     const startedAt = performance.now();
-    void appendAgentSessionLogRows(sessionId, rows).then(
+    void appendAgentSessionLogRows(sessionId, rows, generation).then(
       () => traceCacheWrite(sessionId, startedAt, rows.length),
       (error: unknown) => {
         console.warn('[agent-session] log rows could not be cached', error);
       }
     );
   };
+  // Restarted by every run, so rows are written once the stream pauses.
   const schedule = () => {
-    if (timer !== undefined) return;
+    clearTimeout(timer);
     timer = setTimeout(() => {
       timer = undefined;
       write();
-    }, CACHE_WRITE_DEBOUNCE_MS);
+    }, CACHE_WRITE_QUIET_MS);
+  };
+  const currentBatch = (current: string) => {
+    if (current === generation) return;
+    // Flush the previous batch with its own stamp; a startup correction must
+    // never relabel buffered frames with the newly learned owner generation.
+    write();
+    if (!cacheSessionGeneration.isCurrent(generation)) known = undefined;
+    generation = current;
   };
   const remember = (rows: AgentSessionLogEntryDto[]) => {
     if (!known) return false;
@@ -417,13 +438,15 @@ function createAppender(sessionId: string): Appender {
   };
 
   return {
-    fetched(rows) {
+    fetched(rows, generation) {
+      currentBatch(generation);
       known = new Set(rows.map((row) => row.id));
       const held = pending;
       pending = [];
       if (remember(held)) schedule();
     },
-    appended(rows) {
+    appended(rows, generation) {
+      currentBatch(generation);
       if (!known) {
         pending.push(...rows);
         return;
@@ -449,7 +472,8 @@ const LOG_OPERATION = 'AgentSessionLog';
  */
 async function appendAgentSessionLogRows(
   sessionId: string,
-  rows: AgentSessionLogEntryDto[]
+  rows: AgentSessionLogEntryDto[],
+  generation: string
 ): Promise<void> {
   const host = getGraphqlCacheHost();
   if (!host || rows.length === 0) return;
@@ -477,6 +501,7 @@ async function appendAgentSessionLogRows(
   if (appended.length === 0) return;
   await host.writeQuery({
     ...args,
+    generation,
     data: {
       user: {
         id: data.user.id,

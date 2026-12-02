@@ -41,7 +41,8 @@ impl SearchType {
                 | "channel messages" | "dm" | "dms" | "direct message" | "direct messages",
             ) => Ok(Self::Channels),
             Some(
-                "document" | "documents" | "file" | "files" | "note" | "notes" | "document-or-file",
+                "doc" | "docs" | "document" | "documents" | "file" | "files" | "note" | "notes"
+                | "document-or-file",
             ) => Ok(Self::DocumentOrFile),
             Some("task" | "tasks") => Ok(Self::Task),
             Some("email" | "emails") => Ok(Self::Email),
@@ -76,6 +77,7 @@ impl SearchType {
             Self::Task => schema::<TaskSearchSuggestions>(),
             Self::Calls => schema::<CallSearchSuggestions>(),
             Self::Email => schema::<EmailSearchSuggestions>(),
+            Self::DocumentOrFile => schema::<DocumentSearchSuggestions>(),
             _ => schema::<QuerySearchSuggestions>(),
         }
     }
@@ -91,11 +93,14 @@ impl SearchType {
     /// Meaning of a field in this search type, shared by extraction adapters.
     pub fn guidance(self, field: &str) -> Option<&'static str> {
         match (self, field) {
-            (
-                Self::All | Self::DocumentOrFile | Self::Folders | Self::Agent | Self::Calendar,
-                "query",
-            ) => Some(include_str!(
-                "../../prompts/extract_search_unfiltered_query_prompt.txt"
+            (Self::All | Self::Folders | Self::Agent | Self::Calendar, "query") => Some(
+                include_str!("../../prompts/extract_search_unfiltered_query_prompt.txt"),
+            ),
+            (Self::DocumentOrFile, "query") => Some(include_str!(
+                "../../prompts/extract_search_document_query_prompt.txt"
+            )),
+            (Self::DocumentOrFile, "author") => Some(include_str!(
+                "../../prompts/search_document_author_prompt.txt"
             )),
             (_, "query") => Some(include_str!(
                 "../../prompts/extract_search_query_prompt.txt"
@@ -143,8 +148,8 @@ pub enum SearchSuggestions {
     All(QuerySearchSuggestions),
     /// Message topic, senders and channels.
     Channels(ChannelSearchSuggestions),
-    /// Document or file topic.
-    DocumentOrFile(QuerySearchSuggestions),
+    /// Document or file topic and authors.
+    DocumentOrFile(DocumentSearchSuggestions),
     /// Task topic and supported task facets.
     Task(TaskSearchSuggestions),
     /// Email topic, importance and inbox addresses.
@@ -182,6 +187,50 @@ impl SearchSuggestions {
 pub struct QuerySearchSuggestions {
     /// Remaining keyword phrase after supported filters and instructions.
     pub query: Option<String>,
+}
+
+/// Document search reads who wrote, owns or shared a document; it has no date filter.
+#[derive(Debug, Default, Clone, Serialize, Deserialize, ToSchema, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentSearchSuggestions {
+    /// Remaining keyword phrase.
+    pub query: Option<String>,
+    /// Names or supplied addresses of the people who wrote, own or shared the documents.
+    pub author: Vec<String>,
+}
+
+impl DocumentSearchSuggestions {
+    /// A query holding only the author clause ("from Person A", or the name
+    /// alone) repeats the author filter; searching for it as text would hide
+    /// the author's documents, so it is dropped. Any other word keeps the whole
+    /// query.
+    fn without_author_echo(mut self) -> Self {
+        let Some(query) = &self.query else {
+            return self;
+        };
+        if self.author.is_empty() {
+            return self;
+        }
+        // Longest first, so a name that starts another ("Julia" in "Julia
+        // Smith") cannot take part of it whatever order the authors come in.
+        let mut names: Vec<String> = self
+            .author
+            .iter()
+            .map(|author| author.trim().to_lowercase())
+            .collect();
+        names.sort_by_key(|name| std::cmp::Reverse(name.len()));
+        let mut rest = format!(" {} ", query.to_lowercase());
+        for name in &names {
+            rest = rest.replace(&format!(" {name} "), " ");
+        }
+        if rest
+            .split_whitespace()
+            .all(|word| matches!(word, "from" | "by"))
+        {
+            self.query = None;
+        }
+        self
+    }
 }
 
 /// Message filters remain display names until resolved against the user's directory.
@@ -298,6 +347,12 @@ impl<F: FieldExtractor + SearchExtractor> FieldExtractor for WithSearchExtractio
         if fields.search_type() != search_type {
             return Err(InputError::Extraction);
         }
+        let fields = match fields {
+            SearchSuggestions::DocumentOrFile(fields) => {
+                SearchSuggestions::DocumentOrFile(fields.without_author_echo())
+            }
+            fields => fields,
+        };
         Ok(InputSuggestions::Search(fields))
     }
 }

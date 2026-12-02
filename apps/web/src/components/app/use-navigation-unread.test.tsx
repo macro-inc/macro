@@ -114,6 +114,11 @@ const row = (
   passwordRequests = false
 ): InboxUnreadCount => ({ type, passwordRequests, count });
 
+const channelRow = (
+  type: 'channel_mention' | 'channel_messages' | 'channel_thread',
+  counts: { count: number; chatCount: number }
+): InboxUnreadCount => ({ type, passwordRequests: false, ...counts });
+
 describe('useNavigationUnread with the unified Notifications view', () => {
   it.each([false, true])(
     'keeps live dots from the inbox rows with numbers off, running no view query (Home is Notifications: %s)',
@@ -150,9 +155,9 @@ describe('useNavigationUnread with the unified Notifications view', () => {
       // conversation: the inbox's rows say otherwise.
       counts: [
         row('email', 4),
-        row('channel_mention', 1),
-        row('channel_messages', 2),
-        row('channel_thread', 3),
+        channelRow('channel_mention', { count: 1, chatCount: 1 }),
+        channelRow('channel_messages', { count: 2, chatCount: 2 }),
+        channelRow('channel_thread', { count: 3, chatCount: 1 }),
         row('task', 5),
         row('other', 1),
       ],
@@ -172,6 +177,50 @@ describe('useNavigationUnread with the unified Notifications view', () => {
     expect(unread.count('documents')).toBeUndefined();
     expect(mocks.viewSources).toBe(2);
     expect(mocks.presenceSources).toBe(0);
+  });
+
+  it('leaves Chat dark for a thread reply, which its sidebar does not show, with numbers off', () => {
+    const { unread, setCounts } = setup({
+      unified: flag(true),
+      numbersEnabled: false,
+      counts: [channelRow('channel_thread', { count: 1, chatCount: 0 })],
+    });
+
+    expect(unread.has('channels')).toBe(false);
+    expect(unread.has('home')).toBe(true);
+    expect(unread.has('notifications')).toBe(true);
+
+    // A reply in the thread mentions the viewer.
+    setCounts([channelRow('channel_thread', { count: 1, chatCount: 1 })]);
+    expect(unread.has('channels')).toBe(true);
+
+    // The viewer reads the mention; a reaction to their message is left.
+    setCounts([channelRow('channel_messages', { count: 1, chatCount: 0 })]);
+    expect(unread.has('channels')).toBe(false);
+    expect(unread.has('notifications')).toBe(true);
+  });
+
+  it.each(['channel_messages', 'channel_mention', 'channel_thread'] as const)(
+    'lights Chat for a %s row its sidebar shows, with numbers off',
+    (type) => {
+      const { unread } = setup({
+        unified: flag(true),
+        numbersEnabled: false,
+        counts: [channelRow(type, { count: 1, chatCount: 1 })],
+      });
+      expect(unread.has('channels')).toBe(true);
+    }
+  );
+
+  it('lights Chat for every channel row from a server that does not tell them apart, with numbers off', () => {
+    const { unread } = setup({
+      unified: flag(true),
+      numbersEnabled: false,
+      counts: [row('channel_thread', 2), row('email', 1)],
+    });
+    expect(unread.has('channels')).toBe(true);
+    expect(unread.has('home')).toBe(true);
+    expect(unread.has('mail')).toBe(true);
   });
 
   it('puts the number on Home where Home stands in for Notifications', () => {

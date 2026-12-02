@@ -2,6 +2,7 @@ import type { ListScrollHandle } from '@app/components/list';
 import type { ChannelPreviewSelection } from '@app/features/next-soup/utils';
 import type { ChannelEntity } from '@entity/types/entity';
 import type { WithNotification } from '@entity/types/notification';
+import type { ChannelIdWindow } from '@queries/channel/window';
 import type { ChannelLabel } from '@service-storage/generated/schemas/channelLabel';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import {
@@ -15,12 +16,46 @@ import { createSignal, getOwner, type JSX, onCleanup } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChannelsSources } from '../../queries';
 import type { ChannelSectionKey, ChannelSectionPreferences } from '../../types';
-import type { ChannelRailRow } from './ChannelsRailContext';
+import type {
+  ChannelRailRow,
+  ChannelsRailContext,
+} from './ChannelsRailContext';
 
+// Tracked by the mocked `queryAccountSession`, so a sign-in reaches what
+// follows the session.
+const [sessionChanges, setSessionChanges] = createSignal(0);
+const signInAgain = () => {
+  mocks.session += 1;
+  setSessionChanges((changes) => changes + 1);
+};
+
+vi.mock('@core/context/channels', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@core/context/channels')>()),
+  useChannelDirectory: () => ({
+    channels: () => [],
+    complete: () => true,
+    lookup: () => ({ status: 'missing' }),
+    readComplete: mocks.readComplete,
+    failed: () => false,
+    retry: () => {},
+    recordView: () => {},
+    viewsCurrent: () => true,
+    removalsCurrent: () => true,
+  }),
+}));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => mocks.userId,
 }));
+vi.mock('@queries/auth/account-scope', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@queries/auth/account-scope')>()),
+  queryAccountSession: () => {
+    // Read through a signal, as the real one is.
+    sessionChanges();
+    return mocks.session;
+  },
+}));
 const mocks = vi.hoisted(() => ({
+  session: 0,
   fetchChannel: vi.fn<(id: string) => Promise<ChannelEntity>>(),
   bulkPreferences: vi.fn(),
   createSection: vi.fn(),
@@ -31,17 +66,30 @@ const mocks = vi.hoisted(() => ({
   favoriteId: undefined as string | undefined,
   favorites: [] as Favorite[],
   referencedChannels: [] as ChannelEntity[],
+  setReferencedChannels: (_channels: ChannelEntity[]) => {},
+  referenceWindow: undefined as (() => ChannelIdWindow) | undefined,
+  rail: undefined as ChannelsRailContext | undefined,
+  pool: [] as ChannelEntity[],
+  labels: [] as ChannelLabel[],
+  flags: [] as string[],
+  pendingReferenceIds: [] as string[],
+  failedReferenceIds: [] as string[],
+  unavailableReferenceIds: [] as string[],
+  setUnavailableReferenceIds: (_ids: string[]) => {},
   sectionsEnabled: true,
   unreadRows: [] as ChannelEntity[],
+  unreadListsEvery: undefined as (() => boolean) | undefined,
+  unreadReadsMore: undefined as (() => boolean) | undefined,
   closedGroups: [] as string[],
+  collapsedLabels: [] as string[],
   sectionPreferences: {} as Partial<
     Record<ChannelSectionKey, ChannelSectionPreferences>
   >,
   actualRows: (): ChannelRailRow[] => [],
   activityChannels: (): readonly ChannelEntity[] => [],
   additionalActivityChannels: (): readonly ChannelEntity[] => [],
-  fetchGroupIds:
-    vi.fn<typeof import('../../queries')['fetchChannelGroupIds']>(),
+  readComplete:
+    vi.fn<(signal?: AbortSignal) => Promise<readonly { id: string }[]>>(),
   hydrate:
     vi.fn<
       (
@@ -81,9 +129,11 @@ const mocks = vi.hoisted(() => ({
     collapsed: false,
     canCollapse: true,
     expand: vi.fn(),
+    fillsShell: false,
   },
   hotkeys: new Map<string, () => unknown>(),
   realRenderer: false,
+  optionMounts: 0,
 }));
 vi.mock('@app/components/list', () => ({
   createListController: (options: {
@@ -169,6 +219,7 @@ vi.mock('@app/components/view-shell', async () => ({
   useViewTabHotkeys: vi.fn(),
   useViewShell: () => ({
     aside: {
+      fillsShell: () => mocks.shell.fillsShell,
       isCollapsed: () => mocks.shell.collapsed,
       canCollapse: () => mocks.shell.canCollapse,
       expand: mocks.shell.expand,
@@ -202,7 +253,9 @@ vi.mock('@app/features/soup/entity-notifications', () => ({
   withEntityNotifications: (channel: ChannelEntity) => channel,
 }));
 vi.mock('@app/lib/analytics/posthog', () => ({
-  useFeatureFlag: () => () => ({ enabled: false }),
+  useFeatureFlag: (flag: { key: string }) => () => ({
+    enabled: mocks.flags.includes(flag.key),
+  }),
 }));
 vi.mock('@app/util/favorites', () => ({ favoriteSplitContent: vi.fn() }));
 vi.mock('@components/app/GlobalAppState', () => ({
@@ -221,7 +274,7 @@ vi.mock('@core/component/Toast/Toast', () => ({
 }));
 vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
-  enableChannelTags: {},
+  enableChannelTags: { key: 'enable-channel-tags' },
 }));
 vi.mock('@channel/queries/prefetch-channel-target', () => ({
   prefetchLatestChannelMessages: mocks.prefetch,
@@ -255,18 +308,23 @@ vi.mock('@queries/channel/notification-selection', () => ({
 vi.mock('@queries/channel/selection-by-id', () => ({
   fetchChannelSelectionById: mocks.fetchChannel,
 }));
+vi.mock(
+  '@notifications/primitives/create-channel-notification-settings',
+  () => ({
+    createChannelNotificationSettings: () => ({ enabled: () => false }),
+  })
+);
 vi.mock('@queries/notification/unsubscribes', () => ({
   useBulkNotificationPreferencesMutation: () => ({
     mutateAsync: mocks.bulkPreferences,
   }),
 }));
 vi.mock('@queries/channel-labels/channel-labels', () => ({
-  useChannelLabelsQuery: () => ({ isSuccess: false }),
-  useAvailableSectionChannelsQuery: () => ({
-    isPending: false,
-    isError: false,
-    data: [],
-  }),
+  useChannelLabelsQuery: (scope?: string) => {
+    if (mocks.labels.length === 0) return { isSuccess: false };
+    const labels = scope === 'personal' ? [] : mocks.labels;
+    return { isPending: false, data: { teamId: 'team', labels } };
+  },
   useCreateChannelLabelMutation: () => ({ mutateAsync: mocks.createSection }),
   useDeleteChannelLabelMutation: () => ({}),
   useRenameChannelLabelMutation: () => ({ mutateAsync: mocks.updateSection }),
@@ -285,9 +343,17 @@ vi.mock('@thisbeyond/solid-dnd', () => ({
 }));
 vi.mock('@ui', async () => ({
   cn: (await import('@ui/utils/classname')).cn,
+  Button: (await import('@ui/components/Button')).Button,
   confirmDialog: mocks.confirmDialog,
   Tabs: () => null,
   Hotkey: () => null,
+  EmptyStatePanel: () => null,
+  Tooltip: () => null,
+  // The legacy rail's sections scroll inside this.
+  Scroll: (props: {
+    scrollRef: (element: HTMLDivElement) => void;
+    children: JSX.Element;
+  }) => <div ref={props.scrollRef}>{props.children}</div>,
 }));
 vi.mock('@app/features/routine-suggestions/routine-suggestions', () => ({
   SidebarRoutineSuggestions: () => null,
@@ -305,6 +371,9 @@ vi.mock('../../channels-view-context', () => ({
     state: {
       tab: 'browse',
       expandedGroups: {
+        get favorites() {
+          return !mocks.closedGroups.includes('favorites');
+        },
         get channels() {
           return !mocks.closedGroups.includes('channels');
         },
@@ -315,7 +384,9 @@ vi.mock('../../channels-view-context', () => ({
           return !mocks.closedGroups.includes('direct_messages');
         },
       },
-      collapsedLabels: [],
+      get collapsedLabels() {
+        return mocks.collapsedLabels;
+      },
       sectionPreferences: mocks.sectionPreferences,
       sortBy: {
         channels: 'viewed_at',
@@ -335,25 +406,45 @@ vi.mock('../../channels-view-context', () => ({
   }),
 }));
 vi.mock('../../queries', () => ({
-  fetchChannelGroupIds: mocks.fetchGroupIds,
+  channelGroupIds: (
+    _group: unknown,
+    _excluded: unknown,
+    channels: readonly { id: string }[]
+  ) => channels.map(({ id }) => id),
   deduplicateChannels: (collections: ChannelEntity[][]) => [
     ...new Map(
       collections.flat().map((channel) => [channel.id, channel])
     ).values(),
   ],
-  useChannelsByIdsQuery: () => ({ isEnabled: false }),
-  resolveReferencedChannels: () => mocks.referencedChannels,
 }));
+// The real window builder, over a lookup that returns what a test resolved.
+vi.mock('@queries/channel/window', async (importOriginal) => {
+  const { createSignal } = await import('solid-js');
+  return {
+    ...(await importOriginal<typeof import('@queries/channel/window')>()),
+    useChannelWindow: (window: () => ChannelIdWindow) => {
+      const [channels, setChannels] = createSignal(mocks.referencedChannels);
+      mocks.setReferencedChannels = setChannels;
+      const [unavailable, setUnavailable] = createSignal(
+        mocks.unavailableReferenceIds
+      );
+      mocks.setUnavailableReferenceIds = setUnavailable;
+      mocks.referenceWindow = window;
+      return {
+        channels,
+        retained: () => [],
+        pendingIds: () => new Set(mocks.pendingReferenceIds),
+        failedIds: () => new Set(mocks.failedReferenceIds),
+        unavailableIds: () => new Set(unavailable()),
+        error: () => undefined,
+        isLoading: () => false,
+        retry: async () => {},
+      };
+    },
+  };
+});
 vi.mock('@queries/channel/by-ids', () => ({
   useChannelsByIdsQuery: () => ({ isEnabled: false }),
-  useCachedChannelsByIds: () => ({
-    channels: () => mocks.referencedChannels,
-    pendingIds: () => new Set<string>(),
-    failedIds: () => new Set<string>(),
-    error: () => undefined,
-    isLoading: () => false,
-    retry: async () => {},
-  }),
 }));
 vi.mock('./next/SectionDialog', () => ({ promptSection: mocks.promptSection }));
 vi.mock('./ChannelLabelNameDialog', () => ({
@@ -363,9 +454,12 @@ vi.mock('./SmartTagDialog', () => ({ promptSmartTag: vi.fn() }));
 vi.mock('./ExpandedChannelsRail', async (importOriginal) => {
   const { ExpandedChannelsRail: RealRenderer } =
     await importOriginal<typeof import('./ExpandedChannelsRail')>();
+  const { useChannelsRail } = await import('./ChannelsRailContext');
   return {
-    ExpandedChannelsRail: (props: Parameters<typeof RealRenderer>[0]) =>
-      mocks.realRenderer ? <RealRenderer {...props} /> : null,
+    ExpandedChannelsRail: (props: Parameters<typeof RealRenderer>[0]) => {
+      mocks.rail = useChannelsRail();
+      return mocks.realRenderer ? <RealRenderer {...props} /> : null;
+    },
   };
 });
 vi.mock('./hooks/useChannelCalls', () => ({ useChannelCalls: () => ({}) }));
@@ -391,12 +485,30 @@ vi.mock('./hooks/useChannelRailActivity', () => ({
             )
             .map((channel) => channel.id)
         ),
+      unreadOrMentionedChannelIds: () =>
+        new Set(
+          channels()
+            .filter(
+              (channel) =>
+                channel.unreadNotifications?.some(
+                  (notification) => notification.state === 'unseen'
+                ) || (channel.unreadMentions?.length ?? 0) > 0
+            )
+            .map((channel) => channel.id)
+        ),
     };
   },
 }));
 vi.mock('./next/collapsed-unread-channels', () => ({
-  useCollapsedUnreadChannels: (enabled: () => boolean) => () =>
-    enabled() ? mocks.unreadRows : [],
+  useCollapsedUnreadChannels: (
+    enabled: () => boolean,
+    listsEvery: () => boolean,
+    readsMore: () => boolean
+  ) => {
+    mocks.unreadListsEvery = listsEvery;
+    mocks.unreadReadsMore = readsMore;
+    return () => (enabled() ? mocks.unreadRows : []);
+  },
 }));
 vi.mock('./next/ExpandedChannelsRail', async (importOriginal) => {
   const { ExpandedChannelsRail: RealRenderer } =
@@ -408,6 +520,7 @@ vi.mock('./next/ExpandedChannelsRail', async (importOriginal) => {
         return <RealRenderer {...props} />;
       }
       const rail = useChannelsRail();
+      mocks.rail = rail;
       onCleanup(
         rail.registerBrowseScrollHandle({ scrollToIndex: mocks.scrollBrowse })
       );
@@ -482,6 +595,7 @@ vi.mock('./ChannelOption', async () => {
       rowId: ChannelRailRow['id'];
     }) => {
       const rail = useChannelsRail();
+      mocks.optionMounts += 1;
       return (
         <button
           type="button"
@@ -557,6 +671,7 @@ const sources: ChannelsSources = {
 const mount = () =>
   render(() => (
     <ChannelsRail
+      localChannels={() => mocks.pool}
       sources={sources}
       searchQuery=""
       onSearchQueryChange={() => {}}
@@ -571,12 +686,22 @@ beforeEach(() => {
   mocks.focusedRow = undefined;
   mocks.favorites = [];
   mocks.referencedChannels = [];
+  mocks.referenceWindow = undefined;
+  mocks.rail = undefined;
+  mocks.pool = [];
+  mocks.labels = [];
+  mocks.flags = [];
+  mocks.pendingReferenceIds = [];
+  mocks.failedReferenceIds = [];
+  mocks.unavailableReferenceIds = [];
   mocks.sectionsEnabled = true;
   mocks.unreadRows = [];
   mocks.closedGroups = [];
+  mocks.collapsedLabels = [];
   mocks.sectionPreferences = {};
   mocks.listRows = undefined;
   mocks.hotkeys.clear();
+  mocks.session = 0;
   mocks.userId = 'viewer';
   mocks.source.muteEntity.mockResolvedValue(undefined);
   mocks.source.unmuteEntity.mockResolvedValue(undefined);
@@ -603,8 +728,8 @@ beforeEach(() => {
       };
     }
   );
-  mocks.fetchGroupIds.mockReset();
-  mocks.fetchGroupIds.mockResolvedValue(['one', 'unloaded']);
+  mocks.readComplete.mockReset();
+  mocks.readComplete.mockResolvedValue([{ id: 'one' }, { id: 'unloaded' }]);
   mocks.row = channel;
   mocks.favoriteId = undefined;
   mocks.tab = 'browse';
@@ -612,6 +737,7 @@ beforeEach(() => {
   mocks.select.mockReturnValue(true);
   mocks.hydrate.mockReturnValue(hydrated);
   mocks.shell.collapsed = false;
+  mocks.shell.fillsShell = false;
   mocks.shell.canCollapse = true;
 });
 afterEach(() => {
@@ -647,6 +773,457 @@ it.each([false, true])(
     expect(conversations.contains(liveCalls)).toBe(false);
   }
 );
+describe('favorite metadata hydration', () => {
+  it.each(['pending', 'missing', 'failed', 'read'] as const)(
+    'does not promise extra favorite rows while metadata is %s',
+    (state) => {
+      mocks.favorites = [
+        {
+          entityId: 'outside-page',
+          entityType: 'channel',
+          createdAt: '2026-01-01',
+          sortOrder: 0,
+        },
+      ];
+      if (state === 'pending') mocks.pendingReferenceIds = ['outside-page'];
+      if (state === 'failed') mocks.failedReferenceIds = ['outside-page'];
+      if (state === 'missing') mocks.unavailableReferenceIds = ['outside-page'];
+      if (state === 'read') {
+        mocks.referencedChannels = [
+          { ...channel, id: 'outside-page', unreadNotifications: [] },
+        ];
+        mocks.sectionPreferences = { favorites: { unreadOnly: true } };
+      }
+      mount();
+      const rows = mocks.actualRows();
+      expect(
+        rows.some(
+          (row) =>
+            row.kind === 'reference-status' &&
+            row.group === 'favorites' &&
+            row.state === 'loading'
+        )
+      ).toBe(false);
+      const favorites = rows.filter((row) => row.kind === 'favorite');
+      expect(favorites).toHaveLength(
+        state === 'missing' || state === 'read' ? 0 : 1
+      );
+      expect(
+        rows.some(
+          (row) =>
+            row.kind === 'reference-status' &&
+            row.group === 'favorites' &&
+            row.state === 'error'
+        )
+      ).toBe(state === 'failed');
+    }
+  );
+});
+
+describe('bounded reference window', () => {
+  const windowIds = () =>
+    (mocks.referenceWindow?.().chunks ?? []).flatMap((chunk) => chunk.ids);
+  const numbered = (prefix: string, count: number) =>
+    Array.from(
+      { length: count },
+      (_, index) => `${prefix}-${String(index).padStart(3, '0')}`
+    );
+  const favoritesOf = (ids: readonly string[]): Favorite[] =>
+    ids.map((entityId, sortOrder) => ({
+      entityId,
+      entityType: 'channel',
+      createdAt: '2026-01-01',
+      sortOrder,
+    }));
+  const joined = (id: string): ChannelEntity => ({
+    ...channel,
+    id,
+    name: id,
+    unreadNotifications: [],
+  });
+
+  it('fetches only the blocks of favorites on screen, and nothing once they leave', () => {
+    const ids = numbered('fav', 60);
+    mocks.favorites = favoritesOf(ids);
+    mount();
+    expect(windowIds()).toEqual([]);
+
+    mocks.rail!.reportSectionRange('favorites', { start: 0, end: 10 });
+    expect(windowIds()).toEqual(ids.slice(0, 25));
+
+    mocks.rail!.reportSectionRange('favorites', { start: 30, end: 40 });
+    expect(windowIds()).toEqual(ids.slice(25, 50));
+
+    mocks.rail!.reportSectionRange('favorites', undefined);
+    expect(windowIds()).toEqual([]);
+  });
+
+  it('skips rows a loaded list already holds', () => {
+    const ids = numbered('fav', 10);
+    mocks.favorites = favoritesOf(['one', ...ids]);
+    mount();
+    mocks.rail!.reportSectionRange('favorites', { start: 0, end: 11 });
+    expect(windowIds()).toEqual(ids);
+  });
+
+  it('discovers an open section’s unknown members while its loading row is on screen', () => {
+    const ids = numbered('member', 60);
+    mocks.flags = ['enable-channel-tags'];
+    mocks.labels = [
+      {
+        id: 'section',
+        teamId: 'team',
+        name: 'Section',
+        channelIds: ids,
+        channelCount: ids.length,
+        sortOrder: 0,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01',
+      },
+    ];
+    mount();
+    expect(windowIds()).toEqual([]);
+
+    mocks.rail!.reportSectionRange('label:section', { start: 0, end: 10 });
+    expect(windowIds()).toEqual(ids.slice(0, 25));
+
+    // Found members push the loading row below what the section shows.
+    mocks.setReferencedChannels(
+      ids.slice(0, 25).map((id) => ({ ...joined(id), channelType: 'team' }))
+    );
+    const keys = () =>
+      (mocks.referenceWindow?.().chunks ?? []).map((chunk) => chunk.key);
+    expect(keys().some((key) => key.startsWith('unknown:'))).toBe(false);
+    expect(new Set(windowIds())).toEqual(new Set(ids.slice(0, 25)));
+
+    // Scrolled down to the loading row, the next members are looked up.
+    mocks.rail!.reportSectionRange('label:section', { start: 20, end: 30 });
+    const unknown = mocks
+      .referenceWindow?.()
+      .chunks.find((chunk) => chunk.key.startsWith('unknown:'));
+    expect(unknown?.ids).toEqual(ids.slice(25, 50));
+  });
+
+  it('looks up a loading row’s members before rows that already show a record', () => {
+    const favorites = numbered('fav', 300);
+    const members = numbered('member', 60);
+    mocks.flags = ['enable-channel-tags'];
+    mocks.favorites = favoritesOf(favorites);
+    mocks.labels = [
+      {
+        id: 'section',
+        teamId: 'team',
+        name: 'Section',
+        channelIds: members,
+        channelCount: members.length,
+        sortOrder: 0,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01',
+      },
+    ];
+    mount();
+    mocks.rail!.reportSectionRange('favorites', { start: 0, end: 300 });
+    mocks.rail!.reportSectionRange('label:section', { start: 0, end: 10 });
+
+    const window = mocks.referenceWindow!();
+    expect(window.chunks[0]).toEqual({
+      key: 'unknown:section:0',
+      ids: members.slice(0, 25),
+    });
+    expect(window.size).toBe(200);
+  });
+
+  it('keeps the rows discovery found after the window forgets their records', () => {
+    const ids = numbered('member', 60);
+    const team = (id: string): ChannelEntity => ({
+      ...joined(id),
+      channelType: 'team',
+    });
+    mocks.flags = ['enable-channel-tags'];
+    mocks.labels = [
+      {
+        id: 'section',
+        teamId: 'team',
+        name: 'Section',
+        channelIds: ids,
+        channelCount: ids.length,
+        sortOrder: 0,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01',
+      },
+    ];
+    mount();
+    const rowIds = () =>
+      mocks
+        .actualRows()
+        .flatMap((row) =>
+          row.kind === 'conversation' && ids.includes(row.channel.id)
+            ? [row.channel.id]
+            : []
+        );
+    mocks.rail!.reportSectionRange('label:section', { start: 0, end: 10 });
+    mocks.setReferencedChannels(ids.slice(0, 25).map(team));
+    mocks.rail!.reportSectionRange('label:section', { start: 20, end: 30 });
+    // The window now holds only the next batch, and retains nothing.
+    mocks.setReferencedChannels(ids.slice(25, 50).map(team));
+    expect(rowIds()).toEqual(ids.slice(0, 50));
+  });
+
+  it('walks past members no lookup found, never asks for them again, and waits for Load more', () => {
+    const ids = numbered('gone', 300);
+    mocks.flags = ['enable-channel-tags'];
+    mocks.labels = [
+      {
+        id: 'section',
+        teamId: 'team',
+        name: 'Section',
+        channelIds: ids,
+        channelCount: ids.length,
+        sortOrder: 0,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01',
+      },
+    ];
+    mount();
+    mocks.rail!.reportSectionRange('label:section', { start: 0, end: 10 });
+    const asked: string[][] = [];
+    const discovered = () =>
+      mocks
+        .referenceWindow?.()
+        .chunks.filter((chunk) => chunk.key.startsWith('unknown:'))
+        .flatMap((chunk) => chunk.ids) ?? [];
+    const status = () =>
+      mocks.actualRows().find((row) => row.kind === 'reference-status')?.state;
+    // Each lookup answers without its members; the window then forgets all
+    // but the last 25 misses, as its bounded retention would.
+    for (let step = 0; step < 20 && discovered().length > 0; step += 1) {
+      const batch = discovered();
+      asked.push(batch);
+      mocks.setUnavailableReferenceIds(batch);
+    }
+    expect(asked).toHaveLength(4);
+    expect(new Set(asked.flat()).size).toBe(100);
+    expect(asked.flat()).toEqual(ids.slice(0, 100));
+    expect(status()).toBe('more');
+
+    mocks.rail!.discoverMoreReferencedChannels('label:section');
+    expect(status()).toBe('loading');
+    expect(discovered()).toEqual(ids.slice(100, 125));
+  });
+
+  it('discovers nothing in an Unread only section', () => {
+    const ids = numbered('member', 60);
+    mocks.flags = ['enable-channel-tags'];
+    mocks.sectionPreferences = { 'label:section': { unreadOnly: true } };
+    mocks.labels = [
+      {
+        id: 'section',
+        teamId: 'team',
+        name: 'Section',
+        channelIds: ids,
+        channelCount: ids.length,
+        sortOrder: 0,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01',
+      },
+    ];
+    mount();
+    mocks.rail!.reportSectionRange('label:section', { start: 0, end: 10 });
+    expect(windowIds()).toEqual([]);
+    expect(
+      mocks.actualRows().some((row) => row.kind === 'reference-status')
+    ).toBe(false);
+  });
+
+  it('bounds the original rail to the references the directory lacks', () => {
+    mocks.sectionsEnabled = false;
+    const ids = numbered('fav', 250);
+    mocks.favorites = favoritesOf(ids);
+    mocks.pool = ids.slice(0, 30).map(joined);
+    mount();
+    const window = mocks.referenceWindow!();
+    expect(windowIds()).toEqual(ids.slice(30, 230));
+    expect(window.dropped).toBe(20);
+  });
+
+  it("looks up nothing for the original rail's collapsed favorites and labels", () => {
+    mocks.sectionsEnabled = false;
+    mocks.flags = ['enable-channel-tags'];
+    mocks.favorites = favoritesOf(numbered('fav', 30));
+    const members = numbered('member', 40);
+    mocks.labels = [
+      {
+        id: 'section',
+        teamId: 'team',
+        name: 'Section',
+        channelIds: members,
+        channelCount: members.length,
+        sortOrder: 0,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01',
+      },
+    ];
+    mocks.closedGroups = ['favorites'];
+    mocks.collapsedLabels = ['section'];
+    mount();
+    expect(windowIds()).toEqual([]);
+  });
+
+  it("looks up an open original-rail label's members while favorites stay collapsed", () => {
+    mocks.sectionsEnabled = false;
+    mocks.flags = ['enable-channel-tags'];
+    mocks.favorites = favoritesOf(numbered('fav', 30));
+    const members = numbered('member', 40);
+    mocks.labels = [
+      {
+        id: 'section',
+        teamId: 'team',
+        name: 'Section',
+        channelIds: members,
+        channelCount: members.length,
+        sortOrder: 0,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01',
+      },
+    ];
+    mocks.closedGroups = ['favorites'];
+    mount();
+    expect(windowIds()).toEqual([]);
+    // The label's heading is on screen.
+    mocks.rail!.reportSectionRange('team_channels', { start: 0, end: 1 });
+    expect(windowIds()).toEqual(members);
+  });
+
+  it('looks up only the original-rail labels with a row on screen', () => {
+    mocks.sectionsEnabled = false;
+    mocks.flags = ['enable-channel-tags'];
+    const first = numbered('first', 30);
+    const second = numbered('second', 30);
+    mocks.labels = [first, second].map((channelIds, sortOrder) => ({
+      id: `label-${sortOrder}`,
+      teamId: 'team',
+      name: `Label ${sortOrder}`,
+      channelIds,
+      channelCount: channelIds.length,
+      sortOrder,
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01',
+    }));
+    mount();
+    // Neither label's members have rows yet: the rows are the two headings.
+    mocks.rail!.reportSectionRange('team_channels', { start: 1, end: 2 });
+    expect(windowIds()).toEqual(second);
+    mocks.rail!.reportSectionRange('team_channels', { start: 0, end: 1 });
+    expect(windowIds()).toEqual(first);
+  });
+
+  it('looks up no original-rail label members while Team channels is collapsed', () => {
+    mocks.sectionsEnabled = false;
+    mocks.flags = ['enable-channel-tags'];
+    const members = numbered('member', 40);
+    mocks.labels = [
+      {
+        id: 'section',
+        teamId: 'team',
+        name: 'Section',
+        channelIds: members,
+        channelCount: members.length,
+        sortOrder: 0,
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01',
+      },
+    ];
+    mocks.closedGroups = ['favorites', 'team_channels'];
+    mount();
+    mocks.rail!.reportSectionRange('team_channels', { start: 0, end: 1 });
+    expect(windowIds()).toEqual([]);
+  });
+});
+
+describe('unread pages', () => {
+  const section = (channelIds: string[]): ChannelLabel => ({
+    id: 'section',
+    teamId: 'team',
+    name: 'Section',
+    channelIds,
+    channelCount: channelIds.length,
+    sortOrder: 0,
+    createdAt: '2026-01-01',
+    updatedAt: '2026-01-01',
+  });
+
+  afterEach(() => {
+    mocks.tab = 'browse';
+  });
+
+  it('reads every unread page while a custom section lists its unread collapsed', () => {
+    mocks.flags = ['enable-channel-tags'];
+    mocks.labels = [section(['member-0'])];
+    mocks.collapsedLabels = ['section'];
+    mount();
+    expect(mocks.unreadListsEvery!()).toBe(true);
+  });
+
+  it('reads later unread pages only while a section listing them is on screen', () => {
+    mocks.flags = ['enable-channel-tags'];
+    mocks.labels = [section(['member-0'])];
+    mocks.collapsedLabels = ['section'];
+    mount();
+    expect(mocks.unreadReadsMore!()).toBe(false);
+    mocks.rail!.reportSectionOnScreen('label:section', true);
+    expect(mocks.unreadReadsMore!()).toBe(true);
+    mocks.rail!.reportSectionOnScreen('label:section', false);
+    expect(mocks.unreadReadsMore!()).toBe(false);
+    expect(mocks.unreadListsEvery!()).toBe(true);
+  });
+
+  it('reads later unread pages for a collapsed built-in section only on screen', () => {
+    mocks.closedGroups = ['channels'];
+    mount();
+    expect(mocks.unreadListsEvery!()).toBe(true);
+    mocks.rail!.reportSectionOnScreen('direct_messages', true);
+    expect(mocks.unreadReadsMore!()).toBe(false);
+    mocks.rail!.reportSectionOnScreen('channels', true);
+    expect(mocks.unreadReadsMore!()).toBe(true);
+  });
+
+  it('reads the first unread page for collapsed sections that hide their unread', () => {
+    mocks.flags = ['enable-channel-tags'];
+    mocks.labels = [section(['member-0'])];
+    mocks.collapsedLabels = ['section'];
+    mocks.sectionPreferences = {
+      'label:section': { unreadWhenCollapsed: false },
+    };
+    mount();
+    expect(mocks.unreadListsEvery!()).toBe(false);
+  });
+
+  it('reads the first unread page while another tab shows', () => {
+    mocks.closedGroups = ['channels'];
+    mocks.tab = 'threads';
+    mount();
+    expect(mocks.unreadListsEvery!()).toBe(false);
+  });
+
+  it('reads the first unread page while search results show', () => {
+    mocks.closedGroups = ['channels'];
+    const [searchOpen, setSearchOpen] = createSignal(false);
+    render(() => (
+      <ChannelsRail
+        localChannels={() => mocks.pool}
+        sources={sources}
+        searchQuery=""
+        onSearchQueryChange={() => {}}
+        searchOpen={searchOpen()}
+        onSearchOpenChange={() => {}}
+      />
+    ));
+    expect(mocks.unreadListsEvery!()).toBe(true);
+    setSearchOpen(true);
+    expect(mocks.unreadListsEvery!()).toBe(false);
+  });
+});
+
 it.each([false, true])(
   'tracks unread activity for favorites outside loaded channel pages with sections enabled: %s',
   (enabled) => {
@@ -716,6 +1293,37 @@ it.each(['team_channels', 'channels', 'direct_messages'] as const)(
     expect(offPageIds).toEqual([`outside-${collapsedGroup}`]);
   }
 );
+
+it('keeps a channel whose only unread is a thread mention in a collapsed section', () => {
+  mocks.closedGroups = ['team_channels'];
+  mocks.unreadRows = [
+    {
+      ...channel,
+      id: 'outside-mentioned',
+      channelType: 'team',
+      unreadNotifications: [],
+      unreadMentions: [{ id: 'mention', state: 'unseen' }],
+    },
+    {
+      ...channel,
+      id: 'outside-replied',
+      channelType: 'team',
+      unreadNotifications: [],
+      unreadMentions: [],
+    },
+  ];
+
+  mount();
+
+  const offPageIds = mocks
+    .actualRows()
+    .flatMap((row) =>
+      row.kind === 'conversation' && row.channel.id.startsWith('outside-')
+        ? [row.channel.id]
+        : []
+    );
+  expect(offPageIds).toEqual(['outside-mentioned']);
+});
 
 it('omits unread rows when the collapsed group disables them', () => {
   mocks.closedGroups = ['team_channels', 'channels'];
@@ -793,6 +1401,7 @@ it.each(['team_channels', 'channels'] as const)(
     };
     const { container } = render(() => (
       <ChannelsRail
+        localChannels={() => mocks.pool}
         sources={liveSources}
         searchQuery=""
         onSearchQueryChange={() => {}}
@@ -865,6 +1474,7 @@ it('opens search over mounted section rows', async () => {
   const [searchOpen, setSearchOpen] = createSignal(false);
   render(() => (
     <ChannelsRail
+      localChannels={() => mocks.pool}
       sources={{
         ...sources,
         team_channels: { ...source, items: () => [] },
@@ -889,6 +1499,142 @@ it('opens search over mounted section rows', async () => {
 
   expect(screen.getByRole('button', { name: 'Found' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'One' })).toBeNull();
+});
+
+it('keeps a legacy rail row mounted and focused when its channel object changes', async () => {
+  mocks.realRenderer = true;
+  mocks.sectionsEnabled = false;
+  vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(
+    function (this: HTMLElement) {
+      return this.parentElement;
+    }
+  );
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(
+    function (this: HTMLElement) {
+      return this.hasAttribute('data-index') ? 34 : 200;
+    }
+  );
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(
+        private readonly report: (entries: ResizeObserverEntry[]) => void
+      ) {}
+      // The virtualizer sizes its viewport and rows from these reports.
+      observe(target: HTMLElement) {
+        const height = target.hasAttribute('data-index') ? 34 : 200;
+        this.report([
+          {
+            target,
+            contentRect: { width: 300, height },
+            borderBoxSize: [{ inlineSize: 300, blockSize: height }],
+            contentBoxSize: [{ inlineSize: 300, blockSize: height }],
+          } as unknown as ResizeObserverEntry,
+        ]);
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  // Live rows are immutable: an unread update arrives as a new object.
+  const [row, setRow] = createSignal<ChannelEntity>(channel);
+  const live = { ...source, items: () => [row()] };
+  render(() => (
+    <ChannelsRail
+      localChannels={() => mocks.pool}
+      sources={{
+        ...sources,
+        channels: live,
+        direct_messages: { ...source, items: () => [] },
+      }}
+      searchQuery=""
+      onSearchQueryChange={() => {}}
+      searchOpen={false}
+      onSearchOpenChange={() => {}}
+    />
+  ));
+  await Promise.resolve();
+  const option = screen.getByRole('button', { name: 'One' });
+  option.focus();
+  const mounts = mocks.optionMounts;
+
+  setRow({
+    ...channel,
+    name: 'One renamed',
+    unreadNotifications: [
+      ...(channel.unreadNotifications ?? []),
+      { id: 'second', state: 'unseen', createdAt: '2026-01-02' },
+    ],
+  });
+  await Promise.resolve();
+
+  expect(mocks.optionMounts).toBe(mounts);
+  expect(screen.getByRole('button', { name: 'One renamed' })).toBe(option);
+  expect(document.activeElement).toBe(option);
+});
+
+it('offers Load more in a section whose lookups found nothing, and looks up the next members on a click', async () => {
+  mocks.realRenderer = true;
+  vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(
+    function (this: HTMLElement) {
+      return this.parentElement;
+    }
+  );
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(
+    function (this: HTMLElement) {
+      return this.hasAttribute('data-index') ? 34 : 200;
+    }
+  );
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  // Every section is on screen.
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+    DOMRect.fromRect({ x: 0, y: 0, width: 300, height: 600 })
+  );
+  const frame = () =>
+    new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  const ids = Array.from({ length: 200 }, (_, index) => `gone-${index}`);
+  mocks.flags = ['enable-channel-tags'];
+  mocks.closedGroups = ['team_channels', 'channels', 'direct_messages'];
+  mocks.labels = [
+    {
+      id: 'section',
+      teamId: 'team',
+      name: 'Section',
+      channelIds: ids,
+      channelCount: ids.length,
+      sortOrder: 0,
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01',
+    },
+  ];
+  mount();
+  await frame();
+  const discovered = () =>
+    mocks
+      .referenceWindow?.()
+      .chunks.filter((chunk) => chunk.key.startsWith('unknown:'))
+      .flatMap((chunk) => chunk.ids) ?? [];
+  const missed: string[] = [];
+  for (let step = 0; step < 10 && discovered().length > 0; step += 1) {
+    missed.push(...discovered());
+    mocks.setUnavailableReferenceIds([...missed]);
+    await frame();
+  }
+  expect(missed).toEqual(ids.slice(0, 100));
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+  await frame();
+  expect(discovered()).toEqual(ids.slice(100, 125));
+  expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
 });
 
 describe('section heading navigation', () => {
@@ -1232,7 +1978,7 @@ describe('composer focus on opening a conversation', () => {
     );
   });
 
-  it('previews a conversation reached by arrowing without asking for focus', () => {
+  it('previews a conversation reached by arrowing without asking for focus or another split', () => {
     vi.useFakeTimers();
     document.documentElement.dataset.modality = 'keyboard';
     mount();
@@ -1248,7 +1994,30 @@ describe('composer focus on opening a conversation', () => {
       },
     });
     vi.advanceTimersByTime(150);
-    expect(mocks.select).toHaveBeenCalledExactlyOnceWith(channel);
+    // Another split already showing it keeps the rail's split, and its keys.
+    expect(mocks.select).toHaveBeenCalledExactlyOnceWith(channel, {
+      keepActive: true,
+    });
+  });
+
+  it('keeps a rail that fills a narrow split on screen while arrowing', () => {
+    vi.useFakeTimers();
+    document.documentElement.dataset.modality = 'keyboard';
+    mocks.shell.fillsShell = true;
+    mount();
+    mocks.onNavigate({
+      result: {
+        item: {
+          kind: 'conversation',
+          id: 'channel:one',
+          scope: 'channels',
+          localIndex: 0,
+          channel,
+        },
+      },
+    });
+    vi.advanceTimersByTime(150);
+    expect(mocks.select).not.toHaveBeenCalled();
   });
 });
 
@@ -1460,8 +2229,8 @@ describe('section notification actions', () => {
   });
 
   it('discards a mark-read action when the account changes during membership lookup', async () => {
-    let finish!: (ids: string[]) => void;
-    mocks.fetchGroupIds.mockImplementationOnce(
+    let finish!: (channels: { id: string }[]) => void;
+    mocks.readComplete.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           finish = resolve;
@@ -1470,7 +2239,23 @@ describe('section notification actions', () => {
     const actions = mountActions();
     const pending = actions.markSectionRead('team_channels');
     mocks.userId = 'another-viewer';
-    finish(['one']);
+    finish([{ id: 'one' }]);
+    await pending;
+    expect(mocks.markChannelsAsRead).not.toHaveBeenCalled();
+  });
+
+  it('discards a mark-read action when the same viewer signs in again during membership lookup', async () => {
+    let finish!: (channels: { id: string }[]) => void;
+    mocks.readComplete.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    const actions = mountActions();
+    const pending = actions.markSectionRead('team_channels');
+    signInAgain();
+    finish([{ id: 'one' }]);
     await pending;
     expect(mocks.markChannelsAsRead).not.toHaveBeenCalled();
   });
@@ -1654,7 +2439,7 @@ describe('section notification actions', () => {
       [{ item_type: 'channel', item_id: 'unloaded' }],
       { owner: expect.anything() }
     );
-    expect(mocks.fetchGroupIds).not.toHaveBeenCalled();
+    expect(mocks.readComplete).not.toHaveBeenCalled();
   });
 
   it.each(['channels', 'team_channels', 'direct_messages'] as const)(
@@ -1663,11 +2448,7 @@ describe('section notification actions', () => {
       const actions = mountActions();
       await actions.muteSection(section, false);
 
-      expect(mocks.fetchGroupIds).toHaveBeenCalledExactlyOnceWith(
-        section,
-        [],
-        expect.any(AbortSignal)
-      );
+      expect(mocks.readComplete).toHaveBeenCalledOnce();
       expect(mocks.source.unmuteEntity.mock.calls).toEqual([
         [{ type: 'channel', id: 'one' }],
         [{ type: 'channel', id: 'unloaded' }],
@@ -1678,8 +2459,8 @@ describe('section notification actions', () => {
   it.each(['account', 'unmount'] as const)(
     'discards membership resolved after %s changes',
     async (change) => {
-      let resolve!: (ids: string[]) => void;
-      mocks.fetchGroupIds.mockImplementationOnce(
+      let resolve!: (channels: { id: string }[]) => void;
+      mocks.readComplete.mockImplementationOnce(
         () =>
           new Promise((done) => {
             resolve = done;
@@ -1695,7 +2476,7 @@ describe('section notification actions', () => {
         cleanup();
       }
 
-      resolve(['unloaded']);
+      resolve([{ id: 'unloaded' }]);
       await pending;
 
       expect(mocks.snooze).not.toHaveBeenCalled();
@@ -1703,9 +2484,51 @@ describe('section notification actions', () => {
     }
   );
 
+  it('ends the membership read when the rail goes, without reporting a failure', async () => {
+    let read: AbortSignal | undefined;
+    mocks.readComplete.mockImplementationOnce(
+      (signal) =>
+        new Promise((_, reject) => {
+          read = signal;
+          signal?.addEventListener('abort', () => reject(signal.reason));
+        })
+    );
+    const actions = mountActions();
+    const pending = actions.muteSection('team_channels', true);
+    expect(read?.aborted).toBe(false);
+
+    cleanup();
+
+    expect(read?.aborted).toBe(true);
+    await expect(pending).resolves.toBeUndefined();
+    expect(mocks.failure).not.toHaveBeenCalled();
+    expect(mocks.source.muteEntity).not.toHaveBeenCalled();
+  });
+
+  it('ends the membership read when the viewer signs in again, though the rail stays', async () => {
+    let read: AbortSignal | undefined;
+    mocks.readComplete.mockImplementationOnce(
+      (signal) =>
+        new Promise((_, reject) => {
+          read = signal;
+          signal?.addEventListener('abort', () => reject(signal.reason));
+        })
+    );
+    const actions = mountActions();
+    const pending = actions.muteSection('team_channels', true);
+    expect(read?.aborted).toBe(false);
+
+    signInAgain();
+
+    await waitFor(() => expect(read?.aborted).toBe(true));
+    await expect(pending).resolves.toBeUndefined();
+    expect(mocks.failure).not.toHaveBeenCalled();
+    expect(mocks.source.muteEntity).not.toHaveBeenCalled();
+  });
+
   it('keeps the section retryable after membership lookup fails without applying partial updates', async () => {
     const error = new Error('offline');
-    mocks.fetchGroupIds.mockRejectedValueOnce(error);
+    mocks.readComplete.mockRejectedValueOnce(error);
     const actions = mountActions();
 
     await expect(actions.muteSection('team_channels', true)).rejects.toThrow(

@@ -599,3 +599,262 @@ async fn get_message_sender_and_pretty_sender_skips_messages_without_sender_cont
 
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("get_thread_summary_info"))
+)]
+async fn parsed_search_messages_are_excluded_by_their_mailbox_facts(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use crate::messages::get_parsed_search::{
+        get_parsed_search_message_by_id, get_parsed_search_messages_by_thread_ids,
+        get_parsed_search_messages_page_by_thread_id,
+    };
+    let link_id = Uuid::parse_str("00000000-0000-0000-0000-00000000001c")?;
+    let thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000000301")?;
+    let trash_label = Uuid::parse_str("00000000-0000-0000-0000-0000000a0001")?;
+    let gmail_trash = Uuid::parse_str("00000000-0000-0000-0000-0000000e0630")?;
+    let outlook_trash = Uuid::parse_str("00000000-0000-0000-0000-0000000e0631")?;
+    let outlook_junk_pending = Uuid::parse_str("00000000-0000-0000-0000-0000000e0632")?;
+    let outlook_missing = Uuid::parse_str("00000000-0000-0000-0000-0000000e0633")?;
+    let outlook_restore_pending = Uuid::parse_str("00000000-0000-0000-0000-0000000e0634")?;
+    let command_id = Uuid::parse_str("00000000-0000-0000-0000-0000000c0001")?;
+
+    // A Gmail message in Trash by its label; Outlook messages by their folder
+    // state, confirmed or still pending an organization command.
+    for (id, state) in [
+        (gmail_trash, None),
+        (outlook_trash, Some(r#"{"in_inbox":false,"in_trash":true}"#)),
+        (
+            outlook_junk_pending,
+            Some(r#"{"in_inbox":true,"in_junk":false}"#),
+        ),
+        (
+            outlook_missing,
+            Some(r#"{"in_inbox":true,"provider_missing":true}"#),
+        ),
+        (
+            outlook_restore_pending,
+            Some(r#"{"in_inbox":false,"in_trash":true}"#),
+        ),
+    ] {
+        sqlx::query!(
+            r#"
+            INSERT INTO email_messages (id, thread_id, link_id, is_draft, is_sent, mailbox_state)
+            VALUES ($1, $2, $3, false, false, $4::text::jsonb)
+            "#,
+            id,
+            thread_id,
+            link_id,
+            state
+        )
+        .execute(&pool)
+        .await?;
+    }
+    sqlx::query!(
+        "INSERT INTO email_message_labels (message_id, label_id) VALUES ($1, $2)",
+        gmail_trash,
+        trash_label
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO email_mailbox_commands (id, link_id, generation, actor_id, intent, status)
+        VALUES ($1, $2, 0, 'macro|owner@example.com', '{"kind":"junk","value":true}', 'pending')
+        "#,
+        command_id,
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+    for (id, attribute, desired) in [
+        (outlook_junk_pending, "in_junk", "true"),
+        (outlook_restore_pending, "in_trash", "false"),
+    ] {
+        sqlx::query!(
+            r#"
+            INSERT INTO email_pending_mailbox_state (message_id, attribute, command_id, desired)
+            VALUES ($1, $2, $3, $4::text::jsonb)
+            "#,
+            id,
+            attribute,
+            command_id,
+            desired
+        )
+        .execute(&pool)
+        .await?;
+    }
+
+    let expected = std::collections::HashSet::from([
+        gmail_trash,
+        outlook_trash,
+        outlook_junk_pending,
+        outlook_missing,
+    ]);
+    let excluded = |messages: Vec<models_email::service::message::ParsedSearchMessage>| {
+        messages
+            .into_iter()
+            .filter(|message| message.excluded_from_search)
+            .map(|message| message.db_id)
+            .collect::<std::collections::HashSet<_>>()
+    };
+    assert_eq!(
+        excluded(
+            get_parsed_search_messages_page_by_thread_id(&pool, thread_id, None, 100)
+                .await?
+                .messages
+        ),
+        expected,
+        "a page of a thread"
+    );
+    assert_eq!(
+        excluded(get_parsed_search_messages_by_thread_ids(&pool, &[thread_id]).await?),
+        expected,
+        "a batch of threads"
+    );
+    for id in [
+        gmail_trash,
+        outlook_trash,
+        outlook_junk_pending,
+        outlook_missing,
+    ] {
+        let message = get_parsed_search_message_by_id(&pool, &id)
+            .await?
+            .expect("the message exists");
+        assert!(message.excluded_from_search, "{id} read by id");
+    }
+    let restored = get_parsed_search_message_by_id(&pool, &outlook_restore_pending)
+        .await?
+        .expect("the message exists");
+    assert!(
+        !restored.excluded_from_search,
+        "a pending move out of Trash counts before Outlook confirms it"
+    );
+
+    let deleted = Uuid::parse_str("00000000-0000-0000-0000-0000000e0635")?;
+    assert_eq!(
+        crate::messages::get_parsed_search::fetch_excluded_from_search(
+            &pool,
+            &[outlook_restore_pending, deleted]
+        )
+        .await?,
+        std::collections::HashSet::from([deleted]),
+        "a message deleted after the loader read it is left out"
+    );
+    Ok(())
+}
+
+/// A thread of `size` messages in the fixture's inbox, dated a minute apart,
+/// or all undated and stored at one instant when `undated`.
+async fn thread_of(
+    pool: &Pool<Postgres>,
+    thread_id: Uuid,
+    size: i32,
+    undated: bool,
+) -> anyhow::Result<()> {
+    let link_id = Uuid::parse_str("00000000-0000-0000-0000-00000000001c")?;
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+        thread_id,
+        link_id
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO email_messages (id, thread_id, link_id, internal_date_ts, created_at, is_draft, is_sent)
+        SELECT md5($1::uuid::text || '-' || n)::uuid, $1::uuid, $2::uuid,
+               CASE WHEN $4::bool THEN NULL ELSE timestamptz '2026-11-20' - n * interval '1 minute' END,
+               timestamptz '2026-11-20', false, false
+        FROM generate_series(1, $3::int) AS n
+        "#,
+        thread_id,
+        link_id,
+        size,
+        undated
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Every message id of a thread, read a page at a time.
+async fn read_in_pages(
+    pool: &Pool<Postgres>,
+    thread_id: Uuid,
+    limit: i64,
+) -> anyhow::Result<Vec<Uuid>> {
+    use crate::messages::get_parsed_search::get_parsed_search_messages_page_by_thread_id;
+    let mut ids = Vec::new();
+    let mut after = None;
+    loop {
+        let page =
+            get_parsed_search_messages_page_by_thread_id(pool, thread_id, after, limit).await?;
+        if page.messages.is_empty() {
+            return Ok(ids);
+        }
+        ids.extend(page.messages.iter().map(|message| message.db_id));
+        after = page.last;
+    }
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("get_thread_summary_info"))
+)]
+async fn a_thread_page_after_a_delete_starts_after_the_last_message_read(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use crate::messages::get_parsed_search::get_parsed_search_messages_page_by_thread_id;
+    let thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000006632")?;
+    thread_of(&pool, thread_id, 101, false).await?;
+
+    let first = get_parsed_search_messages_page_by_thread_id(&pool, thread_id, None, 100).await?;
+    assert_eq!(first.messages.len(), 100);
+    // A message the first page read is deleted before the next page.
+    sqlx::query!(
+        "DELETE FROM email_messages WHERE id = $1",
+        first.messages[0].db_id
+    )
+    .execute(&pool)
+    .await?;
+    let second =
+        get_parsed_search_messages_page_by_thread_id(&pool, thread_id, first.last, 100).await?;
+
+    let oldest = sqlx::query_scalar!(
+        "SELECT id FROM email_messages WHERE thread_id = $1 ORDER BY internal_date_ts ASC LIMIT 1",
+        thread_id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(
+        second
+            .messages
+            .iter()
+            .map(|message| message.db_id)
+            .collect::<Vec<_>>(),
+        vec![oldest],
+        "the second page holds the thread's oldest message"
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("get_thread_summary_info"))
+)]
+async fn thread_pages_read_each_message_once_when_their_dates_are_equal(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000006633")?;
+    thread_of(&pool, thread_id, 250, true).await?;
+
+    let ids = read_in_pages(&pool, thread_id, 100).await?;
+
+    let distinct: std::collections::HashSet<Uuid> = ids.iter().copied().collect();
+    assert_eq!(ids.len(), 250, "a message was read twice or not at all");
+    assert_eq!(distinct.len(), 250);
+    Ok(())
+}

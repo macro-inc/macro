@@ -82,9 +82,14 @@ export type InboxFeedSource = {
   clear: (clear: InboxClear) => Promise<InboxClearResult>;
   /**
    * Read rows as seen now and mark them seen, hidden notifications included;
-   * they read as unseen again when that fails.
+   * they read as unseen again when that fails. `showSeen: false` only sends
+   * the write, for rows the server keeps unseen after it: an email row stays
+   * unread while its mail does.
    */
-  markSeen: (rows: readonly NotificationInboxRow[]) => Promise<void>;
+  markSeen: (
+    rows: readonly NotificationInboxRow[],
+    options?: { showSeen?: boolean }
+  ) => Promise<void>;
 };
 
 /** A pending request to access an entity the viewer can share. */
@@ -136,6 +141,11 @@ export type NotificationsInboxContext = {
   openUrl: (url: string) => void;
   /** Where the reader's filters are kept between visits. */
   filterStorage: {
+    read: () => string | null;
+    write: (value: string) => void;
+  };
+  /** Where the reader's display options (Condensed) are kept between visits. */
+  displayStorage: {
     read: () => string | null;
     write: (value: string) => void;
   };

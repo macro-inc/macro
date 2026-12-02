@@ -18,6 +18,7 @@ import { useQueries, useQuery } from '@tanstack/solid-query';
 import { ResultAsync } from 'neverthrow';
 import { type Accessor, createEffect, on } from 'solid-js';
 import { match, P } from 'ts-pattern';
+import { queryAccountSession } from '../auth/account-scope';
 import { queryClient } from '../client';
 import { databasesKeys } from './keys';
 
@@ -401,12 +402,14 @@ export function duplicateDatabase(params: {
   id: string;
   name: string;
 }): ResultAsync<string, ResultError<DatabaseSchemaErrorCode>[]> {
+  const session = queryAccountSession();
   return storageServiceClient.databases
     .duplicate({ id: params.id, name: params.name })
     .map(({ id }) => {
-      queryClient.invalidateQueries({
-        queryKey: databasesKeys.list.queryKey,
-      });
+      if (session === queryAccountSession())
+        queryClient.invalidateQueries({
+          queryKey: databasesKeys.list.queryKey,
+        });
       return id;
     });
 }

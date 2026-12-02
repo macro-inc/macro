@@ -5,11 +5,13 @@ import type {
   SearchCachePage,
 } from '@graphql-cache/index';
 import { INITIAL_CACHE_REVISION } from '@graphql-cache/index';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { describe, expect, it, vi } from 'vitest';
 import { buildGraphqlEntitySoupInput } from '../../soup/graphql/entity-input';
 import {
   loadHistoryViewItem,
   readCachedGraphqlHistoryItems,
+  stampCachedCrmView,
   stampCachedHistoryView,
 } from '../graphql';
 
@@ -29,6 +31,55 @@ function cacheHost(
 }
 
 describe('cached GraphQL history', () => {
+  it('keeps the pre-read generation on a delayed history write', async () => {
+    const read = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const writeQuery = vi.fn(async () => ({
+      revision: INITIAL_CACHE_REVISION,
+      revisionAdvanced: false,
+      changed: [],
+      affectedOps: [],
+      reset: false,
+    }));
+    const host = {
+      async readRecordsByKeys() {
+        started.resolve();
+        await read.promise;
+        return {
+          revision: INITIAL_CACHE_REVISION,
+          records: [
+            {
+              recordKey: 'GraphqlSoupDocument:delayed',
+              record: {
+                __typename: 'GraphqlSoupDocument',
+                name: 'Note',
+                viewedAt: null,
+              },
+            },
+          ],
+        };
+      },
+      writeQuery,
+    };
+    const generation = cacheSessionGeneration.capture();
+    const pending = stampCachedHistoryView(
+      host,
+      {
+        itemId: 'delayed',
+        itemType: 'document',
+        viewedAt: '2026-11-19T00:00:00Z',
+      },
+      async () => {}
+    );
+    await started.promise;
+    await cacheSessionGeneration.transition(async () => {});
+    read.resolve();
+    await pending;
+    expect(writeQuery).toHaveBeenCalledWith(
+      expect.objectContaining({ generation })
+    );
+  });
+
   it('filters cached backing descriptions while retaining notes, tasks and folders', async () => {
     const entries = [
       {
@@ -403,6 +454,53 @@ describe('cached history views', () => {
       )
     ).resolves.toBe(false);
     expect(readRecordsByKeys).not.toHaveBeenCalled();
+    expect(writeQuery).not.toHaveBeenCalled();
+  });
+
+  it('stamps a cached CRM record so CRM lists order by the view', async () => {
+    for (const [itemType, typename] of [
+      ['crm_company', 'GraphqlSoupCrmCompany'],
+      ['crm_contact', 'GraphqlSoupCrmContact'],
+    ] as const) {
+      const { host, readRecordsByKeys, writeQuery } = viewHost(() => true);
+      await expect(
+        stampCachedCrmView(host, { itemId: 'record', itemType, viewedAt })
+      ).resolves.toBe(true);
+      expect(readRecordsByKeys).toHaveBeenLastCalledWith(
+        expect.objectContaining({ keys: [`${typename}:record`] })
+      );
+      expect(writeQuery).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          operationName: 'HistoryViewedAtCacheWrite',
+          data: {
+            soupUpdates: [
+              {
+                __typename: 'SoupUpdated',
+                item: { __typename: typename, id: 'record', viewedAt },
+              },
+            ],
+          },
+        })
+      );
+    }
+  });
+
+  it('leaves CRM records the cache does not hold, and other types, alone', async () => {
+    const { host, writeQuery } = viewHost(() => false);
+    await expect(
+      stampCachedCrmView(host, {
+        itemId: 'record',
+        itemType: 'crm_company',
+        viewedAt,
+      })
+    ).resolves.toBe(false);
+    await expect(
+      stampCachedCrmView(viewHost(() => true).host, {
+        itemId: 'canvas',
+        itemType: 'document',
+        viewedAt,
+      })
+    ).resolves.toBe(false);
     expect(writeQuery).not.toHaveBeenCalled();
   });
 

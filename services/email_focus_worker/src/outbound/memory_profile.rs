@@ -1,6 +1,6 @@
 //! The owner's stored Macro memory and calendar time zone as Focus context.
 
-use calendar_events::domain::ports::CalendarRepository;
+use calendar_events::domain::ports::CalendarOccurrenceService;
 use email::domain::focus::ProfileSource;
 use macro_user_id::user_id::MacroUserIdStr;
 use memory::domain::MemoryRepo;
@@ -20,7 +20,7 @@ impl<R, C> MemoryProfiles<R, C> {
     }
 }
 
-impl<R: MemoryRepo, C: CalendarRepository> ProfileSource for MemoryProfiles<R, C> {
+impl<R: MemoryRepo, C: CalendarOccurrenceService> ProfileSource for MemoryProfiles<R, C> {
     async fn profile(&self, owner: &MacroUserIdStr<'static>) -> Result<Option<String>, Report> {
         Ok(self
             .repo
@@ -30,6 +30,7 @@ impl<R: MemoryRepo, C: CalendarRepository> ProfileSource for MemoryProfiles<R, C
     }
 
     async fn time_zone(&self, owner: &MacroUserIdStr<'static>) -> Result<Option<String>, Report> {
-        self.calendars.primary_time_zone(owner.as_ref()).await
+        let zone = self.calendars.time_zone(owner.as_ref()).await?;
+        Ok(zone.map(|zone| zone.time_zone.name().to_owned()))
     }
 }

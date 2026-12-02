@@ -14,7 +14,9 @@ const VARIANTS: ButtonVariant[] = [
   'primary',
   'accent',
   'secondary',
+  'value',
   'outline',
+  'row',
   'ghost',
   'danger',
   'danger-ghost',
@@ -52,7 +54,20 @@ function SizesDemo() {
   return (
     <div class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center gap-4">
-        <For each={['xs', 'sm', 'md', 'lg', 'xl'] as const}>
+        <For
+          each={
+            [
+              'xs',
+              'sm',
+              'md',
+              'lg',
+              'xl',
+              'field',
+              'sheet',
+              'sheet-row',
+            ] as const
+          }
+        >
           {(size) => (
             <Button variant="secondary" size={size}>
               {size}
@@ -236,6 +251,9 @@ function FinishesDemo() {
       <Button variant="secondary" aria-pressed="true">
         Pressed
       </Button>
+      <Button variant="ghost" size="icon-md" finish="island" aria-label="Add">
+        <PlusIcon class="size-6 shrink-0" />
+      </Button>
     </div>
   );
 }
@@ -259,7 +277,7 @@ export default defineDoc({
     { id: 'themes', title: 'Light and dark', render: ThemesDemo, fill: true },
     {
       id: 'finishes',
-      title: 'Automatic and flat finishes',
+      title: 'Automatic, flat and island finishes',
       render: FinishesDemo,
     },
   ],

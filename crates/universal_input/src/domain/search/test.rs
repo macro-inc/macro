@@ -87,9 +87,25 @@ fn task_and_channel_schemas_reject_each_others_filters() {
     for value in [
         serde_json::json!({"type":"task", "query":null, "status":[], "priority":[], "assignees":[], "created_by":[], "from":["Person A"]}),
         serde_json::json!({"type":"channels", "query":null, "from":[], "in":[], "priority":["High"]}),
+        serde_json::json!({"type":"document-or-file", "query":null, "author":[], "from":["Person A"]}),
     ] {
         assert!(serde_json::from_value::<SearchSuggestions>(value).is_err());
     }
+}
+
+#[test]
+fn document_search_reads_authors_and_has_no_date_field() {
+    let value =
+        serde_json::json!({"type":"document-or-file", "query":"frogs", "author":["Person A"]});
+    let SearchSuggestions::DocumentOrFile(fields) =
+        serde_json::from_value::<SearchSuggestions>(value).unwrap()
+    else {
+        panic!("expected a document search");
+    };
+    assert_eq!(fields.author, ["Person A"]);
+    let mut names = SearchType::DocumentOrFile.fields();
+    names.sort();
+    assert_eq!(names, ["author", "query"]);
 }
 
 #[test]
@@ -152,7 +168,7 @@ impl SearchExtractor for SearchProvider {
         if search_type == SearchType::DocumentOrFile {
             assert!(input.property_definitions.is_empty());
             return Ok(SearchSuggestions::DocumentOrFile(
-                QuerySearchSuggestions::default(),
+                DocumentSearchSuggestions::default(),
             ));
         }
         assert_eq!(
@@ -272,4 +288,89 @@ async fn unrelated_task_options_are_not_sent_to_document_search_extraction() {
         InputSuggestions::Search(SearchSuggestions::DocumentOrFile(_))
     ));
     assert_eq!(*calls.lock().unwrap(), ["documents.type"]);
+}
+
+#[test]
+fn doc_and_docs_name_documents() {
+    for scope in ["doc", "docs", "Docs", "documents"] {
+        assert_eq!(
+            SearchType::from_scope(Some(scope)).unwrap(),
+            SearchType::DocumentOrFile,
+            "{scope}"
+        );
+    }
+}
+
+/// Answers every search as a document search with the given fields.
+struct Documents(DocumentSearchSuggestions);
+impl FieldExtractor for Documents {
+    async fn extract(
+        &self,
+        _: &ExtractInputRequest,
+        _: UsageContext,
+    ) -> Result<InputSuggestions, InputError> {
+        panic!("search must use the staged port");
+    }
+}
+impl SearchExtractor for Documents {
+    async fn select_search_type(
+        &self,
+        _: &ExtractInputRequest,
+        _: UsageContext,
+    ) -> Result<SearchType, InputError> {
+        Ok(SearchType::DocumentOrFile)
+    }
+    async fn extract_search(
+        &self,
+        _: &ExtractInputRequest,
+        _: SearchType,
+        _: UsageContext,
+    ) -> Result<SearchSuggestions, InputError> {
+        Ok(SearchSuggestions::DocumentOrFile(self.0.clone()))
+    }
+}
+
+#[tokio::test]
+async fn a_document_query_that_only_repeats_its_author_is_dropped() {
+    let input = ExtractInputRequest {
+        text: "search documents".into(),
+        intent: InputIntent::Search,
+        revision: 1,
+        reference_time: "2026-10-27T12:00:00Z".parse().unwrap(),
+        time_zone: "UTC".into(),
+        search_type: None,
+        property_definitions: vec![],
+    };
+    for (query, author, expected) in [
+        ("julia", vec!["julia"], None),
+        ("from Person A", vec!["Person A"], None),
+        ("by Julia", vec!["julia"], None),
+        ("budget", vec!["julia"], Some("budget")),
+        (
+            "budget from julia",
+            vec!["julia"],
+            Some("budget from julia"),
+        ),
+        ("julia notes", vec![], Some("julia notes")),
+        ("juliana", vec!["julia"], Some("juliana")),
+        ("from Julia Smith", vec!["Julia", "Julia Smith"], None),
+        ("from Julia Smith", vec!["Julia Smith", "Julia"], None),
+    ] {
+        let extractor = WithSearchExtraction::new(Documents(DocumentSearchSuggestions {
+            query: Some(query.into()),
+            author: author.iter().map(|name| (*name).to_owned()).collect(),
+        }));
+        let InputSuggestions::Search(SearchSuggestions::DocumentOrFile(fields)) = extractor
+            .extract(
+                &input,
+                UsageContext::system(AiFeature::DynamicCompletionsApi),
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("expected a document search");
+        };
+        assert_eq!(fields.query.as_deref(), expected, "{query} by {author:?}");
+        assert_eq!(fields.author, author, "{query}");
+    }
 }

@@ -8,13 +8,15 @@ mod team_refresh;
 mod team_sharing;
 mod team_sync_coverage;
 use crate::domain::models::{
-    GOOGLE_CALENDAR_FULL_SCOPE, GOOGLE_CALENDAR_SCOPES, GoogleCalendarSyncSnapshot,
-    GoogleWatchChannel, OccurrenceException, OccurrenceListing, ProviderEventSource,
-    REMINDER_METHOD_EMAIL, REMINDER_METHOD_POPUP,
+    GOOGLE_CALENDAR_ADDED_BY_URL_SUFFIX, GOOGLE_CALENDAR_FULL_SCOPE, GOOGLE_CALENDAR_SCOPES,
+    GOOGLE_SYSTEM_CALENDAR_SUFFIX, GoogleCalendarSyncSnapshot, GoogleWatchChannel,
+    OccurrenceException, OccurrenceListing, ProviderEventSource, REMINDER_METHOD_EMAIL,
+    REMINDER_METHOD_POPUP,
 };
 use crate::domain::ports::GoogleCalendarSyncRepository;
 use crate::domain::service::{CalendarService, GoogleCalendarBackfillFailureService};
 use crate::domain::team::{CalendarTeamRepository, TeamCalendarSharing};
+use crate::domain::time_zone::{TimeZoneFacts, TimeZoneSettingsChange, TimeZoneUpdate};
 use crate::outbound::pg_team::PgCalendarTeamRepository;
 use chrono::{Duration, SubsecRound, TimeZone};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -316,7 +318,7 @@ async fn calendar_capability_transition_schedules_once_and_failed_jobs_can_retry
     .await
     .unwrap();
     sqlx::query!(
-        "UPDATE calendar_sync_outbox SET published_at = now() WHERE backfill_job_id = $1",
+        "UPDATE calendar_sync_outbox SET published_at = now(), routine = true WHERE backfill_job_id = $1",
         failed_job
     )
     .execute(&pool)
@@ -342,15 +344,19 @@ async fn calendar_capability_transition_schedules_once_and_failed_jobs_can_retry
     .fetch_one(&pool)
     .await
     .unwrap();
-    let published_at = sqlx::query_scalar!(
-        "SELECT published_at FROM calendar_sync_outbox WHERE backfill_job_id = $1",
+    let outbox = sqlx::query!(
+        "SELECT published_at, routine FROM calendar_sync_outbox WHERE backfill_job_id = $1",
         failed_job
     )
     .fetch_one(&pool)
     .await
     .unwrap();
     assert_eq!(status, "pending");
-    assert!(published_at.is_none());
+    assert!(outbox.published_at.is_none());
+    assert!(
+        !outbox.routine,
+        "a retried import publishes ahead of routine re-syncs"
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -548,6 +554,150 @@ async fn reaper_rearms_a_running_job_behind_a_dead_lease(pool: PgPool) {
     assert_eq!(row.status, "pending");
     assert!(row.lease_token.is_none());
     assert!(row.published_at.is_none());
+}
+
+/// A round deferred at the inbox's request limit goes back to pending with
+/// nothing recorded as failed, and its next delivery resumes the same round:
+/// the claim hands back the round's start, which the calendars it already
+/// synced are stamped after. A new round starts afresh.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_deferred_round_resumes_with_its_start_and_no_failure(pool: PgPool) {
+    let owner_id = "macro|calendar-deferred-round@example.com";
+    let link_id = insert_link(&pool, owner_id).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+    let enabled = repo
+        .apply_google_grant(
+            link_id,
+            complete_grant(),
+            CalendarGrantIntent::CalendarRequested,
+        )
+        .await
+        .unwrap();
+    let google_job = enabled
+        .jobs
+        .into_iter()
+        .find(|job| job.kind == CalendarBackfillKind::GoogleCalendar)
+        .unwrap();
+    let account_id = google_job.account_id.unwrap();
+    let key = CalendarBackfillJobKey {
+        job_id: google_job.id,
+        email_link_id: link_id,
+    };
+    let CalendarBackfillClaim::Claimed {
+        lease_token,
+        round_started_at,
+        ..
+    } = repo.claim_google_backfill(key).await.unwrap()
+    else {
+        panic!("Google job should be claimable");
+    };
+    repo.mark_google_account_syncing(key, lease_token)
+        .await
+        .unwrap();
+    let provider_calendar = ProviderCalendar {
+        provider_calendar_id: "primary".to_string(),
+        name: "Primary".to_string(),
+        description: None,
+        time_zone: Some("UTC".to_string()),
+        color: None,
+        access_role: Some("owner".to_string()),
+        is_primary: true,
+        is_selected: true,
+        default_reminders: Vec::new(),
+    };
+    let calendar_id = repo
+        .upsert_google_calendar(key, lease_token, account_id, provider_calendar.clone())
+        .await
+        .unwrap()
+        .id;
+    repo.commit_google_calendar_sync(
+        key,
+        lease_token,
+        account_id,
+        GoogleCalendarSyncSnapshot {
+            calendar_id,
+            next_sync_token: "next-sync-token".to_string(),
+            observed_provider_event_ids: Some(Vec::new()),
+            materialized_range: Some(OccurrenceRange::maintenance_horizon(Utc::now())),
+            cancelled_provider_event_ids: Vec::new(),
+        },
+        0,
+    )
+    .await
+    .unwrap();
+
+    repo.defer_google_backfill(key, lease_token).await.unwrap();
+
+    let job = sqlx::query!(
+        r#"
+        SELECT job.status, job.lease_token, job.last_error, job.started_at,
+               account.sync_status, account.last_sync_error
+        FROM calendar_backfill_jobs job
+        JOIN calendar_accounts account ON account.id = job.account_id
+        WHERE job.id = $1
+        "#,
+        key.job_id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(job.status, "pending");
+    assert!(job.lease_token.is_none());
+    assert!(job.last_error.is_none());
+    assert_eq!(job.started_at, Some(round_started_at));
+    assert_eq!(
+        job.sync_status, "syncing",
+        "a deferral leaves the account's state as the round found it"
+    );
+    assert!(job.last_sync_error.is_none());
+    assert!(
+        repo.defer_google_backfill(key, lease_token).await.is_err(),
+        "a released lease cannot defer again"
+    );
+
+    let CalendarBackfillClaim::Claimed {
+        lease_token,
+        round_started_at: resumed_at,
+        ..
+    } = repo.claim_google_backfill(key).await.unwrap()
+    else {
+        panic!("a deferred job should be claimable again");
+    };
+    assert_eq!(resumed_at, round_started_at);
+    let stored = repo
+        .upsert_google_calendar(key, lease_token, account_id, provider_calendar)
+        .await
+        .unwrap();
+    assert!(
+        stored
+            .synced_at
+            .is_some_and(|synced_at| synced_at >= round_started_at),
+        "the calendar the first delivery synced reads as synced this round"
+    );
+
+    repo.complete_google_backfill(key, lease_token)
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.schedule_due_google_syncs(Utc::now() + Duration::minutes(1))
+            .await
+            .unwrap(),
+        1
+    );
+    let CalendarBackfillClaim::Claimed {
+        round_started_at: next_round,
+        ..
+    } = repo.claim_google_backfill(key).await.unwrap()
+    else {
+        panic!("a scheduled job should be claimable");
+    };
+    assert!(next_round > round_started_at);
+    assert!(
+        stored
+            .synced_at
+            .is_some_and(|synced_at| synced_at < next_round),
+        "the next round syncs every calendar again"
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -965,6 +1115,18 @@ async fn completed_google_job_is_rearmed_and_reuses_calendar_sync_state(pool: Pg
             .unwrap(),
         1
     );
+    let outbox = sqlx::query!(
+        "SELECT created_at, armed_at, routine FROM calendar_sync_outbox WHERE backfill_job_id = $1",
+        key.job_id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(outbox.routine, "a scheduled re-sync is routine");
+    assert!(
+        outbox.armed_at > outbox.created_at,
+        "the drain orders a re-armed row by when it was re-armed"
+    );
     assert_eq!(
         repo.schedule_due_google_syncs(Utc::now() - Duration::minutes(5))
             .await
@@ -1149,6 +1311,7 @@ async fn fenced_google_snapshot_removes_deleted_events_and_calendars(pool: PgPoo
     let CalendarBackfillClaim::Claimed {
         lease_token,
         account_id: claimed_account_id,
+        ..
     } = repo.claim_google_backfill(key).await.unwrap()
     else {
         panic!("Google job should be claimable");
@@ -3610,19 +3773,22 @@ async fn mutation_target_resolves_only_for_visible_requesters(pool: PgPool) {
     assert!(hidden.is_none(), "stranger cannot see the mutation target");
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn primary_time_zone_is_the_primary_calendars(pool: PgPool) {
-    let owner_id = "macro|calendar-time-zone@example.com";
-    let link_id = insert_link(&pool, owner_id).await;
-    let repo = PgCalendarRepository::new(pool.clone());
-    let (account_id, _) = grant_and_provider_ids(&repo, link_id).await;
+/// A new inbox for `owner_id` whose primary calendar is in `time_zone`.
+async fn inbox_with_primary_calendar(
+    repo: &PgCalendarRepository,
+    pool: &PgPool,
+    owner_id: &str,
+    time_zone: &str,
+) -> Uuid {
+    let link_id = insert_link(pool, owner_id).await;
+    let (account_id, _) = grant_and_provider_ids(repo, link_id).await;
     repo.upsert_calendar_fixture(
         account_id,
         ProviderCalendar {
             provider_calendar_id: "primary".to_string(),
             name: "Primary".to_string(),
             description: None,
-            time_zone: Some("America/New_York".to_string()),
+            time_zone: Some(time_zone.to_string()),
             color: None,
             access_role: Some("owner".to_string()),
             is_primary: true,
@@ -3632,15 +3798,173 @@ async fn primary_time_zone_is_the_primary_calendars(pool: PgPool) {
     )
     .await
     .unwrap();
+    link_id
+}
 
-    let zone = repo.primary_time_zone(owner_id).await.unwrap();
-    assert_eq!(zone.as_deref(), Some("America/New_York"));
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn time_zone_is_the_setting_else_the_primary_calendars(pool: PgPool) {
+    let owner_id = "macro|calendar-time-zone@example.com";
+    insert_user(&pool, owner_id).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+    inbox_with_primary_calendar(&repo, &pool, owner_id, "America/New_York").await;
 
-    let stranger = repo
-        .primary_time_zone("macro|calendar-time-zone-stranger@example.com")
-        .await
-        .unwrap();
-    assert!(stranger.is_none(), "a stranger has no primary calendar");
+    assert_eq!(
+        repo.time_zone_facts(owner_id).await.unwrap(),
+        TimeZoneFacts {
+            setting: None,
+            primary_calendar: Some("America/New_York".to_string()),
+            ask_to_update: true,
+        }
+    );
+
+    repo.set_time_zone_settings(
+        owner_id,
+        TimeZoneSettingsChange {
+            time_zone: TimeZoneUpdate::Set(chrono_tz::Tz::Europe__London),
+            ask_to_update: None,
+        },
+    )
+    .await
+    .unwrap();
+    let chosen = repo.time_zone_facts(owner_id).await.unwrap();
+    assert_eq!(
+        chosen,
+        TimeZoneFacts {
+            setting: Some("Europe/London".to_string()),
+            primary_calendar: Some("America/New_York".to_string()),
+            ask_to_update: true,
+        }
+    );
+    assert_eq!(
+        chosen.resolve().map(|resolved| resolved.time_zone),
+        Some(chrono_tz::Tz::Europe__London)
+    );
+
+    repo.set_time_zone_settings(
+        owner_id,
+        TimeZoneSettingsChange {
+            time_zone: TimeZoneUpdate::Keep,
+            ask_to_update: Some(false),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        repo.time_zone_facts(owner_id).await.unwrap(),
+        TimeZoneFacts {
+            setting: Some("Europe/London".to_string()),
+            primary_calendar: Some("America/New_York".to_string()),
+            ask_to_update: false,
+        },
+        "turning the prompt off keeps the zone"
+    );
+
+    repo.set_time_zone_settings(
+        owner_id,
+        TimeZoneSettingsChange {
+            time_zone: TimeZoneUpdate::Clear,
+            ask_to_update: None,
+        },
+    )
+    .await
+    .unwrap();
+    let cleared = repo.time_zone_facts(owner_id).await.unwrap();
+    assert_eq!(
+        cleared,
+        TimeZoneFacts {
+            setting: None,
+            primary_calendar: Some("America/New_York".to_string()),
+            ask_to_update: false,
+        },
+        "clearing the zone keeps the prompt switch"
+    );
+    assert_eq!(
+        cleared.resolve().map(|resolved| resolved.time_zone),
+        Some(chrono_tz::Tz::America__New_York),
+        "the primary calendar answers again"
+    );
+
+    assert_eq!(
+        repo.time_zone_facts("macro|calendar-time-zone-stranger@example.com")
+            .await
+            .unwrap(),
+        TimeZoneFacts {
+            setting: None,
+            primary_calendar: None,
+            ask_to_update: true,
+        },
+        "a stranger has neither"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_delegate_takes_the_delegated_calendars_zone_until_they_own_one(pool: PgPool) {
+    let owner_id = "macro|calendar-time-zone-owner@example.com";
+    let delegate_id = "macro|calendar-time-zone-delegate@example.com";
+    insert_user(&pool, owner_id).await;
+    insert_user(&pool, delegate_id).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+    let delegated_link =
+        inbox_with_primary_calendar(&repo, &pool, owner_id, "America/New_York").await;
+    sqlx::query!(
+        r#"
+        INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id)
+        VALUES ($1, $2, $3)
+        "#,
+        delegate_id,
+        owner_id,
+        delegated_link,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(
+        repo.time_zone_facts(delegate_id)
+            .await
+            .unwrap()
+            .primary_calendar
+            .as_deref(),
+        Some("America/New_York")
+    );
+
+    inbox_with_primary_calendar(&repo, &pool, delegate_id, "Asia/Tokyo").await;
+    assert_eq!(
+        repo.time_zone_facts(delegate_id)
+            .await
+            .unwrap()
+            .primary_calendar
+            .as_deref(),
+        Some("Asia/Tokyo"),
+        "their own inbox outranks a delegated one"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn turning_the_prompt_off_first_leaves_the_zone_to_the_calendar(pool: PgPool) {
+    let owner_id = "macro|calendar-time-zone-quiet@example.com";
+    insert_user(&pool, owner_id).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+    inbox_with_primary_calendar(&repo, &pool, owner_id, "America/New_York").await;
+
+    repo.set_time_zone_settings(
+        owner_id,
+        TimeZoneSettingsChange {
+            time_zone: TimeZoneUpdate::Keep,
+            ask_to_update: Some(false),
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        repo.time_zone_facts(owner_id).await.unwrap(),
+        TimeZoneFacts {
+            setting: None,
+            primary_calendar: Some("America/New_York".to_string()),
+            ask_to_update: false,
+        }
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -7611,6 +7935,7 @@ async fn retiring_an_unrelated_copy_keeps_a_fresher_schedule_written_through_ano
     assert_primary_content(&entity_content(&pool, event_id).await);
 }
 
+mod calendar_color;
 mod changes;
 mod channel_grants;
 mod details;
@@ -7622,6 +7947,7 @@ mod join_requests;
 mod meeting_copies;
 mod meeting_uid;
 mod mention_join_link;
+mod nul_characters;
 mod organizer_calendar;
 mod source_access;
 mod sync_health;
@@ -7743,4 +8069,137 @@ async fn mention_previews_say_how_the_viewer_holds_the_meeting(pool: PgPool) {
         Some(CalendarMentionViewerCopy::Snapshot)
     );
     assert_eq!(held_as(member_id).await, None);
+}
+
+/// Google's system calendars and the calendars a person added by URL list as
+/// subscriptions, whatever role Google reports for them; the person's own
+/// calendars and the ones colleagues share with them do not.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn google_calendars_added_by_url_are_subscriptions(pool: PgPool) {
+    let owner_id = "macro|calendar-subscriptions@example.com";
+    let link_id = insert_link(&pool, owner_id).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+    let (account_id, _) = grant_and_provider_ids(&repo, link_id).await;
+    for (provider_calendar_id, name, access_role) in [
+        ("ada@example.com".to_string(), "Ada", "reader"),
+        ("c_team".to_string(), "Team", "owner"),
+        (
+            format!("en.usa#holiday{GOOGLE_SYSTEM_CALENDAR_SUFFIX}"),
+            "Holidays in United States",
+            "reader",
+        ),
+        (
+            format!("1f0e4ab52d4b0b9d{GOOGLE_CALENDAR_ADDED_BY_URL_SUFFIX}"),
+            "Sports schedule",
+            "reader",
+        ),
+        (
+            format!("8c1f0e4ab52d4b0b{GOOGLE_CALENDAR_ADDED_BY_URL_SUFFIX}"),
+            "Added by URL, listed as owner",
+            "owner",
+        ),
+    ] {
+        repo.upsert_calendar_fixture(
+            account_id,
+            ProviderCalendar {
+                provider_calendar_id,
+                name: name.to_string(),
+                description: None,
+                time_zone: Some("UTC".to_string()),
+                color: None,
+                access_role: Some(access_role.to_string()),
+                is_primary: false,
+                is_selected: true,
+                default_reminders: Vec::new(),
+            },
+        )
+        .await
+        .unwrap();
+    }
+
+    let mut marked = repo
+        .list_visible_calendars(owner_id)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|calendar| {
+            (
+                calendar.name,
+                calendar.is_subscription,
+                calendar.is_writable,
+            )
+        })
+        .collect::<Vec<_>>();
+    marked.sort();
+    assert_eq!(
+        marked,
+        [
+            ("Ada".to_string(), false, false),
+            ("Added by URL, listed as owner".to_string(), true, true),
+            ("Holidays in United States".to_string(), true, false),
+            ("Primary".to_string(), false, true),
+            ("Sports schedule".to_string(), true, false),
+            ("Team".to_string(), false, true),
+        ]
+    );
+}
+
+/// The migration that logs every visible Google calendar added by URL, so
+/// caches that hold one refetch it as a subscription.
+const LOG_GOOGLE_CALENDARS_ADDED_BY_URL: &str = include_str!(
+    "../../../../macro_db_client/migrations/20261124224228_log_google_calendars_added_by_url.sql"
+);
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_by_url_backfill_logs_each_visible_google_calendar_added_by_url(pool: PgPool) {
+    let owner_id = "macro|calendar-by-url-backfill@example.com";
+    let link_id = insert_link(&pool, owner_id).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+    let (account_id, _) = grant_and_provider_ids(&repo, link_id).await;
+    let mut ids = Vec::new();
+    for provider_calendar_id in [
+        format!("1f0e4ab52d4b0b9d{GOOGLE_CALENDAR_ADDED_BY_URL_SUFFIX}"),
+        format!("8c1f0e4ab52d4b0b{GOOGLE_CALENDAR_ADDED_BY_URL_SUFFIX}"),
+        format!("en.usa#holiday{GOOGLE_SYSTEM_CALENDAR_SUFFIX}"),
+        "ada@example.com".to_string(),
+    ] {
+        ids.push(
+            repo.upsert_calendar_fixture(
+                account_id,
+                ProviderCalendar {
+                    name: provider_calendar_id.clone(),
+                    provider_calendar_id,
+                    description: None,
+                    time_zone: Some("UTC".to_string()),
+                    color: None,
+                    access_role: Some("reader".to_string()),
+                    is_primary: false,
+                    is_selected: true,
+                    default_reminders: Vec::new(),
+                },
+            )
+            .await
+            .unwrap(),
+        );
+    }
+    sqlx::query!(
+        "UPDATE calendars SET is_deleted = true WHERE id = $1",
+        ids[1]
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let before = changes::counter(&pool, link_id).await;
+
+    sqlx::raw_sql(LOG_GOOGLE_CALENDARS_ADDED_BY_URL)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        changes::ops_after(&pool, link_id, before).await,
+        vec![CalendarChangeOp::UpsertCalendar(ids[0])],
+        "only the visible calendar added by URL logs; a removed one, a system \
+        calendar and a colleague's calendar do not"
+    );
 }

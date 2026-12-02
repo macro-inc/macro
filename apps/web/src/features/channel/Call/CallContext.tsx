@@ -1,5 +1,5 @@
 import { analytics } from '@app/lib/analytics';
-import { useChannelsContext } from '@core/context/channels';
+import { loadedChannel, useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import {
   type BackgroundEffect,
@@ -513,7 +513,7 @@ export function useCallContextOptional(): CallState | undefined {
  * and all readonly call state. Returns reactive state + mutation actions.
  */
 function createCallState() {
-  const channels = useChannelsContext();
+  const channelDirectory = useChannelDirectory();
   const userId = useUserId();
   const leaveMutation = useLeaveCallMutation();
   const nativeCall = useMaybeNativeCallState();
@@ -527,8 +527,15 @@ function createCallState() {
     backgroundEffect: persistedBackgroundEffect(),
     noiseSuppressionMode: persistedNoiseSuppressionMode(),
   });
+  // Native call builds play no join/leave cues and own the audio session;
+  // browser calls are active from the Join tap (the optimistic join) until
+  // they disconnect.
   const playCallSound = createCallSoundPlayer(
     userId,
+    () =>
+      !isNativeCallEnabled() &&
+      (store.optimisticJoinChannelId !== null ||
+        isActiveCallConnectionState(store.connectionState)),
     () => store.activeAudioOutputDeviceId
   );
   const [krispFilter, setKrispFilter] = createSignal<ReturnType<
@@ -1760,7 +1767,8 @@ function createCallState() {
     connect: (token, source) =>
       callSession.connectWithToken(token, {
         channelTitle: token.channelId
-          ? (channels.channelsById()[token.channelId]?.name ?? null)
+          ? (loadedChannel(channelDirectory.lookup(token.channelId))?.name ??
+            null)
           : null,
         recovery: source === 'auto_rejoin' || source === 'restore',
       }),
@@ -1848,11 +1856,6 @@ function createCallState() {
 
   // --- cleanup ---
 
-  const handleBeforeUnload = () => {
-    livekitJs?.disconnectBeforeUnload();
-  };
-  window.addEventListener('beforeunload', handleBeforeUnload);
-
   onCleanup(() => {
     unsubscribeNative?.();
     unsubscribeLifecycle();
@@ -1860,7 +1863,6 @@ function createCallState() {
     lifecycle.dispose();
     disposed = true;
     browserConnectGeneration += 1;
-    window.removeEventListener('beforeunload', handleBeforeUnload);
     navigator.mediaDevices?.removeEventListener(
       'devicechange',
       handleDeviceChange

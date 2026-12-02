@@ -16,10 +16,10 @@ vi.mock('@queries/channel/unread-presence', () => ({
   createChannelUnreadQuery: mocks.channels,
 }));
 vi.mock('@app/features/email-view/queries/email-query', () => ({
-  buildEmailQuery: mocks.emailQuery,
+  buildEmailSoupInput: mocks.emailQuery,
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: mocks.email,
+  useSoupItemsQuery: mocks.email,
 }));
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({
