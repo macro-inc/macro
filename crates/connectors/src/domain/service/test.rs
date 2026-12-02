@@ -240,6 +240,15 @@ impl Source for Down {
         }
         self.source.remove(user, key).await
     }
+
+    /// Closing fails as removing does while revocation is down.
+    async fn close(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), rootcause::Report> {
+        self.remove(user, key).await
+    }
 }
 
 fn row(source: SourceKind, key: ConnectorKey) -> FakeRow {

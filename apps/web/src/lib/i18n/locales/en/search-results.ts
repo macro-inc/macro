@@ -5,6 +5,9 @@ export default {
   moreResults: 'More Results',
   searching: 'Searching...',
   loadingMore: 'Loading more...',
+  // Ends the list when a load read several pages without a match and more
+  // remain; pressing it reads on.
+  searchFurther: 'No matches in the next pages. Search further',
   // Under Search's best matches: the other chats whose name matches.
   moreChats: {
     one: '{{count}} more chat',

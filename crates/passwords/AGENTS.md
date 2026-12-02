@@ -146,7 +146,7 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
 - Agents authenticate with their own user API key (`CredentialOrigin::UserApiKey`
   only) and an untrusted `X-Macro-Agent-Session-Id` UUIDv7 wake. Admission order:
   `AgentDirectory` lookup (unknown caller → `404`, failed lookup → `503`), then
-  both `enable-passwords-v1` and `enable-agent-vault` in the per-user snapshot of
+  both `enable-agent-teammates` and `enable-passwords-v1` in the per-user snapshot of
   the agent's responsible human, never the agent's own, because rollout targeting
   never matches an agent account (off, missing or failed → `404`), then directory
   admission: enabled, live computer, path team (`403 invalid_agent`), wake
@@ -197,8 +197,8 @@ platform change that gives agents their own authority turns this section into
 those tags and a code-mode catalog entry.
 
 - **Prerequisites:** the agent's own user API key (code-mode credentials,
-  `MacroApiJwt` or `ScopedMacroApiJwt`, are refused); `enable-passwords-v1` and
-  `enable-agent-vault` on its responsible human's account; admission as an agent
+  `MacroApiJwt` or `ScopedMacroApiJwt`, are refused); `enable-agent-teammates`
+  and `enable-passwords-v1` on its responsible human's account; admission as an agent
   teammate (`team_agents`: its team, a human who answers for it, a live
   computer); and a fresh UUIDv7 wake per wake, never reused.
 - **Vault first:** on a sign-in wall or a missing credential, `vault.search(query)`

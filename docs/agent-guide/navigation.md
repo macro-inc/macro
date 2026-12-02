@@ -971,13 +971,17 @@ frogs doc Teo shared with me last week” is `type:doc author:teo@… frogs`). R
 parser strips commands or filter clauses. For example, “search messages from
 Julia in #sales about budget” fills **Search for** with `type:channel in:#sales
 from:julia@… budget`, resolving Julia through the people directory, with the
-channel bound to its id as Search openers bind it. A person's name the
-directory doesn't resolve to one person is written as typed (`from:Pat`) and
-searched: the search resolves it to the people it names. An unresolved channel,
-or an address still being typed in **Search for** (`from:pat@`), holds the
-search with “Choose a specific person or channel for …” until it names
-something. Editing **Search
-for** makes its text the search, operators included, and later predictions
+channel bound to its id as Search openers bind it. A person or channel the
+extraction names that the directory resolves to no one or to several is
+written as typed (`from:Pat`) and holds the search with “Choose a specific
+person or channel for …”, so a guess never broadens it; so does a person the
+model writes as an operator into its words, which no lookup asks about. A
+`from:` the search reads as Mail's (a search that leaves channels and calls
+out, such as `type:email` or `type:task`) takes a name and holds nothing.
+Editing **Search for** makes its text the search, operators included: a held
+person the edit leaves as written still holds it, a name typed after an
+operator there is searched by name, as Search's own field does, and an
+address still being typed (`from:pat@`) holds it. Later predictions
 leave it as typed: an edited search asks for no extraction, so its results and
 submission never wait for one. A sender with no keyword (“search channels for messages from
 user@example.com”) waits for a word, since channel lists can't check senders;
