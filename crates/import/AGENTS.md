@@ -781,8 +781,10 @@ delete: `"deletedAt"`, the registry's deleted mark, pins and history), whole,
 with its versions, annotations, comments and stored content, so the owner
 can restore it and the trash's 30-day expiry (`deleted_item_poller` -> the
 document delete worker) purges it, its storage objects and any sync
-snapshot like any trashed document. No event is published for it, so a
-list already open shows it until it is next read. Only a file is trashed,
+snapshot like any trashed document. No event is published for it (an
+accepted follow-up: a system-trash notification): a view or list already
+open shows it until it is reloaded, and no `document.deleted` webhook or
+suggestion transition follows; fresh reads apply the trash rules. Only a file is trashed,
 and only while `trash_copy` proves it as the import made it: under the
 document's row lock (the lock `save_document` takes before adding a
 version), same name and folder, not trashed, and its one version is the
