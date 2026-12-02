@@ -212,8 +212,8 @@ fixture stops showing what production does.
   document does, so `core/certificate.ts` lists state digests only from the
   last `audit.documents_replaced` or `audit.packets_merged` on.
 - A `DocumentSource` hands over files one at a time and waits for each
-  (`onFile` returns a promise); the new-packet page keeps Place fields
-  disabled until every hand-over has settled.
+  (`onFile` returns a promise); the new-packet page refuses Place fields,
+  and says why, until every hand-over has settled.
 - The new-packet page (`views/new-packet-page.tsx`) replaces the list in the
   workspace's main pane, like `PlaceFields`. Leaving it any way but creating
   the draft discards the documents uploaded for it; a draft whose create was

@@ -84,6 +84,9 @@ export function createPacketDraft(options: {
   return {
     state,
     problem,
+    /** Signers with anything entered: the ones the packet will ask to sign. */
+    filledSigners: () =>
+      filled().filter((recipient) => recipient.role === 'signer'),
 
     setTitle: (title: string) => setState('title', title),
     setCompany: (company: string) => setState('company', company),

@@ -373,44 +373,63 @@ test.describe('contracts', () => {
     await page.getByRole('button', { name: 'New packet' }).first().click();
     const setUp = page.getByRole('region', { name: 'New packet' });
     const next = setUp.getByRole('button', { name: 'Place fields' });
+    const blocked = setUp.getByRole('alert');
 
-    // It opens in place of the list, not over it, with nothing to send yet.
+    // It opens in place of the list, not over it. Place fields says what is
+    // missing instead of moving on.
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(setUp.getByText('Drop the PDFs to sign')).toBeVisible();
-    await expect(setUp.getByText('Give the packet a title.')).toBeVisible();
-    await expect(next).toBeDisabled();
+    await next.click();
+    await expect(blocked).toHaveText('Give the packet a title.');
 
-    // The first document names the packet; the sender signs by default.
+    // The first document names the packet; the sender signs by default, and
+    // an empty recipient row is not a signer, so there is no order to choose.
     await setUp.getByRole('button', { name: 'Choose from Drive' }).click();
     await expect(setUp.getByLabel('Packet title')).toHaveValue(
       'Data Processing Addendum'
     );
     await expect(setUp.getByText('Drop a PDF here to add it')).toBeVisible();
-    await expect(next).toBeEnabled();
+    await expect(blocked).toHaveCount(0);
+    await expect(setUp.getByText('1 signer')).toBeVisible();
+    await expect(setUp.getByText('Sign in order')).toHaveCount(0);
 
-    // Without the sender there is nobody to sign, and no order to choose.
+    // Without the sender there is nobody to sign.
     await setUp
       .getByRole('button', { name: 'Remove yourself as a signer' })
       .click();
-    await expect(setUp.getByText('Add at least one signer.')).toBeVisible();
-    await expect(next).toBeDisabled();
-    await expect(setUp.getByText('Sign in order')).toHaveCount(0);
-
+    await expect(blocked).toHaveText('Add at least one signer.');
     await setUp.getByRole('button', { name: 'Add myself as a signer' }).click();
-    await expect(next).toBeEnabled();
+    await expect(blocked).toHaveCount(0);
+
+    // A half-entered recipient holds the packet back until it is whole.
+    await setUp.getByLabel('Full name').first().fill('Sarah Chen');
+    await expect(blocked).toHaveText(
+      'Every recipient needs a name and a valid email.'
+    );
+    await setUp.getByLabel('Email').first().fill('sarah.chen@acme.example');
+    await expect(blocked).toHaveCount(0);
+    await expect(setUp.getByText('2 signers')).toBeVisible();
     await setUp.getByText('All at once').click();
     await expect(
       setUp.getByText('Every signer is invited at once', { exact: false })
     ).toBeVisible();
 
-    // A half-entered recipient holds the packet back until it is whole.
-    await setUp.getByLabel('Full name').first().fill('Sarah Chen');
-    await expect(
-      setUp.getByText('Every recipient needs a name and a valid email.')
-    ).toBeVisible();
-    await expect(next).toBeDisabled();
-    await setUp.getByLabel('Email').first().fill('sarah.chen@acme.example');
-    await expect(next).toBeEnabled();
+    // A PDF dropped anywhere on the page joins the packet.
+    const bytes = (await readFile(pdf('order-form'))).toString('base64');
+    const dropped = await page.evaluateHandle((data) => {
+      const transfer = new DataTransfer();
+      const binary = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      transfer.items.add(
+        new File([binary], 'Order Form.pdf', { type: 'application/pdf' })
+      );
+      return transfer;
+    }, bytes);
+    const title = setUp.getByLabel('Packet title');
+    await title.dispatchEvent('dragenter', { dataTransfer: dropped });
+    await title.dispatchEvent('dragover', { dataTransfer: dropped });
+    await title.dispatchEvent('drop', { dataTransfer: dropped });
+    await expect(setUp.getByText('Order Form', { exact: true })).toBeVisible();
+    await expect(setUp.getByText('2 docs', { exact: true })).toBeVisible();
 
     // Cancel returns to the list and creates nothing.
     await setUp.getByRole('button', { name: 'Cancel' }).click();

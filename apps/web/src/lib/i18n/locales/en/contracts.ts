@@ -236,6 +236,7 @@ export default {
   days: { one: '{{count}} day', other: '{{count}} days' },
   companyAdd: 'Add a company',
   placeFields: 'Place fields',
+  waitForUploads: 'Wait until the documents finish uploading.',
   problemTitle: 'Give the packet a title.',
   problemDocuments: 'Add at least one PDF.',
   problemDatabase: 'Choose at least one database for the packet to live in.',

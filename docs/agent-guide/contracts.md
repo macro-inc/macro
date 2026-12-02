@@ -92,10 +92,12 @@ replace the list in the main pane; the header names the steps.
    or more signers, **Sign in order** / **All at once** chooses whether each
    is invited after the one before has signed. Database, Company, Expires and
    Reminders sit in the Settings column on the right (below the form in a
-   narrow pane), with what is still missing written under them. **Place
-   fields** stays disabled until nothing is missing and every document has
-   landed, then creates the draft; **Cancel** returns to the list and
-   discards the documents uploaded for it. Phones do not create packets.
+   narrow pane), with what is still missing written under them. A PDF dropped
+   anywhere on the page is added. **Place fields** creates the draft; while
+   something is missing, or a document is still uploading, it says so beside
+   the button instead. Nothing on the page can be changed while the draft is
+   being created. **Cancel** returns to the list and discards the documents
+   uploaded for it. Phones do not create packets.
 2. **Place fields**: choose who fields are for on the left, then drag a field
    (Signature, Initials, Date Signed, Full Name, Email, Text Input, Checkbox)
    onto a page, or press it to drop it on the current page. Drag a placed

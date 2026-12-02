@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
+import { fileDrop } from '@core/directive/fileDrop';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
@@ -45,6 +46,9 @@ import {
   type DraftProblem,
 } from '../primitives/packet-draft';
 import { documentFailureText, failureText } from './shared/failure-text';
+
+// A directive is used only from JSX; this keeps the import.
+false && fileDrop;
 
 const EXPIRATION_CHOICES = [7, 14, 30, 60, 90];
 const REMINDER_CHOICES = [1, 3, 7];
@@ -155,6 +159,8 @@ export function NewPacketPage(props: {
   const importing = () => imports() > 0;
   const [creating, setCreating] = createSignal(false);
   const [dropping, setDropping] = createSignal(false);
+  // Place fields was pressed: what still stops it is said beside it.
+  const [attempted, setAttempted] = createSignal(false);
   const noticeId = createUniqueId();
   let fileInput!: HTMLInputElement;
   let closed = false;
@@ -186,7 +192,7 @@ export function NewPacketPage(props: {
     toast.failure(documentFailureText(imported.error, file.name));
   }
 
-  async function addFiles(files: FileList | null | undefined) {
+  async function addFiles(files: ArrayLike<File> | null | undefined) {
     if (!files) return;
     setImports((count) => count + 1);
     for (const file of Array.from(files)) {
@@ -212,34 +218,18 @@ export function NewPacketPage(props: {
     fireAndForget(context.discardDocument(documentId), 'contracts.discard');
   }
 
-  function dragOver(event: DragEvent) {
-    if (!event.dataTransfer?.types.includes('Files')) return;
-    event.preventDefault();
-    setDropping(true);
-  }
-
-  function dragLeave(event: DragEvent & { currentTarget: HTMLElement }) {
-    const next = event.relatedTarget;
-    if (next instanceof Node && event.currentTarget.contains(next)) return;
-    setDropping(false);
-  }
-
-  function drop(event: DragEvent) {
-    if (!event.dataTransfer?.types.includes('Files')) return;
-    event.preventDefault();
-    setDropping(false);
-    fireAndForget(
-      addFiles(event.dataTransfer.files),
-      'contracts.import-document'
-    );
-  }
-
-  /** Nothing missing, and every document that was handed over has landed. */
-  const ready = () => !draft.problem() && !importing();
+  /** What stops the draft from being created, if anything. */
+  const blocker = (): string | undefined => {
+    const problem = draft.problem();
+    if (problem) return problemText(problem);
+    return importing() ? t('contracts.waitForUploads') : undefined;
+  };
 
   async function create(event: SubmitEvent) {
     event.preventDefault();
-    if (!ready() || creating()) return;
+    if (creating()) return;
+    setAttempted(true);
+    if (blocker()) return;
 
     setCreating(true);
     const result = await context.createDraft(draft.toInput(context.viewer()));
@@ -263,8 +253,9 @@ export function NewPacketPage(props: {
     );
     return index === -1 ? 'neutral' : SIGNER_TONES[index % SIGNER_TONES.length];
   };
+  /** Signers who will be asked to sign: rows left empty are not counted. */
   const signerCount = () =>
-    signingRecipients().length + (draft.state.includeSelf ? 1 : 0);
+    draft.filledSigners().length + (draft.state.includeSelf ? 1 : 0);
   const pageCount = () =>
     draft.state.documents.reduce(
       (pages, document) => pages + document.pageCount,
@@ -289,6 +280,16 @@ export function NewPacketPage(props: {
     <section
       aria-label={t('contracts.newPacket')}
       class="flex h-full min-h-0 flex-col"
+      // A file dropped anywhere on the page is added, never opened by the
+      // browser in place of the app.
+      use:fileDrop={{
+        disabled: creating(),
+        multiple: true,
+        onDragStart: () => setDropping(true),
+        onDragEnd: () => setDropping(false),
+        onDrop: (files) =>
+          fireAndForget(addFiles(files), 'contracts.import-document'),
+      }}
     >
       <form
         class="flex min-h-0 flex-1 flex-col"
@@ -309,6 +310,13 @@ export function NewPacketPage(props: {
             <Step position={3} label={t('contracts.reviewAndSend')} />
           </ol>
           <div class="flex-1" />
+          <Show when={attempted() ? blocker() : undefined}>
+            {(reason) => (
+              <span role="alert" class="text-sm text-failure-ink">
+                {reason()}
+              </span>
+            )}
+          </Show>
           <Button
             variant="ghost"
             size="md"
@@ -322,7 +330,6 @@ export function NewPacketPage(props: {
             variant="primary"
             size="md"
             loading={creating()}
-            disabled={!ready()}
             aria-describedby={noticeId}
           >
             {t('contracts.placeFields')}
@@ -330,510 +337,511 @@ export function NewPacketPage(props: {
           </Button>
         </header>
 
-        <div class="@container min-h-0 flex-1 overflow-auto">
-          <div class="flex min-h-full flex-col @4xl:flex-row">
-            <div class="flex min-w-0 flex-1 justify-center px-8 py-12">
-              <div class="flex w-full max-w-180 flex-col gap-10">
-                <div class="flex flex-col gap-1.5">
-                  <Input
-                    variant="bare"
-                    size="xl"
-                    class={cn(
-                      '-mx-4 w-[calc(100%+2rem)] text-3xl font-semibold tracking-tight',
-                      inputOutlineFocusClasses
-                    )}
-                    aria-label={t('contracts.packetTitle')}
-                    placeholder={t('contracts.untitledPacket')}
-                    autocomplete="off"
-                    value={draft.state.title}
-                    onInput={(event) =>
-                      draft.setTitle(event.currentTarget.value)
-                    }
-                  />
-                  <Show when={draft.state.documents.length > 0}>
-                    <ul class="flex flex-wrap gap-x-2 text-sm text-ink-extra-muted [&>li+li]:before:mr-2 [&>li+li]:before:content-['·']">
-                      <li>
-                        {t('contracts.documentCount', {
-                          count: draft.state.documents.length,
-                        })}
-                      </li>
-                      <li>
-                        {t('contracts.pageCount', { count: pageCount() })}
-                      </li>
-                      <li>
-                        {t('contracts.signerCount', { count: signerCount() })}
-                      </li>
-                    </ul>
-                  </Show>
-                </div>
-
-                <Section
-                  title={t('contracts.documents')}
-                  aside={
-                    <Show when={draft.state.documents.length > 1}>
-                      <span class="text-sm text-ink-extra-muted">
-                        {t('contracts.documentsHint')}
-                      </span>
-                    </Show>
-                  }
-                >
-                  <input
-                    ref={fileInput}
-                    type="file"
-                    accept="application/pdf"
-                    multiple
-                    class="hidden"
-                    aria-hidden="true"
-                    tabIndex={-1}
-                    onChange={(event) =>
-                      fireAndForget(
-                        addFiles(event.currentTarget.files),
-                        'contracts.import-document'
-                      )
-                    }
-                  />
-                  <Show when={draft.state.documents.length > 0}>
-                    <ul class="overflow-hidden rounded-xl border border-edge-muted">
-                      <For each={draft.state.documents}>
-                        {(document) => (
-                          <li class="flex min-h-13 items-center gap-3 border-b border-edge-muted/60 pr-2 pl-3 last:border-b-0">
-                            <span class="rounded-sm bg-failure-bg px-1 font-mono text-xxs font-medium text-failure-ink">
-                              PDF
-                            </span>
-                            <span class="min-w-0 flex-1 truncate">
-                              {document.name}
-                            </span>
-                            <span class="shrink-0 text-sm text-ink-extra-muted">
-                              {t('contracts.pageCount', {
-                                count: document.pageCount,
-                              })}
-                            </span>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={t('contracts.removeDocument', {
-                                name: document.name,
-                              })}
-                              onClick={() => removeDocument(document.id)}
-                            >
-                              <XIcon class="size-3.5" />
-                            </Button>
-                          </li>
-                        )}
-                      </For>
-                    </ul>
-                  </Show>
-                  {/* One element in both states, so a picker open while the
-                      first document lands stays mounted. */}
-                  <div
-                    data-dropping={dropping() ? '' : undefined}
-                    class={cn(
-                      'flex rounded-xl border border-dashed border-edge transition-colors duration-120 motion-reduce:transition-none',
-                      draft.state.documents.length === 0
-                        ? 'min-h-52 flex-col items-center justify-center gap-4 p-6 text-center'
-                        : 'min-h-12 flex-wrap items-center gap-2 py-2 pr-2 pl-3.5',
-                      dropping() && 'border-ink-muted bg-ink/5'
-                    )}
-                    onDragOver={dragOver}
-                    onDragLeave={dragLeave}
-                    onDrop={drop}
-                  >
-                    <Show
-                      when={draft.state.documents.length === 0}
-                      fallback={
-                        <span class="min-w-40 flex-1 text-sm text-ink-extra-muted">
-                          {t('contracts.dropToAdd')}
-                        </span>
+        {/* Nothing in the packet changes while it is being created. */}
+        <fieldset disabled={creating()} class="contents">
+          <div class="@container min-h-0 flex-1 overflow-auto">
+            <div class="flex min-h-full flex-col @4xl:flex-row">
+              <div class="flex min-w-0 flex-1 justify-center px-8 py-12">
+                <div class="flex w-full max-w-180 flex-col gap-10">
+                  <div class="flex flex-col gap-1.5">
+                    <Input
+                      variant="bare"
+                      size="xl"
+                      class={cn(
+                        '-mx-4 w-[calc(100%+2rem)] text-3xl font-semibold tracking-tight',
+                        inputOutlineFocusClasses
+                      )}
+                      aria-label={t('contracts.packetTitle')}
+                      placeholder={t('contracts.untitledPacket')}
+                      autocomplete="off"
+                      value={draft.state.title}
+                      onInput={(event) =>
+                        draft.setTitle(event.currentTarget.value)
                       }
-                    >
-                      <div class="flex flex-col items-center gap-1.5">
-                        <FileArrowUpIcon class="size-7 text-ink-muted" />
-                        <p class="font-medium">{t('contracts.dropTitle')}</p>
-                        <p class="text-sm text-ink-muted">
-                          {t('contracts.dropBody')}
-                        </p>
-                      </div>
+                    />
+                    <Show when={draft.state.documents.length > 0}>
+                      <ul class="flex flex-wrap gap-x-2 text-sm text-ink-extra-muted [&>li+li]:before:mr-2 [&>li+li]:before:content-['·']">
+                        <li>
+                          {t('contracts.documentCount', {
+                            count: draft.state.documents.length,
+                          })}
+                        </li>
+                        <li>
+                          {t('contracts.pageCount', { count: pageCount() })}
+                        </li>
+                        <li>
+                          {t('contracts.signerCount', { count: signerCount() })}
+                        </li>
+                      </ul>
                     </Show>
-                    <span class="flex flex-wrap items-center justify-center gap-1.5">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={importing()}
-                        onClick={() => fileInput.click()}
-                      >
-                        <UploadIcon class="size-3.5" />
-                        {t('contracts.uploadPdf')}
-                      </Button>
-                      <Show when={props.documentSource}>
-                        {(source) => (
-                          <Dynamic
-                            component={source()}
-                            disabled={importing()}
-                            onFile={addFromSource}
-                            onRejected={(
-                              name: string,
-                              reason: 'not_pdf' | 'unavailable'
-                            ) =>
-                              toast.failure(
-                                reason === 'not_pdf'
-                                  ? t('contracts.onlyPdfNamed', { name })
-                                  : t('contracts.documentUnreadableNamed', {
-                                      name,
-                                    })
-                              )
-                            }
-                          />
-                        )}
-                      </Show>
-                    </span>
                   </div>
-                </Section>
 
-                <Section
-                  title={t('contracts.recipients')}
-                  aside={
-                    <Show when={signerCount() > 1}>
-                      <Tabs
-                        aria-label={t('contracts.signingOrder')}
-                        size="sm"
-                        options={signingOrders()}
-                        value={draft.state.signingOrder}
-                        onChange={draft.setSigningOrder}
-                      />
+                  <Section
+                    title={t('contracts.documents')}
+                    aside={
+                      <Show when={draft.state.documents.length > 1}>
+                        <span class="text-sm text-ink-extra-muted">
+                          {t('contracts.documentsHint')}
+                        </span>
+                      </Show>
+                    }
+                  >
+                    <input
+                      ref={fileInput}
+                      type="file"
+                      accept="application/pdf"
+                      multiple
+                      class="hidden"
+                      aria-hidden="true"
+                      tabIndex={-1}
+                      onChange={(event) =>
+                        fireAndForget(
+                          addFiles(event.currentTarget.files),
+                          'contracts.import-document'
+                        )
+                      }
+                    />
+                    <Show when={draft.state.documents.length > 0}>
+                      <ul class="overflow-hidden rounded-xl border border-edge-muted">
+                        <For each={draft.state.documents}>
+                          {(document) => (
+                            <li class="flex min-h-13 items-center gap-3 border-b border-edge-muted/60 pr-2 pl-3 last:border-b-0">
+                              <span class="rounded-sm bg-failure-bg px-1 font-mono text-xxs font-medium text-failure-ink">
+                                PDF
+                              </span>
+                              <span class="min-w-0 flex-1 truncate">
+                                {document.name}
+                              </span>
+                              <span class="shrink-0 text-sm text-ink-extra-muted">
+                                {t('contracts.pageCount', {
+                                  count: document.pageCount,
+                                })}
+                              </span>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t('contracts.removeDocument', {
+                                  name: document.name,
+                                })}
+                                onClick={() => removeDocument(document.id)}
+                              >
+                                <XIcon class="size-3.5" />
+                              </Button>
+                            </li>
+                          )}
+                        </For>
+                      </ul>
                     </Show>
-                  }
-                >
-                  <Show when={hasRecipients()}>
-                    <ul class="overflow-hidden rounded-xl border border-edge-muted">
-                      <For each={draft.state.recipients}>
-                        {(recipient, index) => (
+                    {/* One element in both states, so a picker open while the
+                      first document lands stays mounted. */}
+                    <div
+                      data-dropping={dropping() ? '' : undefined}
+                      class={cn(
+                        'flex rounded-xl border border-dashed border-edge transition-colors duration-120 motion-reduce:transition-none',
+                        draft.state.documents.length === 0
+                          ? 'min-h-52 flex-col items-center justify-center gap-4 p-6 text-center'
+                          : 'min-h-12 flex-wrap items-center gap-2 py-2 pr-2 pl-3.5',
+                        dropping() && 'border-ink-muted bg-ink/5'
+                      )}
+                    >
+                      <Show
+                        when={draft.state.documents.length === 0}
+                        fallback={
+                          <span class="min-w-40 flex-1 text-sm text-ink-extra-muted">
+                            {t('contracts.dropToAdd')}
+                          </span>
+                        }
+                      >
+                        <div class="flex flex-col items-center gap-1.5">
+                          <FileArrowUpIcon class="size-7 text-ink-muted" />
+                          <p class="font-medium">{t('contracts.dropTitle')}</p>
+                          <p class="text-sm text-ink-muted">
+                            {t('contracts.dropBody')}
+                          </p>
+                        </div>
+                      </Show>
+                      <span class="flex flex-wrap items-center justify-center gap-1.5">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={importing()}
+                          onClick={() => fileInput.click()}
+                        >
+                          <UploadIcon class="size-3.5" />
+                          {t('contracts.uploadPdf')}
+                        </Button>
+                        <Show when={props.documentSource}>
+                          {(source) => (
+                            <Dynamic
+                              component={source()}
+                              disabled={importing()}
+                              onFile={addFromSource}
+                              onRejected={(
+                                name: string,
+                                reason: 'not_pdf' | 'unavailable'
+                              ) =>
+                                toast.failure(
+                                  reason === 'not_pdf'
+                                    ? t('contracts.onlyPdfNamed', { name })
+                                    : t('contracts.documentUnreadableNamed', {
+                                        name,
+                                      })
+                                )
+                              }
+                            />
+                          )}
+                        </Show>
+                      </span>
+                    </div>
+                  </Section>
+
+                  <Section
+                    title={t('contracts.recipients')}
+                    aside={
+                      <Show when={signerCount() > 1}>
+                        <Tabs
+                          aria-label={t('contracts.signingOrder')}
+                          size="sm"
+                          options={signingOrders()}
+                          value={draft.state.signingOrder}
+                          onChange={draft.setSigningOrder}
+                        />
+                      </Show>
+                    }
+                  >
+                    <Show when={hasRecipients()}>
+                      <ul class="overflow-hidden rounded-xl border border-edge-muted">
+                        <For each={draft.state.recipients}>
+                          {(recipient, index) => (
+                            <li
+                              class="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 border-b border-edge-muted/60 py-1.5 pr-2 pl-3 last:border-b-0"
+                              style={toneVars(toneOf(recipient.id))}
+                            >
+                              <span class="flex size-5.5 shrink-0 items-center justify-center rounded-md bg-ink/5 text-xs font-medium tabular-nums text-ink-muted">
+                                {recipient.role === 'signer'
+                                  ? draft.state.recipients
+                                      .slice(0, index() + 1)
+                                      .filter((each) => each.role === 'signer')
+                                      .length
+                                  : t('contracts.copyAbbreviation')}
+                              </span>
+                              <span class="size-2.5 shrink-0 rounded-[3px] bg-(--tone)" />
+                              <Input
+                                variant="bare"
+                                size="md"
+                                class={cn(
+                                  'min-w-32 flex-1',
+                                  inputOutlineFocusClasses
+                                )}
+                                aria-label={t('contracts.recipientName')}
+                                placeholder={t('contracts.recipientName')}
+                                value={recipient.name}
+                                onInput={(event) =>
+                                  draft.updateRecipient(recipient.id, {
+                                    name: event.currentTarget.value,
+                                  })
+                                }
+                              />
+                              <span
+                                aria-hidden="true"
+                                class="h-5 w-px shrink-0 bg-edge-muted"
+                              />
+                              <Input
+                                variant="bare"
+                                size="md"
+                                type="email"
+                                class={cn(
+                                  'min-w-40 flex-[1.4]',
+                                  inputOutlineFocusClasses
+                                )}
+                                aria-label={t('contracts.recipientEmail')}
+                                placeholder={t(
+                                  'contracts.recipientEmailPlaceholder'
+                                )}
+                                value={recipient.email}
+                                onInput={(event) =>
+                                  draft.updateRecipient(recipient.id, {
+                                    email: event.currentTarget.value,
+                                  })
+                                }
+                              />
+                              <Dropdown>
+                                <Dropdown.Trigger
+                                  as={Button}
+                                  variant="ghost"
+                                  size="sm"
+                                  aria-label={t('contracts.recipientRole')}
+                                >
+                                  {roleLabel(recipient.role)}
+                                  <CaretDownIcon class="size-3" />
+                                </Dropdown.Trigger>
+                                <Dropdown.Content class="min-w-44">
+                                  <Dropdown.Group>
+                                    <Dropdown.RadioGroup
+                                      value={recipient.role}
+                                      onChange={(role) =>
+                                        draft.updateRecipient(recipient.id, {
+                                          role:
+                                            role === 'copy' ? 'copy' : 'signer',
+                                        })
+                                      }
+                                    >
+                                      <Dropdown.RadioItem
+                                        value="signer"
+                                        closeOnSelect
+                                      >
+                                        {t('contracts.roleSigner')}
+                                      </Dropdown.RadioItem>
+                                      <Dropdown.RadioItem
+                                        value="copy"
+                                        closeOnSelect
+                                      >
+                                        {t('contracts.roleCopy')}
+                                      </Dropdown.RadioItem>
+                                    </Dropdown.RadioGroup>
+                                  </Dropdown.Group>
+                                </Dropdown.Content>
+                              </Dropdown>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t('contracts.removeRecipient')}
+                                onClick={() =>
+                                  draft.removeRecipient(recipient.id)
+                                }
+                              >
+                                <XIcon class="size-3.5" />
+                              </Button>
+                            </li>
+                          )}
+                        </For>
+                        <Show when={draft.state.includeSelf}>
                           <li
-                            class="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 border-b border-edge-muted/60 py-1.5 pr-2 pl-3 last:border-b-0"
-                            style={toneVars(toneOf(recipient.id))}
+                            class="flex min-h-14 items-center gap-3 pr-2 pl-3"
+                            style={toneVars(
+                              SIGNER_TONES[
+                                signingRecipients().length % SIGNER_TONES.length
+                              ]
+                            )}
                           >
                             <span class="flex size-5.5 shrink-0 items-center justify-center rounded-md bg-ink/5 text-xs font-medium tabular-nums text-ink-muted">
-                              {recipient.role === 'signer'
-                                ? draft.state.recipients
-                                    .slice(0, index() + 1)
-                                    .filter((each) => each.role === 'signer')
-                                    .length
-                                : t('contracts.copyAbbreviation')}
+                              {signerCount()}
                             </span>
                             <span class="size-2.5 shrink-0 rounded-[3px] bg-(--tone)" />
-                            <Input
-                              variant="bare"
-                              size="md"
-                              class={cn(
-                                'min-w-32 flex-1',
-                                inputOutlineFocusClasses
-                              )}
-                              aria-label={t('contracts.recipientName')}
-                              placeholder={t('contracts.recipientName')}
-                              value={recipient.name}
-                              onInput={(event) =>
-                                draft.updateRecipient(recipient.id, {
-                                  name: event.currentTarget.value,
-                                })
-                              }
-                            />
-                            <span
-                              aria-hidden="true"
-                              class="h-5 w-px shrink-0 bg-edge-muted"
-                            />
-                            <Input
-                              variant="bare"
-                              size="md"
-                              type="email"
-                              class={cn(
-                                'min-w-40 flex-[1.4]',
-                                inputOutlineFocusClasses
-                              )}
-                              aria-label={t('contracts.recipientEmail')}
-                              placeholder={t(
-                                'contracts.recipientEmailPlaceholder'
-                              )}
-                              value={recipient.email}
-                              onInput={(event) =>
-                                draft.updateRecipient(recipient.id, {
-                                  email: event.currentTarget.value,
-                                })
-                              }
-                            />
-                            <Dropdown>
-                              <Dropdown.Trigger
-                                as={Button}
-                                variant="ghost"
-                                size="sm"
-                                aria-label={t('contracts.recipientRole')}
-                              >
-                                {roleLabel(recipient.role)}
-                                <CaretDownIcon class="size-3" />
-                              </Dropdown.Trigger>
-                              <Dropdown.Content class="min-w-44">
-                                <Dropdown.Group>
-                                  <Dropdown.RadioGroup
-                                    value={recipient.role}
-                                    onChange={(role) =>
-                                      draft.updateRecipient(recipient.id, {
-                                        role:
-                                          role === 'copy' ? 'copy' : 'signer',
-                                      })
-                                    }
-                                  >
-                                    <Dropdown.RadioItem
-                                      value="signer"
-                                      closeOnSelect
-                                    >
-                                      {t('contracts.roleSigner')}
-                                    </Dropdown.RadioItem>
-                                    <Dropdown.RadioItem
-                                      value="copy"
-                                      closeOnSelect
-                                    >
-                                      {t('contracts.roleCopy')}
-                                    </Dropdown.RadioItem>
-                                  </Dropdown.RadioGroup>
-                                </Dropdown.Group>
-                              </Dropdown.Content>
-                            </Dropdown>
+                            <span class="truncate font-medium">
+                              {context.viewer().name}
+                            </span>
+                            <Badge size="xs">{t('contracts.youBadge')}</Badge>
+                            <span class="min-w-0 flex-1 truncate text-sm text-ink-extra-muted">
+                              {draft.state.signingOrder === 'sequential'
+                                ? t('contracts.youSignLast')
+                                : t('contracts.youSignInApp')}
+                            </span>
                             <Button
                               variant="ghost"
                               size="icon-sm"
-                              aria-label={t('contracts.removeRecipient')}
-                              onClick={() =>
-                                draft.removeRecipient(recipient.id)
-                              }
+                              aria-label={t('contracts.removeYourself')}
+                              onClick={() => draft.setIncludeSelf(false)}
                             >
                               <XIcon class="size-3.5" />
                             </Button>
                           </li>
-                        )}
-                      </For>
-                      <Show when={draft.state.includeSelf}>
-                        <li
-                          class="flex min-h-14 items-center gap-3 pr-2 pl-3"
-                          style={toneVars(
-                            SIGNER_TONES[
-                              signingRecipients().length % SIGNER_TONES.length
-                            ]
-                          )}
-                        >
-                          <span class="flex size-5.5 shrink-0 items-center justify-center rounded-md bg-ink/5 text-xs font-medium tabular-nums text-ink-muted">
-                            {signerCount()}
-                          </span>
-                          <span class="size-2.5 shrink-0 rounded-[3px] bg-(--tone)" />
-                          <span class="truncate font-medium">
-                            {context.viewer().name}
-                          </span>
-                          <Badge size="xs">{t('contracts.youBadge')}</Badge>
-                          <span class="min-w-0 flex-1 truncate text-sm text-ink-extra-muted">
-                            {draft.state.signingOrder === 'sequential'
-                              ? t('contracts.youSignLast')
-                              : t('contracts.youSignInApp')}
-                          </span>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={t('contracts.removeYourself')}
-                            onClick={() => draft.setIncludeSelf(false)}
-                          >
-                            <XIcon class="size-3.5" />
-                          </Button>
-                        </li>
-                      </Show>
-                    </ul>
-                  </Show>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => draft.addRecipient()}
-                    >
-                      <PlusIcon class="size-3.5" />
-                      {t('contracts.addRecipient')}
-                    </Button>
-                    <Show when={!draft.state.includeSelf}>
+                        </Show>
+                      </ul>
+                    </Show>
+                    <div class="flex flex-wrap items-center gap-2">
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={() => draft.setIncludeSelf(true)}
+                        onClick={() => draft.addRecipient()}
                       >
-                        <UserIcon class="size-3.5" />
-                        {t('contracts.addMyself')}
+                        <PlusIcon class="size-3.5" />
+                        {t('contracts.addRecipient')}
                       </Button>
+                      <Show when={!draft.state.includeSelf}>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => draft.setIncludeSelf(true)}
+                        >
+                          <UserIcon class="size-3.5" />
+                          {t('contracts.addMyself')}
+                        </Button>
+                      </Show>
+                    </div>
+                    <Show when={signerCount() > 1}>
+                      <p class="text-sm text-ink-extra-muted">
+                        {draft.state.signingOrder === 'sequential'
+                          ? t('contracts.sequentialHint')
+                          : t('contracts.parallelHint')}
+                      </p>
                     </Show>
-                  </div>
-                  <Show when={signerCount() > 1}>
-                    <p class="text-sm text-ink-extra-muted">
-                      {draft.state.signingOrder === 'sequential'
-                        ? t('contracts.sequentialHint')
-                        : t('contracts.parallelHint')}
-                    </p>
-                  </Show>
-                </Section>
-              </div>
-            </div>
-
-            <aside
-              aria-label={t('contracts.packetSettings')}
-              class="flex shrink-0 flex-col gap-4 border-t border-edge-muted px-5 py-6 @4xl:w-80 @4xl:border-t-0 @4xl:border-l @4xl:py-12"
-            >
-              <div class="flex flex-col gap-1">
-                <h3 class="px-3 pb-1 text-xs font-medium text-ink-extra-muted">
-                  {t('contracts.packetSettings')}
-                </h3>
-
-                <Dropdown>
-                  <Dropdown.Trigger
-                    as={Button}
-                    variant="ghost"
-                    size="md"
-                    fullWidth
-                    class="gap-3"
-                  >
-                    <SettingValue label={t('contracts.settingDatabase')}>
-                      <span class="truncate">{databaseLabel()}</span>
-                    </SettingValue>
-                  </Dropdown.Trigger>
-                  <Dropdown.Content class="max-w-80 min-w-56">
-                    <Dropdown.Group>
-                      <For each={context.databases()}>
-                        {(database) => (
-                          <Dropdown.CheckboxItem
-                            checked={draft.state.databaseIds.includes(
-                              database.id
-                            )}
-                            onChange={() => draft.toggleDatabase(database.id)}
-                          >
-                            {database.name}
-                          </Dropdown.CheckboxItem>
-                        )}
-                      </For>
-                    </Dropdown.Group>
-                  </Dropdown.Content>
-                </Dropdown>
-
-                <label class="flex min-h-8 items-center gap-3 pl-3">
-                  <span class="w-24 shrink-0 text-sm text-ink-extra-muted">
-                    {t('contracts.columnCompany')}
-                  </span>
-                  <Input
-                    variant="bare"
-                    size="md"
-                    class={cn('-ml-3 min-w-0 flex-1', inputOutlineFocusClasses)}
-                    placeholder={t('contracts.companyAdd')}
-                    autocomplete="off"
-                    value={draft.state.company}
-                    onInput={(event) =>
-                      draft.setCompany(event.currentTarget.value)
-                    }
-                  />
-                </label>
-
-                <Dropdown>
-                  <Dropdown.Trigger
-                    as={Button}
-                    variant="ghost"
-                    size="md"
-                    fullWidth
-                    class="gap-3"
-                  >
-                    <SettingValue label={t('contracts.settingExpires')}>
-                      <span class="truncate">
-                        {t('contracts.expiresAfterSending', {
-                          count: draft.state.expirationDays,
-                        })}
-                      </span>
-                    </SettingValue>
-                  </Dropdown.Trigger>
-                  <Dropdown.Content class="min-w-40">
-                    <Dropdown.Group>
-                      <Dropdown.RadioGroup
-                        value={String(draft.state.expirationDays)}
-                        onChange={(value) =>
-                          draft.setExpirationDays(Number(value))
-                        }
-                      >
-                        <For each={EXPIRATION_CHOICES}>
-                          {(days) => (
-                            <Dropdown.RadioItem
-                              value={String(days)}
-                              closeOnSelect
-                            >
-                              {t('contracts.days', { count: days })}
-                            </Dropdown.RadioItem>
-                          )}
-                        </For>
-                      </Dropdown.RadioGroup>
-                    </Dropdown.Group>
-                  </Dropdown.Content>
-                </Dropdown>
-
-                <Dropdown>
-                  <Dropdown.Trigger
-                    as={Button}
-                    variant="ghost"
-                    size="md"
-                    fullWidth
-                    class="gap-3"
-                  >
-                    <SettingValue label={t('contracts.settingReminders')}>
-                      <span class="truncate">
-                        {draft.state.reminderDays === null
-                          ? t('contracts.remindersOff')
-                          : t('contracts.reminderCadence', {
-                              count: draft.state.reminderDays,
-                            })}
-                      </span>
-                    </SettingValue>
-                  </Dropdown.Trigger>
-                  <Dropdown.Content class="min-w-44">
-                    <Dropdown.Group>
-                      <Dropdown.RadioGroup
-                        value={String(draft.state.reminderDays ?? 'off')}
-                        onChange={(value) =>
-                          draft.setReminderDays(
-                            value === 'off' ? null : Number(value)
-                          )
-                        }
-                      >
-                        <For each={REMINDER_CHOICES}>
-                          {(days) => (
-                            <Dropdown.RadioItem
-                              value={String(days)}
-                              closeOnSelect
-                            >
-                              {t('contracts.reminderCadence', {
-                                count: days,
-                              })}
-                            </Dropdown.RadioItem>
-                          )}
-                        </For>
-                        <Dropdown.RadioItem value="off" closeOnSelect>
-                          {t('contracts.remindersOff')}
-                        </Dropdown.RadioItem>
-                      </Dropdown.RadioGroup>
-                    </Dropdown.Group>
-                  </Dropdown.Content>
-                </Dropdown>
+                  </Section>
+                </div>
               </div>
 
-              <p
-                id={noticeId}
-                class="border-t border-edge-muted px-3 pt-4 text-sm text-ink-extra-muted"
+              <aside
+                aria-label={t('contracts.packetSettings')}
+                class="flex shrink-0 flex-col gap-4 border-t border-edge-muted px-5 py-6 @4xl:w-80 @4xl:border-t-0 @4xl:border-l @4xl:py-12"
               >
-                <Show when={draft.problem()}>
-                  {(problem) => (
-                    <span class="text-ink-muted">
-                      {problemText(problem())}{' '}
+                <div class="flex flex-col gap-1">
+                  <h3 class="px-3 pb-1 text-xs font-medium text-ink-extra-muted">
+                    {t('contracts.packetSettings')}
+                  </h3>
+
+                  <Dropdown>
+                    <Dropdown.Trigger
+                      as={Button}
+                      variant="ghost"
+                      size="md"
+                      fullWidth
+                      class="gap-3"
+                    >
+                      <SettingValue label={t('contracts.settingDatabase')}>
+                        <span class="truncate">{databaseLabel()}</span>
+                      </SettingValue>
+                    </Dropdown.Trigger>
+                    <Dropdown.Content class="max-w-80 min-w-56">
+                      <Dropdown.Group>
+                        <For each={context.databases()}>
+                          {(database) => (
+                            <Dropdown.CheckboxItem
+                              checked={draft.state.databaseIds.includes(
+                                database.id
+                              )}
+                              onChange={() => draft.toggleDatabase(database.id)}
+                            >
+                              {database.name}
+                            </Dropdown.CheckboxItem>
+                          )}
+                        </For>
+                      </Dropdown.Group>
+                    </Dropdown.Content>
+                  </Dropdown>
+
+                  <label class="flex min-h-8 items-center gap-3 pl-3">
+                    <span class="w-24 shrink-0 text-sm text-ink-extra-muted">
+                      {t('contracts.columnCompany')}
                     </span>
-                  )}
-                </Show>
-                {t('contracts.setUpNotice')}
-              </p>
-            </aside>
+                    <Input
+                      variant="bare"
+                      size="md"
+                      class={cn(
+                        '-ml-3 min-w-0 flex-1',
+                        inputOutlineFocusClasses
+                      )}
+                      placeholder={t('contracts.companyAdd')}
+                      autocomplete="off"
+                      value={draft.state.company}
+                      onInput={(event) =>
+                        draft.setCompany(event.currentTarget.value)
+                      }
+                    />
+                  </label>
+
+                  <Dropdown>
+                    <Dropdown.Trigger
+                      as={Button}
+                      variant="ghost"
+                      size="md"
+                      fullWidth
+                      class="gap-3"
+                    >
+                      <SettingValue label={t('contracts.settingExpires')}>
+                        <span class="truncate">
+                          {t('contracts.expiresAfterSending', {
+                            count: draft.state.expirationDays,
+                          })}
+                        </span>
+                      </SettingValue>
+                    </Dropdown.Trigger>
+                    <Dropdown.Content class="min-w-40">
+                      <Dropdown.Group>
+                        <Dropdown.RadioGroup
+                          value={String(draft.state.expirationDays)}
+                          onChange={(value) =>
+                            draft.setExpirationDays(Number(value))
+                          }
+                        >
+                          <For each={EXPIRATION_CHOICES}>
+                            {(days) => (
+                              <Dropdown.RadioItem
+                                value={String(days)}
+                                closeOnSelect
+                              >
+                                {t('contracts.days', { count: days })}
+                              </Dropdown.RadioItem>
+                            )}
+                          </For>
+                        </Dropdown.RadioGroup>
+                      </Dropdown.Group>
+                    </Dropdown.Content>
+                  </Dropdown>
+
+                  <Dropdown>
+                    <Dropdown.Trigger
+                      as={Button}
+                      variant="ghost"
+                      size="md"
+                      fullWidth
+                      class="gap-3"
+                    >
+                      <SettingValue label={t('contracts.settingReminders')}>
+                        <span class="truncate">
+                          {draft.state.reminderDays === null
+                            ? t('contracts.remindersOff')
+                            : t('contracts.reminderCadence', {
+                                count: draft.state.reminderDays,
+                              })}
+                        </span>
+                      </SettingValue>
+                    </Dropdown.Trigger>
+                    <Dropdown.Content class="min-w-44">
+                      <Dropdown.Group>
+                        <Dropdown.RadioGroup
+                          value={String(draft.state.reminderDays ?? 'off')}
+                          onChange={(value) =>
+                            draft.setReminderDays(
+                              value === 'off' ? null : Number(value)
+                            )
+                          }
+                        >
+                          <For each={REMINDER_CHOICES}>
+                            {(days) => (
+                              <Dropdown.RadioItem
+                                value={String(days)}
+                                closeOnSelect
+                              >
+                                {t('contracts.reminderCadence', {
+                                  count: days,
+                                })}
+                              </Dropdown.RadioItem>
+                            )}
+                          </For>
+                          <Dropdown.RadioItem value="off" closeOnSelect>
+                            {t('contracts.remindersOff')}
+                          </Dropdown.RadioItem>
+                        </Dropdown.RadioGroup>
+                      </Dropdown.Group>
+                    </Dropdown.Content>
+                  </Dropdown>
+                </div>
+
+                <p
+                  id={noticeId}
+                  class="border-t border-edge-muted px-3 pt-4 text-sm text-ink-extra-muted"
+                >
+                  <Show when={blocker()}>
+                    {(reason) => (
+                      <span class="text-ink-muted">{reason()} </span>
+                    )}
+                  </Show>
+                  {t('contracts.setUpNotice')}
+                </p>
+              </aside>
+            </div>
           </div>
-        </div>
+        </fieldset>
       </form>
     </section>
   );
