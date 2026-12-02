@@ -49,7 +49,7 @@ pub(super) fn recorded_action(
                 })
             );
         if is_prompt(&entry, action) {
-            prompt = Some(fold.inner().next_turn_id());
+            prompt = Some(fold.inner().turn_for_prompt(action));
             actor = entry.user_id.clone();
             // A prompt sent again after a disconnect is running again: only
             // a disconnect after the latest send interrupts it.

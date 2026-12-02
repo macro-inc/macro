@@ -1,12 +1,14 @@
 use super::util::{CapturedFields, TURN, capturing_warnings, parse_log};
 use crate::domain::fold::fold;
+use crate::domain::lifecycle::LifecycleFold;
 use crate::domain::log::{AgentSessionLog, Message};
 use crate::domain::model::{
     AgentRequestId, Author, Control, ControlOutcome, FailureLink, FailureNotice, FailureNoticeKind,
     FoldedMessage, MessagePart, PermissionOutcome, StopReason, ToolDetail, ToolName, ToolStatus,
-    ToolUseId, TurnId,
+    ToolUseId, TurnId, TurnSignal,
 };
 use agent_client_protocol::RawJsonRpcMessage;
+use agent_runtime_protocol::domain::action::AgentActionId;
 use agent_runtime_protocol::domain::schema::v0::ToServerMessage;
 use serde_json::json;
 
@@ -1248,4 +1250,169 @@ fn replay_deduplicates_a_resource_link_and_its_fetched_image() {
     let messages = fold(parse_log(&frames.join("\n")));
     assert_eq!(messages.len(), 1);
     assert_eq!(messages[0].parts.len(), 1);
+}
+
+/// The action id a resent prompt carries in these tests.
+const RESENT: &str = "0190f0f0-0000-7000-8000-000000000001";
+
+fn resend_frame(line: &str) -> String {
+    line.replace("{ACTION}", RESENT)
+}
+
+/// The first send of a prompt, its failed delivery and the reconnect that
+/// follows, up to the moment the harness sends it again: the shape of a
+/// production log whose prompt showed twice.
+fn first_send_then_reconnect() -> Vec<String> {
+    [
+        r#"{"direction":"to_server","content":{"type":"event","event":"acp_ready"}}"#,
+        r#"{"direction":"to_runtime","content":{"type":"acp","jsonrpc":"2.0","id":"c0:0","method":"initialize","params":{"protocolVersion":1}}}"#,
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"c0:0","result":{"protocolVersion":1}}}"#,
+        r#"{"direction":"to_runtime","content":{"type":"acp","jsonrpc":"2.0","id":"c0:1","method":"session/new","params":{"cwd":"/workspace","mcpServers":[]}}}"#,
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"c0:1","result":{"sessionId":"s"}}}"#,
+        SEND,
+        r#"{"direction":"to_server","content":{"type":"event","event":"disconnected"}}"#,
+        r#"{"direction":"to_server","content":{"type":"event","event":"acp_ready"}}"#,
+        r#"{"direction":"to_runtime","content":{"type":"acp","jsonrpc":"2.0","id":"c1:0","method":"initialize","params":{"protocolVersion":1}}}"#,
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"c1:0","result":{"protocolVersion":1}}}"#,
+        r#"{"direction":"to_runtime","content":{"type":"acp","jsonrpc":"2.0","id":"c1:1","method":"session/resume","params":{"sessionId":"s","cwd":"/workspace","mcpServers":[]}}}"#,
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"c1:1","result":{}}}"#,
+    ]
+    .into_iter()
+    .map(resend_frame)
+    .collect()
+}
+
+const DISCONNECTED: &str =
+    r#"{"direction":"to_server","content":{"type":"event","event":"disconnected"}}"#;
+const ACP_READY: &str =
+    r#"{"direction":"to_server","content":{"type":"event","event":"acp_ready"}}"#;
+const SEND: &str = r#"{"direction":"to_runtime","user_id":"macro|user@example.com","content":{"type":"acp","jsonrpc":"2.0","id":"{ACTION}","method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"summarize this thread"}]}}}"#;
+const REPLY: &str = r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Here is the summary."}}}}}"#;
+const ANSWER: &str = r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"{ACTION}","result":{"stopReason":"end_turn"}}}"#;
+
+fn log_of(lines: impl IntoIterator<Item = String>) -> Vec<AgentSessionLog> {
+    parse_log(&lines.into_iter().collect::<Vec<_>>().join("\n"))
+}
+
+fn turns(messages: &[FoldedMessage]) -> Vec<(TurnId, bool)> {
+    messages
+        .iter()
+        .map(|message| (message.id, matches!(message.author, Author::Agent)))
+        .collect()
+}
+
+/// A prompt whose delivery failed is sent again under the same id once the
+/// session reconnects. The log holds both sends, but they are one request:
+/// the person asked once, so the transcript shows the question once, and the
+/// reply answers it in the turn the first send opened, the turn the harness
+/// reads for the resend before it sends.
+#[test]
+fn a_prompt_resent_after_a_reconnect_is_one_message() {
+    let action = AgentActionId::from_request_id(
+        &agent_client_protocol::schema::v1::RequestId::Str(RESENT.into()),
+    )
+    .expect("a uuid action id");
+    let mut machine = LifecycleFold::new();
+    for entry in log_of(first_send_then_reconnect()) {
+        let _ = machine.push(entry);
+    }
+    assert_eq!(machine.inner().turn_for_prompt(action), TurnId(0));
+    assert_eq!(machine.inner().next_turn_id(), TurnId(1));
+
+    let mut signals = Vec::new();
+    let (_, warnings) = capturing_warnings(|| {
+        for entry in log_of([SEND, REPLY, ANSWER].map(resend_frame)) {
+            signals.extend(machine.push(entry).signals);
+        }
+    });
+    assert_eq!(warnings, vec![]);
+    let messages = machine.inner().messages();
+    assert_eq!(
+        turns(messages),
+        vec![(TurnId(0), false), (TurnId(0), true)],
+        "one prompt and its reply, in the turn the first send opened: {messages:#?}"
+    );
+    assert_eq!(messages[1].stop, Some(StopReason::EndTurn));
+    assert!(
+        signals.iter().any(|signal| matches!(
+            signal,
+            TurnSignal::TurnEnded { turn: TurnId(0), action_id: Some(ended), .. } if *ended == action
+        )),
+        "the turn ends as turn 0, for the action: {signals:#?}"
+    );
+}
+
+/// A resend whose turn is still open, with no disconnect between, is
+/// already where it belongs.
+#[test]
+fn a_prompt_logged_again_while_its_turn_is_open_is_one_message() {
+    let (messages, warnings) =
+        fold_capturing_warnings(log_of([SEND, SEND, REPLY, ANSWER].map(resend_frame)));
+    assert_eq!(warnings, vec![]);
+    assert_eq!(
+        turns(&messages),
+        vec![(TurnId(0), false), (TurnId(0), true)]
+    );
+}
+
+/// A prompt under an action already answered is something new.
+#[test]
+fn a_prompt_resent_after_its_answer_opens_a_new_turn() {
+    let messages = fold(log_of(
+        [SEND, REPLY, ANSWER, DISCONNECTED, ACP_READY, SEND].map(resend_frame),
+    ));
+    assert_eq!(
+        turns(&messages),
+        vec![(TurnId(0), false), (TurnId(0), true), (TurnId(1), false)]
+    );
+}
+
+/// Only the latest turn can be resent: a turn opened after it makes the
+/// prompt something new.
+#[test]
+fn a_prompt_resent_after_another_turn_opens_a_new_turn() {
+    let other = r#"{"direction":"to_runtime","user_id":"macro|user@example.com","content":{"type":"acp","jsonrpc":"2.0","id":"0190f0f0-0000-7000-8000-000000000002","method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"and another"}]}}}"#;
+    let messages = fold(log_of(
+        [
+            SEND,
+            DISCONNECTED,
+            ACP_READY,
+            other,
+            DISCONNECTED,
+            ACP_READY,
+            SEND,
+        ]
+        .map(resend_frame),
+    ));
+    assert_eq!(
+        turns(&messages),
+        vec![(TurnId(0), false), (TurnId(1), false), (TurnId(2), false)]
+    );
+}
+
+/// A runtime's own request ids restart with each connection, so a prompt
+/// that reuses one after a reconnect is a new prompt, not a resend.
+#[test]
+fn a_reused_runtime_request_id_after_a_reconnect_is_a_new_prompt() {
+    let log = parse_log(concat!(
+        r#"{"direction":"to_runtime","user_id":"macro|user@example.com","content":{"type":"acp","jsonrpc":"2.0","id":2,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"first"}]}}}"#,
+        "\n",
+        r#"{"direction":"to_server","content":{"type":"event","event":"disconnected"}}"#,
+        "\n",
+        r#"{"direction":"to_server","content":{"type":"event","event":"acp_ready"}}"#,
+        "\n",
+        r#"{"direction":"to_runtime","user_id":"macro|user@example.com","content":{"type":"acp","jsonrpc":"2.0","id":2,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"second"}]}}}"#,
+    ));
+
+    let messages = fold(log);
+    assert_eq!(
+        turns(&messages),
+        vec![(TurnId(0), false), (TurnId(1), false)]
+    );
+    assert_eq!(
+        messages[1].parts.as_slice(),
+        &[MessagePart::Text {
+            text: "second".to_owned()
+        }]
+    );
 }

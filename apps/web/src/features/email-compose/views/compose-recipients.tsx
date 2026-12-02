@@ -1,4 +1,7 @@
-import { EMAIL_COMPOSE_TO_INPUT_ID } from '@app/features/email-compose/core/constants';
+import {
+  EMAIL_COMPOSE_TO_INPUT_ID,
+  EMAIL_COMPOSE_TO_SUMMARY_ID,
+} from '@app/features/email-compose/core/constants';
 import type { EmailRecipient } from '@app/features/email-compose/core/email-recipient';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import { cn } from '@ui';
@@ -235,18 +238,24 @@ export function ComposeRecipients(props: {
     />
   );
 
-  const summarizable = (field: RecipientFieldId, selector: JSX.Element) => (
+  const summarizable = (
+    field: RecipientFieldId,
+    name: string,
+    selector: JSX.Element
+  ) => (
     <Show
       when={!showSummary(field)}
       fallback={
         <button
           type="button"
+          id={field === 'to' ? EMAIL_COMPOSE_TO_SUMMARY_ID : undefined}
           class="ph-no-capture w-full min-h-9 flex items-center text-base text-ink text-left"
           onClick={() => {
             setActiveField(field);
             triggerFocusInput(() => inputEls[field]);
           }}
         >
+          <span class="sr-only">{`${name}: `}</span>
           <span class="truncate">{summaryParts(field).names}</span>
           <Show when={summaryParts(field).extra > 0}>
             <span class="shrink-0 whitespace-pre">
@@ -295,6 +304,7 @@ export function ComposeRecipients(props: {
       <>
         {summarizable(
           'to',
+          'To',
           recipientSelector('to', props.toRef, {
             focusOnMount: ctx.focusRecipientsOnMount,
             includeSelf: ctx.includeSelf,
@@ -314,14 +324,14 @@ export function ComposeRecipients(props: {
     fieldRow(
       'cc',
       fieldLabel('Cc'),
-      summarizable('cc', recipientSelector('cc', props.ccRef)),
+      summarizable('cc', 'Cc', recipientSelector('cc', props.ccRef)),
       handlers
     );
   const bccRow = (handlers?: RowFocusHandlers) =>
     fieldRow(
       'bcc',
       fieldLabel('Bcc'),
-      summarizable('bcc', recipientSelector('bcc', props.bccRef)),
+      summarizable('bcc', 'Bcc', recipientSelector('bcc', props.bccRef)),
       handlers
     );
 

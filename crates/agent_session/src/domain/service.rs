@@ -414,10 +414,13 @@ pub trait AgentSessionService: Send + Sync + 'static {
         id: AgentSessionId,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>>> + Send;
 
-    /// The user-message id the next prompt appended to this session will fold to.
+    /// The user-message id the next prompt appended to this session will fold
+    /// to. With the prompt's `action`, a resend of an action whose earlier
+    /// delivery failed after it was logged folds to its first send's turn.
     fn next_prompt_message_id(
         &self,
         id: AgentSessionId,
+        action: Option<AgentActionId>,
     ) -> impl Future<Output = Result<MessageId>> + Send;
 
     /// The effective ACP history of one session, oldest first, with the agent
@@ -1404,9 +1407,13 @@ where
         self.repo.participants(id).await
     }
 
-    async fn next_prompt_message_id(&self, id: AgentSessionId) -> Result<MessageId> {
+    async fn next_prompt_message_id(
+        &self,
+        id: AgentSessionId,
+        action: Option<AgentActionId>,
+    ) -> Result<MessageId> {
         Ok(MessageId {
-            turn: self.folds.next_turn_id(id).await?,
+            turn: self.folds.next_turn_id(id, action).await?,
             author: AuthorKind::User,
         })
     }
