@@ -31,6 +31,7 @@ import {
   ALL_DAY_ROW_MAX_LANES,
   ALL_DAY_ROW_MIN_HEIGHT,
 } from '../core/all-day-row';
+import { calendarEventColorStyle } from '../core/calendar-color';
 import { DAY_DRAFT_ID, type DayDraftRangeBinding } from '../core/day-draft';
 import { useTimeGridOpeningScroll } from '../hooks/use-time-grid-opening-scroll';
 import { dispatchDayDraftTimeChange } from '../primitives/dispatch-day-draft-time-change';
@@ -75,6 +76,15 @@ const formatWeekdayHeader = {
 const formatDayNumber = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
 }).format;
+
+function setCalendarEventColor(el: HTMLElement, event: CalendarEvent) {
+  for (const [name, value] of Object.entries(
+    calendarEventColorStyle(event.calendar)
+  )) {
+    if (value === undefined) el.style.removeProperty(name);
+    else el.style.setProperty(name, value);
+  }
+}
 
 function CurrentTimeAxisIndicator(props: {
   date: Date;
@@ -267,9 +277,7 @@ export function CalendarGrid(props: CalendarGridProps) {
     const eventsById = props.eventsById;
     for (const [id, el] of eventElements) {
       const event = eventsById.get(id);
-      if (event) {
-        el.style.setProperty('--event-calendar-color', event.calendar.color);
-      }
+      if (event) setCalendarEventColor(el, event);
     }
   });
   const views = createMemo(() => ({
@@ -396,12 +404,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       eventDidMount={({ el, event, isMirror }) => {
         const eventId = calendarEventRenderId(event);
         const calendarEvent = eventByRenderId(eventId);
-        if (calendarEvent) {
-          el.style.setProperty(
-            '--event-calendar-color',
-            calendarEvent.calendar.color
-          );
-        }
+        if (calendarEvent) setCalendarEventColor(el, calendarEvent);
         if (
           isMirror ||
           isMultiDaySelectionPreview(event) ||

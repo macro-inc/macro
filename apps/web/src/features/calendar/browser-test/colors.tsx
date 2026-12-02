@@ -16,6 +16,7 @@ import { useSetCalendarColor } from '../hooks/use-calendar-color';
 import { useCalendarOccurrenceData } from '../hooks/use-calendar-occurrence-data';
 import { useCalendarSources } from '../hooks/use-calendar-sources';
 import { groupCalendarSourcesByAccount } from '../utils/calendar-source-groups';
+import { useCalendarPreferences } from '../utils/preferences';
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 
@@ -25,13 +26,47 @@ const SETTINGS = PARAMS.get('surface') === 'settings';
 /** `?top=<px>` moves the calendar list down, to put a row anywhere in the window. */
 const LIST_TOP = `${Number(PARAMS.get('top') ?? 0)}px`;
 
+/** The week of 2 January 2030 over the real occurrence query. */
+function Week(props: {
+  sources: ReturnType<typeof useCalendarSources>;
+  isVisible: (id: string) => boolean;
+}) {
+  const [range, setRange] = createSignal<CalendarOccurrenceQueryRange>();
+  const data = useCalendarOccurrenceData({
+    range,
+    sourceById: props.sources.sourceById,
+    sourcesReady: props.sources.sourcesReady,
+    isSourceVisible: (id) => props.isVisible(id),
+  });
+  return (
+    <section class="min-w-0 flex-1">
+      <CalendarEmbed
+        initialDate={new Date(2030, 0, 2)}
+        events={data.visibleEvents()}
+        eventsById={data.eventsById()}
+        settings={{
+          initialView: 'timeGridWeek',
+          showDayHeaders: true,
+          showWeekends: true,
+          weekStartsOn: 0,
+          timeFormat: '12-hour',
+        }}
+        selection={{ color: '#609fe2' }}
+        onDatesSet={(info) =>
+          setRange(createCalendarOccurrenceQueryRange(info.start, info.end))
+        }
+      />
+    </section>
+  );
+}
+
 /**
  * The calendar sidebar's calendar list beside the week of 2 January 2030, over
  * the real calendar list, occurrence and color queries: a color picked in the
  * list reaches the calendar's events on the grid.
  */
 function Fixture() {
-  const { sources, sourceById, sourcesReady } = useCalendarSources();
+  const calendarSources = useCalendarSources();
   const setCalendarColor = useSetCalendarColor();
   const [hidden, setHidden] = createSignal<string[]>([]);
   const isVisible = (id: string) => !hidden().includes(id);
@@ -41,61 +76,41 @@ function Fixture() {
         ? current.filter((id) => !ids.includes(id))
         : [...current.filter((id) => !ids.includes(id)), ...ids]
     );
-  const [range, setRange] = createSignal<CalendarOccurrenceQueryRange>();
-  const data = useCalendarOccurrenceData({
-    range,
-    sourceById,
-    sourcesReady,
-    isSourceVisible: isVisible,
-  });
   return (
     <main class="flex h-dvh gap-4 bg-page p-4 text-ink">
       <aside class="w-64 shrink-0" style={{ 'padding-top': LIST_TOP }}>
         <SourceControls
-          sources={sources()}
+          sources={calendarSources.sources()}
           isVisible={isVisible}
           onVisibilityChange={(id, visible) => changeVisibility([id], visible)}
           onGroupVisibilityChange={changeVisibility}
           onColorChange={setCalendarColor}
         />
       </aside>
-      <section class="min-w-0 flex-1">
-        <CalendarEmbed
-          initialDate={new Date(2030, 0, 2)}
-          events={data.visibleEvents()}
-          eventsById={data.eventsById()}
-          settings={{
-            initialView: 'timeGridWeek',
-            showDayHeaders: true,
-            showWeekends: true,
-            weekStartsOn: 0,
-            timeFormat: '12-hour',
-          }}
-          selection={{ color: '#609fe2' }}
-          onDatesSet={(info) =>
-            setRange(createCalendarOccurrenceQueryRange(info.start, info.end))
-          }
-        />
-      </section>
+      <Week sources={calendarSources} isVisible={isVisible} />
     </main>
   );
 }
 
-/** Settings → Calendar's connected calendars over the same calendar list. */
+/**
+ * Settings → Calendar's connected calendars over the same calendar list,
+ * beside the same week: an account's default color is kept in this browser,
+ * as the settings page keeps it.
+ */
 function SettingsFixture() {
-  const { sources } = useCalendarSources();
+  const calendarSources = useCalendarSources();
   const setCalendarColor = useSetCalendarColor();
-  const [accountColors, setAccountColors] = createSignal<
-    Record<string, string | undefined>
-  >({});
+  const [preferences, setPreferences] = useCalendarPreferences();
   return (
     <main
-      class="h-dvh overflow-y-auto bg-page p-4 text-ink"
+      class="flex h-dvh gap-4 overflow-y-auto bg-page p-4 text-ink"
       style={{ 'padding-top': LIST_TOP }}
     >
-      <div class="mx-auto max-w-2xl">
+      <div class="w-[36rem] shrink-0">
         <ConnectedCalendars
-          accounts={groupCalendarSourcesByAccount(sources()).map((group) => ({
+          accounts={groupCalendarSourcesByAccount(
+            calendarSources.sources()
+          ).map((group) => ({
             id: group.key,
             email: group.emailAddress,
             calendars: group.calendars,
@@ -112,9 +127,9 @@ function SettingsFixture() {
           onDisconnect={() => {}}
           isVisible={() => true}
           onVisibilityChange={() => {}}
-          accountColor={(id) => accountColors()[id]}
+          accountColor={(id) => preferences.accountColors[id]}
           onAccountColor={(id, color) =>
-            setAccountColors((current) => ({ ...current, [id]: color }))
+            setPreferences('accountColors', id, color)
           }
           onSourceColor={setCalendarColor}
           countsAsBusy={() => true}
@@ -123,6 +138,7 @@ function SettingsFixture() {
           onBusyRetry={() => {}}
         />
       </div>
+      <Week sources={calendarSources} isVisible={() => true} />
     </main>
   );
 }

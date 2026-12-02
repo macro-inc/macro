@@ -53,6 +53,14 @@ const planning = () =>
     calendarIds: ['calendar-1'],
   });
 
+/** A dark blue no preset or provider offers, typed into the picker as hex. */
+const NAVY = { hex: '#1f3a93', rgb: 'rgb(31, 58, 147)' };
+/** A dark red, picked as an account's default color. */
+const WINE = { hex: '#7a1f2b', rgb: 'rgb(122, 31, 43)' };
+/** The text color of an event on a light fill, and on a dark one. */
+const DARK_INK = 'oklch(0.2 0 0)';
+const LIGHT_INK = 'oklch(1 0 0)';
+
 async function openColors(page: Page, path = '/colors.html') {
   // The calendar only reads ranges near today.
   await page.clock.setFixedTime(new Date('2030-01-02T15:00:00Z'));
@@ -62,6 +70,15 @@ async function openColors(page: Page, path = '/colors.html') {
   });
   await openFixture(page, path);
   return server;
+}
+
+/** Opens the picker behind the square named `label` and types `hex` in. */
+async function typeColor(page: Page, label: string, hex: string) {
+  await page.getByRole('button', { name: label, exact: true }).click();
+  const field = page.getByRole('textbox', { name: 'Hex color' });
+  await field.fill(hex);
+  await field.press('Enter');
+  await page.getByRole('button', { name: 'Close color picker' }).click();
 }
 
 /**
@@ -148,6 +165,30 @@ test.describe("a calendar's color in the sidebar", () => {
     });
   });
 
+  // Class web-cal-calendar-color: when this fails, a color picked for a
+  // calendar shows on its square while its events show a lighter, brighter
+  // color near one of the suggested ones, or their text can't be read on it.
+  test('fills its events with the color picked, as picked, with text that reads on it', async ({
+    page,
+  }) => {
+    await openColors(page);
+    const event = page.locator('.fc-event', { hasText: 'Planning' });
+    // A provider's color is evened out for dark text.
+    await expect(event).not.toHaveCSS('background-color', 'rgb(159, 225, 231)');
+    await expect(event).toHaveCSS('color', DARK_INK);
+
+    await typeColor(page, 'Color for Work (viewer@example.com)', NAVY.hex);
+    await expect(event).toHaveCSS('background-color', NAVY.rgb);
+    await expect(event).toHaveCSS('color', LIGHT_INK);
+
+    await page
+      .getByRole('button', { name: 'Color for Work (viewer@example.com)' })
+      .click();
+    await page.getByRole('button', { name: 'Honey' }).click();
+    await expect(event).toHaveCSS('background-color', 'rgb(237, 195, 90)');
+    await expect(event).toHaveCSS('color', DARK_INK);
+  });
+
   // Class web-cal-calendar-color: when this fails, the checkbox or the name
   // beside a calendar's square stops showing and hiding the calendar.
   test('leaves showing and hiding the calendar to its checkbox and name', async ({
@@ -161,6 +202,36 @@ test.describe("a calendar's color in the sidebar", () => {
 
     await expect(event).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+});
+
+test.describe('calendar colors in Settings → Calendar', () => {
+  // Class web-cal-calendar-color: when this fails, a color picked for an
+  // account or one of its calendars in Settings shows on its square while
+  // the calendar's events show a color near one of the suggested ones.
+  test("fill the calendar's events as picked, the calendar's own over the account's", async ({
+    page,
+  }) => {
+    await openColors(page, '/colors.html?surface=settings');
+    const event = page.locator('.fc-event', { hasText: 'Planning' });
+    await expect(event).toHaveCSS('color', DARK_INK);
+
+    await typeColor(page, 'Default color for viewer@example.com', WINE.hex);
+    await expect(event).toHaveCSS('background-color', WINE.rgb);
+    await expect(event).toHaveCSS('color', LIGHT_INK);
+
+    await typeColor(page, 'Color for Work (viewer@example.com)', NAVY.hex);
+    await expect(event).toHaveCSS('background-color', NAVY.rgb);
+
+    await page
+      .getByRole('button', { name: 'Color for Work (viewer@example.com)' })
+      .click();
+    await page
+      .getByRole('button', {
+        name: 'Reset Color for Work (viewer@example.com)',
+      })
+      .click();
+    await expect(event).toHaveCSS('background-color', WINE.rgb);
   });
 });
 

@@ -276,13 +276,16 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	margin-left: 0.375rem;
 }
 
-/* Rich, opaque blocks keep busy schedules readable. Bound lightness for
-   dark-text contrast and boost chroma without turning neutral calendars colorful. */
+/* Rich, opaque blocks keep busy schedules readable. A provider's color gets
+   bounded lightness for dark-text contrast and boosted chroma without turning
+   neutral calendars colorful; a color the person picked fills the event as
+   picked. The ink turns light on a dark fill, at the lightness where light and
+   dark ink contrast equally with it. */
 .calendar-view .fc .fc-event,
 .calendar-agenda-event,
 .phone-month-bar {
-	--calendar-event-fill: oklch(from var(--event-calendar-color, var(--color-calendar)) clamp(0.67, l, 0.72) min(calc(c * 1.65), 0.2) h);
-	--calendar-event-ink: oklch(0.2 0 0);
+	--calendar-event-fill: var(--event-calendar-picked-color, oklch(from var(--event-calendar-color, var(--color-calendar)) clamp(0.67, l, 0.72) min(calc(c * 1.65), 0.2) h));
+	--calendar-event-ink: oklch(from var(--fc-event-bg-color) clamp(0.2, (0.58 - l) * 1000, 1) 0 0);
 	--fc-event-bg-color: var(--calendar-event-fill);
 	--fc-event-border-color: var(--color-panel);
 	--fc-event-text-color: var(--calendar-event-ink);
@@ -462,7 +465,7 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 }
 
 .calendar-view .fc .calendar-event-everyone-declined-indicator svg {
-	color: var(--color-surface);
+	color: var(--fc-event-bg-color);
 }
 
 .calendar-view
