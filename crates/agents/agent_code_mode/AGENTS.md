@@ -41,8 +41,11 @@ stacks. Process isolation belongs to
   successfully saved exclusions establish per-dependency review scope. Never
   infer inclusion from an older draft's missing exclusion id.
   `core/src/reviews/drafts.rs` holds the typed drafts and results: items
-  keyed by kind, reusing `SendEmail`, `CreateCalendarEvent` and their
-  responses, and the import plan selection. Decoding is the only validation
+  keyed by kind, and the import plan selection. Email and calendar drafts
+  and results (`drafts/email.rs`, `drafts/calendar.rs`) copy the wire shape,
+  docs and names of the `SendEmail` and `CreateCalendarEvent` tool types,
+  which stay in their inbound crates; AHS hands them to those tools as JSON
+  and its review test asserts the JSON schemas match. Change both together. Decoding is the only validation
   (`decode`, location-only errors); value constraints are nutype newtypes.
   Submit refuses incomplete drafts (no recipients, no title, ends before it
   starts) before claiming the batch.

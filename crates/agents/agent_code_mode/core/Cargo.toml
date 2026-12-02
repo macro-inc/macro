@@ -12,14 +12,14 @@ ai_toolset = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 bot_id = { workspace = true }
-calendar_events = { workspace = true, features = ["ai_tools"] }
+calendar_events_core = { workspace = true, features = ["ai_tools"] }
 chrono = { workspace = true }
 code_execution_core = { workspace = true }
 code_mode_assets = { workspace = true }
 cognition_core = { workspace = true }
 connectors_core = { workspace = true }
 dynamic_ui = { workspace = true }
-email = { workspace = true, features = ["ai_tools", "inbound"] }
+email_validator = { workspace = true }
 entity_access_core = { workspace = true, features = ["ports", "inbound"] }
 futures = { workspace = true }
 genai_telemetry = { workspace = true }
@@ -46,5 +46,6 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 agent_session = { workspace = true, features = ["test-utils", "outbound"] }
-jev_classifier = { workspace = true, features = ["outbound"] }
+jev_classifier_core = { workspace = true }
+jev_classifier_outbound = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

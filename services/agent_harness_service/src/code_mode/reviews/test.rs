@@ -140,3 +140,32 @@ fn only_a_ready_plan_the_review_holds_can_be_approved() {
     ));
     assert!(!plan_approvable(&NotionImportReport::default(), review));
 }
+
+/// Reviews persist their drafts and outcomes in their own types and hand them
+/// to the SendEmail and CreateCalendarEvent tools as JSON, so both sides must
+/// keep one wire shape.
+#[test]
+fn review_drafts_and_outcomes_share_the_tools_wire_shape() {
+    use agent_code_mode::domain::reviews::{
+        CalendarDraft, CalendarResult, EmailDraft, EmailResult,
+    };
+    use calendar_events::inbound::toolset::{CreateCalendarEvent, ToolCalendarEvent};
+    use email::inbound::toolset::{SendEmail, SendEmailResponse};
+
+    assert_eq!(
+        schemars::schema_for!(EmailDraft),
+        schemars::schema_for!(SendEmail)
+    );
+    assert_eq!(
+        schemars::schema_for!(EmailResult),
+        schemars::schema_for!(SendEmailResponse)
+    );
+    assert_eq!(
+        schemars::schema_for!(CalendarDraft),
+        schemars::schema_for!(CreateCalendarEvent)
+    );
+    assert_eq!(
+        schemars::schema_for!(CalendarResult),
+        schemars::schema_for!(ToolCalendarEvent)
+    );
+}

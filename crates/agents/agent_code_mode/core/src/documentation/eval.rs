@@ -104,7 +104,7 @@ const LOADED: usize = 4;
 /// The real Jev behind the cognition port, counting its calls and the input
 /// tokens they bill.
 struct RealJev {
-    jev: jev_classifier::outbound::SystemOneJev,
+    jev: jev_classifier_outbound::SystemOneJev,
     calls: std::sync::atomic::AtomicU64,
     input_tokens: std::sync::atomic::AtomicU64,
 }
@@ -158,9 +158,9 @@ impl Cognition for RealJev {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "calls TypeSafe's Jev; needs TYPESAFE_API_KEY"]
 async fn entity_route_evaluation() {
-    let key = jev_classifier::outbound::TypesafeApiKey::new().expect("TYPESAFE_API_KEY is set");
+    let key = jev_classifier_outbound::TypesafeApiKey::new().expect("TYPESAFE_API_KEY is set");
     let jev = Arc::new(RealJev {
-        jev: jev_classifier::outbound::SystemOneJev::typesafe(
+        jev: jev_classifier_outbound::SystemOneJev::typesafe(
             key.value().expect("TYPESAFE_API_KEY is set"),
         )
         .expect("a valid TypeSafe key"),
