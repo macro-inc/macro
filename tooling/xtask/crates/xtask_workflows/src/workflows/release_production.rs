@@ -1,8 +1,9 @@
 //! `Deploy Production Release` — ships a published GitHub release to prod. The
 //! same order as [`crate::workflows::deploy_on_push`] for dev: cloud storage,
 //! then the sync service, the Cloudflare workers and the call transcription
-//! agent, then the web app, whose build overlaps the backend deploy. The website deploys alongside, and the
-//! held iOS App Store version is released once the web app is live. Generated
+//! agent, then the web app, whose build overlaps the backend deploy. The
+//! website deploys alongside, and the held iOS App Store version is released
+//! once the web app is live. Generated
 //! into `release-production.yml`, the name it had when it was hand-written,
 //! which is its identity in GitHub Actions.
 

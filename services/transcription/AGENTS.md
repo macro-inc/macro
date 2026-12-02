@@ -27,11 +27,15 @@ cloud storage. It runs on LiveKit Cloud, which builds it from the `Dockerfile`.
   with a pinned LiveKit CLI; the credentials are `LIVEKIT_SERVER_URL`,
   `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` from the `cloud-storage-service`
   Doppler config, read through its Secrets Manager sync.
+- Every release rebuilds prod, even with no change here, and `requirements.txt`
+  leaves most dependencies unpinned: a release can ship newer dependencies
+  than dev last ran. Pin a dependency that breaks.
 - The agent's runtime env (`MACRO_API_URL`, `INTERNAL_CALL_SECRET`)
   lives in the agent's LiveKit Cloud secrets, not in Doppler; a deploy leaves
   it unchanged (`lk agent secrets` to view or change it).
-- By hand: `just deploy-dev` / `just deploy-prod` (needs `lk` and a LiveKit
-  project login); `just status` and `just logs` read the deployed agent.
+- By hand: dispatch `Deploy Transcription Agent` with `dev` or `prod`, or
+  `just deploy-dev` / `just deploy-prod` (needs `lk` and a LiveKit project
+  login); `just status` and `just logs` read the deployed agent.
 
 ## Checks
 
