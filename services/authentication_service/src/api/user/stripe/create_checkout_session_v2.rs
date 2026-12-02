@@ -11,7 +11,7 @@ use teams::domain::model::BillingCadence;
 use teams::domain::team_repo::TeamService;
 use utoipa::ToSchema;
 
-use super::{PaidPlan, StripeOperationError};
+use super::{PaidPlan, StripeOperationError, refuse_team_member_purchase};
 use crate::api::context::{ApiContext, AuthorizationService};
 use model::response::ErrorResponse;
 
@@ -72,7 +72,7 @@ pub struct CheckoutSessionV2Response {
         (status = 200, body = CheckoutSessionV2Response),
         (status = 400, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
-        (status = 409, body = ErrorResponse),
+        (status = 409, description = "An open checkout changed, a subscription already exists, or the caller is on a team they do not own", body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )
 )]
@@ -102,6 +102,14 @@ pub async fn create_checkout_session<Eas: EntityAccessService>(
             "owner_id".to_string(),
             user.authorization.user.macro_user_id.to_string(),
         );
+    } else {
+        refuse_team_member_purchase(
+            ctx.entity_access_service
+                .get_user_team(&user.authorization.user.macro_user_id)
+                .await
+                .map_err(|e| StripeOperationError::TeamsErr(e.into()))?
+                .as_ref(),
+        )?;
     }
 
     if let Some(ga_client_id) = req.metadata.ga_client_id {
