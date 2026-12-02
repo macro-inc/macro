@@ -97,9 +97,9 @@ export function NotificationSenderIcon(props: NotificationSenderIconProps) {
     return [];
   };
 
-  // A sender keeps its identity until it changes: a row keeps its avatar
-  // mounted while its newest notification, and so its sender, changes, and
-  // the avatars below redraw when, and only when, a sender is someone else.
+  // The list keeps its identity while it names the same senders: a row keeps
+  // its avatar mounted while its newest notification changes, so the avatars
+  // below redraw when, and only when, the senders they show change.
   const senders = createMemo(
     (): Sender[] => [
       ...senderIds().map((id) => ({ kind: 'user' as const, id })),
