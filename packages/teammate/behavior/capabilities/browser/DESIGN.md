@@ -86,11 +86,14 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   the call. Passwords are pasted, never shown.
 - **Two speeds.** Claude plans; `runSubgoal` runs a subgoal in a fast inner loop (`fast/loop.ts`):
   an `observe` step (one `ariaSnapshot({ mode: 'ai', boxes: true })`, kept to the controls in the
-  viewport, with password and one-time-code fields marked from their `type`/`autocomplete`) → one
+  viewport, with password and one-time-code fields marked from their `type`/`autocomplete`; text
+  and a human check count only in the viewport too, a bare text line by its nearest boxed
+  ancestor) → one
   Jev decision cycle → an `act` step on the observed ref → the next observation, returned by the
   same step. Jev only answers yes/no, so a cycle asks one question per operation the page allows
   (CLICK, TYPE_TEXT, SELECT, SCROLL_UP/DOWN, WAIT, DONE, BLOCKED) and, speculatively, one per
-  candidate of each targeted operation (capped at 48 clicks, 16 fields, 24 select options), all in
+  candidate of each targeted operation (capped at 48 clicks, 16 fields, 24 select options; a long
+  option label is cut so its question stays within Jev's 500 characters), all in
   one `POST /decisions/batch` (cognition, `jev::domain::batch_decisions`: requests of 32 in
   parallel under one 8 s deadline, admitted and metered per request) through
   `macro.ai.decideInBatches`, as the agent's own account. A head picks its highest probability.
@@ -103,14 +106,22 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   their attributes (`type`, `autocomplete`, `inputmode`) and the loop also from their names: an
   email field gets the agent's own address (`myEmailAddress`) unless the goal names one; a
   one-time-code field waits up to 2 minutes for mail that reached the agent's own mailbox after
-  the subgoal started, has the text model copy the code out of it (it must look like a code, with
-  a digit) and types it key by key, for codes split over one box per character; a password field
-  hands back (`secret_field`) for `pasteInto`. A code is never repeated in `steps` or to Jev.
-  Without a mailbox in the context, a code field hands back too.
+  the subgoal started (every page of the listing down to the mail that was already there), reads
+  the code off it locally, never through a model (`codeIn`: the code-shaped token a label such as
+  "code" or "verification" comes shortly before, or the only one; 4 to 8 digits, or two dashed
+  groups of capitals and digits such as `TVA-DEW`), and types it key by key, for codes split over
+  one box per character. A code once entered is never given again, so a second code field waits
+  for its own email; one a stale step didn't type is offered again. A password field hands back
+  (`secret_field`) for `pasteInto`. A code is never repeated in `steps`, to Jev, or in the final
+  `page`, whose snapshot shows a placeholder for it. The mailbox is opened as the subgoal starts,
+  but only an email or code field waits on it: if it can't be read, that field hands back
+  (`no_mailbox`) and other work isn't held up.
 - **It hands back** on DONE (Claude checks the page), BLOCKED, unsure, 3 actions in a row that
-  changed nothing, a human check the solver couldn't clear (the loop calls `solveCaptcha` itself, once per subgoal: on `solved`, `injected` or `noChallenge` it observes again and carries on, so the page's own Continue is Jev's next pick; it never steps while the solver holds the browser), a value the goal doesn't give, no code in the mailbox (`no_code`),
+  changed nothing, a text model that failed (`text_failed`), a human check the solver couldn't clear (the loop calls `solveCaptcha` itself, once per subgoal: on `solved`, `injected` or `noChallenge` it observes again and carries on, so the page's own Continue is Jev's next pick; it never steps while the solver holds the browser), a value the goal doesn't give, no code in the mailbox (`no_code`),
   a dialog, 2 refused actions in a row, or the step limit (25). Model output only picks among
   observed operations and refs, or becomes a field's value: never a selector, coordinate or code.
+  When the final snapshot fails (the owner took the screen), the outcome keeps its steps and
+  `page` is `{ unavailable }`.
 - **Freshness.** An `act` refuses with `stale:` when the tab's URL changed or the ref is no longer
   the element (role and name) it was decided on; the loop observes and decides again. Playwright's
   own checks refuse a hidden, disabled or covered element. After an action it waits only for a
