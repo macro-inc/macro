@@ -10,12 +10,19 @@ import { z } from 'zod';
 import { readJson, writeJson } from '../../context/disk.ts';
 import { githubToken } from '../../context/identity.ts';
 import { output } from '../../context/shell.ts';
+import { state } from '../../context/state.ts';
 import type { People } from '../../contracts.ts';
 import type { Chat } from '../chat/macro.ts';
 import type { JobStore } from '../jobs/store.ts';
 import { recordTests, testsFile, workLogRow } from '../jobs/tests.ts';
 import { workLogPorts } from '../work-log/context.ts';
 import { writeWorkLog } from '../work-log/wire.ts';
+import {
+  owner as patchesOwner,
+  statusFile as patchesStatusFile,
+  patchesTool,
+} from '../patches/config.ts';
+import { BootPatches } from '../patches/records.ts';
 import {
   type RepositoryState,
   repositoryHeading,
@@ -77,6 +84,53 @@ const asAgent =
     options: { readonly cwd?: string; readonly timeoutMs?: number } = {}
   ) =>
     shell.run(argv, { ...options, env: await environment() });
+
+/**
+ * A land's checkout gets its own patches laid over the packages this boot
+ * runs on, as its boot would, so the check runs the candidate patch: why
+ * one doesn't apply, or undefined. A boot whose launcher lays no patches
+ * has no status, and the check runs on the live checkout's packages.
+ */
+const layPatches = async (
+  context: Pick<Needs, 'shell' | 'environment' | 'disk' | 'join' | 'state'>,
+  checkout: string
+): Promise<string | undefined> => {
+  const status = (root: string) =>
+    context.join(
+      state({ root, join: context.join }).run(patchesOwner),
+      patchesStatusFile
+    );
+  const booted = await readJson(
+    context.disk,
+    context.join(context.state.run(patchesOwner), patchesStatusFile),
+    BootPatches
+  );
+  if (booted === undefined) return undefined;
+  const laid = await asAgent(context)([
+    settings.bun,
+    patchesTool,
+    '--workspace',
+    checkout,
+    '--modules',
+    booted.modules,
+  ]);
+  if (laid.code !== 0)
+    return `its patches couldn't be laid: ${laid.stderr.trim().slice(0, 300)}`;
+  const candidate = await readJson(context.disk, status(checkout), BootPatches);
+  if (candidate === undefined) return "its patches' status wasn't written";
+  if (candidate.problem !== undefined) return candidate.problem;
+  const broken = candidate.patches.filter(
+    ({ status }) => status === 'failed' || status === 'refused'
+  );
+  return broken.length === 0
+    ? undefined
+    : `its patches don't all apply: ${broken
+        .map(
+          ({ package: name, status, reason }) =>
+            `${name} ${status}${reason === undefined ? '' : ` (${reason})`}`
+        )
+        .join('; ')}`;
+};
 
 /** Whether the agent can reach GitHub as itself. */
 const hasGithub = ({ credentials }: Pick<Needs, 'credentials'>) =>
@@ -242,6 +296,7 @@ export const landDepsOf = async (
     checkouts: heartbeat.scratch,
     run: (argv, { cwd }) => run(argv, { cwd, timeoutMs: limits.ciTimeout }),
     check: [settings.bun, 'run', settings.checkScript],
+    prepare: (checkout) => layPatches(context, checkout),
     failed: (sha, text) =>
       log.event(logs.heartbeat, {
         line: `land: the check failed on ${sha.slice(0, 12)}`,
