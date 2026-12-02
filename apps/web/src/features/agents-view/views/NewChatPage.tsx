@@ -288,7 +288,7 @@ export function NewChatPage(props: {
    * newest model. In-memory choices come from the owner's catalog; other
    * runtimes keep their rules.
    */
-  const composerSelection = () => {
+  const composerSelection = createMemo(() => {
     const agent = selected();
     if (!agent) return;
     const custom = agent.id !== MACRO_PERSONA_ID;
@@ -311,10 +311,11 @@ export function NewChatPage(props: {
     const model =
       preferred ?? (custom ? agent.defaultModel : preferredInmem().model());
     return offers(models, model) ? model : selectedCatalog.currentModel();
-  };
+  });
   /** The concrete model to send: a channel becomes its newest model in the live catalog. */
-  const composerModelOverride = () =>
-    resolveSelection(composerSelection(), selectedCatalog.models());
+  const composerModelOverride = createMemo(() =>
+    resolveSelection(composerSelection(), selectedCatalog.models())
+  );
   const capabilityTarget = () => {
     const agent = selected();
     const harness =
@@ -402,6 +403,11 @@ export function NewChatPage(props: {
     // would silently run the server default instead.
     if (isChannelRef(pickedSelection()) && selectedCatalog.pending())
       return t('agentControls.loadingModels');
+    // A session started with no model runs the agent's saved default
+    // (Cursor's account default, a machine's own), so a channel whose model
+    // list failed to load must not send.
+    if (isChannelRef(composerSelection()) && !composerModelOverride())
+      return t('agentControls.modelsUnavailable');
     // A paid tier would otherwise be dropped silently while the model's
     // options are still loading.
     if (
@@ -692,15 +698,17 @@ export function NewChatPage(props: {
    * model the composer falls back to, read as its channel while it is the
    * channel's newest.
    */
-  const selectorSelection = () => {
+  const selectorSelection = createMemo(() => {
     const selection = composerSelection();
     if (selection && selection === pickedSelection()) return selection;
     const model =
       composerModelOverride() ??
       selected()?.defaultModel ??
       selectedCatalog.currentModel();
-    return model ? selectionForModel(model, suggestedModels()) : undefined;
-  };
+    // Read the model against the selected agent's own catalog (Cursor's list
+    // for Cursor), not Macro's suggestions.
+    return model ? selectionForModel(model, catalogModels()) : undefined;
+  });
   const agentSelector = () => (
     <UnifiedModelSelector
       state={{

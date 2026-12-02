@@ -299,7 +299,10 @@ it.each(['chat-default', 'auto'])(
       });
       await waitFor(() => expect(document.activeElement).toBe(search));
       await user.type(search, 'Sonnet');
-      expect(screen.getByRole('button', { name: 'Sonnet 4' })).toBeTruthy();
+      // The Sonnet channel row, then the release.
+      expect(screen.getAllByRole('button', { name: 'Sonnet 4' })).toHaveLength(
+        2
+      );
       expect(screen.getByRole('dialog')).toBe(card);
       expect(document.activeElement).toBe(search);
       await user.click(trigger);

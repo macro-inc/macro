@@ -51,12 +51,10 @@ export function modelSelection(
   // Suggested follows channels; All models lists every concrete release, so
   // picking one there pins it.
   const auto = catalog.frontier.find((option) => /^auto$/i.test(option.label));
-  const suggested = [
-    ...(auto ? [auto] : []),
-    ...channelChoices(options).map(({ channel, latest }) =>
-      channelRow(channel, latest)
-    ),
-  ];
+  const channels = channelChoices(options).map(({ channel, latest }) =>
+    channelRow(channel, latest)
+  );
+  const suggested = [...(auto ? [auto] : []), ...channels];
   const suggestedIds = new Set(suggested.map((option) => option.id));
   const allProviders = catalog.providers
     .map((provider) => ({
@@ -77,6 +75,8 @@ export function modelSelection(
       matchesModelQuery(option, search)
     ),
     auto: autoOption,
+    /** The channel rows the query matches, which a search lists first. */
+    channels: channels.filter((option) => matchesModelQuery(option, search)),
     // Keep Auto searchable while presenting it outside every provider group.
     allProviders: allProviders
       .map((provider) => ({

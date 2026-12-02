@@ -51,8 +51,12 @@ export function ModelSelectionList(props: {
   );
   const searching = () => Boolean(nav.query().trim());
   const auto = () => filtered().auto;
-  const searchModels = () =>
-    filtered().allModels.filter((model) => model !== auto());
+  // A search lists the matching channels first, so a typed "opus" can still
+  // follow the line, then every matching release.
+  const searchModels = () => [
+    ...filtered().channels,
+    ...filtered().allModels.filter((model) => model !== auto()),
+  ];
   /** What the host has chosen: a channel ref checks its Suggested row, a pin its own row. */
   const chosen = () => state.selection ?? state.model;
   // Recents keep what was picked, a channel or a pinned release, and show a
@@ -64,7 +68,8 @@ export function ModelSelectionList(props: {
   const savedModels = () =>
     (state.recentModelIds ?? []).flatMap((id) => row(id) ?? []);
   const recent = () => {
-    const selection = chosen();
+    // Recent lists Macro's models; another agent's choice is not one of them.
+    const selection = state.suggestedSelected !== false ? chosen() : undefined;
     const current = selection ? row(selection) : undefined;
     const rows = [
       ...(current && savedModels().length ? [current] : []),
@@ -77,17 +82,21 @@ export function ModelSelectionList(props: {
       )
       .slice(0, 5);
   };
+  // Every channel in the catalog, so each line can be followed.
   const suggested = () => {
     const recentIds = new Set(recent().map((model) => model.id));
-    return filtered()
-      .suggested.filter(
-        (model) => model.id !== auto()?.id && !recentIds.has(model.id)
-      )
-      .slice(0, 5);
+    return filtered().suggested.filter(
+      (model) => model.id !== auto()?.id && !recentIds.has(model.id)
+    );
   };
   const agentModels = createMemo(() =>
     modelSelection(state.models, [], nav.query(), true)
   );
+  /**
+   * The agent's own channels (Cursor's Opus, Sol, ...) above its full list,
+   * which keeps every release for pinning; a search keeps the matching ones.
+   */
+  const agentChannels = () => agentModels().channels;
   const clearSearch = () => {
     nav.setQuery('');
     search?.focus({ preventScroll: true });
@@ -545,12 +554,26 @@ export function ModelSelectionList(props: {
                   <ModelRows
                     models={[option()]}
                     mobile={props.mobile}
-                    selected={state.model}
+                    selected={chosen()}
                     disabled={state.disabled}
                     onPick={(id) => pickModel(id, true)}
                   />
                 </ModelSelectionSection>
               )}
+            </Show>
+            <Show when={agentChannels().length}>
+              <ModelSelectionSection
+                title={t('agentControls.suggested')}
+                mobile={props.mobile}
+              >
+                <ModelRows
+                  models={agentChannels()}
+                  mobile={props.mobile}
+                  selected={chosen()}
+                  disabled={state.disabled}
+                  onPick={(id) => pickModel(id, true)}
+                />
+              </ModelSelectionSection>
             </Show>
             <Key each={agentModels().allProviders} by="label">
               {(group) => (
@@ -561,7 +584,7 @@ export function ModelSelectionList(props: {
                   <ModelRows
                     models={group().options}
                     mobile={props.mobile}
-                    selected={state.model}
+                    selected={chosen()}
                     disabled={state.disabled}
                     onPick={(id) => pickModel(id, true)}
                   />

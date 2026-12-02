@@ -16,6 +16,7 @@ import { fieldsSchema, type Submission } from './core/input';
 
 const mocks = vi.hoisted(() => ({
   attachments: [] as object[],
+  catalog: [] as { id: string; name: string }[],
   replace: vi.fn(),
   session: vi.fn(),
   history: vi.fn(),
@@ -92,7 +93,7 @@ vi.mock('@app/features/agents-view/queries/agent-roster-source', () => ({
 }));
 vi.mock('@app/features/agents-view/queries/composer-models', () => ({
   createComposerModels: () => ({
-    models: () => [],
+    models: () => mocks.catalog,
     currentModel: () => undefined,
     pending: () => false,
   }),
@@ -283,6 +284,7 @@ async function execute(snapshot: Submission) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.attachments = [];
+  mocks.catalog = [];
   mocks.note.mockResolvedValue({ documentId: 'note' });
   mocks.task.mockResolvedValue({ documentId: 'task' });
   mocks.taskSnapshot.mockResolvedValue({ documentId: 'task' });
@@ -320,6 +322,26 @@ describe('destination adapters', () => {
         dispose();
       }
     });
+  });
+  it('starts a channel on the newest model in the agent list', async () => {
+    mocks.catalog = [
+      { id: 'claude-opus-4-8', name: 'Claude Opus 4.8' },
+      { id: 'claude-opus-5', name: 'Claude Opus 5' },
+    ];
+    await execute(input('ai', { model: 'channel:opus' }));
+    expect(mocks.session).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modelOverride: 'claude-opus-5',
+        modelChannel: 'opus',
+      })
+    );
+  });
+  it('refuses a channel the agent list cannot resolve', async () => {
+    const snapshot = input('ai', { model: 'channel:opus' });
+    await withActions(snapshot, async (actions) => {
+      expect(actions.validate(snapshot)).toBe('Could not load models');
+    });
+    expect(mocks.session).not.toHaveBeenCalled();
   });
   it('starts an agent session for AI', async () => {
     const result = await execute(input('ai'));

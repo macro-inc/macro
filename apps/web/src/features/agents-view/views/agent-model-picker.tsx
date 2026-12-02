@@ -57,7 +57,8 @@ export function AgentModelPicker(props: {
     if (props.modelOverride && !props.resolveChannels)
       return props.modelOverride;
     const current = model();
-    return current ? selectionForModel(current, suggestedModels()) : undefined;
+    // Read against the selected agent's own list (Cursor's for Cursor).
+    return current ? selectionForModel(current, models()) : undefined;
   };
   const picked = (choice: string, catalog: readonly { id: string }[]) =>
     props.resolveChannels ? resolveSelection(choice, catalog) : choice;

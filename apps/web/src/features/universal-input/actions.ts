@@ -275,14 +275,15 @@ export function createInputActions(
     if (input.intent === 'message') return validateMessage(input.fields);
     if (input.intent === 'ai' && selectedAgent()?.unavailableReason)
       return selectedAgent()?.unavailableReason;
-    // A channel resolves against the live catalog; sending before it loads
-    // would silently run the default model instead.
+    // A channel runs on its newest model in the agent's list. Without the
+    // list, the session would start on the agent's saved default instead.
+    const selection = input.fields.model || undefined;
     if (
       input.intent === 'ai' &&
-      isChannelRef(input.fields.model) &&
-      catalog.pending()
+      isChannelRef(selection) &&
+      !resolveSelection(selection, catalog.models())
     )
-      return 'Loading models';
+      return catalog.pending() ? 'Loading models' : 'Could not load models';
   };
   const emailDrafts = new Map<string, SubmissionDraft>();
   // Each submission saves into one draft and keeps it until the submission
