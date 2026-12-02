@@ -120,6 +120,12 @@ it('keeps an out-of-date cached copy in place and folds mail already read elsewh
   expect(screen.getByText('Show 3 hidden messages')).toBeTruthy();
 });
 
+it('keeps new mail open when opening the thread marked it read before it loaded', () => {
+  const setSnapshot = renderList(thread(READ, { is_read: false }));
+  setSnapshot(thread([...READ, message('g'), message('h')]));
+  expect(shownCards()).toEqual(['a…', 'e…', 'f', 'g', 'h']);
+});
+
 it('folds the thread again after Mark unread and then Mark read', () => {
   const setSnapshot = renderList(thread(READ));
   const unread = READ.map((m) => ({ ...m, is_read: false }));

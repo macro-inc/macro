@@ -27,6 +27,7 @@ import { createThreadSnapshot } from './thread-snapshot';
 type FirstShown = {
   threadId: string;
   openedNewestId: string | undefined;
+  openedUnread: boolean;
   seen: readonly string[];
   unread: readonly string[];
   newest: readonly string[];
@@ -176,13 +177,24 @@ export function createEmailThreadState(
     );
     if (same && fresh.length === 0) return previous;
     const newestId = thread.filtered.at(-1)?.db_id;
+    const openedNewestId = (same && previous.openedNewestId) || newestId;
+    const openedUnread = same ? previous.openedUnread : !thread.is_read;
+    const openedIndex = thread.filtered.findIndex(
+      (message) => message.db_id === openedNewestId
+    );
+    // Opening an unread thread marks it read, which can reach new mail before
+    // this view shows it: mail newer than what it opened with counts as unread.
+    const unreadWhenShown = (message: EmailMessage) =>
+      isUnreadMessage(message) ||
+      (openedUnread && thread.filtered.indexOf(message) > openedIndex);
     return {
       threadId: thread.db_id,
-      openedNewestId: (same && previous.openedNewestId) || newestId,
+      openedNewestId,
+      openedUnread,
       seen: [...seen, ...fresh.map((message) => message.db_id)],
       unread: [
         ...(same ? previous.unread : []),
-        ...fresh.filter(isUnreadMessage).map((message) => message.db_id),
+        ...fresh.filter(unreadWhenShown).map((message) => message.db_id),
       ],
       newest: [
         ...(same ? previous.newest : []),
