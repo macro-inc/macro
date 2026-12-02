@@ -1,4 +1,5 @@
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { GroupSoupDocument } from '@service-storage/graphql/generated/graphql';
 import { CombinedError } from '@urql/core';
@@ -60,6 +61,7 @@ import {
 } from './task-create';
 
 const ID = uuidv7();
+const TRACEPARENT = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
 
 const task = (overrides: Partial<NewTask> = {}): NewTask => ({
   id: ID,
@@ -170,7 +172,24 @@ describe('createTask', () => {
   it('sends one create keyed by the client id and returns the server task', async () => {
     const server = { id: ID, properties: [] };
     answer({ data: { createTask: server } });
+    const span = Telemetry.span.bind(Telemetry);
+    const spy = vi.spyOn(Telemetry, 'span').mockImplementation(((
+      name: string,
+      operation: (span: Span) => Promise<unknown>
+    ) =>
+      span(name, (real: Span) =>
+        operation(
+          new Proxy(real, {
+            get: (target, key) => {
+              if (key === 'traceparent') return () => TRACEPARENT;
+              const value = Reflect.get(target, key, target);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          })
+        )
+      )) as typeof Telemetry.span);
     const result = await createTask(task());
+    spy.mockRestore();
     expect(result._unsafeUnwrap()).toEqual({ kind: 'committed', task: server });
     const [, variables, context] = mock.execute.mock.calls[0];
     expect(variables.input).toMatchObject({
@@ -182,6 +201,11 @@ describe('createTask', () => {
     expect(context.data.createTask.id).toBe(ID);
     expect(context.options.uuid).toBe(ID);
     expect(context[TRACE_PARENT_CONTEXT_KEY]).toBeDefined();
+    // A queued replay after a reload joins the same trace through this.
+    expect(context.options.clientMetadata).toEqual({
+      admissionTraceparent: TRACEPARENT,
+    });
+    expect(context[TRACE_PARENT_CONTEXT_KEY].traceparent()).toBe(TRACEPARENT);
     expect(mock.refetch).toHaveBeenCalledWith(ID, 'document', {
       ownTouch: true,
       refreshGraphql: false,
@@ -380,6 +404,48 @@ describe('taskListExcludes', () => {
     ['not its project', list({ not: project('project') }), false],
   ])('%s: %s', (_, input, excluded) => {
     expect(taskListExcludes(input, task())).toBe(excluded);
+  });
+
+  it('matches an option id in either letter case', () => {
+    const option = 'abcdef01-2345-4678-89ab-cdef01234567';
+    const staged = task({
+      properties: [
+        ...task().properties,
+        {
+          definitionId: SYSTEM_PROPERTY_IDS.STATUS,
+          value: { valueType: 'SELECT_STRING', values: [option] },
+          input: { selectOption: option },
+          definition: undefined,
+        },
+      ],
+    });
+    expect(taskListExcludes(list(status(option.toUpperCase())), staged)).toBe(
+      false
+    );
+    expect(taskListExcludes(list(status(NOT_STARTED)), staged)).toBe(true);
+  });
+
+  it('keeps a list for another assignee, whom the project may add', () => {
+    const assigned = task({
+      properties: [
+        ...task().properties,
+        {
+          definitionId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
+          value: {
+            valueType: 'ENTITY',
+            refs: [{ entity_type: 'USER', entity_id: 'me' }],
+          },
+          input: {
+            multiEntityReference: [{ entityId: 'me', entityType: 'USER' }],
+          },
+          definition: undefined,
+        },
+      ],
+    });
+    const agentList = list(
+      property(SYSTEM_PROPERTY_IDS.ASSIGNEES, { entityRef: 'project-agent' })
+    );
+    expect(taskListExcludes(agentList, assigned)).toBe(false);
   });
 
   it('adds no link to a mounted grouped list for another project', () => {

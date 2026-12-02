@@ -227,21 +227,27 @@ export function optimisticTaskRecord(
   };
 }
 
-/** The entity ids and option ids a property input sets. */
-function setPropertyIds(input: GraphqlSetPropertyValue): string[] | undefined {
-  if (input.entityReference) return [input.entityReference.entityId];
-  if (input.multiEntityReference)
-    return input.multiEntityReference.map(({ entityId }) => entityId);
-  if (input.selectOption !== undefined) return [String(input.selectOption)];
-  if (input.multiSelectOption) return input.multiSelectOption.map(String);
+/**
+ * The one entity or option a single-valued property input sets. A
+ * multi-valued set can grow on the server (a project's agents join its
+ * tasks' assignees), so it never rules a list out.
+ */
+function singlePropertyValue(
+  input: GraphqlSetPropertyValue
+): { entityRef: string } | { selectOption: string } | undefined {
+  if (input.entityReference)
+    return { entityRef: input.entityReference.entityId };
+  if (input.selectOption !== undefined && input.selectOption !== null)
+    return { selectOption: String(input.selectOption).toLowerCase() };
   return undefined;
 }
 
 /**
  * Whether a mounted list's filters provably leave the task out: an ANDed
- * condition on an entity or option property the create sets to other values,
- * such as another project's list. A property the create leaves unset never
- * excludes it, since the server may fill it.
+ * condition on a single-valued entity or option property the create sets to
+ * another value, such as another project's list. A property the create
+ * leaves unset, or a multi-valued one, never excludes it, since the server
+ * may fill or extend it.
  */
 export function taskListExcludes(input: unknown, task: NewTask): boolean {
   const properties = withDefaultStatus(task.properties);
@@ -252,13 +258,17 @@ export function taskListExcludes(input: unknown, task: NewTask): boolean {
         ({ definitionId }) =>
           definitionId === String(literal.propertyDefinitionId)
       );
-      const ids = property && setPropertyIds(property.input);
-      if (!ids) return false;
+      const set = property && singlePropertyValue(property.input);
+      if (!set) return false;
       const value = literal.value as Record<string, unknown> | undefined;
-      const wanted = value?.entityRef ?? value?.selectOption;
+      if ('entityRef' in set) {
+        const wanted = value?.entityRef;
+        return typeof wanted === 'string' && wanted !== set.entityRef;
+      }
+      const wanted = value?.selectOption;
       if (typeof wanted !== 'string' && typeof wanted !== 'number')
         return false;
-      return !ids.includes(String(wanted));
+      return String(wanted).toLowerCase() !== set.selectOption;
     }
   );
 }
