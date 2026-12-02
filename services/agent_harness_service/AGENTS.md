@@ -21,7 +21,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   hands its `Connectors` to every consumer: chat tool loading, code mode,
   routines' required apps, the egress proxy and sandbox listing, imports,
   Granola sync, onboarding, agent app pins and the connector tools.
-  `cognition/api.rs` mounts the `/connectors` routes and the public
+  `cognition/api.rs` mounts the `/connectors` routes (with the internal-only
+  `DELETE /internal/connectors/user/{id}`, which authentication_service calls
+  to revoke a removed agent teammate's connections) and the public
   callbacks (MCP OAuth, Connect consent, Pipedream webhook). Nothing here
   reads the `macro-connect` flag or picks a source.
 - `src/api.rs`: the full agent-session HTTP API (durable metadata/log reads
@@ -496,7 +498,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `src/cognition/service/integration_analytics.rs` sends PostHog
   `integration_connected` / `integration_disconnected` (`connection_type`
   `app` or `mcp_server`) from the `/connectors` routes' and callbacks' hooks
-  wired in `src/cognition/server.rs`.
+  wired in `src/cognition/server.rs`; removing an agent's connections sends
+  one `integration_disconnected` per connection.
   `src/cognition/api/confirmed_actions.rs` runs a confirmed tool as the
   caller: `POST /cognition/email/send-confirmed` (`SendConfirmedEmail`, the
   SDK's `email.sendConfirmed` and `EmailMessage.forwardConfirmed`) and
