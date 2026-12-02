@@ -343,15 +343,6 @@ where
 
         let (event_body, customer) = match translated {
             Translated::Subscription(mut change) => {
-                if consumer.acts_on_latest_snapshot()
-                    && self
-                        .repo
-                        .newer_snapshot_received(&event.object_id, &position)
-                        .await
-                        .map_err(retry)?
-                {
-                    return Ok(ApplyOutcome::Skipped);
-                }
                 if consumer.needs_every_item() && !change.subscription.items_complete {
                     self.fill_items(&mut change.subscription).await?;
                 }

@@ -4,7 +4,7 @@ use crate::domain::ports::HostScope;
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn corrupt_row_does_not_abort_fleet_scans(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = host(&repo, "quarantine-test", 64, 8, 3).await;
     for id in [101, 102] {
         let computer = bought(&repo, id).await;
@@ -19,7 +19,7 @@ async fn corrupt_row_does_not_abort_fleet_scans(pool: PgPool) {
         .await
         .unwrap();
         sqlx::query!(
-            r#"INSERT INTO hosted_runtime_effect (computer_id, worker, effect, run_after) VALUES ($1, 'billing', '{"effect":"remove_billing_item","subscription_item":"si_quarantine"}', $2)"#,
+            r#"INSERT INTO hosted_runtime_effect (computer_id, worker, effect, run_after) VALUES ($1, 'agents', '{"effect":"undo_agent_invite"}', $2)"#,
             computer.id.as_uuid(),
             now() + Duration::minutes(1),
         )
@@ -63,7 +63,7 @@ async fn corrupt_row_does_not_abort_fleet_scans(pool: PgPool) {
         ComputerRecord::Healthy(_) => panic!("an invalid name must be quarantined"),
     }
     assert_eq!(
-        bad.status(0, now(), policy()).status,
+        bad.status(0, now()).status,
         crate::domain::models::ComputerStatusKind::NeedsAttention
     );
     assert_eq!(repo.instances_expected(host.id).await.unwrap().len(), 2);
@@ -74,11 +74,11 @@ async fn corrupt_row_does_not_abort_fleet_scans(pool: PgPool) {
     let corrupt = ComputerId::new_from_uuid(bad_id);
     assert!(repo.apply(corrupt, Event::ReleaseNow, now()).await.is_err());
     let due = now() + Duration::minutes(2);
-    // Quarantine stops fleet work, but billing item removals still run:
-    // they only stop a charge, and the item is in the effect.
+    // Quarantine stops fleet work, but taking back an agent still runs: it
+    // reads only the computer's agent link.
     let effects = repo
         .lease_effects(
-            EffectWorker::Billing,
+            EffectWorker::Agents,
             HostScope::Every,
             10,
             due,

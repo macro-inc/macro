@@ -426,14 +426,9 @@ where
                     .map_err(internal)?;
                 Ok(None)
             }
-            Effect::RemoveBillingItem { .. }
-            | Effect::RefundPurchase { .. }
-            | Effect::Charge
-            | Effect::SettleCharge { .. }
-            | Effect::ScheduleTimer { .. }
-            | Effect::UndoAgentInvite => Err(ComputerError::Internal(rootcause::report!(
-                "a non-fleet effect reached the fleet worker"
-            ))),
+            Effect::ScheduleTimer { .. } | Effect::UndoAgentInvite => Err(ComputerError::Internal(
+                rootcause::report!("a non-fleet effect reached the fleet worker"),
+            )),
         }
     }
 }
@@ -470,10 +465,6 @@ fn effect_failure(effect: &Effect) -> Option<Failure> {
         | Effect::Destroy { .. }
         | Effect::RevokeHarness
         | Effect::PageOperator { .. }
-        | Effect::RemoveBillingItem { .. }
-        | Effect::RefundPurchase { .. }
-        | Effect::Charge
-        | Effect::SettleCharge { .. }
         | Effect::ScheduleTimer { .. } => Some(Failure::Power),
         // The agent's own deadline fails its start, not the hand-off.
         Effect::NotifySetup { .. } | Effect::UndoAgentInvite | Effect::DeliverAgent => None,
@@ -528,11 +519,7 @@ fn effect_host(effect: &Effect) -> Option<HostId> {
         | Effect::Restart { host }
         | Effect::RestartMacrod { host }
         | Effect::Destroy { host } => Some(*host),
-        Effect::RemoveBillingItem { .. }
-        | Effect::RefundPurchase { .. }
-        | Effect::Charge
-        | Effect::SettleCharge { .. }
-        | Effect::RevokeHarness
+        Effect::RevokeHarness
         | Effect::ScheduleTimer { .. }
         | Effect::PageOperator { .. }
         | Effect::NotifySetup { .. }

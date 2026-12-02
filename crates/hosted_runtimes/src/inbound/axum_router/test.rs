@@ -1,26 +1,11 @@
 use super::*;
 
-#[tokio::test]
-async fn computers_not_sold_answers_service_unavailable() {
-    let response = ComputersHttpError::from(ComputerError::Billing(BillingError::NotAvailable))
-        .into_response();
-    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let body = axum::body::to_bytes(response.into_body(), 1024)
-        .await
-        .unwrap();
-    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(
-        body["message"],
-        "computers are not available in this environment"
-    );
-}
-
 /// The web app shows a trial team why it cannot buy, so the error carries a
 /// stable code beside its message.
 #[tokio::test]
 async fn a_trialing_team_gets_a_coded_forbidden() {
-    let response =
-        ComputersHttpError::from(ComputerError::Billing(BillingError::TeamOnTrial)).into_response();
+    let response = ComputersHttpError::from(ComputerError::PaidPlan(PaidPlanError::TeamOnTrial))
+        .into_response();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     let body = axum::body::to_bytes(response.into_body(), 1024)
         .await
@@ -46,20 +31,6 @@ async fn no_room_is_a_coded_conflict_naming_the_size() {
     let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(body["code"], "no_room");
     assert_eq!(body["size"], "large");
-}
-
-/// A declined card is shown inline, so it carries a stable code.
-#[tokio::test]
-async fn a_declined_charge_is_a_coded_payment_required() {
-    let response = ComputersHttpError::from(ComputerError::Billing(BillingError::PaymentFailed))
-        .into_response();
-    assert_eq!(response.status(), StatusCode::PAYMENT_REQUIRED);
-    let body = axum::body::to_bytes(response.into_body(), 1024)
-        .await
-        .unwrap();
-    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(body["code"], "payment_declined");
-    assert!(body.get("size").is_none());
 }
 
 use crate::domain::fakes::TEAM;
@@ -214,8 +185,8 @@ impl EntityAccessService for TeamAccess {
 
 #[tokio::test]
 async fn registered_routes_reject_detached_fleet_without_side_effects() {
-    for comped in [false, true] {
-        let (service, id) = detached_router_service(comped, true).await;
+    {
+        let (service, id) = detached_router_service(true).await;
         let state = ComputerRouterState {
             service: service.clone(),
             entity_access_service: Arc::new(TeamAccess(TeamRole::Admin)),
@@ -230,11 +201,6 @@ async fn registered_routes_reject_detached_fleet_without_side_effects() {
             ),
             (
                 Method::GET,
-                "/team/computers/offers".to_owned(),
-                String::new(),
-            ),
-            (
-                Method::GET,
                 "/team/computers/purchase-offers".to_owned(),
                 String::new(),
             ),
@@ -246,16 +212,6 @@ async fn registered_routes_reject_detached_fleet_without_side_effects() {
             (
                 Method::POST,
                 format!("/team/computers/{id}/retry"),
-                String::new(),
-            ),
-            (
-                Method::POST,
-                format!("/team/computers/{id}/cancel"),
-                String::new(),
-            ),
-            (
-                Method::DELETE,
-                format!("/team/computers/{id}/cancel"),
                 String::new(),
             ),
             (
@@ -296,7 +252,7 @@ async fn registered_routes_reject_detached_fleet_without_side_effects() {
 
 #[tokio::test]
 async fn registered_routes_preserve_rollout_denials() {
-    let (service, _) = detached_router_service(false, false).await;
+    let (service, _) = detached_router_service(false).await;
     let state = ComputerRouterState {
         service: service.clone(),
         entity_access_service: Arc::new(TeamAccess(TeamRole::Admin)),
@@ -309,7 +265,6 @@ async fn registered_routes_preserve_rollout_denials() {
             "/team/computers",
             r#"{"size":"standard","purchaseKey":"buy-dialog-1"}"#,
         ),
-        (Method::GET, "/team/computers/offers", ""),
         (Method::GET, "/team/computers/purchase-offers", ""),
     ] {
         let response = router
@@ -333,7 +288,7 @@ async fn registered_routes_preserve_rollout_denials() {
 #[tokio::test]
 async fn rollout_reports_the_callers_rollout_even_while_the_fleet_is_detached() {
     for (rolled_out, expected) in [(true, true), (false, false)] {
-        let (service, _) = detached_router_service(false, rolled_out).await;
+        let (service, _) = detached_router_service(rolled_out).await;
         let router: Router = team_router(ComputerRouterState {
             service: service.clone(),
             entity_access_service: Arc::new(TeamAccess(TeamRole::Member)),
@@ -365,18 +320,15 @@ async fn rollout_reports_the_callers_rollout_even_while_the_fleet_is_detached() 
 #[tokio::test]
 async fn listing_answers_with_the_teams_rows_while_the_fleet_is_detached() {
     // A team that never bought a computer, and one with a computer.
-    let (with_computer, id) = detached_router_service(false, false).await;
-    let without = std::sync::Arc::new(
-        crate::domain::service::ComputerService::new(
-            crate::domain::fakes::FakeRepo::default(),
-            crate::domain::service::test::FakeBilling::default(),
-            crate::domain::fakes::FixedClock,
-            crate::domain::ports::StaticFleetAttachment(
-                crate::domain::models::FleetAttachment::Detached,
-            ),
-        )
-        .with_comp_policy(crate::domain::service::test::availability::RouterCompPolicy(false)),
-    );
+    let (with_computer, id) = detached_router_service(false).await;
+    let without = std::sync::Arc::new(crate::domain::service::ComputerService::new(
+        crate::domain::fakes::FakeRepo::default(),
+        crate::domain::service::test::FakePlan::default(),
+        crate::domain::fakes::FixedClock,
+        crate::domain::ports::StaticFleetAttachment(
+            crate::domain::models::FleetAttachment::Detached,
+        ),
+    ));
     for (service, expected) in [(without, vec![]), (with_computer, vec![id.to_string()])] {
         let state = ComputerRouterState {
             service,
@@ -412,8 +364,8 @@ async fn listing_answers_with_the_teams_rows_while_the_fleet_is_detached() {
     }
 }
 
-/// The buy dialog's offers name the team's card, so only those who may buy
-/// see them: a member is refused before any billing read.
+/// Only those who may buy see the buy dialog's offers: a member is refused
+/// before the team's plan is read.
 #[tokio::test]
 async fn purchase_offers_are_for_admins_only() {
     for (role, expected) in [
@@ -426,13 +378,12 @@ async fn purchase_offers_are_for_admins_only() {
                     sold_units: 9,
                     ..crate::domain::fakes::FakeRepo::default()
                 },
-                crate::domain::service::test::FakeBilling::default(),
+                crate::domain::service::test::FakePlan::default(),
                 crate::domain::fakes::FixedClock,
                 crate::domain::ports::StaticFleetAttachment(
                     crate::domain::models::FleetAttachment::Attached,
                 ),
             )
-            .with_comp_policy(crate::domain::service::test::availability::RouterCompPolicy(false))
             .with_rollout(crate::domain::service::test::rollout::enabled_rollout()),
         );
         let router: Router = team_router(ComputerRouterState {
@@ -452,9 +403,8 @@ async fn purchase_offers_are_for_admins_only() {
             .await
             .unwrap();
         assert_eq!(response.status(), expected, "{role:?}");
-        let billed =
-            !crate::domain::service::test::availability::billing_calls(&service).is_empty();
-        assert_eq!(billed, expected == StatusCode::OK, "{role:?}");
+        let read = !crate::domain::service::test::availability::plan_checks(&service).is_empty();
+        assert_eq!(read, expected == StatusCode::OK, "{role:?}");
     }
 }
 
@@ -489,23 +439,17 @@ async fn finishing_setup_follows_the_team_admin_role_not_the_buyer() {
                 ..crate::domain::service::test::computer(
                     id,
                     crate::domain::lifecycle::Phase::Running,
-                    crate::domain::lifecycle::Billing::Active {
-                        subscription_item: crate::domain::service::test::item("si_1"),
-                    },
                 )
             },
         );
-        let service = Arc::new(
-            ComputerService::new(
-                repo,
-                crate::domain::service::test::FakeBilling::default(),
-                crate::domain::fakes::FixedClock,
-                crate::domain::ports::StaticFleetAttachment(
-                    crate::domain::models::FleetAttachment::Attached,
-                ),
-            )
-            .with_comp_policy(crate::domain::service::test::availability::RouterCompPolicy(false)),
-        );
+        let service = Arc::new(ComputerService::new(
+            repo,
+            crate::domain::service::test::FakePlan::default(),
+            crate::domain::fakes::FixedClock,
+            crate::domain::ports::StaticFleetAttachment(
+                crate::domain::models::FleetAttachment::Attached,
+            ),
+        ));
         let router: Router = team_router(ComputerRouterState {
             service: service.clone(),
             entity_access_service: Arc::new(TeamAccess(role)),
@@ -534,13 +478,7 @@ async fn usage_answers_a_member_with_each_computers_latest_reading_and_day() {
     let id = ComputerId::new_from_uuid(Uuid::from_u128(1));
     repo.computers.lock().unwrap().insert(
         id,
-        crate::domain::service::test::computer(
-            id,
-            crate::domain::lifecycle::Phase::Running,
-            crate::domain::lifecycle::Billing::Active {
-                subscription_item: crate::domain::service::test::item("si_1"),
-            },
-        ),
+        crate::domain::service::test::computer(id, crate::domain::lifecycle::Phase::Running),
     );
     // A 4-vCPU computer that used one CPU for the minute up to 20 s ago.
     let now = crate::domain::fakes::now();
@@ -561,7 +499,7 @@ async fn usage_answers_a_member_with_each_computers_latest_reading_and_day() {
     );
     let service = Arc::new(crate::domain::service::ComputerService::new(
         repo,
-        crate::domain::service::test::FakeBilling::default(),
+        crate::domain::service::test::FakePlan::default(),
         crate::domain::fakes::FixedClock,
         crate::domain::ports::StaticFleetAttachment(
             crate::domain::models::FleetAttachment::Detached,

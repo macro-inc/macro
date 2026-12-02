@@ -277,18 +277,11 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
             disk_gib: DiskGib::new(100),
         },
         catalog_entry: CatalogEntryId::try_new("standard@2026-11".to_owned()).unwrap(),
-        funding: hosted_runtimes::domain::models::Funding::Comped {
-            reason: "default agent test".to_owned(),
-        },
         host: HostId::new(Uuid::new_v4()),
         state: ComputerState {
             provision_traceparent: None,
             setup: None,
             phase: hosted_runtimes::domain::lifecycle::Phase::Running,
-            billing: hosted_runtimes::domain::lifecycle::Billing::Comped {
-                reason: "default agent test".to_owned(),
-            },
-            billing_changed_at: chrono::Utc::now(),
             power: hosted_runtimes::domain::lifecycle::Power::On,
             macrod_connected: true,
             macrod_misses: 0,
@@ -300,7 +293,6 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
             awaiting_agent: false,
             first_start_failures: 0,
             agent_handed_over: false,
-            refund: None,
         },
         harness_id: Some(harness_id),
         enrollment_generation: Default::default(),
@@ -318,10 +310,7 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
         // Never published to here: no agent computer is handed over.
         runtime_bus: redis::Client::open("redis://127.0.0.1:6379").unwrap(),
     };
-    let computers = PgComputerRepo::new(
-        pool.clone(),
-        hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(14, 7).unwrap(),
-    );
+    let computers = PgComputerRepo::new(pool.clone());
     // What the release dialog warns about: the default agent and the private one.
     assert_eq!(
         computers.agent_counts(&[computer_id]).await.unwrap(),

@@ -9,17 +9,16 @@ proptest::proptest! {
         runtime.block_on(async {
             let service = ComputerService::new(
                 FakeRepo { sold_units: 9, ..FakeRepo::default() },
-                FakeBilling::default(), FixedClock,
+                FakePlan::default(), FixedClock,
                 StaticFleetAttachment(FleetAttachment::Attached),
             );
             for (index, size) in purchases.into_iter().enumerate() {
                 let _ = service.purchase(PurchaseRequest {
-                    billing: PurchaseBilling::Comped { reason: "capacity test".to_owned() },
                     purchase_key: key(&format!("buy-dialog-{index}")),
                     team_id: TEAM,
                     created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
                     size: match size { 0 => ComputerSize::Standard, 1 => ComputerSize::Large, _ => ComputerSize::Xl },
-                    name: None, extra_items: vec![],
+                    name: None
                 }).await;
                 let computers = service.repo.computers.lock().unwrap();
                 let reserved: u32 = computers.values()
@@ -42,19 +41,20 @@ async fn sizes_too_large_to_ever_wake_are_not_offered_or_sold() {
             awake_units: Some(3),
             ..FakeRepo::default()
         },
-        FakeBilling::default(),
+        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     )
     .with_rollout(rollout::enabled_rollout());
 
     let offers = service
-        .offers(
+        .purchase_offers(
             TEAM,
             MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
         )
         .await
-        .unwrap();
+        .unwrap()
+        .sizes;
     assert_eq!(
         offers
             .iter()
@@ -74,7 +74,6 @@ async fn sizes_too_large_to_ever_wake_are_not_offered_or_sold() {
         .await;
     assert!(matches!(xl, Err(ComputerError::SoldOut(ComputerSize::Xl))));
     assert!(service.repo.reservations.lock().unwrap().is_empty());
-    assert!(service.billing.adds.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -99,18 +98,19 @@ async fn offers_list_runnable_sizes_and_mark_unsellable_ones_sold_out() {
                 awake_units: Some(awake_units),
                 ..FakeRepo::default()
             },
-            FakeBilling::default(),
+            FakePlan::default(),
             FixedClock,
             StaticFleetAttachment(FleetAttachment::Attached),
         )
         .with_rollout(rollout::enabled_rollout());
         let offers = service
-            .offers(
+            .purchase_offers(
                 TEAM,
                 MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
             )
             .await
-            .unwrap();
+            .unwrap()
+            .sizes;
         assert_eq!(
             offers
                 .iter()
