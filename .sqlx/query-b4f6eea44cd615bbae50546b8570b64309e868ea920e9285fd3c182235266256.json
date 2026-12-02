@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM \"Document\" AS document\n        WHERE document.id = $1 AND document.owner = $2 AND document.\"deletedAt\" IS NULL\n          AND document.name = $3 AND document.\"projectId\" IS NOT DISTINCT FROM $4\n          AND document.\"fileType\" IS DISTINCT FROM 'md'\n          AND NOT EXISTS (SELECT 1 FROM \"DocumentBom\" WHERE \"documentId\" = $1)\n          AND (SELECT array_agg(instance.sha) FROM \"DocumentInstance\" AS instance\n               WHERE instance.\"documentId\" = $1) = ARRAY[$5::text]\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b4f6eea44cd615bbae50546b8570b64309e868ea920e9285fd3c182235266256"
+}

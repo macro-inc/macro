@@ -177,10 +177,10 @@ async fn a_writer_whose_run_was_adopted_mid_upload_publishes_nothing_in_either_o
             .map(|(id, _)| *id)
             .collect();
         assert_eq!(live, vec![second], "{case}");
-        // A published nothing: its copy never became a document anyone sees.
-        assert_eq!(document_rows(&pool, first).await, 0, "{case}");
-        // Nothing of A's is left: when B removed A's row first, A's own
-        // check after its upload removed the content it stored.
+        // A published nothing. Its copy is a Doc, whose body nothing proves
+        // untouched, so it stays, unpublished, and is never removed.
+        assert_eq!(document_rows(&pool, first).await, 1, "{case}");
+        assert!(!writer.documents.lock().unwrap()[&first].ready, "{case}");
         let orphans = writer.orphans.lock().unwrap().clone();
         assert!(orphans.is_empty(), "{case}: {orphans:?}");
     }
@@ -604,27 +604,29 @@ async fn an_adopter_never_creates_where_a_superseded_writer_still_can(pool: PgPo
         assert!(report.failures.is_empty(), "{case}: {report:?}");
         let (row, status, entity) = plan_row(&pool, &owner).await;
         assert_eq!(status, "imported", "{case}");
-        let live: Vec<Uuid> = writer
-            .documents
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(_, made)| made.name == "Launch plan")
-            .map(|(id, _)| *id)
-            .collect();
+        let live = ready_named(&writer, "Launch plan");
         assert_eq!(live.len(), 1, "{case}: {live:?}");
         assert_eq!(entity, Some(live[0].to_string()), "{case}");
-        assert!(writer.documents.lock().unwrap()[&live[0]].ready, "{case}");
         let first = generation(&pool, row, "").await;
         if a_reserved_first {
-            // A's copy of the first generation was removed once B published.
+            // A's copy of the first generation is a Doc, never removed: it
+            // stays unpublished beside B's.
             assert_ne!(live[0], first, "{case}");
-            assert_eq!(document_rows(&pool, first).await, 0, "{case}");
+            assert_eq!(copies_named(&writer, "Launch plan").len(), 2, "{case}");
+            assert!(!writer.documents.lock().unwrap()[&first].ready, "{case}");
         } else {
             // A never reserved: B took the first generation itself.
             assert_eq!(live[0], first, "{case}");
         }
     }
+}
+
+/// The Ready copies named `name`.
+fn ready_named(writer: &Macro, name: &str) -> Vec<Uuid> {
+    copies_named(writer, name)
+        .into_iter()
+        .filter_map(|(id, ready)| ready.then_some(id))
+        .collect()
 }
 
 /// The live copies named `name` and whether each is Ready.
@@ -707,7 +709,7 @@ async fn a_copy_made_after_the_adopter_finished_is_removed_by_its_own_writer(poo
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_copy_left_by_a_writer_that_died_after_creating_it_is_swept(pool: PgPool) {
+async fn a_doc_left_by_a_writer_that_died_after_creating_it_is_kept(pool: PgPool) {
     let owner = teammate(&pool, "drive-swept-copy", Uuid::now_v7()).await;
     let reader = Arc::new(reader());
     let writer = Arc::new(Macro::default());
@@ -743,7 +745,8 @@ async fn a_copy_left_by_a_writer_that_died_after_creating_it_is_swept(pool: PgPo
     let first = generation(&pool, row, "").await;
     assert_eq!(document_rows(&pool, first).await, 1, "A's copy is there");
 
-    // B finishes; its sweep removes A's copy and never the one it linked.
+    // B finishes; its sweep keeps A's copy (a Doc: nothing proves its
+    // body untouched) and the one it linked.
     b_read.release.notify_one();
     b_jobs.close();
     b_jobs.wait().await;
@@ -752,8 +755,8 @@ async fn a_copy_left_by_a_writer_that_died_after_creating_it_is_swept(pool: PgPo
     let (_, status, entity) = plan_row(&pool, &owner).await;
     assert_eq!(status, "imported");
     assert_eq!(entity, Some(second.to_string()));
-    assert_eq!(document_rows(&pool, first).await, 0);
-    assert_eq!(copies_named(&writer, "Launch plan"), vec![(second, true)]);
+    assert_eq!(document_rows(&pool, first).await, 1);
+    assert_eq!(ready_named(&writer, "Launch plan"), vec![second]);
 }
 
 /// How a late stale copy is found again after the review that wrote it.
@@ -929,6 +932,76 @@ async fn a_copy_the_owner_renamed_or_moved_is_never_removed(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_file_the_owner_saved_again_is_never_removed(pool: PgPool) {
+    let (owner, _reader, writer, b) = leave_a_late_copy(&pool, "drive-late-saved").await;
+    let (row, _, _) = ledger_row(&pool, &owner, BRIEF).await;
+    let late = generation(&pool, row, "").await;
+    // The owner opens A's copy and saves an edit: a second version under
+    // the same id, name and folder.
+    documents::import_copies::test_support::save_version(
+        &pool,
+        late,
+        model_file_type::FileType::Pdf,
+        b"%PDF-1.7 annotated",
+    )
+    .await
+    .unwrap();
+
+    b.sweep_round().await;
+
+    assert_eq!(
+        document_rows(&pool, late).await,
+        1,
+        "the owner's edit stays"
+    );
+    let kept = sqlx::query_scalar!(
+        "SELECT COUNT(*) AS \"count!\" FROM import_entity_written WHERE import_id = $1 AND kind = 'stale_copy_kept' AND macro_id = $2",
+        row,
+        late
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, 1, "it is recorded as the owner's");
+    let _ = writer;
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_reaper_round_reaches_a_stale_copy_behind_a_batch_of_copies_that_must_wait(pool: PgPool) {
+    // Another owner, earlier in every order, has more recent reservations
+    // than a batch holds whose copies were never created: each must wait
+    // out its hour.
+    let (waiting_owner, _, _, _) = leave_a_late_copy(&pool, "drive-late-waiting").await;
+    let (waiting_row, _, _) = ledger_row(&pool, &waiting_owner, BRIEF).await;
+    sqlx::query!(
+        r#"
+        INSERT INTO import_entity_written (import_id, kind, object, macro_id, fingerprint, created_at)
+        SELECT $1, 'document', 'generation:' || (100 + n), gen_random_uuid(),
+               '{"name": "Brief.pdf", "folder": null, "content": "0"}'::jsonb,
+               NOW() - interval '30 minutes'
+        FROM generate_series(1, $2::int) AS n
+        "#,
+        waiting_row,
+        250,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (owner, _reader, writer, b) = leave_a_late_copy(&pool, "drive-late-behind").await;
+    let (row, _, _) = ledger_row(&pool, &owner, BRIEF).await;
+    let late = generation(&pool, row, "").await;
+
+    b.sweep_round().await;
+
+    assert_eq!(
+        document_rows(&pool, late).await,
+        0,
+        "one round removes the copy behind them"
+    );
+    let _ = writer;
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_writer_keeps_its_copy_while_the_adopter_has_only_reserved(pool: PgPool) {
     let owner = teammate(&pool, "drive-reserved-only", Uuid::now_v7()).await;
     let reader = Arc::new(reader());
@@ -968,13 +1041,16 @@ async fn a_writer_keeps_its_copy_while_the_adopter_has_only_reserved(pool: PgPoo
     let first = generation(&pool, row, "").await;
     assert_eq!(document_rows(&pool, first).await, 1, "A's copy stays");
 
-    // A later approval publishes a copy; only then does A's go.
+    // A later approval publishes a copy. A's is a Doc, never removed: it
+    // stays, unpublished.
     let report = import(&pool, reader.clone(), writer.clone(), &owner).await;
     assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
     writer.refresh().await;
     let (_, status, entity) = plan_row(&pool, &owner).await;
     assert_eq!(status, "imported");
-    let live = copies_named(&writer, "Launch plan");
+    let live = ready_named(&writer, "Launch plan");
     assert_eq!(live.len(), 1, "{live:?}");
-    assert_eq!(entity, Some(live[0].0.to_string()));
+    assert_ne!(live[0], first);
+    assert_eq!(entity, Some(live[0].to_string()));
+    assert_eq!(document_rows(&pool, first).await, 1, "A's copy stays");
 }

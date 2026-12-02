@@ -694,6 +694,7 @@ where
                 let fingerprint = CopyFingerprint {
                     name: drive.writer.copy_name(&meta.title, None),
                     folder,
+                    content: None,
                 };
                 let copy = self
                     .reserve_copy(
@@ -726,6 +727,7 @@ where
                 let fingerprint = CopyFingerprint {
                     name: drive.writer.copy_name(&meta.title, Some(*file_type)),
                     folder,
+                    content: Some(documents::import_copies::content_sha(&bytes)),
                 };
                 let copy = self
                     .reserve_copy(

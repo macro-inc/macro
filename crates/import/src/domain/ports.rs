@@ -1822,6 +1822,12 @@ pub struct CopyFingerprint {
     pub name: String,
     /// The folder it is filed in; `None` at the top.
     pub folder: Option<Uuid>,
+    /// For a file, the digest of the bytes it is created from
+    /// (`documents::import_copies::content_sha`): it is removed only while
+    /// its one version is still those bytes. A Doc has none and is never
+    /// removed (its body can be edited while it is Pending).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
 }
 
 /// A stale Drive copy to resolve.
@@ -1843,8 +1849,9 @@ pub struct StaleCopy {
 pub enum StaleCopyOutcome {
     /// The copy was as the import made it and is removed.
     Removed,
-    /// The owner renamed, moved or trashed it (or a Doc was published): it
-    /// is theirs now and is kept for good.
+    /// Not provably as the import made it: the owner renamed, moved,
+    /// trashed or saved it again, or it is a Doc (whose body may have been
+    /// edited). It is theirs now and is kept for good.
     Kept,
     /// No document has the id (not created, or not yet): content stored
     /// under it is nobody's, and the copy stays a candidate.

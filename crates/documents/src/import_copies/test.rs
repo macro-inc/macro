@@ -120,27 +120,26 @@ async fn a_pending_copy_is_published_once_and_only_for_its_owner(pool: PgPool) {
 /// A folder from the fixture.
 const FOLDER: &str = "d0000000-0000-0000-0000-100000000002";
 
-async fn set(pool: &PgPool, id: Uuid, change: &str) {
-    let id = id.to_string();
-    match change {
-        "rename" => sqlx::query!(
-            r#"UPDATE "Document" SET name = 'My plan' WHERE id = $1"#,
-            id
-        ),
-        "move" => sqlx::query!(
-            r#"UPDATE "Document" SET "projectId" = $2 WHERE id = $1"#,
-            id,
-            FOLDER
-        ),
-        "pdf" => sqlx::query!(
-            r#"UPDATE "Document" SET "fileType" = 'pdf' WHERE id = $1"#,
-            id
-        ),
-        _ => unreachable!("{change}"),
+/// The bytes an import created its file copies from.
+const IMPORTED: &[u8] = b"imported deck";
+
+/// A Pending file copy of `owner`'s, made from [`IMPORTED`], trashed when
+/// `trashed`.
+async fn pending_file(pool: &PgPool, owner: &str, trashed: bool) -> Uuid {
+    let id = Uuid::now_v7();
+    test_support::insert_pending(pool, id, "Launch plan", owner, "pptx", None, Some(IMPORTED))
+        .await
+        .unwrap();
+    if trashed {
+        sqlx::query!(
+            r#"UPDATE "Document" SET "deletedAt" = NOW() WHERE id = $1"#,
+            id.to_string()
+        )
+        .execute(pool)
+        .await
+        .unwrap();
     }
-    .execute(pool)
-    .await
-    .unwrap();
+    id
 }
 
 #[sqlx::test(
@@ -149,16 +148,30 @@ async fn set(pool: &PgPool, id: Uuid, change: &str) {
 )]
 async fn only_a_copy_as_the_import_made_it_is_deleted(pool: PgPool) {
     let (owner, other) = (user(&pool, OWNER_ID).await, user(&pool, OTHER_ID).await);
-    let untouched = pending(&pool, &owner, false).await;
-    let theirs = pending(&pool, &other, false).await;
-    let trashed = pending(&pool, &owner, true).await;
-    let renamed = pending(&pool, &owner, false).await;
-    set(&pool, renamed, "rename").await;
-    let moved = pending(&pool, &owner, false).await;
-    set(&pool, moved, "move").await;
+    let untouched = pending_file(&pool, &owner, false).await;
+    let theirs = pending_file(&pool, &other, false).await;
+    let trashed = pending_file(&pool, &owner, true).await;
+    let renamed = pending_file(&pool, &owner, false).await;
+    test_support::rename_and_move(&pool, renamed, "My plan", None)
+        .await
+        .unwrap();
+    let moved = pending_file(&pool, &owner, false).await;
+    test_support::rename_and_move(&pool, moved, "Launch plan", Some(FOLDER.parse().unwrap()))
+        .await
+        .unwrap();
+    // The owner opened the deck and saved an edit: a second version.
+    let saved = pending_file(&pool, &owner, false).await;
+    test_support::save_version(
+        &pool,
+        saved,
+        model::document::FileType::Pptx,
+        b"edited deck",
+    )
+    .await
+    .unwrap();
+    let finalized_file = pending_file(&pool, &owner, false).await;
+    let pending_doc = pending(&pool, &owner, false).await;
     let published_doc = pending(&pool, &owner, false).await;
-    let finalized_file = pending(&pool, &owner, false).await;
-    set(&pool, finalized_file, "pdf").await;
     let missing = Uuid::now_v7();
     let mut transaction = begin(&pool).await;
     for (copy, location) in [
@@ -171,13 +184,15 @@ async fn only_a_copy_as_the_import_made_it_is_deleted(pool: PgPool) {
                 .unwrap()
         );
     }
+    let imported = content_sha(IMPORTED);
     let delete = async |transaction: &mut Transaction<'static, Postgres>, copy, owner: &str| {
-        delete_copy(transaction, copy, owner, "Launch plan", None)
+        delete_copy(transaction, copy, owner, "Launch plan", None, &imported)
             .await
             .unwrap()
     };
-    // Kept: another owner's, trashed, renamed, moved, and a Doc made Ready.
-    for copy in [trashed, renamed, moved, published_doc] {
+    // Kept: another owner's, trashed, renamed, moved, saved again, and any
+    // Doc, Pending or Ready (its body may have been edited).
+    for copy in [trashed, renamed, moved, saved, pending_doc, published_doc] {
         assert_eq!(
             delete(&mut transaction, copy, &owner).await,
             CopyRemoval::Touched
@@ -187,7 +202,21 @@ async fn only_a_copy_as_the_import_made_it_is_deleted(pool: PgPool) {
         delete(&mut transaction, theirs, &owner).await,
         CopyRemoval::Touched
     );
-    // Removed: a Pending Doc as made, and a file the finalizer made Ready.
+    // Kept: a file whose only version is not made from the import's bytes.
+    assert_eq!(
+        delete_copy(
+            &mut transaction,
+            untouched,
+            &owner,
+            "Launch plan",
+            None,
+            &content_sha(b"other bytes")
+        )
+        .await
+        .unwrap(),
+        CopyRemoval::Touched
+    );
+    // Removed: a Pending file as made, and one the finalizer made Ready.
     assert_eq!(
         delete(&mut transaction, untouched, &owner).await,
         CopyRemoval::Deleted
@@ -207,7 +236,8 @@ async fn only_a_copy_as_the_import_made_it_is_deleted(pool: PgPool) {
             moved,
             &owner,
             "Launch plan",
-            Some(FOLDER.parse().unwrap())
+            Some(FOLDER.parse().unwrap()),
+            &imported
         )
         .await
         .unwrap(),
@@ -217,7 +247,7 @@ async fn only_a_copy_as_the_import_made_it_is_deleted(pool: PgPool) {
     for gone in [untouched, finalized_file, moved] {
         assert_eq!(state(&pool, gone).await, None);
     }
-    for kept in [theirs, trashed, renamed, published_doc] {
+    for kept in [theirs, trashed, renamed, saved, pending_doc, published_doc] {
         assert!(state(&pool, kept).await.is_some());
     }
 }
@@ -229,7 +259,7 @@ async fn only_a_copy_as_the_import_made_it_is_deleted(pool: PgPool) {
 async fn nothing_changes_when_the_callers_transaction_rolls_back(pool: PgPool) {
     let owner = user(&pool, OWNER_ID).await;
     let copy = pending(&pool, &owner, false).await;
-    let doomed = pending(&pool, &owner, false).await;
+    let doomed = pending_file(&pool, &owner, false).await;
     let mut transaction = begin(&pool).await;
     assert!(
         publish_pending(
@@ -242,9 +272,16 @@ async fn nothing_changes_when_the_callers_transaction_rolls_back(pool: PgPool) {
         .unwrap()
     );
     assert_eq!(
-        delete_copy(&mut transaction, doomed, &owner, "Launch plan", None)
-            .await
-            .unwrap(),
+        delete_copy(
+            &mut transaction,
+            doomed,
+            &owner,
+            "Launch plan",
+            None,
+            &content_sha(IMPORTED)
+        )
+        .await
+        .unwrap(),
         CopyRemoval::Deleted
     );
     transaction.rollback().await.unwrap();

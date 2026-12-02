@@ -18,7 +18,8 @@ pub struct CopyRow {
 
 /// Insert `owner`'s Pending document `id`, as an import's pending create
 /// does, filed in `folder` (a stand-in folder row is made for it when the
-/// test has none).
+/// test has none). A file's first version is made from `content` (its
+/// bytes), as the file creator records it; a Doc has none.
 pub async fn insert_pending(
     pool: &PgPool,
     id: Uuid,
@@ -26,6 +27,7 @@ pub async fn insert_pending(
     owner: &str,
     file_type: &str,
     folder: Option<Uuid>,
+    content: Option<&[u8]>,
 ) -> Result<(), sqlx::Error> {
     let folder = folder.map(|folder| folder.to_string());
     if let Some(folder) = &folder {
@@ -46,6 +48,35 @@ pub async fn insert_pending(
         folder,
     )
     .execute(pool)
+    .await?;
+    if let Some(content) = content {
+        sqlx::query!(
+            r#"INSERT INTO "DocumentInstance" ("documentId", sha) VALUES ($1, $2)"#,
+            id.to_string(),
+            super::content_sha(content),
+        )
+        .execute(pool)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Save file document `id` again with `content`, through the save path a
+/// file editor uses (`save_document`): a new version under the same id.
+pub async fn save_version(
+    pool: &PgPool,
+    id: Uuid,
+    file_type: model::document::FileType,
+    content: &[u8],
+) -> anyhow::Result<()> {
+    macro_db_client::document::save_document(
+        pool,
+        &id.to_string(),
+        file_type,
+        Some(&super::content_sha(content)),
+        None,
+        None,
+    )
     .await?;
     Ok(())
 }

@@ -13,7 +13,7 @@ use crate::domain::content::{DocumentContent, DocumentContentLocation};
 #[cfg(test)]
 mod test;
 
-#[cfg(feature = "import_copies_test_support")]
+#[cfg(any(test, feature = "import_copies_test_support"))]
 pub mod test_support;
 
 /// Why a copy statement failed.
@@ -86,39 +86,69 @@ pub async fn hold_ready(
 pub enum CopyRemoval {
     /// The copy was as the import made it, and is gone.
     Deleted,
-    /// The copy is there but not as the import made it (renamed, moved,
-    /// trashed, another owner's, or a markdown copy made Ready): kept.
+    /// The copy is there but not provably as the import made it (renamed,
+    /// moved, trashed, another owner's, saved again, or a Doc): kept.
     Touched,
     /// No document has the id.
     Missing,
 }
 
-/// Delete `owner`'s copy `id`, and its entity registry row, only while it is
-/// as the import made it: still named `name` and filed in `folder` (`None`:
-/// at the top), not trashed, and for markdown still Pending (a published or
-/// opened Doc may have been edited). A binary may be Ready: the upload
-/// finalizer makes it so. Binaries keep their first stored version, so a
-/// version check would add nothing. The caller decides the copy is stale.
-#[tracing::instrument(skip(transaction, owner, name), fields(document_id = %id), err)]
+/// The digest a document's version records for `bytes`
+/// (`DocumentInstance.sha`, as the file creator stores it): what
+/// [`delete_copy`] compares a copy's only version against.
+pub fn content_sha(bytes: &[u8]) -> String {
+    use sha2::Digest as _;
+    format!("{:x}", sha2::Sha256::digest(bytes))
+}
+
+/// Delete `owner`'s file copy `id`, and its entity registry row, only while
+/// it is provably as the import made it: still named `name` and filed in
+/// `folder` (`None`: at the top), not trashed, and with one version, the one
+/// created from the bytes whose [`content_sha`] is `content`. Saving a file
+/// (an editor's save, `save_document`) adds a version under the document's
+/// row lock, which this takes first, so a save either lands before the
+/// check (and keeps the copy) or waits and finds the copy gone. A Doc is
+/// never deleted: its body lives in sync-service, which can be edited while
+/// the row is Pending, and nothing here can prove it was not. A binary may
+/// be Ready: the upload finalizer makes it so. The caller decides the copy
+/// is stale.
+#[tracing::instrument(skip(transaction, owner, name, content), fields(document_id = %id), err)]
 pub async fn delete_copy(
     transaction: &mut Transaction<'_, Postgres>,
     id: Uuid,
     owner: &str,
     name: &str,
     folder: Option<Uuid>,
+    content: &str,
 ) -> Result<CopyRemoval, ImportCopyError> {
     let key = id.to_string();
+    let locked = sqlx::query_scalar!(
+        r#"SELECT 1 AS "one!" FROM "Document" WHERE id = $1 FOR UPDATE"#,
+        key,
+    )
+    .fetch_optional(&mut **transaction)
+    .await?
+    .is_some();
+    if !locked {
+        return Ok(CopyRemoval::Missing);
+    }
+    // A new statement under the row lock: it sees every version committed
+    // before the lock was granted.
     let deleted = sqlx::query!(
         r#"
-        DELETE FROM "Document"
-        WHERE id = $1 AND owner = $2 AND "deletedAt" IS NULL
-          AND name = $3 AND "projectId" IS NOT DISTINCT FROM $4
-          AND ("fileType" IS DISTINCT FROM 'md' OR "contentState" IS DISTINCT FROM 'ready')
+        DELETE FROM "Document" AS document
+        WHERE document.id = $1 AND document.owner = $2 AND document."deletedAt" IS NULL
+          AND document.name = $3 AND document."projectId" IS NOT DISTINCT FROM $4
+          AND document."fileType" IS DISTINCT FROM 'md'
+          AND NOT EXISTS (SELECT 1 FROM "DocumentBom" WHERE "documentId" = $1)
+          AND (SELECT array_agg(instance.sha) FROM "DocumentInstance" AS instance
+               WHERE instance."documentId" = $1) = ARRAY[$5::text]
         "#,
         key,
         owner,
         name,
         folder.map(|folder| folder.to_string()) as Option<String>,
+        content,
     )
     .execute(&mut **transaction)
     .await?
@@ -130,11 +160,7 @@ pub async fn delete_copy(
             .map_err(|error| ImportCopyError::Registry(error.to_string()))?;
         return Ok(CopyRemoval::Deleted);
     }
-    Ok(if exists(transaction, id).await? {
-        CopyRemoval::Touched
-    } else {
-        CopyRemoval::Missing
-    })
+    Ok(CopyRemoval::Touched)
 }
 
 /// Whether any document has id `id`.
@@ -149,4 +175,23 @@ pub async fn exists(
     )
     .fetch_one(&mut **transaction)
     .await?)
+}
+
+/// Which of `ids` some document has, in no particular order.
+#[tracing::instrument(skip_all, fields(ids = ids.len()), err)]
+pub async fn existing(
+    transaction: &mut Transaction<'_, Postgres>,
+    ids: &[Uuid],
+) -> Result<Vec<Uuid>, ImportCopyError> {
+    let keys: Vec<String> = ids.iter().map(Uuid::to_string).collect();
+    let found = sqlx::query_scalar!(
+        r#"SELECT id FROM "Document" WHERE id = ANY($1::text[])"#,
+        &keys,
+    )
+    .fetch_all(&mut **transaction)
+    .await?;
+    Ok(found
+        .iter()
+        .filter_map(|id| Uuid::parse_str(id).ok())
+        .collect())
 }

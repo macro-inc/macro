@@ -568,6 +568,7 @@ impl Macro {
             user.as_ref(),
             &made.file_type,
             made.folder,
+            (made.file_type != "md").then_some(made.body.as_slice()),
         )
         .await?;
         if self.finalized_on_upload.lock().unwrap().contains(&name) {

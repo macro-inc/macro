@@ -669,46 +669,43 @@ impl NotionRunRepo for PgImportRepo {
         user: Option<&MacroUserIdStr<'static>>,
         limit: u16,
     ) -> Result<Vec<StaleCopy>> {
-        // Earlier generations of rows settled on another copy, and copies a
-        // renewal carried over, still unresolved (fingerprint kept). Without
-        // a user: only owners flagged for a sweep (`stale_sweep`) with no
-        // Drive write running, for the reaper.
-        let rows = sqlx::query!(
-            r#"
-            SELECT entity.user_id, written.import_id, written.macro_id
-            FROM import_entity AS entity
-            JOIN import_entity_written AS written ON written.import_id = entity.id
-            WHERE entity.source = 'google_drive'
-              AND entity.user_id IN (
-                  SELECT run.user_id FROM import_run AS run
-                  WHERE run.source = 'google_drive'
-                    AND (($1::text IS NOT NULL AND run.user_id = $1)
-                         OR ($1::text IS NULL AND run.stale_sweep
-                             AND run.status NOT IN ('running', 'importing')))
-              )
-              AND entity.status = 'imported'
-              AND entity.entity_id IS DISTINCT FROM written.macro_id::text
-              AND written.fingerprint IS NOT NULL
-              AND written.kind IN ('document', 'stale_copy')
-            ORDER BY entity.user_id
-            LIMIT $2
-            "#,
-            user.map(|user| user.as_ref().to_string()) as Option<String>,
-            i64::from(limit),
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        rows.into_iter()
-            .map(|row| {
-                Ok(StaleCopy {
-                    user: MacroUserIdStr::parse_from_str(&row.user_id)
-                        .map_err(|error| anyhow::anyhow!("unparseable import user: {error:?}"))?
-                        .into_owned(),
-                    row: row.import_id,
-                    document: row.macro_id,
-                })
-            })
-            .collect()
+        // Only candidates a resolution decides, so a batch never fills with
+        // copies that must wait: those reserved over an hour ago (removed,
+        // kept, or never created), then recent ones whose copy exists, read
+        // a page at a time (at most `STALE_PAGES`; past them, the recent
+        // ones that must wait are decided once their hour is up).
+        let user = user.map(|user| user.as_ref().to_string());
+        let limit = usize::from(limit);
+        let mut found = Vec::new();
+        for candidate in stale_candidates(&self.pool, user.as_deref(), true, None, limit).await? {
+            found.push(candidate.copy()?);
+        }
+        let mut after = None;
+        for _ in 0..STALE_PAGES {
+            if found.len() >= limit {
+                break;
+            }
+            let page =
+                stale_candidates(&self.pool, user.as_deref(), false, after.as_ref(), limit).await?;
+            let Some(last) = page.last() else { break };
+            after = Some(last.cursor());
+            let ids: Vec<Uuid> = page.iter().map(|candidate| candidate.macro_id).collect();
+            let mut tx = self.pool.begin().await?;
+            let live = import_copies::existing(&mut tx, &ids)
+                .await
+                .map_err(anyhow::Error::from)?;
+            tx.commit().await?;
+            let full = page.len() == limit;
+            for candidate in page {
+                if found.len() < limit && live.contains(&candidate.macro_id) {
+                    found.push(candidate.copy()?);
+                }
+            }
+            if !full {
+                break;
+            }
+        }
+        Ok(found)
     }
 
     async fn record_personal_relocation(
@@ -1462,15 +1459,30 @@ async fn resolve_stale_copy_in(
         );
     };
     let fingerprint: CopyFingerprint = serde_json::from_value(candidate.fingerprint)?;
-    let removal = import_copies::delete_copy(
-        tx,
-        document,
-        user.as_ref(),
-        &fingerprint.name,
-        fingerprint.folder,
-    )
-    .await
-    .map_err(anyhow::Error::from)?;
+    let removal = match &fingerprint.content {
+        Some(content) => import_copies::delete_copy(
+            tx,
+            document,
+            user.as_ref(),
+            &fingerprint.name,
+            fingerprint.folder,
+            content,
+        )
+        .await
+        .map_err(anyhow::Error::from)?,
+        // A Doc, or a copy reserved before files recorded their bytes:
+        // nothing proves it untouched, so it is kept once it exists.
+        None => {
+            if import_copies::exists(tx, document)
+                .await
+                .map_err(anyhow::Error::from)?
+            {
+                import_copies::CopyRemoval::Touched
+            } else {
+                import_copies::CopyRemoval::Missing
+            }
+        }
+    };
     Ok(match removal {
         import_copies::CopyRemoval::Deleted => {
             settle_stale_marker(tx, row, &candidate.kind, &candidate.object, document, false)
@@ -1501,6 +1513,103 @@ async fn resolve_stale_copy_in(
             StaleCopyOutcome::Absent
         }
     })
+}
+
+/// Pages of recent stale-copy candidates read per discovery, past which
+/// those that must wait are decided once their reservation's hour is up.
+const STALE_PAGES: usize = 10;
+
+/// A stale-copy candidate as discovery reads it.
+struct StaleCandidate {
+    user_id: String,
+    import_id: Uuid,
+    kind: String,
+    object: String,
+    macro_id: Uuid,
+    created_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Where a page of candidates ends: the next page starts after it.
+struct StaleCursor {
+    created_at: chrono::DateTime<chrono::Utc>,
+    import_id: Uuid,
+    kind: String,
+    object: String,
+}
+
+impl StaleCandidate {
+    fn cursor(&self) -> StaleCursor {
+        StaleCursor {
+            created_at: self.created_at,
+            import_id: self.import_id,
+            kind: self.kind.clone(),
+            object: self.object.clone(),
+        }
+    }
+
+    fn copy(&self) -> Result<StaleCopy> {
+        Ok(StaleCopy {
+            user: MacroUserIdStr::parse_from_str(&self.user_id)
+                .map_err(|error| anyhow::anyhow!("unparseable import user: {error:?}"))?
+                .into_owned(),
+            row: self.import_id,
+            document: self.macro_id,
+        })
+    }
+}
+
+/// Unresolved stale-copy candidates (earlier generations of rows settled
+/// on another copy, and copies a renewal carried over, fingerprint kept,
+/// linked by no other row) reserved over an hour ago (`expired`) or not,
+/// after `after`, oldest first. Without a user: only owners flagged for a
+/// sweep (`stale_sweep`) with no Drive write running, for the reaper.
+async fn stale_candidates(
+    pool: &sqlx::PgPool,
+    user: Option<&str>,
+    expired: bool,
+    after: Option<&StaleCursor>,
+    limit: usize,
+) -> Result<Vec<StaleCandidate>> {
+    Ok(sqlx::query_as!(
+        StaleCandidate,
+        r#"
+        SELECT entity.user_id, written.import_id, written.kind, written.object,
+               written.macro_id, written.created_at
+        FROM import_entity AS entity
+        JOIN import_entity_written AS written ON written.import_id = entity.id
+        WHERE entity.source = 'google_drive'
+          AND entity.user_id IN (
+              SELECT run.user_id FROM import_run AS run
+              WHERE run.source = 'google_drive'
+                AND (($1::text IS NOT NULL AND run.user_id = $1)
+                     OR ($1::text IS NULL AND run.stale_sweep
+                         AND run.status NOT IN ('running', 'importing')))
+          )
+          AND entity.status = 'imported'
+          AND entity.entity_id IS DISTINCT FROM written.macro_id::text
+          AND written.fingerprint IS NOT NULL
+          AND written.kind IN ('document', 'stale_copy')
+          AND (written.created_at < NOW() - interval '1 hour') = $3
+          AND NOT EXISTS (
+              SELECT 1 FROM import_entity AS other
+              WHERE other.user_id = entity.user_id AND other.entity_id = written.macro_id::text
+          )
+          AND ($4::timestamptz IS NULL
+               OR (written.created_at, written.import_id, written.kind, written.object)
+                  > ($4, $5, $6, $7))
+        ORDER BY written.created_at, written.import_id, written.kind, written.object
+        LIMIT $2
+        "#,
+        user,
+        i64::try_from(limit).unwrap_or(i64::MAX),
+        expired,
+        after.map(|after| after.created_at),
+        after.map(|after| after.import_id),
+        after.map(|after| after.kind.as_str()),
+        after.map(|after| after.object.as_str()),
+    )
+    .fetch_all(pool)
+    .await?)
 }
 
 /// Mark a stale copy resolved: removed, or `kept` as the owner's. A

@@ -76,10 +76,19 @@ async fn a_doc_whose_content_was_never_written_is_written_again_on_resume(pool: 
 
     assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
     assert!(report.failures.is_empty(), "{report:?}");
-    let doc = writer.made("Launch plan");
-    assert!(doc.ready);
-    assert!(doc.body.starts_with(b"# Launch plan"));
-    assert_eq!(writer.documents.lock().unwrap().len(), 3);
+    let ready: Vec<Vec<u8>> = writer
+        .documents
+        .lock()
+        .unwrap()
+        .values()
+        .filter(|made| made.name == "Launch plan" && made.ready)
+        .map(|made| made.body.clone())
+        .collect();
+    assert_eq!(ready.len(), 1);
+    assert!(ready[0].starts_with(b"# Launch plan"));
+    // The first copy is a Doc, which is never removed: it stays Pending.
+    assert_eq!(copies(&writer, "Launch plan"), (1, 1));
+    assert_eq!(writer.documents.lock().unwrap().len(), 4);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -370,13 +379,18 @@ async fn a_failed_replacement_never_costs_the_old_copy_and_a_retry_leaves_one(po
                 .any(|failure| failure.title == "Launch plan"),
             "{case}: {retried:?}"
         );
+        // One live copy. The earlier Pending Doc is never removed (nothing
+        // proves its body untouched); content whose row the creator
+        // removed is nobody's and goes.
+        let kept = usize::from(case != "orphan");
         assert_eq!(
             copies(&writer, "Launch plan"),
-            (1, 0),
+            (1, kept),
             "{case}: exactly one live copy"
         );
-        assert!(
-            !writer.documents.lock().unwrap().contains_key(&old),
+        assert_eq!(
+            writer.documents.lock().unwrap().contains_key(&old),
+            case != "orphan",
             "{case}"
         );
     }
