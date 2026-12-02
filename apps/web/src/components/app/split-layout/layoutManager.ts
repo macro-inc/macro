@@ -22,6 +22,7 @@ import type {
   BlockName,
 } from '@core/block';
 import { isBlockAlias, resolveBlockAlias } from '@core/constant/allBlocks';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type {
   BlockInstanceHandle,
   BlockOrchestrator,
@@ -683,6 +684,14 @@ export function createSplitLayout(
     !contentInstances.isOpenElsewhere(contentIdentity(content), owner);
 
   /** Resolve an entity to its owning view, regardless of how that view renders it. */
+  // An open that reuses a view gives it the keyboard, as a new split takes
+  // focus: otherwise focus stays where the open started, in a split that is
+  // no longer active, whose keys then stop working.
+  function bringForward(view: OpenView) {
+    view.activate?.();
+    if (!isTouchDevice()) dispatchEvent(SplitEvent.ReturnFocus, undefined);
+  }
+
   function findOpenView(content: SplitContent): OpenView | undefined {
     const identity = contentIdentity(content);
     const instance = contentInstances.find(identity);
@@ -1443,7 +1452,7 @@ export function createSplitLayout(
     // Direct split creation permits duplicate shells, but never duplicate entities.
     const existing = findOpenView(initialContent);
     if (existing && existing.content.type !== 'component') {
-      if (activate) existing.activate?.();
+      if (activate) bringForward(existing);
       return existing.topLevelSplit;
     }
 
@@ -1876,7 +1885,7 @@ export function createSplitLayout(
         });
       }
 
-      if (options.activate !== false) existing.activate?.();
+      if (options.activate !== false) bringForward(existing);
       return {
         status: 'reused',
         owner: existing.owner,
