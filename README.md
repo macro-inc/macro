@@ -1,8 +1,8 @@
 <div align="center">
   <a target="_blank" href="https://macro.com">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset=".github/readme/readme-header-dark.png" />
-      <img width="100%" alt="Macro, the unified workspace for your team, beside Home's one list of agent sessions, channels and email" src=".github/readme/readme-header-light.png" />
+      <source media="(prefers-color-scheme: dark)" srcset=".github/readme/header-top-dark.png" />
+      <img width="100%" alt="Macro, the unified workspace for your team, above Home: one list of agent sessions, channels and email beside the agent composer" src=".github/readme/header-top-light.png" />
     </picture>
   </a>
 
