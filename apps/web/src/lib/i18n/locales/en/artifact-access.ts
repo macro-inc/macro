@@ -10,14 +10,20 @@ export default {
   ownData: 'Its own data',
   ownDataNone: 'This artifact keeps no data of its own.',
   openOwnDatabase: 'Open its database',
-  sharedBy: 'Shared by {{name}}',
-  sharedByTeam: 'Shared reads',
+  sharedDataHeading: 'Data this page shares',
+  sharedDataOwnerBody:
+    'Everyone who can open this page sees these rows, even if they can’t open the database they come from.',
+  sharedDataBody:
+    '{{name}} shares these rows with everyone who can open this page.',
   noSharedReads: 'This artifact shares no data.',
   readSummary: {
     one: '{{database}}: {{count}} row',
     other: '{{database}}: {{count}} rows',
   },
-  readPending: '{{name}} waits for approval',
+  readPendingOwner:
+    'Not shared yet. The page asks to show rows from one of your databases.',
+  readPending:
+    'Not shared yet. The page asks {{name}} to show rows from one of their databases.',
   refreshedAt: 'Updated {{time}}',
   frozen: 'Frozen',
   seenBy: {
@@ -44,6 +50,7 @@ export default {
   whatIsShared: 'What is shared',
   whatIsSharedBody:
     'Rows from {{database}} that this query returns: {{count}} today.',
+  previewToggle: 'Preview the rows',
   previewTruncated: 'Showing the first {{shown}} of {{count}} rows.',
   keepUpToDate: 'Keep up to date',
   keepUpToDateBody: 'Rows that match later are shared too.',
@@ -60,9 +67,22 @@ export default {
     'This query’s answer is too large to share. Narrow it to fewer rows or columns.',
   exposingTitle: 'Artifacts sharing this database',
   exposingRow: '{{name}} shares {{reads}}',
-  refreshesHeading: 'Routines the page can run',
-  refreshRoutine: 'Runs {{routine}}',
-  refreshPending: '{{name}} asks to run a routine',
+  refreshesHeading: 'Routines this page runs',
+  refreshesOwnerBody:
+    'When someone opens the page, it can run one of your routines to fetch fresh data. Runs use your access and are billed to you.',
+  refreshesBody:
+    'When someone opens the page, it can run one of {{name}}’s routines to fetch fresh data, with their access.',
+  refreshRoutine: 'Runs {{routine}} when the page opens',
+  refreshPendingOwner: {
+    one: 'Not running yet. The page asks to run one of your routines, at most every minute.',
+    other:
+      'Not running yet. The page asks to run one of your routines, at most every {{count}} minutes.',
+  },
+  refreshPending: {
+    one: 'Not running yet. The page asks to run one of {{name}}’s routines, at most every minute.',
+    other:
+      'Not running yet. The page asks to run one of {{name}}’s routines, at most every {{count}} minutes.',
+  },
   refreshGap: {
     one: 'at most every minute',
     other: 'at most every {{count}} minutes',

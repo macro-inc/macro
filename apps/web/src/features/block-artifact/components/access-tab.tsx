@@ -29,15 +29,31 @@ function refreshedLabel(read: SharedReadResponse): string | undefined {
   return t('artifactAccess.refreshedAt', { time });
 }
 
-/** One read as plain words: what it shows, or that it waits. */
-function readSummary(read: SharedReadResponse): string {
-  if (read.databaseName != null && read.rowCount != null) {
-    return t('artifactAccess.readSummary', {
-      database: read.databaseName,
-      count: read.rowCount,
-    });
+/**
+ * One read as plain words: that it isn't shared yet and what the page asks
+ * for, or what it shows, when it was updated and how many people see it.
+ */
+function readLine(read: SharedReadResponse, overview: SharedReadsResponse) {
+  if (read.status === 'waiting') {
+    return overview.callerIsOwner
+      ? t('artifactAccess.readPendingOwner')
+      : t('artifactAccess.readPending', { name: overview.owner?.name ?? '' });
   }
-  return t('artifactAccess.readPending', { name: read.name });
+  const parts: string[] = [];
+  if (read.databaseName != null && read.rowCount != null) {
+    parts.push(
+      t('artifactAccess.readSummary', {
+        database: read.databaseName,
+        count: read.rowCount,
+      })
+    );
+  }
+  const refreshed = refreshedLabel(read);
+  if (refreshed) parts.push(refreshed);
+  if (read.grantedQueryId) {
+    parts.push(t('artifactAccess.seenBy', { count: overview.audience }));
+  }
+  return parts.join(' · ');
 }
 
 /**
@@ -67,20 +83,9 @@ function SharedReadRow(props: {
     <div class="flex flex-wrap items-center gap-2 text-sm">
       <div class="min-w-0 flex-1">
         <div class="font-medium">{props.read.name}</div>
-        <div class="text-ink-muted">
-          {readSummary(props.read)}
-          <Show when={refreshedLabel(props.read)}>
-            {(label) => <span> · {label()}</span>}
-          </Show>
-          <Show when={props.read.grantedQueryId}>
-            <span>
-              {' · '}
-              {t('artifactAccess.seenBy', {
-                count: props.overview.audience,
-              })}
-            </span>
-          </Show>
-        </div>
+        <Show when={readLine(props.read, props.overview)}>
+          {(line) => <div class="text-ink-muted">{line()}</div>}
+        </Show>
         <Switch>
           <Match when={props.read.status === 'changed'}>
             <div class="text-xs text-ink-muted">
@@ -161,6 +166,37 @@ function lastRunLabel(refresh: RefreshResponse): string | undefined {
   return t('artifactAccess.refreshLastRun', { time });
 }
 
+/**
+ * One refresh as plain words: that it isn't running yet and what the page
+ * asks for, or which routine it runs, how often at most and when it last ran.
+ */
+function refreshLine(refresh: RefreshResponse, overview: RefreshesResponse) {
+  const terms = refresh.approved ?? refresh.declared;
+  const minutes = terms
+    ? Math.max(1, Math.round(terms.gapSeconds / 60))
+    : undefined;
+  if (refresh.status === 'waiting' && minutes !== undefined) {
+    return overview.callerIsOwner
+      ? t('artifactAccess.refreshPendingOwner', { count: minutes })
+      : t('artifactAccess.refreshPending', {
+          count: minutes,
+          name: overview.owner?.name ?? '',
+        });
+  }
+  const parts: string[] = [];
+  if (refresh.routineName) {
+    parts.push(
+      t('artifactAccess.refreshRoutine', { routine: refresh.routineName })
+    );
+  }
+  if (minutes !== undefined) {
+    parts.push(t('artifactAccess.refreshGap', { count: minutes }));
+  }
+  const lastRun = lastRunLabel(refresh);
+  if (lastRun) parts.push(lastRun);
+  return parts.join(' · ');
+}
+
 /** Why an approved refresh does not run, or what changed, in words. */
 function refreshNote(
   refresh: RefreshResponse,
@@ -195,7 +231,6 @@ function RefreshRow(props: {
   onFailed: () => void;
 }) {
   const actions = useRefreshActions(() => props.documentId);
-  const terms = () => props.refresh.approved ?? props.refresh.declared;
   const revoke = async () => {
     try {
       await actions.revoke.mutateAsync(props.refresh.name);
@@ -212,31 +247,9 @@ function RefreshRow(props: {
     <div class="flex flex-wrap items-center gap-2 text-sm">
       <div class="min-w-0 flex-1">
         <div class="font-medium">{props.refresh.name}</div>
-        <div class="text-ink-muted">
-          <Show
-            when={props.refresh.routineName}
-            fallback={t('artifactAccess.refreshPending', {
-              name: props.refresh.name,
-            })}
-          >
-            {(routine) =>
-              t('artifactAccess.refreshRoutine', { routine: routine() })
-            }
-          </Show>
-          <Show when={terms()}>
-            {(current) => (
-              <span>
-                {' · '}
-                {t('artifactAccess.refreshGap', {
-                  count: Math.max(1, Math.round(current().gapSeconds / 60)),
-                })}
-              </span>
-            )}
-          </Show>
-          <Show when={lastRunLabel(props.refresh)}>
-            {(label) => <span> · {label()}</span>}
-          </Show>
-        </div>
+        <Show when={refreshLine(props.refresh, props.overview)}>
+          {(line) => <div class="text-ink-muted">{line()}</div>}
+        </Show>
         <Show when={refreshNote(props.refresh, props.overview)}>
           {(note) => <div class="text-xs text-ink-muted">{note()}</div>}
         </Show>
@@ -369,19 +382,31 @@ export function ArtifactAccessTab(props: { documentId: string }) {
         </Show>
       </section>
       <section
-        aria-label={t('artifactAccess.sharedByTeam')}
+        aria-label={t('artifactAccess.sharedDataHeading')}
         class="flex flex-col gap-2 border-t border-edge-muted pt-3"
       >
         <h3 class="text-xs text-ink-muted">
-          <Show
-            when={data()?.owner}
-            fallback={t('artifactAccess.sharedByTeam')}
-          >
-            {(owner) => t('artifactAccess.sharedBy', { name: owner().name })}
-          </Show>
+          {t('artifactAccess.sharedDataHeading')}
         </h3>
-        <Show when={data() && !data()?.owner}>
-          <p class="text-ink-muted">{t('artifactAccess.teamOwned')}</p>
+        <Show when={data()}>
+          {(current) => (
+            <Show
+              when={current().owner}
+              fallback={
+                <p class="text-ink-muted">{t('artifactAccess.teamOwned')}</p>
+              }
+            >
+              {(owner) => (
+                <p class="text-ink-muted">
+                  {current().callerIsOwner
+                    ? t('artifactAccess.sharedDataOwnerBody')
+                    : t('artifactAccess.sharedDataBody', {
+                        name: owner().name,
+                      })}
+                </p>
+              )}
+            </Show>
+          )}
         </Show>
         <Show when={failed()}>
           <p role="alert" class="text-xs text-failure-ink">
@@ -421,6 +446,17 @@ export function ArtifactAccessTab(props: { documentId: string }) {
           <h3 class="text-xs text-ink-muted">
             {t('artifactAccess.refreshesHeading')}
           </h3>
+          <Show when={refreshData()}>
+            {(current) => (
+              <p class="text-ink-muted">
+                {current().callerIsOwner
+                  ? t('artifactAccess.refreshesOwnerBody')
+                  : t('artifactAccess.refreshesBody', {
+                      name: current().owner?.name ?? '',
+                    })}
+              </p>
+            )}
+          </Show>
           <For each={refreshData()?.refreshes ?? []}>
             {(refresh) => (
               <Show when={refreshData()}>

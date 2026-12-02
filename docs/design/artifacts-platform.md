@@ -376,7 +376,8 @@ open the database behind it.
   every database the query reads, as changing a database's sharing and
   putting a form over a table do today.
 - **It is shared by a named person.** The read runs with the access of the
-  person who approved it, and the UI says so: "Shared by Ava". Only the
+  person who approved it, and the UI says so: "Ava shares these rows with
+  everyone who can open this page". Only the
   artifact's recorded owner approves. A document's owner can also be a team,
   and a folder's owner inherits Owner on what is filed in it; neither can
   approve, because a shared read needs one person whose access it uses.
@@ -865,14 +866,19 @@ data access.
 ### Access tab
 
 Sharing and data access sit in one place: the share dialog gains an Access
-tab beside Share. It has three parts:
+tab beside Share. It has four parts:
 
 - **Uses your access** is one line, the same for every artifact: the page
   reads Macro data as you and, if you can use it, changes it as you.
 - **Its own data** names the artifact's database, when it has one.
-- **Shared by Ava** lists each shared read in plain words ("Quotas: all
-  rows, 6 today"), with when it was last refreshed or that it is frozen,
-  and each routine the page may run, with its gap and when it last ran.
+- **Data this page shares** says who shares it with whom, then lists each
+  shared read in plain words ("Quotas: 6 rows"), with when it was last
+  refreshed or that it is frozen.
+- **Routines this page runs** says that opening the page can run the
+  owner's routine with the owner's access, then lists each routine with its
+  gap and when it last ran.
+- A pending item says what approving it would do ("Not shared yet. The page
+  asks to show rows from one of your databases"), not only that it waits.
 
 It does not list the calls a page makes. Macro does not know them in
 advance.
