@@ -79,6 +79,9 @@ pub fn timestamp(value: DateTime<Utc>) -> prost_types::Timestamp {
     }
 }
 
+/// The largest `google.protobuf.Timestamp.nanos`.
+const MAX_NANOS: u32 = 999_999_999;
+
 /// A required `google.protobuf.Timestamp` as a time.
 pub fn date_time(
     value: Option<prost_types::Timestamp>,
@@ -86,6 +89,10 @@ pub fn date_time(
 ) -> Result<DateTime<Utc>, ConversionError> {
     let value = required(value, field)?;
     let nanos = u32::try_from(value.nanos).map_err(|_| invalid(field, "negative nanos"))?;
+    // chrono reads 10^9 and up as a leap second; protobuf allows none.
+    if nanos > MAX_NANOS {
+        return Err(invalid(field, format!("nanos {nanos} above {MAX_NANOS}")));
+    }
     DateTime::from_timestamp(value.seconds, nanos).ok_or_else(|| invalid(field, "out of range"))
 }
 

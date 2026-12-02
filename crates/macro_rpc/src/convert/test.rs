@@ -85,3 +85,19 @@ fn a_time_survives_the_round_trip_and_a_missing_one_is_refused() {
         Err(ConversionError::Missing { field: "host" })
     );
 }
+
+#[test]
+fn a_timestamp_with_a_leap_second_of_nanos_is_refused() {
+    let leap = prost_types::Timestamp {
+        seconds: 59,
+        nanos: 1_000_000_000,
+    };
+
+    assert_eq!(
+        date_time(Some(leap), "created_at"),
+        Err(ConversionError::Invalid {
+            field: "created_at",
+            reason: "nanos 1000000000 above 999999999".to_owned(),
+        })
+    );
+}

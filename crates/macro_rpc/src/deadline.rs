@@ -65,6 +65,11 @@ where
             let item = stream.next().await?;
             return Some((item, Some(stream)));
         };
+        // Past the deadline nothing more is read, even an item already
+        // waiting (`timeout_at` would take one that is ready at once).
+        if Instant::now() >= deadline {
+            return Some((Err(expired()), None));
+        }
         match tokio::time::timeout_at(deadline, stream.next()).await {
             Ok(item) => Some((item?, Some(stream))),
             Err(_) => Some((Err(expired()), None)),

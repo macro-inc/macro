@@ -160,3 +160,24 @@ async fn a_call_that_outlives_its_deadline_fails_as_such() {
 
     assert!(matches!(error, RpcError::DeadlineExceeded), "{error:?}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn no_attempt_is_sent_once_the_deadline_has_passed() {
+    let attempts = AtomicU32::new(0);
+
+    let error = unary::<Plain, _, u32, _, _>(
+        METHOD,
+        Idempotency::Idempotent,
+        Duration::ZERO,
+        (),
+        |_request| {
+            attempts.fetch_add(1, Ordering::SeqCst);
+            async { Ok(Response::new(1)) }
+        },
+    )
+    .await
+    .unwrap_err();
+
+    assert_eq!(attempts.load(Ordering::SeqCst), 0);
+    assert!(matches!(error, RpcError::DeadlineExceeded), "{error:?}");
+}

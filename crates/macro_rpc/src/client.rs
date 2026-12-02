@@ -178,6 +178,12 @@ where
         let mut backoff = FIRST_BACKOFF;
         let mut attempt = 1;
         loop {
+            // An attempt is never sent past the deadline (`timeout_at`
+            // would still take an answer that is ready at once).
+            if Instant::now() >= deadline {
+                let status = Status::deadline_exceeded("the client's deadline passed");
+                return (attempt, Err(status));
+            }
             let remaining = deadline.saturating_duration_since(Instant::now());
             let mut request = Request::new(message.clone());
             request.set_timeout(remaining);

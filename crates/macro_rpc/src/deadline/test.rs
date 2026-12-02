@@ -64,3 +64,17 @@ fn tokio_stream_from<Item: Send + 'static>(
         receiver.poll_recv(context)
     }))
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_bounded_stream_read_after_its_deadline_yields_nothing_more() {
+    let stream = futures::stream::iter([Ok::<u8, &str>(1), Ok(2)]);
+    let deadline = Instant::now() + Duration::from_secs(1);
+    let mut bounded = Box::pin(bounded(stream, Some(deadline), || "expired"));
+
+    let first = bounded.next().await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let rest: Vec<Result<u8, &str>> = bounded.collect().await;
+
+    assert_eq!(first, Some(Ok(1)));
+    assert_eq!(rest, vec![Err("expired")]);
+}
