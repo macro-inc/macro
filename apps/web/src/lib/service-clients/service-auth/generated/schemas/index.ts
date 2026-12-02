@@ -6,6 +6,7 @@
  */
 
 export * from './aBGroup';
+export * from './accountStatus';
 export * from './agentApiKey';
 export * from './agentApiKeyKey';
 export * from './agentApiKeyProvider';
@@ -327,6 +328,9 @@ export * from './systemStatusOneOfThree';
 export * from './systemStatusOneOfThreeStatus';
 export * from './team';
 export * from './teamAgent';
+export * from './teamAgentActivity';
+export * from './teamAgentActivityKind';
+export * from './teamAgentActivityProperty';
 export * from './teamAgentComputerId';
 export * from './teamAgentCreatedBy';
 export * from './teamAgentErrorBody';

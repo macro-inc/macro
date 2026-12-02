@@ -5,6 +5,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::activity::Activity;
+
 pub use agent_credentials::{AgentApiKey, RepoToken};
 
 use super::browser_network::ProxyCountry;
@@ -72,6 +74,8 @@ pub struct TeamAgent {
     pub computer_id: Option<ComputerId>,
     /// Where the agent is.
     pub status: TeamAgentStatus,
+    /// The agent's last status line, if it ever wrote one.
+    pub activity: Option<Activity>,
     /// When the agent was invited.
     pub created_at: DateTime<Utc>,
 }
@@ -224,6 +228,8 @@ pub struct TeamAgentRecord {
     pub first_online_at: Option<DateTime<Utc>>,
     /// The country its browser exits in.
     pub browser_country: ProxyCountry,
+    /// The agent's last status line, if it ever wrote one.
+    pub activity: Option<Activity>,
 }
 
 /// What the agent's inviter is told when it first comes online.

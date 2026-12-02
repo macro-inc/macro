@@ -1,5 +1,6 @@
 //! Models, ports and the service.
 
+pub mod activity;
 pub mod admission;
 pub mod browser_network;
 pub mod browser_proxies;

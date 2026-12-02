@@ -18,7 +18,9 @@ agent harness's screen socket.
 ## Entry points
 
 The buttons below appear only when the harness list gives the viewer access
-other than `none` to an agent teammate's computer:
+other than `none` to an agent teammate's computer. The DM **Screen** button and
+the member card's **View screen** also need `enable-agent-teammates`, and stay
+hidden while the flag is loading:
 
 - **Agent DM header:** a **Screen** button, grouped with Call in the
   "Conversation actions" group on desktop, and its own header island on touch.
@@ -86,7 +88,13 @@ the harness list.
 
 ## Taking over
 
-1. Click **Take over** (owners and admins). The header pill turns amber:
+1. Click **Take over** (owners and admins), or click, tap or type on the
+   picture while nobody drives: a prompt over the picture asks "Take
+   control? This stops {name} from using the computer." with **Take
+   control** and **Cancel** (Esc). The click, tap or key that opened it never
+   reaches the computer; a tap waits out the double-tap zoom first, and a
+   drag (pan) or someone else driving asks nothing. Members, who can't take
+   over, get no prompt. The header pill turns amber:
    "You're driving". An amber frame goes round the picture, and a one-line
    pill over it says "{name} is paused · tools held" (only when the harness
    froze the agent) with the hand-back hints, which shorten and then drop as

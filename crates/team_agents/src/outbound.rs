@@ -5,6 +5,7 @@ pub mod agent_git_repos;
 pub mod hosted_runtimes_computers;
 pub mod http_proxy_prober;
 pub mod kms_proxy_credentials;
+pub mod pg_activity;
 pub mod pg_browser_proxies;
 pub mod pg_team_agents_repo;
 pub mod setup_notices;

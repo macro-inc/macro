@@ -78,8 +78,6 @@ export const variables = {
   workspace: 'AGENT_WORKSPACE',
   /** The enrollment's `KEY=value` file (a systemd credential). */
   credentialsFile: 'MUPPET_CREDENTIALS_FILE',
-  /** `sops` for a self-hosted agent, whose credentials are `secrets.enc.json`. */
-  credentials: 'MUPPET_CREDENTIALS',
   /** Written with the workspace's HEAD after a healthy boot. */
   lastGood: 'MUPPET_LAST_GOOD_FILE',
   /** Touched after a land, before exiting `restart`. */
@@ -96,6 +94,9 @@ export const variables = {
   browser: 'MUPPET_BROWSER_CDP_URL',
   /** Where a use of the browser marks it busy, so the image restarts it only when quiet; unset off a computer. */
   browserBusy: 'MUPPET_BROWSER_BUSY_DIRECTORY',
+  /** Set only in a script's process: the wake it runs in, and the tool call that ran it. */
+  wake: 'MUPPET_WAKE_ID',
+  invocation: 'MUPPET_INVOCATION_ID',
 } as const;
 
 /**
@@ -106,7 +107,6 @@ export const defaultBrowser = 'http://127.0.0.1:9223';
 
 export type CredentialSource =
   | { readonly kind: 'file'; readonly file: string }
-  | { readonly kind: 'sops' }
   | {
       readonly kind: 'relayed';
       readonly url: string;
@@ -139,6 +139,11 @@ export type Startup = {
   readonly browserEndpoint: string;
   /** The image's browser busy directory, when the image watches it. */
   readonly browserBusy?: string;
+  /** In a script's process run by a wake's tool call: which, so its side effects are recorded in that run's session. */
+  readonly invocation?: {
+    readonly wakeId: string;
+    readonly invocationId: string;
+  };
 };
 
 /** Set by systemd when the unit loads credentials (`LoadCredential=`). */
@@ -181,8 +186,6 @@ const McpServers = z.record(
     env: z.record(z.string(), z.string()).optional(),
   })
 );
-
-const sops = 'sops';
 
 const isHttpUrl = (text: string): boolean => {
   try {
@@ -235,12 +238,6 @@ const credentialSource = (
       },
     };
   }
-  const chosen = given(environment, variables.credentials);
-  if (chosen === sops) return { kind: 'configured', value: { kind: 'sops' } };
-  if (chosen !== undefined)
-    return invalid(
-      `${variables.credentials} is "${chosen}": the only choice is "${sops}"; unset, ${variables.credentialsFile} is read`
-    );
   const file = given(environment, variables.credentialsFile);
   if (file === undefined) return notSet(variables.credentialsFile);
   return { kind: 'configured', value: { kind: 'file', file } };
@@ -322,8 +319,19 @@ export const startup = (
           : hiding(hidden, harnessd),
       browserEndpoint: browser,
       ...(busy === undefined ? {} : { browserBusy: busy }),
+      ...invocationOf(environment),
     },
   };
+};
+
+const invocationOf = (
+  environment: Environment
+): Pick<Startup, 'invocation'> => {
+  const wakeId = given(environment, variables.wake);
+  const invocationId = given(environment, variables.invocation);
+  return wakeId === undefined || invocationId === undefined
+    ? {}
+    : { invocation: { wakeId, invocationId } };
 };
 
 /** The files the running agent tells its launcher through: only `cli.ts run` needs them. */

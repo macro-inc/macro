@@ -2,3 +2,4 @@
 
 pub mod deadsimple;
 pub mod pg;
+pub mod rollout;
