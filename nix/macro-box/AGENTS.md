@@ -250,16 +250,17 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   inspection. Chromium retains its user namespaces. Boot-time pruning
   requires an empty agent cgroup because children can survive a restart.
 - The agent's desktop is five system units in that sandbox, none in
-  macro's session, wanted by `macro-agent-desktop.target` (the agent unit
-  neither wants nor is ordered after them; `JoinsNamespaceOf` is symmetric,
-  so whichever starts first makes the shared `/tmp`): `macro-agent-display` (Xvnc `:1`, VNC 127.0.0.1:5901),
+  macro's session, wanted by `macro-agent-desktop.target`:
+  `macro-agent-display` (Xvnc `:1`, VNC 127.0.0.1:5901),
   `macro-agent-openbox` (what its menu starts stays in the sandbox),
   `macro-agent-bus` (a session bus at `/run/macro-agent/bus` that activates
   only AT-SPI), `macro-agent-sound` (PulseAudio at
   `/run/macro-agent/pulse/native` with the default null sink `agent`, whose
   monitor a call records) and `macro-agent-browser` (Chromium with forced
   accessibility, profile `~macro/agent/browser`, DevTools on 127.0.0.1:9223
-  as `MUPPET_BROWSER_CDP_URL`). They and computer-use-linux get
+  as `MUPPET_BROWSER_CDP_URL`). The agent unit neither wants nor is ordered
+  after them; `JoinsNamespaceOf` is symmetric, so whichever starts first
+  makes the shared `/tmp`. They and computer-use-linux get
   `GSETTINGS_SCHEMA_DIR` with GNOME's `toolkit-accessibility` on by default
   (there is no dconf), which computer-use-linux needs before it reads a tree.
   `xclip` is on the unit's PATH for the clipboard.
