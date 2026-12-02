@@ -6,6 +6,8 @@
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
+import type { Base } from '../../context/index.ts';
+import { variables } from '../../context/startup.ts';
 import type { Chat } from '../chat/macro.ts';
 import { land } from '../heartbeat/index.ts';
 import {
@@ -14,6 +16,7 @@ import {
 } from '../heartbeat/live.ts';
 import { branchRef } from '../heartbeat/repository.ts';
 import { principlesFile, readPrinciples } from '../identity/principles.ts';
+import { postSelfChange, type Relayed, revertRequests } from './activity.ts';
 import { changesFile, changesIn, owner, rateRefusal } from './changes.ts';
 import {
   conflictQuestions,
@@ -26,10 +29,13 @@ import {
   trailerProblems,
   trailersOf,
 } from './gates.ts';
+import { movedOn, pendingWake, revertedWake, toRevert } from './revert.ts';
 
-export type Needs = HeartbeatNeeds & {
-  readonly chat: Pick<Chat, 'dm' | 'decide'>;
-};
+export type Needs = HeartbeatNeeds &
+  Pick<Base, 'relay'> & {
+    readonly chat: Pick<Chat, 'dm' | 'decide'>;
+    readonly selfActivity: Relayed;
+  };
 
 const programsDirectory = 'bin';
 const agentFile = 'agent';
@@ -93,20 +99,45 @@ export const landSelf = async (
   const changesPath = join(context.state.memory(owner), changesFile);
   const now = clock.now();
   const history = changesIn(await disk.read(changesPath));
-  // One id per file changed: a later line for the same id replaces the earlier.
+  // One id per file changed: a later line for the same id replaces the
+  // earlier. One id for the change: its Activity row, and what a revert names.
   const ids = new Map(changed.map((file) => [file, crypto.randomUUID()]));
+  const change = crypto.randomUUID();
+  /** A file's git blob at a revision; null when it isn't there. */
+  const blob = async (
+    revision: string,
+    file: string
+  ): Promise<string | null> => {
+    const found = await git([
+      'rev-parse',
+      '--verify',
+      '-q',
+      `${revision}:${file}`,
+    ]);
+    return found.code === 0 ? found.stdout.trim() : null;
+  };
+  const files = await Promise.all(
+    changed.map(async (path) => ({
+      path,
+      before: await blob(main, path),
+      after: await blob(ref, path),
+    }))
+  );
   const record = async (outcome: 'applied' | 'refused', extra: object) => {
-    for (const target of changed)
+    for (const file of files)
       await disk.append(
         changesPath,
         `${JSON.stringify({
-          id: ids.get(target),
+          id: ids.get(file.path),
           at: now.toString(),
           kind: 'file',
-          target,
+          target: file.path,
           why: trailers.selfChange ?? '',
           cause: trailers.causedBy ?? '',
           outcome,
+          change,
+          before: file.before,
+          after: file.after,
           ...extra,
         })}\n`
       );
@@ -143,6 +174,12 @@ export const landSelf = async (
     );
 
   if (principles !== undefined || persona !== undefined) {
+    const relay = await context.relay();
+    const environment = {
+      ...(await context.environment()),
+      [variables.relayUrl]: relay.url,
+      [variables.relayToken]: relay.token,
+    };
     const core = async (text: string) => {
       const directory = await heartbeat.scratch.make();
       try {
@@ -156,7 +193,7 @@ export const landSelf = async (
             '--fixtures',
             'core',
             '--arms',
-            'A',
+            'pi',
             '--runs',
             '1',
             '--principles',
@@ -166,7 +203,7 @@ export const landSelf = async (
           ],
           {
             cwd: config.root,
-            env: await context.environment(),
+            env: environment,
             timeoutMs: evalTimeoutMs,
           }
         );
@@ -185,14 +222,142 @@ export const landSelf = async (
     if (failing.length > 0) return refuse(failing);
   }
 
-  // Recorded before landing: a landing restarts the agent, and nothing after it runs.
+  // Recorded, and shown in Activity, before landing: a landing restarts the
+  // agent, and nothing after it runs. A row the harness refuses leaves the
+  // change in the changes log all the same.
   await record('applied', {});
+  await postSelfChange(context.selfActivity, {
+    id: change,
+    why: trailers.selfChange ?? '',
+    cause: trailers.causedBy ?? '',
+    files,
+  });
   const landed = await land(context, {
     branch,
     what: input.what ?? trailers.selfChange ?? 'a change to my own layer',
   });
   if (landed.status === 'refused') return refuse([landed.reason]);
   return landed;
+};
+
+/** How long after a revert lands its wake comes: the restart onto the reverted layer first. */
+const wakeAfterRevert = { minutes: 2 };
+
+/**
+ * Acts on the owner's requests, from the Activity tab, to revert self
+ * changes: at most one revert lands per call, since landing restarts the
+ * agent. A change whose files moved on since is marked pending and handed
+ * to the agent instead. Run by the self-reverts schedule.
+ */
+export const actOnReverts = async (
+  context: Needs
+): Promise<'none' | 'pending' | 'landing'> => {
+  const { disk, join, clock, config, heartbeat, schedules } = context;
+  const repository = repositoryOf(context);
+  const { git, main } = repository;
+  const changesPath = join(context.state.memory(owner), changesFile);
+  const history = changesIn(await disk.read(changesPath));
+  const plans = toRevert(
+    await revertRequests(context.selfActivity),
+    history,
+    config.owner
+  );
+  let acted: 'none' | 'pending' | 'landing' = 'none';
+  for (const plan of plans) {
+    const now = clock.now();
+    const mark = async (outcome: 'reverted' | 'revert_pending') => {
+      for (const line of history.filter(
+        (entry) => entry.change === plan.change
+      ))
+        await disk.append(
+          changesPath,
+          `${JSON.stringify({ ...line, at: now.toString(), outcome })}\n`
+        );
+    };
+    const wakeLater = (name: string, text: string) =>
+      schedules.set(name, {
+        at: now.add(wakeAfterRevert).toString(),
+        why: "tell the agent how its owner's revert went",
+        data: { wake: text },
+      });
+    const current = Object.fromEntries(
+      await Promise.all(
+        plan.files.map(async (file) => {
+          const found = await git([
+            'rev-parse',
+            '--verify',
+            '-q',
+            `${main}:${file.path}`,
+          ]);
+          return [
+            file.path,
+            found.code === 0 ? found.stdout.trim() : null,
+          ] as const;
+        })
+      )
+    );
+    const moved = movedOn(plan, current);
+    const name = `self-revert-${plan.change.slice(0, 8)}`;
+    if (moved.length > 0) {
+      await mark('revert_pending');
+      await wakeLater(name, pendingWake(plan, moved));
+      acted = 'pending';
+      continue;
+    }
+    const directory = await heartbeat.scratch.make();
+    const checkout = join(directory, 'revert');
+    try {
+      const added = await git([
+        'worktree',
+        'add',
+        '-q',
+        '-b',
+        name,
+        checkout,
+        main,
+      ]);
+      if (added.code !== 0)
+        throw new Error(
+          `can't make the revert's worktree: ${added.stderr.trim()}`
+        );
+      for (const file of plan.files) {
+        if (file.before === null) {
+          await git(['rm', '-q', '--', file.path], { cwd: checkout });
+          continue;
+        }
+        const text = await git(['cat-file', '-p', file.before], {
+          cwd: checkout,
+        });
+        await disk.write(join(checkout, file.path), text.stdout);
+        await git(['add', '--', file.path], { cwd: checkout });
+      }
+      const committed = await git(
+        [
+          'commit',
+          '-q',
+          '-m',
+          `Revert: ${plan.why}\n\nSelf-Change: revert ${plan.change}\nCaused-By: owner ${plan.by}`,
+        ],
+        { cwd: checkout }
+      );
+      if (committed.code !== 0)
+        throw new Error(`can't commit the revert: ${committed.stderr.trim()}`);
+    } finally {
+      await git(['worktree', 'remove', '--force', checkout]);
+      await heartbeat.scratch.remove(directory);
+    }
+    // Marked, and the wake set, before landing: landing restarts the agent.
+    await mark('reverted');
+    await wakeLater(name, revertedWake(plan));
+    const landed = await land(context, {
+      branch: name,
+      what: `revert of a change to my own layer, as my owner asked`,
+    });
+    if (landed.status === 'refused')
+      throw new Error(`the revert didn't land: ${landed.reason}`);
+    return 'landing';
+  }
+  return acted;
 };
 
 export const selfModule = module({

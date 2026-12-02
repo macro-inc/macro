@@ -1310,6 +1310,27 @@ async fn the_cpu_limit_stops_a_busy_program() {
     service.shutdown().await;
 }
 
+/// A program that fills its heap is aborted by V8 with SIGTRAP and writes no
+/// terminal frame; the run says it ran out of memory and what the cap is.
+#[tokio::test]
+#[ignore = "requires pinned Deno runtime"]
+async fn a_program_that_fills_its_heap_is_told_it_ran_out_of_memory() {
+    let (_root, service) = setup(Limits::default()).await;
+    let (_, outcome) = run(
+        &service,
+        "export async function main() { const kept = []; for (;;) kept.push(new Array(100000).fill(Math.random())); }",
+        30_000,
+    )
+    .await;
+    assert!(
+        matches!(&outcome, Outcome::Failed { error } if error.code == FailureCode::Limit
+            && error.message.contains("ran out of memory")
+            && error.message.contains("128 MiB")),
+        "{outcome:?}"
+    );
+    service.shutdown().await;
+}
+
 /// Programs import the handle types their helpers take, as they would from
 /// any package; the type check must know them.
 #[tokio::test]

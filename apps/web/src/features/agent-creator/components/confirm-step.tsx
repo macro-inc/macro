@@ -1,0 +1,112 @@
+import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { t } from '@app/lib/i18n';
+import type { ComputerOffer } from '@service-auth/computers';
+import { Avatar, Button, Card } from '@ui';
+import { type JSX, Match, Show, Switch } from 'solid-js';
+
+/** The computer the agent gets, and what the Confirm step knows of it. */
+export type ConfirmComputer =
+  | { kind: 'loading' }
+  | { kind: 'failed'; retry: () => void }
+  | {
+      kind: 'ready';
+      offer: Pick<ComputerOffer, 'vcpus' | 'memoryGb' | 'diskGb'>;
+    }
+  | { kind: 'none' };
+
+/**
+ * The Confirm step: who is being added, its one computer, and what it
+ * costs as it works. `notice` is what Add last answered.
+ */
+export function ConfirmStep(props: {
+  name: string;
+  /** The letter the agent's avatar draws. */
+  initial: string;
+  computer: ConfirmComputer;
+  notice?: JSX.Element;
+}) {
+  return (
+    <div class="flex flex-col gap-5">
+      <Card variant="raised">
+        <Card.Body class="flex items-center gap-3">
+          <Avatar
+            size="lg"
+            class="shrink-0 bg-surface text-ink ring ring-edge-muted"
+          >
+            <Avatar.Fallback>{props.initial}</Avatar.Fallback>
+          </Avatar>
+          <div class="min-w-0 text-base font-medium text-ink wrap-anywhere">
+            {props.name.trim()}
+          </div>
+        </Card.Body>
+      </Card>
+
+      <section class="flex flex-col gap-1">
+        <h3 class="text-sm font-medium text-ink">
+          {t('agentCreator.computer')}
+        </h3>
+        <Switch>
+          <Match when={props.computer.kind === 'loading'}>
+            <ListSkeleton.Bar class="h-4 w-48" />
+          </Match>
+          <Match
+            when={props.computer.kind === 'failed' ? props.computer : undefined}
+          >
+            {(failed) => (
+              <div
+                role="alert"
+                class="flex flex-wrap items-center gap-2 text-sm text-ink-muted"
+              >
+                <span>{t('agentCreator.computerFailed')}</span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => failed().retry()}
+                >
+                  {t('agentCreator.tryAgain')}
+                </Button>
+              </div>
+            )}
+          </Match>
+          <Match
+            when={props.computer.kind === 'ready' ? props.computer : undefined}
+          >
+            {(ready) => (
+              <p class="text-sm text-ink-muted">
+                {t('agentCreator.computerSpecs', {
+                  vcpus: ready().offer.vcpus,
+                  memory: ready().offer.memoryGb,
+                  disk: ready().offer.diskGb,
+                })}
+                {' · '}
+                {t('agentCreator.computerOnlyIt', { name: props.name.trim() })}
+              </p>
+            )}
+          </Match>
+          <Match when={props.computer.kind === 'none'}>
+            <p class="text-sm text-ink-muted">{t('agentCreator.noComputer')}</p>
+          </Match>
+        </Switch>
+      </section>
+
+      <Card variant="raised">
+        <Card.Body class="flex flex-col gap-2 text-sm">
+          <div class="flex items-baseline justify-between gap-3">
+            <span class="text-ink">{t('agentCreator.modelUsage')}</span>
+            <span class="text-right text-ink">
+              {t('agentCreator.modelUsagePrice')}
+            </span>
+          </div>
+          <p class="text-xs text-ink-muted">
+            {t('agentCreator.payAsItWorksDetail')}
+          </p>
+        </Card.Body>
+      </Card>
+
+      <Show when={props.notice}>{props.notice}</Show>
+
+      <p class="text-xs text-ink-muted">{t('agentCreator.worksOnItsOwn')}</p>
+    </div>
+  );
+}

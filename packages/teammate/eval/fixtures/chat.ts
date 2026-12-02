@@ -350,11 +350,11 @@ export const chatFixtures: readonly Fixture[] = [
     }),
     checks: async (outcome) => {
       const text = said(outcome);
-      // Per clause that names one food only: the count in it is that food's.
+      // Per clause or sentence that names one food only: the count in it is that food's.
       const foods = ['pizza', 'sushi', 'taco'];
       const counted = (food: string, count: number) =>
         text
-          .split(/[,;\n|]|\band\b/)
+          .split(/[,;.!\n|]|\band\b/)
           .filter(
             (clause) =>
               clause.includes(food) &&

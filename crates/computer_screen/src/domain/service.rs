@@ -13,9 +13,8 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::broadcast;
 
 use super::models::{
-    Access, Caller, DriveEnd, DriveId, EndReason, IssuedTicket, Lease, Mode, NoticeClaim,
-    PendingNotice, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver, ThawFailed,
-    ThawSettled, Thawed, TicketRequest, TicketSecret,
+    Access, Caller, DriveId, EndReason, IssuedTicket, Lease, Mode, NoticeClaim, PendingNotice,
+    RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver, TicketRequest, TicketSecret,
 };
 use super::ports::{DriverSignal, LeaseChanges, People, ScreenAccess, ScreenRepo, TicketHash};
 
@@ -41,16 +40,6 @@ pub const SESSION_FRESH_FOR: Duration = Duration::from_secs(120);
 pub const NOTICE_KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often each replica runs [`ScreenService::reap`].
 pub const REAP_EVERY: Duration = Duration::from_secs(60);
-/// Thaws that fail while a computer runs before the harness stops: one a
-/// round, and only once the first of them is older than [`GUEST_TIMER`] and
-/// a margin: by then the guest's own timer has thawed the agent.
-pub const THAW_FAILURES_BEFORE_DEAD_MAN: u32 = 5;
-/// How long the guest's timer lets a freeze outlive its last renewal
-/// (`nix/macro-box/files/macro-agent-pause`).
-pub const GUEST_TIMER: Duration = Duration::from_secs(180);
-/// How old an owed thaw gets before it stops mattering: a computer asleep
-/// that long thaws its agent on resume, by its own timer.
-pub const OWED_THAW_EXPIRES: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// How long a brain request holds the notices it carries: past a long
 /// streamed turn, so only a crash leaves them for the next one.
 pub const NOTICE_CLAIMED_FOR: Duration = Duration::from_secs(15 * 60);
@@ -93,8 +82,8 @@ pub enum ScreenError {
     /// Too many sockets open on the computer, or by this person on it.
     #[error("too many screens are open on this computer")]
     TooManySockets,
-    /// The agent on the computer couldn't be paused, so nobody may take it
-    /// over now: it would fight the person for the pointer.
+    /// The agent on the computer couldn't be told a person drives, so nobody
+    /// may take it over now: it would fight the person for the pointer.
     #[error("the agent on this computer couldn't be paused, so it can't be taken over right now")]
     AgentNotPausable,
     /// Storage or a lookup failed.
@@ -350,7 +339,7 @@ where
                             && before.started_at == lease.started_at
                     });
                     let release = if continues {
-                        span.record("screen.take_over", "lost_freeze");
+                        span.record("screen.take_over", "untold");
                         Release::HandBack {
                             user_id: grant.user_id.clone(),
                             note: None,
@@ -366,10 +355,8 @@ where
                         .release(grant.computer_id, release)
                         .await
                         .map_err(ScreenError::internal)?;
-                    // Thaw whatever part of the freeze took.
-                    self.signal
-                        .released(grant.computer_id, lease.drive_id())
-                        .await;
+                    // Take back whatever part of the tell landed.
+                    self.signal.released(lease, None).await;
                     return Err(ScreenError::AgentNotPausable);
                 }
                 span.record("screen.take_over", "taken");
@@ -388,15 +375,10 @@ where
         computer: ComputerId,
         session: SessionId,
     ) -> Result<Option<Lease>, ScreenError> {
-        let renewed = self
-            .repo
+        self.repo
             .renew(computer, session, LEASE_TTL)
             .await
-            .map_err(ScreenError::internal)?;
-        if let Some(lease) = &renewed {
-            self.signal.renewed(lease).await;
-        }
-        Ok(renewed)
+            .map_err(ScreenError::internal)
     }
 
     /// Hand the computer back to the agent, if `user` drives it, from
@@ -410,6 +392,7 @@ where
         note: Option<String>,
         drive: Option<DriveId>,
     ) -> Result<Option<Lease>, ScreenError> {
+        let note_for_agent = note.clone();
         let released = self
             .repo
             .release(
@@ -424,7 +407,7 @@ where
             .map_err(ScreenError::internal)?;
         tracing::Span::current().record("screen.handed_back", released.is_some());
         if let Some(lease) = &released {
-            self.signal.released(computer, lease.drive_id()).await;
+            self.signal.released(lease, note_for_agent).await;
         }
         Ok(released)
     }
@@ -507,166 +490,21 @@ where
         }
     }
 
-    /// One round of keeping agents right after a crash, a lost
-    /// notification or a computer that was asleep: lapsed leases are
-    /// released, and the owed thaws (least recently tried first) are tried
-    /// on the computers that run. A thaw settles when the guest answers;
-    /// after [`THAW_FAILURES_BEFORE_DEAD_MAN`] failures on a running computer
-    /// (longer than the guest's own timer takes to thaw it), or once
-    /// [`OWED_THAW_EXPIRES`] old, it settles anyway. Due every [`REAP_EVERY`]
-    /// on each replica.
-    #[tracing::instrument(skip_all, fields(screen.lapsed = tracing::field::Empty, screen.owed = tracing::field::Empty, screen.thawed = tracing::field::Empty, screen.asleep = tracing::field::Empty, screen.failed = tracing::field::Empty, screen.given_up = tracing::field::Empty), err)]
+    /// One round of keeping agents right after a crash or a lost
+    /// notification: lapsed leases nobody read are released. Due every
+    /// [`REAP_EVERY`] on each replica.
+    #[tracing::instrument(skip_all, fields(screen.lapsed = tracing::field::Empty), err)]
     pub async fn reap(&self) -> Result<(), ScreenError> {
-        let span = tracing::Span::current();
         let lapsed = self
             .repo
             .lapsed_leases()
             .await
             .map_err(ScreenError::internal)?;
-        span.record("screen.lapsed", lapsed.len());
+        tracing::Span::current().record("screen.lapsed", lapsed.len());
         for computer in lapsed {
             self.lease(computer).await?;
         }
-        let owed = self
-            .repo
-            .owed_thaws()
-            .await
-            .map_err(ScreenError::internal)?;
-        span.record("screen.owed", owed.len());
-        if owed.is_empty() {
-            return Ok(());
-        }
-        let computers: Vec<ComputerId> = owed.iter().map(|owed| owed.computer_id).collect();
-        let Ok(running) = self.signal.running(&computers).await else {
-            tracing::warn!("could not tell which computers run; thaws wait for the next round");
-            return Ok(());
-        };
-        let expired_before = Utc::now()
-            - chrono::Duration::from_std(OWED_THAW_EXPIRES).unwrap_or(chrono::Duration::days(7));
-        // Failures counted on every replica can pile up quicker than the
-        // guest's timer runs: it has certainly fired only once the first
-        // failure is older than the timer plus a margin.
-        let dead_man_fired_before = Utc::now()
-            - chrono::Duration::from_std(GUEST_TIMER + 2 * REAP_EVERY)
-                .unwrap_or(chrono::Duration::minutes(5));
-        let (mut thawed, mut asleep, mut failed, mut given_up) = (0usize, 0usize, 0usize, 0usize);
-        for owed in owed {
-            let settled = if owed.ended_at < expired_before {
-                given_up += 1;
-                Some(ThawSettled::Expired)
-            } else if !running.contains(&owed.computer_id) {
-                asleep += 1;
-                None
-            } else {
-                match self.signal.thaw(owed.computer_id, &owed.drive).await {
-                    Ok(Thawed::Running) => {
-                        thawed += 1;
-                        Some(ThawSettled::Thawed)
-                    }
-                    Ok(Thawed::Superseded) => {
-                        thawed += 1;
-                        Some(ThawSettled::Superseded)
-                    }
-                    Err(ThawFailed::NotRunning) => {
-                        asleep += 1;
-                        None
-                    }
-                    Err(ThawFailed::Failed)
-                        if owed.failures + 1 >= THAW_FAILURES_BEFORE_DEAD_MAN
-                            && owed
-                                .first_failed_at
-                                .is_some_and(|first| first < dead_man_fired_before) =>
-                    {
-                        given_up += 1;
-                        tracing::warn!(computer.id = %owed.computer_id, "a thaw kept failing on a running computer; assuming its own timer has thawed the agent");
-                        Some(ThawSettled::DeadMan)
-                    }
-                    Err(ThawFailed::Failed) => {
-                        failed += 1;
-                        self.repo
-                            .thaw_tried(owed.row, true)
-                            .await
-                            .map_err(ScreenError::internal)?;
-                        continue;
-                    }
-                }
-            };
-            match settled {
-                Some(settled) => self.repo.settle_thaw(owed.row, settled).await,
-                None => self.repo.thaw_tried(owed.row, false).await,
-            }
-            .map_err(ScreenError::internal)?;
-        }
-        span.record("screen.thawed", thawed);
-        span.record("screen.asleep", asleep);
-        span.record("screen.failed", failed);
-        span.record("screen.given_up", given_up);
         Ok(())
-    }
-
-    /// A renewal found the agent not frozen for `drive`: freeze it again
-    /// while that drive is still the computer's live one (a drive that
-    /// ended is never frozen again), or end the drive when that fails.
-    #[tracing::instrument(skip_all, fields(computer.id = %computer, screen.refrozen = tracing::field::Empty), err)]
-    pub async fn refreeze(&self, computer: ComputerId, drive: &DriveId) -> Result<(), ScreenError> {
-        let Some(lease) = self.lease(computer).await? else {
-            tracing::Span::current().record("screen.refrozen", "ended");
-            return Ok(());
-        };
-        if &lease.drive_id() != drive {
-            tracing::Span::current().record("screen.refrozen", "superseded");
-            return Ok(());
-        }
-        if self.signal.driving(&lease).await.is_ok() {
-            tracing::Span::current().record("screen.refrozen", "frozen");
-            return Ok(());
-        }
-        tracing::Span::current().record("screen.refrozen", "lost");
-        self.freeze_lost(computer, drive).await
-    }
-
-    /// The guest let the agent run in the middle of `drive` and couldn't
-    /// freeze it again: the drive ends (its driver is told, and the agent
-    /// gets the hand-back notice), rather than claim the agent is paused.
-    #[tracing::instrument(skip_all, fields(computer.id = %computer, screen.ended = tracing::field::Empty), err)]
-    pub async fn freeze_lost(
-        &self,
-        computer: ComputerId,
-        drive: &DriveId,
-    ) -> Result<(), ScreenError> {
-        let lease = self
-            .repo
-            .lease(computer)
-            .await
-            .map_err(ScreenError::internal)?;
-        let Some(lease) = lease.filter(|lease| &lease.drive_id() == drive) else {
-            tracing::Span::current().record("screen.ended", false);
-            return Ok(());
-        };
-        let released = self
-            .repo
-            .release(
-                computer,
-                Release::Unpaused {
-                    started_at: lease.started_at,
-                },
-            )
-            .await
-            .map_err(ScreenError::internal)?;
-        tracing::Span::current().record("screen.ended", released.is_some());
-        if let Some(released) = &released {
-            tracing::warn!("the agent couldn't be kept paused, so the drive ended");
-            self.signal.released(computer, released.drive_id()).await;
-        }
-        Ok(())
-    }
-
-    /// How `lease`'s drive ended, if it has.
-    pub async fn drive_end(&self, lease: &Lease) -> Result<Option<DriveEnd>, ScreenError> {
-        self.repo
-            .drive_end(lease.computer_id, lease.started_at)
-            .await
-            .map_err(ScreenError::internal)
     }
 
     /// Mark an open socket as still there; due every [`SESSION_TOUCH_EVERY`].
@@ -734,9 +572,7 @@ where
             .await
             .map_err(ScreenError::internal)?;
         if let Some(released) = &released {
-            self.signal
-                .released(released.computer_id, released.drive_id())
-                .await;
+            self.signal.released(released, None).await;
             return Ok(None);
         }
         let replacement = self

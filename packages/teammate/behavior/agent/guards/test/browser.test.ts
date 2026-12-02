@@ -5,14 +5,14 @@ import { guards } from '../index.ts';
 
 const script = (code: string) =>
   drivesBrowserDirectly({
-    tool: 'mcp__capabilities__RunCapabilityScript',
+    tool: 'RunCapabilityScript',
     input: { code },
     cwd: '/home/agent',
     environment: {},
   });
 const bash = (command: string, environment: Record<string, string> = {}) =>
   drivesBrowserDirectly({
-    tool: 'Bash',
+    tool: 'bash',
     input: { command },
     cwd: '/home/agent',
     environment,
@@ -48,9 +48,9 @@ test("a shell or a file may use a browser of its own, never this agent's", () =>
   expect(bash('grep -rn connectOverCDP src/')).toBeUndefined();
   expect(
     drivesBrowserDirectly({
-      tool: 'Write',
+      tool: 'write',
       input: {
-        file_path: '/work/e2e.ts',
+        path: '/work/e2e.ts',
         content: 'await chromium.connectOverCDP(process.env.CDP_URL)',
       },
       cwd: '/work',
@@ -78,7 +78,7 @@ test("a shell or a file may use a browser of its own, never this agent's", () =>
 test('the guard is one of the agent’s guards, and its reason points at the capability', () => {
   expect(
     refusal(guards, {
-      tool: 'mcp__capabilities__RunCapabilityScript',
+      tool: 'RunCapabilityScript',
       input: { code: 'chromium.connectOverCDP("http://127.0.0.1:9223")' },
       cwd: '/home/agent',
       environment: {},
@@ -89,7 +89,7 @@ test('the guard is one of the agent’s guards, and its reason points at the cap
 
 test("the captcha solver's page, the endpoint on the context, muppet's withTab and a destructured attach are refused in a script", () => {
   for (const code of [
-    'await context.captcha.withPage(async (page) => page.click("#delete"));',
+    'await context.captcha.withTab(tab, async (page) => page.click("#delete"));',
     'await withTab(context.browserEndpoint, async (tab) => tab.goto(url));',
     'import { withTab } from "@macro-inc/muppet/utilities/browser";',
     'const { attach } = context.browser;',
@@ -98,10 +98,10 @@ test("the captcha solver's page, the endpoint on the context, muppet's withTab a
 });
 
 test("the agent's own capabilities can't connect to its browser either, while reading or editing other code that mentions it can", () => {
-  const write = (file_path: string, content: string, tool = 'Write') =>
+  const write = (path: string, content: string, tool = 'write') =>
     drivesBrowserDirectly({
       tool,
-      input: { file_path, content },
+      input: { path, content },
       cwd: '/home/agent/workspace',
       environment: {},
     });
@@ -119,7 +119,7 @@ test("the agent's own capabilities can't connect to its browser either, while re
   ).toBeUndefined();
   expect(
     drivesBrowserDirectly({
-      tool: 'Grep',
+      tool: 'read',
       input: { pattern: 'MUPPET_BROWSER_CDP_URL' },
       cwd: '/home/agent',
       environment: {},
@@ -139,9 +139,9 @@ test('a destructuring is refused only when it takes attach or withTab from the b
 test("a project's own capabilities directory isn't the agent's", () => {
   expect(
     drivesBrowserDirectly({
-      tool: 'Write',
+      tool: 'write',
       input: {
-        file_path: '/work/capabilities/e2e.ts',
+        path: '/work/capabilities/e2e.ts',
         content: 'await chromium.connectOverCDP(process.env.CDP_URL);',
       },
       cwd: '/home/agent/workspace',
@@ -150,9 +150,9 @@ test("a project's own capabilities directory isn't the agent's", () => {
   ).toBeUndefined();
   expect(
     drivesBrowserDirectly({
-      tool: 'Write',
+      tool: 'write',
       input: {
-        file_path: 'capabilities/scrape/index.ts',
+        path: 'capabilities/scrape/index.ts',
         content: 'await chromium.connectOverCDP(process.env.CDP_URL);',
       },
       cwd: '/home/agent/workspace',
@@ -162,10 +162,10 @@ test("a project's own capabilities directory isn't the agent's", () => {
 });
 
 test('an edit that removes a direct connection to the browser is allowed; one that adds it is not', () => {
-  const edit = (old_string: string, new_string: string) =>
+  const edit = (oldText: string, newText: string) =>
     drivesBrowserDirectly({
-      tool: 'Edit',
-      input: { file_path: '/work/tool/run.ts', old_string, new_string },
+      tool: 'edit',
+      input: { path: '/work/tool/run.ts', edits: [{ oldText, newText }] },
       cwd: '/home/agent/workspace',
       environment: {},
     });

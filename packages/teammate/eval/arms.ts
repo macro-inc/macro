@@ -1,23 +1,38 @@
 /**
- * The eval's arms: which brain runs a wake, on which model. A is today's
- * Claude Code; B, C and D are Pi on three providers. Each arm builds the
- * package's real brain with the real guards; the eval only measures it.
+ * Each eval arm runs Pi with the package's roles and an optional map of
+ * replacements. The runtime, guards and tool host are the teammate's own.
  */
-import { query, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { join } from 'node:path';
+import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import type { Agent } from '@macro-inc/muppet/core/agent';
-import { agentClaude, type Query } from '../behavior/agent/claude.ts';
 import type { Guard } from '../behavior/agent/guard.ts';
+import { agentPi } from '../behavior/agent/pi/index.ts';
+import { modelName } from '../behavior/agent/pi/models.ts';
+import {
+  type ModelRole,
+  type Roles,
+  resolveRoles,
+  roles,
+  rolesOverrideFile,
+} from '../behavior/agent/roles.ts';
+import { packagedSkills } from '../behavior/agent/skills.ts';
 import type { Trace } from '../behavior/agent/trace.ts';
 import type { Profile } from '../behavior/agent/wake.ts';
 import { conversationsSource } from '../behavior/capabilities/chat/entry.ts';
-import { claude } from '../behavior/context/children.ts';
+import { piSessions } from '../behavior/context/pi.ts';
+import { sessionFiles } from '../behavior/context/sessions.ts';
+import { startToolHost } from '../behavior/context/tool-host/index.ts';
 
-export type ArmName = 'A' | 'B' | 'C' | 'D';
+/** An arm's name in the role maps file, or `pi` for the defaults. */
+export type ArmName = string;
+
+/** The arm a run gets when none is named: the teammate's own brain role. */
+export const defaultArm: ArmName = 'pi';
 
 /**
- * What a run adds up about a wake, whichever brain ran it. Tokens follow
+ * What a run adds up about a wake, from its `agent.wake` span. Tokens follow
  * Anthropic's split: `input` excludes what was read from or written to the
- * cache, so a brain on another provider reports its uncached input there.
+ * cache.
  */
 export type Meter = {
   usage: {
@@ -47,84 +62,82 @@ export type BrainInputs = {
   readonly trace: Trace;
   readonly wakeId: () => string;
   readonly meter: Meter;
+  /** The run's own directory: Pi's sessions and its empty agent directory go under it. */
+  readonly runDirectory: string;
+  /** Pi's model runtime, through Macro's gateways (`models.ts`). */
+  readonly models: () => Promise<ModelRuntime>;
 };
 
 export type Arm = {
   readonly name: ArmName;
-  readonly brain: 'claude-code' | 'pi';
+  readonly brain: 'pi';
+  /** `provider/id` of the brain role's model, and how hard it thinks. */
   readonly model: string;
-  /** The brain, or why this arm can't run yet. */
-  readonly build: (
-    inputs: BrainInputs
-  ) => { readonly agent: Agent } | { readonly unavailable: string };
+  readonly build: (inputs: BrainInputs) => { readonly agent: Agent };
 };
 
-const usageOf = (message: SDKMessage): Meter['usage'] | undefined => {
-  if (message.type !== 'result') return undefined;
-  const usage = message.usage;
+/** The package's roles, as a teammate without `config/models.json` has them. */
+export const packageRoles = (): Roles =>
+  roles(undefined, join(...rolesOverrideFile));
+
+/** The teammate's own brain, Pi, on these roles: built as `index.ts` builds it, minus the computer. */
+const pi =
+  (on: Roles): Arm['build'] =>
+  (inputs) => {
+    const cwd = inputs.profile.cwd;
+    return {
+      agent: agentPi({
+        roles: on,
+        openSession: piSessions({
+          runtime: inputs.models,
+          agentDirectory: join(inputs.runDirectory, 'pi', 'agent'),
+          skills: [packagedSkills],
+        }),
+        sessions: sessionFiles({
+          directory: join(inputs.runDirectory, 'pi', 'sessions'),
+          cwd,
+          join,
+          now: () => Temporal.Now.instant().toString(),
+        }),
+        // No sandbox: the eval's run has its own checkout and home, not a computer.
+        toolHost: (environment) => startToolHost({ sandbox: [], environment }),
+        profile: () => inputs.profile,
+        environment: inputs.environment,
+        after: (milliseconds, run) => {
+          const timer = setTimeout(run, milliseconds);
+          return () => clearTimeout(timer);
+        },
+        clock: { now: () => Temporal.Now.instant() },
+        // The eval has no harness, so nothing is told when a wake ends.
+        billing: { finish: async () => undefined },
+        guards: inputs.guards,
+        record: inputs.record,
+        wakeId: inputs.wakeId,
+        trace: inputs.trace,
+        // Nobody takes over the screen in the eval: desktop calls are always the agent's.
+        screenDriver: async () => 'agent',
+        // As the live agent: a reply's request lists its conversation's messages already.
+        shownInRequest: [conversationsSource],
+      }),
+    };
+  };
+
+export const arm = (
+  name: ArmName,
+  overrides?: unknown,
+  wakeRole: ModelRole = 'brain'
+): Arm => {
+  if (name !== defaultArm && overrides === undefined)
+    throw new Error(`no arm ${name}`);
+  const on = resolveRoles(
+    overrides === undefined ? {} : overrides,
+    `arm ${name}`
+  );
+  const wake = on[wakeRole];
   return {
-    input: usage.input_tokens,
-    cacheRead: usage.cache_read_input_tokens ?? 0,
-    cacheWrite: usage.cache_creation_input_tokens ?? 0,
-    output: usage.output_tokens,
+    name,
+    brain: 'pi',
+    model: `${modelName(wake.model)} (${wake.thinking})`,
+    build: pi({ ...on, brain: wake }),
   };
 };
-
-/** The SDK's `query`, reading usage off its messages as they pass. */
-export const metered =
-  (run: Query, meter: Meter): Query =>
-  (params) => ({
-    [Symbol.asyncIterator]: async function* () {
-      for await (const message of run(params)) {
-        const usage = usageOf(message);
-        if (usage !== undefined) meter.usage = usage;
-        if (message.type === 'result') {
-          meter.costUsd = message.total_cost_usd;
-          meter.turns = message.num_turns;
-        }
-        yield message;
-      }
-    },
-  });
-
-const claudeCode =
-  (model: string): Arm['build'] =>
-  (inputs) => ({
-    agent: agentClaude({
-      query: metered(query, inputs.meter),
-      claude,
-      mcpServers: {},
-      model,
-      profile: () => inputs.profile,
-      environment: inputs.environment,
-      after: (milliseconds, run) => {
-        const timer = setTimeout(run, milliseconds);
-        return () => clearTimeout(timer);
-      },
-      guards: inputs.guards,
-      wakeId: inputs.wakeId,
-      trace: inputs.trace,
-      // Nobody takes over the screen in the eval: desktop calls are always the agent's.
-      screenDriver: async () => 'agent',
-      // As the live agent: a reply's request lists its conversation's messages already.
-      shownInRequest: [conversationsSource],
-      record: inputs.record,
-    }),
-  });
-
-/** Pi arrives with spec PR 5 (`agentPi`); until then its arms say so instead of running. */
-const pi = (): Arm['build'] => () => ({
-  unavailable: 'the Pi brain (agentPi, spec PR 5) is not in this package yet',
-});
-
-export const arms: readonly Arm[] = [
-  {
-    name: 'A',
-    brain: 'claude-code',
-    model: 'claude-sonnet-5-5',
-    build: claudeCode('claude-sonnet-5-5'),
-  },
-  { name: 'B', brain: 'pi', model: 'anthropic/claude-sonnet-5-5', build: pi() },
-  { name: 'C', brain: 'pi', model: 'openai/gpt-6.2-sol', build: pi() },
-  { name: 'D', brain: 'pi', model: 'google/gemini-4-neon', build: pi() },
-];

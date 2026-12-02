@@ -1,5 +1,8 @@
 import { throwOnErr } from '@core/util/result';
-import { refreshSharedAccess } from '@queries/access-requests/requests';
+import {
+  refreshAccessRequests,
+  refreshGrantedAccess,
+} from '@queries/access-requests/requests';
 import { accessRequestsClient } from '@service-storage/access-requests';
 import { ShareEntityType } from '@service-storage/generated/schemas/shareEntityType';
 import type { AccessRequest } from '../context/notifications-inbox-context';
@@ -26,5 +29,6 @@ export async function resolveAccessRequest(
       approve ? request.level : null
     )
   );
-  refreshSharedAccess(entity);
+  if (approve) refreshGrantedAccess(entity);
+  else refreshAccessRequests(entity);
 }
