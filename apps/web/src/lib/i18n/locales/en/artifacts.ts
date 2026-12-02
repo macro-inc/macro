@@ -101,6 +101,15 @@ export default {
   refusalWaitingForApproval: 'This shared data waits for its owner’s approval.',
   refusalNotShared: 'Nothing is shared by that name.',
   refusalCancelled: 'Cancelled.',
+  refusalNotDeclared: 'This page has no refresh by that name.',
+  refusalPaused: 'This page’s data can’t refresh while its routine is paused.',
+  refusalRoutineChanged:
+    'This page’s routine changed and waits for its owner’s approval again.',
+  refusalRoutineUnavailable: 'This page’s routine is no longer available.',
+  refusalAllowanceExhausted:
+    'This page’s data can’t refresh: its owner’s AI allowance is spent.',
+  refusalAppsNotConnected:
+    'This page’s data can’t refresh: an app its routine uses isn’t connected.',
   refusalUnavailable: 'Macro couldn’t complete this request.',
   shareWithCount: 'Share ({{count}})',
 };

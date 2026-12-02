@@ -208,6 +208,80 @@ describe('createBridge', () => {
     });
   });
 
+  it('asks for a refresh without consent and waits for the run to end', async () => {
+    const consent = vi.fn(async () => false);
+    const sleep = vi.fn(async () => {});
+    const { bridge, sent, respond } = setup({ consent, sleep });
+    respond
+      .mockResolvedValueOnce(
+        Response.json({ outcome: 'started', lastRunAt: null })
+      )
+      .mockResolvedValueOnce(Response.json({ lastRunAt: null, running: true }))
+      .mockResolvedValueOnce(
+        Response.json({ lastRunAt: '2026-12-02T12:00:00Z', running: false })
+      );
+    const answer = await bridge.handle(
+      { type: 'macro:refresh', id: 5, name: 'feed' },
+      false
+    );
+
+    expect(consent).not.toHaveBeenCalled();
+    expect(sent.map((s) => [s.init.method, s.url])).toEqual([
+      ['POST', `https://gateway.test/dss/artifacts/${ARTIFACT}/refresh/feed`],
+      ['GET', `https://gateway.test/dss/artifacts/${ARTIFACT}/refresh/feed`],
+      ['GET', `https://gateway.test/dss/artifacts/${ARTIFACT}/refresh/feed`],
+    ]);
+    expect(new Headers(sent[0]?.init.headers).get('authorization')).toBe(
+      'Bearer credential-1'
+    );
+    expect(sent[0]?.init.body).toBeUndefined();
+    expect(answer).toEqual({
+      type: 'macro:answer',
+      id: 5,
+      refresh: {
+        outcome: 'started',
+        lastRunAt: '2026-12-02T12:00:00Z',
+        finished: true,
+      },
+    });
+  });
+
+  it('answers a fresh refresh at once', async () => {
+    const sleep = vi.fn(async () => {});
+    const { bridge, sent, respond } = setup({ sleep });
+    respond.mockResolvedValueOnce(
+      Response.json({ outcome: 'fresh', lastRunAt: '2026-12-02T11:58:00Z' })
+    );
+    const answer = await bridge.handle(
+      { type: 'macro:refresh', id: 6, name: 'feed' },
+      false
+    );
+    expect(sent).toHaveLength(1);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(answer).toMatchObject({
+      refresh: { outcome: 'fresh', finished: true },
+    });
+  });
+
+  it('types a refused refresh and runs nothing for a visitor', async () => {
+    const { bridge, respond } = setup();
+    respond.mockResolvedValueOnce(
+      Response.json({ code: 'paused', message: 'paused' }, { status: 409 })
+    );
+    expect(
+      await bridge.handle({ type: 'macro:refresh', id: 1, name: 'feed' }, false)
+    ).toMatchObject({ refusal: { code: 'paused' } });
+
+    const visitor = setup({ level: () => undefined });
+    expect(
+      await visitor.bridge.handle(
+        { type: 'macro:refresh', id: 2, name: 'feed' },
+        false
+      )
+    ).toMatchObject({ refusal: { code: 'sign_in_required' } });
+    expect(visitor.sent).toHaveLength(0);
+  });
+
   it('opens only http links, after Macro shows where they go', async () => {
     const confirmOpenUrl = vi.fn(async () => true);
     const openUrl = vi.fn();

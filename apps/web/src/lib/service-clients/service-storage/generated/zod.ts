@@ -1274,6 +1274,8 @@ export const createAnchorResponse = zod
 /**
  * @summary Create an artifact with its first version. Link sharing starts off.
  */
+export const createArtifactBodyDeclaresRefreshGapSecondsMin = 0;
+
 export const createArtifactBody = zod
   .object({
     declares: zod
@@ -1340,6 +1342,31 @@ export const createArtifactBody = zod
           )
           .optional()
           .describe('Typed inputs set by whoever embeds the artifact.'),
+        refresh: zod
+          .record(
+            zod.string(),
+            zod
+              .object({
+                gapSeconds: zod
+                  .number()
+                  .min(createArtifactBodyDeclaresRefreshGapSecondsMin)
+                  .describe(
+                    "The shortest time between runs, in seconds, measured from the\nroutine's latest run whatever started it."
+                  ),
+                routine: zod
+                  .uuid()
+                  .describe(
+                    'The routine (scheduled action) a page may ask to run.'
+                  ),
+              })
+              .describe(
+                'One routine a version asks its owner to let pages run: the routine, and\nthe shortest time between its runs a page may ask for.'
+              )
+          )
+          .optional()
+          .describe(
+            "The owner's routines a page may ask to run now, by the name the page\nasks for. Declaring one runs nothing: it waits until the artifact's\nowner approves it."
+          ),
         shared: zod
           .record(
             zod.string(),
@@ -1553,6 +1580,8 @@ export const getArtifactParams = zod.object({
   document_id: zod.string().describe('The artifact document'),
 });
 
+export const getArtifactResponseCurrentDeclaresRefreshGapSecondsMin = 0;
+
 export const getArtifactResponseCurrentFilesSizeMin = 0;
 
 export const getArtifactResponseCurrentNumberMin = 0;
@@ -1626,6 +1655,33 @@ export const getArtifactResponse = zod
               )
               .optional()
               .describe('Typed inputs set by whoever embeds the artifact.'),
+            refresh: zod
+              .record(
+                zod.string(),
+                zod
+                  .object({
+                    gapSeconds: zod
+                      .number()
+                      .min(
+                        getArtifactResponseCurrentDeclaresRefreshGapSecondsMin
+                      )
+                      .describe(
+                        "The shortest time between runs, in seconds, measured from the\nroutine's latest run whatever started it."
+                      ),
+                    routine: zod
+                      .uuid()
+                      .describe(
+                        'The routine (scheduled action) a page may ask to run.'
+                      ),
+                  })
+                  .describe(
+                    'One routine a version asks its owner to let pages run: the routine, and\nthe shortest time between its runs a page may ask for.'
+                  )
+              )
+              .optional()
+              .describe(
+                "The owner's routines a page may ask to run now, by the name the page\nasks for. Declaring one runs nothing: it waits until the artifact's\nowner approves it."
+              ),
             shared: zod
               .record(
                 zod.string(),
@@ -5352,6 +5408,264 @@ export const getPublicArtifactSharedReadResponse = zod
   );
 
 /**
+ * @summary The artifact's refreshes: which routine each runs and where it stands.
+ */
+export const listArtifactRefreshesParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+export const listArtifactRefreshesResponseRefreshesItemApprovedGapSecondsMin = 0;
+
+export const listArtifactRefreshesResponseRefreshesItemDeclaredGapSecondsMin = 0;
+
+export const listArtifactRefreshesResponse = zod
+  .object({
+    callerIsOwner: zod.boolean().describe('Whether the caller is that owner.'),
+    owner: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            name: zod.string().describe('Their name.'),
+            userId: zod.string().describe('Their user id.'),
+          })
+          .describe('A person, by name.'),
+      ])
+      .optional(),
+    refreshes: zod
+      .array(
+        zod
+          .object({
+            approved: zod
+              .union([
+                zod.null(),
+                zod
+                  .object({
+                    gapSeconds: zod
+                      .number()
+                      .min(
+                        listArtifactRefreshesResponseRefreshesItemApprovedGapSecondsMin
+                      )
+                      .describe('The shortest time between runs, in seconds.'),
+                    routineId: zod.uuid().describe('The routine.'),
+                  })
+                  .describe('A declared or approved routine and its gap.'),
+              ])
+              .optional(),
+            approvedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the owner approved it.'),
+            declared: zod
+              .union([
+                zod.null(),
+                zod
+                  .object({
+                    gapSeconds: zod
+                      .number()
+                      .min(
+                        listArtifactRefreshesResponseRefreshesItemDeclaredGapSecondsMin
+                      )
+                      .describe('The shortest time between runs, in seconds.'),
+                    routineId: zod.uuid().describe('The routine.'),
+                  })
+                  .describe('A declared or approved routine and its gap.'),
+              ])
+              .optional(),
+            lastRunAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the served routine last ran.'),
+            name: zod.string().describe('The name the page asks for.'),
+            routineName: zod
+              .string()
+              .nullish()
+              .describe("The served routine's name."),
+            status: zod
+              .enum([
+                'approved',
+                'waiting',
+                'changed',
+                'undeclared',
+                'routine_changed',
+                'paused',
+                'routine_unavailable',
+              ])
+              .describe('Where a refresh stands, for the Access tab.'),
+          })
+          .describe('One refresh as the Access tab lists it.')
+      )
+      .describe(
+        'Every refresh the current version declares or a live grant serves.'
+      ),
+  })
+  .describe("An artifact's refreshes, for its Access tab.");
+
+/**
+ * @summary When a refresh's routine last ran and whether a run is in progress, for a
+page waiting on one. Never the run's output.
+ */
+export const getArtifactRefreshStatusParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+  name: zod.string().describe("The refresh's name"),
+});
+
+export const getArtifactRefreshStatusResponse = zod
+  .object({
+    lastRunAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe("When the routine's latest run started."),
+    running: zod.boolean().describe('Whether a run is in progress.'),
+  })
+  .describe("Where a refresh's routine stands.");
+
+/**
+ * @summary Ask for a refresh's routine to run now. It starts only once the approved
+gap has passed since the routine's latest run; the request passes it
+nothing.
+ */
+export const requestArtifactRefreshParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+  name: zod.string().describe("The refresh's name"),
+});
+
+export const requestArtifactRefreshResponse = zod
+  .object({
+    lastRunAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe("When the routine's latest run started, before this request."),
+    outcome: zod
+      .enum(['fresh', 'started', 'running'])
+      .describe("What a page's request did."),
+  })
+  .describe("What a page's request did.");
+
+/**
+ * @summary Let pages run a refresh's routine. Owner only, in person; the routine
+must be theirs, and the approval pins its current revision.
+ */
+export const approveArtifactRefreshParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+  name: zod.string().describe("The refresh's name"),
+});
+
+export const approveArtifactRefreshBodyGapSecondsMin = 0;
+
+export const approveArtifactRefreshBody = zod
+  .object({
+    gapSeconds: zod
+      .number()
+      .min(approveArtifactRefreshBodyGapSecondsMin)
+      .describe('The gap shown, in seconds.'),
+    routineId: zod.uuid().describe('The routine shown.'),
+  })
+  .describe(
+    "The owner's approval: the routine and gap the dialog showed, which must\nstill be what the artifact declares."
+  );
+
+export const approveArtifactRefreshResponseApprovedGapSecondsMin = 0;
+
+export const approveArtifactRefreshResponseDeclaredGapSecondsMin = 0;
+
+export const approveArtifactRefreshResponse = zod
+  .object({
+    approved: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            gapSeconds: zod
+              .number()
+              .min(approveArtifactRefreshResponseApprovedGapSecondsMin)
+              .describe('The shortest time between runs, in seconds.'),
+            routineId: zod.uuid().describe('The routine.'),
+          })
+          .describe('A declared or approved routine and its gap.'),
+      ])
+      .optional(),
+    approvedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the owner approved it.'),
+    declared: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            gapSeconds: zod
+              .number()
+              .min(approveArtifactRefreshResponseDeclaredGapSecondsMin)
+              .describe('The shortest time between runs, in seconds.'),
+            routineId: zod.uuid().describe('The routine.'),
+          })
+          .describe('A declared or approved routine and its gap.'),
+      ])
+      .optional(),
+    lastRunAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the served routine last ran.'),
+    name: zod.string().describe('The name the page asks for.'),
+    routineName: zod.string().nullish().describe("The served routine's name."),
+    status: zod
+      .enum([
+        'approved',
+        'waiting',
+        'changed',
+        'undeclared',
+        'routine_changed',
+        'paused',
+        'routine_unavailable',
+      ])
+      .describe('Where a refresh stands, for the Access tab.'),
+  })
+  .describe('One refresh as the Access tab lists it.');
+
+/**
+ * @summary What approving a refresh would let pages run. Owner only, in person.
+ */
+export const previewArtifactRefreshParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+  name: zod.string().describe("The refresh's name"),
+});
+
+export const previewArtifactRefreshResponseGapSecondsMin = 0;
+
+export const previewArtifactRefreshResponse = zod
+  .object({
+    apps: zod.array(zod.string()).describe('The apps it lists, by name.'),
+    enabled: zod
+      .boolean()
+      .describe(
+        "Whether it runs on its own triggers; a page's request needs it too."
+      ),
+    gapSeconds: zod
+      .number()
+      .min(previewArtifactRefreshResponseGapSecondsMin)
+      .describe('The declared gap, in seconds.'),
+    hasAgentStep: zod
+      .boolean()
+      .describe(
+        'Whether a step hands the run to a model, billed to the owner.'
+      ),
+    lastRunAt: zod.iso.datetime({}).nullish().describe('When it last ran.'),
+    name: zod.string().describe('The name the page asks for.'),
+    routineId: zod.uuid().describe('The declared routine.'),
+    routineName: zod.string().describe("The routine's name."),
+  })
+  .describe('What approving a refresh would let pages run.');
+
+/**
+ * @summary Stop letting pages run a refresh's routine. Owner only, in person.
+ */
+export const revokeArtifactRefreshParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+  name: zod.string().describe("The refresh's name"),
+});
+
+/**
  * @summary "Report this page": a visitor's report of a public page, for the owner's
 team admins to review. Only a page that serves can be reported.
  */
@@ -5709,6 +6023,8 @@ export const publishArtifactVersionParams = zod.object({
   document_id: zod.string().describe('The artifact document'),
 });
 
+export const publishArtifactVersionBodyDeclaresRefreshGapSecondsMin = 0;
+
 export const publishArtifactVersionBodyBaseVersionMin = 0;
 
 export const publishArtifactVersionBody = zod
@@ -5777,6 +6093,31 @@ export const publishArtifactVersionBody = zod
           )
           .optional()
           .describe('Typed inputs set by whoever embeds the artifact.'),
+        refresh: zod
+          .record(
+            zod.string(),
+            zod
+              .object({
+                gapSeconds: zod
+                  .number()
+                  .min(publishArtifactVersionBodyDeclaresRefreshGapSecondsMin)
+                  .describe(
+                    "The shortest time between runs, in seconds, measured from the\nroutine's latest run whatever started it."
+                  ),
+                routine: zod
+                  .uuid()
+                  .describe(
+                    'The routine (scheduled action) a page may ask to run.'
+                  ),
+              })
+              .describe(
+                'One routine a version asks its owner to let pages run: the routine, and\nthe shortest time between its runs a page may ask for.'
+              )
+          )
+          .optional()
+          .describe(
+            "The owner's routines a page may ask to run now, by the name the page\nasks for. Declaring one runs nothing: it waits until the artifact's\nowner approves it."
+          ),
         shared: zod
           .record(
             zod.string(),
@@ -5869,6 +6210,8 @@ export const getArtifactVersionParams = zod.object({
     .describe('The version number'),
 });
 
+export const getArtifactVersionResponseDeclaresRefreshGapSecondsMin = 0;
+
 export const getArtifactVersionResponseFilesSizeMin = 0;
 
 export const getArtifactVersionResponseNumberMin = 0;
@@ -5940,6 +6283,31 @@ export const getArtifactVersionResponse = zod
           )
           .optional()
           .describe('Typed inputs set by whoever embeds the artifact.'),
+        refresh: zod
+          .record(
+            zod.string(),
+            zod
+              .object({
+                gapSeconds: zod
+                  .number()
+                  .min(getArtifactVersionResponseDeclaresRefreshGapSecondsMin)
+                  .describe(
+                    "The shortest time between runs, in seconds, measured from the\nroutine's latest run whatever started it."
+                  ),
+                routine: zod
+                  .uuid()
+                  .describe(
+                    'The routine (scheduled action) a page may ask to run.'
+                  ),
+              })
+              .describe(
+                'One routine a version asks its owner to let pages run: the routine, and\nthe shortest time between its runs a page may ask for.'
+              )
+          )
+          .optional()
+          .describe(
+            "The owner's routines a page may ask to run now, by the name the page\nasks for. Declaring one runs nothing: it waits until the artifact's\nowner approves it."
+          ),
         shared: zod
           .record(
             zod.string(),

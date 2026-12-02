@@ -1434,6 +1434,21 @@ export type ApprovePairingRequest = {
 };
 
 /**
+ * The owner's approval: the routine and gap the dialog showed, which must
+ * still be what the artifact declares.
+ */
+export type ApproveRefreshRequest = {
+    /**
+     * The gap shown, in seconds.
+     */
+    gapSeconds: number;
+    /**
+     * The routine shown.
+     */
+    routineId: string;
+};
+
+/**
  * `POST /artifacts/{document_id}/shared/{name}/approve`.
  */
 export type ApproveSharedReadRequest = {
@@ -1546,6 +1561,14 @@ export type ArtifactDeclares = {
      */
     props?: {
         [key: string]: ArtifactPropDeclaration;
+    };
+    /**
+     * The owner's routines a page may ask to run now, by the name the page
+     * asks for. Declaring one runs nothing: it waits until the artifact's
+     * owner approves it.
+     */
+    refresh?: {
+        [key: string]: ArtifactRefreshDeclaration;
     };
     /**
      * The reads the owner shares with everyone who can open it, by the name
@@ -1696,6 +1719,22 @@ export type ArtifactRailPinsResponse = {
      * Oldest first; only artifacts the caller can still open.
      */
     pins: Array<ArtifactRailPinResponse>;
+};
+
+/**
+ * One routine a version asks its owner to let pages run: the routine, and
+ * the shortest time between its runs a page may ask for.
+ */
+export type ArtifactRefreshDeclaration = {
+    /**
+     * The shortest time between runs, in seconds, measured from the
+     * routine's latest run whatever started it.
+     */
+    gapSeconds: number;
+    /**
+     * The routine (scheduled action) a page may ask to run.
+     */
+    routine: string;
 };
 
 /**
@@ -19624,6 +19663,162 @@ export type RecordEntriesRequest = {
 export type RecordingBytes = Blob | File;
 
 /**
+ * What a page's request did.
+ */
+export type RefreshAnswerResponse = {
+    /**
+     * When the routine's latest run started, before this request.
+     */
+    lastRunAt?: string | null;
+    /**
+     * What happened.
+     */
+    outcome: RefreshOutcome;
+};
+
+/**
+ * Why a page's refresh did not run, for the page to tell its viewer.
+ */
+export type RefreshErrorCode = 'waiting_for_approval' | 'not_declared' | 'paused' | 'routine_changed' | 'routine_unavailable' | 'allowance_exhausted' | 'apps_not_connected' | 'unavailable';
+
+/**
+ * A refresh's refusal: the message, and a code a page can act on.
+ */
+export type RefreshErrorResponse = {
+    /**
+     * Which refusal.
+     */
+    code: RefreshErrorCode;
+    /**
+     * What happened, in words.
+     */
+    message: string;
+    /**
+     * Who must approve it, by name, while it waits.
+     */
+    owner?: string | null;
+};
+
+/**
+ * What a page's request did.
+ */
+export type RefreshOutcome = 'fresh' | 'started' | 'running';
+
+/**
+ * What approving a refresh would let pages run.
+ */
+export type RefreshPreviewResponse = {
+    /**
+     * The apps it lists, by name.
+     */
+    apps: Array<string>;
+    /**
+     * Whether it runs on its own triggers; a page's request needs it too.
+     */
+    enabled: boolean;
+    /**
+     * The declared gap, in seconds.
+     */
+    gapSeconds: number;
+    /**
+     * Whether a step hands the run to a model, billed to the owner.
+     */
+    hasAgentStep: boolean;
+    /**
+     * When it last ran.
+     */
+    lastRunAt?: string | null;
+    /**
+     * The name the page asks for.
+     */
+    name: string;
+    /**
+     * The declared routine.
+     */
+    routineId: string;
+    /**
+     * The routine's name.
+     */
+    routineName: string;
+};
+
+/**
+ * One refresh as the Access tab lists it.
+ */
+export type RefreshResponse = {
+    approved?: null | RefreshTermsResponse;
+    /**
+     * When the owner approved it.
+     */
+    approvedAt?: string | null;
+    declared?: null | RefreshTermsResponse;
+    /**
+     * When the served routine last ran.
+     */
+    lastRunAt?: string | null;
+    /**
+     * The name the page asks for.
+     */
+    name: string;
+    /**
+     * The served routine's name.
+     */
+    routineName?: string | null;
+    /**
+     * Where it stands.
+     */
+    status: RefreshStatus;
+};
+
+/**
+ * Where a refresh's routine stands.
+ */
+export type RefreshRunStatusResponse = {
+    /**
+     * When the routine's latest run started.
+     */
+    lastRunAt?: string | null;
+    /**
+     * Whether a run is in progress.
+     */
+    running: boolean;
+};
+
+/**
+ * Where a refresh stands, for the Access tab.
+ */
+export type RefreshStatus = 'approved' | 'waiting' | 'changed' | 'undeclared' | 'routine_changed' | 'paused' | 'routine_unavailable';
+
+/**
+ * A declared or approved routine and its gap.
+ */
+export type RefreshTermsResponse = {
+    /**
+     * The shortest time between runs, in seconds.
+     */
+    gapSeconds: number;
+    /**
+     * The routine.
+     */
+    routineId: string;
+};
+
+/**
+ * An artifact's refreshes, for its Access tab.
+ */
+export type RefreshesResponse = {
+    /**
+     * Whether the caller is that owner.
+     */
+    callerIsOwner: boolean;
+    owner?: null | SharedReadPersonResponse;
+    /**
+     * Every refresh the current version declares or a live grant serves.
+     */
+    refreshes: Array<RefreshResponse>;
+};
+
+/**
  * Batched registration, also used to renew an unchanged descriptor's grant.
  */
 export type RegisterUploads = {
@@ -27807,6 +28002,216 @@ export type GetPublicArtifactSharedReadResponses = {
 };
 
 export type GetPublicArtifactSharedReadResponse = GetPublicArtifactSharedReadResponses[keyof GetPublicArtifactSharedReadResponses];
+
+export type ListArtifactRefreshesData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/refresh';
+};
+
+export type ListArtifactRefreshesErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type ListArtifactRefreshesError = ListArtifactRefreshesErrors[keyof ListArtifactRefreshesErrors];
+
+export type ListArtifactRefreshesResponses = {
+    200: RefreshesResponse;
+};
+
+export type ListArtifactRefreshesResponse = ListArtifactRefreshesResponses[keyof ListArtifactRefreshesResponses];
+
+export type GetArtifactRefreshStatusData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The refresh's name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/refresh/{name}';
+};
+
+export type GetArtifactRefreshStatusErrors = {
+    401: ErrorResponse;
+    /**
+     * Here only by the public link
+     */
+    403: ErrorResponse;
+    /**
+     * Not a refresh of this artifact
+     */
+    404: RefreshErrorResponse;
+    /**
+     * Waiting for approval, paused or changed
+     */
+    409: RefreshErrorResponse;
+};
+
+export type GetArtifactRefreshStatusError = GetArtifactRefreshStatusErrors[keyof GetArtifactRefreshStatusErrors];
+
+export type GetArtifactRefreshStatusResponses = {
+    200: RefreshRunStatusResponse;
+};
+
+export type GetArtifactRefreshStatusResponse = GetArtifactRefreshStatusResponses[keyof GetArtifactRefreshStatusResponses];
+
+export type RequestArtifactRefreshData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The refresh's name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/refresh/{name}';
+};
+
+export type RequestArtifactRefreshErrors = {
+    401: ErrorResponse;
+    /**
+     * Here only by the public link
+     */
+    403: ErrorResponse;
+    /**
+     * Not a refresh of this artifact
+     */
+    404: RefreshErrorResponse;
+    /**
+     * Waiting for approval, paused, changed or refused
+     */
+    409: RefreshErrorResponse;
+    429: ErrorResponse;
+    /**
+     * Routines are unavailable
+     */
+    503: RefreshErrorResponse;
+};
+
+export type RequestArtifactRefreshError = RequestArtifactRefreshErrors[keyof RequestArtifactRefreshErrors];
+
+export type RequestArtifactRefreshResponses = {
+    200: RefreshAnswerResponse;
+};
+
+export type RequestArtifactRefreshResponse = RequestArtifactRefreshResponses[keyof RequestArtifactRefreshResponses];
+
+export type ApproveArtifactRefreshData = {
+    body: ApproveRefreshRequest;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The refresh's name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/refresh/{name}/approve';
+};
+
+export type ApproveArtifactRefreshErrors = {
+    401: ErrorResponse;
+    /**
+     * Not the artifact's or the routine's owner
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    /**
+     * The artifact now declares another routine or gap
+     */
+    409: ErrorResponse;
+};
+
+export type ApproveArtifactRefreshError = ApproveArtifactRefreshErrors[keyof ApproveArtifactRefreshErrors];
+
+export type ApproveArtifactRefreshResponses = {
+    200: RefreshResponse;
+};
+
+export type ApproveArtifactRefreshResponse = ApproveArtifactRefreshResponses[keyof ApproveArtifactRefreshResponses];
+
+export type PreviewArtifactRefreshData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The refresh's name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/refresh/{name}/preview';
+};
+
+export type PreviewArtifactRefreshErrors = {
+    401: ErrorResponse;
+    /**
+     * Not the artifact's or the routine's owner
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type PreviewArtifactRefreshError = PreviewArtifactRefreshErrors[keyof PreviewArtifactRefreshErrors];
+
+export type PreviewArtifactRefreshResponses = {
+    200: RefreshPreviewResponse;
+};
+
+export type PreviewArtifactRefreshResponse = PreviewArtifactRefreshResponses[keyof PreviewArtifactRefreshResponses];
+
+export type RevokeArtifactRefreshData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The refresh's name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/refresh/{name}/revoke';
+};
+
+export type RevokeArtifactRefreshErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type RevokeArtifactRefreshError = RevokeArtifactRefreshErrors[keyof RevokeArtifactRefreshErrors];
+
+export type RevokeArtifactRefreshResponses = {
+    204: void;
+};
+
+export type RevokeArtifactRefreshResponse = RevokeArtifactRefreshResponses[keyof RevokeArtifactRefreshResponses];
 
 export type ReportArtifactData = {
     body: ReportArtifactRequest;

@@ -132,3 +132,9 @@ to an artifact the person can no longer open is not shown.
   Freeze, and how many people can't open the database today. While reads
   wait, the owner sees a bar under the header with Review and a count on
   Share. A database's share dialog lists the artifacts sharing it.
+- Refreshes: a version that declares `refresh` shows "Routines the page can
+  run" in the Access card, each with its routine, gap and last run. The owner
+  gets Approve (Review once the page or the routine changed) and Revoke;
+  Approve opens a dialog naming the routine, its apps, whether it costs a
+  model call per run, and the gap. A page calling `macro.refresh(name)` runs
+  the routine as its owner at most once per gap; a visitor runs nothing.

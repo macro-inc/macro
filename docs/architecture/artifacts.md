@@ -4,11 +4,12 @@ An artifact is an HTML page an agent writes and saves as a Macro document.
 This page covers what is built: the document type, versions, where files
 live, how a page is served and framed, the content token, the runtime that
 lets a page call the SDK as its viewer, consent, embeds, rail pins, sharing,
-the agent surface, an artifact's own database, shared reads and public links.
+the agent surface, an artifact's own database, shared reads, public links and
+refreshes from a routine.
 The product design and the phases still to come are in
 [the artifacts platform design](../design/artifacts-platform.md); this is
 phases 2 (static artifacts), 3 (the runtime), 4 (its own database), 5
-(shared reads) and 6 (public links). Code: `crates/artifacts`, hosted by
+(shared reads), 6 (refresh from a routine) and 7 (public links). Code: `crates/artifacts`, hosted by
 `services/document_storage_service`, and `apps/web/src/features/block-artifact`.
 
 Everything here is behind the `enable-artifacts` flag: the web app hides the
@@ -68,7 +69,11 @@ artifact_versions
   the id the artifact keeps (see [Its own database](#its-own-database)).
   Shared reads are accepted: `"shared": {"quotas": {"savedQuery": "<id>"}}`
   (names are lowercase slugs, at most 20), and declaring one shares nothing
-  until the owner approves it (see [Shared reads](#shared-reads)).
+  until the owner approves it (see [Shared reads](#shared-reads)). So are
+  refreshes: `"refresh": {"feed": {"routine": "<id>", "gapSeconds": 300}}`
+  (at most 10, a gap of 60 to 86,400 seconds, names not repeating a shared
+  read's), which run nothing until the owner approves them (see
+  [Refresh from a routine](#refresh-from-a-routine)).
 
 Validation (`domain/manifest.rs`): `index.html` is required; at most 255
 files, 16 MiB a file, 64 MiB a version; paths are relative, `/`-separated,
@@ -127,7 +132,8 @@ it (UNIQUE: one artifact per database).
 - **Routines feed it.** The owner's routines reach it as any database they
   own: `artifact.database()` in the SDK, or a routine knob of kind
   `database`. Data from a connected app reaches a page that way: a routine
-  writes it into the artifact's database, and the page reads it.
+  writes it into the artifact's database, and the page reads it, and can ask
+  the routine to run now (see [Refresh from a routine](#refresh-from-a-routine)).
 
 ## API
 
@@ -341,6 +347,7 @@ to the frame; the client's hosts are placeholders
 | `viewer` / `onViewerChange` | `{signedIn, level, canChange, consented}`; `level` is `view`, `use`, `edit` or `owner`, so a page can show controls as unavailable. |
 | `props` / `onPropsChange` | The properties the embedding host set. |
 | `shared(name)` | A shared read: `{result, sharedBy: {name}, refreshedAt, frozen}`. |
+| `refresh(name)` | Asks the routine the owner approved under `name` to run now, and resolves once the run ends: `{outcome: fresh \| started \| running, lastRunAt, finished}`. |
 | `openUrl(url)` | Opens an `http(s)` link after Macro's dialog shows where it goes. |
 | `requestAccess({type, id})` | Starts the existing access request for an item, after Macro's dialog. Needs a gesture. |
 | `refusal(error)` | The typed refusal behind an error: `{code, message, entity?}`. |
@@ -444,7 +451,12 @@ each request, with every routing rule in one place, `bridge/routing.ts`:
 
 Shared reads go to `GET /artifacts/{id}/shared/{name}` (see
 [Shared reads](#shared-reads)); its 409 `waiting_for_approval` and 404
-`not_shared` reach the page as those refusals. `POST
+`not_shared` reach the page as those refusals. A refresh (`macro:refresh`)
+goes to `POST /artifacts/{id}/refresh/{name}` with the credential and no
+consent or gesture, since nothing acts as the viewer; while a run is in
+progress the frame asks `GET` every 2 seconds, for up to 3 minutes. A
+visitor gets `sign_in_required`, and a raw SDK request to any
+`/artifacts/{id}/refresh` route is refused as a control route. `POST
 /artifacts/{id}/database/ops` belongs to the artifact's own database phase;
 until it lands, a "Can use" viewer's own-database ops get its 404.
 
@@ -610,6 +622,58 @@ database's share dialog. Channel sharing reads `artifact_grants` rows with
 `revoked_at IS NULL` to keep an artifact that shares data passed on by its
 owner alone.
 
+## Refresh from a routine
+
+A page asks a routine its owner approved to run now, so data the routine
+writes into the artifact's database (from a connected app, through the
+routine's code step) is current when someone opens it. `domain/refresh/`,
+`outbound/pg_routine_grants.rs`, `inbound/refresh_router.rs`; DSS reads and
+runs routines through `outbound/artifact_refresh.rs`.
+
+- **Grants.** An approval is an `artifact_grants` row of kind `routine`:
+  `target_id` the routine, `config` `{gapSeconds, revision}`, no database.
+  An artifact's live approvals share one name space with its shared reads;
+  approving replaces whatever live grant had the name.
+- **Approval.** Only the recorded owner, in person, approves, and only a
+  routine they own; the approval pins the routine's
+  `configuration_revision`. A version declaring another routine or gap waits
+  while the approved one serves; a newer routine revision (anyone with Edit
+  on the routine can change it) stops refreshes until the owner approves
+  again.
+- **A request** (`POST /artifacts/{id}/refresh/{name}`, View, signed in, not
+  only by the link, 120 per artifact and viewer every 10 minutes) passes
+  nothing to the routine. It checks the live grant, that the approver is
+  still on their team (else revoked), still the artifact's recorded owner and
+  the routine's owner (else revoked), the revision, and that the routine is
+  enabled (a paused routine still runs by hand, so this checks it). A run in
+  progress answers `running`; one that started within the gap answers
+  `fresh`; otherwise it starts one through `POST
+  /scheduled-actions/{id}/execute` as an internal caller acting for the
+  approver, whose 409 answers `running` and whose 402, 422 and 503 answer
+  `allowance_exhausted`, `apps_not_connected` and `unavailable`.
+- **Routine facts** come from `GET /scheduled-actions/{id}` (owner, name,
+  enabled, revision, apps, agent steps, `claimed`) and its `/history`; a claim
+  younger than 20 minutes is a run in progress, and the latest run is the
+  newest of the history's start times and that claim.
+- **Scopes.** `POST /artifacts/{id}/refresh/{name}` is in
+  `agent_correlation::scope`'s `ARTIFACT_PAGE_ROUTES`: both artifact scopes
+  allow it and every background scope refuses it.
+
+| Route | Access | Does |
+| --- | --- | --- |
+| `GET /artifacts/{id}/refresh` | view | Every declared or approved refresh: status, terms, routine name, last run. |
+| `POST /artifacts/{id}/refresh/{name}` | view, signed in, own view | Ask for a run: `{outcome, lastRunAt}`, or a `RefreshErrorResponse` code. |
+| `GET /artifacts/{id}/refresh/{name}` | view, signed in, own view | When the routine last ran and whether a run is in progress. |
+| `GET /artifacts/{id}/refresh/{name}/preview` | recorded owner, in person | The routine, its apps, agent steps, enabled, the gap. |
+| `POST /artifacts/{id}/refresh/{name}/approve` | recorded owner, in person | Approve the routine and gap shown, pinning its revision. |
+| `POST /artifacts/{id}/refresh/{name}/revoke` | recorded owner, in person | Stop letting pages run it. |
+
+The Access tab lists them under "Routines the page can run", with Approve,
+Review and Revoke for the owner and a count on Share while one waits; the
+approval dialog names the routine, its apps, whether an agent step costs a
+model call each run, and the gap. Someone else declaring or changing a
+refresh tells the owner through the shared-read notification.
+
 ## Public links
 
 Off until a team admin turns on "Allow public artifact links" (Settings →
@@ -684,8 +748,11 @@ page that keeps data; it is refused when someone saved after its base
 version. The namespace's `@agent` guidance tells agents what a page cannot do
 (no network, CDN, forms or popups; relative URLs), never to write workspace
 data into a page's files, and to bring a connected app's data in through a
-routine that writes the artifact's database. A shared read declares a
-`SavedQuery` (one found by id with `SavedQuery.byId` serves). `POST /view`,
+routine that writes the artifact's database, declared under `refresh` so the
+page can run it with `macro.refresh(name)`. A shared read declares a
+`SavedQuery` (one found by id with `SavedQuery.byId` serves); a refresh
+declares a `Routine` and `gapSeconds` (300 by default). The refresh routes
+are the web app's and are skipped there. `POST /view`,
 the database ops route, the runtime's routes and the public link's routes
 are the web app's and are skipped there. There is no AI tool for the channel
 bot yet: an agent in a channel publishes through code mode.
@@ -752,6 +819,12 @@ Shared reads: `artifact.shared_read.{overview,preview,approve,revoke,refresh_now
 per grant (outcome, row count), `artifact.shared_read.refresh_round` per
 refresher round, `kafka.process` → `artifact.shared_read.database_changed` /
 `database_deleted` per database event, and `artifact.shared_read.version_saved`.
+
+Refreshes: `artifact.routine_refresh` per page request (document id, name,
+grant and routine id, outcome `fresh`, `started`, `running` or `refused`)
+around `artifact.refresh.read_routine` and `artifact.refresh.run_now`
+(status), whose calls carry the trace to the scheduler, so the run and its
+`routine.connected_app_call` spans join it; `artifact.refresh.{overview,preview,approve,revoke,status,version_saved}`.
 
 ## Infrastructure
 

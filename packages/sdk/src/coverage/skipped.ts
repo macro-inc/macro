@@ -380,6 +380,15 @@ export const storageExcluded = [
   'previewArtifactSharedRead',
   'refreshArtifactSharedRead',
   'revokeArtifactSharedRead',
+  // Letting pages run a routine is the artifact owner's decision in person,
+  // in Macro's own dialog, like sharing a read. A page asks for a run with
+  // `macro.refresh(name)`, which Macro's frame performs, never the SDK.
+  'approveArtifactRefresh',
+  'getArtifactRefreshStatus',
+  'listArtifactRefreshes',
+  'previewArtifactRefresh',
+  'requestArtifactRefresh',
+  'revokeArtifactRefresh',
   // Superseded in the SDK by createCrmPipelineWithFields, which also takes
   // stages and fields.
   'createCrmPipeline',

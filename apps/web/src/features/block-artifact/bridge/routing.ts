@@ -84,11 +84,19 @@ export function isRead(method: string, path: string): boolean {
   );
 }
 
-/** The runtime's own control routes: a page never calls them itself. */
+/**
+ * The runtime's own control routes: a page never calls them itself. Its
+ * refreshes go through `macro.refresh`, which the frame performs.
+ */
 function isControlRoute(path: string): boolean {
-  return /^\/artifacts\/(pins$|[^/]+\/(credential|consent|pin|view)$)/.test(
+  return /^\/artifacts\/(pins$|[^/]+\/((credential|consent|pin|view)$|refresh(\/|$)))/.test(
     path
   );
+}
+
+/** `/artifacts/{id}/refresh/{name}` for this artifact. */
+export function refreshPath(documentId: string, name: string): string {
+  return `/artifacts/${encodeURIComponent(documentId)}/refresh/${encodeURIComponent(name)}`;
 }
 
 /** `/artifacts/{id}/shared/{name}` for this artifact. */

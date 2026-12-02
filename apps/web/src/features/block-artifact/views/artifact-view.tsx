@@ -10,6 +10,7 @@ import { VersionBanner } from '../components/version-banner';
 import type { ArtifactSelection } from '../primitives/create-artifact-selection';
 import { useArtifactShare } from '../primitives/use-artifact-share';
 import { useArtifact, useRestoreArtifactVersion } from '../queries/artifact';
+import { useRefreshes, waitingRefreshCount } from '../queries/refresh';
 import { useSharedReads, waitingCount } from '../queries/shared-reads';
 
 /** The page of the version and scene the block shows, in Macro's frame. */
@@ -21,8 +22,10 @@ export function ArtifactView(props: { selection: ArtifactSelection }) {
   const restore = useRestoreArtifactVersion(() => blockId);
   const sharedReads = useSharedReads(() => blockId);
   const reviewSharedReads = useArtifactShare(blockId, true);
+  const refreshes = useRefreshes(() => blockId);
   const waiting = () =>
-    waitingCount(sharedReads.isSuccess ? sharedReads.data : undefined);
+    waitingCount(sharedReads.isSuccess ? sharedReads.data : undefined) +
+    waitingRefreshCount(refreshes.isSuccess ? refreshes.data : undefined);
 
   const current = () =>
     artifact.isSuccess ? artifact.data.current.number : undefined;

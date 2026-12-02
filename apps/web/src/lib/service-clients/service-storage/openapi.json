@@ -1908,6 +1908,452 @@
         }
       }
     },
+    "/artifacts/{document_id}/refresh": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "The artifact's refreshes: which routine each runs and where it stands.",
+        "operationId": "list_artifact_refreshes",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/refresh/{name}": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "When a refresh's routine last ran and whether a run is in progress, for a\npage waiting on one. Never the run's output.",
+        "operationId": "get_artifact_refresh_status",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The refresh's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshRunStatusResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Here only by the public link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a refresh of this artifact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Waiting for approval, paused or changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "Ask for a refresh's routine to run now. It starts only once the approved\ngap has passed since the routine's latest run; the request passes it\nnothing.",
+        "operationId": "request_artifact_refresh",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The refresh's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshAnswerResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Here only by the public link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a refresh of this artifact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Waiting for approval, paused, changed or refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Routines are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/refresh/{name}/approve": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "Let pages run a refresh's routine. Owner only, in person; the routine\nmust be theirs, and the approval pins its current revision.",
+        "operationId": "approve_artifact_refresh",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The refresh's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveRefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the artifact's or the routine's owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The artifact now declares another routine or gap",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/refresh/{name}/preview": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "What approving a refresh would let pages run. Owner only, in person.",
+        "operationId": "preview_artifact_refresh",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The refresh's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshPreviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the artifact's or the routine's owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/refresh/{name}/revoke": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "Stop letting pages run a refresh's routine. Owner only, in person.",
+        "operationId": "revoke_artifact_refresh",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The refresh's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/artifacts/{document_id}/reports": {
       "post": {
         "tags": ["artifacts"],
@@ -37095,6 +37541,24 @@
           }
         }
       },
+      "ApproveRefreshRequest": {
+        "type": "object",
+        "description": "The owner's approval: the routine and gap the dialog showed, which must\nstill be what the artifact declares.",
+        "required": ["routineId", "gapSeconds"],
+        "properties": {
+          "gapSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The gap shown, in seconds.",
+            "minimum": 0
+          },
+          "routineId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The routine shown."
+          }
+        }
+      },
       "ApproveSharedReadRequest": {
         "type": "object",
         "description": "`POST /artifacts/{document_id}/shared/{name}/approve`.",
@@ -37242,6 +37706,16 @@
             "description": "Typed inputs set by whoever embeds the artifact.",
             "additionalProperties": {
               "$ref": "#/components/schemas/ArtifactPropDeclaration"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "refresh": {
+            "type": "object",
+            "description": "The owner's routines a page may ask to run now, by the name the page\nasks for. Declaring one runs nothing: it waits until the artifact's\nowner approves it.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ArtifactRefreshDeclaration"
             },
             "propertyNames": {
               "type": "string"
@@ -37465,6 +37939,24 @@
               "$ref": "#/components/schemas/ArtifactRailPinResponse"
             },
             "description": "Oldest first; only artifacts the caller can still open."
+          }
+        }
+      },
+      "ArtifactRefreshDeclaration": {
+        "type": "object",
+        "description": "One routine a version asks its owner to let pages run: the routine, and\nthe shortest time between its runs a page may ask for.",
+        "required": ["routine", "gapSeconds"],
+        "properties": {
+          "gapSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The shortest time between runs, in seconds, measured from the\nroutine's latest run whatever started it.",
+            "minimum": 0
+          },
+          "routine": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The routine (scheduled action) a page may ask to run."
           }
         }
       },
@@ -65559,6 +66051,241 @@
         "type": "string",
         "format": "binary",
         "description": "OpenAPI representation of streamed recording bytes."
+      },
+      "RefreshAnswerResponse": {
+        "type": "object",
+        "description": "What a page's request did.",
+        "required": ["outcome"],
+        "properties": {
+          "lastRunAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the routine's latest run started, before this request."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RefreshOutcome",
+            "description": "What happened."
+          }
+        }
+      },
+      "RefreshErrorCode": {
+        "type": "string",
+        "description": "Why a page's refresh did not run, for the page to tell its viewer.",
+        "enum": [
+          "waiting_for_approval",
+          "not_declared",
+          "paused",
+          "routine_changed",
+          "routine_unavailable",
+          "allowance_exhausted",
+          "apps_not_connected",
+          "unavailable"
+        ]
+      },
+      "RefreshErrorResponse": {
+        "type": "object",
+        "description": "A refresh's refusal: the message, and a code a page can act on.",
+        "required": ["message", "code"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/RefreshErrorCode",
+            "description": "Which refusal."
+          },
+          "message": {
+            "type": "string",
+            "description": "What happened, in words."
+          },
+          "owner": {
+            "type": ["string", "null"],
+            "description": "Who must approve it, by name, while it waits."
+          }
+        }
+      },
+      "RefreshOutcome": {
+        "type": "string",
+        "description": "What a page's request did.",
+        "enum": ["fresh", "started", "running"]
+      },
+      "RefreshPreviewResponse": {
+        "type": "object",
+        "description": "What approving a refresh would let pages run.",
+        "required": [
+          "name",
+          "routineId",
+          "gapSeconds",
+          "routineName",
+          "apps",
+          "hasAgentStep",
+          "enabled"
+        ],
+        "properties": {
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The apps it lists, by name."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether it runs on its own triggers; a page's request needs it too."
+          },
+          "gapSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The declared gap, in seconds.",
+            "minimum": 0
+          },
+          "hasAgentStep": {
+            "type": "boolean",
+            "description": "Whether a step hands the run to a model, billed to the owner."
+          },
+          "lastRunAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When it last ran."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the page asks for."
+          },
+          "routineId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The declared routine."
+          },
+          "routineName": {
+            "type": "string",
+            "description": "The routine's name."
+          }
+        }
+      },
+      "RefreshResponse": {
+        "type": "object",
+        "description": "One refresh as the Access tab lists it.",
+        "required": ["name", "status"],
+        "properties": {
+          "approved": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RefreshTermsResponse",
+                "description": "What the owner approved, while it serves."
+              }
+            ]
+          },
+          "approvedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the owner approved it."
+          },
+          "declared": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RefreshTermsResponse",
+                "description": "What the current version declares."
+              }
+            ]
+          },
+          "lastRunAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the served routine last ran."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the page asks for."
+          },
+          "routineName": {
+            "type": ["string", "null"],
+            "description": "The served routine's name."
+          },
+          "status": {
+            "$ref": "#/components/schemas/RefreshStatus",
+            "description": "Where it stands."
+          }
+        }
+      },
+      "RefreshRunStatusResponse": {
+        "type": "object",
+        "description": "Where a refresh's routine stands.",
+        "required": ["running"],
+        "properties": {
+          "lastRunAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the routine's latest run started."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is in progress."
+          }
+        }
+      },
+      "RefreshStatus": {
+        "type": "string",
+        "description": "Where a refresh stands, for the Access tab.",
+        "enum": [
+          "approved",
+          "waiting",
+          "changed",
+          "undeclared",
+          "routine_changed",
+          "paused",
+          "routine_unavailable"
+        ]
+      },
+      "RefreshTermsResponse": {
+        "type": "object",
+        "description": "A declared or approved routine and its gap.",
+        "required": ["routineId", "gapSeconds"],
+        "properties": {
+          "gapSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The shortest time between runs, in seconds.",
+            "minimum": 0
+          },
+          "routineId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The routine."
+          }
+        }
+      },
+      "RefreshesResponse": {
+        "type": "object",
+        "description": "An artifact's refreshes, for its Access tab.",
+        "required": ["callerIsOwner", "refreshes"],
+        "properties": {
+          "callerIsOwner": {
+            "type": "boolean",
+            "description": "Whether the caller is that owner."
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SharedReadPersonResponse",
+                "description": "The recorded owner, the only person who approves."
+              }
+            ]
+          },
+          "refreshes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefreshResponse"
+            },
+            "description": "Every refresh the current version declares or a live grant serves."
+          }
+        }
       },
       "RegisterUploads": {
         "type": "object",

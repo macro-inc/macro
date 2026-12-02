@@ -167,6 +167,43 @@ describe('artifact runtime 2', () => {
     expect(refusalOf(error)?.code).toBe('waiting_for_approval');
   });
 
+  it('asks the frame for a refresh and returns its answer', async () => {
+    const { runtime, posted, fromFrame } = page();
+    fromFrame({ type: 'macro:init', viewer: {}, props: {} });
+    const asked = runtime.refresh('feed');
+    await settle();
+    const sent = posted.find((message) => message.type === 'macro:refresh');
+    expect(sent?.name).toBe('feed');
+    fromFrame({
+      type: 'macro:answer',
+      id: sent?.id,
+      refresh: {
+        outcome: 'started',
+        lastRunAt: '2026-12-02T12:00:00Z',
+        finished: true,
+      },
+    });
+    expect(await asked).toEqual({
+      outcome: 'started',
+      lastRunAt: '2026-12-02T12:00:00Z',
+      finished: true,
+    });
+  });
+
+  it('rejects a refresh that waits for approval with a typed error', async () => {
+    const { runtime, posted, fromFrame } = page();
+    fromFrame({ type: 'macro:init', viewer: {}, props: {} });
+    const asked = runtime.refresh('feed').catch((error) => error);
+    await settle();
+    const sent = posted.find((message) => message.type === 'macro:refresh');
+    fromFrame({
+      type: 'macro:answer',
+      id: sent?.id,
+      refusal: { code: 'waiting_for_approval', message: 'Waiting' },
+    });
+    expect(refusalOf(await asked)?.code).toBe('waiting_for_approval');
+  });
+
   it('ignores answers from anything but its parent', async () => {
     const { runtime, posted } = page();
     expect(posted.length).toBeGreaterThan(0);

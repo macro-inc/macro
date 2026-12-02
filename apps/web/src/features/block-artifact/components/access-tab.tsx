@@ -1,17 +1,22 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { fireAndForget } from '@core/util/fireAndForget';
+import type { RefreshesResponse } from '@service-storage/generated/schemas/refreshesResponse';
+import type { RefreshResponse } from '@service-storage/generated/schemas/refreshResponse';
 import type { SharedReadResponse } from '@service-storage/generated/schemas/sharedReadResponse';
 import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
 import { Button } from '@ui';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
+import { match } from 'ts-pattern';
 import { useArtifact } from '../queries/artifact';
 import { useViewerConsent } from '../queries/consent';
+import { useRefreshActions, useRefreshes } from '../queries/refresh';
 import {
   sharesData,
   useSharedReadActions,
   useSharedReads,
 } from '../queries/shared-reads';
+import { openApproveRefresh } from './approve-refresh-dialog';
 import { openApproveSharedRead } from './approve-shared-read-dialog';
 
 function refreshedLabel(read: SharedReadResponse): string | undefined {
@@ -147,6 +152,137 @@ function SharedReadRow(props: {
   );
 }
 
+function lastRunLabel(refresh: RefreshResponse): string | undefined {
+  if (!refresh.lastRunAt) return undefined;
+  const time = new Intl.DateTimeFormat(formatLocale(), {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(refresh.lastRunAt));
+  return t('artifactAccess.refreshLastRun', { time });
+}
+
+/** Why an approved refresh does not run, or what changed, in words. */
+function refreshNote(
+  refresh: RefreshResponse,
+  overview: RefreshesResponse
+): string | undefined {
+  const owner = overview.owner?.name ?? '';
+  return match(refresh.status)
+    .with('changed', () =>
+      overview.callerIsOwner
+        ? t('artifactAccess.refreshChangedReview')
+        : t('artifactAccess.refreshChangedWaiting', { name: owner })
+    )
+    .with('routine_changed', () => t('artifactAccess.refreshRoutineChanged'))
+    .with('paused', () => t('artifactAccess.refreshPaused'))
+    .with('routine_unavailable', () =>
+      t('artifactAccess.refreshRoutineUnavailable')
+    )
+    .with('undeclared', () => t('artifactAccess.refreshUndeclared'))
+    .with('approved', 'waiting', () => undefined)
+    .exhaustive(() => undefined);
+}
+
+/**
+ * One routine the page may run: which routine, how often at most and when it
+ * last ran, with the owner's Approve and Revoke and, for everyone else, who
+ * it waits for.
+ */
+function RefreshRow(props: {
+  documentId: string;
+  refresh: RefreshResponse;
+  overview: RefreshesResponse;
+  onFailed: () => void;
+}) {
+  const actions = useRefreshActions(() => props.documentId);
+  const terms = () => props.refresh.approved ?? props.refresh.declared;
+  const revoke = async () => {
+    try {
+      await actions.revoke.mutateAsync(props.refresh.name);
+    } catch {
+      props.onFailed();
+    }
+  };
+  const pending = () =>
+    props.refresh.status === 'waiting' ||
+    props.refresh.status === 'changed' ||
+    props.refresh.status === 'routine_changed';
+
+  return (
+    <div class="flex flex-wrap items-center gap-2 text-sm">
+      <div class="min-w-0 flex-1">
+        <div class="font-medium">{props.refresh.name}</div>
+        <div class="text-ink-muted">
+          <Show
+            when={props.refresh.routineName}
+            fallback={t('artifactAccess.refreshPending', {
+              name: props.refresh.name,
+            })}
+          >
+            {(routine) =>
+              t('artifactAccess.refreshRoutine', { routine: routine() })
+            }
+          </Show>
+          <Show when={terms()}>
+            {(current) => (
+              <span>
+                {' · '}
+                {t('artifactAccess.refreshGap', {
+                  count: Math.max(1, Math.round(current().gapSeconds / 60)),
+                })}
+              </span>
+            )}
+          </Show>
+          <Show when={lastRunLabel(props.refresh)}>
+            {(label) => <span> · {label()}</span>}
+          </Show>
+        </div>
+        <Show when={refreshNote(props.refresh, props.overview)}>
+          {(note) => <div class="text-xs text-ink-muted">{note()}</div>}
+        </Show>
+      </div>
+      <Show
+        when={props.overview.callerIsOwner}
+        fallback={
+          <Show when={props.refresh.status === 'waiting'}>
+            <span class="text-xs text-ink-muted">
+              {t('artifactAccess.waitingFor', {
+                name: props.overview.owner?.name ?? '',
+              })}
+            </span>
+          </Show>
+        }
+      >
+        <Show when={pending()}>
+          <Button
+            size="sm"
+            onClick={() =>
+              openApproveRefresh({
+                documentId: props.documentId,
+                name: props.refresh.name,
+              })
+            }
+          >
+            {props.refresh.status === 'waiting'
+              ? t('artifactAccess.approve')
+              : t('artifactAccess.review')}
+          </Button>
+        </Show>
+        <Show when={props.refresh.approved}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={actions.revoke.isPending}
+            onClick={() => fireAndForget(revoke(), 'artifact-refresh')}
+          >
+            {t('artifactAccess.revoke')}
+          </Button>
+        </Show>
+      </Show>
+    </div>
+  );
+}
+
 /**
  * The share dialog's Access tab for an artifact: that the page uses each
  * viewer's own access, its own data, and the reads its owner shares through
@@ -154,6 +290,8 @@ function SharedReadRow(props: {
  */
 export function ArtifactAccessTab(props: { documentId: string }) {
   const overview = useSharedReads(() => props.documentId);
+  const refreshes = useRefreshes(() => props.documentId);
+  const refreshData = () => (refreshes.isSuccess ? refreshes.data : undefined);
   const artifact = useArtifact(() => props.documentId);
   const consent = useViewerConsent(() => props.documentId);
   const [failed, setFailed] = createSignal(false);
@@ -275,6 +413,30 @@ export function ArtifactAccessTab(props: { documentId: string }) {
           </For>
         </Show>
       </section>
+      <Show when={(refreshData()?.refreshes.length ?? 0) > 0}>
+        <section
+          aria-label={t('artifactAccess.refreshesHeading')}
+          class="flex flex-col gap-2 border-t border-edge-muted pt-3"
+        >
+          <h3 class="text-xs text-ink-muted">
+            {t('artifactAccess.refreshesHeading')}
+          </h3>
+          <For each={refreshData()?.refreshes ?? []}>
+            {(refresh) => (
+              <Show when={refreshData()}>
+                {(current) => (
+                  <RefreshRow
+                    documentId={props.documentId}
+                    refresh={refresh}
+                    overview={current()}
+                    onFailed={() => setFailed(true)}
+                  />
+                )}
+              </Show>
+            )}
+          </For>
+        </section>
+      </Show>
     </div>
   );
 }

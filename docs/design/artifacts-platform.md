@@ -1,8 +1,8 @@
 # Artifacts platform
 
 **Status:** Product concept agreed. The [data model](#data-model) is agreed
-in outline, the [UI](#ui) is proposed and not agreed, and nothing here is
-implemented. An earlier static artifact stack is open and unmerged
+in outline, the [UI](#ui) is proposed and not agreed; what is built is in
+[the architecture page](../architecture/artifacts.md). An earlier static artifact stack is open and unmerged
 ([#9748](https://github.com/macro-inc/macro/pull/9748),
 [#9749](https://github.com/macro-inc/macro/pull/9749),
 [#9777](https://github.com/macro-inc/macro/pull/9777) and
@@ -410,10 +410,10 @@ one answer that is the same for everyone.
   nothing.
 - **The owner** also approves each routine a page may ask to run, from the
   same inbox notification. The dialog names the routine, the apps it calls,
-  whether it has an agent step and so costs a model call each run, whether
-  it reads the artifact's own database, and the gap, for example "Anyone
-  signed in who can open this page can run Sync Stripe at most every 5
-  minutes, billed to you".
+  whether it has an agent step and so costs a model call each run, the gap,
+  for example "Anyone signed in who can open this page can run Sync Stripe at
+  most every 5 minutes, billed to you", and that a routine reading the
+  artifact's own database can carry what pages write there.
 - **Everyone** sees on the page when its routine last ran, and a run the
   page asked for shows as running until it ends. A failed run tells the
   page only that it failed; the owner sees why in the routine's history.
@@ -517,7 +517,7 @@ stated so nobody designs around a rule that is not there:
 - A page at "Can use" can write what it read as its viewer into the
   artifact's own database and then ask for a refresh. A routine that reads
   that database, in code or in an agent step, can carry it to a connected
-  app or a prompt. The approval dialog says when a routine reads it.
+  app or a prompt. The approval dialog warns of it.
 
 Finer control waits on permissions per row, a database feature that would
 serve all of Macro. Databases have none today: access is to the whole

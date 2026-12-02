@@ -73,6 +73,9 @@ describe('routeRequest', () => {
       `/artifacts/${ARTIFACT}/consent`,
       `/artifacts/${ARTIFACT}/pin`,
       `/artifacts/${ARTIFACT}/view`,
+      `/artifacts/${ARTIFACT}/refresh`,
+      `/artifacts/${ARTIFACT}/refresh/feed`,
+      `/artifacts/${ARTIFACT}/refresh/feed/approve`,
       '/artifacts/pins',
     ]) {
       expect(routeRequest('POST', storage(path), context())).toEqual({

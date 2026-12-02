@@ -80,6 +80,18 @@ export type RefusalCode =
   | 'waiting_for_approval'
   /** The artifact shares no read by that name. */
   | 'not_shared'
+  /** The artifact has no refresh by that name. */
+  | 'not_declared'
+  /** The refresh's routine is paused. */
+  | 'paused'
+  /** The refresh's routine changed and waits for its owner's approval again. */
+  | 'routine_changed'
+  /** The refresh's routine is gone or no longer its owner's. */
+  | 'routine_unavailable'
+  /** The routine's owner has no AI allowance left. */
+  | 'allowance_exhausted'
+  /** An app the routine uses is no longer connected for its owner. */
+  | 'apps_not_connected'
   /** The viewer declined, or Macro could not complete it. */
   | 'cancelled'
   /** Macro's frame did not answer. */
@@ -119,6 +131,19 @@ export type SharedRead<T = unknown> = {
   refreshedAt: string;
   /** Rows kept as they were when it was approved. */
   frozen: boolean;
+};
+
+/** What asking for a refresh did, once any run it waited for ended. */
+export type Refresh = {
+  /**
+   * `fresh`: the routine ran within its gap, so nothing started; `started`:
+   * a run started; `running`: a run already in progress was waited for.
+   */
+  outcome: 'fresh' | 'started' | 'running';
+  /** When the routine's latest run started, or `null` before its first. */
+  lastRunAt: string | null;
+  /** Whether that run ended before Macro stopped waiting for it. */
+  finished: boolean;
 };
 
 type Pending = {
@@ -394,6 +419,20 @@ export function installArtifactRuntime(win: RuntimeWindow) {
         shared: SharedRead<T>;
       };
       return answer.shared;
+    },
+    /**
+     * Ask the routine the artifact's owner approved under `name` to run now,
+     * so the data it writes into the artifact's database is current. It runs
+     * at most once per the gap its owner approved, as its owner, and the page
+     * passes it nothing. Resolves once the run ends (or at once when it ran
+     * within the gap); read the database again after.
+     */
+    async refresh(name: string): Promise<Refresh> {
+      await ready;
+      const answer = (await ask('macro:refresh', { name: String(name) })) as {
+        refresh: Refresh;
+      };
+      return answer.refresh;
     },
     /** Open a link, after Macro shows the person where it goes. */
     async openUrl(url: string): Promise<void> {
