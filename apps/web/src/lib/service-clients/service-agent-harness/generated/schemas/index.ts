@@ -319,6 +319,7 @@ export * from './inputSuggestionsOneOfThreeIntent';
 export * from './intentScore';
 export * from './leaseRenewal';
 export * from './leaseRenewed';
+export * from './leaseRenewedValidUntil';
 export * from './lineage';
 export * from './lineageOneOf';
 export * from './lineageOneOfThree';

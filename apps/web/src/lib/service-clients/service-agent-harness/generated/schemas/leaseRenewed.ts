@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { LeaseRenewal } from './leaseRenewal';
+import type { LeaseRenewedValidUntil } from './leaseRenewedValidUntil';
 
 /**
  * The renewal's answer.
@@ -12,4 +13,7 @@ import type { LeaseRenewal } from './leaseRenewal';
 export interface LeaseRenewed {
   /** What the renewal found. */
   lease: LeaseRenewal;
+  /** For a kept lease, when its provider stops serving the proxy, if it
+said: the computer must not use it past then. */
+  validUntil?: LeaseRenewedValidUntil;
 }

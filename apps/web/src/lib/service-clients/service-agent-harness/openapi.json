@@ -6079,7 +6079,7 @@
       "BrowserNetworkEventKind": {
         "type": "string",
         "description": "What happened to an agent's browser network, for its Activity.",
-        "enum": ["leased", "moved", "released", "direct"]
+        "enum": ["leased", "moved", "released", "direct", "resumed"]
       },
       "BrowserNetworkEventReason": {
         "type": "string",
@@ -7882,6 +7882,11 @@
           "lease": {
             "$ref": "#/components/schemas/LeaseRenewal",
             "description": "What the renewal found."
+          },
+          "validUntil": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "For a kept lease, when its provider stops serving the proxy, if it\nsaid: the computer must not use it past then."
           }
         }
       },

@@ -965,7 +965,7 @@ export type BrowserNetworkEvent = {
 /**
  * What happened to an agent's browser network, for its Activity.
  */
-export type BrowserNetworkEventKind = 'leased' | 'moved' | 'released' | 'direct';
+export type BrowserNetworkEventKind = 'leased' | 'moved' | 'released' | 'direct' | 'resumed';
 
 /**
  * Why an agent's browser network changed.
@@ -2310,6 +2310,11 @@ export type LeaseRenewed = {
      * What the renewal found.
      */
     lease: LeaseRenewal;
+    /**
+     * For a kept lease, when its provider stops serving the proxy, if it
+     * said: the computer must not use it past then.
+     */
+    validUntil?: string | null;
 };
 
 /**

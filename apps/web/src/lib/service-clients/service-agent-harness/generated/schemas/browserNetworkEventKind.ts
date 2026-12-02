@@ -17,4 +17,5 @@ export const BrowserNetworkEventKind = {
   moved: 'moved',
   released: 'released',
   direct: 'direct',
+  resumed: 'resumed',
 } as const;
