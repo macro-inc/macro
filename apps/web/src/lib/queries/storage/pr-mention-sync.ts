@@ -1,5 +1,6 @@
 import { changesKeys } from '@app/features/changes/queries/keys';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { recordExternalWrite } from '@graphql-cache/exchange/external-writes';
 import {
   currentQueryAccount,
   isCurrentQueryAccount,
@@ -10,6 +11,7 @@ import type {
   StoredGithubPullRequest,
 } from '@service-storage/generated/schemas';
 import { getForeignEntityResponse } from '@service-storage/generated/zod';
+import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import { z } from 'zod';
 import {
   prForeignEntityKeys,
@@ -57,6 +59,10 @@ export async function handlePullRequestUpdated(
   const entity = parsed.data;
   const account = currentQueryAccount();
   if (!account) return;
+  // Soup subscriptions own list metadata. Fence older page responses before
+  // awaiting the separate mention, detail, and live-conflict cache updates.
+  const host = getGraphqlSoupCacheHost();
+  if (host) recordExternalWrite(host, ['GraphqlSoupForeignEntity']);
   const keys = [
     pullRequestMentionKeys.foreignEntity(entity.id).queryKey,
     pullRequestMentionKeys.byGithubKey(entity.foreignEntityId).queryKey,

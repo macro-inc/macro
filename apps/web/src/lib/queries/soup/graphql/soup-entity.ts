@@ -39,7 +39,6 @@ import type {
 import type { GraphqlEmailView } from '@service-storage/graphql/generated/graphql';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { match, P } from 'ts-pattern';
-import { applyCachedPullRequestUpdate } from './pr-update';
 import {
   calendarReminderTimestamp,
   finishSoupEntity,
@@ -621,8 +620,7 @@ function foreignEntity(
 ): GithubPullRequestEntity {
   // `authorLogin`/`authorId`/`labels` are enrichment-only fields the backend
   // returns but that aren't on the base generated schema yet.
-  const updated = applyCachedPullRequestUpdate(record);
-  const metadata = updated.sourceMetadata as unknown as GithubPullRequest &
+  const metadata = record.sourceMetadata as unknown as GithubPullRequest &
     EnrichedGithubPullRequest &
     Pick<StoredGithubPullRequest, 'reviewDecision' | 'head'> & {
       labels?: GithubPullRequestLabel[] | null;
@@ -638,7 +636,7 @@ function foreignEntity(
     name: metadata.name ?? metadata.displayName,
     ownerId: record.storedForId,
     createdAt: record.createdAt,
-    updatedAt: updated.updatedAt,
+    updatedAt: record.updatedAt,
     foreignSource: 'github_pull_request',
     foreignId: record.foreignEntityId,
     storedForId: record.storedForId,

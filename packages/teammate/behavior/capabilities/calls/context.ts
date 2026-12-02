@@ -13,6 +13,7 @@ import type { Side } from '../../context/side.ts';
 import type { People, Work } from '../../contracts.ts';
 import type { Chat } from '../chat/macro.ts';
 import { readAsks } from './asks.ts';
+import type { CallSessions } from './brain.ts';
 import { callsPaths } from './config.ts';
 import { ledgerPorts } from './context/ledgers.ts';
 import { cliPath, running, signal, startJoin } from './context/processes.ts';
@@ -30,11 +31,13 @@ export type CallsNeeds = {
   readonly work: Work;
   readonly people: People;
   readonly side: Side;
+  /** What a call's brain, a Pi session, is opened on. */
+  readonly sessions: CallSessions;
 };
 
 export const callsContext = (
   base: Base,
-  { chat, work, people, side }: CallsNeeds
+  { chat, work, people, side, sessions }: CallsNeeds
 ) => {
   const { disk, clock, shell, config, join } = base;
   const paths = callsPaths(base);
@@ -119,6 +122,7 @@ export const callsContext = (
     makeShare: share.make,
     work,
     people,
+    sessions,
   });
   return behavior<Base>().decorate({
     calls: { api, paths, watcher, allowed },

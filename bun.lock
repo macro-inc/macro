@@ -529,7 +529,6 @@
       "name": "@macro-inc/teammate",
       "version": "3.0.0",
       "dependencies": {
-        "@anthropic-ai/claude-agent-sdk": "0.3.322",
         "@earendil-works/pi-ai": "1.7.0",
         "@earendil-works/pi-coding-agent": "1.7.0",
         "@img/sharp-wasm32": "0.35.5",
@@ -717,6 +716,7 @@
   ],
   "patchedDependencies": {
     "@kobalte/utils@0.9.2": "apps/web/patches/@kobalte%2Futils@0.9.2.patch",
+    "lexical@0.45.0": "apps/web/patches/lexical-0.45.0.patch",
     "@lexical/table@0.45.0": "apps/web/patches/@lexical%2Ftable@0.45.0.patch",
     "@tanstack/virtual-core@3.17.8": "apps/web/patches/@tanstack%2Fvirtual-core@3.17.8.patch",
     "@kobalte/core@0.13.11": "apps/web/patches/@kobalte%2Fcore@0.13.11.patch",
