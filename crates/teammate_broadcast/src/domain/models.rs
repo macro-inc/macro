@@ -33,14 +33,22 @@ impl BroadcastKind {
             Self::Resume => "resume",
         }
     }
+}
 
-    /// The kind a stored name names.
-    pub fn parse(name: &str) -> Option<Self> {
+/// A stored kind name that is not one.
+#[derive(Debug, thiserror::Error)]
+#[error("unknown broadcast kind {0}")]
+pub struct UnknownKind(String);
+
+impl std::str::FromStr for BroadcastKind {
+    type Err = UnknownKind;
+
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
         match name {
-            "notice" => Some(Self::Notice),
-            "stop" => Some(Self::Stop),
-            "resume" => Some(Self::Resume),
-            _ => None,
+            "notice" => Ok(Self::Notice),
+            "stop" => Ok(Self::Stop),
+            "resume" => Ok(Self::Resume),
+            _ => Err(UnknownKind(name.to_owned())),
         }
     }
 }
@@ -70,6 +78,7 @@ pub struct Targets {
 pub struct Source {
     /// The full commit SHA.
     pub commit: String,
+    /// The pull request that merged it, when there is one.
     pub pr: Option<u32>,
     /// The commit author's GitHub login.
     pub author: String,
@@ -79,15 +88,18 @@ pub struct Source {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NewBroadcast {
-    /// The file's name without `.md`, `<NNNN>-<slug>`: the same message is
-    /// sent once, however often CI sends it.
-    pub id: String,
+    /// The file's name without `.md`: the same message is sent once,
+    /// however often CI sends it.
+    pub id: MessageId,
+    /// What it asks of the teammates it reaches.
     pub kind: BroadcastKind,
     /// Required for a notice; optional context for a stop or resume.
     #[serde(default)]
     pub text: String,
     #[serde(default)]
+    /// Which teammates it reaches; none given means all.
     pub targets: Targets,
+    /// The commit that added its file.
     pub source: Source,
 }
 
@@ -102,12 +114,6 @@ struct Content<'a> {
 impl NewBroadcast {
     /// Why the broadcast can't be sent, if it can't.
     pub fn invalid(&self) -> Option<&'static str> {
-        if !valid_id(&self.id) {
-            return Some(
-                "id must be <NNNN>-<slug>: four digits, a dash, lowercase letters, digits and dashes",
-            );
-        }
-
         if !(self.source.commit.len() == 40
             && self
                 .source
@@ -153,19 +159,60 @@ impl NewBroadcast {
     /// tell a resend from a different message under the same id. Fields
     /// serialize in declaration order, so the same content always hashes the
     /// same; where it came from is not part of it.
-    pub fn content_sha256(&self) -> [u8; 32] {
+    pub fn content_sha256(&self) -> Result<[u8; 32], serde_json::Error> {
         let content = Content {
             kind: self.kind,
             text: &self.text,
             targets: &self.targets,
         };
-        let json = serde_json::to_vec(&content).unwrap_or_default();
-        Sha256::digest(json).into()
+        Ok(Sha256::digest(serde_json::to_vec(&content)?).into())
     }
 }
 
-/// `<NNNN>-<slug>`: four digits, a dash, then lowercase letters, digits and
-/// dashes, at most 80 characters.
+/// A broadcast message's id, its file's name: `<NNNN>-<slug>`, four digits,
+/// a dash, then lowercase letters, digits and dashes, at most 80 characters.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct MessageId(String);
+
+/// An id that is not `<NNNN>-<slug>`.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "a broadcast id must be <NNNN>-<slug>: four digits, a dash, lowercase letters, digits and dashes"
+)]
+pub struct InvalidMessageId;
+
+impl TryFrom<String> for MessageId {
+    type Error = InvalidMessageId;
+
+    fn try_from(id: String) -> Result<Self, Self::Error> {
+        if valid_id(&id) {
+            Ok(Self(id))
+        } else {
+            Err(InvalidMessageId)
+        }
+    }
+}
+
+impl From<MessageId> for String {
+    fn from(id: MessageId) -> Self {
+        id.0
+    }
+}
+
+impl MessageId {
+    /// The id as stored.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Display for MessageId {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
 fn valid_id(id: &str) -> bool {
     let bytes = id.as_bytes();
     bytes.len() > 5
@@ -181,17 +228,23 @@ fn valid_id(id: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Broadcast {
+    /// The broadcast's own id, which teammates ack.
     pub id: Uuid,
     /// Its place in the order every teammate applies broadcasts in.
     pub seq: i64,
+    /// What it asks of the teammates it reaches.
     pub kind: BroadcastKind,
+    /// The text the teammates read.
     pub text: String,
+    /// Which teammates it reached.
     pub targets: Targets,
     /// The message's id, its file's name.
-    pub message_id: String,
+    pub message_id: MessageId,
+    /// The commit that added its file.
     pub source: Source,
     /// Lowercase hex.
     pub content_sha256: String,
+    /// When it was stored.
     pub sent_at: DateTime<Utc>,
 }
 
@@ -200,8 +253,11 @@ pub struct Broadcast {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Sent {
+    /// The broadcast.
     pub broadcast: Broadcast,
+    /// How many teammates got a delivery of it when it was sent.
     pub deliveries: u64,
+    /// Whether it had been sent before with the same content.
     pub replayed: bool,
 }
 
@@ -210,7 +266,9 @@ pub struct Sent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Standing {
+    /// A stop or a resume.
     pub kind: BroadcastKind,
+    /// Its place in the order of broadcasts.
     pub seq: i64,
 }
 
@@ -219,7 +277,9 @@ pub struct Standing {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Pending {
+    /// Its unacknowledged deliveries, oldest first.
     pub deliveries: Vec<Delivery>,
+    /// The stop or resume that matches it now, if any ever did.
     pub standing: Option<Standing>,
 }
 
@@ -228,12 +288,18 @@ pub struct Pending {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Delivery {
+    /// The broadcast's id, which the teammate acks.
     pub id: Uuid,
+    /// Its place in the order of broadcasts.
     pub seq: i64,
+    /// What it asks of the teammate.
     pub kind: BroadcastKind,
+    /// The text the teammate reads.
     pub text: String,
+    /// When it was sent.
     pub sent_at: DateTime<Utc>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    /// The span that sent it, so the teammate's handling joins its trace.
     pub traceparent: Option<String>,
 }
 
@@ -243,12 +309,19 @@ pub struct Delivery {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Received {
+    /// The broadcast's id.
     pub broadcast_id: Uuid,
+    /// Its place in the order of broadcasts, the page cursor.
     pub seq: i64,
+    /// What it asked of the teammate.
     pub kind: BroadcastKind,
+    /// Its text.
     pub text: String,
+    /// When it was sent.
     pub sent_at: DateTime<Utc>,
+    /// When the teammate first pulled it.
     pub delivered_at: Option<DateTime<Utc>>,
+    /// When the teammate said it handled it.
     pub acked_at: Option<DateTime<Utc>>,
 }
 
@@ -258,8 +331,11 @@ pub struct Received {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Receipt {
+    /// The teammate's telemetry id.
     pub agent: String,
+    /// When it first pulled the broadcast.
     pub delivered_at: Option<DateTime<Utc>>,
+    /// When it said it handled it.
     pub acked_at: Option<DateTime<Utc>>,
 }
 
@@ -268,10 +344,15 @@ pub struct Receipt {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
+    /// The broadcast.
     pub broadcast: Broadcast,
-    pub matched: u64,
-    pub delivered: u64,
-    pub acked: u64,
+    /// How many teammates got a delivery.
+    pub matched: usize,
+    /// How many pulled it.
+    pub delivered: usize,
+    /// How many acknowledged it.
+    pub acked: usize,
+    /// Each teammate's receipt.
     pub receipts: Vec<Receipt>,
 }
 
@@ -280,13 +361,16 @@ pub struct Report {
 pub enum BroadcastError {
     /// A message with the same id but different content was already sent.
     #[error("broadcast {0} was already sent with different content")]
-    Conflict(String),
+    Conflict(MessageId),
     /// The broadcast is malformed.
     #[error("invalid broadcast: {0}")]
     Invalid(&'static str),
     /// Storage failed.
     #[error("broadcast storage failed: {0:?}")]
     Storage(rootcause::Report),
+    /// Its content could not be encoded to hash it.
+    #[error("could not encode a broadcast: {0}")]
+    Encode(#[from] serde_json::Error),
 }
 
 #[cfg(test)]

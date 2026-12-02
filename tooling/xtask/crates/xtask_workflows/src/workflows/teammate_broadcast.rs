@@ -35,8 +35,10 @@ pub const FILE: &str = "teammate-broadcast.yml";
 
 const PATHS: &[RepoGlob<'static>] = &[xtask_paths::repo_glob!("teammates/broadcasts/**")];
 
-/// The agent harness behind each environment's gateway; these mirror
-/// `AgentHarnessServiceUrl` in `crates/macro_service_urls`.
+/// The agent harness behind each environment's gateway: the `dev` and `prod`
+/// of `AgentHarnessServiceUrl` in `crates/macro_service_urls`, copied because
+/// that crate pulls in `workspace-hack` and with it most of the workspace's
+/// dependencies; a test fails when they drift.
 const DEV_URL: &str = "https://dev-gateway.macro.com/agent-harness";
 const PROD_URL: &str = "https://gateway.macro.com/agent-harness";
 

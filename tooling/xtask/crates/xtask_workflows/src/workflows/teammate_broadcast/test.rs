@@ -61,3 +61,24 @@ fn prod_sends_after_dev_from_github_hosted_runners() {
             })
     );
 }
+
+/// The URLs are copies of `AgentHarnessServiceUrl`'s, which xtask_workflows
+/// can't depend on cheaply; read them from its source instead.
+#[test]
+fn urls_match_the_agent_harness_service_url() {
+    let source = include_str!("../../../../../../../crates/macro_service_urls/src/lib.rs");
+    let start = source
+        .find("pub AgentHarnessServiceUrl {")
+        .expect("AgentHarnessServiceUrl is declared");
+    let block = &source[start..start + source[start..].find('}').expect("block ends")];
+    let url = |environment: &str| {
+        let line = block
+            .lines()
+            .find(|line| line.trim_start().starts_with(&format!("{environment}:")))
+            .expect("the environment has a URL");
+        line.split('"').nth(1).expect("a quoted URL").to_string()
+    };
+
+    assert_eq!(super::DEV_URL, url("dev"));
+    assert_eq!(super::PROD_URL, url("prod"));
+}

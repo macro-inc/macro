@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { Woke } from '@macro-inc/muppet/core/agent';
-import type { Trace } from '../../../agent/claude.ts';
 import { haltedError } from '../../../agent/halted.ts';
+import type { Base } from '../../../context/index.ts';
 import { memoryDisk } from '../../../context/test/fakes.ts';
 import {
   handlePull,
@@ -38,7 +38,7 @@ const delivery = (
 /** A trace that keeps each span's name and attributes. */
 const recordingTrace = () => {
   const spans: { name: string; attributes: Record<string, unknown> }[] = [];
-  const trace: Trace = (name, run) => {
+  const trace: Base['trace'] = (name, run) => {
     const attributes: Record<string, unknown> = {};
     spans.push({ name, attributes });
     return run({
@@ -51,7 +51,9 @@ const recordingTrace = () => {
   return { spans, trace };
 };
 
-const quietLog = { event: async () => undefined };
+const quietLog: Pick<Base['log'], 'event'> = {
+  event: async () => undefined,
+};
 
 test("the harness is asked with the agent's own key: a long poll, then an acknowledgement", async () => {
   const seen: string[] = [];
@@ -188,7 +190,7 @@ const handling = (initial: Readonly<Record<string, string>> = {}) => {
   const broadcast = {
     harness,
     stop,
-    store: stateStore({ disk: recorded, file }),
+    store: stateStore({ disk: recorded, file, log: quietLog }),
     wake: async (notice: Notice) => {
       order.push(`wake ${notice.seq}`);
       woken.push(notice);
@@ -204,6 +206,7 @@ const waking = (
   woke: Woke
 ) => ({
   trace: context.trace,
+  log: context.log,
   broadcast: context.broadcast,
   wake: async (): Promise<Woke> => woke,
 });
@@ -224,7 +227,7 @@ test('the standing stop is written, then set, then the pull acknowledged; a noti
   ]);
   expect(stop.stopped()).toBe(true);
   expect(ended).toBe(1);
-  expect((await readState(disk, file)).stopped).toBe(true);
+  expect((await readState({ disk, file, log: quietLog })).stopped).toBe(true);
 
   await handlePull(
     pull([delivery(2, 'notice', 'Rotate your keys.')], {
@@ -247,16 +250,18 @@ test('the standing stop is written, then set, then the pull acknowledged; a noti
     'ack 0190e3b0-0000-7000-8000-000000000003',
   ]);
   // Still pending until its wake has run.
-  expect((await readState(disk, file)).pending.map(({ seq }) => seq)).toEqual([
-    2,
-  ]);
+  expect(
+    (await readState({ disk, file, log: quietLog })).pending.map(
+      ({ seq }) => seq
+    )
+  ).toEqual([2]);
   const [notice] = woken;
   if (notice !== undefined)
     await wakeForNotice(
       noticeWake(notice),
       waking(context, { kind: 'done', reply: 'ok' })
     );
-  expect(await readState(disk, file)).toEqual({
+  expect(await readState({ disk, file, log: quietLog })).toEqual({
     lastSeq: 2,
     stopped: false,
     pending: [],
@@ -348,22 +353,116 @@ test('a stop that lands before or while a notice wakes leaves it pending, and th
       noticeWake(queued),
       waking(context, { kind: 'failed', error: 'aborted' })
     );
-  expect((await readState(disk, file)).pending.map(({ seq }) => seq)).toEqual([
-    1,
-  ]);
+  expect(
+    (await readState({ disk, file, log: quietLog })).pending.map(
+      ({ seq }) => seq
+    )
+  ).toEqual([1]);
   await handlePull(
     pull([delivery(3, 'resume')], { kind: 'resume', seq: 3 }),
     context
   );
   expect(stop.stopped()).toBe(false);
   expect(woken.map(({ seq }) => seq)).toEqual([1, 1]);
-  // A wake that ran and failed for another reason, not stopped, is not woken again.
+  // Done, it is no longer pending.
   if (queued !== undefined)
     await wakeForNotice(
       noticeWake(queued),
-      waking(context, { kind: 'failed', error: 'timed out after 1ms' })
+      waking(context, { kind: 'done', reply: 'ok' })
     );
-  expect((await readState(disk, file)).pending).toEqual([]);
+  expect((await readState({ disk, file, log: quietLog })).pending).toEqual([]);
+});
+
+test('a notice whose wake failed (the provider down, the daily cap) stays pending for the next boot, until it has failed three times', async () => {
+  const { disk, context } = handling();
+  const logged: unknown[] = [];
+  const logging = {
+    ...context,
+    log: {
+      event: async (_stream: string, entry: object) => {
+        logged.push(entry);
+      },
+    },
+  };
+  await handlePull(pull([delivery(1, 'notice', 'Read this.')]), context);
+  const woken = { noticeId: '0190e3b0-0000-7000-8000-000000000001' };
+  const pending = async () =>
+    (await readState({ disk, file, log: quietLog })).pending.map(
+      ({ attempts }) => attempts
+    );
+  await wakeForNotice(
+    woken,
+    waking(logging, { kind: 'failed', error: 'Error: fetch failed' })
+  );
+  expect(await pending()).toEqual([1]);
+  // The next boot wakes it again.
+  const booted: number[] = [];
+  await resumeAtBoot(undefined, {
+    ...context,
+    broadcast: {
+      ...context.broadcast,
+      wake: async (notice) => {
+        booted.push(notice.seq);
+      },
+    },
+  });
+  expect(booted).toEqual([1]);
+  await wakeForNotice(
+    woken,
+    waking(logging, { kind: 'failed', error: 'timed out after 1ms' })
+  );
+  expect(await pending()).toEqual([2]);
+  await wakeForNotice(
+    woken,
+    waking(logging, { kind: 'failed', error: 'Error: fetch failed' })
+  );
+  expect(await pending()).toEqual([]);
+  expect(logged).toEqual([
+    {
+      id: '0190e3b0-0000-7000-8000-000000000001',
+      wake_error: 'Error: fetch failed',
+      outcome: 'kept',
+    },
+    {
+      id: '0190e3b0-0000-7000-8000-000000000001',
+      wake_error: 'timed out after 1ms',
+      outcome: 'kept',
+    },
+    {
+      id: '0190e3b0-0000-7000-8000-000000000001',
+      wake_error: 'Error: fetch failed',
+      outcome: 'dropped',
+    },
+  ]);
+});
+
+test('a state file that cannot be read fails closed: stopped, and logged', async () => {
+  const logged: unknown[] = [];
+  const log = {
+    event: async (_stream: string, entry: object) => {
+      logged.push(entry);
+    },
+  };
+  const disk = memoryDisk({ [file]: '{"lastSeq": "not a number"' });
+  expect(await readState({ disk, file, log })).toEqual({
+    lastSeq: 0,
+    stopped: true,
+    pending: [],
+  });
+  disk.files.set(file, '{"lastSeq": -1, "stopped": false, "pending": []}');
+  expect((await readState({ disk, file, log })).stopped).toBe(true);
+  expect(logged).toEqual([
+    { state_unreadable: file, reason: 'not JSON', read_as: 'stopped' },
+    {
+      state_unreadable: file,
+      reason: 'not a broadcast state',
+      read_as: 'stopped',
+    },
+  ]);
+  // No file at all is a teammate never stopped.
+  expect((await readState({ disk: memoryDisk(), file, log })).stopped).toBe(
+    false
+  );
 });
 
 test('a restart wakes the notices whose wake never ran, unless stopped', async () => {
@@ -372,6 +471,7 @@ test('a restart wakes the notices whose wake never ran, unless stopped', async (
     seq: 4,
     text: 'Read this.',
     sentAt: '2026-12-01T10:00:00Z',
+    attempts: 0,
   };
   const running = handling({
     [file]: JSON.stringify({
@@ -424,6 +524,7 @@ test('a pull whose state could not be written is not acknowledged, so it comes b
           },
         },
         file,
+        log: quietLog,
       }),
     },
   };
@@ -471,6 +572,7 @@ test("a notice reaches its wake as Macro's system notice: the request and event 
   expect(added[0]).toEndWith('Stop posting in #general.');
   await wakeForNotice(woken, {
     trace,
+    log: quietLog,
     broadcast: context.broadcast,
     wake: async (request): Promise<Woke> => {
       requests.push(request);

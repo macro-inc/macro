@@ -6,7 +6,7 @@
 import type { Agent } from '@macro-inc/muppet/core/agent';
 import { stoppedPrefix } from '../capabilities/broadcast/stop.ts';
 
-export const haltedError = `${stoppedPrefix}Macro staff stopped all teammates, so this wake did not run.`;
+export const haltedError = `${stoppedPrefix}Macro stopped this teammate, so this wake did not run.`;
 
 export const halted = ({
   agent,

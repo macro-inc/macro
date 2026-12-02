@@ -54,7 +54,7 @@ fn uuid(text: &str) -> Uuid {
 
 fn message(id: &str, kind: BroadcastKind, targets: Targets) -> NewBroadcast {
     NewBroadcast {
-        id: id.to_owned(),
+        id: MessageId::try_from(id.to_owned()).unwrap(),
         kind,
         text: "Stop browsing; read the incident note.".to_owned(),
         targets,
@@ -67,7 +67,7 @@ fn message(id: &str, kind: BroadcastKind, targets: Targets) -> NewBroadcast {
 }
 
 async fn insert(repo: &PgBroadcastRepo, broadcast: &NewBroadcast) -> Option<Sent> {
-    let sha = broadcast.content_sha256();
+    let sha = broadcast.content_sha256().unwrap();
     repo.insert(
         broadcast,
         Sending {

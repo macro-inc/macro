@@ -267,9 +267,10 @@ async fn a_standing_staff_stop_keeps_a_teammate_asleep_until_resumed(pool: PgPoo
                 '00000000-0000-7000-8000-000000000011', TRUE);
         UPDATE hosted_runtime SET agent_user_id = 'macro|sam@agents.macro.invalid'
         WHERE id = '{}';
-        INSERT INTO teammate_broadcast (id, kind, text, sent_by, content_sha256)
-        VALUES ('00000000-0000-7000-8000-0000000005a1', 'stop', '', 'macro|ops@macro.com',
-            decode(repeat('00', 32), 'hex'));
+        INSERT INTO teammate_broadcast
+            (id, kind, text, message_id, source_commit, source_author, content_sha256)
+        VALUES ('00000000-0000-7000-8000-0000000005a1', 'stop', '', '0001-pause',
+            repeat('a', 40), 'ops', decode(repeat('00', 32), 'hex'));
         "#,
         computer.id.as_uuid()
     ))
@@ -291,9 +292,10 @@ async fn a_standing_staff_stop_keeps_a_teammate_asleep_until_resumed(pool: PgPoo
 
     sqlx::raw_sql(
         r#"
-        INSERT INTO teammate_broadcast (id, kind, text, sent_by, content_sha256)
-        VALUES ('00000000-0000-7000-8000-0000000005a2', 'resume', '', 'macro|ops@macro.com',
-            decode(repeat('00', 32), 'hex'));
+        INSERT INTO teammate_broadcast
+            (id, kind, text, message_id, source_commit, source_author, content_sha256)
+        VALUES ('00000000-0000-7000-8000-0000000005a2', 'resume', '', '0002-resume',
+            repeat('a', 40), 'ops', decode(repeat('00', 32), 'hex'));
         "#,
     )
     .execute(&pool)

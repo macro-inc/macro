@@ -130,10 +130,13 @@ internals:
   (`broadcast/stop.ts`): the `broadcast-stop` guard, first in the shared
   list, refuses every tool call; the `halted` agent (`agent/halted.ts`)
   starts no wake; running scripts are killed. A brain that can end its
-  running session subscribes with `stop.onStop`. A notice stays pending in
-  the area's state file until its wake has run (one `halted` refused stays),
-  and pending notices are woken at boot and on the resume. `bin/agent guard`
-  reads the stop from that file.
+  running session subscribes with `stop.onStop`. A notice's wake is never
+  held to the owner's daily cap (`budgetedExcept`), only the per-run cap. A
+  notice stays pending in the area's state file until its wake is done: one
+  a stop refused or ended waits for the resume; one that failed otherwise is
+  woken again at the next boot or resume, up to three tries. A state file
+  that can't be read counts as stopped (logged) until the next pull says.
+  `bin/agent guard` reads the stop from that file.
 
 Long-lived children (a call's voice session, the share browser) are processes the agent starts through `shell.start`, running
 `bin/agent <capability>`; they are recorded in `state/run/<owner>/` so a

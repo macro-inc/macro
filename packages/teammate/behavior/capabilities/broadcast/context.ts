@@ -24,7 +24,7 @@ export type BroadcastPorts = {
 };
 
 export const broadcastContext = (
-  base: Pick<Base, 'brain' | 'state' | 'join' | 'disk'>
+  base: Pick<Base, 'brain' | 'state' | 'join' | 'disk' | 'log'>
 ) => {
   // Notices go to a source of their own, so a notice's wake carries the
   // `macroNotices` event, and a long wake never holds up the next pull
@@ -39,7 +39,11 @@ export const broadcastContext = (
           fetch: (request) => fetch(request),
         }),
         stop,
-        store: stateStore({ disk: base.disk, file: broadcastStateFile(base) }),
+        store: stateStore({
+          disk: base.disk,
+          file: broadcastStateFile(base),
+          log: base.log,
+        }),
         wake: async (notice) => {
           if (queued.has(notice.id)) return;
           queued.add(notice.id);

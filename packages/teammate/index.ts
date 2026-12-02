@@ -18,7 +18,7 @@ import {
 } from '@macro-inc/muppet/utilities/scripts';
 import { authorized } from './behavior/agent/authority.ts';
 import {
-  budgeted,
+  budgetedExcept,
   capped,
   fileLedger,
   recordSpend,
@@ -29,6 +29,7 @@ import { guards } from './behavior/agent/guards/index.ts';
 import { halted } from './behavior/agent/halted.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { wakes } from './behavior/agent/wakes.ts';
+import { macroNoticeEvent } from './behavior/capabilities/broadcast/config.ts';
 import {
   broadcastStateFile,
   readState as readBroadcastState,
@@ -292,18 +293,27 @@ const claudeAgent = agentClaude({
   },
 });
 
-// No wake starts while Macro staff have stopped the teammate. Otherwise every
-// wake first decides who its owner is, then is held to the owner's daily
-// cap, on a ledger that outlives restarts.
+// No wake starts while Macro has stopped the teammate. Otherwise every wake
+// first decides who its owner is, then is held to the owner's daily cap, on a
+// ledger that outlives restarts; but not a notice from Macro, which is
+// Macro's own instruction and must not wait for the owner's next day. Every
+// run, a notice's too, keeps the per-run cap (`capped` in its profile).
 const broadcastState = broadcastStateFile(base);
 export const agent = halted({
   // The flag once the broadcast source has run; the file before that, so a
   // restart during a stop starts nothing.
   stopped: async () =>
     stop.stopped() ||
-    (await readBroadcastState(base.disk, broadcastState)).stopped,
+    (
+      await readBroadcastState({
+        disk: base.disk,
+        file: broadcastState,
+        log: base.log,
+      })
+    ).stopped,
   agent: authorized({
-    agent: budgeted({
+    agent: budgetedExcept({
+      exempt: [macroNoticeEvent],
       agent: claudeAgent,
       ledger,
       caps: base.config.budget,

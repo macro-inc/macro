@@ -45,6 +45,8 @@ export const Notice = z.object({
   seq: z.number().int(),
   text: z.string(),
   sentAt: z.string(),
+  /** How many of its wakes have failed (`failedOnce`). */
+  attempts: z.number().int().nonnegative(),
 });
 export type Notice = z.infer<typeof Notice>;
 
@@ -96,6 +98,7 @@ const noticeOf = ({ id, seq, text, sentAt }: Delivery): Notice => ({
   seq,
   text,
   sentAt,
+  attempts: 0,
 });
 
 /**
@@ -146,6 +149,31 @@ export const read = (state: BroadcastState, id: string): BroadcastState =>
         pending: state.pending.filter((notice) => notice.id !== id),
       }
     : state;
+
+/**
+ * The state once a notice's wake failed for a reason other than a stop: it
+ * stays pending, to be woken at the next boot or resume, until `most`
+ * wakes have failed; then it is dropped.
+ */
+export const failedOnce = (
+  state: BroadcastState,
+  id: string,
+  most: number
+): { readonly state: BroadcastState; readonly dropped: boolean } => {
+  const notice = state.pending.find((pending) => pending.id === id);
+  if (notice === undefined) return { state, dropped: false };
+  const attempts = notice.attempts + 1;
+  if (attempts >= most) return { state: read(state, id), dropped: true };
+  return {
+    state: {
+      ...state,
+      pending: state.pending.map((pending) =>
+        pending.id === id ? { ...pending, attempts } : pending
+      ),
+    },
+    dropped: false,
+  };
+};
 
 /** What to wake at boot: what was pending when the last process ended, unless stopped. */
 export const atBoot = (state: BroadcastState): readonly Notice[] =>

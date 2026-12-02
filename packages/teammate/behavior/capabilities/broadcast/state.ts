@@ -5,9 +5,10 @@
  * resumes at the fence, still stopped, with its unread notices.
  */
 import type { Disk } from '../../context/disk.ts';
+import type { Log } from '../../context/log.ts';
 import type { State } from '../../context/state.ts';
 import { BroadcastState, initialState } from './broadcast.ts';
-import { stateFile, stateOwner } from './config.ts';
+import { logStream, stateFile, stateOwner } from './config.ts';
 
 export const broadcastStateFile = ({
   state,
@@ -17,23 +18,39 @@ export const broadcastStateFile = ({
   readonly join: (...parts: readonly string[]) => string;
 }): string => join(state.run(stateOwner), stateFile);
 
+/** Where the state is, and where a state that can't be read is reported. */
+export type StateFile = {
+  readonly disk: Pick<Disk, 'read'>;
+  readonly file: string;
+  readonly log: Pick<Log, 'event'>;
+};
+
 /**
  * The state in `file`, or the initial one when there is none. One that
- * can't be read is the initial one too: the harness redelivers only what
- * was never acknowledged, and a standing stop is delivered again on pull.
+ * can't be read fails closed: stopped, and logged. The next pull's standing
+ * says whether a stop really stands, and that state is written over it.
  */
-export const readState = async (
-  disk: Pick<Disk, 'read'>,
-  file: string
-): Promise<BroadcastState> => {
+export const readState = async ({
+  disk,
+  file,
+  log,
+}: StateFile): Promise<BroadcastState> => {
   const text = await disk.read(file);
   if (text === undefined) return initialState;
-  try {
-    const parsed = BroadcastState.safeParse(JSON.parse(text));
-    return parsed.success ? parsed.data : initialState;
-  } catch {
-    return initialState;
-  }
+  const parsed = (() => {
+    try {
+      return BroadcastState.safeParse(JSON.parse(text));
+    } catch {
+      return undefined;
+    }
+  })();
+  if (parsed?.success === true) return parsed.data;
+  await log.event(logStream, {
+    state_unreadable: file,
+    reason: parsed === undefined ? 'not JSON' : 'not a broadcast state',
+    read_as: 'stopped',
+  });
+  return { ...initialState, stopped: true };
 };
 
 export const writeState = (
@@ -57,16 +74,14 @@ export type StateStore = {
 export const stateStore = ({
   disk,
   file,
-}: {
-  readonly disk: Pick<Disk, 'read' | 'write'>;
-  readonly file: string;
-}): StateStore => {
+  log,
+}: StateFile & { readonly disk: Pick<Disk, 'read' | 'write'> }): StateStore => {
   let current: BroadcastState | undefined;
   let last: Promise<unknown> = Promise.resolve();
   return {
     change: (step) => {
       const next = last.then(async () => {
-        const before = current ?? (await readState(disk, file));
+        const before = current ?? (await readState({ disk, file, log }));
         const result = step(before);
         if (result.state !== before) await writeState(disk, file, result.state);
         current = result.state;

@@ -1,7 +1,6 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { source } from '@macro-inc/muppet/core/event';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
-import type { Trace } from '../../agent/claude.ts';
 import {
   logStream,
   retryFirstMs,
@@ -11,13 +10,14 @@ import {
 } from '../../capabilities/broadcast/config.ts';
 import type { BroadcastPorts } from '../../capabilities/broadcast/context.ts';
 import type { Pull } from '../../capabilities/broadcast/harness.ts';
+import type { Base } from '../../context/index.ts';
 import type { Log } from '../../context/log.ts';
 import { maintenanceSource } from '../../context/runtime-maintenance.ts';
 
 type Needs = {
   readonly broadcast: Pick<BroadcastPorts, 'harness'>;
   readonly clock: Pick<Clock, 'sleep'>;
-  readonly trace: Trace;
+  readonly trace: Base['trace'];
   readonly log: Pick<Log, 'event'>;
 };
 

@@ -19,6 +19,7 @@ pub struct Broadcasts<R> {
 }
 
 impl<R: BroadcastRepo> Broadcasts<R> {
+    /// The service over `repo`.
     pub fn new(repo: R) -> Self {
         Self { repo }
     }
@@ -51,7 +52,7 @@ impl<R: BroadcastRepo> Broadcasts<R> {
             return Err(BroadcastError::Invalid(reason));
         }
 
-        let sha = broadcast.content_sha256();
+        let sha = broadcast.content_sha256()?;
         let sent = self
             .repo
             .insert(

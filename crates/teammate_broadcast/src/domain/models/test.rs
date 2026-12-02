@@ -2,7 +2,7 @@ use super::*;
 
 fn message(id: &str, kind: BroadcastKind, text: &str, targets: Targets) -> NewBroadcast {
     NewBroadcast {
-        id: id.to_owned(),
+        id: MessageId::try_from(id.to_owned()).unwrap(),
         kind,
         text: text.to_owned(),
         targets,
@@ -16,12 +16,12 @@ fn message(id: &str, kind: BroadcastKind, text: &str, targets: Targets) -> NewBr
 
 #[test]
 fn an_id_is_its_file_name_and_the_source_a_full_commit() {
-    let valid = |id: &str| message(id, BroadcastKind::Stop, "", Targets::default()).invalid();
-    assert_eq!(valid("0001-incident"), None);
-    assert!(valid("1-incident").is_some());
-    assert!(valid("0001-Incident").is_some());
-    assert!(valid("0001-").is_some());
-    assert!(valid("0001_incident").is_some());
+    let valid = |id: &str| MessageId::try_from(id.to_owned()).is_ok();
+    assert!(valid("0001-incident"));
+    assert!(!valid("1-incident"));
+    assert!(!valid("0001-Incident"));
+    assert!(!valid("0001-"));
+    assert!(!valid("0001_incident"));
 
     let mut short = message("0001-incident", BroadcastKind::Stop, "", Targets::default());
     short.source.commit = "0123abc".to_owned();
@@ -41,14 +41,20 @@ fn the_hash_covers_what_it_says_not_where_it_came_from() {
     );
     let mut resent = first.clone();
     resent.source.commit = "f".repeat(40);
-    assert_eq!(first.content_sha256(), resent.content_sha256());
+    assert_eq!(
+        first.content_sha256().unwrap(),
+        resent.content_sha256().unwrap()
+    );
     let changed = message(
         "0001-incident",
         BroadcastKind::Notice,
         "Read that",
         Targets::default(),
     );
-    assert_ne!(first.content_sha256(), changed.content_sha256());
+    assert_ne!(
+        first.content_sha256().unwrap(),
+        changed.content_sha256().unwrap()
+    );
 }
 
 #[test]

@@ -9,7 +9,7 @@
 
 /** Why a tool call is refused while stopped: every brain reads it. */
 export const stopReason =
-  'Macro staff stopped all teammates; end now and do nothing else.';
+  'Macro stopped this teammate; end now and do nothing else.';
 
 /** How a wake's error starts when a stop refused or ended it. */
 export const stoppedPrefix = 'stopped: ';

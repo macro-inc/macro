@@ -196,7 +196,7 @@ fn send_refusal(span: &Span, error: &BroadcastError) -> Response {
             )
                 .into_response()
         }
-        BroadcastError::Storage(_) => storage_failed(span, error),
+        BroadcastError::Storage(_) | BroadcastError::Encode(_) => storage_failed(span, error),
     }
 }
 

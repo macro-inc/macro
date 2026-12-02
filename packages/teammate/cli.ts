@@ -317,7 +317,13 @@ switch (command) {
   case 'guard': {
     // This process never handled a broadcast: a stop is in the state file.
     stop.set(
-      (await readBroadcastState(base.disk, broadcastStateFile(base))).stopped
+      (
+        await readBroadcastState({
+          disk: base.disk,
+          file: broadcastStateFile(base),
+          log: base.log,
+        })
+      ).stopped
     );
     const hook = Hook.safeParse(JSON.parse(await Bun.stdin.text()));
     const reason = hook.success

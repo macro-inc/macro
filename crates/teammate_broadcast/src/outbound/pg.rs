@@ -6,8 +6,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    Broadcast, BroadcastKind, Delivery, NewBroadcast, Pending, Receipt, Received, Report, Sent,
-    Source, Standing, Targets,
+    Broadcast, BroadcastKind, Delivery, MessageId, NewBroadcast, Pending, Receipt, Received,
+    Report, Sent, Source, Standing, Targets,
 };
 use crate::domain::ports::{BroadcastRepo, Sending};
 
@@ -25,13 +25,20 @@ pub struct PgBroadcastRepo {
 }
 
 impl PgBroadcastRepo {
+    /// The repository on `pool`.
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
 }
 
 fn kind_of(name: &str) -> Result<BroadcastKind, rootcause::Report> {
-    BroadcastKind::parse(name).ok_or_else(|| rootcause::report!("unknown broadcast kind {name}"))
+    name.parse()
+        .map_err(|error: crate::domain::models::UnknownKind| rootcause::report!("{error}"))
+}
+
+/// A `count(*)`, which is never negative.
+fn count_of(count: i64) -> Result<u64, rootcause::Report> {
+    u64::try_from(count).map_err(|_| rootcause::report!("a negative count {count}"))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -67,7 +74,8 @@ impl Row {
                 channels: self.channels,
                 runtime_versions: self.runtime_versions,
             },
-            message_id: self.message_id,
+            message_id: MessageId::try_from(self.message_id)
+                .map_err(|error| rootcause::report!("{error}"))?,
             source: Source {
                 commit: self.source_commit,
                 pr: self
@@ -104,7 +112,7 @@ impl BroadcastRepo for PgBroadcastRepo {
                 source_commit, source_pr, source_author, content_sha256, sent_at
             FROM teammate_broadcast WHERE message_id = $1
             "#,
-            broadcast.id,
+            broadcast.id.as_str(),
         )
         .fetch_optional(&mut *tx)
         .await?;
@@ -120,7 +128,7 @@ impl BroadcastRepo for PgBroadcastRepo {
             .await?;
             return Ok(Some(Sent {
                 broadcast: earlier.into_broadcast()?,
-                deliveries: u64::try_from(deliveries).unwrap_or(0),
+                deliveries: count_of(deliveries)?,
                 replayed: true,
             }));
         }
@@ -141,7 +149,7 @@ impl BroadcastRepo for PgBroadcastRepo {
             broadcast.targets.teams.as_deref(),
             broadcast.targets.channels.as_deref(),
             broadcast.targets.runtime_versions.as_deref(),
-            broadcast.id,
+            broadcast.id.as_str(),
             broadcast.source.commit.to_ascii_lowercase(),
             broadcast
                 .source
@@ -337,7 +345,7 @@ impl BroadcastRepo for PgBroadcastRepo {
         .fetch_all(&self.pool)
         .await?
         .into_iter()
-        .map(|row| Ok((kind_of(&row.kind)?, u64::try_from(row.count).unwrap_or(0))))
+        .map(|row| Ok((kind_of(&row.kind)?, count_of(row.count)?)))
         .collect()
     }
 
@@ -430,10 +438,8 @@ impl BroadcastRepo for PgBroadcastRepo {
         })
         .collect::<Vec<_>>();
 
-        let count = |has: fn(&Receipt) -> bool| {
-            u64::try_from(receipts.iter().filter(|receipt| has(receipt)).count())
-                .unwrap_or(u64::MAX)
-        };
+        let count =
+            |has: fn(&Receipt) -> bool| receipts.iter().filter(|receipt| has(receipt)).count();
         Ok(Some(Report {
             broadcast: row.into_broadcast()?,
             matched: count(|_| true),

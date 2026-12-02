@@ -6,6 +6,7 @@ import {
   atBoot,
   type Delivery,
   decide,
+  failedOnce,
   follow,
   type Notice,
   NoticeWake,
@@ -16,6 +17,7 @@ import {
 import {
   logStream,
   macroNoticeEvent,
+  noticeAttempts,
   spans,
 } from '../../capabilities/broadcast/config.ts';
 import type { BroadcastPorts } from '../../capabilities/broadcast/context.ts';
@@ -32,13 +34,23 @@ type Needs = Pick<Base, 'trace'> & {
   readonly broadcast: BroadcastPorts;
 };
 
-/** Hands notices to their wakes without waiting, so a stop that comes next is handled at once. */
+/**
+ * Hands notices to their wakes without waiting, so a stop that comes next
+ * is handled at once. One whose wake fails to run at all is logged: it is
+ * still pending, and the next boot or resume wakes it.
+ */
 const wakeAll = (
-  broadcast: Pick<BroadcastPorts, 'wake'>,
+  { broadcast, log }: Pick<Needs, 'broadcast' | 'log'>,
   notices: readonly Notice[]
 ): void => {
   for (const notice of notices)
-    void trackMaintenanceTask(() => broadcast.wake(notice));
+    void trackMaintenanceTask(() =>
+      broadcast
+        .wake(notice)
+        .catch((error: unknown) =>
+          log.event(logStream, { id: notice.id, wake_error: String(error) })
+        )
+    );
 };
 
 /**
@@ -58,7 +70,7 @@ const handleDelivery = (delivery: Delivery, context: Needs): Promise<void> =>
       const decided = await broadcast.store.change((state) =>
         decide(state, delivery)
       );
-      wakeAll(broadcast, decided.wake);
+      wakeAll(context, decided.wake);
       span.set('agent.broadcast.outcome', decided.outcome);
       span.set('agent.broadcast.woken', decided.wake.length);
       span.set('agent.broadcast.pending', decided.state.pending.length);
@@ -89,7 +101,7 @@ export const handlePull = async (
     follow(state, pulled.standing)
   );
   broadcast.stop.set(followed.state.stopped);
-  wakeAll(broadcast, followed.wake);
+  wakeAll(context, followed.wake);
   if (followed.outcome !== 'unchanged')
     await trace(spans.standing, async (span) => {
       span.set('agent.broadcast.outcome', followed.outcome);
@@ -113,22 +125,26 @@ export const handlePull = async (
 /** At boot: the stop as it was, and the notices whose wake never ran, woken unless stopped. */
 export const resumeAtBoot = async (
   _started: unknown,
-  { broadcast }: Pick<Needs, 'broadcast'>
+  context: Pick<Needs, 'broadcast' | 'log'>
 ): Promise<void> => {
+  const { broadcast } = context;
   const { state } = await broadcast.store.change((state) => ({ state }));
   broadcast.stop.set(state.stopped);
-  wakeAll(broadcast, atBoot(state));
+  wakeAll(context, atBoot(state));
 };
 
 type Waking = Pick<Base, 'trace'> & {
+  readonly log: Pick<Base['log'], 'event'>;
   readonly broadcast: Pick<BroadcastPorts, 'store' | 'stop'>;
   readonly wake: (request: string) => Promise<Woke>;
 };
 
 /**
  * A notice's wake: the agent reads it now, as a request from Macro staff.
- * Once it has run, done or failed, it is no longer pending; one that
- * failed because of a stop stays pending, and is woken after the resume.
+ * Once it is done, it is no longer pending. One that failed because of a
+ * stop stays pending for the resume. One that failed any other way (the
+ * provider down, a transport error, its time limit) stays pending for the
+ * next boot or resume, until it has failed `noticeAttempts` times.
  */
 export const wakeForNotice = (notice: NoticeWake, context: Waking) =>
   context.trace(spans.wake, async (span) => {
@@ -139,15 +155,24 @@ export const wakeForNotice = (notice: NoticeWake, context: Waking) =>
         (error: unknown): Woke => ({ kind: 'failed', error: String(error) })
       );
     recordOutcome(span, 'agent.broadcast.wake', woke);
-    // A stop that refused it, or that landed while it ran, keeps it for the resume.
-    if (
-      woke.kind === 'failed' &&
-      (stopRefused(woke.error) || context.broadcast.stop.stopped())
-    )
+    const { broadcast, log } = context;
+    if (woke.kind === 'done') {
+      await broadcast.store.change((state) => ({
+        state: read(state, notice.noticeId),
+      }));
       return;
-    await context.broadcast.store.change((state) => ({
-      state: read(state, notice.noticeId),
-    }));
+    }
+    // A stop that refused it, or that landed while it ran, keeps it for the resume.
+    if (stopRefused(woke.error) || broadcast.stop.stopped()) return;
+    const { dropped } = await broadcast.store.change((state) =>
+      failedOnce(state, notice.noticeId, noticeAttempts)
+    );
+    span.set('agent.broadcast.dropped', dropped);
+    await log.event(logStream, {
+      id: notice.noticeId,
+      wake_error: woke.error,
+      outcome: dropped ? 'dropped' : 'kept',
+    });
   });
 
 /**

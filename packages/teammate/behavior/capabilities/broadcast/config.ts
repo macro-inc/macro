@@ -21,6 +21,14 @@ export const retryMostMs = 30_000;
 export const stateOwner = 'broadcast';
 export const stateFile = 'state.json';
 
+/**
+ * How many times a notice's wake may fail (for any reason but a stop)
+ * before it is dropped: each failure keeps it pending for the next boot or
+ * resume, so a provider outage loses nothing, and one that can never run
+ * isn't retried forever.
+ */
+export const noticeAttempts = 3;
+
 /** The log stream every broadcast is recorded in: ids, kinds and seqs, never the text. */
 export const logStream = 'broadcast';
 

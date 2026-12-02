@@ -6,7 +6,7 @@ use macro_authorization::{
     NoopMacroAuthJwtValidator,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use teammate_broadcast::domain::models::{BroadcastKind, Source};
+use teammate_broadcast::domain::models::{BroadcastKind, MessageId, Source};
 use tower::ServiceExt as _;
 
 use super::*;
@@ -109,7 +109,7 @@ fn message(id: &str, kind: &str, text: &str) -> serde_json::Value {
 /// The same, sent straight through the service.
 fn new_broadcast(id: &str, kind: BroadcastKind, text: &str) -> NewBroadcast {
     NewBroadcast {
-        id: id.to_owned(),
+        id: MessageId::try_from(id.to_owned()).unwrap(),
         kind,
         text: text.to_owned(),
         targets: Default::default(),

@@ -72,7 +72,10 @@ pub trait BroadcastRepo: Send + Sync + 'static {
 /// What the service adds to a broadcast as it is sent.
 #[derive(Debug, Clone, Copy)]
 pub struct Sending<'a> {
+    /// The new broadcast's id.
     pub id: Uuid,
+    /// SHA-256 of what it says.
     pub content_sha256: &'a [u8; 32],
+    /// The span that sends it.
     pub traceparent: Option<&'a str>,
 }

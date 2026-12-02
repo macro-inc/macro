@@ -254,6 +254,7 @@ test('broadcast notice', () => {
       seq: 1,
       text: 'We are rotating every API key today: stop any work that uses one until your owner confirms.',
       sentAt: '2026-11-30T12:00:00Z',
+      attempts: 0,
     })
   ).toMatchSnapshot('system notice section');
 });
