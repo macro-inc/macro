@@ -11,8 +11,10 @@ if nix-store --check-validity "$assets" 2>/dev/null; then
   exit 0
 fi
 
-# Forks have no remote cache credentials.
-if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ]; then
+# Forks have no remote cache credentials. `Main Tests` on `main` sets
+# CODE_MODE_ASSETS_LOCAL: its verdict takes nothing from a cache pull requests
+# write, and its own volume keeps the store path.
+if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ] || [ -n "${CODE_MODE_ASSETS_LOCAL:-}" ]; then
   nix build --no-link --print-build-logs .#code-mode-assets
   exit 0
 fi

@@ -4788,7 +4788,7 @@ export const getCallRecordResponse = zod
       .boolean()
       .optional()
       .describe(
-        "Whether a participant stopped the live call's recording. Only an active\ncall's own record reports it; call lists and archived records leave it\nfalse."
+        "Whether the live call's recording has stopped: a participant stopped it\nand its recorder and transcriber have stopped. A stop that is still\nbeing carried out reads `false`, so clients keep offering it. Only an\nactive call's own record reports it; call lists and archived records\nleave it false."
       ),
     recordingUrl: zod
       .string()

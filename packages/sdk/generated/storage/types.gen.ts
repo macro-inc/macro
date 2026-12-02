@@ -452,6 +452,19 @@ export type AgentHarnessSelection = {
 };
 
 /**
+ * Mail arrived in an agent teammate's mailbox and passed the screen
+ * for automated and high-risk mail.
+ */
+export type AgentMailTopicEvent = {
+    event_type: 'mail.received';
+    /**
+     * Mail arrived in an agent teammate's mailbox and passed the screen
+     * for automated and high-risk mail.
+     */
+    metadata: MailReceivedMetadata;
+};
+
+/**
  * One Pipedream app an agent lists under [`AgentMcpServers::Selected`].
  *
  * Only the catalog identity is stored. Whether a given person has connected
@@ -2754,9 +2767,11 @@ export type CallRecord = {
      */
     recordingStartedAt?: string | null;
     /**
-     * Whether a participant stopped the live call's recording. Only an active
-     * call's own record reports it; call lists and archived records leave it
-     * false.
+     * Whether the live call's recording has stopped: a participant stopped it
+     * and its recorder and transcriber have stopped. A stop that is still
+     * being carried out reads `false`, so clients keep offering it. Only an
+     * active call's own record reports it; call lists and archived records
+     * leave it false.
      */
     recordingStopped?: boolean;
     /**
@@ -14249,6 +14264,12 @@ export type InitiativeSummary = {
 };
 
 /**
+ * The mail provider's prompt-injection verdict on a message. Advisory: it
+ * is pattern-based, and a message rated `none` is still untrusted.
+ */
+export type InjectionRisk = 'none' | 'low' | 'medium' | 'high';
+
+/**
  * The pending question was answered or withdrawn.
  */
 export type InputReceivedMetadata = {
@@ -14784,6 +14805,29 @@ export type LoggedTime = {
 };
 
 export type MacroUserIdStr = string;
+
+/**
+ * Metadata for [`AgentMailTopicEvent::Received`].
+ */
+export type MailReceivedMetadata = {
+    /**
+     * The provider's prompt-injection verdict.
+     */
+    injectionRisk: InjectionRisk;
+    /**
+     * The message, as the agent's mailbox names it (`readMyEmail`).
+     */
+    messageId: string;
+    /**
+     * When the mailbox received it.
+     */
+    receivedAt: string;
+    /**
+     * The W3C `traceparent` of the delivery that noticed the mail, so the
+     * agent's handling joins that trace. Telemetry only.
+     */
+    traceparent?: string | null;
+};
 
 /**
  * Why a domain exclusion would hide an affected mailbox's entire history.
@@ -25709,7 +25753,7 @@ export type Webhook = {
  * with the event payload. Endpoint validation additionally sends a
  * `WebhookValidationTestEvent`, which is not part of this union.
  */
-export type WebhookEvent = DocumentTopicEvent | ChannelTopicEvent | CallNotificationEvent | MessageTopicEvent | AgentSessionLifecycleEvent | UserTopicEvent | PasswordTopicEvent;
+export type WebhookEvent = DocumentTopicEvent | ChannelTopicEvent | CallNotificationEvent | MessageTopicEvent | AgentSessionLifecycleEvent | UserTopicEvent | PasswordTopicEvent | AgentMailTopicEvent;
 
 /**
  * Event and optional entity-id constraints used to match webhook deliveries.

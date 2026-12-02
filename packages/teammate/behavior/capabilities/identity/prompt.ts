@@ -4,6 +4,19 @@
  */
 import { fill } from '../../prompt/fill.ts';
 import introduceText from './introduce.md' with { type: 'text' };
+import introduceFallbackText from './introduce-fallback.md' with {
+  type: 'text',
+};
+import introduceFallbackKnownText from './introduce-fallback-known.md' with {
+  type: 'text',
+};
+import introduceFallbackKnownNamed from './introduce-fallback-known-named.md' with {
+  type: 'text',
+};
+import introduceFallbackNamed from './introduce-fallback-named.md' with {
+  type: 'text',
+};
+import introduceKnownText from './introduce-known.md' with { type: 'text' };
 import knownText from './known.md' with { type: 'text' };
 import nameQuestion from './name-question.md' with { type: 'text' };
 import named from './named.md' with { type: 'text' };
@@ -30,5 +43,27 @@ export const unknown = (name: string | undefined): string =>
 export const known = (identity: string): string =>
   fill(knownText, { identity });
 
-/** What the agent is asked on the first wake of its life. */
-export const introduce = fill(introduceText);
+/**
+ * What the agent is asked on the first wake of its life: to say hello, and,
+ * when its owner described it when they invited it (`described`), to say it in
+ * the words of that description instead of saying it doesn't know yet.
+ */
+export const introduce = (described: boolean): string =>
+  described ? fill(introduceKnownText) : fill(introduceText);
+
+/**
+ * The first hello the owner is sent with no model, when every first wake
+ * ended without one.
+ */
+export const introduceFallback = (
+  name: string | undefined,
+  described: boolean
+): string => {
+  if (described)
+    return name === undefined
+      ? fill(introduceFallbackKnownText)
+      : fill(introduceFallbackKnownNamed, { name });
+  return name === undefined
+    ? fill(introduceFallbackText)
+    : fill(introduceFallbackNamed, { name });
+};

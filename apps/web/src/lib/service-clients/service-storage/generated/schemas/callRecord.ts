@@ -63,9 +63,11 @@ on standalone meeting calls, never on channel calls. */
 `started_at`). Frontend should anchor transcript-to-audio sync to
 this value when present, falling back to `started_at` otherwise. */
   recordingStartedAt?: CallRecordRecordingStartedAt;
-  /** Whether a participant stopped the live call's recording. Only an active
-call's own record reports it; call lists and archived records leave it
-false. */
+  /** Whether the live call's recording has stopped: a participant stopped it
+and its recorder and transcriber have stopped. A stop that is still
+being carried out reads `false`, so clients keep offering it. Only an
+active call's own record reports it; call lists and archived records
+leave it false. */
   recordingStopped?: boolean;
   /** Presigned URL for the call recording, if available. */
   recordingUrl?: CallRecordRecordingUrl;
