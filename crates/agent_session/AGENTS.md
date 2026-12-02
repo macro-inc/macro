@@ -271,6 +271,13 @@ skips the turn before any model call; unset or unreadable, summaries run.
 - `ReadAgentSession` bounds its response, not storage work: it folds the full
   effective history like the app. Raw log limits break replay and turn numbering;
   bounded reads need a persisted conversation projection or a fold-aware port.
+- `agent_session.turn_state` is the fold's turn projected with each frame
+  that changes it. A writer with no claim (`record_frame` for held tool
+  calls, `mark_disconnected`) folds the log it read, so it appends through
+  `create_projected_if_current`, which refuses once another writer stored a
+  frame after that read; it then folds again. Otherwise a call settled as its
+  turn fails writes back `running` over the actor's `failed`, and the session
+  lists as working until its next turn.
 - The row's fenced log writer and the Cursor projection both lock the
   session row `FOR UPDATE`; never add a second `NOWAIT` locker without
   checking both paths (see git history on `src/domain/control.rs`).

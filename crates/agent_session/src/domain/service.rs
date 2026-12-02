@@ -1861,6 +1861,10 @@ const FIRST_OUTPUT_FLUSH_INTERVAL: std::time::Duration = std::time::Duration::fr
 /// bounding memory, the size of one insert and one publish, and what a crash
 /// could lose.
 const MAX_PENDING_LOG_FRAMES: usize = 256;
+/// How many times a writer holding no claim folds the log again because
+/// another writer appended between its read and its write, before it stores
+/// its frame with no turn state rather than keep chasing a busy session.
+const MAX_STALE_PROJECTIONS: u8 = 3;
 
 /// The [`AgentSessionLogRepo`] a session's actor writes through: the durable
 /// append, then the push to whoever is watching the session right now.
@@ -1917,6 +1921,9 @@ pub struct LiveSessionLogWriter<R, Rt> {
     /// Last turn state stored atomically with its frame. Stream publication
     /// uses this durable value, never a state from buffered frames.
     projected_turn: Option<TurnState>,
+    /// The last stored frame the fold has seen, so a writer holding no claim
+    /// projects its turn state only while no other writer has appended since.
+    folded_through: Option<Uuid>,
     /// Publish the start of each live answer without waiting for the batch.
     first_output: FirstOutput,
 }
@@ -1976,6 +1983,7 @@ impl<R, Rt> LiveSessionLogWriter<R, Rt> {
             flush_due: None,
             projected_model: None,
             projected_turn: None,
+            folded_through: None,
             first_output: FirstOutput::default(),
         }
     }
@@ -1995,6 +2003,7 @@ impl<R, Rt> LiveSessionLogWriter<R, Rt> {
             flush_due: None,
             projected_model: None,
             projected_turn: None,
+            folded_through: None,
             first_output: FirstOutput::default(),
         }
     }
@@ -2051,29 +2060,16 @@ where
         // and a first frame catches the fold up on everything stored plus
         // everything still buffered before it.
         if self.fold.is_none() {
-            match self.catch_up(session).await {
-                Ok(fold) => self.fold = Some(fold),
-                Err(error) => {
-                    tracing::error!(
-                        error = ?error,
-                        %session,
-                        "failed to fold agent session frame"
-                    );
-                }
-            }
+            self.refold(session).await;
         }
-        let pushed = self
+        let mut pushed = self
             .fold
             .as_mut()
             .map(|fold| fold.push(log.clone()))
             .unwrap_or_default();
         let first_output = self.first_output.observe(&pushed.events);
 
-        let turn_state = self
-            .fold
-            .as_ref()
-            .map(|fold| fold.inner().metadata().turn)
-            .filter(|turn| self.projected_turn != Some(*turn));
+        let mut turn_state = self.turn_to_project();
 
         let log_id = match &self.claim {
             Some(_) if boundary.is_none() && turn_state.is_none() && batches(&log.content) => {
@@ -2114,10 +2110,43 @@ where
             // frame at once - the batch exists for streamed output under a
             // claim, nothing else.
             None => {
-                let stored = self
-                    .repo
-                    .create_projected(log.clone(), None, None, turn_state)
-                    .await?;
+                let mut stale_attempts = 0;
+                let stored = loop {
+                    let Some(state) = turn_state else {
+                        break self
+                            .repo
+                            .create_projected(log.clone(), None, None, None)
+                            .await?;
+                    };
+                    if let Some(stored) = self
+                        .repo
+                        .create_projected_if_current(log.clone(), state, self.folded_through)
+                        .await?
+                    {
+                        break stored;
+                    }
+                    // Another writer - the session's actor, ending the turn -
+                    // stored frames after this fold read the log. Fold them in
+                    // and project again, rather than overwrite what they did.
+                    stale_attempts += 1;
+                    if stale_attempts > MAX_STALE_PROJECTIONS {
+                        tracing::warn!(
+                            %session,
+                            "agent session log kept moving; storing the frame without a turn state"
+                        );
+                        turn_state = None;
+                        continue;
+                    }
+                    self.fold = None;
+                    self.refold(session).await;
+                    pushed = self
+                        .fold
+                        .as_mut()
+                        .map(|fold| fold.push(log.clone()))
+                        .unwrap_or_default();
+                    turn_state = self.turn_to_project();
+                };
+                self.folded_through = Some(stored.id);
                 self.projected_turn = turn_state.or(self.projected_turn);
                 let id = stored.id;
                 let flush_now = flushes_through(&stored.entry.content);
@@ -2511,11 +2540,12 @@ where
     async fn catch_up(
         &self,
         session: AgentSessionId,
-    ) -> std::result::Result<LifecycleFold, rootcause::Report> {
+    ) -> std::result::Result<(LifecycleFold, Option<Uuid>), rootcause::Report> {
         let log = AgentSessionLogRepo::list_by_session(&self.repo, session)
             .await
             .map_err(|error| rootcause::report!(error))?;
 
+        let folded_through = log.last().map(|stored| stored.id);
         let mut fold = LifecycleFold::new();
         for stored in log {
             let _ = fold.push(stored.entry);
@@ -2523,7 +2553,34 @@ where
         for frame in &self.buffer {
             let _ = fold.push(frame.log.clone());
         }
-        Ok(fold)
+        Ok((fold, folded_through))
+    }
+
+    /// Rebuild the fold from the stored log. A failure leaves it unset: the
+    /// frame is still stored, with nothing projected from it.
+    async fn refold(&mut self, session: AgentSessionId) {
+        match self.catch_up(session).await {
+            Ok((fold, folded_through)) => {
+                self.fold = Some(fold);
+                self.folded_through = folded_through;
+            }
+            Err(error) => {
+                tracing::error!(
+                    error = ?error,
+                    %session,
+                    "failed to fold agent session frame"
+                );
+            }
+        }
+    }
+
+    /// The fold's turn state, when it differs from what this writer last
+    /// stored.
+    fn turn_to_project(&self) -> Option<TurnState> {
+        self.fold
+            .as_ref()
+            .map(|fold| fold.inner().metadata().turn)
+            .filter(|turn| self.projected_turn != Some(*turn))
     }
 }
 

@@ -1103,6 +1103,27 @@ impl AgentSessionLogRepo for BlockingPromptLogs {
             .await
     }
 
+    async fn create_projected_if_current(
+        &self,
+        log: AgentSessionLog,
+        turn_state: TurnState,
+        folded_through: Option<Uuid>,
+    ) -> Result<Option<StoredAgentSessionLog>> {
+        if self.hang_disconnect
+            && matches!(
+                &log.content,
+                Message::ToServer(ToServerMessage::Event {
+                    event: SystemEvent::Disconnected
+                })
+            )
+        {
+            return std::future::pending().await;
+        }
+        self.repo
+            .create_projected_if_current(log, turn_state, folded_through)
+            .await
+    }
+
     async fn create_fenced(
         &self,
         log: AgentSessionLog,
@@ -1762,6 +1783,84 @@ async fn a_recorded_frame_is_stored_and_published_at_once() {
         1,
         "viewers hear it without a flush"
     );
+}
+
+/// A held call settled as its turn fails is recorded out of band, from a fold
+/// of the log read before the failure landed. That fold still has the turn
+/// open, so its projection must not overwrite the failure the actor stored:
+/// the session would read as working until its next turn.
+#[tokio::test]
+async fn an_out_of_band_frame_folded_before_a_failure_keeps_the_turn_failed() {
+    let repo = InMemoryAgentSessionRepo::new();
+    let session = test_session();
+    repo.insert_session(test_agent_session(session));
+    for entry in parse_log_as(
+        session,
+        r#"{"direction":"to_runtime","content":{"type":"acp","jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"What is this payment?"}]}}}"#,
+    ) {
+        AgentSessionLogRepo::create_projected(&repo, entry, None, None, Some(TurnState::Running))
+            .await
+            .expect("the prompt is stored");
+    }
+    let notice = |status| agent_runtime_protocol::domain::tool_approval::ToolApprovalNotice {
+        approval_id: "a1".to_owned(),
+        server_slug: "macro".to_owned(),
+        server_name: "Macro".to_owned(),
+        tool_name: "WebSearch".to_owned(),
+        arguments: serde_json::json!({}),
+        requested_by: None,
+        status,
+        resolved_by: None,
+        remembered: false,
+    };
+    let frame = |notice: agent_runtime_protocol::domain::tool_approval::ToolApprovalNotice| {
+        AgentSessionLog {
+            agent_session_id: session,
+            user_id: None,
+            content: Message::ToServer(notice.to_server_message()),
+            logged_at: None,
+        }
+    };
+    let mut approvals = connection(repo.clone());
+    AgentSessionLogWriter::append(
+        &mut approvals,
+        frame(notice(
+            agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Pending,
+        )),
+    )
+    .await
+    .expect("the held call is recorded");
+    assert_eq!(repo.turn_state(session), Some(TurnState::Blocked));
+
+    // The actor stores the prompt's failure while the approval writer's fold
+    // still has the turn open.
+    for entry in parse_log_as(
+        session,
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Internal error","data":"the model failed"}}}"#,
+    ) {
+        AgentSessionLogRepo::create_projected(&repo, entry, None, None, Some(TurnState::Failed))
+            .await
+            .expect("the failure is stored");
+    }
+
+    AgentSessionLogWriter::append(
+        &mut approvals,
+        frame(notice(
+            agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Cancelled,
+        )),
+    )
+    .await
+    .expect("the cancelled call is recorded");
+
+    assert_eq!(
+        repo.turn_state(session),
+        Some(TurnState::Failed),
+        "the failed turn stays failed"
+    );
+    let stored = AgentSessionLogRepo::list_by_session(&repo, session)
+        .await
+        .expect("stored log can be read");
+    assert_eq!(stored.len(), 4, "every frame is stored once");
 }
 
 /// A review's change announcement is stored and reaches viewers at once,
