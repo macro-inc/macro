@@ -41,6 +41,8 @@ import {
 } from 'solid-js';
 import { DriveProvider } from './context/drive-context';
 import { DriveRedesignProvider } from './context/drive-redesign-context';
+import { splitOwnedAndSharedFolders } from './core/drive-items';
+import { DRIVE_SHARE_SOURCE_FACET_ID } from './core/drive-share-provenance';
 import { driveLocationLabel } from './core/location-label';
 import {
   DriveDetailNavigationProvider,
@@ -101,15 +103,23 @@ function DriveComposition(props: { route: DriveRouteState }) {
   ) =>
     location.kind === 'tab' &&
     (location.tab === 'starred' || location.tab === 'trash');
+  // Flag-off Drive reads the legacy view: no redesign-only tabs, and no
+  // Shared with me share-source filter a redesign link may carry.
   const viewState = () => {
     const current = view.value();
-    if (!isRedesignEnabled() && isDedicatedRedesignTab(current.location)) {
-      return {
-        ...current,
-        location: { kind: 'tab' as const, tab: 'owned' as const },
-      };
+    if (isRedesignEnabled()) return current;
+    const location = isDedicatedRedesignTab(current.location)
+      ? { kind: 'tab' as const, tab: 'owned' as const }
+      : current.location;
+    if (
+      location === current.location &&
+      !(DRIVE_SHARE_SOURCE_FACET_ID in current.facets)
+    ) {
+      return current;
     }
-    return current;
+    const { [DRIVE_SHARE_SOURCE_FACET_ID]: _shareSource, ...facets } =
+      current.facets;
+    return { ...current, location, facets };
   };
   const selectedTags = createMemo(() => viewState().facets.tags ?? [], [], {
     equals: (previous, next) =>
@@ -177,12 +187,23 @@ function DriveComposition(props: { route: DriveRouteState }) {
     })
   );
   usePending('drive.items', source.isLoading);
+  // One provenance read serves both Drives. The redesign also lists the
+  // viewer's shared folders on Shared with me, so it reads theirs too.
   const shareProvenance = createDriveShareProvenanceSource({
     enabled: () => {
       const location = selection().location;
       return location.kind === 'tab' && location.tab === 'shared';
     },
-    entities: () => source.items().map((row) => row.entity),
+    entities: () => {
+      const rows = source.items().map((row) => row.entity);
+      if (!isRedesignEnabled()) return rows;
+      const folders = splitOwnedAndSharedFolders(
+        sidebar.folders(),
+        userId()
+      ).shared.map((folder) => ({ type: 'project' as const, id: folder.id }));
+      return [...folders, ...rows];
+    },
+    folders: isRedesignEnabled,
     read: graphqlDriveShareProvenanceRead(getGraphqlSoupNetworkClient),
   });
   const actions = createDriveHostActions({
@@ -343,6 +364,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
           trash,
           host,
           agents,
+          shareProvenance,
           createFolderContents,
           inspectedEntity,
           setInspectedEntity,
