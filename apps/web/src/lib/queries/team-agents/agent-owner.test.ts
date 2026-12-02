@@ -5,7 +5,13 @@ const state = vi.hoisted(() => ({
   enabledCalls: [] as boolean[],
   team: {
     isSuccess: true,
-    data: { team: { id: 'team-1', owner_id: 'macro|owner@example.com' } },
+    data: {
+      team: { id: 'team-1', owner_id: 'macro|owner@example.com' },
+      members: [
+        { user_id: 'macro|owner@example.com' },
+        { user_id: 'macro|maker@example.com' },
+      ],
+    },
   },
   agents: {
     isSuccess: true,
@@ -16,6 +22,10 @@ const state = vi.hoisted(() => ({
           createdBy: 'macro|maker@example.com',
         },
         { userId: 'macro|orphan@example.com', createdBy: null },
+        {
+          userId: 'macro|left@example.com',
+          createdBy: 'macro|gone@example.com',
+        },
       ],
     },
   },
@@ -59,6 +69,10 @@ describe('useAgentOwnerId', () => {
 
   it('falls back to the team owner when the creator is unknown', () => {
     expect(ownerOf('macro|orphan@example.com')).toBe('macro|owner@example.com');
+  });
+
+  it('falls back to the team owner when the creator has left the team', () => {
+    expect(ownerOf('macro|left@example.com')).toBe('macro|owner@example.com');
   });
 
   it('is undefined for an account that is not one of the team’s agents', () => {

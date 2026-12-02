@@ -6,8 +6,8 @@ import { useCurrentTeamQuery } from '../team/teams';
 import { useTeamAgentsQuery } from './team-agents';
 
 /**
- * Who an agent teammate belongs to: the person who created it, else the
- * team's owner. Undefined for anyone who is not one of the team's agent
+ * Who an agent teammate belongs to: the person who created it while they are
+ * still on the team, else the team's owner. Undefined for anyone who is not one of the team's agent
  * teammates, and while the team or its agents load.
  */
 export function useAgentOwnerId(
@@ -36,6 +36,10 @@ export function useAgentOwnerId(
       return undefined;
     const agent = agents.data.agents.find((each) => each.userId === id);
     if (!agent) return undefined;
-    return agent.createdBy ?? team.data?.team.owner_id ?? undefined;
+    const members = team.data?.members ?? [];
+    const creator = agent.createdBy;
+    if (creator && members.some((member) => member.user_id === creator))
+      return creator;
+    return team.data?.team.owner_id ?? undefined;
   };
 }
