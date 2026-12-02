@@ -327,7 +327,7 @@ async fn activity_updates_skip_payload_denied_rows_and_keep_invalidations() {
             .await
             .unwrap();
         sender
-            .send(ActivitySubscriptionUpdate::Invalidated)
+            .send(ActivitySubscriptionUpdate::Invalidated { entity_ids: None })
             .await
             .unwrap();
     });
