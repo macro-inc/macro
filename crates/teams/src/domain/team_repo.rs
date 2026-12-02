@@ -210,6 +210,13 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
         team_id: &uuid::Uuid,
     ) -> impl Future<Output = Result<Vec<TeamMember<'_>>, TeamError>> + Send;
 
+    /// The members a paying team bills a seat for: everyone, owner included,
+    /// except members whose seat is included (agent teammates).
+    fn get_billable_team_members(
+        &self,
+        team_id: &uuid::Uuid,
+    ) -> impl Future<Output = Result<Vec<TeamMember<'static>>, TeamError>> + Send;
+
     /// Checks if a list of users are members of any team that is not in the
     /// provided list of ignore_team_ids.
     /// Returns a list of MacroUserId for all users that are members of another team.
@@ -545,6 +552,14 @@ pub trait TeamService: Clone + Send + Sync + 'static {
         &self,
         team_id: &uuid::Uuid,
     ) -> impl Future<Output = Result<bool, TeamError>> + Send;
+
+    /// How many seats the team pays for once it pays: one per member, owner
+    /// included, except included seats (agent teammates). A free team that
+    /// upgrades buys this many seats.
+    fn billable_seat_count(
+        &self,
+        team_id: &uuid::Uuid,
+    ) -> impl Future<Output = Result<u64, TeamError>> + Send;
 
     /// The team's current subscription id.
     /// NOTE: this is not exposed via axum and is meant for internal usage within stripe webhook only.

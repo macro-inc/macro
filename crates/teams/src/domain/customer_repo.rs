@@ -1,6 +1,6 @@
 //! Contains the domain logic for teams handling the customers
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use macro_user_id::user_id::MacroUserIdStr;
 
@@ -81,6 +81,23 @@ pub trait CustomerRepository: Clone + Send + Sync + 'static {
         subscription_id: &stripe::SubscriptionId,
         plan: SeatPlan,
         amount: u64,
+    ) -> impl Future<Output = Result<(), CustomerError>> + Send;
+
+    /// How many seats the subscription bills on each plan. Plans with no
+    /// seat item are absent.
+    fn seat_counts(
+        &self,
+        subscription_id: &stripe::SubscriptionId,
+    ) -> impl Future<Output = Result<BTreeMap<SeatPlan, u64>, CustomerError>> + Send;
+
+    /// Bill exactly `quantity` seats on `plan`, invoicing any proration at
+    /// once. Setting a count the subscription already bills sends nothing,
+    /// so a retry is safe.
+    fn set_seat_count(
+        &self,
+        subscription_id: &stripe::SubscriptionId,
+        plan: SeatPlan,
+        quantity: u64,
     ) -> impl Future<Output = Result<(), CustomerError>> + Send;
 
     /// Move one seat from `from` to `to`, invoicing the proration at once.

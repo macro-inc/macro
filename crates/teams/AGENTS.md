@@ -129,6 +129,14 @@ event contract (schema, sanitization, delivery semantics).
   has no annual price: on an annual subscription Premium seats are refused
   (`PlanUnavailable`) and joining members start on Business
   (`SeatPlan::cheapest_at`, `joining_seat_plan`).
+- A team is entirely free or entirely paid. An owner's checkout buys one
+  seat per member (`billable_seat_count`; agent teammates' seats are
+  included, so not counted), and when the subscription starts
+  (`restore_permissions_for_team_members` with a `SubscriptionStart`) or the
+  legacy backfill links the owner's subscription, `bill_every_member_locked`
+  moves every member to the subscription's one plan and sets its seat count
+  to the member count (`set_seat_count`, absolute, so a retry is a no-op).
+  A subscription already split across plans is left alone.
 - A scheduled downgrade records its source and target plan
   (`subscription_plan_schedule.member_plans` values `{"from", "to"}`); a record
   written before Business is a bare target plan and reads as from Max.

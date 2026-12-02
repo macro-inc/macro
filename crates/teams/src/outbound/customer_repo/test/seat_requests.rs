@@ -346,3 +346,55 @@ async fn a_seat_change_with_scheduled_downgrades_sends_mains_schedule_update(poo
         )
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn setting_the_seat_count_sends_the_whole_quantity(pool: sqlx::PgPool) {
+    let server = MockServer::start().await;
+    let mut sub = subscription();
+    sub.items.data = vec![item("si_pro", "price_pro", 1)];
+    mount(&server, "GET", "/v1/subscriptions/sub_team", &sub, 1).await;
+    mount(&server, "POST", "/v1/subscriptions/sub_team", &sub, 1).await;
+    let repo = repo(&server, pool);
+
+    assert_eq!(
+        repo.seat_counts(&sub.id).await.unwrap(),
+        std::collections::BTreeMap::from([(SeatPlan::Premium, 1)])
+    );
+    repo.set_seat_count(&sub.id, SeatPlan::Premium, 4)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        sent(&server).await,
+        vec![
+            get_subscription(),
+            get_subscription(),
+            get_subscription(),
+            (
+                "POST".to_string(),
+                "/v1/subscriptions/sub_team".to_string(),
+                pairs(&[
+                    ("items[0][id]", "si_pro"),
+                    ("items[0][quantity]", "4"),
+                    ("proration_behavior", "always_invoice"),
+                ]),
+                false,
+            ),
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn setting_the_seat_count_already_billed_sends_nothing(pool: sqlx::PgPool) {
+    let server = MockServer::start().await;
+    let mut sub = subscription();
+    sub.items.data = vec![item("si_pro", "price_pro", 3)];
+    mount(&server, "GET", "/v1/subscriptions/sub_team", &sub, 1).await;
+
+    repo(&server, pool)
+        .set_seat_count(&sub.id, SeatPlan::Premium, 3)
+        .await
+        .unwrap();
+
+    assert_eq!(sent(&server).await, vec![get_subscription()]);
+}

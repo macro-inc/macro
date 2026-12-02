@@ -26,7 +26,10 @@ use macro_user_id::{
     lowercased::Lowercase,
     user_id::MacroUserIdStr,
 };
-use roles_and_permissions::domain::{model::RoleId, port::UserRolesAndPermissionsService};
+use roles_and_permissions::domain::{
+    model::{RoleId, UserRolesAndPermissionsError},
+    port::UserRolesAndPermissionsService,
+};
 
 #[cfg(feature = "ports")]
 use model_entity::EntityType;
@@ -423,7 +426,10 @@ where
                     return Err(JoinTeamError::TeamError(TeamError::TeamNotPaying).into());
                 }
 
-                if let Err(e) = self.backfill_legacy_team_subscription(&team_id).await {
+                if let Err(e) = self
+                    .backfill_legacy_team_subscription(&team_id, Some(user_id))
+                    .await
+                {
                     self.rollback_add_user_to_team(
                         &team_id,
                         user_id,
@@ -597,6 +603,16 @@ where
             .team_repository
             .get_team_subscription_id(team_id)
             .await?;
+        // A team that starts paying pays for every member: a team is
+        // either entirely free or entirely paid.
+        if started.is_some()
+            && let Some(id) = subscription.as_ref()
+        {
+            self.bill_every_member_locked::<RestorePermissionsForTeamMembersError>(
+                team_id, id, None,
+            )
+            .await?;
+        }
         let renewed = if let Some(id) = subscription.as_ref() {
             self.customer_repository.renewed_seat_plans(id).await?
         } else {
@@ -665,21 +681,9 @@ where
                 TeamBillingRoleUpdate::RestorePermissions => team_member_roles_to_add(member.plan),
                 TeamBillingRoleUpdate::PreservePermissions => vec![member.plan.role()],
             };
-            let roles = non_empty::NonEmpty::new(roles.as_slice()).unwrap();
-
-            self.user_roles_and_permissions_service
-                .dangerous_upsert_roles_for_user(&member.user_id, roles)
+            self.stamp_seat_roles(&member, &roles)
                 .await
                 .map_err(RestorePermissionsForTeamMembersError::AddRolesToUserError)?;
-
-            // Exactly one tier role per member: the one their seat's plan says.
-            let stale_tier_roles = member.plan.other_tier_roles();
-            if let Ok(stale_tier_roles) = non_empty::NonEmpty::new(stale_tier_roles.as_slice()) {
-                self.user_roles_and_permissions_service
-                    .dangerous_remove_roles_from_user(&member.user_id, &stale_tier_roles)
-                    .await
-                    .map_err(RestorePermissionsForTeamMembersError::AddRolesToUserError)?;
-            }
         }
 
         if !renewed.is_empty()
@@ -690,6 +694,95 @@ where
                 .await?;
         }
 
+        Ok(())
+    }
+
+    /// Bills a seat for every member of a team that has just started
+    /// paying, all on the one plan its subscription was bought at: a team is
+    /// either entirely free or entirely paid. Each member's seat moves to
+    /// that plan, and the subscription bills one seat per member, so a member
+    /// who joined while checkout was open is billed too. Included seats
+    /// (agent teammates) are neither counted nor changed. `except` leaves
+    /// out a member whose own join is about to bill their seat.
+    ///
+    /// Returns the members it billed, on their new plan. A subscription that
+    /// already bills more than one plan was split per member after it
+    /// started, so it is left as it is and nobody is returned. The caller
+    /// holds the team billing guard.
+    async fn bill_every_member_locked<E>(
+        &self,
+        team_id: &uuid::Uuid,
+        subscription_id: &stripe::SubscriptionId,
+        except: Option<&MacroUserIdStr<'_>>,
+    ) -> Result<Vec<TeamMember<'static>>, E>
+    where
+        E: From<TeamError> + From<CustomerError>,
+    {
+        let seats = self
+            .customer_repository
+            .seat_counts(subscription_id)
+            .await?;
+        let mut plans = seats.keys().copied();
+        let (Some(plan), None) = (plans.next(), plans.next()) else {
+            tracing::warn!(
+                team_id = %team_id,
+                subscription_id = %subscription_id,
+                plans = seats.len(),
+                "team subscription does not bill exactly one plan; leaving its seats as they are"
+            );
+            return Ok(Vec::new());
+        };
+
+        let mut members = self
+            .team_repository
+            .get_billable_team_members(team_id)
+            .await?;
+        members.retain(|member| except.is_none_or(|user| member.user_id.as_ref() != user.as_ref()));
+        for member in &mut members {
+            if member.plan != plan {
+                self.team_repository
+                    .patch_team_member_plan(team_id, &member.user_id, plan)
+                    .await?;
+                member.plan = plan;
+            }
+        }
+
+        let quantity = u64::try_from(members.len())
+            .map_err(|error| TeamError::StorageLayerError(error.into()))?;
+        if quantity > 0 {
+            self.customer_repository
+                .set_seat_count(subscription_id, plan, quantity)
+                .await?;
+        }
+        tracing::info!(
+            team_id = %team_id,
+            subscription_id = %subscription_id,
+            plan = %plan,
+            billed_seats = quantity,
+            previously_billed = seats.get(&plan).copied().unwrap_or(0),
+            "billed every team member"
+        );
+        Ok(members)
+    }
+
+    /// Gives a member `roles` and drops the tier roles their seat's plan
+    /// does not grant, so they hold exactly one tier role.
+    async fn stamp_seat_roles(
+        &self,
+        member: &TeamMember<'_>,
+        roles: &[RoleId],
+    ) -> Result<(), UserRolesAndPermissionsError> {
+        if let Ok(roles) = non_empty::NonEmpty::new(roles) {
+            self.user_roles_and_permissions_service
+                .dangerous_upsert_roles_for_user(&member.user_id, roles)
+                .await?;
+        }
+        let stale_tier_roles = member.plan.other_tier_roles();
+        if let Ok(stale_tier_roles) = non_empty::NonEmpty::new(stale_tier_roles.as_slice()) {
+            self.user_roles_and_permissions_service
+                .dangerous_remove_roles_from_user(&member.user_id, &stale_tier_roles)
+                .await?;
+        }
         Ok(())
     }
 
@@ -1365,11 +1458,13 @@ where
     /// A team whose owner has no Stripe customer, or no active or trialing
     /// subscription, is a free team rather than an error, and its size does
     /// not require an upgrade. Returns whether the team now pays through the
-    /// owner's subscription.
-    #[tracing::instrument(skip(self), fields(outcome = tracing::field::Empty), err)]
+    /// owner's subscription; linking it bills every member already on the
+    /// team except `joining`, whose join bills their own seat.
+    #[tracing::instrument(skip(self, joining), fields(outcome = tracing::field::Empty), err)]
     async fn backfill_legacy_team_subscription(
         &self,
         team_id: &uuid::Uuid,
+        joining: Option<&MacroUserIdStr<'_>>,
     ) -> Result<bool, GetTeamSubscriptionError> {
         let team_owner = self
             .team_repository
@@ -1413,6 +1508,22 @@ where
             .update_team_payment_status(team_id, true)
             .await
             .map_err(GetTeamSubscriptionError::Team)?;
+
+        // The owner's subscription billed only the owner, but the team now
+        // pays for everyone already on it. The joining member's own join
+        // bills their seat.
+        let _billing = self.customer_repository.lock_team_billing(team_id).await?;
+        let billed = self
+            .bill_every_member_locked::<GetTeamSubscriptionError>(
+                team_id,
+                &subscription_id,
+                joining,
+            )
+            .await?;
+        for member in &billed {
+            self.stamp_seat_roles(member, &team_member_roles_to_add(member.plan))
+                .await?;
+        }
 
         tracing::Span::current().record("outcome", "linked");
         Ok(true)
@@ -1529,6 +1640,8 @@ enum GetTeamSubscriptionError {
     Customer(#[from] CustomerError),
     #[error(transparent)]
     Storage(#[from] anyhow::Error),
+    #[error(transparent)]
+    Roles(#[from] UserRolesAndPermissionsError),
 }
 
 impl GetTeamSubscriptionError {
@@ -1537,6 +1650,7 @@ impl GetTeamSubscriptionError {
             Self::Team(e) => InviteUsersToTeamError::TeamError(e),
             Self::Customer(e) => InviteUsersToTeamError::CustomerError(e),
             Self::Storage(e) => InviteUsersToTeamError::StorageLayerError(e),
+            Self::Roles(e) => InviteUsersToTeamError::StorageLayerError(e.into()),
         }
     }
 
@@ -1545,6 +1659,7 @@ impl GetTeamSubscriptionError {
             Self::Team(e) => JoinTeamError::TeamError(e),
             Self::Customer(e) => JoinTeamError::CustomerError(e),
             Self::Storage(e) => JoinTeamError::StorageLayerError(e),
+            Self::Roles(e) => JoinTeamError::AddRolesToUserError(e),
         }
     }
 }
@@ -1732,7 +1847,7 @@ where
                 }
                 (false, None) => {
                     let linked = self
-                        .backfill_legacy_team_subscription(&team_id)
+                        .backfill_legacy_team_subscription(&team_id, None)
                         .await
                         .map_err(GetTeamSubscriptionError::into_invite_users_to_team_error)?;
                     if linked {
@@ -2129,7 +2244,10 @@ where
                 }
 
                 if let Err(e) = self
-                    .backfill_legacy_team_subscription(&accepted_invite.member.team_id)
+                    .backfill_legacy_team_subscription(
+                        &accepted_invite.member.team_id,
+                        Some(user_id),
+                    )
                     .await
                 {
                     self.team_repository
@@ -2441,6 +2559,19 @@ where
             .await?
             .is_some();
         Ok(paying && subscribed)
+    }
+
+    #[tracing::instrument(skip(self), fields(seats = tracing::field::Empty), err)]
+    async fn billable_seat_count(&self, team_id: &uuid::Uuid) -> Result<u64, TeamError> {
+        let members = self
+            .team_repository
+            .get_billable_team_members(team_id)
+            .await?
+            .len();
+        let seats =
+            u64::try_from(members).map_err(|error| TeamError::StorageLayerError(error.into()))?;
+        tracing::Span::current().record("seats", seats);
+        Ok(seats)
     }
 
     #[tracing::instrument(skip(self), err)]

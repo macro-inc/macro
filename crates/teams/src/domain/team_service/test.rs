@@ -1,6 +1,6 @@
 use std::str::FromStr;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     future::Future,
     sync::{
         Arc, Mutex,
@@ -102,6 +102,8 @@ struct MockTeamRepository {
     enterprise_status_lookup_calls: Arc<Mutex<usize>>,
     fail_enterprise_status_lookup: bool,
     team_members: Vec<TeamMember<'static>>,
+    /// Members whose seat is included (agent teammates), never billed.
+    seat_included_members: Vec<String>,
     accepted_invite: Option<AcceptedTeamInvite<'static>>,
     removed_member: Option<TeamMember<'static>>,
     removed_member_crm_access: bool,
@@ -194,6 +196,7 @@ impl MockTeamRepository {
             enterprise_status_lookup_calls: Arc::new(Mutex::new(0)),
             fail_enterprise_status_lookup: false,
             team_members: Vec::new(),
+            seat_included_members: Vec::new(),
             accepted_invite: None,
             removed_member: None,
             removed_member_crm_access: true,
@@ -740,6 +743,22 @@ impl TeamRepository for MockTeamRepository {
         async move { Ok(members) }
     }
 
+    fn get_billable_team_members(
+        &self,
+        team_id: &uuid::Uuid,
+    ) -> impl Future<Output = Result<Vec<TeamMember<'static>>, TeamError>> + Send {
+        let members = self.get_team_members(team_id);
+        let included = self.seat_included_members.clone();
+        async move {
+            Ok(members
+                .await?
+                .into_iter()
+                .filter(|member| !included.contains(&member.user_id.as_ref().to_string()))
+                .map(TeamMember::into_owned)
+                .collect())
+        }
+    }
+
     fn bulk_is_member_of_other_team(
         &self,
         _: non_empty::NonEmpty<&[uuid::Uuid]>,
@@ -1107,6 +1126,9 @@ struct MockCustomerRepository {
     no_active_subscription: bool,
     fail_subscription_lookup: bool,
     item_change_calls: Arc<Mutex<Vec<(String, Vec<ItemQuantityChange>, String)>>>,
+    /// Seats the subscription bills per plan; `set_seat_count` updates it.
+    seat_counts: Arc<Mutex<BTreeMap<SeatPlan, u64>>>,
+    set_seat_count_calls: Arc<Mutex<Vec<(String, SeatPlan, u64)>>>,
     journal: Journal,
 }
 
@@ -1137,7 +1159,19 @@ impl Default for MockCustomerRepository {
             no_active_subscription: false,
             fail_subscription_lookup: false,
             item_change_calls: Arc::new(Mutex::new(Vec::new())),
+            seat_counts: Arc::new(Mutex::new(BTreeMap::from([(SeatPlan::Premium, 1)]))),
+            set_seat_count_calls: Arc::new(Mutex::new(Vec::new())),
             journal: Journal::default(),
+        }
+    }
+}
+
+impl MockCustomerRepository {
+    /// A subscription billing `seats` on each plan.
+    fn billing(seats: impl IntoIterator<Item = (SeatPlan, u64)>) -> Self {
+        Self {
+            seat_counts: Arc::new(Mutex::new(seats.into_iter().collect())),
+            ..Default::default()
         }
     }
 }
@@ -1272,6 +1306,29 @@ impl CustomerRepository for MockCustomerRepository {
             }
             Ok((!no_active_subscription).then_some(subscription_id))
         }
+    }
+
+    fn seat_counts(
+        &self,
+        _: &stripe::SubscriptionId,
+    ) -> impl Future<Output = Result<BTreeMap<SeatPlan, u64>, CustomerError>> + Send {
+        let seats = self.seat_counts.lock().unwrap().clone();
+        async move { Ok(seats) }
+    }
+
+    fn set_seat_count(
+        &self,
+        subscription_id: &stripe::SubscriptionId,
+        plan: SeatPlan,
+        quantity: u64,
+    ) -> impl Future<Output = Result<(), CustomerError>> + Send {
+        self.set_seat_count_calls.lock().unwrap().push((
+            subscription_id.to_string(),
+            plan,
+            quantity,
+        ));
+        self.seat_counts.lock().unwrap().insert(plan, quantity);
+        async move { Ok(()) }
     }
 
     fn increment_seat_count(
@@ -2863,6 +2920,164 @@ async fn team_subscription_activation_passes_free_to_paid_upgrades_to_billing() 
             .unwrap();
         assert_eq!(billing.plan_changes.lock().unwrap().len(), 1);
     }
+}
+
+fn activation_start() -> SubscriptionStart {
+    let at = chrono::Utc::now();
+    SubscriptionStart {
+        at,
+        period_start: at - chrono::Duration::seconds(1),
+        period_end: at + chrono::Duration::days(30),
+    }
+}
+
+/// A free team of an owner, two members and an agent teammate, now bound to
+/// a subscription its owner bought.
+fn free_team_upgrading(team_id: uuid::Uuid) -> MockTeamRepository {
+    let mut team = MockTeamRepository::new(Vec::new(), "Upgrading Team", Default::default())
+        .with_team_members(vec![
+            make_team_member(team_id, "macro|owner@example.com", TeamRole::Owner),
+            make_team_member(team_id, "macro|member-one@example.com", TeamRole::Member),
+            make_team_member(team_id, "macro|member-two@example.com", TeamRole::Admin),
+            make_team_member(team_id, "macro|agent@example.com", TeamRole::Member),
+        ]);
+    team.seat_included_members = vec!["macro|agent@example.com".to_string()];
+    team.team_subscription_id = Some("sub_team".parse().unwrap());
+    team
+}
+
+#[tokio::test]
+async fn team_activation_bills_every_member_on_the_purchased_plan() {
+    let team_id = uuid::Uuid::from_u128(5112);
+    let repo = free_team_upgrading(team_id);
+    let plan_patches = repo.patch_team_member_plan_calls.clone();
+    // The owner checked out one Business seat; the members were free.
+    let customer = MockCustomerRepository::billing([(SeatPlan::Business, 1)]);
+    let seat_sets = customer.set_seat_count_calls.clone();
+    let roles = MockUserRolesAndPermissionsService::default();
+    let upserts = roles.upsert_calls.clone();
+    let billing = RecordingOpenSeatRelease::default();
+    let service =
+        build_member_plan_service(repo, customer, roles).with_open_seat_release(billing.clone());
+
+    service
+        .restore_permissions_for_team_members(&team_id, Some(activation_start()))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        *seat_sets.lock().unwrap(),
+        vec![("sub_team".to_string(), SeatPlan::Business, 3)]
+    );
+    let billed = [
+        "macro|owner@example.com",
+        "macro|member-one@example.com",
+        "macro|member-two@example.com",
+    ];
+    assert_eq!(
+        *plan_patches.lock().unwrap(),
+        billed
+            .iter()
+            .map(|user| (team_id, user.to_string(), SeatPlan::Business))
+            .collect::<Vec<_>>()
+    );
+    // Every billed member starts on Business; the agent keeps its own seat.
+    let changes = billing.plan_changes.lock().unwrap();
+    for user in billed {
+        assert!(changes.contains(&(user.to_string(), None, SeatPlan::Business)));
+    }
+    assert!(changes.contains(&(
+        "macro|agent@example.com".to_string(),
+        None,
+        SeatPlan::Premium
+    )));
+    for (user, roles) in upserts.lock().unwrap().iter() {
+        let expected = if billed.contains(&user.as_str()) {
+            team_member_roles_to_add(SeatPlan::Business)
+        } else {
+            team_member_roles_to_add(SeatPlan::Premium)
+        };
+        assert_eq!(*roles, expected, "{user}");
+    }
+}
+
+#[tokio::test]
+async fn team_activation_retry_leaves_seats_it_already_billed() {
+    let team_id = uuid::Uuid::from_u128(5113);
+    let customer = MockCustomerRepository::billing([(SeatPlan::Premium, 1)]);
+    let seat_counts = customer.seat_counts.clone();
+    let service = build_member_plan_service(
+        free_team_upgrading(team_id),
+        customer,
+        MockUserRolesAndPermissionsService::default(),
+    );
+
+    for _ in 0..2 {
+        service
+            .restore_permissions_for_team_members(&team_id, Some(activation_start()))
+            .await
+            .unwrap();
+    }
+
+    assert_eq!(
+        *seat_counts.lock().unwrap(),
+        BTreeMap::from([(SeatPlan::Premium, 3)])
+    );
+}
+
+#[tokio::test]
+async fn team_payment_restore_after_activation_changes_no_seats() {
+    let team_id = uuid::Uuid::from_u128(5114);
+    let customer = MockCustomerRepository::billing([(SeatPlan::Premium, 1)]);
+    let seat_sets = customer.set_seat_count_calls.clone();
+    let service = build_member_plan_service(
+        free_team_upgrading(team_id),
+        customer,
+        MockUserRolesAndPermissionsService::default(),
+    );
+
+    // A renewal or a recovered payment is not a new subscription.
+    service
+        .restore_permissions_for_team_members(&team_id, None)
+        .await
+        .unwrap();
+
+    assert!(seat_sets.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn team_activation_leaves_a_subscription_split_across_plans() {
+    let team_id = uuid::Uuid::from_u128(5115);
+    let repo = free_team_upgrading(team_id);
+    let plan_patches = repo.patch_team_member_plan_calls.clone();
+    let customer =
+        MockCustomerRepository::billing([(SeatPlan::Premium, 2), (SeatPlan::Business, 1)]);
+    let seat_sets = customer.set_seat_count_calls.clone();
+    let service = build_member_plan_service(
+        repo,
+        customer,
+        MockUserRolesAndPermissionsService::default(),
+    );
+
+    service
+        .restore_permissions_for_team_members(&team_id, Some(activation_start()))
+        .await
+        .unwrap();
+
+    assert!(seat_sets.lock().unwrap().is_empty());
+    assert!(plan_patches.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn billable_seat_count_counts_every_member_but_included_seats() {
+    let team_id = uuid::Uuid::from_u128(5116);
+    let service = build_member_plan_service(
+        free_team_upgrading(team_id),
+        MockCustomerRepository::default(),
+        MockUserRolesAndPermissionsService::default(),
+    );
+
+    assert_eq!(service.billable_seat_count(&team_id).await.unwrap(), 3);
 }
 
 #[tokio::test]
@@ -5827,6 +6042,77 @@ async fn test_join_team_backfills_legacy_team_subscription() {
         *increment_calls.lock().unwrap(),
         vec![(subscription_id.to_string(), 1)]
     );
+}
+
+#[tokio::test]
+async fn join_team_backfill_bills_the_members_already_on_the_team() {
+    let team_id = uuid::Uuid::from_u128(45);
+    let invite_id = uuid::Uuid::from_u128(450);
+    let owner_id = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
+    let existing = "macro|existing@example.com";
+    let user_id = MacroUserIdStr::parse_from_str("macro|member@example.com").unwrap();
+
+    let mut team_repo = MockTeamRepository::new(Vec::new(), "Legacy Team", Default::default())
+        .with_team(Team::new(
+            team_id,
+            "Legacy Team".to_string(),
+            "legacy-team".to_string(),
+            owner_id.clone().into_owned(),
+            false,
+            false,
+        ))
+        // The accepted invite already made the joiner a member.
+        .with_team_members(vec![
+            make_team_member(team_id, owner_id.as_ref(), TeamRole::Owner),
+            make_team_member(team_id, existing, TeamRole::Member),
+            make_team_member(team_id, user_id.as_ref(), TeamRole::Member),
+        ]);
+    team_repo.team_payment_status = false;
+    team_repo.team_subscription_id = None;
+    team_repo.stripe_customer_id = Some("cus_backfill_join".parse().unwrap());
+    team_repo.accepted_invite = Some(make_accepted_invite(team_id, invite_id, &user_id));
+
+    // The owner's personal subscription bills the owner alone.
+    let customer_repo = MockCustomerRepository {
+        subscription_id: "sub_backfill_join".parse().unwrap(),
+        ..MockCustomerRepository::billing([(SeatPlan::Premium, 1)])
+    };
+    let seat_sets = customer_repo.set_seat_count_calls.clone();
+    let increment_calls = customer_repo.increment_calls.clone();
+    let roles = MockUserRolesAndPermissionsService::default();
+    let upserts = roles.upsert_calls.clone();
+
+    let service = TeamServiceImpl::new(
+        team_repo,
+        customer_repo,
+        RecordingChannelService::default(),
+        roles,
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    service.join_team(&invite_id, &user_id).await.unwrap();
+
+    // The owner and the member already there are billed when the team
+    // starts paying; the joiner's own join adds their seat.
+    assert_eq!(
+        *seat_sets.lock().unwrap(),
+        vec![("sub_backfill_join".to_string(), SeatPlan::Premium, 2)]
+    );
+    assert_eq!(
+        *increment_calls.lock().unwrap(),
+        vec![("sub_backfill_join".to_string(), 1)]
+    );
+    let granted: Vec<String> = upserts
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(user, _)| user.clone())
+        .collect();
+    for user in [owner_id.as_ref(), existing, user_id.as_ref()] {
+        assert!(granted.iter().any(|granted| granted == user), "{user}");
+    }
 }
 
 #[tokio::test]

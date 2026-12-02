@@ -1,6 +1,9 @@
 //! Implementation for CustomerRepository using Stripe.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
 
 #[cfg(test)]
 mod test;
@@ -163,6 +166,38 @@ impl CustomerRepository for CustomerRepositoryImpl {
             return Ok(());
         }
         let update = self.seat_item_update(plan, Some(existing), quantity, items.cadence)?;
+
+        self.update_items(subscription_id, vec![update], ItemUpdateOptions::default())
+            .await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn seat_counts(
+        &self,
+        subscription_id: &stripe::SubscriptionId,
+    ) -> Result<BTreeMap<SeatPlan, u64>, CustomerError> {
+        let items = self.get_seat_items(subscription_id).await?;
+        Ok(items
+            .by_plan
+            .iter()
+            .map(|(plan, item)| (*plan, item.quantity))
+            .collect())
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn set_seat_count(
+        &self,
+        subscription_id: &stripe::SubscriptionId,
+        plan: SeatPlan,
+        quantity: u64,
+    ) -> Result<(), CustomerError> {
+        let _billing = self.subscription_guard(subscription_id, None).await?;
+        let items = self.get_seat_items(subscription_id).await?;
+        let existing = items.by_plan.get(&plan);
+        if existing.map_or(0, |item| item.quantity) == quantity {
+            return Ok(());
+        }
+        let update = self.seat_item_update(plan, existing, quantity, items.cadence)?;
 
         self.update_items(subscription_id, vec![update], ItemUpdateOptions::default())
             .await
