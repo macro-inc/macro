@@ -113,6 +113,7 @@ export default {
   refusalUnavailable: 'Macro couldn’t complete this request.',
   shareWithCount: 'Share ({{count}})',
   remix: 'Remix',
+  present: 'Present',
   remixed: 'Remixed into {{name}}',
   remixFailed: 'Couldn’t remix this artifact.',
   remixedFrom: 'Remixed from version {{version}}',

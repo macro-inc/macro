@@ -44,6 +44,8 @@ export type ArtifactSurfaceProps = {
   props?: Record<string, unknown>;
   /** `page` for the artifact's own block, `embed` inside a document. */
   host: ArtifactHost;
+  /** Whether the person is presenting the page full screen. */
+  presenting?: boolean;
   /** `false` shows the page live but lets it take no input (a phone embed). */
   interactive?: boolean;
   /** The height of the page's content, whenever the page reports it. */
@@ -130,6 +132,7 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
     host: () => props.host,
     visitor: () => props.visitor === true,
     props: () => props.props ?? NO_PROPS,
+    presenting: () => props.presenting === true,
     ownDatabaseId: () =>
       artifact.isSuccess ? (artifact.data.databaseId ?? undefined) : undefined,
     runtime: frame.runtime,

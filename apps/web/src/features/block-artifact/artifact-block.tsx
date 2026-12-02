@@ -24,6 +24,7 @@ import {
   propsForPage,
   sceneForPage,
 } from './core/embed-settings';
+import { createArtifactPresentation } from './primitives/create-artifact-presentation';
 import { createArtifactSelection } from './primitives/create-artifact-selection';
 import { useArtifact } from './queries/artifact';
 import { ArtifactEmbed } from './views/artifact-embed';
@@ -125,6 +126,8 @@ export default function ArtifactBlock(props: ArtifactBlockProps) {
   useBlockEntityCommands();
   const flag = useFeatureFlag(enableArtifacts);
   const selection = createArtifactSelection();
+  const blockId = useBlockId();
+  const presentation = createArtifactPresentation(() => blockId);
 
   return (
     <DocumentBlockContainer>
@@ -144,13 +147,21 @@ export default function ArtifactBlock(props: ArtifactBlockProps) {
                   <div class="relative">
                     <Show
                       when={isTouchDevice()}
-                      fallback={<ArtifactHeader selection={selection} />}
+                      fallback={
+                        <ArtifactHeader
+                          selection={selection}
+                          presentation={presentation}
+                        />
+                      }
                     >
                       <MobileArtifactHeader selection={selection} />
                     </Show>
                   </div>
                   <div class="relative min-h-0 w-full grow overflow-hidden">
-                    <ArtifactView selection={selection} />
+                    <ArtifactView
+                      selection={selection}
+                      presentation={presentation}
+                    />
                   </div>
                 </Match>
               </Switch>

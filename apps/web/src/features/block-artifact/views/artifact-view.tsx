@@ -7,14 +7,22 @@ import { Show } from 'solid-js';
 import { ArtifactSurface } from '../components/artifact-surface';
 import { SharedReadsBar } from '../components/shared-reads-bar';
 import { VersionBanner } from '../components/version-banner';
+import type { ArtifactPresentation } from '../primitives/create-artifact-presentation';
 import type { ArtifactSelection } from '../primitives/create-artifact-selection';
 import { useArtifactShare } from '../primitives/use-artifact-share';
 import { useArtifact, useRestoreArtifactVersion } from '../queries/artifact';
 import { useRefreshes, waitingRefreshCount } from '../queries/refresh';
 import { useSharedReads, waitingCount } from '../queries/shared-reads';
 
-/** The page of the version and scene the block shows, in Macro's frame. */
-export function ArtifactView(props: { selection: ArtifactSelection }) {
+/**
+ * The page of the version and scene the block shows, in Macro's frame. Only
+ * the frame goes full screen when the person presents it; the banners above
+ * stay in the block.
+ */
+export function ArtifactView(props: {
+  selection: ArtifactSelection;
+  presentation: ArtifactPresentation;
+}) {
   const navigate = useNavigate();
   const blockId = useBlockId();
   const canEdit = useCanEdit();
@@ -64,12 +72,13 @@ export function ArtifactView(props: { selection: ArtifactSelection }) {
           />
         )}
       </Show>
-      <div class="relative min-h-0 flex-1">
+      <div ref={props.presentation.attach} class="relative min-h-0 flex-1">
         <ArtifactSurface
           documentId={blockId}
           version={props.selection.version()}
           scene={props.selection.scene()}
           host="page"
+          presenting={props.presentation.presenting()}
           onLinkOnly={() =>
             navigate(`/artifact/${encodeURIComponent(blockId)}/public`, {
               replace: true,

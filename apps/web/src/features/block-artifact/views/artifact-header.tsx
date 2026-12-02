@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import type { BlockTool } from '@components/app/block-tool';
 import { BlockToolbar } from '@components/app/block-toolbar';
 import {
   SplitHeaderLeft,
@@ -13,8 +14,10 @@ import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import ChevronDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
+import PresentationIcon from '@icon/system/regular/presentation.svg';
 import { Dropdown } from '@ui';
 import { For, Show } from 'solid-js';
+import type { ArtifactPresentation } from '../primitives/create-artifact-presentation';
 import {
   type ArtifactHeaderProps,
   useArtifactHeaderTools,
@@ -59,11 +62,24 @@ function Picker<T extends string>(props: {
   );
 }
 
-/** The artifact block's header on desktop: version and scene pickers, Share. */
-export function ArtifactHeader(props: ArtifactHeaderProps) {
+/**
+ * The artifact block's header on desktop: version and scene pickers,
+ * Present, Share.
+ */
+export function ArtifactHeader(
+  props: ArtifactHeaderProps & { presentation: ArtifactPresentation }
+) {
   const blockId = useBlockId();
   const name = useBlockDocumentName();
   const tools = useArtifactHeaderTools(props);
+
+  // Present is a desktop control; the touch header has none.
+  const present: BlockTool = {
+    label: () => t('artifacts.present'),
+    icon: PresentationIcon,
+    action: props.presentation.present,
+    condition: props.presentation.available,
+  };
 
   const versionValue = () => String(tools.shownVersion() ?? '');
   const sceneValue = () => props.selection.scene() ?? '';
@@ -118,8 +134,9 @@ export function ArtifactHeader(props: ArtifactHeaderProps) {
       </SplitHeaderRight>
 
       <BlockToolbar
+        tools={[present]}
         trailing={<ShareTrigger onClick={tools.openShare} />}
-        menuTools={[tools.actions.share]}
+        menuTools={[present, tools.actions.share]}
         ops={tools.ops()}
         id={blockId}
         itemType="document"

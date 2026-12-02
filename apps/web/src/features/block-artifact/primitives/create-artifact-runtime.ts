@@ -35,7 +35,7 @@ export function sessionFor(documentId: string): ArtifactSession {
 
 /**
  * Runtime 2 for one surface: the page's requests through the bridge, and
- * the viewer and props sent to the page whenever they change. A visitor on
+ * the viewer, props and presenting sent to the page whenever they change. A visitor on
  * a public link gets no credential and only shared reads.
  */
 export function createArtifactRuntime(options: {
@@ -43,6 +43,8 @@ export function createArtifactRuntime(options: {
   host: Accessor<'page' | 'embed'>;
   visitor: Accessor<boolean>;
   props: Accessor<Record<string, unknown>>;
+  /** Whether the person is presenting the page full screen. */
+  presenting: Accessor<boolean>;
   ownDatabaseId: Accessor<string | undefined>;
   /** The page's runtime contract, once it loaded. */
   runtime: Accessor<string | undefined>;
@@ -99,6 +101,7 @@ export function createArtifactRuntime(options: {
         consented: !lendsNothing && session().consent() === 'granted',
       },
       props: options.props(),
+      presenting: options.presenting(),
     });
   };
 
@@ -130,6 +133,7 @@ export function createArtifactRuntime(options: {
     on(
       [
         options.props,
+        options.presenting,
         () => session().consent(),
         () => session().level(),
         () => session().linkOnly(),
