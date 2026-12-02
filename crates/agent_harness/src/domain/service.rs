@@ -768,7 +768,7 @@ where
                 prompted_message_id: self
                     .inner
                     .sessions
-                    .next_prompt_message_id(session_id)
+                    .next_prompt_message_id(session_id, None)
                     .await?,
                 prompted_content: prompt.content,
                 triggered_by: prompt.sender,

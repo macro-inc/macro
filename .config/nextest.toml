@@ -15,6 +15,11 @@ max-threads = 1
 filter = "package(opensearch_client) & binary(content_search)"
 test-group = "opensearch-content-search"
 
+# The workspace suite in CI (`main_tests`): the default profile, plus the
+# JUnit report (target/nextest/ci/junit.xml) its alert names failed tests from.
+[profile.ci.junit]
+path = "junit.xml"
+
 [profile.email-e2e]
 default-filter = "package(email_e2e)"
 # A scenario that hangs is a failure, not something to wait an hour for.

@@ -1,6 +1,5 @@
 //! What the screen service needs from storage and from the guest.
 
-use std::collections::HashSet;
 use std::future::Future;
 use std::time::Duration;
 
@@ -8,12 +7,10 @@ use chrono::{DateTime, Utc};
 use computer_id::ComputerId;
 use harness_id::HarnessId;
 use macro_user_id::user_id::MacroUserIdStr;
-use uuid::Uuid;
 
 use super::models::{
-    Access, AgentNotPaused, DriveEnd, DriveId, EndReason, Lease, Mode, NoticeClaim, OwedThaw,
-    PendingNotice, Person, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver, ThawFailed,
-    ThawSettled, Thawed,
+    Access, AgentNotPaused, EndReason, Lease, Mode, NoticeClaim, PendingNotice, Person,
+    RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver,
 };
 
 /// The SHA-256 of a ticket secret: all storage ever sees of it.
@@ -141,36 +138,6 @@ pub trait ScreenRepo: Send + Sync + 'static {
     /// Computers whose lease lapsed, at most a few hundred.
     fn lapsed_leases(&self) -> impl Future<Output = Result<Vec<ComputerId>, Self::Err>> + Send;
 
-    /// Ended drives whose thaw isn't settled, the least recently tried
-    /// first, at most a few hundred: a backlog that never settles rotates
-    /// behind new rows rather than starving them.
-    fn owed_thaws(&self) -> impl Future<Output = Result<Vec<OwedThaw>, Self::Err>> + Send;
-
-    /// Settle this drive's thaw.
-    fn settle_thaw(
-        &self,
-        row: Uuid,
-        settled: ThawSettled,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
-
-    /// A thaw of this drive was tried and didn't settle: `failed` when the
-    /// computer ran and the guest didn't thaw; otherwise the computer slept,
-    /// which starts the failures over (the guest's timer stops while it
-    /// sleeps, so only failures while it runs count towards it).
-    fn thaw_tried(
-        &self,
-        row: Uuid,
-        failed: bool,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
-
-    /// How the drive of `computer` that started at `started_at` ended, if it
-    /// has.
-    fn drive_end(
-        &self,
-        computer: ComputerId,
-        started_at: DateTime<Utc>,
-    ) -> impl Future<Output = Result<Option<DriveEnd>, Self::Err>> + Send;
-
     /// Forget notices that reached the agent.
     fn delete_notices(
         &self,
@@ -223,36 +190,20 @@ pub trait People: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<Person>, Self::Err>> + Send;
 }
 
-/// Tells the guest who drives, through a file the agent can read. Best
+/// Tells the guest who drives, through files the agent reads: its runtime
+/// refuses computer use while a person drives and reacts to the take-over
+/// and hand-back. The agent is never frozen. Apart from a take-over, best
 /// effort and quick: a computer that can't be reached is logged, never an
-/// error, and the caller never waits on the guest.
+/// error.
 pub trait DriverSignal: Send + Sync + 'static {
-    /// A person drives `lease`'s computer now: the agent on it is frozen
-    /// for that drive before this returns, or [`AgentNotPaused`] says it
-    /// couldn't be. A computer with no agent running has nothing to freeze.
-    /// The guest thaws it on its own unless [`Self::renewed`] keeps it.
+    /// A person drives `lease`'s computer now: before this returns, the
+    /// agent on it is told; [`AgentNotPaused`] says it couldn't be, and the
+    /// take-over is refused. A computer with no agent has nothing to tell.
     fn driving(&self, lease: &Lease) -> impl Future<Output = Result<(), AgentNotPaused>> + Send;
 
-    /// The drive goes on: keep the agent frozen (off the caller's path).
-    fn renewed(&self, lease: &Lease) -> impl Future<Output = ()> + Send;
-
-    /// `drive` ended: thaw the agent, off the caller's path. A thaw for a
-    /// drive a newer one superseded leaves the newer freeze alone.
-    fn released(&self, computer: ComputerId, drive: DriveId) -> impl Future<Output = ()> + Send;
-
-    /// Which of `computers` run now (a sleeping one is never exec'd into).
-    fn running(
-        &self,
-        computers: &[ComputerId],
-    ) -> impl Future<Output = Result<HashSet<ComputerId>, ThawFailed>> + Send;
-
-    /// Thaw the agent for `drive` now, on a computer that runs, and say how
-    /// it came out.
-    fn thaw(
-        &self,
-        computer: ComputerId,
-        drive: &DriveId,
-    ) -> impl Future<Output = Result<Thawed, ThawFailed>> + Send;
+    /// `lease`'s drive ended, with the driver's hand-back `note` if they
+    /// left one: tell the agent, off the caller's path.
+    fn released(&self, lease: &Lease, note: Option<String>) -> impl Future<Output = ()> + Send;
 }
 
 /// Which computers' leases changed, on every replica.

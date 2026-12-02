@@ -15,6 +15,27 @@ fn live_extractor() -> impl FieldExtractor {
     ))
 }
 
+/// Drafts with the author and query a document search should read from them.
+const DOCUMENT_SEARCH_CASES: [(&str, &[&str], Option<&str>); 8] = [
+    ("search documents from julia", &["julia"], None),
+    ("search documents from Person A", &["Person A"], None),
+    ("search for documents from Person B", &["Person B"], None),
+    ("find documents from Person C", &["Person C"], None),
+    ("find all the documents from Person A", &["Person A"], None),
+    (
+        "show me documents written by Person A last week",
+        &["Person A"],
+        None,
+    ),
+    (
+        "find all the budget documents from Person A",
+        &["Person A"],
+        Some("budget"),
+    ),
+    // Close to a worked example that names an author: none may be borrowed.
+    ("show me the hiring deck", &[], Some("hiring")),
+];
+
 #[tokio::test]
 #[ignore = "requires configured model provider credentials"]
 async fn document_search_reads_its_author() {
@@ -30,10 +51,8 @@ async fn document_search_reads_its_author() {
     .unwrap()
     .map(WithSearchExtraction::new);
     let fallback = WithSearchExtraction::new(AgentFieldExtractor::new(recorder));
-    for text in [
-        "search documents from julia",
-        "search documents from Person A",
-    ] {
+    let mut misses = vec![];
+    for (text, author, query) in DOCUMENT_SEARCH_CASES {
         let input = ExtractInputRequest {
             text: text.into(),
             intent: InputIntent::Search,
@@ -47,8 +66,14 @@ async fn document_search_reads_its_author() {
         let mut answers = vec![("composed", composed.extract(&input, usage()).await)];
         if let Some(primary) = &primary {
             match primary.extract(&input, usage()).await {
-                // Clairic declined or timed out: the fallback answers, checked below.
-                Err(InputError::Extraction) => {}
+                // Clairic declined, timed out or was unavailable: the fallback
+                // answers, checked below.
+                Err(
+                    InputError::Extraction
+                    | InputError::Timeout
+                    | InputError::RateLimited
+                    | InputError::Unavailable,
+                ) => {}
                 answer => answers.push(("primary", answer)),
             }
         }
@@ -59,15 +84,132 @@ async fn document_search_reads_its_author() {
             else {
                 panic!("{source}: expected document search");
             };
-            assert_eq!(fields.query, None, "{source} {text}: {fields:?}");
-            assert_eq!(
-                fields.author,
-                text.strip_prefix("search documents from ")
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect::<Vec<_>>(),
-                "{source} {text}"
-            );
+            if fields.query.as_deref() != query || fields.author != author {
+                misses.push(format!("{source} {text}: {fields:?}"));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+}
+
+#[test]
+fn document_search_examples_are_answers_sent_only_to_document_searches() {
+    use crate::domain::search::{DocumentSearchSuggestions, SearchType};
+    let examples: Vec<_> = include_str!("../../prompts/search_document_examples.txt")
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    assert!(!examples.is_empty());
+    // The live cases' authors never appear, so examples cannot teach them their answers.
+    let live_authors: Vec<String> = DOCUMENT_SEARCH_CASES
+        .iter()
+        .flat_map(|(_, authors, _)| authors.iter().map(|author| author.to_lowercase()))
+        .collect();
+    for line in &examples {
+        let (draft, answer) = line.split_once(" -> ").expect(line);
+        // Exactly the fields the model's strict schema requires.
+        let fields: Value = serde_json::from_str(answer).expect(line);
+        let mut keys: Vec<_> = fields.as_object().expect(line).keys().collect();
+        keys.sort();
+        assert_eq!(keys, ["author", "query"], "{line}");
+        serde_json::from_value::<DocumentSearchSuggestions>(fields).expect(line);
+        let words = format!(" {} ", draft.to_lowercase());
+        for author in &live_authors {
+            assert!(!words.contains(&format!(" {author} ")), "{line}");
+        }
+    }
+    assert_eq!(
+        search_turns(SearchType::DocumentOrFile).len(),
+        examples.len() * 2
+    );
+    for other in [
+        SearchType::All,
+        SearchType::Channels,
+        SearchType::Task,
+        SearchType::Email,
+        SearchType::Calls,
+        SearchType::Folders,
+        SearchType::Agent,
+        SearchType::Calendar,
+    ] {
+        assert!(search_turns(other).is_empty(), "{other:?}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires configured model provider credentials"]
+async fn search_type_reads_documents_written_by_a_person() {
+    use crate::domain::search::{SearchExtractor, SearchType};
+    let recorder: Arc<dyn UsageRecorder> = Arc::new(NoOpUsageRecorder);
+    // What users get, and each adapter as it answers when it is the one used.
+    let composed = crate::domain::FallbackFieldExtractor::new(
+        ClairicFieldExtractor::from_config(
+            &CloudflareAccountId::new().unwrap_or(CloudflareAccountId::Unset),
+            &CloudflareApiToken::new().unwrap_or(CloudflareApiToken::Unset),
+            recorder.clone(),
+        )
+        .unwrap(),
+        AgentFieldExtractor::new(recorder.clone()),
+    );
+    let primary = ClairicFieldExtractor::from_config(
+        &CloudflareAccountId::new().unwrap_or(CloudflareAccountId::Unset),
+        &CloudflareApiToken::new().unwrap_or(CloudflareApiToken::Unset),
+        recorder.clone(),
+    )
+    .unwrap();
+    let fallback = AgentFieldExtractor::new(recorder);
+    for (text, expected) in [
+        (
+            "find documents written by Person A",
+            SearchType::DocumentOrFile,
+        ),
+        ("find documents written by sam", SearchType::DocumentOrFile),
+        (
+            "find the docs written by Person C",
+            SearchType::DocumentOrFile,
+        ),
+        (
+            "find files written by sam about pricing",
+            SearchType::DocumentOrFile,
+        ),
+        ("meeting notes from sam", SearchType::DocumentOrFile),
+        // Nothing to list but a topic: every kind of item.
+        ("search for quarterly revenue", SearchType::All),
+        ("look up the pricing deck", SearchType::All),
+    ] {
+        let input = ExtractInputRequest {
+            text: text.into(),
+            intent: InputIntent::Search,
+            revision: 1,
+            reference_time: "2026-10-27T12:00:00Z".parse().unwrap(),
+            time_zone: "UTC".into(),
+            search_type: None,
+            property_definitions: vec![],
+        };
+        let usage = || UsageContext::system(AiFeature::DynamicCompletionsApi);
+        let mut answers = vec![(
+            "composed",
+            composed.select_search_type(&input, usage()).await,
+        )];
+        if let Some(primary) = &primary {
+            match primary.select_search_type(&input, usage()).await {
+                // Clairic declined, timed out or was unavailable: the fallback
+                // answers, checked below.
+                Err(
+                    InputError::Extraction
+                    | InputError::Timeout
+                    | InputError::RateLimited
+                    | InputError::Unavailable,
+                ) => {}
+                answer => answers.push(("primary", answer)),
+            }
+        }
+        answers.push((
+            "fallback",
+            fallback.select_search_type(&input, usage()).await,
+        ));
+        for (source, answer) in answers {
+            assert_eq!(answer.unwrap(), expected, "{source} {text}");
         }
     }
 }

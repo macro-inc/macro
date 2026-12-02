@@ -244,3 +244,395 @@ async fn only_seated_agent_teammates_have_a_name_in_the_directory(pool: PgPool) 
     assert_eq!(person, None);
     assert_eq!(removed, None, "an agent without a seat was removed");
 }
+
+async fn ready_mailbox(repository: &PgAgentMailboxRepository) {
+    repository
+        .reserve(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+    repository
+        .record_created(&ada(), Uuid::from_u128(1), &provisioned())
+        .await
+        .unwrap();
+    repository
+        .mark_ready(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+}
+
+fn received(
+    message: &str,
+    disposition: crate::domain::models::Disposition,
+) -> crate::domain::models::ReceivedMail {
+    crate::domain::models::ReceivedMail {
+        mailbox: ProviderMailboxId("inbox-1".to_owned()),
+        message: crate::domain::models::ProviderMessageId(message.to_owned()),
+        agent: ada(),
+        event_id: Uuid::now_v7(),
+        received_at: "2026-12-01T10:00:00Z".parse().unwrap(),
+        injection_risk: crate::domain::models::InjectionRisk::Medium,
+        disposition,
+        traceparent: Some(format!("00-{}-{}-01", "1".repeat(32), "2".repeat(16))),
+        published: false,
+    }
+}
+
+fn indexed(message: &str, at: &str) -> crate::domain::models::IndexedMessage {
+    crate::domain::models::IndexedMessage {
+        message_id: crate::domain::models::ProviderMessageId(message.to_owned()),
+        thread_id: Some("thread-1".to_owned()),
+        direction: crate::domain::models::MessageDirection::Inbound,
+        from: "grace@example.com".to_owned(),
+        to: vec!["ada@example.net".to_owned()],
+        cc: vec!["bob@example.com".to_owned()],
+        subject: format!("About {message}"),
+        preview: "First line".to_owned(),
+        text_body: Some("First line\nSecond line".to_owned()),
+        at: at.parse().unwrap(),
+        injection_risk: crate::domain::models::InjectionRisk::Medium,
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_delivery_finds_only_a_ready_mailbox_by_its_provider_id(pool: PgPool) {
+    use crate::domain::ports::ArrivalOutbox;
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool);
+    repository
+        .reserve(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+    repository
+        .record_created(&ada(), Uuid::from_u128(1), &provisioned())
+        .await
+        .unwrap();
+
+    let before_ready = repository
+        .mailbox_by_provider(&provisioned().id)
+        .await
+        .unwrap();
+    repository
+        .mark_ready(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+    let ready = repository
+        .mailbox_by_provider(&provisioned().id)
+        .await
+        .unwrap();
+    let other = repository
+        .mailbox_by_provider(&ProviderMailboxId("inbox-2".to_owned()))
+        .await
+        .unwrap();
+
+    assert_eq!(before_ready, None);
+    assert_eq!(ready.map(|mailbox| mailbox.agent), Some(ada()));
+    assert_eq!(other, None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn received_mail_is_recorded_once_and_only_wakes_are_relayed(pool: PgPool) {
+    use crate::domain::models::Disposition;
+    use crate::domain::ports::ArrivalOutbox;
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool);
+    ready_mailbox(&repository).await;
+    let wake = received("msg-1", Disposition::Wake);
+
+    let first = repository
+        .record_received(&wake, &indexed("msg-1", "2026-12-01T10:00:00Z"))
+        .await
+        .unwrap();
+    let repeat = repository
+        .record_received(
+            &received("msg-1", Disposition::Wake),
+            &indexed("msg-1", "2026-12-01T10:00:00Z"),
+        )
+        .await
+        .unwrap();
+    repository
+        .record_received(
+            &received("msg-2", Disposition::Automated),
+            &indexed("msg-2", "2026-12-01T10:00:00Z"),
+        )
+        .await
+        .unwrap();
+    let claimed = repository
+        .claim_due(10, Duration::minutes(1))
+        .await
+        .unwrap();
+    let held = repository
+        .claim_due(10, Duration::minutes(1))
+        .await
+        .unwrap();
+
+    assert!(first);
+    assert!(!repeat);
+    assert_eq!(claimed, vec![wake], "the stored row reads back whole");
+    assert!(held.is_empty(), "a claimed row is held for the lease");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_relayed_row_is_done_and_a_deferred_one_waits(pool: PgPool) {
+    use crate::domain::models::Disposition;
+    use crate::domain::ports::ArrivalOutbox;
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool.clone());
+    ready_mailbox(&repository).await;
+    let relayed = received("msg-1", Disposition::Wake);
+    let deferred = received("msg-2", Disposition::Wake);
+    repository
+        .record_received(&relayed, &indexed("msg-1", "2026-12-01T10:00:00Z"))
+        .await
+        .unwrap();
+    repository
+        .record_received(&deferred, &indexed("msg-2", "2026-12-01T10:00:00Z"))
+        .await
+        .unwrap();
+
+    let claimed = repository.claim_due(10, Duration::zero()).await.unwrap();
+    repository.mark_relayed(&relayed).await.unwrap();
+    repository.defer(&deferred).await.unwrap();
+    let after = repository.claim_due(10, Duration::zero()).await.unwrap();
+    let attempts = sqlx::query_scalar!(
+        "SELECT attempts FROM agent_mailbox_messages WHERE message_id = 'msg-2'"
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(claimed.len(), 2);
+    assert!(
+        after.is_empty(),
+        "relayed is done; deferred waits for its retry"
+    );
+    assert_eq!(attempts, 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_released_mailbox_takes_its_mail(pool: PgPool) {
+    use crate::domain::models::Disposition;
+    use crate::domain::ports::ArrivalOutbox;
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool.clone());
+    ready_mailbox(&repository).await;
+    repository
+        .record_received(
+            &received("msg-1", Disposition::Wake),
+            &indexed("msg-1", "2026-12-01T10:00:00Z"),
+        )
+        .await
+        .unwrap();
+
+    repository
+        .delete_unchanged(&ada(), Uuid::from_u128(1), Some(&provisioned().id))
+        .await
+        .unwrap();
+    let left = sqlx::query_scalar!(r#"SELECT count(*) AS "count!" FROM agent_mailbox_messages"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    assert_eq!(left, 0);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_index_lists_newest_first_in_pages_and_opens_one_with_its_body(pool: PgPool) {
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool);
+    ready_mailbox(&repository).await;
+    for (message, at) in [
+        ("msg-a", "2026-12-01T09:00:00Z"),
+        ("msg-c", "2026-12-01T10:00:00Z"),
+        ("msg-b", "2026-12-01T10:00:00Z"),
+    ] {
+        repository
+            .index_message(&ada(), &provisioned().id, &indexed(message, at))
+            .await
+            .unwrap();
+    }
+
+    let first = repository.indexed_messages(&ada(), None, 2).await.unwrap();
+    let cursor = crate::domain::models::IndexCursor {
+        at: first[1].at,
+        message_id: first[1].message_id.clone(),
+    };
+    let second = repository
+        .indexed_messages(&ada(), Some(&cursor), 2)
+        .await
+        .unwrap();
+    let opened = repository
+        .indexed_message(
+            &ada(),
+            &crate::domain::models::ProviderMessageId("msg-b".to_owned()),
+        )
+        .await
+        .unwrap();
+
+    let ids = |messages: &[crate::domain::models::IndexedMessage]| {
+        messages
+            .iter()
+            .map(|message| message.message_id.0.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&first), vec!["msg-c", "msg-b"]);
+    assert_eq!(ids(&second), vec!["msg-a"]);
+    assert_eq!(
+        first[1],
+        crate::domain::models::IndexedMessage {
+            text_body: None,
+            ..indexed("msg-b", "2026-12-01T10:00:00Z")
+        },
+        "a list leaves bodies out"
+    );
+    assert_eq!(opened, Some(indexed("msg-b", "2026-12-01T10:00:00Z")));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn mail_a_walk_indexed_first_still_wakes_once_and_a_walk_never_undoes_it(pool: PgPool) {
+    use crate::domain::models::Disposition;
+    use crate::domain::ports::ArrivalOutbox;
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool);
+    ready_mailbox(&repository).await;
+    let wake = received("msg-1", Disposition::Wake);
+
+    repository
+        .index_message(
+            &ada(),
+            &provisioned().id,
+            &indexed("msg-1", "2026-12-01T10:00:00Z"),
+        )
+        .await
+        .unwrap();
+    let nothing_due = repository.claim_due(10, Duration::zero()).await.unwrap();
+    let recorded = repository
+        .record_received(&wake, &indexed("msg-1", "2026-12-01T10:00:00Z"))
+        .await
+        .unwrap();
+    let repeat = repository
+        .record_received(&wake, &indexed("msg-1", "2026-12-01T10:00:00Z"))
+        .await
+        .unwrap();
+    repository
+        .index_message(
+            &ada(),
+            &provisioned().id,
+            &indexed("msg-1", "2026-12-01T10:00:00Z"),
+        )
+        .await
+        .unwrap();
+    let claimed = repository.claim_due(10, Duration::zero()).await.unwrap();
+
+    assert!(nothing_due.is_empty(), "a walked message never wakes");
+    assert!(recorded, "the webhook's delivery still records the wake");
+    assert!(!repeat);
+    assert_eq!(claimed, vec![wake]);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_catches_up_on_only_the_mail_that_woke_it_from_its_cursor(pool: PgPool) {
+    use crate::domain::models::Disposition;
+    use crate::domain::ports::ArrivalOutbox;
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool);
+    ready_mailbox(&repository).await;
+    let mut first = received("msg-1", Disposition::Wake);
+    first.event_id = Uuid::from_u128(1);
+    let mut screened = received("msg-2", Disposition::Automated);
+    screened.event_id = Uuid::from_u128(2);
+    // High-risk mail reaches the agent too, which tells its owner.
+    let mut second = received("msg-3", Disposition::HighRisk);
+    second.event_id = Uuid::from_u128(3);
+    for mail in [&second, &screened, &first] {
+        repository
+            .record_received(mail, &indexed(&mail.message.0, "2026-12-01T10:00:00Z"))
+            .await
+            .unwrap();
+    }
+
+    let all = repository.wake_arrivals(&ada(), None, 50).await.unwrap();
+    let after_first = repository
+        .wake_arrivals(&ada(), Some(Uuid::from_u128(1)), 50)
+        .await
+        .unwrap();
+
+    let ids = |arrivals: &[crate::domain::models::WakeArrival]| {
+        arrivals
+            .iter()
+            .map(|arrival| arrival.message_id.0.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids(&all),
+        vec!["msg-1", "msg-3"],
+        "oldest first, automated mail left out"
+    );
+    assert_eq!(ids(&after_first), vec!["msg-3"]);
+    assert_eq!(
+        all[0].injection_risk,
+        crate::domain::models::InjectionRisk::Medium
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_ready_mailbox_is_walked_by_one_claim_at_a_time_until_it_is_recorded_walked(
+    pool: PgPool,
+) {
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool);
+    repository
+        .reserve(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+    let not_ready = repository
+        .claim_unwalked(Duration::minutes(5))
+        .await
+        .unwrap();
+    repository
+        .record_created(&ada(), Uuid::from_u128(1), &provisioned())
+        .await
+        .unwrap();
+    repository
+        .mark_ready(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+
+    let claimed = repository
+        .claim_unwalked(Duration::minutes(5))
+        .await
+        .unwrap();
+    let held = repository
+        .claim_unwalked(Duration::minutes(5))
+        .await
+        .unwrap();
+    // A lease already over: the failed walk is due again.
+    sqlx::query!("UPDATE agent_mailboxes SET index_walk_after = now()")
+        .execute(&repository.pool)
+        .await
+        .unwrap();
+    let retried = repository
+        .claim_unwalked(Duration::minutes(5))
+        .await
+        .unwrap()
+        .unwrap();
+    repository.record_walked(&retried).await.unwrap();
+    sqlx::query!("UPDATE agent_mailboxes SET index_walk_after = now()")
+        .execute(&repository.pool)
+        .await
+        .unwrap();
+    let after_walk = repository
+        .claim_unwalked(Duration::minutes(5))
+        .await
+        .unwrap();
+
+    assert_eq!(not_ready, None, "a mailbox is walked once it is ready");
+    assert_eq!(
+        claimed,
+        Some(MailboxWalk {
+            agent: ada(),
+            mailbox: provisioned().id,
+        })
+    );
+    assert_eq!(held, None, "a claimed walk is held from other walkers");
+    assert_eq!(after_walk, None, "a walked mailbox is never walked again");
+}
