@@ -1,24 +1,36 @@
-import { Avatar, type AvatarSize } from '@ui';
-import { Show } from 'solid-js';
-import { type AgentFace, agentFacePath } from '../core/character';
+import { Avatar } from '@ui';
+import { Match, Switch } from 'solid-js';
+import { portraitOf } from '../core/agent-portrait';
+import type { AgentFace } from '../core/character';
+import { GeneratedPortrait } from './portrait/generated-portrait';
 
-/** The agent's face as the creator shows it: a preset picture, or its initial. */
-export function AgentFaceAvatar(props: {
-  face: AgentFace;
-  initial: string;
-  size: AvatarSize;
-}) {
+/**
+ * The agent's face as the creator shows it: its generated portrait, or the
+ * picture uploaded for it (its initial while that loads or if it breaks).
+ * It fills its container, which sets its size.
+ */
+export function AgentFaceAvatar(props: { face: AgentFace; initial: string }) {
   return (
-    <Avatar
-      size={props.size}
-      class="shrink-0 border border-edge bg-surface-2 text-ink"
-    >
-      <Show when={props.face.kind === 'preset' ? props.face : undefined}>
-        {(preset) => (
-          <Avatar.Image src={agentFacePath(preset().preset)} alt="" />
+    <Switch>
+      <Match when={props.face.kind === 'portrait' ? props.face : undefined}>
+        {(portrait) => (
+          <GeneratedPortrait
+            portrait={portraitOf(portrait().look)}
+            class="size-full shrink-0 rounded-full"
+          />
         )}
-      </Show>
-      <Avatar.Fallback>{props.initial}</Avatar.Fallback>
-    </Avatar>
+      </Match>
+      <Match when={props.face.kind === 'picture' ? props.face : undefined}>
+        {(picture) => (
+          <Avatar
+            size="fill"
+            class="shrink-0 border border-edge bg-surface-2 text-ink"
+          >
+            <Avatar.Image src={picture().url} alt="" />
+            <Avatar.Fallback>{props.initial}</Avatar.Fallback>
+          </Avatar>
+        )}
+      </Match>
+    </Switch>
   );
 }

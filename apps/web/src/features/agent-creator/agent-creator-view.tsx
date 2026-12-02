@@ -1,9 +1,11 @@
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import { staticFileIdEndpoint } from '@core/constant/servers';
 import { agentInitial } from '@core/user/agent-initial';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-message';
-import { getWebOrigin } from '@core/util/webOrigin';
+import { uploadFile } from '@core/util/upload';
+import type { Span } from '@macro-inc/observability';
 import { useComputerOfferQuery } from '@queries/computers/computers';
 import { queryReadyGate } from '@queries/gate';
 import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
@@ -19,7 +21,9 @@ import {
 } from '../teammate-sidebar/views/teammate-sidebar';
 import { AgentFaceAvatar } from './components/agent-face-avatar';
 import type { ConfirmComputer } from './components/confirm-step';
-import { agentFacePath } from './core/character';
+import { portraitImageFile } from './components/portrait/portrait-image';
+import { portraitOf } from './core/agent-portrait';
+import type { AgentFace } from './core/character';
 import {
   agentDraft,
   settleAgentDraft,
@@ -147,8 +151,7 @@ function ProductionAgentCreator(props: {
     initial: agentDraft(props.draftId),
     computerOnSale: () => onSale() !== undefined,
     computerKnown: () => loaded() !== undefined,
-    // The server keeps a picture's address; the preset faces are the app's.
-    faceUrl: (preset) => `${getWebOrigin()}${agentFacePath(preset)}`,
+    avatarUrl: storedAvatarUrl,
     create: (request, span) =>
       create.mutateAsync({
         teamId: props.teamId,
@@ -183,12 +186,8 @@ function ProductionAgentCreator(props: {
   };
   const name = () => creator.state.name.trim() || t('agentCreator.newAgent');
   const initial = () => agentInitial(name());
-  const face = (size: 'sm' | 'fill') => (
-    <AgentFaceAvatar
-      face={creator.state.face}
-      initial={initial()}
-      size={size}
-    />
+  const face = () => (
+    <AgentFaceAvatar face={creator.state.face} initial={initial()} />
   );
 
   return (
@@ -203,14 +202,14 @@ function ProductionAgentCreator(props: {
           return creator.state.role.trim();
         },
         get face() {
-          return face('fill');
+          return face();
         },
       }}
     >
       {props.host({
         title: (
           <div class="ph-no-capture flex min-w-0 shrink items-center gap-2">
-            <span class="inline-flex size-5 shrink-0">{face('fill')}</span>
+            <span class="inline-flex size-5 shrink-0">{face()}</span>
             <span class="truncate text-sm font-semibold" data-agent-draft-name>
               {name()}
             </span>
@@ -222,11 +221,35 @@ function ProductionAgentCreator(props: {
             <AgentCreatorConversation
               model={model}
               name={name()}
-              face={face('fill')}
+              face={face()}
             />
           </TeammateSidebarFrame>
         ),
       })}
     </TeammateSidebarProvider>
   );
+}
+
+/**
+ * The agent's picture as the server keeps it: an uploaded one as it is; a
+ * generated portrait drawn to an image and stored, as the agents view's New
+ * agent dialog does (#12978), so mentions and messages show the same face.
+ * If storing it fails the agent is added without one.
+ */
+async function storedAvatarUrl(
+  face: AgentFace,
+  span: Span
+): Promise<string | null> {
+  if (face.kind === 'picture') return face.url;
+  const file = await portraitImageFile(portraitOf(face.look));
+  if (file.isErr()) {
+    span.setAttr('agent.avatar_failed', 'render');
+    return null;
+  }
+  const stored = await uploadFile(file.value, 'static');
+  if (stored.failed || stored.destination !== 'static') {
+    span.setAttr('agent.avatar_failed', 'upload');
+    return null;
+  }
+  return staticFileIdEndpoint(stored.id);
 }

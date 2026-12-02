@@ -5,7 +5,8 @@ import { createStore } from 'solid-js/store';
 import { addRefusal } from '../../settings/core/team-agent-add';
 import type { AddState } from '../core/add-state';
 import { addBlocker, teamAgentRequest } from '../core/agent-draft';
-import type { AgentFace, AgentFacePreset } from '../core/character';
+import { randomLook } from '../core/agent-portrait';
+import type { AgentFace } from '../core/character';
 import { type CreatorStep, nextStep, previousStep } from '../core/steps';
 
 /** What the creator needs from the app. */
@@ -22,8 +23,12 @@ export type AgentCreatorCapabilities = {
     role: string;
     personality: string;
   };
-  /** The address of a preset face, for the agent's picture. */
-  faceUrl: (preset: AgentFacePreset) => string;
+  /**
+   * The address of the agent's picture: an uploaded one as it is, a
+   * generated portrait once stored as an image. `null` when storing it
+   * failed; the agent is added without one.
+   */
+  avatarUrl: (face: AgentFace, span: Span) => Promise<string | null>;
   /** Adds the agent; rejects with the server's refusal. */
   create: (request: CreateTeamAgent, span: Span) => Promise<TeamAgent>;
   /** Opens the new agent's DM in place of the creator; whether it opened. */
@@ -52,7 +57,10 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
     step: 'name',
     name: capabilities.initial?.name ?? '',
     nameAsked: false,
-    face: capabilities.initial?.face ?? { kind: 'initial' },
+    face: capabilities.initial?.face ?? {
+      kind: 'portrait',
+      look: randomLook(),
+    },
     role: capabilities.initial?.role ?? '',
     personality: capabilities.initial?.personality ?? '',
     add: { kind: 'editing' },
@@ -65,10 +73,8 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
 
   const draft = () => ({
     name: state.name,
-    avatarUrl:
-      state.face.kind === 'preset'
-        ? capabilities.faceUrl(state.face.preset)
-        : null,
+    // Set as Add stores the face; nothing to check before.
+    avatarUrl: null,
     role: state.role,
     personality: state.personality,
     computerOnSale: capabilities.computerOnSale(),
@@ -157,9 +163,11 @@ export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
       span.setAttr('agent.face', state.face.kind);
       span.setAttr('agent.has_role', request.jobDescription !== '');
       span.setAttr('agent.has_personality', request.personality !== '');
+      const avatarUrl = await capabilities.avatarUrl(state.face, span);
+      span.setAttr('agent.has_avatar', avatarUrl !== null);
       let agent: TeamAgent;
       try {
-        agent = await capabilities.create(request, span);
+        agent = await capabilities.create({ ...request, avatarUrl }, span);
       } catch (error) {
         refuse(span, error);
         return;

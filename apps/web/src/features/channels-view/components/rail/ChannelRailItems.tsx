@@ -223,7 +223,6 @@ export function ChannelAvatar(props: {
               initial={agentInitial(
                 draft().name.trim() || t('agentCreator.newAgent')
               )}
-              size="fill"
             />
           </span>
         )}

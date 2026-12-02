@@ -18,7 +18,7 @@ describe('agent drafts', () => {
     expect(agentDraft(id)).toEqual({
       id,
       name: 'Ada',
-      face: { kind: 'initial' },
+      face: { kind: 'portrait', look: expect.any(Object) },
       role: 'Support',
       personality: '',
     });

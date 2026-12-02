@@ -16,7 +16,7 @@ vi.mock('@macro-inc/observability', () => {
   };
 });
 
-import type { AgentFacePreset } from '../core/character';
+import type { AgentFace } from '../core/character';
 import {
   type AgentCreator,
   type AgentCreatorCapabilities,
@@ -41,8 +41,10 @@ function setUp(overrides: Partial<AgentCreatorCapabilities> = {}) {
   const capabilities = {
     teamId: 'team-1',
     computerOnSale: () => true,
-    faceUrl: (preset: AgentFacePreset) =>
-      `https://macro.com/agent-faces/${preset}.svg`,
+    avatarUrl: async (face: AgentFace) =>
+      face.kind === 'picture'
+        ? face.url
+        : `https://macro.com/static/portrait-${face.look.colour}-${face.look.background}.png`,
     computerKnown: () => true,
     create: vi.fn(async (_request: CreateTeamAgent) => ADA),
     openAgent: vi.fn(async (_agent: TeamAgent) => true),
@@ -93,7 +95,7 @@ describe('createAgentCreator', () => {
       name: 'Ada',
       jobDescription: '',
       personality: '',
-      avatarUrl: null,
+      avatarUrl: expect.stringMatching(/\/static\/portrait-/),
       purchaseKey: expect.any(String),
     });
     expect(capabilities.openAgent).toHaveBeenCalledWith(ADA);
@@ -106,7 +108,10 @@ describe('createAgentCreator', () => {
     creator.setName('Ada');
     creator.next();
     expect(creator.state.step).toBe('face');
-    creator.setFace({ kind: 'preset', preset: 'moss' });
+    creator.setFace({
+      kind: 'portrait',
+      look: { colour: 'teal', background: 'dunes' },
+    });
     creator.next();
     expect(creator.state.step).toBe('role');
     creator.setRole('Answer support email');
@@ -127,10 +132,10 @@ describe('createAgentCreator', () => {
       name: 'Ada',
       jobDescription: 'Answer support email',
       personality: 'Short and warm.',
-      avatarUrl: 'https://macro.com/agent-faces/moss.svg',
+      avatarUrl: 'https://macro.com/static/portrait-teal-dunes.png',
       purchaseKey: expect.any(String),
     });
-    expect(attributes.get('agent.face')).toBe('preset');
+    expect(attributes.get('agent.face')).toBe('portrait');
     expect(attributes.get('agent.has_role')).toBe(true);
   });
 

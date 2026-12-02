@@ -143,6 +143,7 @@ async function scriptAuthService(
     voiceSaves: [] as unknown[],
     failedVoiceSaves: options.failedVoiceSaves ?? 0,
     failedCreates: options.failedCreates ?? 0,
+    portraits: 0,
     samples: [] as string[],
     computerConnected: options.computerConnected ?? false,
     // The agent computer's Claude: its mode, and the sign-in calls it saw.
@@ -371,6 +372,15 @@ async function scriptAuthService(
     if (path.endsWith('/team/computers/rollout'))
       return json(200, { enabled: true });
     if (path.endsWith('/team/computers/offer')) return json(200, OFFER);
+    // The generated portrait is stored as a static file.
+    if (path.endsWith('/api/file') && request.method() === 'PUT') {
+      backend.portraits += 1;
+      return json(200, {
+        id: `portrait-${backend.portraits}`,
+        upload_url: `${new URL(request.url()).origin}/portrait-upload`,
+      });
+    }
+    if (path.endsWith('/portrait-upload')) return json(200, {});
 
     if (path.endsWith('/team/computers') && request.method() === 'GET')
       return json(
@@ -624,15 +634,11 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await expect(creator).toContainText('Give your agent a name to continue.');
   await screenshot(page, testInfo, 'creator-name-asked');
 
-  // The picture is the name's initial, redrawn as it is renamed.
-  const picture = creator.locator('[data-slot="avatar"]');
-  await expect(picture).toHaveText('N');
-  await nameField.fill('Émile Zola');
-  await expect(picture).toHaveText('É');
-  await nameField.fill('小明');
-  await expect(picture).toHaveText('小');
+  // Its face starts as a generated portrait beside the name.
+  await expect(
+    creator.locator('[data-agent-name-face] [data-portrait-palette]')
+  ).toBeVisible();
   await nameField.fill('Ada');
-  await expect(picture).toHaveText('A');
   // The DM's header and the teammate sidebar name it as it is typed.
   await expect(page.locator('[data-agent-draft-name]')).toHaveText('Ada');
   if (!onTouch(testInfo)) {
@@ -650,10 +656,25 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await expect(creator.locator('[data-work-in-progress]')).toHaveText(
     'Work in progress'
   );
-  const faces = creator.getByRole('radiogroup', { name: 'Face' });
-  await expect(faces.getByRole('radio', { name: 'Initial' })).toBeChecked();
-  await faces.getByText('Moss').click();
-  await expect(faces.getByRole('radio', { name: 'Moss' })).toBeChecked();
+  // The portrait's colour and background, as the New agent dialog picks them.
+  const picker = creator.locator('[data-agent-face-picker]');
+  await picker.getByRole('button', { name: 'Teal' }).click();
+  await expect(picker.getByRole('button', { name: 'Teal' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await picker.getByText('Dunes', { exact: true }).click();
+  await expect(
+    picker.locator(
+      'svg[data-portrait-palette="teal"][data-portrait-background="dunes"]'
+    )
+  ).toHaveCount(2);
+  // The DM's header wears it too.
+  await expect(
+    page.locator(
+      '[data-portrait-palette="teal"][data-portrait-background="dunes"]'
+    )
+  ).not.toHaveCount(0);
   await screenshot(page, testInfo, 'creator-face');
   await creator.getByRole('button', { name: 'Next' }).click();
 
@@ -680,17 +701,11 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   // AI allowance.
   await expectStep(page, 'Confirm', 5);
   await expect(creator).toContainText('Answer support email');
-  await expect(creator.locator('[data-slot="avatar"] img')).toHaveAttribute(
-    'src',
-    '/agent-faces/moss.svg'
-  );
-  await expect
-    .poll(() =>
-      creator
-        .locator('[data-slot="avatar"] img')
-        .evaluate((image: HTMLImageElement) => image.naturalWidth)
+  await expect(
+    creator.locator(
+      '[data-portrait-palette="teal"][data-portrait-background="dunes"]'
     )
-    .toBeGreaterThan(0);
+  ).not.toHaveCount(0);
   await expect(creator).toContainText('4 vCPU · 8 GB · 100 GB');
   await expect(creator).toContainText('API prices, from your AI allowance');
   await expect(creator).not.toContainText('Computer time');
@@ -727,7 +742,8 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
       jobDescription: 'Answer support email and file the bugs it finds.',
       personality:
         'Warm and encouraging. Explains its reasoning in plain words.',
-      avatarUrl: `${new URL(page.url()).origin}/agent-faces/moss.svg`,
+      // The portrait, drawn to an image and stored as a static file.
+      avatarUrl: expect.stringMatching(/\/file\/portrait-1$/),
       purchaseKey: expect.any(String),
     },
   ]);

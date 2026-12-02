@@ -33,11 +33,9 @@ export function ConfirmStep(props: {
     <div class="flex flex-col gap-5">
       <Card variant="raised">
         <Card.Body class="flex items-center gap-3">
-          <AgentFaceAvatar
-            face={props.face}
-            initial={props.initial}
-            size="lg"
-          />
+          <span class="size-10 shrink-0">
+            <AgentFaceAvatar face={props.face} initial={props.initial} />
+          </span>
           <div class="flex min-w-0 flex-col">
             <div class="text-base font-medium text-ink wrap-anywhere">
               {props.name.trim()}
