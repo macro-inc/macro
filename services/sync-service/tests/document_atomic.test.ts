@@ -54,9 +54,9 @@ function titledSnapshot() {
 	doc.free();
 	return bytes;
 }
-/** Two peers that took turns editing, then each made an edit the other has
- * not seen, so the document has two heads over a long shared history. */
-function concurrentEditsAfterTakingTurns(rounds: number) {
+/** Two peers that each made `edits` edits the other has not seen on a shared
+ * start, so the document has two heads over long concurrent branches. */
+function longConcurrentBranches(edits: number) {
 	const [left, right] = [1, 2].map((peer) => {
 		const doc = new LoroDoc();
 		doc.setPeerId(peer);
@@ -66,17 +66,13 @@ function concurrentEditsAfterTakingTurns(rounds: number) {
 		doc.getText("content").insert(0, `${step} `);
 		doc.commit();
 	};
-	const sync = (from: LoroDoc, to: LoroDoc) =>
-		to.import(from.export({ mode: "update", from: to.oplogVersion() }));
-	for (let round = 0; round < rounds; round++) {
-		write(left, round);
-		sync(left, right);
-		write(right, round);
-		sync(right, left);
+	write(left, 0);
+	right.import(left.export({ mode: "snapshot" }));
+	for (let step = 1; step <= edits; step++) {
+		write(left, step);
+		write(right, step);
 	}
-	write(left, rounds);
-	write(right, rounds);
-	sync(right, left);
+	left.import(right.export({ mode: "update", from: left.oplogVersion() }));
 	right.free();
 	return left;
 }
@@ -159,8 +155,8 @@ describe("atomic document API", () => {
 		for (const document of [initial.doc, full.doc, compact, saved.doc])
 			document.free();
 	});
-	it("returns full state when a shallow export would keep concurrent turn-taking history", async () => {
-		const source = concurrentEditsAfterTakingTurns(600);
+	it("returns full state when a shallow export would keep long concurrent branches", async () => {
+		const source = longConcurrentBranches(600);
 		expect(source.oplogFrontiers()).toHaveLength(2);
 		const id = await seed(source.export({ mode: "snapshot" }));
 		const full = await snapshot(id);

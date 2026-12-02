@@ -27,9 +27,11 @@ ignores:
   - apps/web/src/features/agents-view/model-selector.tsx
   - apps/web/src/features/block-agent/component/Block.tsx
   - apps/web/src/features/calendar/CalendarComposerEditor.tsx
+  - apps/web/src/features/calendar/availability/time-settings.tsx
   - apps/web/src/features/calendar-view/components/Page.tsx
   - apps/web/src/features/calendar-view/views/calendar-utility-view.tsx
   - apps/web/src/features/calendar-view/calendar-view-skeleton.tsx
+  - apps/web/src/features/calendar-time-zone/time-zone-settings.tsx
   - apps/web/src/features/block-ai/ai-block.tsx
   - apps/web/src/features/block-call/component/CallBlockAdapter.tsx
   - apps/web/src/features/block-canvas/canvas-next.tsx
@@ -38,6 +40,7 @@ ignores:
   - apps/web/src/features/block-code/component/Block.tsx
   # The regions of the database page: its header, view toolbar, records and no-tables state.
   - apps/web/src/features/block-database/database-page-controls.tsx
+  - apps/web/src/features/block-database/database-project-picker.tsx
   - apps/web/src/features/block-email/EmailBlockAdapter.tsx
   - apps/web/src/features/block-fig/fig-block.tsx
   - apps/web/src/features/block-form/form-block.tsx
@@ -49,7 +52,8 @@ ignores:
   - apps/web/src/features/block-psd/psd-block.tsx
   - apps/web/src/features/block-spreadsheet/SpreadsheetBlock.tsx
   - apps/web/src/features/block-unknown/component/Block.tsx
-  - apps/web/src/features/block-video/component/Block.tsx
+  - apps/web/src/features/block-video/video-block.tsx
+  - apps/web/src/features/block-video/video-review.tsx
   - apps/web/src/features/block-write/DocxBlock.tsx
   - apps/web/src/features/crm/add-to-pipeline.tsx
   - apps/web/src/features/email-view/components/EmailComposeRouteView.tsx
@@ -69,6 +73,8 @@ ignores:
   - apps/web/src/features/settings/TeamMembers.tsx
   - apps/web/src/features/time-tracking/task-time-pill.tsx
   - apps/web/src/features/time-tracking/tasks-time.tsx
+  # A Start Date or Due Date picker: a popover on desktop, a sheet on touch.
+  - apps/web/src/features/property/editors/popover/StartDueEditor.tsx
   # Not yet split.
   - apps/web/src/features/activity/views/my-activity-view.tsx
   - apps/web/src/features/agent-session-activity/components/activity-row.tsx

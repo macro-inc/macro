@@ -1,3 +1,4 @@
+import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type {
   SplitHandle,
@@ -5,7 +6,7 @@ import type {
 } from '@components/app/split-layout/layoutManager';
 import { registerSplitHotkeys } from '@components/app/split-layout/registerSplitHotkeys';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
-import { createSignal, Match, Switch } from 'solid-js';
+import { createSignal, Match, Show, Switch } from 'solid-js';
 
 /** A list's own scope, which extends its selection with Shift+Up/Down as real lists do. */
 function List() {
@@ -21,9 +22,32 @@ function List() {
     },
   });
 
+  // Rows that open an item another split may already show: some open on
+  // press, as the Agents sidebar's do, others on click.
+  const openR1 = () =>
+    globalSplitManager()?.openWithSplit(
+      { type: 'md', id: 'r1' },
+      { preferNewSplit: true }
+    );
+
+  // A row that opens its item in place, as Tasks and Mail lists do: the
+  // open replaces the row the press focused.
+  const [openedInPlace, setOpenedInPlace] = createSignal(false);
+
   return (
     <div ref={attach} data-extended={extended()}>
       <button type="button">List row</button>
+      <Show when={!openedInPlace()} fallback={<p>Opened in place</p>}>
+        <button type="button" onClick={() => setOpenedInPlace(true)}>
+          Open in place
+        </button>
+      </Show>
+      <button type="button" onMouseDown={openR1}>
+        Open r1 on press
+      </button>
+      <button type="button" onClick={openR1}>
+        Open r1 on click
+      </button>
     </div>
   );
 }

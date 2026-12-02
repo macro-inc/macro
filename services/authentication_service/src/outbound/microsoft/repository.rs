@@ -1,4 +1,7 @@
 use crate::domain::microsoft::{token::EncryptedMicrosoftToken, *};
+use macro_db_client::in_progress_user_link::{
+    BeginInboxLinkError, InboxLinkAttempt, begin_inbox_link,
+};
 use sqlx::PgPool;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -94,30 +97,19 @@ impl MicrosoftGrantRepository for PgMicrosoftGrants {
     }
     async fn begin_link(&self, attempt: &LinkAttempt) -> Result<(), MicrosoftAuthError> {
         let mut tx = self.db.begin().await.map_err(database_error)?;
-        // Serialize the cap check for this principal, including concurrent starts.
-        sqlx::query!(
-            "SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended($1, 0))",
-            attempt.owner.to_string()
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(database_error)?;
-        let result = sqlx::query!(
-            r#"
-            INSERT INTO in_progress_user_link (id, macro_user_id, email_provider)
-            SELECT $1, $2, 'OUTLOOK'
-            WHERE (SELECT count(*) FROM in_progress_user_link
-                WHERE macro_user_id = $2 AND created_at > now() - interval '24 hours') < 5
-        "#,
+        begin_inbox_link(
+            &mut tx,
+            attempt.owner,
             attempt.id,
-            attempt.owner
+            InboxLinkAttempt::Outlook,
         )
-        .execute(&mut *tx)
         .await
-        .map_err(database_error)?;
-        if result.rows_affected() != 1 {
-            return Err(MicrosoftAuthError::TooManyAttempts);
-        }
+        .map_err(|error| match error {
+            BeginInboxLinkError::TooManyPending { retry_at } => {
+                MicrosoftAuthError::TooManyAttempts { retry_at }
+            }
+            BeginInboxLinkError::Database(error) => database_error(error),
+        })?;
         sqlx::query!(r#"
             INSERT INTO microsoft_link_attempts
                 (id, identity_provider_id, redirect_uri, return_uri, pkce_verifier, oidc_nonce, expires_at, calendar_requested)

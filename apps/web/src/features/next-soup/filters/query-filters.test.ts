@@ -1,17 +1,20 @@
-import type { SoupApiItem } from '@service-storage/generated/schemas';
+import type { EntityData } from '@entity';
 import { describe, expect, it } from 'vitest';
 import type { Query } from './filter-store/types';
 import {
-  filterSoupItemByRequestBody,
+  entityMatchesProjectMembership,
+  entityMatchesQuery,
+  filterEntityByRequestBody,
   QUERY_FILTERS_BASE,
-  soupItemMatchesProjectMembership,
-  soupItemMatchesQuery,
 } from './query-filters';
 
-const documentItem = (id: string, overrides: object = {}): SoupApiItem =>
-  ({ tag: 'document', data: { id, ...overrides } }) as unknown as SoupApiItem;
+const entity = (type: string, id: string, overrides: object = {}) =>
+  ({ type, id, name: id, ownerId: 'owner', ...overrides }) as EntityData;
 
-const taggedTaskItem = (id: string, optionIds: string[]): SoupApiItem =>
+const documentItem = (id: string, overrides: object = {}): EntityData =>
+  entity('document', id, overrides);
+
+const taggedTaskItem = (id: string, optionIds: string[]): EntityData =>
   documentItem(id, {
     subType: { type: 'task' },
     properties: optionIds.map((optionId) => ({
@@ -19,43 +22,41 @@ const taggedTaskItem = (id: string, optionIds: string[]): SoupApiItem =>
     })),
   });
 
-const taskItem = (id: string): SoupApiItem =>
+const taskItem = (id: string): EntityData =>
   documentItem(id, { subType: { type: 'task' } });
 
-const emailItem = (id: string): SoupApiItem =>
-  ({ tag: 'emailThread', data: { id } }) as unknown as SoupApiItem;
+const emailItem = (id: string): EntityData => entity('email', id);
 
-const calendarEventItem = (id: string): SoupApiItem =>
-  ({ tag: 'calendarEvent', data: { id } }) as unknown as SoupApiItem;
+const calendarEventItem = (id: string): EntityData =>
+  entity('calendar_event', id);
 
-const chatItem = (id: string, overrides: object = {}): SoupApiItem =>
-  ({ tag: 'chat', data: { id, ...overrides } }) as unknown as SoupApiItem;
+const chatItem = (id: string, overrides: object = {}): EntityData =>
+  entity('chat', id, overrides);
 
-const projectItem = (id: string, overrides: object = {}): SoupApiItem =>
-  ({ tag: 'project', data: { id, ...overrides } }) as unknown as SoupApiItem;
+// A folder entity names its parent folder `projectId`.
+const projectItem = (id: string, overrides: object = {}): EntityData =>
+  entity('project', id, overrides);
 
-describe('soupItemMatchesQuery', () => {
+describe('entityMatchesQuery', () => {
   it('rejects entity types the query never references (nil-fill gating)', () => {
     // An email-scoped list: only threadId is referenced, everything else is
     // nil-filled by defineQueryFilters.
     const query: Query = { include: { threadId: ['thread-1'] } };
 
-    expect(soupItemMatchesQuery(emailItem('thread-1'), query)).toBe(true);
+    expect(entityMatchesQuery(emailItem('thread-1'), query)).toBe(true);
     // A freshly created task/doc must NOT leak into an email-scoped list.
-    expect(soupItemMatchesQuery(documentItem('doc-1'), query)).toBe(false);
-    expect(soupItemMatchesQuery(calendarEventItem('event-1'), query)).toBe(
-      false
-    );
-    expect(soupItemMatchesQuery(chatItem('chat-1'), query)).toBe(false);
+    expect(entityMatchesQuery(documentItem('doc-1'), query)).toBe(false);
+    expect(entityMatchesQuery(calendarEventItem('event-1'), query)).toBe(false);
+    expect(entityMatchesQuery(chatItem('chat-1'), query)).toBe(false);
   });
 
   it('honors explicit id lists (items-mode refs)', () => {
     const query: Query = { include: { documentId: ['doc-1', 'doc-2'] } };
 
-    expect(soupItemMatchesQuery(documentItem('doc-1'), query)).toBe(true);
-    expect(soupItemMatchesQuery(documentItem('doc-2'), query)).toBe(true);
-    expect(soupItemMatchesQuery(documentItem('doc-3'), query)).toBe(false);
-    expect(soupItemMatchesQuery(emailItem('thread-1'), query)).toBe(false);
+    expect(entityMatchesQuery(documentItem('doc-1'), query)).toBe(true);
+    expect(entityMatchesQuery(documentItem('doc-2'), query)).toBe(true);
+    expect(entityMatchesQuery(documentItem('doc-3'), query)).toBe(false);
+    expect(entityMatchesQuery(emailItem('thread-1'), query)).toBe(false);
   });
 
   it('accepts any in-type item when the type is scoped by a non-id field', () => {
@@ -64,31 +65,31 @@ describe('soupItemMatchesQuery', () => {
     const query: Query = { include: { documentOwnerId: ['macro|me@x.com'] } };
 
     expect(
-      soupItemMatchesQuery(
+      entityMatchesQuery(
         documentItem('doc-new', { ownerId: 'macro|me@x.com' }),
         query
       )
     ).toBe(true);
     expect(
-      soupItemMatchesQuery(
+      entityMatchesQuery(
         documentItem('doc-other', { ownerId: 'macro|other@x.com' }),
         query
       )
     ).toBe(false);
-    expect(soupItemMatchesQuery(emailItem('thread-1'), query)).toBe(false);
+    expect(entityMatchesQuery(emailItem('thread-1'), query)).toBe(false);
   });
 
   it('filters documents by sub type', () => {
     const query: Query = { include: { subType: ['task'] } };
 
     expect(
-      soupItemMatchesQuery(
+      entityMatchesQuery(
         documentItem('doc-task', { subType: { type: 'task' } }),
         query
       )
     ).toBe(true);
     expect(
-      soupItemMatchesQuery(
+      entityMatchesQuery(
         documentItem('doc-note', { subType: { type: 'note' } }),
         query
       )
@@ -98,8 +99,8 @@ describe('soupItemMatchesQuery', () => {
   it('rejects everything for an empty items-mode query', () => {
     const query: Query = { include: {} };
 
-    expect(soupItemMatchesQuery(documentItem('doc-1'), query)).toBe(false);
-    expect(soupItemMatchesQuery(emailItem('thread-1'), query)).toBe(false);
+    expect(entityMatchesQuery(documentItem('doc-1'), query)).toBe(false);
+    expect(entityMatchesQuery(emailItem('thread-1'), query)).toBe(false);
   });
 
   it('enforces an active tag filter within the scoped type', () => {
@@ -113,11 +114,11 @@ describe('soupItemMatchesQuery', () => {
     };
 
     expect(
-      soupItemMatchesQuery(taggedTaskItem('doc-tagged', ['opt-1']), query)
+      entityMatchesQuery(taggedTaskItem('doc-tagged', ['opt-1']), query)
     ).toBe(true);
-    expect(soupItemMatchesQuery(taskItem('doc-untagged'), query)).toBe(false);
+    expect(entityMatchesQuery(taskItem('doc-untagged'), query)).toBe(false);
     expect(
-      soupItemMatchesQuery(taggedTaskItem('doc-other-tag', ['opt-2']), query)
+      entityMatchesQuery(taggedTaskItem('doc-other-tag', ['opt-2']), query)
     ).toBe(false);
   });
 
@@ -134,98 +135,90 @@ describe('soupItemMatchesQuery', () => {
     };
 
     expect(
-      soupItemMatchesQuery(
-        taggedTaskItem('doc-both', ['opt-1', 'opt-2']),
-        query
-      )
+      entityMatchesQuery(taggedTaskItem('doc-both', ['opt-1', 'opt-2']), query)
     ).toBe(true);
     expect(
-      soupItemMatchesQuery(taggedTaskItem('doc-one', ['opt-1']), query)
+      entityMatchesQuery(taggedTaskItem('doc-one', ['opt-1']), query)
     ).toBe(false);
   });
 });
 
-describe('filterSoupItemByRequestBody', () => {
+describe('filterEntityByRequestBody', () => {
   it('excludes calendar events from typed queries using the base filters', () => {
     expect(QUERY_FILTERS_BASE.calendar_event_filters).toEqual({
       calendar_event_ids: ['00000000-0000-0000-0000-000000000000'],
     });
     expect(
-      filterSoupItemByRequestBody(calendarEventItem('event-1'), {
+      filterEntityByRequestBody(calendarEventItem('event-1'), {
         ...QUERY_FILTERS_BASE,
       })
     ).toBe(false);
   });
 
   it('only accepts agent sessions when the body opts into them', () => {
-    const session = {
-      tag: 'agentSession',
-      data: { id: 'session-1', ownerId: 'macro|a@macro.com' },
-    } as unknown as SoupApiItem;
+    const session = entity('agent_session', 'session-1', {
+      ownerId: 'macro|a@example.com',
+    });
 
-    expect(filterSoupItemByRequestBody(session, {})).toBe(false);
+    expect(filterEntityByRequestBody(session, {})).toBe(false);
+    expect(filterEntityByRequestBody(session, { ...QUERY_FILTERS_BASE })).toBe(
+      false
+    );
     expect(
-      filterSoupItemByRequestBody(session, { ...QUERY_FILTERS_BASE })
-    ).toBe(false);
-    expect(
-      filterSoupItemByRequestBody(session, {
+      filterEntityByRequestBody(session, {
         agent_session_filters: { include: true },
       })
     ).toBe(true);
     expect(
-      filterSoupItemByRequestBody(session, {
-        agent_session_filters: { owners: ['macro|a@macro.com'] },
+      filterEntityByRequestBody(session, {
+        agent_session_filters: { owners: ['macro|a@example.com'] },
       })
     ).toBe(true);
     expect(
-      filterSoupItemByRequestBody(session, {
-        agent_session_filters: { include: true, owners: ['macro|b@macro.com'] },
+      filterEntityByRequestBody(session, {
+        agent_session_filters: {
+          include: true,
+          owners: ['macro|b@example.com'],
+        },
       })
     ).toBe(false);
   });
 });
 
 describe('initiative cache membership', () => {
-  const initiative: SoupApiItem = {
-    tag: 'initiative',
-    is_favorited: false,
-    frecency_score: 0,
-    data: {
-      id: 'initiative',
-      name: 'Launch',
-      ownerId: 'owner',
-      createdAt: '2026-09-01',
-      updatedAt: '2026-09-26',
-      properties: [],
-    },
-  };
+  const initiative = entity('initiative', 'initiative', {
+    name: 'Launch',
+    createdAt: '2026-09-01',
+    updatedAt: '2026-09-26',
+    properties: [],
+  });
   it('requires explicit initiative inclusion and never confuses projects with folders', () => {
-    expect(filterSoupItemByRequestBody(initiative, {})).toBe(false);
+    expect(filterEntityByRequestBody(initiative, {})).toBe(false);
     expect(
-      filterSoupItemByRequestBody(initiative, { ...QUERY_FILTERS_BASE })
+      filterEntityByRequestBody(initiative, { ...QUERY_FILTERS_BASE })
     ).toBe(false);
     expect(
-      filterSoupItemByRequestBody(initiative, {
+      filterEntityByRequestBody(initiative, {
         project_filters: { project_ids: ['initiative'] },
       })
     ).toBe(false);
     expect(
-      filterSoupItemByRequestBody(initiative, {
+      filterEntityByRequestBody(initiative, {
         initiative_filters: { initiative_ids: ['initiative'] },
       })
     ).toBe(true);
     expect(
-      filterSoupItemByRequestBody(initiative, {
+      filterEntityByRequestBody(initiative, {
         initiative_filters: { initiative_ids: ['another'] },
       })
     ).toBe(false);
     expect(
-      filterSoupItemByRequestBody(initiative, {
+      filterEntityByRequestBody(initiative, {
         initiative_filters: { include: true, owners: ['owner'] },
       })
     ).toBe(true);
     expect(
-      filterSoupItemByRequestBody(initiative, {
+      filterEntityByRequestBody(initiative, {
         initiative_filters: { include: true, owners: ['another'] },
       })
     ).toBe(false);
@@ -240,22 +233,22 @@ describe('initiative cache membership', () => {
     // Each present value expands to a positive server literal. An empty name
     // is still a literal, and include:false does not negate the other filters.
     expect(
-      filterSoupItemByRequestBody(initiative, {
+      filterEntityByRequestBody(initiative, {
         initiative_filters: filters,
       })
     ).toBe(true);
     expect(
-      filterSoupItemByRequestBody(initiative, {
+      filterEntityByRequestBody(initiative, {
         initiative_filters: { include: false, ...filters },
       })
     ).toBe(true);
     expect(
-      filterSoupItemByRequestBody(initiative, {
+      filterEntityByRequestBody(initiative, {
         initiative_filters: { ...filters, initiative_ids: ['another'] },
       })
     ).toBe(false);
     expect(
-      filterSoupItemByRequestBody(initiative, {
+      filterEntityByRequestBody(initiative, {
         initiative_filters: { ...filters, owners: ['another'] },
       })
     ).toBe(false);
@@ -270,7 +263,7 @@ describe('initiative cache membership', () => {
     'keeps initiatives excluded when filters have no literals: %j',
     (filters) => {
       expect(
-        filterSoupItemByRequestBody(initiative, {
+        filterEntityByRequestBody(initiative, {
           initiative_filters: filters,
         })
       ).toBe(false);
@@ -278,75 +271,75 @@ describe('initiative cache membership', () => {
   );
 });
 
-describe('soupItemMatchesProjectMembership', () => {
+describe('entityMatchesProjectMembership', () => {
   const PROJECT = 'proj-1';
 
   it('gates documents by their projectId', () => {
     expect(
-      soupItemMatchesProjectMembership(
+      entityMatchesProjectMembership(
         documentItem('doc-in', { projectId: PROJECT }),
         PROJECT
       )
     ).toBe(true);
     // A task created/opened outside the folder must not leak in.
     expect(
-      soupItemMatchesProjectMembership(
+      entityMatchesProjectMembership(
         documentItem('doc-other', { projectId: 'proj-2' }),
         PROJECT
       )
     ).toBe(false);
     // Root-level documents carry no project.
     expect(
-      soupItemMatchesProjectMembership(
+      entityMatchesProjectMembership(
         documentItem('doc-root', { projectId: null }),
         PROJECT
       )
     ).toBe(false);
     expect(
-      soupItemMatchesProjectMembership(documentItem('doc-none'), PROJECT)
+      entityMatchesProjectMembership(documentItem('doc-none'), PROJECT)
     ).toBe(false);
   });
 
   it('gates chats by their projectId', () => {
     expect(
-      soupItemMatchesProjectMembership(
+      entityMatchesProjectMembership(
         chatItem('chat-in', { projectId: PROJECT }),
         PROJECT
       )
     ).toBe(true);
     expect(
-      soupItemMatchesProjectMembership(
+      entityMatchesProjectMembership(
         chatItem('chat-other', { projectId: 'proj-2' }),
         PROJECT
       )
     ).toBe(false);
   });
 
-  it('gates child projects by their parentId', () => {
+  it('gates child folders by their parent folder', () => {
     expect(
-      soupItemMatchesProjectMembership(
-        projectItem('sub-in', { parentId: PROJECT }),
+      entityMatchesProjectMembership(
+        projectItem('sub-in', { projectId: PROJECT }),
         PROJECT
       )
     ).toBe(true);
     expect(
-      soupItemMatchesProjectMembership(
-        projectItem('sub-other', { parentId: 'proj-2' }),
+      entityMatchesProjectMembership(
+        projectItem('sub-other', { projectId: 'proj-2' }),
         PROJECT
       )
     ).toBe(false);
     // The folder itself is not one of its own children.
     expect(
-      soupItemMatchesProjectMembership(
-        projectItem(PROJECT, { parentId: null }),
+      entityMatchesProjectMembership(
+        projectItem(PROJECT, { projectId: null }),
         PROJECT
       )
     ).toBe(false);
   });
 
   it('stays permissive for types with no project on the item', () => {
-    expect(
-      soupItemMatchesProjectMembership(emailItem('thread-1'), PROJECT)
-    ).toBe(true);
+    expect(entityMatchesProjectMembership(emailItem('thread-1'), PROJECT)).toBe(
+      true
+    );
   });
 });

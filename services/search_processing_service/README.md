@@ -140,6 +140,8 @@ The `macro.calls` lifecycle events map to search actions as follows:
 | `call.record_deleted` | Remove the individual call by `call_id` |
 | `call.started` | Ignore after decoding |
 | `call.recording_ready` | Ignore after decoding |
+| `call.record_imported` | Ignore after decoding |
+| `call.list_viewers_updated` | Ignore after decoding |
 
 Upserts read the current call state from Postgres and overwrite the indexed representation, making repeated delivery safe. Kafka events do not carry an index override; reindexing and backfill-specific options belong to the SQS path.
 
@@ -150,7 +152,7 @@ Every writer of the `emails` index goes through `domain/email_index.rs`: Kafka e
 1. leases its threads: a transaction-scoped Postgres advisory lock per thread (`email-thread-search:<thread id>`), all of a batch's threads in one statement in key order, so two writers never deadlock, on lock pools of their own (`outbound/email_thread_leases.rs`: 20 connections for Kafka workers, `BACKFILL_MAX_IN_FLIGHT` for queue batches and direct backfills) that wait at most 150 s, per lock and for the whole statement;
 2. rereads the source on the primary: the event names what to reread, never what to write, and a delete event for a message the source still holds indexes it;
 3. writes and deletes every document by id in one `_bulk`, each action carrying the lease's grant time (database clock, microseconds) as an `external_gte` version, so OpenSearch refuses a write older than what the document holds. It writes only under threads it leases: a message that moved to another thread, or copies to delete under other threads, make it release, lease those threads as well (at most twice) and reread;
-4. finishes each lease's work within 2 minutes of its grant (`LEASE_DEADLINE`), or fails the attempt, releases the lease and retries under a new one. A long thread reindex renews its lease between pages, before a page that, as slow as its slowest page so far, would end past a minute, and goes on from the next page. Every page therefore starts with more than a minute of its lease left, so a thread of any size finishes when each page of 100 messages takes at most a minute. A slower page can run past the deadline (one slower than 2 minutes always does) and fail the attempt with a timeout; the retry starts the thread over, and a page that is slow every time fails every attempt, which the replay and dropped-event counts show. A lease is granted within 190 s on the client (a lock connection, `BEGIN` and the locks), or the attempt fails and retries, so a database that stops answering cannot hold a worker and its lane. It releases with a 10 s bound on the rollback; a lease whose rollback does not finish, whose grant failed, or that is dropped unreleased, closes its connection instead of returning it to the pool, and the server releases the locks with the session.
+4. finishes each lease's work within 2 minutes of its grant (`LEASE_DEADLINE`), or fails the attempt, releases the lease and retries under a new one. A one-thread reindex reads 100 messages at a time, newest first, each page after the last message of the page before by its date (or when it was stored, for an undated message) and its id (`get_parsed_search_messages_page_by_thread_id`, on `idx_email_messages_thread_id_effective_date_desc`). A message deleted, added or moved during the scan therefore never moves another past a page boundary, messages with equal dates are each read once, and a page shorter than 100 ends the scan. A long thread reindex renews its lease between pages, before a page that, as slow as its slowest page so far, would end past a minute, and goes on from the next page. Every page therefore starts with more than a minute of its lease left, so a thread of any size finishes when each page of 100 messages takes at most a minute. A slower page can run past the deadline (one slower than 2 minutes always does) and fail the attempt with a timeout. The event's next attempt goes on after the last page an earlier attempt wrote in full (`ThreadResume`, one per Kafka event, shared by its attempts), so a thread longer than one attempt writes still finishes over the attempts; a page whose items failed is written again. A new event, a replay from the search event queue and a queue batch start from the newest message, since a new change can concern pages a stopped reindex already passed. A page that is slow every time fails every attempt, which the replay and dropped-event counts show. A lease is granted within 190 s on the client (a lock connection, `BEGIN` and the locks), or the attempt fails and retries, so a database that stops answering cannot hold a worker and its lane. It releases with a 10 s bound on the rollback; a lease whose rollback does not finish, whose grant failed, or that is dropped unreleased, closes its connection instead of returning it to the pool, and the server releases the locks with the session.
 
 Writers of one thread therefore run one at a time, and one that lost its lease (a dropped connection, a primary failover) cannot overwrite a newer writer's work or bring back a message a newer writer deleted. A delete only fences while the index remembers its version: `index.gc_deletes` is 15m on the emails index (60 s by default; set in `create_indices.ts`), which outlasts the deadline and a request's 5-minute timeout. A write the index refuses is counted as refused (`refused_stale`), never as a failure or as indexed. A message's copies under other threads (left when a sent draft moved thread, or anywhere for a deleted or excluded message) are found with a search and deleted by id under the same version; a copy written within the last refresh interval is missed and stays until the message's next delete. A thread property change rewrites the thread's documents whole: a partial update or update-by-query cannot carry the version. Removing a whole inbox, or a deleted account's email, stays a delete-by-query: a writer that read before the purge can leave documents behind, which email search never shows (it drops hits whose thread has no row) and a later prune can remove.
 
@@ -263,11 +265,34 @@ Every search-indexed entity has a POST endpoint on sps's internal surface. They 
 | Channels | `POST /internal/backfill/channels` | `{"channel_ids": ["<uuid>"]}` — `{}` = all channels |
 | Projects | `POST /internal/backfill/projects` | `{"updated_after": "...", "updated_before": "..."}` |
 | Calendar events | `POST /internal/backfill/calendar-events` | `{"updated_after": "...", "updated_before": "..."}` |
-| Properties | `POST /internal/backfill/properties` | `{"entity_type": "..."}` — `entity_type` required |
+| Properties | `POST /internal/backfill/properties` | `{"entity_type": "...", "updated_after": "...", "updated_before": "..."}` — `entity_type` required, `updated_before` only with `updated_after`; without a window, every entity of the type with property rows, indexed directly; see below |
 | Documents | `POST /internal/backfill/documents` | `{"file_types": ["pdf"], "sub_type": "task", "updated_after": "...", "updated_before": "..."}` |
 | Emails | `POST /internal/backfill/emails` | `{"thread_ids": ["<uuid>"], "since": "2026-03-16T00:00:00Z", "index_override": "emails_v2", "batch_size": 100}` |
 | Email attachment status | `POST /internal/backfill/email-attachment-status` | `{"after_document_id": "<cursor>", "page_size": 500, "docs_per_second": 100}` — `{}` = every document linked to an email attachment, updated directly; see below |
 | Deleted chat messages | `POST /internal/backfill/deleted-chat-messages` | `{"dry_run": false, "after_message_id": "<cursor>", "page_size": 500, "messages_per_second": 1000}` — `{}` = a dry run over every indexed chat message; see below |
+
+### Properties
+
+The properties backfill reindexes, one type at a time, the entities that hold
+property rows, in entity id order: each page starts after the last id of the
+one before, so an entity that leaves the window while the job runs moves no
+other past a page. With `updated_after` and `updated_before` it takes only the
+entities with a property row written in that window, which is what recovers
+property events lost in an outage. It is made for recent windows, under about
+a day old. A block-range index on `entity_properties.updated_at` finds a
+window's rows: rows land in the table in the order they are written, but a
+row updated later lands in an old block range too, so a window's cost grows
+with its age. Measured on production's table, a window a few hours old shared
+about 2% of its block ranges with newer rows, a day old about 9%, two days
+about 15%, and a one-hour window a week back about 30%. A scan reads those
+ranges in full, and on a production-size copy a week-back window ran past two
+minutes. Each page runs under a 60-second statement timeout and scans the
+whole window again, and a page shorter than the page size (5,000 entities)
+ends the job, so a window with fewer entities of the type costs one scan.
+`updated_before` requires `updated_after`: the index narrows a window only by
+its start. Run the window soon after the outage, one type at a time, and watch
+the read replica. A cleared property deletes its row, so no window finds it: those
+entities keep the old value in search until their next full index.
 
 ### Search event queue workers
 

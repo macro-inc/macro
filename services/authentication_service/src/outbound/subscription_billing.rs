@@ -12,7 +12,7 @@ use crate::service::{
 use ai_billing::domain::SubscriptionScope;
 use hosted_runtimes::domain::{
     ids::ComputerId, lifecycle::Billing as ComputerBilling, models::BillingInterval,
-    ports::ComputerRepo, size::CatalogEntry,
+    ports::ComputerRepo, spec::CatalogEntry,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
@@ -208,7 +208,6 @@ impl<Teams: TeamRepository, Computers: ComputerRepo> StripeBillingReader<Teams, 
                         id: computer.id,
                         catalog_entry: CatalogEntry {
                             id: computer.catalog_entry,
-                            size: computer.size,
                             resources: computer.resources,
                         },
                         price_id: match &computer.funding {

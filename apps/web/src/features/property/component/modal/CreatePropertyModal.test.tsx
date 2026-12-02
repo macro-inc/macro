@@ -123,6 +123,22 @@ it('says a built-in name is taken, blocks Create and offers the built-in propert
   expect(onUseBuiltIn).toHaveBeenCalledWith('contacts');
 });
 
+it('names but does not offer a built-in property its opener already shows', async () => {
+  render(() => (
+    <CreatePropertyModal
+      isOpen
+      initialName="Contacts"
+      entityType="TASK"
+      onClose={() => {}}
+      onUseBuiltIn={() => {}}
+      hiddenBuiltInIds={['contacts']}
+    />
+  ));
+
+  expect(await screen.findByText(NAME_REFUSED)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Use Contacts' })).toBeNull();
+});
+
 it('does not offer a built-in property that does not apply to the entity', async () => {
   render(() => (
     <CreatePropertyModal

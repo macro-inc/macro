@@ -145,6 +145,7 @@ fn message(uri: &str) -> ChatMessage {
 
 fn request(messages: Vec<ChatMessage>) -> TurnRequest {
     TurnRequest {
+        gemini: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         purpose: crate::domain::engine::TurnPurpose::Conversation,
@@ -161,7 +162,7 @@ fn request(messages: Vec<ChatMessage>) -> TurnRequest {
         cancel: CancellationToken::new(),
         user_input: None,
         reviewer: None,
-        agent_key: None,
+        funding: crate::testing::macro_funding(),
     }
 }
 

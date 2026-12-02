@@ -335,7 +335,7 @@ where
     /// or invite link), then runs the same billing / roles / channels side
     /// effects as `join_team`, rolling the membership back if any of them
     /// fail. Returns None when the user is already a member.
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id, join_method), fields(join_method = <&str>::from(&join_method)), err)]
     async fn join_team_directly(
         &self,
         team_id: &uuid::Uuid,
@@ -1872,7 +1872,7 @@ where
         Ok(invited)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, entity_access_receipt, user_id), fields(team_id = %entity_access_receipt.entity().entity_id), err)]
     async fn remove_user_from_team(
         &self,
         entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,
@@ -2957,7 +2957,7 @@ where
         .await
     }
 
-    #[tracing::instrument(skip(self, entity_access_receipt), err)]
+    #[tracing::instrument(skip(self, entity_access_receipt, agent_user_id), fields(team_id = %entity_access_receipt.entity().entity_id), err)]
     async fn add_team_agent(
         &self,
         entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,
@@ -2981,7 +2981,7 @@ where
         .ok_or(JoinTeamDirectlyError::AlreadyMember)
     }
 
-    #[tracing::instrument(skip(self, entity_access_receipt), err)]
+    #[tracing::instrument(skip(self, entity_access_receipt, agent_user_id), fields(team_id = %entity_access_receipt.entity().entity_id), err)]
     async fn undo_team_agent_join(
         &self,
         entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,

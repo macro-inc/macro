@@ -13,6 +13,7 @@ import type {
   GuestPolicy,
   OutOfOfficeProperties,
   TeamCalendarSharing,
+  TimeZoneSettings,
   VisibleCalendar,
 } from '../../../generated/calendar/types.gen';
 import type {
@@ -181,6 +182,34 @@ export class CalendarNamespace {
     return unwrap(
       await this.client.calendar.setTeamSharing({ body: { sharing } }),
     ).sharing;
+  }
+
+  /**
+   * The time zone the user keeps time in: the default they chose in calendar
+   * settings (`source: 'setting'`), else their primary calendar's
+   * (`'primaryCalendar'`); `timeZone` is absent while neither names one.
+   * `askToUpdate` is whether the app asks when their device is in another
+   * zone. Agents' current time, routine runs and new events use this zone.
+   *
+   * @readonly
+   */
+  async timeZone(): Promise<TimeZoneSettings> {
+    return unwrap(await this.client.calendar.getTimeZone());
+  }
+
+  /**
+   * Store `timeZone` (an IANA name such as `America/New_York`) as the user's
+   * default time zone, or pass `null` to forget it so their primary
+   * calendar's zone answers again. It is Macro's own: no Google or Outlook
+   * calendar, and no event, changes zone.
+   *
+   * @write
+   * @idempotent
+   */
+  async setTimeZone(timeZone: string | null): Promise<TimeZoneSettings> {
+    return unwrap(
+      await this.client.calendar.setTimeZone({ body: { timeZone } }),
+    );
   }
 
   /** Occurrences on every calendar the user can see: their schedule is only

@@ -11,12 +11,12 @@ The Agents workspace owns conversation navigation, the agent roster, and new-cha
 - `views/AgentsView.tsx`: production query, selection, draft, and navigation ownership.
 - `phone-list.tsx`, `components/phone-list-section.tsx`, and `components/phone-list-leading.tsx`: phone list, in-flow headings, shared leading slots, archive, favorites, bubbles, and existing entity actions.
 - `phone-sidebar.tsx` and `views/mobile/agents-navigation.tsx`: shell-owned phone drawer and shared routine list data.
-- `core/phone-list.ts`: waiting/favorite partition and startable agent selection.
+- `core/phone-list.ts`: phone waiting/favorite partition (over the shared `partitionPinnedConversations`) and startable agent selection.
 - `primitives/mobile-agent-request.ts`: selection handoff to the mounted accessory composer.
 - `views/agents-sidebar/agents-sidebar.tsx`: redesigned desktop list composition.
 - `views/archived-conversations/archived-conversations.tsx`: archived conversations in the main pane.
 - `archive-navigation.ts`: durable `/agents/archive` route identity and migration from legacy in-place Archived state.
-- `core/conversation-list.ts` and `primitives/conversation-list-view.ts`: sorting, waiting partition, and user-scoped preferences.
+- `core/conversation-list.ts` and `primitives/conversation-list-view.ts`: sorting, waiting/favorite partition, and user-scoped preferences.
 - `views/shared/conversation-row/`: new row composition; shared status/code presentation is under `components/`.
 - `core/model-selection.ts`, `primitives/model-selector-navigation.ts`, and `model-selector.tsx`: shared selector logic and platform entry; trigger parts live under `views/shared/`.
 - `views/agent-model-picker.tsx`: model-only adapter for universal-input AI drafts and routine targets; does not add unsupported effort or speed settings.
@@ -40,7 +40,8 @@ The Agents workspace owns conversation navigation, the agent roster, and new-cha
 - Preserve `agents-conversation-list-view-v1` filters when changing sort; legacy grouping does not determine the redesigned list.
 - Persist phone Archived filters separately from Conversations so an active unread filter cannot hide archived history on entry.
 - Navigate Archived through `/agents/archive` under the app base; retain shared workspace state across Back/Forward, migrate legacy in-place entries without pushing duplicates, and render the archive directly inside ViewShell.Main with its heading in the list's content padding, outside the legacy composer/Topbar wrappers.
-- Partition desktop rows once: Waiting on you first, flagged Open PRs second, Conversations last; share filters and sort, and fill paging from unpinned Conversations.
+- Keep workspace tabs in the current pane and shared Agents mount; derive page and creation intent from the committed entry, consume creation intent on close, and retain the list source and independent phone Conversations/Archived scroll offsets.
+- Partition desktop rows once: Waiting on you, Favorites, flagged Open PRs, then Conversations; a waiting favorite stays under Waiting on you and a favorite with an open PR stays in Favorites. Share filters, sort, the `type:id` favorite identity (`primitives/favorite-conversations.ts`) and `partitionPinnedConversations` with the phone list, and fill paging from unpinned Conversations. Open pinned sections share at most 75% of the list height (each at most 40%) and scroll inside their caps, so Conversations keeps its header and rows.
 - Keep archive code/date cells pointer-transparent except their actual controls; show an empty archive only after pagination is exhausted, with loading feedback while pages can still supply matches.
 - Render desktop row ages in the interface locale on a state-matched trailing fill with a 24px left fade; retain hover/focus visibility and title truncation.
 - Show conversation-name tooltips only when their rendered label is truncated; measure `scrollWidth > clientWidth` for each open request rather than caching a mount-time width.

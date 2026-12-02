@@ -63,6 +63,7 @@ async fn main() -> anyhow::Result<()> {
 async fn validate_config(loader: &doppler_config::DopplerConfig) -> anyhow::Result<()> {
     let config = loader.load::<config::Config>().await?;
     config.validate_fleet_selection()?;
+    config.validate_captcha_keys()?;
     match config.computers_fleet {
         Some(config::ComputerFleetKind::Firecracker) => {
             loader

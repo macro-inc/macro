@@ -846,7 +846,13 @@ export type FailureNoticeKind =
    *  out of credit, so the model cannot answer until that is fixed; other
    *  models still can.
    */
-  | 'model_unavailable';
+  | 'model_unavailable'
+  /**
+   *  The agent's host policy forbids the sandbox mode the session runs
+   *  in, so the agent refused the prompt before any model call; the fix
+   *  is a mode the policy allows, or a policy that allows a confined mode.
+   */
+  | 'sandbox_mode_not_allowed';
 
 /**
  *  Every filter, each over one field of one kind of item. Id lists match any
@@ -1406,7 +1412,13 @@ export type ImportWorkspace =
   /**  Jira projects, epics and issues. */
   | 'jira'
   /**  HubSpot deal pipelines, companies, contacts and deals. */
-  | 'hubspot';
+  | 'hubspot'
+  /**  Attio companies, people and deals. */
+  | 'attio'
+  /**  Asana projects and tasks. */
+  | 'asana'
+  /**  ClickUp Workspaces, Spaces, Folders, Lists and tasks. */
+  | 'clickup';
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =
@@ -2960,7 +2972,10 @@ export type StopReason =
    */
   | {
       kind: 'failed';
-      /**  The runtime's error message, verbatim. */
+      /**
+       *  The runtime's error message, followed by the readable detail in
+       *  the error's `data` (`agent_runtime_protocol`'s `failure_message`).
+       */
       message: string;
       /**
        *  The failure in the person's terms, when the runtime classified it

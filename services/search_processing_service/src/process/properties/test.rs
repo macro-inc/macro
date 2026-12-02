@@ -86,6 +86,7 @@ async fn a_calendar_events_property_change_reaches_its_search_document(pool: sql
         event_id,
         EntityType::CalendarEvent,
         LeasePool::Live,
+        &ThreadResume::default(),
     )
     .await
     .unwrap();
@@ -125,6 +126,7 @@ async fn an_email_thread_property_change_never_updates_by_query(pool: sqlx::PgPo
         "01980000-0000-7000-8000-00000000e1a1",
         EntityType::Thread,
         LeasePool::Live,
+        &ThreadResume::default(),
     )
     .await
     .unwrap();

@@ -1,17 +1,18 @@
 import { t } from '@app/lib/i18n';
 import { agentInitial } from '@core/user/agent-initial';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
-import type { ComputerSize, SizeOffer } from '@service-auth/computers';
+import type { ComputerOffer } from '@service-auth/computers';
 import type { CreateTeamAgent, TeamAgent } from '@service-auth/team-agents';
 import { Avatar, Button, Panel, TextField } from '@ui';
 import { createEffect, createSignal, Match, on, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
-  ComputerSizePicker,
-  ComputerSizeSkeleton,
-} from '../computers/components/computer-size-picker';
+  ComputerOfferLine,
+  ComputerOfferSkeleton,
+} from '../computers/components/computer-offer-line';
 import { FailureNotice } from '../computers/components/failure-notice';
-import { formatQuote, sizeLabel } from '../computers/core/computer-display';
+import { formatQuote } from '../computers/core/computer-display';
+import { noRoomStands } from '../computers/core/purchase-refusal';
 import type { AddAgentState, AddRefusal } from '../core/team-agent-add';
 import {
   addBlocker,
@@ -35,64 +36,61 @@ function refusalText(reason: AddRefusal): string {
  * Add an agent teammate: a name, shown as its initial, and the computer it
  * runs on, priced the way Buy a computer prices it. The dialog stays open
  * while the agent is added and started, and every failure is shown here, with
- * the name and size kept. Add is always enabled: with no name it marks the
+ * the name kept. Add is always enabled: with no name it marks the
  * field and moves the caret there. Renders the dialog's body and footer.
  */
 export function InviteAgentForm(props: {
-  /** Sizes with their price; `undefined` while loading. */
-  offers: readonly SizeOffer[] | undefined;
-  offersFailed: boolean;
-  onRetryOffers: () => void;
+  /** The computer on sale, with its price; `undefined` while loading. */
+  offer: ComputerOffer | undefined;
+  /** When the offer was last fetched, so a newer one ends a no-room refusal. */
+  offerUpdatedAt: number;
+  offerFailed: boolean;
+  onRetryOffer: () => void;
   state: AddAgentState;
   purchaseKey: string;
   onCancel: () => void;
-  onSubmit: (request: CreateTeamAgent, size: ComputerSize) => void;
+  onSubmit: (request: CreateTeamAgent) => void;
   /** Start a computer that didn't start again, with no new charge. */
   onRetryStart: (agent: TeamAgent) => void;
-  /** The name or size changed after a refusal. */
+  /** The name changed after a refusal. */
   onEdit: () => void;
-  /** Update card after a decline, with what was typed so it can come back. */
-  onBilling: (draft: { name: string; size: ComputerSize | undefined }) => void;
+  /** Update card after a decline, with the name typed so it can come back. */
+  onBilling: (name: string) => void;
   /** Where the form starts, e.g. the draft put aside to update the card. */
   initialName?: string;
-  initialSize?: ComputerSize;
 }) {
   // A new invite starts named Macronaught, which the admin keeps or changes;
   // one put aside for Update card starts from what was typed.
   const [name, setName] = createSignal(
     props.initialName ?? t('teamAgents.defaultName')
   );
-  const [chosenSize, setChosenSize] = createSignal<ComputerSize | undefined>(
-    props.initialSize
-  );
   // Add was pressed with no name: the field says it needs one.
   const [asked, setAsked] = createSignal(false);
-  // Add was pressed with every size sold out.
-  const [sizeAsked, setSizeAsked] = createSignal(false);
+  // Add was pressed with the computer sold out.
+  const [computerAsked, setComputerAsked] = createSignal(false);
   let nameInput: HTMLInputElement | undefined;
 
   const adding = () => props.state.kind === 'adding';
-  // A size with no room right now reads as sold out until the sizes reload.
-  const noRoomSize = () =>
-    props.state.kind === 'no_room' ? props.state.size : undefined;
-  const offers = () =>
-    props.offers?.map((offer) =>
-      offer.size === noRoomSize() ? { ...offer, soldOut: true } : offer
-    );
-  // The chosen size while it is on sale, else the first size that is.
-  const size = () => {
-    const chosen = chosenSize();
-    const list = offers();
-    if (chosen && list?.some((item) => item.size === chosen && !item.soldOut))
-      return chosen;
-    return list?.find((offer) => !offer.soldOut)?.size;
+  // No room when Add was pressed reads as sold out until the offer is read
+  // again after the refusal.
+  const noRoom = () => {
+    const state = props.state;
+    const refusedAt = state.kind === 'no_room' ? state.at : undefined;
+    return noRoomStands(refusedAt, props.offerUpdatedAt);
   };
-  const offer = () =>
-    offers()?.find((item) => item.size === size() && !item.soldOut);
+  const shown = () => {
+    const offer = props.offer;
+    if (!offer || !noRoom()) return offer;
+    return { ...offer, soldOut: true };
+  };
+  const onSale = () => {
+    const offer = shown();
+    return offer && !offer.soldOut ? offer : undefined;
+  };
 
   const draft = () => ({
     name: name(),
-    size: offer()?.size,
+    computerOnSale: onSale() !== undefined,
     purchaseKey: props.purchaseKey,
   });
   const trimmedName = () => name().trim();
@@ -112,9 +110,9 @@ export function InviteAgentForm(props: {
 
   const price = () => {
     if (props.state.kind === 'not_started') return undefined;
-    const chosen = offer();
-    if (!chosen || chosen.quote.amount === 0) return undefined;
-    return formatQuote(chosen.quote);
+    const offer = onSale();
+    if (!offer || offer.quote.amount === 0) return undefined;
+    return formatQuote(offer.quote);
   };
 
   const submitLabel = () => {
@@ -136,20 +134,19 @@ export function InviteAgentForm(props: {
       nameInput?.focus();
       return;
     }
-    if (addBlocker(draft()) === 'size') {
-      // Sizes still loading or failed to load say so already.
-      if (offers()) {
-        setSizeAsked(true);
+    if (addBlocker(draft()) === 'computer') {
+      // An offer still loading or failed to load says so already.
+      if (shown()) {
+        setComputerAsked(true);
         notice?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       }
       return;
     }
     const request = teamAgentRequest(draft());
-    const chosen = offer();
-    if (request && chosen) props.onSubmit(request, chosen.size);
+    if (request) props.onSubmit(request);
   };
 
-  // The notice sits below the sizes; bring it into view and announce it, so
+  // The notice sits below the computer; bring it into view and announce it, so
   // pressing Add never looks like nothing happened.
   let notice: HTMLDivElement | undefined;
   createEffect(
@@ -207,19 +204,19 @@ export function InviteAgentForm(props: {
         {t('teamAgents.giveItAComputer')}
       </div>
       <Show
-        when={offers()}
+        when={shown()}
         fallback={
-          <Show when={props.offersFailed} fallback={<ComputerSizeSkeleton />}>
+          <Show when={props.offerFailed} fallback={<ComputerOfferSkeleton />}>
             <div
               role="alert"
               class="flex flex-wrap items-center gap-2 text-sm text-ink-muted"
             >
-              <span>{t('teamAgents.sizesFailed')}</span>
+              <span>{t('teamAgents.offerFailed')}</span>
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() => props.onRetryOffers()}
+                onClick={() => props.onRetryOffer()}
               >
                 {t('teamAgents.tryAgain')}
               </Button>
@@ -227,22 +224,16 @@ export function InviteAgentForm(props: {
           </Show>
         }
       >
-        {(available) => (
-          <ComputerSizePicker
-            offers={available()}
-            selected={size()}
-            onSelect={edit(setChosenSize)}
-          />
-        )}
+        {(offer) => <ComputerOfferLine offer={offer()} />}
       </Show>
       {/* What Add charges for, before anything is bought. */}
-      <Show when={offer()}>
-        {(chosen) => (
+      <Show when={onSale()}>
+        {(offer) => (
           <p class="text-xs text-ink-muted">
-            {chosen().quote.amount === 0
+            {offer().quote.amount === 0
               ? t('teamAgents.chargeIncluded')
               : t('teamAgents.chargeAdded', {
-                  price: formatQuote(chosen().quote),
+                  price: formatQuote(offer().quote),
                 })}
           </p>
         )}
@@ -254,7 +245,7 @@ export function InviteAgentForm(props: {
     <div
       ref={notice}
       data-add-agent-state={props.state.kind}
-      // With nothing to say it takes no room, not a gap under the sizes.
+      // With nothing to say it takes no room, not a gap under the computer.
       class="flex flex-col gap-3 empty:hidden"
     >
       <Switch>
@@ -265,9 +256,7 @@ export function InviteAgentForm(props: {
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() =>
-                  props.onBilling({ name: name(), size: offer()?.size })
-                }
+                onClick={() => props.onBilling(name())}
               >
                 {t('teamAgents.updateCard')}
               </Button>
@@ -276,12 +265,8 @@ export function InviteAgentForm(props: {
             {t('teamAgents.declined')}
           </FailureNotice>
         </Match>
-        <Match when={noRoomSize()}>
-          {(full) => (
-            <FailureNotice>
-              {t('teamAgents.noRoom', { size: sizeLabel(full()) })}
-            </FailureNotice>
-          )}
+        <Match when={noRoom()}>
+          <FailureNotice>{t('teamAgents.noRoom')}</FailureNotice>
         </Match>
         <Match when={props.state.kind === 'not_started'}>
           <FailureNotice>
@@ -293,8 +278,8 @@ export function InviteAgentForm(props: {
             {t('teamAgents.refunded', { name: trimmedName() })}
           </FailureNotice>
         </Match>
-        <Match when={sizeAsked() && offers() && !offer()}>
-          <FailureNotice>{t('teamAgents.noSizeForSale')}</FailureNotice>
+        <Match when={computerAsked() && shown() && !onSale()}>
+          <FailureNotice>{t('teamAgents.soldOut')}</FailureNotice>
         </Match>
         <Match when={props.state.kind === 'refused' && props.state.reason}>
           {(reason) => <FailureNotice>{refusalText(reason())}</FailureNotice>}

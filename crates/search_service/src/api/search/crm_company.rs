@@ -49,7 +49,7 @@ pub(in crate::api::search) async fn resolve_crm_team_receipt(
         return Ok(None);
     }
     let user_id = MacroUserIdStr::try_from(user_context.user_id.clone())
-        .map_err(|_| SearchError::InvalidUserId(user_context.user_id.clone()))?;
+        .map_err(|_| SearchError::InvalidUserId)?;
     let Some(team) = ctx
         .entity_access_service
         .get_user_team(&user_id)
@@ -106,8 +106,8 @@ pub(in crate::api::search) async fn search_company_names(
     };
 
     // Defensive: an empty term would match every company via `ILIKE '%%'`.
-    // Callers already enforce a 3-char minimum upstream, but CRM is DB-backed
-    // and opt-in, so guard against accidentally listing the whole team.
+    // Search takes terms of any length, and CRM is DB-backed and opt-in, so
+    // guard against accidentally listing the whole team.
     let term = term.trim();
     if term.is_empty() {
         return Ok((vec![], SearchCursorOption::Done));
@@ -154,6 +154,7 @@ pub(in crate::api::search) async fn search_company_names(
             Some(last) => SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
                 entity_id: last.id,
                 updated_at: last.updated_at,
+                hit_id: None,
             })),
             None => SearchCursorOption::Done,
         }

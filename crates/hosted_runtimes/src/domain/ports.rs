@@ -32,6 +32,12 @@ pub use overcommit::{
     HostMemory, OvercommitRepo,
 };
 
+mod release_channels;
+pub use release_channels::{ChannelResult, ReleaseChannels};
+
+mod runtime_releases;
+pub use runtime_releases::RuntimeReleaseCatalog;
+
 mod usage;
 pub use usage::UsageHistory;
 
@@ -109,8 +115,8 @@ pub struct DueTimer {
 /// Why units could not be reserved.
 #[derive(Debug, thiserror::Error)]
 pub enum ReserveError<Err> {
-    /// No host that can run the size awake has enough sale capacity.
-    #[error("no host has room for this size")]
+    /// No host that can run a computer awake has enough sale capacity.
+    #[error("no host has room for a computer")]
     SoldOut,
     /// Reservation storage failed.
     #[error(transparent)]

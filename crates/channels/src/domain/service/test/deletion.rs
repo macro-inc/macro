@@ -203,6 +203,175 @@ async fn channel_admin_is_not_a_team_admin() {
     assert!(repo.state.lock().unwrap().deleted_channels.is_empty());
 }
 
+#[tokio::test]
+async fn participating_workspace_admin_can_delete_teammates_private_or_public_channel() {
+    for channel_type in [ChannelType::Private, ChannelType::Public] {
+        let channel_id = Uuid::now_v7();
+        let team_id = Uuid::now_v7();
+        let owner = "macro|owner@example.com";
+        let admin = "macro|member@example.com";
+        let repo = FakeMutationRepo::new(channel_id, owner);
+        {
+            let mut state = repo.state.lock().unwrap();
+            state.channel_type = channel_type;
+            state.participants[1].user_id = admin.to_string();
+            state
+                .team_roles
+                .insert((owner.to_string(), team_id), TeamRole::Member);
+            state
+                .team_roles
+                .insert((admin.to_string(), team_id), TeamRole::Admin);
+        }
+        let svc = mutation_service(
+            repo.clone(),
+            FakeEvents::default(),
+            FakeReferenceSharing::default(),
+        );
+
+        svc.delete_channel(sender(admin), channel_id).await.unwrap();
+
+        assert_eq!(
+            repo.state.lock().unwrap().deleted_channels,
+            [channel_id],
+            "{channel_type:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn non_participant_workspace_admin_cannot_delete_teammates_private_or_public_channel() {
+    for channel_type in [ChannelType::Private, ChannelType::Public] {
+        let channel_id = Uuid::now_v7();
+        let team_id = Uuid::now_v7();
+        let owner = "macro|owner@example.com";
+        let admin = "macro|admin@example.com";
+        let repo = FakeMutationRepo::new(channel_id, owner);
+        {
+            let mut state = repo.state.lock().unwrap();
+            state.channel_type = channel_type;
+            state
+                .team_roles
+                .insert((owner.to_string(), team_id), TeamRole::Member);
+            state
+                .team_roles
+                .insert((admin.to_string(), team_id), TeamRole::Admin);
+        }
+        let svc = mutation_service(
+            repo.clone(),
+            FakeEvents::default(),
+            FakeReferenceSharing::default(),
+        );
+
+        let result = svc.delete_channel(sender(admin), channel_id).await;
+
+        assert!(
+            matches!(result, Err(ChannelMutationErr::Forbidden(_))),
+            "{channel_type:?}: {result:?}"
+        );
+        assert!(repo.state.lock().unwrap().deleted_channels.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn workspace_admin_cannot_delete_private_or_public_channel_from_outside_team() {
+    for channel_type in [ChannelType::Private, ChannelType::Public] {
+        let channel_id = Uuid::now_v7();
+        let admin_team = Uuid::now_v7();
+        let other_team = Uuid::now_v7();
+        let owner = "macro|owner@example.com";
+        let admin = "macro|admin@example.com";
+        let repo = FakeMutationRepo::new(channel_id, owner);
+        {
+            let mut state = repo.state.lock().unwrap();
+            state.channel_type = channel_type;
+            state.participants[1].user_id = admin.to_string();
+            state
+                .team_roles
+                .insert((owner.to_string(), other_team), TeamRole::Member);
+            state
+                .team_roles
+                .insert((admin.to_string(), admin_team), TeamRole::Admin);
+        }
+        let svc = mutation_service(
+            repo.clone(),
+            FakeEvents::default(),
+            FakeReferenceSharing::default(),
+        );
+
+        let result = svc.delete_channel(sender(admin), channel_id).await;
+
+        assert!(
+            matches!(result, Err(ChannelMutationErr::Forbidden(_))),
+            "{channel_type:?}: {result:?}"
+        );
+        assert!(repo.state.lock().unwrap().deleted_channels.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn workspace_admin_cannot_delete_channel_without_active_owner_participant() {
+    let channel_id = Uuid::now_v7();
+    let team_id = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let admin = "macro|admin@example.com";
+    let repo = FakeMutationRepo::new(channel_id, owner);
+    {
+        let mut state = repo.state.lock().unwrap();
+        state.channel_type = ChannelType::Private;
+        state
+            .participants
+            .retain(|p| p.role != ParticipantRole::Owner);
+        state.participants[0].user_id = admin.to_string();
+        state
+            .team_roles
+            .insert((owner.to_string(), team_id), TeamRole::Member);
+        state
+            .team_roles
+            .insert((admin.to_string(), team_id), TeamRole::Admin);
+    }
+    let svc = mutation_service(
+        repo.clone(),
+        FakeEvents::default(),
+        FakeReferenceSharing::default(),
+    );
+
+    let result = svc.delete_channel(sender(admin), channel_id).await;
+
+    assert!(matches!(result, Err(ChannelMutationErr::Forbidden(_))));
+    assert!(repo.state.lock().unwrap().deleted_channels.is_empty());
+}
+
+#[tokio::test]
+async fn workspace_admin_cannot_delete_direct_agent_conversation() {
+    let channel_id = Uuid::now_v7();
+    let team_id = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let admin = "macro|admin@example.com";
+    let repo = FakeMutationRepo::new(channel_id, owner);
+    {
+        let mut state = repo.state.lock().unwrap();
+        state.channel_type = ChannelType::Private;
+        state.direct_agent = true;
+        state.participants[1].user_id = admin.to_string();
+        state
+            .team_roles
+            .insert((owner.to_string(), team_id), TeamRole::Member);
+        state
+            .team_roles
+            .insert((admin.to_string(), team_id), TeamRole::Admin);
+    }
+    let svc = mutation_service(
+        repo.clone(),
+        FakeEvents::default(),
+        FakeReferenceSharing::default(),
+    );
+
+    let result = svc.delete_channel(sender(admin), channel_id).await;
+
+    assert!(matches!(result, Err(ChannelMutationErr::Forbidden(_))));
+    assert!(repo.state.lock().unwrap().deleted_channels.is_empty());
+}
+
 #[cfg(feature = "entity_mutation")]
 #[tokio::test]
 async fn permanent_delete_checks_team_authority_after_view_access() {
