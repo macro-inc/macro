@@ -63,7 +63,11 @@ export function AgentSessionRow(props: {
       </span>
       <span
         data-agent-session-age
-        class="pointer-events-none relative hidden shrink-0 text-xs text-ink-extra-muted tabular-nums group-focus-within/agent-session:block group-hover/agent-session:block"
+        class={cn(
+          'pointer-events-none relative hidden shrink-0 text-xs text-ink-extra-muted tabular-nums group-focus-within/agent-session:block group-hover/agent-session:block',
+          // A list's keyboard focus shows the age as hover does.
+          props.focused && 'not-touch:block'
+        )}
       >
         {props.timestamp}
       </span>
