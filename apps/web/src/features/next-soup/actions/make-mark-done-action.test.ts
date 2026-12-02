@@ -692,6 +692,67 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
     });
   });
 
+  /**
+   * A touch list with Yew open whose swiped row, Teak, folds before the done
+   * applies; `openDuringFold` is what the list shows once it has folded.
+   */
+  function createFoldingList(openDuringFold: string | undefined) {
+    const controller = createListController({
+      items: () => rows,
+      getKey: (entity) => entity.id,
+    });
+    let openId: string | undefined = 'yew';
+    const refocus = vi.fn();
+    const list = toEntityActionListState({
+      controller,
+      getEntity: (entity) => entity,
+      openEntity: () =>
+        openId === undefined ? undefined : { id: openId, refocus },
+      collapse: {
+        enabled: () => true,
+        run: async () => {
+          openId = openDuringFold;
+        },
+      },
+    });
+    controller.focus.set('teak', { reason: 'pointer', force: true });
+    return { controller, list, refocus };
+  }
+
+  it('moves on when the row it takes opens while its row folds', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list, refocus } = createFoldingList('teak');
+      const onNavigate = vi.fn();
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[1]], list, onNavigate);
+
+      expect(refocus).not.toHaveBeenCalled();
+      expect(controller.focus.key()).toBe('spruce');
+      expect(onNavigate).toHaveBeenCalledWith({
+        actionId: 'mark-done',
+        entity: rows[2],
+      });
+      disposeAction();
+      dispose();
+    });
+  });
+
+  it('opens nothing when the preview closes while the row folds', async () => {
+    await createRoot(async (dispose) => {
+      const { list } = createFoldingList(undefined);
+      const onNavigate = vi.fn();
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[1]], list, onNavigate);
+
+      expect(onNavigate).not.toHaveBeenCalled();
+      expect(variables().keepFocusOnUndo).toBe(true);
+      disposeAction();
+      dispose();
+    });
+  });
+
   it('keeps a selection the done leaves alone and clears one it takes', async () => {
     await createRoot(async (dispose) => {
       const { controller, list } = createOpenRowList('teak');

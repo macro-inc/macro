@@ -562,7 +562,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
 
     const focusedIdBeforeMarkDone = opts?.anchorKey ?? soup.focus.id();
     const markedEntityIds = new Set(targets.map((entity) => entity.id));
-    const movesOn = movesOnWithout(soup, markedEntityIds);
+    const movesOnBeforeFold = movesOnWithout(soup, markedEntityIds);
     const adjacentRow = (direction: 1 | -1) => {
       let previousCandidateIndex: number | undefined;
 
@@ -601,6 +601,13 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
         folded = true;
       }
     }
+
+    // A row opened while the rows fold is the one the list shows. With
+    // nothing open by then (a closed preview, a keyboard move's preview still
+    // due), the list goes on as it was when the done began.
+    const movesOn = soup.openEntity?.()
+      ? movesOnWithout(soup, markedEntityIds)
+      : movesOnBeforeFold;
 
     // Only a delegating list keeps rows on purpose; elsewhere a row still
     // listed now is about to leave with the next read.
