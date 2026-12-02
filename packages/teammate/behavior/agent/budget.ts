@@ -203,10 +203,16 @@ export type Sending =
   | { readonly outcome: 'failed'; readonly error: string }
   | { readonly outcome: 'timed_out' };
 
-/** The last owner's day they were told the payer is out of AI credits. */
+/**
+ * When the owner was last told the payer is out of AI credits: an instant,
+ * so credits coming back (`usage.restored`) can tell a pause before it from
+ * one after it.
+ */
 export type CreditsTold = {
-  readonly read: () => Promise<string | undefined>;
-  readonly write: (day: Temporal.PlainDate) => Promise<void>;
+  readonly read: () => Promise<Temporal.Instant | undefined>;
+  readonly write: (at: Temporal.Instant) => Promise<void>;
+  /** Credits are back: the next time they run out is news the same day. */
+  readonly clear: () => Promise<void>;
 };
 
 const creditsToldFile = 'told-credits';
@@ -217,14 +223,18 @@ export const fileCreditsTold = ({
   join,
   directory,
 }: {
-  readonly disk: Pick<Disk, 'read' | 'write'>;
+  readonly disk: Pick<Disk, 'read' | 'write' | 'remove'>;
   readonly join: (...parts: readonly string[]) => string;
   readonly directory: string;
 }): CreditsTold => ({
-  read: async () =>
-    (await disk.read(join(directory, creditsToldFile)))?.trim() || undefined,
-  write: (day) =>
-    disk.write(join(directory, creditsToldFile), `${day.toString()}\n`),
+  read: async () => {
+    const text = (await disk.read(join(directory, creditsToldFile)))?.trim();
+    const parsed = z.iso.datetime({ offset: true }).safeParse(text);
+    return parsed.success ? Temporal.Instant.from(parsed.data) : undefined;
+  },
+  write: (at) =>
+    disk.write(join(directory, creditsToldFile), `${at.toString()}\n`),
+  clear: () => disk.remove(join(directory, creditsToldFile)),
 });
 
 /** The owner's line, once a day, when the payer is out of AI credits: the Billing tab's own words. */
@@ -281,15 +291,19 @@ export const budgeted = ({
   /** A wake that ended out of AI credits: the owner told once a day. */
   const outOfCreditsPause = (error: string): Promise<Woke> =>
     owner.trace('agent.credits.out', async (span) => {
-      const day = dayAt(clock.now(), timeZone);
-      if ((await credits.read()) === day.toString())
+      const now = clock.now();
+      const told = await credits.read();
+      if (
+        told !== undefined &&
+        dayAt(told, timeZone).equals(dayAt(now, timeZone))
+      )
         span.set('agent.credits.told', 'already');
       else {
         const sent = await owner.tell(outOfCreditsLine);
         span.set('agent.credits.told', sent.outcome);
         // A line that timed out may still arrive: kept as told, so it is
         // never said twice. One that failed is tried on the next such wake.
-        if (sent.outcome !== 'failed') await credits.write(day);
+        if (sent.outcome !== 'failed') await credits.write(now);
         if (sent.outcome !== 'sent')
           await owner.log({ credits_line: 'out', ...sent });
       }

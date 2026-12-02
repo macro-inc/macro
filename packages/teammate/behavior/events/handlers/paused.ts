@@ -83,6 +83,6 @@ const decide = async (
     });
     return 'failed';
   }
-  await paused.record(channelId, day);
+  await paused.record(channelId, day, thread);
   return 'sent';
 };

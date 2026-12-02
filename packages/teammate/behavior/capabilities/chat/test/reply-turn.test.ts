@@ -253,7 +253,9 @@ test('a DM while out of AI credits hears the paused line once a day, and stays w
     posted,
   });
   expect(posted).toEqual([{ channelId: 'dm1', text: pausedLine }]);
-  expect(pausedLine).toBe("I'm paused: my owner is out of AI credits.");
+  expect(pausedLine).toBe(
+    "I'm paused: my owner is out of AI credits. I'll pick this up once they add credits."
+  );
   expect(first.attributes['chat.turn.paused']).toBe('sent');
   // Still waiting: a rescue answers it.
   expect(first.rescued.map(({ channelId }) => channelId)).toEqual(['dm1']);
