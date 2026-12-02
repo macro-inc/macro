@@ -1,6 +1,10 @@
 import type * as FeatureFlags from '@core/constant/featureFlags';
 import type { EntityData } from '@entity';
 import {
+  PROPERTY_OPTION_IDS,
+  SYSTEM_PROPERTY_IDS,
+} from '@property/identifiers';
+import {
   firstPageRecord,
   recordedFirstPage,
 } from '@queries/soup/graphql/first-page-golden';
@@ -13,7 +17,8 @@ import {
   searchOperatorFilters,
 } from '../core/search-operator-filters';
 import { searchQueryParts } from '../core/search-operators';
-import { NIL_UUID } from '../filters/filter-store';
+import { NIL_UUID, queryStateFrom } from '../filters/filter-store';
+import { buildSoupSearchRequest } from './search-request';
 
 const capture = vi.hoisted(() => ({
   serviceRows: [] as unknown[],
@@ -203,4 +208,52 @@ describe('browsing operators typed alone, as the Search view does', () => {
       false
     );
   });
+});
+
+it('keeps category inclusion on the existing exact-ID full-text contract before activation', () => {
+  const state = queryStateFrom({
+    include: {
+      subType: ['task'],
+      properties: [
+        {
+          propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+          type: 'select',
+          value: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+        },
+        {
+          propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+          type: 'select',
+          value: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+        },
+      ],
+    },
+    taskStatusCategories: { include: ['completed'] },
+  });
+  const request = buildSoupSearchRequest(state, {
+    query: 'release',
+    matchType: 'partial',
+  });
+  expect(request.body.filters?.property_filters).toEqual([
+    {
+      property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+      option_ids: [PROPERTY_OPTION_IDS.STATUS.COMPLETED],
+    },
+  ]);
+  expect(state.include.properties).toHaveLength(2);
+});
+
+it('never widens a category without current builtin options', () => {
+  const request = buildSoupSearchRequest(
+    queryStateFrom({
+      include: { subType: ['task'] },
+      taskStatusCategories: { include: ['backlog'] },
+    }),
+    { query: 'release', matchType: 'partial' }
+  );
+  expect(request.body.filters?.property_filters).toEqual([
+    {
+      property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+      option_ids: [NIL_UUID],
+    },
+  ]);
 });

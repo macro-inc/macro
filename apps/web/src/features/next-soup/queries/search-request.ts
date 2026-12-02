@@ -3,6 +3,8 @@ import {
   type QueryState,
 } from '@app/features/next-soup/filters/filter-store';
 import type { SoupSearchRequest } from '@app/features/soup/search';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import { taskStatusIdsForCategory } from '@property/utils/task-status';
 import type {
   EntityFilters,
   PropertyFilter,
@@ -165,6 +167,27 @@ function filterDataToQueryFilters(data: QueryState): EntityFilters {
 
   // Property filters (status, priority, assignees, custom)
   const propertyFilters = includePropertiesToFilters(include.properties);
+  // Keep A/B on the existing exact-option search contract until C verifies
+  // the category index backfill. Negative refinements remain client-side.
+  const categories = data.taskStatusCategories?.include ?? [];
+  if (categories.length > 0) {
+    const ids = new Set(
+      categories.flatMap((category) => taskStatusIdsForCategory(category))
+    );
+    const existing = propertyFilters.find(
+      (filter) => filter.property_definition_id === SYSTEM_PROPERTY_IDS.STATUS
+    );
+    const selected = existing
+      ? (existing.option_ids ?? []).filter((id) => ids.has(id))
+      : [...ids];
+    const optionIds = selected.length ? selected : [NIL_UUID];
+    if (existing) existing.option_ids = optionIds;
+    else
+      propertyFilters.push({
+        property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+        option_ids: optionIds,
+      });
+  }
   if (propertyFilters.length) {
     filters.property_filters = propertyFilters;
   }
