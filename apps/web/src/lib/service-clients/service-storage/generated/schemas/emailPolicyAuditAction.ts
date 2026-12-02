@@ -19,4 +19,5 @@ export const EmailPolicyAuditAction = {
   mailbox_revoked: 'mailbox_revoked',
   live_targets_changed: 'live_targets_changed',
   records_merged: 'records_merged',
+  stopped_by_admin: 'stopped_by_admin',
 } as const;

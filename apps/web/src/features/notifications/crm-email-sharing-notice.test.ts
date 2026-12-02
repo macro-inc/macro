@@ -66,4 +66,19 @@ describe('CRM email sharing notice', () => {
       'People your sharing rules named were merged, so your rules were updated.'
     );
   });
+
+  it('tells the owner an admin stopped their sharing, naming nobody', () => {
+    const stopped = mapped('STOPPED_BY_ADMIN');
+    expect(stopped.notification_metadata).toEqual({
+      tag: 'crm_email_sharing_changed',
+      content: { teamId: TEAM, reason: 'stopped_by_admin' },
+    });
+    const unified = stopped as unknown as Parameters<
+      typeof getNotificationContent
+    >[0];
+    expect(getNotificationTargetName(unified)).toBeUndefined();
+    expect(getNotificationContent(unified)).toBe(
+      'A team admin stopped sharing your email with CRM. You can share it again in CRM settings.'
+    );
+  });
 });

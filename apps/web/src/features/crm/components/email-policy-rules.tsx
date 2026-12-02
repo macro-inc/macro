@@ -36,6 +36,7 @@ export function policyAction(entry: EmailPolicyAudit['entry']) {
         ? t('crm.policyActionPeopleMerged')
         : t('crm.policyActionMerged')
     )
+    .with('stopped_by_admin', () => t('crm.policyActionStoppedByAdmin'))
     .exhaustive(() => t('crm.policyActionUnknown'));
 }
 
