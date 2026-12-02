@@ -304,7 +304,9 @@ function Rows(props: ListProps) {
   // `groupBy` orders the returned entities by the requested facet (the grouped
   // select flattens groups into `data.entities` in group order).
   const notificationSource = useGlobalNotificationSource();
-  const statusCategories = useSystemTaskStatusCategories();
+  const statusCategories = useSystemTaskStatusCategories(
+    () => props.source.kind === 'query' && Boolean(query().taskStatusCategories)
+  );
   const itemsQuery = useSoupItemsQuery(
     () => listSoupInput(query(), props.groupBy, statusCategories()),
     () => {
