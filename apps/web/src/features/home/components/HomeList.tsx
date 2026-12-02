@@ -65,6 +65,7 @@ import {
   markChannelNotificationsSeenOnOpen,
   openEntityInSplitFromUnifiedList,
 } from '../../next-soup/utils';
+import { createHomeOpenRow } from '../home-open-row';
 import { useHomeView } from '../home-view-context';
 import {
   createHomeListEntryStorage,
@@ -234,12 +235,12 @@ export function HomeList(props: HomeListProps) {
   ) {
     if (entity) markRowNotificationsSeenOnOpen(entity, notificationSource);
     // A runtime opens in Settings → Machines; it has no preview.
-    props.onPreviewEntityChange(
+    const previewed =
       entity?.type === 'harness' || entity?.type === 'team'
         ? undefined
-        : entity,
-      options
-    );
+        : entity;
+    openRow.previewed(previewed?.id);
+    props.onPreviewEntityChange(previewed, options);
   }
 
   const previewAfterNavigation = debounce(showPreview, 150);
@@ -334,6 +335,7 @@ export function HomeList(props: HomeListProps) {
     const row = list.focus.result()?.item;
     return row?.kind === 'entity' ? row.entity : undefined;
   };
+  const openRow = createHomeOpenRow(() => focusedEntity()?.id);
 
   const createActionNavigationHandler = ():
     | EntityActionNavigationHandler
@@ -389,6 +391,19 @@ export function HomeList(props: HomeListProps) {
       }
 
       listRoot()?.focus();
+    },
+    openEntity: {
+      id: () => (props.hasPreview ? openRow.id() : focusedEntity()?.id),
+      refocus: () => {
+        const id = openRow.id();
+        if (id === undefined) return;
+        const row = rows().find(
+          (row) => row.kind === 'entity' && row.entity.id === id
+        );
+        if (!row) return;
+        list.focus.set(row.id, { reason: 'programmatic', force: true });
+        listRoot()?.focus({ preventScroll: true });
+      },
     },
   });
 
@@ -477,6 +492,7 @@ export function HomeList(props: HomeListProps) {
       .find((action) => action.id === 'mark-done');
 
   function focusActionRow(row: HomeActionRow) {
+    openRow.pin();
     list.focus.set(row.rowId, { reason: 'pointer', force: true });
     list.selection.setAnchor(row.rowId);
   }
@@ -536,6 +552,7 @@ export function HomeList(props: HomeListProps) {
     );
     if (!row) return;
     clearStartedSessionToHighlight();
+    openRow.previewed(id);
     untrack(() =>
       list.focus.set(row.id, { reason: 'programmatic', force: true })
     );

@@ -47,6 +47,17 @@ export type EntityActionListState = {
   expandEntity?: { callback: () => ((entityId: string) => void) | undefined };
   /** Lists that can keep rows in place while an action changes their sort. */
   positions?: Pick<SoupState['positions'], 'hold'>;
+  /**
+   * The entity a list shows open, for a list whose focus can leave it: Home's
+   * preview stays while a row's menu or a swipe focuses the row it acts on.
+   * An action that takes rows away moves the list on only when it takes this
+   * entity.
+   */
+  openEntity?: {
+    id: () => string | undefined;
+    /** Focuses the open entity's row again, without scrolling the list. */
+    refocus: () => void;
+  };
 };
 
 export type EntityActionListFocusTarget = {
@@ -68,6 +79,7 @@ export type ToEntityActionListStateOptions<TItem, TMetadata> = {
   /** Unfolds an entity's rows that a done folded but the list kept. */
   expand?: (entityId: string) => void;
   positions?: EntityActionListState['positions'];
+  openEntity?: EntityActionListState['openEntity'];
 };
 
 type AdaptedRow = {
@@ -277,6 +289,7 @@ export function toEntityActionListState<TItem, TMetadata>(
     },
     expandEntity: { callback: () => options.expand },
     positions: options.positions,
+    openEntity: options.openEntity,
   };
 }
 

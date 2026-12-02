@@ -1,3 +1,4 @@
+import { createListController } from '@app/components/list';
 import type { EntityData } from '@entity';
 import type { NotificationSource } from '@notifications';
 import { createRoot } from 'solid-js';
@@ -116,6 +117,7 @@ vi.mock('@app/features/next-soup/utils', () => ({
   restoreSoupFocus: vi.fn(),
 }));
 
+import { toEntityActionListState } from './entity-action-context';
 import {
   canExecuteMarkDoneOnView,
   makeMarkDoneAction,
@@ -517,5 +519,127 @@ describe('makeMarkDoneAction rows with nothing to acknowledge', () => {
     await action.execute([ownWork, currentEntity]);
     expect(prepare).toHaveBeenCalledWith([currentEntity]);
     dispose();
+  });
+});
+
+describe('makeMarkDoneAction on a list that shows a row open', () => {
+  const rows = ['yew', 'teak', 'spruce'].map(
+    (id) => ({ type: 'email', id }) as EntityData
+  );
+
+  beforeEach(() => {
+    mocks.mutateAsync.mockReset();
+    mocks.mutateAsync.mockResolvedValue(undefined);
+    mocks.delegatedMutateAsync.mockReset();
+  });
+
+  /**
+   * A list like Home's with Yew open, after a row's menu has focused the row
+   * it opened on.
+   */
+  function createOpenRowList(menuRow: string) {
+    const controller = createListController({
+      items: () => rows,
+      getKey: (entity) => entity.id,
+    });
+    const refocus = vi.fn(() => {
+      controller.focus.set('yew', { reason: 'programmatic', force: true });
+    });
+    const list = toEntityActionListState({
+      controller,
+      getEntity: (entity) => entity,
+      openEntity: { id: () => 'yew', refocus },
+    });
+    controller.focus.set(menuRow, { reason: 'pointer', force: true });
+    return { controller, list, refocus };
+  }
+
+  const variables = () =>
+    mocks.mutateAsync.mock.calls[0]?.[0] as {
+      restoreFocus?: () => void;
+      navigateBack?: () => void;
+    };
+
+  it('leaves the open row, its preview and undo when the done takes another row', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list, refocus } = createOpenRowList('teak');
+      const onNavigate = vi.fn();
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[1]], list, onNavigate);
+
+      expect(onNavigate).not.toHaveBeenCalled();
+      expect(refocus).toHaveBeenCalledOnce();
+      expect(controller.focus.key()).toBe('yew');
+      expect(variables().restoreFocus).toBeUndefined();
+      expect(variables().navigateBack).toBeUndefined();
+      disposeAction();
+      dispose();
+    });
+  });
+
+  it('moves on from the open row when the done takes it', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list, refocus } = createOpenRowList('yew');
+      const onNavigate = vi.fn();
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[0]], list, onNavigate);
+
+      expect(onNavigate).toHaveBeenCalledWith({
+        actionId: 'mark-done',
+        entity: rows[1],
+      });
+      expect(refocus).not.toHaveBeenCalled();
+      expect(controller.focus.key()).toBe('teak');
+      expect(variables().navigateBack).toBeTypeOf('function');
+      disposeAction();
+      dispose();
+    });
+  });
+
+  it('leaves the open row on the delegated path a feed list uses', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list, refocus } = createOpenRowList('teak');
+      const onNavigate = vi.fn();
+      const prepared: PreparedMarkDone = {
+        hide: vi.fn(() => vi.fn()),
+        commit: vi.fn(async () => ({ undo: vi.fn(async () => {}) })),
+      };
+      const { action, dispose: disposeAction } = createAction({
+        canComplete: () => true,
+        prepare: () => prepared,
+      });
+
+      await action.executeWithSoup([rows[1]], list, onNavigate);
+
+      expect(onNavigate).not.toHaveBeenCalled();
+      expect(refocus).toHaveBeenCalledOnce();
+      expect(controller.focus.key()).toBe('yew');
+      expect(mocks.delegatedMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          restoreFocus: undefined,
+          navigateBack: undefined,
+        })
+      );
+      disposeAction();
+      dispose();
+    });
+  });
+
+  it('keeps a selection the done leaves alone and clears one it takes', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list } = createOpenRowList('teak');
+      controller.selection.select('spruce');
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[1]], list);
+      expect(controller.selection.isSelected('spruce')).toBe(true);
+
+      await action.executeWithSoup([rows[2]], list);
+      expect(controller.selection.isSelected('spruce')).toBe(false);
+      disposeAction();
+      dispose();
+    });
   });
 });

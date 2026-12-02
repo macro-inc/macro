@@ -27,6 +27,7 @@ import {
 } from './graphql-done-operation';
 import type { MarkDoneDelegate, PreparedMarkDone } from './mark-done-delegate';
 import { createMarkedDoneNotice } from './marked-done-notice';
+import { movesOnWithout, stayOnOpenEntity } from './open-entity';
 
 // Valid list views where the mark done should be allowed to run
 const VALID_MARK_DONE_LIST_VIEWS: `${ListView}-${string}`[] = [
@@ -547,6 +548,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
 
     const focusedIdBeforeMarkDone = opts?.anchorKey ?? soup.focus.id();
     const markedEntityIds = new Set(targets.map((entity) => entity.id));
+    const movesOn = movesOnWithout(soup, markedEntityIds);
     const adjacentRow = (direction: 1 | -1) => {
       let previousCandidateIndex: number | undefined;
 
@@ -586,6 +588,30 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       }
     }
 
+    // Only a delegating list keeps rows on purpose; elsewhere a row still
+    // listed now is about to leave with the next read.
+    const unfoldKept = () => {
+      if (!folded) return;
+      unfoldKeptRows(
+        soup,
+        targets.filter(
+          (entity) => options.delegate?.()?.canComplete(entity) !== undefined
+        )
+      );
+    };
+
+    if (!movesOn) {
+      // Other rows than the open one went: the open row, its preview and
+      // undo all stay where they are.
+      stayOnOpenEntity(soup, markedEntityIds);
+      try {
+        await execute(targets, undefined, opts);
+      } finally {
+        unfoldKept();
+      }
+      return;
+    }
+
     const restoreFocus = focusedIdBeforeMarkDone
       ? () => soup.focus.set(focusedIdBeforeMarkDone)
       : undefined;
@@ -621,12 +647,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     try {
       await execute(targets, restoreFocus, { ...opts, navigateBack });
     } finally {
-      // Only a delegating list keeps rows on purpose; elsewhere a row still
-      // listed now is about to leave with the next read.
-      const kept = targets.filter(
-        (entity) => options.delegate?.()?.canComplete(entity) !== undefined
-      );
-      if (folded) unfoldKeptRows(soup, kept);
+      unfoldKept();
     }
   };
 
