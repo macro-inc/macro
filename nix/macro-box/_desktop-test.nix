@@ -1,6 +1,6 @@
 # Drives an agent teammate's desktop as the agent would: through the
 # computer-use-linux MCP server it is configured with, started under the
-# same bubblewrap prefix Claude Code runs in on a computer. The server's
+# same bubblewrap prefix the agent's tools run in on a computer. The server's
 # doctor must find the desktop ready; then it uses the browser's own address
 # bar and the system file picker for an upload, and checks each result
 # through Chromium's DevTools, not through the tool that acted. Last, it
@@ -67,7 +67,7 @@ pkgs.testers.runNixOSTest {
 
       # The agent's view: its desktop units' mount namespace (only :1 in
       # /tmp), macro's uid with the agent's group, its desktop environment,
-      # and the bubblewrap prefix Claude Code and its MCP servers run under
+      # and the bubblewrap prefix the agent's tools and MCP servers run under
       # (the runtime's behavior/context/startup.ts `hiding`, which hides only
       # the unit's own credentials directory; this hides all of them).
       display_pid = agent.succeed("systemctl show macro-agent-display.service --property=MainPID --value").strip()

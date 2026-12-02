@@ -64,9 +64,8 @@ let
     ];
   };
   # Fixed-output: the network is allowed and the result is pinned by hash.
-  # Lifecycle scripts never run. The Agent SDK's per-platform Claude Code
-  # binaries (~200 MB each) are dropped: the runtime runs the image's
-  # `claude` from PATH.
+  # Lifecycle scripts never run. Any per-platform Claude Code binaries a
+  # package brings (~200 MB each) are dropped: the runtime runs none.
   thirdParty = pkgs.stdenvNoCC.mkDerivation {
     pname = "macro-agent-node-modules";
     version = "0";

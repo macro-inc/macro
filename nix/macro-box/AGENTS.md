@@ -499,8 +499,8 @@ existing credentials: no new pairing and no Claude login.
   build's `got:` lines, then run `checks.x86_64-linux.macro-box-desktop`.
 - `nix build .#checks.x86_64-linux.macro-box-desktop` boots an agent
   computer and drives its desktop as the agent would: computer-use-linux
-  from the agent's MCP config, under the same bubblewrap prefix as Claude
-  Code (`files/test-desktop-drive.py`). The server's `doctor` must report
+  from the agent's MCP config, under the same bubblewrap prefix as the
+  agent's tools (`files/test-desktop-drive.py`). The server's `doctor` must report
   no blockers. It types a URL into Chromium's
   address bar, opens the system file picker from a page's file input,
   picks a file by keys (Chromium's GTK picker has no accessibility tree;

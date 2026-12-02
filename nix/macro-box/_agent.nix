@@ -19,7 +19,7 @@ let
   user = config.users.users.macro;
   uid = toString user.uid;
   agentEnvironment = "/var/lib/macrod/agent.env";
-  # HOME for the agent: its Claude Code settings and git config are its own.
+  # HOME for the agent: its git config is its own.
   home = "${user.home}/agent";
   workspace = "${home}/workspace";
   state = "${home}/state";
@@ -61,9 +61,7 @@ let
     ln -s ${pkgs.ffmpeg-full}/bin/ffmpeg $out/bin/ffmpeg-x11grab
   '';
   # What the runtime runs by name (calls share :1 through ffmpeg-x11grab and
-  # record the default sink with parec). `claude` comes
-  # from the system profile, where the image installs the wrapper that reads
-  # harnessd's sign-in.
+  # record the default sink with parec).
   runtimePath = [
     bun
     pkgs.git
@@ -74,7 +72,7 @@ let
     ffmpegX11grab
     # Secrets put a value on :1's clipboard.
     pkgs.xclip
-    # For the runtime to run capability scripts and Claude's tools with the
+    # For the runtime to run capability scripts and the model's tools with the
     # credentials directory masked (`bwrap --tmpfs /run/credentials`).
     pkgs.bubblewrap
     # Unused since solveCaptcha became plain code; removed with the harness's
@@ -149,7 +147,7 @@ let
     exec ${lib.getExe cfg.computerUse.package} "$@"
   '';
 
-  # Stdio MCP servers the runtime adds to its Claude Code query.
+  # Stdio MCP servers the runtime gives every wake.
   mcpServers = {
     computer-use-linux = {
       type = "stdio";
@@ -184,7 +182,7 @@ let
     MUPPET_CREDENTIALS_FILE = "%d/agent.env";
     MUPPET_LAST_GOOD_FILE = lastGood;
     MUPPET_RESTART_FILE = restartFile;
-    # Bound read-only below; the runtime binds it into Claude's sandbox.
+    # harnessd's sign-in, bound read-only below.
     HARNESSD_STATE_DIRECTORY = claudeSignIn;
     MUPPET_MCP_SERVERS_JSON = builtins.toJSON mcpServers;
     # The agent's Chromium on its desktop, for muppet's browser utility.
@@ -433,7 +431,7 @@ in
       type = lib.types.attrsOf json.type;
       readOnly = true;
       default = mcpServers;
-      description = "The stdio MCP servers the runtime adds to its Claude Code query (MUPPET_MCP_SERVERS_JSON).";
+      description = "The stdio MCP servers the runtime gives every wake (MUPPET_MCP_SERVERS_JSON).";
     };
   };
 
