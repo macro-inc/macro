@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { Room } from '@livekit/rtc-node';
-import { passthrough } from '../../../agent/claude.ts';
+import { passthrough } from '../../../agent/trace.ts';
 import {
   callShare,
   type FrameFeed,

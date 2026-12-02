@@ -439,3 +439,34 @@ test('keeps typing in Search for in place while a sender is unresolved', async (
   await page.keyboard.type(' plan', { delay: 80 });
   await expect(query).toHaveText('type:channel from:pat@ budget plan');
 });
+
+test('a result that comes back on the next page offers every match it has', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search messages from julia about budget');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await query.fill('minutes');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results.getByText('Board minutes')).toHaveCount(1);
+  await expect(
+    results.getByRole('button', { name: 'Show 2 matches', exact: true })
+  ).toBeVisible();
+  await dialog.getByRole('button', { name: 'Load more', exact: true }).click();
+  // Two matches on each page, all four on its one row.
+  await expect(results.getByText('Board minutes')).toHaveCount(1);
+  await expect(
+    results.getByRole('button', { name: 'Show 4 matches', exact: true })
+  ).toBeVisible();
+  const dir = process.env.GLOBAL_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/split-result-${test.info().project.name}.png`,
+    });
+});

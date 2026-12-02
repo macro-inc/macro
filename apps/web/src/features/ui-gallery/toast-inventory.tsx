@@ -6,7 +6,6 @@ import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import Bell from '@icon/system/regular/bell.svg';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
-import DesktopIcon from '@icon/system/regular/desktop.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import ExclamationIcon from '@icon/system/regular/exclamation-mark.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
@@ -48,23 +47,6 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
         content: () =>
           'Macro can now sync your calendar. Grant calendar access for user@example.com to turn it on.',
         actions: [{ label: 'Grant access', onClick: dismiss }],
-      },
-    }),
-  },
-  {
-    name: 'Local runtime setup',
-    category: 'Setup prompts',
-    source: 'features/local-runtime/local-runtime-host.tsx',
-    trigger: 'The desktop agent runtime has not been set up.',
-    behavior: 'Persistent · desktop only · closing is remembered',
-    create: (dismiss) => ({
-      custom: {
-        dismissLabel: t('common.notNow'),
-        title: t('localRuntime.promptTitle'),
-        icon: DesktopIcon,
-        color: 'var(--color-accent)',
-        content: () => t('localRuntime.promptBody'),
-        actions: [{ label: t('localRuntime.setUp'), onClick: dismiss }],
       },
     }),
   },

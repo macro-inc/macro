@@ -1,4 +1,4 @@
-//! CRM planning and writes, shared by every CRM importer (HubSpot first). Each
+//! CRM planning and writes, shared by the HubSpot and Attio importers. Each
 //! source reads its own inventory and converts it into a [`plan::CrmInventory`];
 //! from there planning and writing are the same. Deterministic: there is no
 //! decision model; every object Macro CRM can hold is copied, and what it
@@ -32,6 +32,17 @@ pub(in crate::domain::service) mod plan;
 #[cfg(test)]
 mod test;
 
+/// Whether the source connection a CRM plan was read through still stands,
+/// run as the last step before its rows are staged.
+#[async_trait::async_trait]
+pub(in crate::domain::service) trait StagingCheck: Send + Sync {
+    /// Fails when what was read may no longer be the user's to import.
+    async fn still_current(&self) -> Result<()>;
+}
+
+/// A source's staging check, when it has one.
+pub(in crate::domain::service) type BoxedStagingCheck = Box<dyn StagingCheck>;
+
 /// The ledger kinds one CRM source stages, by role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::domain::service) struct CrmKinds {
@@ -49,6 +60,14 @@ impl CrmKinds {
         company: ImportKind::HubspotCompany,
         contact: ImportKind::HubspotContact,
         deal: ImportKind::HubspotDeal,
+    };
+
+    pub(in crate::domain::service) const ATTIO: Self = Self {
+        source: ImportSource::Attio,
+        pipeline: ImportKind::AttioPipeline,
+        company: ImportKind::AttioCompany,
+        contact: ImportKind::AttioPerson,
+        deal: ImportKind::AttioDeal,
     };
 
     /// Kinds in write order: what a later kind links to is written first.
@@ -144,7 +163,7 @@ pub(in crate::domain::service) struct CrmMeta {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub losses: Vec<CrmLoss>,
     /// Named apart from the shared report's text `summary`. Its stored name
-    /// predates other CRM sources and stays.
+    /// predates Attio and stays.
     #[serde(
         default,
         rename = "hubspotSummary",
@@ -194,6 +213,7 @@ where
             .ok_or(ImportError::CrmAccessRequired)?;
         match self.workspace_source {
             ImportSource::Hubspot => self.check_hubspot_connected(user).await,
+            ImportSource::Attio => self.check_attio_connected(user).await,
             ImportSource::Linear
             | ImportSource::Jira
             | ImportSource::Asana
@@ -213,7 +233,7 @@ where
         read: impl FnOnce(tokio::sync::watch::Sender<ScanCounts>) -> Read,
     ) -> Result<()>
     where
-        Read: Future<Output = Result<plan::CrmInventory>>,
+        Read: Future<Output = Result<(plan::CrmInventory, Option<BoxedStagingCheck>)>>,
     {
         self.check_rolled_out(user).await?;
         let writer = self.crm_writer()?;
@@ -226,7 +246,7 @@ where
             read(counts),
             super::workspace::scan::record_scan(&self.repo, user, scanned, self.workspace_source)
         );
-        let found = found?;
+        let (found, staging_check) = found?;
         if control.reason().is_some() {
             return Ok(());
         }
@@ -244,13 +264,27 @@ where
         .instrument(tracing::info_span!("import.crm.plan.team_copies"))
         .await?;
         plan::link_existing(&mut rows, &copies)?;
-        super::lifecycle::replace_plan(
-            &self.repo,
-            self.creator.as_ref(),
-            user,
-            self.workspace_source,
-            &rows,
-        )
+        async {
+            super::lifecycle::prepare_replace(
+                &self.repo,
+                self.creator.as_ref(),
+                user,
+                self.workspace_source,
+                &rows,
+            )
+            .await?;
+            // Last await before the rows are staged: what was read must still
+            // come from the user's connection, after every ledger lookup.
+            if let Some(check) = staging_check {
+                check
+                    .still_current()
+                    .instrument(tracing::info_span!("import.crm.plan.connection_check"))
+                    .await?;
+            }
+            self.repo
+                .replace_plan(user, self.workspace_source, &rows)
+                .await
+        }
         .instrument(tracing::info_span!("import.crm.plan.stage"))
         .await?;
         self.notify(user).await;
@@ -265,6 +299,9 @@ where
         control: &JobControl,
         kinds: CrmKinds,
     ) -> Result<usize> {
+        // Every write enters here (approved, resumed, adopted or newly
+        // scheduled), so a source whose rollout went off writes nothing.
+        self.check_rolled_out(user).await?;
         let writer = self.crm_writer()?;
         let team = self.repo.user_team_id(user).await?;
         // One read of the ledger serves every phase: each phase adds the
