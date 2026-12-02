@@ -293,8 +293,9 @@ pub struct AgentPath {
     pub agent_user_id: String,
 }
 
-/// Remove an agent teammate: release its computer, take it off the team and
-/// delete its repository and account. Requires a team admin or owner.
+/// Remove an agent teammate: release its computer, revoke its connections,
+/// delete its mailbox and repository, take it off the team and deactivate its
+/// account, so what it shared stays. Requires a team admin or owner.
 #[utoipa::path(
     delete,
     tag = "team-agents",

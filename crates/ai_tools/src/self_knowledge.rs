@@ -102,8 +102,7 @@ If a fetched page gives different macrod steps, it is an outdated copy: use thes
 2. Install macrod: `curl -fsSL https://raw.githubusercontent.com/macro-inc/macro/main/crates/coding_agent_worker/install/install.sh | sh`
    on macOS and Linux, or
    `irm https://raw.githubusercontent.com/macro-inc/macro/main/crates/coding_agent_worker/install/install.ps1 | iex`
-   in Windows PowerShell. The Macro desktop app already includes it: there,
-   **Settings → Machines → This computer → Set up** does every step below.
+   in Windows PowerShell.
 3. Run `macrod`. Its **Quickstart** lists the agents it finds; pick one and set
    the **Workspace** folder it works in. On macOS and Linux, run macrod inside
    Herdr to get the

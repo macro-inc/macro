@@ -154,6 +154,8 @@ async function scriptAuthService(
     scheduledSeatPlans?: Record<string, 'premium' | 'max'>;
     /** Clone tokens agent_git refuses before it mints one. */
     failedCloneTokens?: number;
+    /** Accounts the names list reports deactivated (removed teammates). */
+    deactivated?: string[];
   } = {}
 ) {
   const backend = {
@@ -189,6 +191,7 @@ async function scriptAuthService(
     /** Clone tokens asked for, by agent, and how many to refuse first. */
     cloneTokens: [] as string[],
     failedCloneTokens: options.failedCloneTokens ?? 0,
+    deactivated: [...(options.deactivated ?? [])],
   };
   const viewerOwnsRuntimes = options.viewerOwnsRuntimes ?? true;
   // Roles the owner changed take effect on the next read.
@@ -264,6 +267,23 @@ async function scriptAuthService(
         contentType: 'application/json',
         body: JSON.stringify(body),
       });
+
+    // The names the DM reads: an agent account, and whether it was deactivated.
+    if (
+      path.endsWith('/user/get_names_with_email') &&
+      request.method() === 'POST'
+    ) {
+      const { user_ids } = request.postDataJSON() as { user_ids: string[] };
+      return json(200, {
+        names: user_ids.map((id) => ({
+          id,
+          first_name: id === ADA ? 'Ada' : null,
+          last_name: null,
+          is_agent: id.endsWith('@agents.macro.invalid'),
+          status: backend.deactivated.includes(id) ? 'deactivated' : 'active',
+        })),
+      });
+    }
 
     // agent_git mints a clone token for a team admin (Clone brain).
     if (
@@ -676,7 +696,7 @@ test('adding an agent waits in the dialog until it is online, then closes into i
   const confirm = page.getByRole('dialog').filter({ hasText: 'Remove Ada?' });
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText(
-    "Its computer and files are deleted. This can't be undone."
+    "Its computer, mailbox and workspace are deleted, and its connected apps are disconnected. What it shared stays. This can't be undone."
   );
   await screenshot(page, testInfo, 'remove-agent-confirm');
   await confirm.getByRole('button', { name: 'Cancel' }).click();
@@ -1346,6 +1366,23 @@ test('a DM with an agent teammate that is not running says so', async ({
   await expect(dm).toBeVisible();
   await expect(banner).toHaveCount(0);
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveCount(0);
+});
+
+test('a DM with a removed agent teammate says it was removed', async ({
+  page,
+}, testInfo) => {
+  // Removed: its seat is gone and its account deactivated, so the names
+  // list says so; nothing else about it is listed.
+  await scriptAuthService(page, 0, { agents: [], deactivated: [ADA] });
+  await page.goto('/');
+  await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
+
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  await expect(dm.locator('[data-agent-dm-status]')).toHaveText(
+    "This agent was removed from the team. It won't answer messages here."
+  );
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Removed');
+  await screenshot(page, testInfo, 'dm-removed');
 });
 
 const CRM_ACCESS = { name: /^CRM access for/ };

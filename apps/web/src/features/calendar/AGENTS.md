@@ -36,7 +36,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Keep Agenda route and in-window loading on shared ListSkeleton parts with the loaded heading and event-row geometry; keep empty days separate.
 - Compose phone settings inline with existing sheet parts and composer phone-menu choices; keep the shared clock controls for every availability time field.
 - Use semantic colors, shared type scales, and standard control props; group related content with container gap/padding.
-- Keep the desktop header in one pane-responsive row; preserve phone islands and place Booking links before the view switcher and New.
+- Keep the desktop header in one pane-responsive row, wrapping the actions below the date controls only when the pane has no room for them (an open Search then takes its own row); preserve phone islands and place Booking links before the view switcher and New.
 - Share date/time arithmetic and parsing through `../../components/date-time-range/`; pass clock preferences from hosts.
 - Keep one composer model/context; share desktop fields and footer between the normal and agent composers while preserving agent review and phone composition.
 - Retain main's unwired reference forms and Pager; remove superseded branch-only implementations.
@@ -94,6 +94,7 @@ Gallery examples supplement real-route checks; they do not replace them.
 - Nest desktop source rows with ViewSidebar.Branch; keep Team out of office inside Calendars, initially folded, and persist disclosures with the shared user-scoped sidebar storage.
 - Filter cached team overlays by viewer/team member choices; use the shared people picker with stable open ordering and no upcoming area for zero choices.
 - Keep the existing Booking links dropdown in the desktop header; maintain its pane-width icon-only collapse.
+- Give each menu or popover in the calendar page's header, sidebar and search `onPointerDownOutside={closeMenuWithoutCreatingEvent}` (`utils/open-event-outside-press.ts`): the press that dismisses it otherwise reaches FullCalendar and opens a new event. A Kobalte popover handles an outside press only while it is the top layer, so one nested in event details or the composer needs its own.
 - Preserve unknown availability as unknown; never infer free status from unsupported or failed reads.
 - Reject nonexistent DST times and preserve RRULE fields when changing time zone.
 - Mount scoped popover content only while open so focus attaches and restores correctly.

@@ -14,6 +14,13 @@ import { anthropicRoute } from './children.ts';
 /** The header a user API key travels in, both from the script and on to Macro. */
 export const keyHeader = 'x-macro-user-api-key';
 
+/**
+ * The header that lets the vault answer a credential fetch with a value. Only
+ * the agent's own process may send it (`capabilities/credentials`), so the
+ * relay drops it from every script's call: a script can never fetch a value.
+ */
+export const credentialDeliveryHeader = 'x-macro-credential-delivery';
+
 /** Headers that say who is calling: the script's are dropped, and only the agent's key goes on. */
 const dropped = new Set([
   keyHeader,
@@ -26,6 +33,7 @@ const dropped = new Set([
   'proxy-authorization',
   'transfer-encoding',
   'content-length',
+  credentialDeliveryHeader,
 ]);
 const botHeaders = 'x-macro-bot-';
 
