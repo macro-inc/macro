@@ -22,6 +22,7 @@ use std::{
     },
 };
 
+mod credential;
 pub(crate) mod fakes;
 mod totp_window;
 
@@ -72,6 +73,7 @@ pub(crate) fn vault() -> Vault {
         publishers: Mutex::new(HashMap::new()),
         retired: Mutex::new(vec![]),
         deferred: Mutex::new(vec![]),
+        credential_events: Mutex::new(vec![]),
     });
     let directory = Arc::new(FakeDirectory {
         agent: Mutex::new(Some(DirectoryAgent {
@@ -87,10 +89,12 @@ pub(crate) fn vault() -> Vault {
     let availability = Arc::new(FakeAgentAvailability {
         enabled: AtomicBool::new(true),
         configured: AtomicBool::new(true),
-        calls: AtomicUsize::new(0),
+        disabled_for: Mutex::new(vec![]),
+        evaluated: Mutex::new(vec![]),
     });
     let sink = Arc::new(FakeSink {
         delivered: Mutex::new(vec![]),
+        credential_hints: Mutex::new(vec![]),
         failing: Mutex::new(vec![]),
     });
     let service = AgentVaultService {
@@ -121,6 +125,7 @@ fn call() -> AgentCall {
         key_user: user(AGENT),
         team: TEAM,
         wake: Some(Uuid::now_v7().to_string()),
+        run: None,
     }
 }
 
@@ -143,6 +148,7 @@ fn insert(
             deleting: false,
             revision: 1,
             totp_key_id: None,
+            credential_use: None,
             metadata: ItemMetadata {
                 id: item,
                 team_id: TEAM,
@@ -213,7 +219,7 @@ fn disclose_password() -> Result<DiscloseRequest, AgentError> {
 }
 
 #[tokio::test]
-async fn flags_off_is_not_found_before_directory_provider_or_catalog() {
+async fn owner_flags_off_is_not_found_before_provider_or_catalog() {
     let vault = vault();
     vault.availability.enabled.store(false, Ordering::SeqCst);
     vault.availability.configured.store(false, Ordering::SeqCst);
@@ -222,14 +228,72 @@ async fn flags_off_is_not_found_before_directory_provider_or_catalog() {
         .disclose(call(), ItemId(Uuid::from_u128(1)), Err(AgentError::Invalid))
         .await;
     assert!(matches!(result, Err(AgentError::NotFound)));
-    assert_eq!(vault.directory.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(*vault.availability.evaluated.lock().unwrap(), vec![HUMAN]);
     assert_eq!(vault.agents.calls.load(Ordering::SeqCst), 0);
     assert_eq!(vault.items.calls.load(Ordering::SeqCst), 0);
     assert_eq!(vault.provider.calls.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
-async fn no_agents_is_invalid_agent_even_without_a_provider() {
+async fn the_agent_is_admitted_under_its_owners_rollout_not_its_own() {
+    let vault = vault();
+    vault
+        .availability
+        .disabled_for
+        .lock()
+        .unwrap()
+        .push(AGENT.to_owned());
+    let result = vault
+        .service
+        .search(call(), SearchQuery::parse(None, None, None))
+        .await;
+    assert!(result.is_ok());
+    assert_eq!(*vault.availability.evaluated.lock().unwrap(), vec![HUMAN]);
+}
+
+#[tokio::test]
+async fn the_agent_is_not_found_when_only_its_own_flags_are_on() {
+    let vault = vault();
+    vault
+        .availability
+        .disabled_for
+        .lock()
+        .unwrap()
+        .push(HUMAN.to_owned());
+    let result = vault
+        .service
+        .search(call(), SearchQuery::parse(None, None, None))
+        .await;
+    assert!(matches!(result, Err(AgentError::NotFound)));
+    assert_eq!(vault.agents.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_failed_owner_flag_load_is_not_found() {
+    struct FailingFlags;
+    impl feature_flags::FeatureFlags for FailingFlags {
+        async fn load(
+            &self,
+            _: &MacroUserIdStr<'_>,
+        ) -> Result<feature_flags::FlagSnapshot, rootcause::Report> {
+            Err(rootcause::report!("synthetic flag load failure"))
+        }
+    }
+    let mut vault = vault();
+    vault.service.availability = Arc::new(crate::outbound::availability::PasswordAvailability {
+        flags: FailingFlags,
+        provider_configured: true,
+    });
+    let result = vault
+        .service
+        .search(call(), SearchQuery::parse(None, None, None))
+        .await;
+    assert!(matches!(result, Err(AgentError::NotFound)));
+    assert_eq!(vault.agents.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn an_unknown_caller_is_not_found_without_evaluating_any_flags() {
     let vault = vault();
     *vault.directory.agent.lock().unwrap() = None;
     vault.availability.configured.store(false, Ordering::SeqCst);
@@ -237,7 +301,8 @@ async fn no_agents_is_invalid_agent_even_without_a_provider() {
         .service
         .search(call(), SearchQuery::parse(None, None, None))
         .await;
-    assert!(matches!(result, Err(AgentError::InvalidAgent)));
+    assert!(matches!(result, Err(AgentError::NotFound)));
+    assert!(vault.availability.evaluated.lock().unwrap().is_empty());
     assert_eq!(vault.agents.calls.load(Ordering::SeqCst), 0);
 }
 

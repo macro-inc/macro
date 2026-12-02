@@ -437,6 +437,7 @@ async fn delayed_enrollment_cannot_replace_live_key_or_survive_retirement_cleanu
                 deleting: false,
                 revision: 0,
                 totp_key_id: None,
+                credential_use: None,
                 metadata: ItemMetadata {
                     id: item,
                     team_id: team,

@@ -99,6 +99,22 @@ pub(crate) async fn replace_plan<R: ImportRepo + NotionPlanRepo, T: ImportedTarg
     source: ImportSource,
     rows: &[PlanRow],
 ) -> Result<Vec<ImportEntity>> {
+    prepare_replace(repo, reader, user, source, rows).await?;
+    repo.replace_plan(user, source, rows).await
+}
+
+/// What [`replace_plan`] does before staging: the owner's own copies of
+/// `rows` are read, and deleted generations renewed. A caller that checks
+/// something as the last step before staging runs this, then its check, then
+/// the repository's `replace_plan`.
+#[tracing::instrument(skip(repo, reader, user, rows), fields(objects = rows.len()), err)]
+pub(crate) async fn prepare_replace<R: ImportRepo + NotionPlanRepo, T: ImportedTargetReader>(
+    repo: &R,
+    reader: &T,
+    user: &MacroUserIdStr<'static>,
+    source: ImportSource,
+    rows: &[PlanRow],
+) -> Result<()> {
     let foreign_ids: Vec<_> = rows.iter().map(|row| row.foreign_id.clone()).collect();
     let checks: Vec<_> = stream::iter(foreign_ids)
         .map(|foreign_id| async move {
@@ -120,7 +136,7 @@ pub(crate) async fn replace_plan<R: ImportRepo + NotionPlanRepo, T: ImportedTarg
     for (own, live) in checks.into_iter().flatten() {
         keep_or_renew(repo, reader, user, &own, live, None).await?;
     }
-    repo.replace_plan(user, source, rows).await
+    Ok(())
 }
 
 /// Physical facts are read with bounded concurrency; mutations retain a stable

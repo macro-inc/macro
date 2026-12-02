@@ -10,7 +10,7 @@ import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Dropdown } from '@ui';
-import { For, Match, Show, Suspense, Switch } from 'solid-js';
+import { createSignal, For, Match, Show, Suspense, Switch } from 'solid-js';
 import { copyBookingLink } from './booking-link';
 import type { EventType } from './core/types';
 import { usePersonalBookingProfile } from './queries/source';
@@ -25,6 +25,7 @@ function Actions(props: {
   const startAddInbox = useAddInboxFlow();
   const personal = usePersonalBookingProfile(() => user() ?? '');
   const source = personal.profile;
+  const [open, setOpen] = createSignal(false);
 
   const enabledLinks = () => {
     const profile = source.isSuccess ? source.data : undefined;
@@ -43,10 +44,14 @@ function Actions(props: {
   };
 
   return (
-    <Dropdown placement={props.sidebar ? 'bottom-start' : 'bottom-end'}>
+    <Dropdown
+      open={open()}
+      onOpenChange={setOpen}
+      placement={props.sidebar ? 'bottom-start' : 'bottom-end'}
+    >
       <Dropdown.Trigger
         aria-label={t('calendar.bookingLinks')}
-        tooltip={t('calendar.bookingLinks')}
+        tooltip={{ content: t('calendar.bookingLinks'), disabled: open() }}
         variant={props.compact ? 'secondary' : 'ghost'}
         size={
           props.iconOnly

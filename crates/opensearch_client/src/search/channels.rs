@@ -14,7 +14,7 @@ use crate::{
     },
 };
 
-use chrono::Utc;
+use chrono::DateTime;
 use models_opensearch::{OpenSearchEntityType, SearchEntityType, SearchIndex};
 use models_search_cursor::{SearchCursorOption, SearchMethodCursor};
 use opensearch_query_builder::*;
@@ -220,7 +220,17 @@ fn build_channel_search_request(
     request_builder.size(args.page_size + 1);
     request_builder.query(query);
 
-    if let SearchCursorOption::NotDone(Some(cursor)) = &args.cursor {
+    // A cursor from the other order has the wrong number of values for this
+    // sort, which OpenSearch refuses: the search starts over instead.
+    if let SearchCursorOption::NotDone(Some(cursor)) = &args.cursor
+        && matches!(
+            (cursor, args.sort_mode),
+            (
+                SearchMethodCursor::UpdatedAt { .. },
+                ChannelSortMode::Message
+            ) | (SearchMethodCursor::Thread { .. }, ChannelSortMode::Thread)
+        )
+    {
         request_builder.set_search_after(cursor.search_after());
     }
 
@@ -350,7 +360,9 @@ fn build_channel_cursor(last: &SearchHit, mode: ChannelSortMode) -> Option<Searc
     match mode {
         ChannelSortMode::Message => Some(SearchMethodCursor::UpdatedAt {
             entity_id: last.entity_id,
-            updated_at: last.updated_at.unwrap_or_else(Utc::now),
+            // A message without a time sorts at 0 (`updated_at_sort`).
+            updated_at: last.updated_at.unwrap_or(DateTime::UNIX_EPOCH),
+            hit_id: last.hit_id(),
         }),
         ChannelSortMode::Thread => match &last.goto {
             Some(SearchGotoContent::Channels(ch)) => Some(SearchMethodCursor::Thread {
