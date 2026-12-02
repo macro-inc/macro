@@ -1151,11 +1151,16 @@ where
         let team_id = access.team_id();
         let company_id = access.company_id()?;
         self.companies_repository
-            .set_company_hidden(&team_id, &company_id, hidden)
+            .set_company_hidden_attributed(
+                &team_id,
+                &company_id,
+                hidden,
+                crate::domain::auth::activity_attribution(access.receipt())?,
+            )
             .await
     }
 
-    #[tracing::instrument(skip(self, access), err)]
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
     async fn set_company_name(
         &self,
         access: &CrmCompanyReceipt<ViewAccessLevel>,
@@ -1165,7 +1170,13 @@ where
         let team_id = access.team_id();
         let company_id = access.company_id()?;
         self.companies_repository
-            .set_company_custom_name(&team_id, &company_id, name, access.include_hidden())
+            .set_company_custom_name_attributed(
+                &team_id,
+                &company_id,
+                name,
+                access.include_hidden(),
+                crate::domain::auth::activity_attribution(access.receipt())?,
+            )
             .await
     }
 
@@ -1181,11 +1192,16 @@ where
         let team_id = access.team_id();
         let contact_id = access.contact_id()?;
         self.companies_repository
-            .set_contact_hidden(&team_id, &contact_id, hidden)
+            .set_contact_hidden_attributed(
+                &team_id,
+                &contact_id,
+                hidden,
+                crate::domain::auth::activity_attribution(access.receipt())?,
+            )
             .await
     }
 
-    #[tracing::instrument(skip(self, access), err)]
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
     async fn set_contact_name(
         &self,
         access: &CrmContactReceipt<ViewAccessLevel>,
@@ -1195,7 +1211,13 @@ where
         let team_id = access.team_id();
         let contact_id = access.contact_id()?;
         self.companies_repository
-            .set_contact_name(&team_id, &contact_id, name, access.include_hidden())
+            .set_contact_name_attributed(
+                &team_id,
+                &contact_id,
+                name,
+                access.include_hidden(),
+                crate::domain::auth::activity_attribution(access.receipt())?,
+            )
             .await
     }
 
@@ -1207,11 +1229,12 @@ where
     ) -> Result<CrmContact, CrmError> {
         let email = normalize_contact_email(email)?;
         self.companies_repository
-            .update_contact(
+            .update_contact_attributed(
                 &access.team_id(),
                 &access.contact_id()?,
                 &super::contact_update::ContactFieldUpdate::Email(email),
                 access.include_hidden(),
+                crate::domain::auth::activity_attribution(access.receipt())?,
             )
             .await
     }
@@ -1223,11 +1246,12 @@ where
         company_id: uuid::Uuid,
     ) -> Result<CrmContact, CrmError> {
         self.companies_repository
-            .update_contact(
+            .update_contact_attributed(
                 &access.team_id(),
                 &access.contact_id()?,
                 &super::contact_update::ContactFieldUpdate::Company(company_id),
                 access.include_hidden(),
+                crate::domain::auth::activity_attribution(access.receipt())?,
             )
             .await
     }
@@ -1240,11 +1264,12 @@ where
     ) -> Result<CrmContact, CrmError> {
         let email = normalize_contact_email(email)?;
         self.companies_repository
-            .update_contact(
+            .update_contact_attributed(
                 &access.team_id(),
                 &access.contact_id()?,
                 &super::contact_update::ContactFieldUpdate::AddEmail(email),
                 access.include_hidden(),
+                crate::domain::auth::activity_attribution(access.receipt())?,
             )
             .await
     }
@@ -1257,11 +1282,12 @@ where
     ) -> Result<CrmContact, CrmError> {
         let email = normalize_contact_email(email)?;
         self.companies_repository
-            .update_contact(
+            .update_contact_attributed(
                 &access.team_id(),
                 &access.contact_id()?,
                 &super::contact_update::ContactFieldUpdate::RemoveEmail(email),
                 access.include_hidden(),
+                crate::domain::auth::activity_attribution(access.receipt())?,
             )
             .await
     }
@@ -1287,11 +1313,12 @@ where
         self.ensure_domain_directory_entry(&domain).await?;
 
         self.companies_repository
-            .update_company_domains(
+            .update_company_domains_attributed(
                 &access.team_id(),
                 &company_id,
                 &CompanyDomainUpdate::Add(domain),
                 company_domain_editor(access),
+                crate::domain::auth::activity_attribution(access.receipt())?,
             )
             .await
     }
@@ -1309,11 +1336,12 @@ where
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         let domain = normalize_company_domain(domain)?;
         self.companies_repository
-            .update_company_domains(
+            .update_company_domains_attributed(
                 &access.team_id(),
                 &access.company_id()?,
                 &CompanyDomainUpdate::Remove(domain),
                 company_domain_editor(access),
+                crate::domain::auth::activity_attribution(access.receipt())?,
             )
             .await
     }
@@ -1324,11 +1352,12 @@ where
         access: &CrmContactReceipt<EditAccessLevel>,
     ) -> Result<CrmContact, CrmError> {
         self.companies_repository
-            .update_contact(
+            .update_contact_attributed(
                 &access.team_id(),
                 &access.contact_id()?,
                 &super::contact_update::ContactFieldUpdate::NoCompany,
                 access.include_hidden(),
+                crate::domain::auth::activity_attribution(access.receipt())?,
             )
             .await
     }

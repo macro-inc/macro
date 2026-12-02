@@ -55,8 +55,43 @@ pub struct CrmCompanySoupCursor {
     pub last_name: Option<String>,
 }
 
-/// The CompaniesRepository defines persistence operations for CRM
-/// companies and their associated domains.
+/// A manual company name override, with the previous team-owned name.
+pub(crate) struct CompanyRenamed {
+    pub(crate) id: String,
+    pub(crate) change: activity::domain::models::NameChange,
+}
+
+impl activity::DomainActivity for CompanyRenamed {
+    const ENTITY_TYPE: activity::EntityType = activity::EntityType::CrmCompany;
+
+    fn entity_id(&self) -> &str {
+        &self.id
+    }
+
+    fn into_action(self) -> activity::Action {
+        activity::Action::Renamed(self.change)
+    }
+}
+
+/// A manual contact name change.
+pub(crate) struct ContactRenamed {
+    pub(crate) id: String,
+    pub(crate) change: activity::domain::models::NameChange,
+}
+
+impl activity::DomainActivity for ContactRenamed {
+    const ENTITY_TYPE: activity::EntityType = activity::EntityType::CrmContact;
+
+    fn entity_id(&self) -> &str {
+        &self.id
+    }
+
+    fn into_action(self) -> activity::Action {
+        activity::Action::Renamed(self.change)
+    }
+}
+
+/// Persistence operations for CRM companies and their associated domains.
 pub trait CompaniesRepository:
     super::email_privacy::EmailPrivacyRepository + super::auth::CrmMemberAccess
 {
@@ -594,6 +629,15 @@ pub trait CompaniesRepository:
         hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
+    /// Write the same mutation with verified caller attribution in its transaction.
+    fn set_company_hidden_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        hidden: bool,
+        attribution: activity::Attribution,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
     /// Set the team-scoped display-name override
     /// (`crm_companies.custom_name`) for `(company_id, team_id)`. Read
     /// paths COALESCE the override over the global
@@ -612,6 +656,16 @@ pub trait CompaniesRepository:
         include_hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
+    /// Write the same mutation with verified caller attribution in its transaction.
+    fn set_company_custom_name_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        name: &str,
+        include_hidden: bool,
+        attribution: activity::Attribution,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
     /// Toggle `crm_contacts.hidden` for `contact_id`, scoped to
     /// `team_id` via the contact's company. Returns
     /// [`CrmError::ContactNotFoundForTeam`] when the contact does not
@@ -621,6 +675,15 @@ pub trait CompaniesRepository:
         team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         hidden: bool,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
+    /// Write the same mutation with verified caller attribution in its transaction.
+    fn set_contact_hidden_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        hidden: bool,
+        attribution: activity::Attribution,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
     /// Set `crm_contacts.name` for `contact_id`, scoped to `team_id`
@@ -642,6 +705,16 @@ pub trait CompaniesRepository:
         include_hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
+    /// Write the same mutation with verified caller attribution in its transaction.
+    fn set_contact_name_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        name: &str,
+        include_hidden: bool,
+        attribution: activity::Attribution,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
     /// Add, remove or choose the primary of a contact's addresses, link or
     /// switch a personal-provider contact's company, or unlink a company.
     /// Validate the domain command against the locked current record.
@@ -654,6 +727,16 @@ pub trait CompaniesRepository:
         contact_id: &uuid::Uuid,
         update: &super::contact_update::ContactFieldUpdate,
         include_hidden: bool,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
+    /// Write the same mutation with verified caller attribution in its transaction.
+    fn update_contact_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        update: &super::contact_update::ContactFieldUpdate,
+        include_hidden: bool,
+        attribution: activity::Attribution,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// Add or remove one of a company's domains, as
@@ -674,6 +757,16 @@ pub trait CompaniesRepository:
         company_id: &uuid::Uuid,
         update: &super::company_domains::CompanyDomainUpdate,
         editor: super::company_domains::CompanyDomainEditor,
+    ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
+
+    /// Write the same mutation with verified caller attribution in its transaction.
+    fn update_company_domains_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        update: &super::company_domains::CompanyDomainUpdate,
+        editor: super::company_domains::CompanyDomainEditor,
+        attribution: activity::Attribution,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
     /// Batched authorization probe for a CRM-scoped email query. Returns

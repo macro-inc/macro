@@ -522,3 +522,23 @@ async fn selected_contribution_rules_see_a_domain_change(pool: PgPool) -> anyhow
     assert_eq!(events().await?.len(), 2);
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn domain_edits_emit_only_real_transitions(pool: PgPool) -> anyhow::Result<()> {
+    let (team, _, service) = team_with_mailbox(&pool).await?;
+    let company = insert_company(&pool, team, true, &["example.com"]).await?;
+    let access = receipt(company, team, TeamRole::Owner);
+    service.add_company_domain(&access, "example.org").await?;
+    service.add_company_domain(&access, "example.org").await?;
+    service
+        .remove_company_domain(&access, "example.org")
+        .await?;
+    service
+        .remove_company_domain(&access, "example.org")
+        .await?;
+    let actions: Vec<String> = sqlx::query_scalar(
+        "SELECT action FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1 ORDER BY occurred_at, id"
+    ).bind(company.to_string()).fetch_all(&pool).await?;
+    assert_eq!(actions, ["edited", "edited"]);
+    Ok(())
+}

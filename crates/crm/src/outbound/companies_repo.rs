@@ -86,6 +86,31 @@ pub struct CompaniesRepositoryImpl {
 }
 
 impl CompaniesRepositoryImpl {
+    pub(super) async fn record_manual_activity(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        entity_type: activity::EntityType,
+        entity_id: Uuid,
+        action: activity::CommonAction,
+        attribution: activity::Attribution,
+    ) -> Result<(), CrmError> {
+        let entry = activity::Activity::attributed(
+            Uuid::now_v7(),
+            0,
+            attribution,
+            entity_type,
+            entity_id.to_string(),
+            action,
+            Utc::now(),
+        );
+        activity::outbound::pg_activity_repo::insert_activities(&mut **tx, &[entry])
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))
+    }
+
+    pub(super) fn system_attribution() -> activity::Attribution {
+        activity::Attribution::direct(activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID))
+    }
+
     /// Creates a new instance of CompaniesRepositoryImpl
     pub fn new(pool: PgPool) -> Self {
         Self {
@@ -2369,6 +2394,18 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         company_id: &uuid::Uuid,
         hidden: bool,
     ) -> Result<(), CrmError> {
+        self.set_company_hidden_attributed(team_id, company_id, hidden, Self::system_attribution())
+            .await
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn set_company_hidden_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        hidden: bool,
+        attribution: activity::Attribution,
+    ) -> Result<(), CrmError> {
         let mut tx = self
             .pool
             .begin()
@@ -2384,6 +2421,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // not see a half-applied cascade either).
         Self::lock_company_domains(&mut tx, team_id, company_id).await?;
 
+        let changed;
         if hidden {
             // Hiding implies email_sync=false; flip both atomically.
             // Scoping UPDATE on both id AND team_id rejects cross-team
@@ -2408,7 +2446,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-            let changed = updated.ok_or(CrmError::CompanyNotFoundForTeam)?;
+            changed = updated.ok_or(CrmError::CompanyNotFoundForTeam)?;
             if changed {
                 Self::record_company_matching_change(&mut tx, *team_id, *company_id).await?;
             }
@@ -2458,7 +2496,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-            let changed = updated.ok_or(CrmError::CompanyNotFoundForTeam)?;
+            changed = updated.ok_or(CrmError::CompanyNotFoundForTeam)?;
             if changed {
                 Self::record_company_matching_change(&mut tx, *team_id, *company_id).await?;
             }
@@ -2483,6 +2521,20 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         }
 
+        if changed {
+            Self::record_manual_activity(
+                &mut tx,
+                activity::EntityType::CrmCompany,
+                *company_id,
+                if hidden {
+                    activity::CommonAction::Deleted
+                } else {
+                    activity::CommonAction::Edited
+                },
+                attribution,
+            )
+            .await?;
+        }
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -2490,7 +2542,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip_all, fields(%team_id, %company_id), err)]
     async fn set_company_custom_name(
         &self,
         team_id: &uuid::Uuid,
@@ -2498,31 +2550,86 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         name: &str,
         include_hidden: bool,
     ) -> Result<(), CrmError> {
+        self.set_company_custom_name_attributed(
+            team_id,
+            company_id,
+            name,
+            include_hidden,
+            Self::system_attribution(),
+        )
+        .await
+    }
+
+    #[tracing::instrument(skip_all, fields(%team_id, %company_id), err)]
+    async fn set_company_custom_name_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        name: &str,
+        include_hidden: bool,
+        attribution: activity::Attribution,
+    ) -> Result<(), CrmError> {
         // Scoping on id AND team_id rejects cross-team callers as
         // NotFound; the hidden guard keeps member (include_hidden =
         // false) callers off hidden companies, matching the read paths.
-        let updated = sqlx::query_scalar!(
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let previous = sqlx::query_scalar!(
             r#"
-            UPDATE crm_companies
-            SET custom_name = $3
-            WHERE id = $1
-              AND team_id = $2
-              AND (NOT hidden OR $4)
-            RETURNING id
+            WITH previous AS MATERIALIZED (
+                SELECT id, custom_name FROM (
+                    SELECT id, team_id, custom_name, hidden FROM crm_companies
+                    WHERE id = $1 OFFSET 0 FOR UPDATE
+                ) scoped WHERE team_id = $2 AND (NOT hidden OR $4)
+            ), changed AS (
+                UPDATE crm_companies c SET custom_name = $3
+                FROM previous p WHERE c.id = p.id AND p.custom_name IS DISTINCT FROM $3
+                RETURNING p.custom_name
+            )
+            SELECT custom_name FROM changed
             "#,
             company_id,
             team_id,
             name,
             include_hidden,
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        if updated.is_none() {
-            return Err(CrmError::CompanyNotFoundForTeam);
+        if let Some(from) = previous {
+            let entry = activity::Activity::from_domain(
+                Uuid::now_v7(),
+                0,
+                attribution.actor(),
+                attribution.on_behalf_of(),
+                crate::domain::companies_repo::CompanyRenamed {
+                    id: company_id.to_string(),
+                    change: activity::domain::models::NameChange {
+                        from,
+                        to: Some(name.to_owned()),
+                    },
+                },
+                Utc::now(),
+            );
+            activity::outbound::pg_activity_repo::insert_activities(&mut *tx, &[entry])
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        } else {
+            let exists = sqlx::query_scalar!(
+                "SELECT EXISTS(SELECT 1 FROM (SELECT id, team_id, hidden FROM crm_companies WHERE id = $1 OFFSET 0) scoped WHERE team_id = $2 AND (NOT hidden OR $3))",
+                company_id, team_id, include_hidden,
+            ).fetch_one(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            if !exists.unwrap_or(false) {
+                return Err(CrmError::CompanyNotFoundForTeam);
+            }
         }
-
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
 
@@ -2532,6 +2639,18 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         hidden: bool,
+    ) -> Result<(), CrmError> {
+        self.set_contact_hidden_attributed(team_id, contact_id, hidden, Self::system_attribution())
+            .await
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn set_contact_hidden_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        hidden: bool,
+        attribution: activity::Attribution,
     ) -> Result<(), CrmError> {
         let mut tx = self
             .pool
@@ -2564,6 +2683,18 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
 
         if updated.ok_or(CrmError::ContactNotFoundForTeam)? {
             Self::record_contact_matching_change(&mut tx, *team_id, *contact_id).await?;
+            Self::record_manual_activity(
+                &mut tx,
+                activity::EntityType::CrmContact,
+                *contact_id,
+                if hidden {
+                    activity::CommonAction::Deleted
+                } else {
+                    activity::CommonAction::Edited
+                },
+                attribution,
+            )
+            .await?;
         }
         tx.commit()
             .await
@@ -2571,7 +2702,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip_all, fields(%team_id, %contact_id), err)]
     async fn set_contact_name(
         &self,
         team_id: &uuid::Uuid,
@@ -2579,35 +2710,89 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         name: &str,
         include_hidden: bool,
     ) -> Result<(), CrmError> {
+        self.set_contact_name_attributed(
+            team_id,
+            contact_id,
+            name,
+            include_hidden,
+            Self::system_attribution(),
+        )
+        .await
+    }
+
+    #[tracing::instrument(skip_all, fields(%team_id, %contact_id), err)]
+    async fn set_contact_name_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        name: &str,
+        include_hidden: bool,
+        attribution: activity::Attribution,
+    ) -> Result<(), CrmError> {
         // Scope via the contact's team; cross-team = NotFound. The
         // hidden guard mirrors get_contact_for_team: member
         // (include_hidden = false) callers can't reach a hidden
         // contact or a contact under a hidden company.
-        let updated = sqlx::query_scalar!(
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let previous = sqlx::query_scalar!(
             r#"
-            UPDATE crm_contacts ct
-            SET name = $3
-            WHERE ct.id = $1
-              AND ct.team_id = $2
-              AND ($4 OR (ct.hidden = FALSE AND NOT EXISTS (
-                  SELECT 1 FROM crm_companies co
-                  WHERE co.id = ct.company_id AND co.hidden
-              )))
-            RETURNING ct.id
+            WITH previous AS MATERIALIZED (
+                SELECT ct.id, ct.name FROM (
+                    SELECT id, team_id, name, hidden, company_id FROM crm_contacts
+                    WHERE id = $1 OFFSET 0 FOR UPDATE
+                ) ct WHERE ct.team_id = $2
+                  AND ($4 OR (ct.hidden = FALSE AND NOT EXISTS (
+                      SELECT 1 FROM crm_companies co WHERE co.id = ct.company_id AND co.hidden
+                  )))
+            ), changed AS (
+                UPDATE crm_contacts ct SET name = $3
+                FROM previous p WHERE ct.id = p.id AND p.name IS DISTINCT FROM $3
+                RETURNING p.name
+            ) SELECT name FROM changed
             "#,
             contact_id,
             team_id,
             name,
             include_hidden,
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        if updated.is_none() {
-            return Err(CrmError::ContactNotFoundForTeam);
+        if let Some(from) = previous {
+            let entry = activity::Activity::from_domain(
+                Uuid::now_v7(),
+                0,
+                attribution.actor(),
+                attribution.on_behalf_of(),
+                crate::domain::companies_repo::ContactRenamed {
+                    id: contact_id.to_string(),
+                    change: activity::domain::models::NameChange {
+                        from,
+                        to: Some(name.to_owned()),
+                    },
+                },
+                Utc::now(),
+            );
+            activity::outbound::pg_activity_repo::insert_activities(&mut *tx, &[entry])
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        } else {
+            let exists = sqlx::query_scalar!(
+                "SELECT EXISTS(SELECT 1 FROM (SELECT id, team_id, hidden, company_id FROM crm_contacts WHERE id = $1 OFFSET 0) ct WHERE ct.team_id = $2 AND ($3 OR (NOT ct.hidden AND NOT EXISTS (SELECT 1 FROM crm_companies co WHERE co.id = ct.company_id AND co.hidden))))",
+                contact_id, team_id, include_hidden,
+            ).fetch_one(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            if !exists.unwrap_or(false) {
+                return Err(CrmError::ContactNotFoundForTeam);
+            }
         }
-
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
 
@@ -2622,6 +2807,25 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
     }
 
+    #[tracing::instrument(skip_all, err)]
+    async fn update_contact_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        update: &crate::domain::contact_update::ContactFieldUpdate,
+        include_hidden: bool,
+        attribution: activity::Attribution,
+    ) -> Result<CrmContact, CrmError> {
+        self.update_contact_details_attributed(
+            team_id,
+            contact_id,
+            update,
+            include_hidden,
+            attribution,
+        )
+        .await
+    }
+
     async fn update_company_domains(
         &self,
         team_id: &uuid::Uuid,
@@ -2629,7 +2833,26 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         update: &crate::domain::company_domains::CompanyDomainUpdate,
         editor: crate::domain::company_domains::CompanyDomainEditor,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
-        self.update_company_domain_rows(team_id, company_id, update, editor)
+        self.update_company_domains_attributed(
+            team_id,
+            company_id,
+            update,
+            editor,
+            Self::system_attribution(),
+        )
+        .await
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn update_company_domains_attributed(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        update: &crate::domain::company_domains::CompanyDomainUpdate,
+        editor: crate::domain::company_domains::CompanyDomainEditor,
+        attribution: activity::Attribution,
+    ) -> Result<CrmCompanyWithContacts, CrmError> {
+        self.update_company_domain_rows(team_id, company_id, update, editor, attribution)
             .await
     }
 

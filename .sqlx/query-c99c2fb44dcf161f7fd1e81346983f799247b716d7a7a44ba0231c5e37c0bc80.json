@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM (SELECT id, team_id, hidden, company_id FROM crm_contacts WHERE id = $1 OFFSET 0) ct WHERE ct.team_id = $2 AND ($3 OR (NOT ct.hidden AND NOT EXISTS (SELECT 1 FROM crm_companies co WHERE co.id = ct.company_id AND co.hidden))))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c99c2fb44dcf161f7fd1e81346983f799247b716d7a7a44ba0231c5e37c0bc80"
+}

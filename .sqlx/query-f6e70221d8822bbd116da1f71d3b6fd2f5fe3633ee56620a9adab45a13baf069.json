@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH previous AS MATERIALIZED (\n                SELECT id, custom_name FROM (\n                    SELECT id, team_id, custom_name, hidden FROM crm_companies\n                    WHERE id = $1 OFFSET 0 FOR UPDATE\n                ) scoped WHERE team_id = $2 AND (NOT hidden OR $4)\n            ), changed AS (\n                UPDATE crm_companies c SET custom_name = $3\n                FROM previous p WHERE c.id = p.id AND p.custom_name IS DISTINCT FROM $3\n                RETURNING p.custom_name\n            )\n            SELECT custom_name FROM changed\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "custom_name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "f6e70221d8822bbd116da1f71d3b6fd2f5fe3633ee56620a9adab45a13baf069"
+}

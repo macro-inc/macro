@@ -50,7 +50,12 @@ tools/HTTP/GraphQL surfaces over them.
   transaction, and a matching request ID replay does not add another.
   The verified receipt supplies user or delegated bot attribution; internal
   repository callers use the system bot. Imports use their existing service
-  path and one created event per newly inserted record.
+  path and one created event per newly inserted record. Manual rename emits
+  `renamed` with previous/new team-owned names; email/domain edits and company
+  links emit `edited`; hide emits `deleted` and unhide emits `edited`.
+  Each event shares the mutation transaction and unchanged retries emit none.
+  Company hide/unhide cascades contact visibility but records only the company
+  action, not one activity per cascaded contact.
 - `SALES_BACKFILL.md`: how the legacy-CRM-to-Sales migration behaves.
 
 ## Scope
