@@ -407,3 +407,77 @@ fn a_candidate_that_fails_to_restore_gives_way_to_a_later_match() {
     assert_eq!(session.apply(&mut body).restored, 1);
     assert_eq!(body["contents"][1]["parts"], round("call-2", "dHdv"));
 }
+
+/// The request Rig sends after rolling `signed_parts` back to its first call:
+/// the text before it, the call, and the call's feedback.
+fn rolled_back_request() -> Value {
+    let first = call_alias("call-a_");
+    json!({"contents":[
+        {"role":"user","parts":[{"text":"find items"}]},
+        {"role":"model","parts":[
+            {"text":"One item"},
+            {"functionCall":{"id":first,"name":"lookup","args":{"name":"private-demo"}}}
+        ]},
+        {"role":"user","parts":[
+            {"functionResponse":{"id":first,"name":"lookup","response":{"result":"retry"}}}
+        ]}
+    ]})
+}
+
+#[test]
+fn a_response_rolled_back_to_a_call_restores_the_part_rig_sent() {
+    let (session, _) = started(HYDROGEN, Vec::new());
+    let mut capture = Capture::new(session.clone());
+    capture.event(&json!({"candidates":[{
+        "finishReason":"STOP",
+        "content":{"role":"model","parts":signed_parts()}
+    }]}));
+    let mut body = rolled_back_request();
+    assert_eq!(
+        session.apply(&mut body),
+        GeminiReplayApplied {
+            restored: 1,
+            unsigned: 0
+        }
+    );
+    let parts = signed_parts();
+    assert_eq!(
+        body["contents"][1]["parts"],
+        json!(parts.as_array().unwrap()[..4])
+    );
+    assert_eq!(
+        body["contents"][2]["parts"][0]["functionResponse"]["id"],
+        "call-a_"
+    );
+}
+
+#[test]
+fn a_saved_turn_never_restores_a_rolled_back_response() {
+    let (session, _) = started(HYDROGEN, Vec::new());
+    let mut capture = Capture::new(session.clone());
+    capture.event(&json!({"candidates":[{
+        "finishReason":"STOP",
+        "content":{"role":"model","parts":signed_parts()}
+    }]}));
+    let saved = serde_json::to_string(&session.complete().unwrap()).unwrap();
+    assert_eq!(
+        saved,
+        serde_json::to_string(&GeminiReplay {
+            model: HYDROGEN.into(),
+            responses: vec![ReplayResponse {
+                cuts: Vec::new(),
+                ..capture_parts(signed_parts().as_array().unwrap()).unwrap().0
+            }],
+        })
+        .unwrap()
+    );
+    let (cold, _) = started(HYDROGEN, vec![Some(serde_json::from_str(&saved).unwrap())]);
+    let mut body = rolled_back_request();
+    body["contents"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"role":"user","parts":[{"text":"continue"}]}));
+    let sent = body.clone();
+    assert_eq!(cold.apply(&mut body).unsigned, 1);
+    assert_eq!(body, sent);
+}

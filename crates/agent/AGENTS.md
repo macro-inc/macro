@@ -90,7 +90,10 @@ and usage metering.
   (`src/model/gemini_replay.rs`, `AgentLoop::with_gemini_replay`): the
   transport strips signatures before Rig parses a response, records them with
   the original part boundaries, and restores them on later requests by
-  matching each model message's visible content. Replay fails open: a message
+  matching each model message's visible content. A response Rig rolls back
+  to a call it can't run (an unknown or unloaded tool) is sent cut after that
+  call, so the turn also matches each response cut after each of its calls
+  (in memory only, never persisted). Replay fails open: a message
   without matching state goes unsigned. Only a tool call whose response lost
   its signatures is held back, since Gemini rejects the request that returns
   its result.
