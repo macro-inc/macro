@@ -709,7 +709,13 @@ the shimmer.
   A check identifies the selected model, including a configured default.
   Escape returns directly to the card, then dismisses it.
   Disconnected Cursor offers **Connect Cursor**, opening Settings → Agents → Machines.
-  An unavailable paired machine retains its connection action and Offline badge.
+  An unavailable paired machine retains its connection action and Offline badge;
+  its Model row lists the catalog the machine last reported, which a release
+  channel resolves against and which never retires a kept model.
+  On a paired machine, Claude Code's aliases (`opus[1m]`, `sonnet`, `haiku`)
+  are the channels' rows and are sent as they are, named for the release
+  their description gives ("Opus 5 (1M context)"); `default` is not a
+  channel. Codex's slugs (`gpt-6-astra`) follow their channel by version.
   The same badge appears in the `@` menu, where offline agents cannot be mentioned at all
   (clicking or pressing Enter leaves the menu open and inserts nothing).
   The built-in sandbox and paired macrod machines are not offered here.
