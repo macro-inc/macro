@@ -34,7 +34,13 @@ import {
 import { TagDot } from '@property/tags/TagDot';
 import { rescheduledStartDue } from '@property/utils/start-due';
 import { Button, ButtonGroup, Dropdown, Input } from '@ui';
-import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
+import {
+  type Accessor,
+  createMemo,
+  createSignal,
+  type JSX,
+  Show,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import { ProjectCollectionControls } from '../components/project-collection-controls';
 import { ProjectsEmptyState } from '../components/projects-empty-state';
@@ -130,7 +136,9 @@ export function ProjectsCollection(props: {
       ? status.value?.[0]
       : undefined;
   };
-  const filters = (): ListFilterGroup<FilterGroup, string>[] => [
+  // One set of groups, so selecting a tag doesn't remount the menu rows and
+  // drop their focus; each tag's `disabled` follows the selection itself.
+  const filters = createMemo((): ListFilterGroup<FilterGroup, string>[] => [
     ...(['status', 'priority'] as const).map((id) => ({
       id,
       label: id === 'status' ? 'Status' : 'Priority',
@@ -171,12 +179,14 @@ export function ProjectsCollection(props: {
               id: tag.id,
               label: tag.label,
               icon: () => <TagDot color={tag.color} />,
-              disabled: !collection.canSelectTag(tag.id),
+              get disabled() {
+                return !collection.canSelectTag(tag.id);
+              },
             })),
           },
         ]
       : []),
-  ];
+  ]);
   const clearFilters = () => {
     collection.setStatus('');
     collection.setPriority('');
