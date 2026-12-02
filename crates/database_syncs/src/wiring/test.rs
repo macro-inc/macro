@@ -1226,3 +1226,153 @@ async fn a_stop_waits_for_a_claimed_table_write_already_past_its_fence(pool: PgP
     );
     assert_eq!(claim_rows(&pool).await, 0);
 }
+
+/// A pool whose connections name themselves `name`, so a test trigger can
+/// tell their transactions apart.
+async fn named_pool(pool: &PgPool, name: &str) -> PgPool {
+    sqlx::postgres::PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with((*pool.connect_options()).clone().application_name(name))
+        .await
+        .unwrap()
+}
+
+/// Until a backend named `name` waits for a lock in this test's database.
+async fn until_waiting(pool: &PgPool, name: &str) {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let waiting = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+                WHERE NOT l.granted AND a.application_name = $1
+                    AND a.datname = current_database()
+            ) AS "waiting!""#,
+            name,
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "{name} never waited"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+/// Delete a synced table and stop its sync at once, one of them held after
+/// it tombstoned the id until the other waits: both finish, with no sync
+/// left and one tombstone.
+async fn delete_table_and_stop(pool: PgPool, held: &'static str) {
+    let (_, _, sync) = granola_sync(&pool, vec![]).await;
+    // Hold the named transaction right after it tombstones the id.
+    sqlx::raw_sql(
+        r#"
+        CREATE FUNCTION hold_after_tombstone() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF current_setting('application_name') = TG_ARGV[0] THEN
+                PERFORM pg_advisory_lock_shared(4244);
+            END IF;
+            RETURN NULL;
+        END;
+        $$;
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(&format!(
+        "CREATE TRIGGER hold_after_tombstone AFTER INSERT ON database_sync_tombstones \
+         FOR EACH ROW EXECUTE FUNCTION hold_after_tombstone('{held}')"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut holder = pool.acquire().await.unwrap();
+    sqlx::raw_sql("SELECT pg_advisory_lock(4244)")
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let tables = named_pool(&pool, "table").await;
+    let stops = PgSyncsRepo::new(named_pool(&pool, "stop").await);
+    let delete_table = {
+        let table = *sync.table_id.as_uuid();
+        move || async move {
+            sqlx::query!("DELETE FROM database_tables WHERE id = $1", table)
+                .execute(&tables)
+                .await
+                .map(|_| ())
+        }
+    };
+    let stop = {
+        let sync = sync.clone();
+        move || async move { stops.delete_sync(sync.database_id, sync.id).await }
+    };
+
+    let (first, second) = if held == "table" {
+        let first = tokio::spawn(delete_table());
+        until_waiting(&pool, "table").await;
+        let second = tokio::spawn(stop());
+        until_waiting(&pool, "stop").await;
+        (
+            tokio::spawn(async move { first.await.unwrap().map_err(|error| error.to_string()) }),
+            tokio::spawn(async move {
+                second
+                    .await
+                    .unwrap()
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+            }),
+        )
+    } else {
+        let first = tokio::spawn(stop());
+        until_waiting(&pool, "stop").await;
+        let second = tokio::spawn(delete_table());
+        until_waiting(&pool, "table").await;
+        (
+            tokio::spawn(async move {
+                first
+                    .await
+                    .unwrap()
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+            }),
+            tokio::spawn(async move { second.await.unwrap().map_err(|error| error.to_string()) }),
+        )
+    };
+    sqlx::raw_sql("SELECT pg_advisory_unlock(4244)")
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+
+    let (first, second) = (first.await.unwrap(), second.await.unwrap());
+    assert!(first.is_ok() && second.is_ok(), "{first:?} {second:?}");
+    let left = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM database_syncs WHERE id = $1"#,
+        sync.id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let tombstones = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM database_sync_tombstones WHERE sync_id = $1"#,
+        sync.id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((left, tombstones), (0, 1));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_table_delete_held_after_its_tombstone_and_a_stop_both_finish(pool: PgPool) {
+    delete_table_and_stop(pool, "table").await;
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_stop_held_after_its_tombstone_and_a_table_delete_both_finish(pool: PgPool) {
+    delete_table_and_stop(pool, "stop").await;
+}
