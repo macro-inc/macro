@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   constantTimeEqual,
+  longPoll,
   relayHandler,
   type SocketTarget,
   socketTarget,
@@ -174,7 +175,8 @@ describe('relayHandler: brain routes', () => {
           authorization: `Bearer ${capability}`,
           'x-macro-agent-loop': 'main',
           'x-macro-invocation': '01a1fa00-0000-7000-8000-00000000c0de',
-          traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+          traceparent:
+            '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
           'content-type': 'application/json',
         },
         body: '{"model":"gpt-6.2-sol"}',
@@ -237,6 +239,58 @@ describe('relayHandler: brain routes', () => {
     );
     expect(statuses).toEqual([400, 400, 400, 404, 404]);
     expect(macro.seen).toEqual([]);
+  });
+
+  test("the broadcast pull and ack go on with the agent's key and their body", async () => {
+    const macro = upstream();
+    const relay = brainHandler(macro.fetch);
+    const pull = await relay(
+      new Request('http://127.0.0.1:1/brain/broadcasts/pull', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${capability}`,
+          'content-type': 'application/json',
+        },
+        body: '{"wait_ms":25000}',
+      })
+    );
+    const ack = await relay(
+      new Request('http://127.0.0.1:1/brain/broadcasts/ack', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${capability}` },
+        body: '{"ids":["0190e3b0-0000-7000-8000-000000000001"]}',
+      })
+    );
+    const get = await relay(
+      new Request('http://127.0.0.1:1/brain/broadcasts/pull', {
+        headers: { authorization: `Bearer ${capability}` },
+      })
+    );
+    const other = await relay(
+      new Request('http://127.0.0.1:1/brain/broadcasts', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${capability}` },
+      })
+    );
+    expect([pull.status, ack.status, get.status, other.status]).toEqual([
+      201, 201, 405, 404,
+    ]);
+    const [sentPull, sentAck] = macro.seen;
+    expect(sentPull?.url).toBe('https://egress.example/brain/broadcasts/pull');
+    expect(sentPull?.headers.get('authorization')).toBe(`Bearer ${apiKey}`);
+    expect(await sentPull?.text()).toBe('{"wait_ms":25000}');
+    expect(sentAck?.url).toBe('https://egress.example/brain/broadcasts/ack');
+    expect(macro.seen).toHaveLength(2);
+  });
+
+  test('only the broadcast pull is a long poll the relay never cuts for being quiet', () => {
+    const at = (path: string, method = 'POST') =>
+      longPoll(new Request(`http://127.0.0.1:1/${path}`, { method }));
+    expect(at('brain/broadcasts/pull')).toBe(true);
+    expect(at('brain/broadcasts/pull', 'GET')).toBe(false);
+    expect(at('brain/broadcasts/ack')).toBe(false);
+    expect(at('brain/captcha/solve')).toBe(false);
+    expect(at('storage/broadcasts/pull')).toBe(false);
   });
 
   test('only the brain routes, only POST, only with the capability', async () => {

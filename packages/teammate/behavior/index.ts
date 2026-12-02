@@ -11,6 +11,7 @@ import { boot } from '@macro-inc/muppet/utilities/boot';
 import { fileStore, scheduling } from '@macro-inc/muppet/utilities/schedules';
 import packageJson from '../package.json' with { type: 'json' };
 import { type Wakes, wakes as wakeRegistry } from './agent/wakes.ts';
+import { broadcastContext } from './capabilities/broadcast/context.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
 import { callsContext } from './capabilities/calls/context.ts';
@@ -50,6 +51,7 @@ import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
+import { broadcastHandlers } from './events/handlers/broadcast.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
@@ -60,6 +62,7 @@ import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
+import { broadcastSources } from './events/sources/broadcast.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 
@@ -154,6 +157,12 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const mailbox = mailboxContext(base);
+  // Broadcasts from Macro staff: notices to read now, and stop and resume.
+  const broadcast = broadcastContext(base);
+  const broadcastEvents = broadcastSources({
+    ...base,
+    ...broadcast.decorations,
+  });
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
@@ -201,6 +210,15 @@ export const assistant = (
     .use(secretsHandlers(scheduled))
     .use(mailbox)
     .use(mailboxCapabilities)
+    .use(broadcast)
+    .use(broadcastEvents)
+    .use(
+      broadcastHandlers(
+        broadcastEvents,
+        broadcast.sources['macro.broadcast'],
+        booted
+      )
+    )
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<

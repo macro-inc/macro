@@ -26,8 +26,14 @@ import {
 import { agentClaude, capabilityServer } from './behavior/agent/claude.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
+import { halted } from './behavior/agent/halted.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { wakes } from './behavior/agent/wakes.ts';
+import {
+  broadcastStateFile,
+  readState as readBroadcastState,
+} from './behavior/capabilities/broadcast/state.ts';
+import { stop } from './behavior/capabilities/broadcast/stop.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { conversationsSource } from './behavior/capabilities/chat/entry.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
@@ -170,32 +176,38 @@ export const scripts: Scripts = {
     timeoutMs: base.config.scriptTimeoutMs,
     run: (source, { timeoutMs, wakeId }) =>
       trace('agent.capability_script', async (span) => {
+        // A stop from Macro staff kills a script mid-way, whatever brain ran it.
+        const halting = new AbortController();
+        const unsubscribe = stop.onStop(() => halting.abort());
         if (wakeId !== undefined) span.set('agent.wake_id', wakeId);
         const parent = span.traceparent();
-        const ran = await base.shell.run(
-          [
-            ...started.sandbox,
-            process.execPath,
-            base.config.cli,
-            'exec',
-            resultFlag,
-            '-',
-          ],
-          {
-            cwd: base.config.root,
-            stdin: source,
-            env: {
-              ...(await wiring.relayed()),
-              ...launcher,
-              ...(wakeId === undefined ? {} : { [wakeVariable]: wakeId }),
-              ...(parent === undefined
-                ? {}
-                : { [traceparentVariable]: parent }),
-              ...telemetryEnvironment(process.env),
-            },
-            timeoutMs,
-          }
-        );
+        const ran = await base.shell
+          .run(
+            [
+              ...started.sandbox,
+              process.execPath,
+              base.config.cli,
+              'exec',
+              resultFlag,
+              '-',
+            ],
+            {
+              cwd: base.config.root,
+              stdin: source,
+              env: {
+                ...(await wiring.relayed()),
+                ...launcher,
+                ...(wakeId === undefined ? {} : { [wakeVariable]: wakeId }),
+                ...(parent === undefined
+                  ? {}
+                  : { [traceparentVariable]: parent }),
+                ...telemetryEnvironment(process.env),
+              },
+              timeoutMs,
+              signal: halting.signal,
+            }
+          )
+          .finally(unsubscribe);
         span.set(
           'agent.script_outcome',
           ran.code === timedOut
@@ -280,17 +292,26 @@ const claudeAgent = agentClaude({
   },
 });
 
-// Every wake first decides who its owner is, then is held to the owner's daily
+// No wake starts while Macro staff have stopped the teammate. Otherwise every
+// wake first decides who its owner is, then is held to the owner's daily
 // cap, on a ledger that outlives restarts.
-export const agent = authorized({
-  agent: budgeted({
-    agent: claudeAgent,
-    ledger,
-    caps: base.config.budget,
-    clock: base.clock,
-    timeZone: base.config.timeZone,
+const broadcastState = broadcastStateFile(base);
+export const agent = halted({
+  // The flag once the broadcast source has run; the file before that, so a
+  // restart during a stop starts nothing.
+  stopped: async () =>
+    stop.stopped() ||
+    (await readBroadcastState(base.disk, broadcastState)).stopped,
+  agent: authorized({
+    agent: budgeted({
+      agent: claudeAgent,
+      ledger,
+      caps: base.config.budget,
+      clock: base.clock,
+      timeZone: base.config.timeZone,
+    }),
+    authority: base.authority,
   }),
-  authority: base.authority,
 });
 
 let assembled: Promise<Assistant> | undefined;

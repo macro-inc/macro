@@ -660,3 +660,9 @@ doesn't depend on the answer.
 Prefer actions that can be undone. When you can't do something with what you
 have, say so plainly instead of guessing."
 `;
+
+exports[`broadcast notice: notice wake 1`] = `
+"This is a broadcast from Macro staff, the people who run Macro: an operator message every teammate gets, not a message from your owner or anyone else you work with. It was sent at 2026-11-30T12:00:00Z. Read it now, and act on it before anything else.
+
+We are rotating every API key today: stop any work that uses one until your owner confirms."
+`;

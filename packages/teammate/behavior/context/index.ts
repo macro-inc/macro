@@ -200,12 +200,16 @@ export const shell: Shell = {
             late = true;
             child.kill('SIGKILL');
           }, options.timeoutMs);
+    const kill = () => child.kill('SIGKILL');
+    if (options.signal?.aborted === true) kill();
+    else options.signal?.addEventListener('abort', kill, { once: true });
     const [stdout, stderr, code] = await Promise.all([
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
       child.exited,
     ]);
     clearTimeout(timer);
+    options.signal?.removeEventListener('abort', kill);
     return { code: late ? timedOut : code, stdout, stderr };
   },
   start: (argv, options = {}) => {
