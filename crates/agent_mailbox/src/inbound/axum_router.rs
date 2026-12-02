@@ -517,7 +517,7 @@ fn refresh_in_background<Service: AgentMailboxUseCases>(
     agent: MacroUserIdStr<'static>,
 ) {
     let span = tracing::info_span!(parent: None, "agent_mailbox.index_refresh");
-    span.follows_from(&tracing::Span::current());
+    span.follows_from(tracing::Span::current());
     tokio::spawn(
         async move {
             let _refreshed = service.refresh_index(&agent).await;
