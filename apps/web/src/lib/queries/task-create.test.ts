@@ -3,7 +3,7 @@ import { type Span, Telemetry } from '@macro-inc/observability';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { GroupSoupDocument } from '@service-storage/graphql/generated/graphql';
 import { CombinedError } from '@urql/core';
-import { v4 as uuidv4, v7 as uuidv7 } from 'uuid';
+import { v4 as uuidv4, v7 as uuidv7, validate, version } from 'uuid';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({
@@ -64,6 +64,7 @@ import {
   type NewTask,
   optimisticTaskRecord,
   taskCreateId,
+  taskCreateIdFor,
   taskListExcludes,
 } from './task-create';
 
@@ -108,6 +109,23 @@ describe('taskCreateId', () => {
     expect(replaced).not.toBe(legacy);
     expect(taskCreateId(replaced)).toBe(replaced);
     expect(taskCreateId(undefined)).not.toBe(taskCreateId(undefined));
+  });
+});
+
+describe('taskCreateIdFor', () => {
+  it('gives a send the same UUIDv7 every time, and an edited send another', async () => {
+    const first = await taskCreateIdFor(ID, '["Ship it"]');
+    expect(validate(first) && version(first)).toBe(7);
+    expect(first.slice(0, 13)).toBe(ID.slice(0, 13));
+    expect(await taskCreateIdFor(ID, '["Ship it"]')).toBe(first);
+    expect(await taskCreateIdFor(ID, '["Ship it now"]')).not.toBe(first);
+    expect(await taskCreateIdFor(uuidv7(), '["Ship it"]')).not.toBe(first);
+  });
+  it('gives a submission that is not a UUIDv7 a new id', async () => {
+    const legacy = uuidv4();
+    const id = await taskCreateIdFor(legacy, '["Ship it"]');
+    expect(validate(id) && version(id)).toBe(7);
+    expect(await taskCreateIdFor(legacy, '["Ship it"]')).not.toBe(id);
   });
 });
 

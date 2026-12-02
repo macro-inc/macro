@@ -1668,7 +1668,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   queue after a reload, a recovered draft) only because that id makes it
   idempotent: the server returns the task the first send made. Reuse the id only
   for an unchanged resend; an edited one gets a new id, or the server returns
-  the earlier task and drops the edits. A `CONFLICT` refusal spends the id
+  the earlier task and drops the edits. The universal input derives the id
+  from its submission and payload (`taskCreateIdFor`), so a reopened draft
+  resends under the same id. A `CONFLICT` refusal spends the id
   (`onIdSpent`): the next send, never an automatic one, gets a new id.
   `CREATE_IN_PROGRESS` (an earlier send of it is still running) is the one
   refusal the queue sends again, under the same id, at most four times

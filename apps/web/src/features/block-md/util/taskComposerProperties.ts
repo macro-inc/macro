@@ -280,9 +280,13 @@ export function createdTaskReferences(
   const value = task.properties.find(
     (property) => property.propertyDefinitionId === definitionId
   )?.value;
+  // Entity ids are UUIDs, which the server may spell in another case.
+  const wanted = entityId.toLowerCase();
   return (
     value?.__typename === 'GraphqlEntityReferencePropertyValue' &&
-    value.references.some((reference) => reference.entityId === entityId)
+    value.references.some(
+      (reference) => reference.entityId.toLowerCase() === wanted
+    )
   );
 }
 

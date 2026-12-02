@@ -38,6 +38,7 @@ vi.mock('@queries/properties/tags', () => ({
 }));
 
 import {
+  createdTaskReferences,
   createTaskComposerProperties,
   createTaskWithProperties,
   taskComposerProjectValue,
@@ -711,4 +712,19 @@ it('reports an id the server refused as taken, and only that refusal', async () 
   expect(spent.map((onIdSpent) => onIdSpent.mock.calls.length)).toEqual([
     1, 0, 0,
   ]);
+});
+
+it('matches a created task reference whatever the case of its id', () => {
+  const id = '0193A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A5B';
+  const created = committed(id.toLowerCase())._unsafeUnwrap().task;
+  expect(
+    createdTaskReferences(created as never, SYSTEM_PROPERTY_IDS.PROJECT, id)
+  ).toBe(true);
+  expect(
+    createdTaskReferences(
+      created as never,
+      SYSTEM_PROPERTY_IDS.PROJECT,
+      'another'
+    )
+  ).toBe(false);
 });

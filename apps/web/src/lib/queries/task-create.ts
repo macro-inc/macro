@@ -25,7 +25,7 @@ import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { PropertyApiValues } from '@property/types';
 import type { CombinedError } from '@urql/core';
 import { err, ok, type Result, ResultAsync } from 'neverthrow';
-import { v7 as uuidv7, validate, version } from 'uuid';
+import { parse, stringify, v7 as uuidv7, validate, version } from 'uuid';
 import {
   CreateTaskDocument,
   type CreateTaskMutation,
@@ -128,6 +128,32 @@ export function isTaskCreateId(candidate: string | undefined): boolean {
 /** A UUIDv7 task id: `candidate` when it is one, otherwise a new one. */
 export function taskCreateId(candidate?: string): string {
   return candidate && isTaskCreateId(candidate) ? candidate : uuidv7();
+}
+
+/**
+ * The UUIDv7 task id for sending `payload` from submission `submissionId`:
+ * the submission's time, and bits from a hash of both. The same send always
+ * gets the same id, so sending it again after a reload or from a reopened
+ * draft returns the task an earlier send made; an edited send is a new
+ * create. A submission id that is not a UUIDv7 gets a new id.
+ */
+export async function taskCreateIdFor(
+  submissionId: string,
+  payload: string
+): Promise<string> {
+  if (!isTaskCreateId(submissionId)) return uuidv7();
+  const hash = new Uint8Array(
+    await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(`${submissionId}\n${payload}`)
+    )
+  );
+  const bytes = parse(submissionId);
+  bytes[6] = 0x70 | (hash[0] & 0x0f);
+  bytes[7] = hash[1];
+  bytes[8] = 0x80 | (hash[2] & 0x3f);
+  bytes.set(hash.subarray(3, 10), 9);
+  return stringify(bytes);
 }
 
 /** Status starts at Not started unless the create sets it. */

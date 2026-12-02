@@ -182,6 +182,8 @@ vi.mock('./queries/task-field-source', () => ({
 }));
 vi.mock('@queries/task-create', () => ({
   taskCreateId: (id?: string) => id ?? 'task',
+  taskCreateIdFor: async (submissionId: string, payload: string) =>
+    `${submissionId}:${payload}`,
   createTask: mocks.taskSnapshot,
 }));
 vi.mock('@app/features/email-compose/compose-adapter', () => ({
@@ -582,7 +584,24 @@ describe('destination adapters', () => {
       await actions.submit(submission);
     });
     const ids = mocks.task.mock.calls.map(([, , , , , options]) => options?.id);
-    expect(ids).toEqual(['retry-id', 'retry-id', 'task']);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[0]).toMatch(/^retry-id:/);
+    expect(ids[2]).toMatch(/^retry-id:.*Edited/);
+  });
+  it('sends a reopened task under its earlier id, and an edited one under a new id', async () => {
+    mocks.task.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    const submission = input('task');
+    const sendOnce = () =>
+      withActions(submission, async (actions) => {
+        await expect(actions.submit(submission)).rejects.toThrow();
+      });
+    await sendOnce();
+    await sendOnce();
+    submission.fields.title = 'Edited';
+    await withActions(submission, (actions) => actions.submit(submission));
+    const ids = mocks.task.mock.calls.map(([, , , , , options]) => options?.id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
   it('sends a task again under a new id once the server refuses its id', async () => {
     mocks.task
@@ -597,7 +616,8 @@ describe('destination adapters', () => {
       await actions.submit(submission);
     });
     const ids = mocks.task.mock.calls.map(([, , , , , options]) => options?.id);
-    expect(ids).toEqual(['retry-id', 'task']);
+    expect(ids[0]).toMatch(/^retry-id:/);
+    expect(ids[1]).toBe('task');
   });
   it('retries a failed save under the same draft handle', async () => {
     mocks.saveEmail.mockRejectedValueOnce(new Error('offline'));

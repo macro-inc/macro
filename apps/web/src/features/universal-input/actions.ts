@@ -50,7 +50,7 @@ import {
 } from '@queries/contacts/recipient-source';
 import { useUpsertToHistoryMutation } from '@queries/history/history';
 import { useSendMessageMutation } from '@queries/messages/mutations';
-import { taskCreateId } from '@queries/task-create';
+import { taskCreateId, taskCreateIdFor } from '@queries/task-create';
 import type { LexicalEditor } from 'lexical';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -264,22 +264,20 @@ export function createInputActions(
       return selectedAgent()?.unavailableReason;
   };
   const emailDrafts = new Map<string, SubmissionDraft>();
-  // A task retried unchanged goes out under the id its last send used, so a
-  // retry after a lost response returns the task that send made. An edited
-  // retry goes out under a new id: the server would return the earlier task
-  // for the old one and drop the edits. An id the server refused as taken
-  // (`CONFLICT`) is spent: its next send gets a new one.
-  const taskSends = new Map<
-    string,
-    { payload: string | undefined; id: string }
-  >();
-  const taskSendId = (submissionId: string, payload: string) => {
-    const last = taskSends.get(submissionId);
-    const id =
-      last?.payload === payload
-        ? last.id
-        : taskCreateId(last ? undefined : submissionId);
-    taskSends.set(submissionId, { payload, id });
+  // A task's create id comes from its submission and what it sends
+  // (`taskCreateIdFor`), so sending it again unchanged, after a reload or from
+  // a reopened draft too, returns the task an earlier send made, and an edited
+  // send is a new create: the server would return the earlier task for the old
+  // id and drop the edits. An id the server refused as taken (`CONFLICT`) is
+  // spent: its sends go out under a replacement instead.
+  const spentTaskIds = new Map<string, string>();
+  const taskSendId = async (submissionId: string, payload: string) => {
+    let id = await taskCreateIdFor(submissionId, payload);
+    let replacement = spentTaskIds.get(id);
+    while (replacement) {
+      id = replacement;
+      replacement = spentTaskIds.get(id);
+    }
     return id;
   };
   // Each submission saves into one draft and keeps it until the submission
@@ -420,7 +418,7 @@ export function createInputActions(
         const properties = taskFields.values(f).values;
         const definitions = await taskFields.createDefinitions();
         assertQueryAccount(account);
-        const id = taskSendId(
+        const id = await taskSendId(
           input.id,
           JSON.stringify([f.title, f.body, properties])
         );
@@ -432,12 +430,10 @@ export function createInputActions(
           (p) => history.mutate(p),
           {
             id,
-            onIdSpent: () =>
-              taskSends.set(input.id, { payload: undefined, id }),
+            onIdSpent: () => spentTaskIds.set(id, taskCreateId()),
           }
         );
         if (!created) throw new Error('Could not create the task');
-        taskSends.delete(input.id);
         return {
           message: 'Task created',
           open: openDocument(created.documentId),
