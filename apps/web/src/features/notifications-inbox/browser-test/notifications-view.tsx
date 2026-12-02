@@ -142,6 +142,8 @@ const dmRow = (
 const LINKS = new URLSearchParams(location.search).has('links');
 // `?project`: the list ends with a comment on a project's discussion.
 const PROJECT = new URLSearchParams(location.search).has('project');
+// `?three`: the first stack holds three notifications instead of two.
+const THREE = new URLSearchParams(location.search).has('three');
 
 const PROJECT_ID = '01a1899a-b629-7e50-8e65-079fca623856';
 
@@ -186,9 +188,16 @@ const projectCommentRow = (at: number): NotificationInboxRow => ({
   },
 });
 
-// A two-notification stack first, then one row per person.
+// A stack first, then one row per person.
 const ROWS: NotificationInboxRow[] = [
-  dmRow('dm-stack', 'Ana', NOW, ['First of two', 'Second of two']),
+  dmRow(
+    'dm-stack',
+    'Ana',
+    NOW,
+    THREE
+      ? ['First of three', 'Second of three', 'Third of three']
+      : ['First of two', 'Second of two']
+  ),
   ...PEOPLE.map((sender, index) =>
     dmRow(`dm-${sender.toLowerCase()}`, sender, NOW - (index + 1) * 1_000, [
       `Hello from ${sender}`,

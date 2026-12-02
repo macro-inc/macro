@@ -12,7 +12,10 @@
 //! The response's `x-macro-stream-heartbeat` header gives the interval at which
 //! the stream sends `event: heartbeat` (data `{}`, no id) while this process's
 //! broker consumer is making progress. A client that hears neither an event
-//! nor a heartbeat for several intervals can reconnect and resume. The
+//! nor a heartbeat for several intervals can reconnect and resume.
+//!
+//! Every stream opens with an `: open` comment, written at once, because the
+//! gateway forwards the headers only with the first body bytes. The
 //! `: keep-alive` comments only keep idle proxies from closing the connection;
 //! they come from a timer here and say nothing about the event source. Like
 //! `Last-Event-ID`, the header and the heartbeat event are left out of the
@@ -50,6 +53,9 @@ use std::time::Duration;
 ///
 /// Must stay well under every load balancer idle timeout on the path.
 const KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(20);
+
+/// The SSE comment every stream opens with, so its headers leave at once.
+const OPENING_COMMENT: &str = "open";
 
 /// State for the webhook event stream router.
 pub struct WebhookStreamRouterState<St, Auth> {
@@ -214,6 +220,13 @@ pub async fn stream_events<St: WebhookEventStreamService, Auth: MacroAuthorizati
             }
         }
     });
+
+    // Written before any event: the gateway forwards a response's headers only
+    // with its first body bytes, and a quiet stream's are otherwise its first
+    // keep-alive, 20 s away, past macrod's deadline for the headers. SSE
+    // clients ignore comments, so it moves no cursor and is no heartbeat.
+    let events = futures::stream::once(async { Ok(Event::default().comment(OPENING_COMMENT)) })
+        .chain(events);
 
     let heartbeat = [(
         STREAM_HEARTBEAT_HEADER,

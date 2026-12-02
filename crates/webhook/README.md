@@ -216,6 +216,11 @@ listed in the OpenAPI spec, and without `resume=true` it is ignored: a browser
 `EventSource` reconnecting or an SDK listener gets exactly the live stream it
 always got.
 
+Every stream starts with an `: open` comment, written as soon as it opens. The
+gateway forwards a response's headers only with its first body bytes, so without
+it a quiet stream's headers would wait for the first keep-alive, 20 s later,
+past the 10 s macrod gave them before v2026.12. SSE clients ignore comments.
+
 The `: keep-alive` comments every 20 s come from the HTTP layer's timer and say
 nothing about the event source. So the response also carries
 `x-macro-stream-heartbeat: 20`, and every 20 s the stream sends `event:
