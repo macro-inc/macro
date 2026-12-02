@@ -1,0 +1,259 @@
+import { formatLocale } from '@app/lib/i18n';
+import { ScopedPortal } from '@core/component/ScopedPortal';
+import { Popover, type PopoverContentOptions } from '@kobalte/core/popover';
+import { cn, Dropdown, Input } from '@ui';
+import type { JSX } from 'solid-js';
+import {
+  createEffect,
+  createUniqueId,
+  For,
+  on,
+  onCleanup,
+  Show,
+} from 'solid-js';
+import type { ClockFormat } from './clock-format';
+import { createTimeInput } from './create-time-input';
+import { editableClockValue } from './mobile-clock-value';
+import { revealTimeOption } from './reveal-time-option';
+import { selectedTimeOptionId, type TimeOption } from './time-options';
+
+export function DesktopCalendarTime(props: {
+  label: string;
+  value: string;
+  format?: ClockFormat;
+  options: TimeOption[];
+  selectedId?: string;
+  disabled?: boolean;
+  open: boolean;
+  compact?: boolean;
+  onPointerDownOutside?: PopoverContentOptions['onPointerDownOutside'];
+  onOpen: (reset: () => void) => void;
+  onClose: () => void;
+  onChange: (option: TimeOption) => void;
+  renderOptions?: (props: {
+    id: string;
+    label: string;
+    options: TimeOption[];
+    selectedId: string;
+    highlightedId?: string;
+    onChoose: (option: TimeOption) => void;
+    ref: (element: HTMLDivElement) => void;
+    optionId: (option: TimeOption) => string;
+  }) => JSX.Element;
+}) {
+  const id = createUniqueId();
+  let anchor: HTMLDivElement | undefined, input: HTMLInputElement | undefined;
+  let list: HTMLDivElement | undefined, frame: number | undefined;
+  const options = () => props.options;
+  const selectedId = () =>
+    props.selectedId ?? selectedTimeOptionId(props.value);
+  const model = createTimeInput({
+    options,
+    selectedId,
+    disabled: () => props.disabled ?? false,
+    timeFormat: () => props.format,
+    onChange: (option) => props.onChange(option),
+  });
+  const open = () => props.open && model.isOpen();
+  const optionDomId = (option: TimeOption) =>
+    `${id}-${option.id.replace('|', '-')}`;
+  const activeDescendant = () => {
+    const highlighted = model.highlighted();
+    return open() && highlighted ? optionDomId(highlighted) : undefined;
+  };
+  const display = () =>
+    editableClockValue(
+      props.value,
+      model.state.shown,
+      model.state.typed !== undefined || model.state.navigated
+        ? model.highlighted()?.value
+        : undefined,
+      props.format,
+      formatLocale()
+    );
+  const reveal = () => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      revealTimeOption(list, true, list);
+    });
+  };
+  onCleanup(() => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+  });
+  const activate = () => {
+    props.onOpen(model.reset);
+    model.beginTyping();
+    reveal();
+  };
+  const closeTime = () => {
+    if (!props.open) return;
+    model.reset();
+    props.onClose();
+  };
+  const commit = () => {
+    model.commit();
+    closeTime();
+  };
+  const choose = (option: TimeOption) => {
+    model.choose(option);
+    closeTime();
+    input?.focus({ preventScroll: true });
+  };
+  const keyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && open()) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeTime();
+      input?.focus({ preventScroll: true });
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!open()) activate();
+      else model.moveHighlight(event.key === 'ArrowDown' ? 1 : -1);
+      reveal();
+    } else if (event.key === 'Enter' && open()) {
+      event.preventDefault();
+      event.stopPropagation();
+      commit();
+    }
+  };
+  createEffect(
+    on(
+      () => props.disabled,
+      (locked) => {
+        if (locked) {
+          model.reset();
+          if (props.open) props.onClose();
+          input?.blur();
+        }
+      }
+    )
+  );
+  const optionsView = () =>
+    props.renderOptions?.({
+      id,
+      label: props.label,
+      options: options(),
+      selectedId: selectedId(),
+      highlightedId: model.state.highlightedId,
+      onChoose: choose,
+      optionId: optionDomId,
+      ref: (element) => {
+        list = element;
+        reveal();
+      },
+    }) ?? (
+      <div
+        ref={(element) => {
+          list = element;
+          reveal();
+        }}
+        id={id}
+        role="listbox"
+        aria-label={props.label}
+        class="max-h-56 overflow-y-auto py-1"
+      >
+        <For each={options()}>
+          {(option) => (
+            <Dropdown.ItemFrame
+              id={optionDomId(option)}
+              role="option"
+              aria-selected={option.id === selectedId()}
+              data-highlighted={
+                option.id === model.state.highlightedId ? '' : undefined
+              }
+              onPointerDown={(event) => event.preventDefault()}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => choose(option)}
+            >
+              {option.label}
+            </Dropdown.ItemFrame>
+          )}
+        </For>
+      </div>
+    );
+  return (
+    <Popover
+      open={open()}
+      onOpenChange={(next) => {
+        if (!next) commit();
+      }}
+      anchorRef={() => anchor}
+      placement="bottom-start"
+      gutter={4}
+      flip={false}
+      slide
+    >
+      <div
+        ref={anchor}
+        class={cn(
+          'relative shrink-0 bg-control keyboard:has-focus-visible:inset-ring-2 keyboard:has-focus-visible:inset-ring-edge-muted',
+          'h-8 min-w-0 flex-1 rounded-lg text-sm',
+          props.compact && 'w-24.5 flex-none'
+        )}
+      >
+        <span class="relative block size-full">
+          <Input
+            ref={input}
+            variant="bare"
+            size="field"
+            class="h-full w-full rounded-[inherit] pr-9 text-[inherit]"
+            role="combobox"
+            aria-label={props.label}
+            aria-expanded={open()}
+            aria-controls={id}
+            aria-activedescendant={activeDescendant()}
+            aria-autocomplete="both"
+            disabled={props.disabled}
+            value={display().time}
+            onFocus={() => {
+              if (!open()) activate();
+              input?.select();
+            }}
+            onMouseDown={() => {
+              if (!open() && document.activeElement === input) activate();
+            }}
+            onInput={(event) => {
+              model.input(
+                event.currentTarget.value,
+                event.inputType.startsWith('insert')
+              );
+              event.currentTarget.value = display().time;
+              reveal();
+            }}
+            onBlur={commit}
+            on:keydown={keyDown}
+          />
+          <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-ink-muted">
+            {display().meridiem}
+          </span>
+        </span>
+      </div>
+      <Show when={open()}>
+        <ScopedPortal scope="local">
+          <Popover.Content
+            class="menu-surface z-action-menu min-w-48 p-1 outline-none"
+            onOpenAutoFocus={(event) => event.preventDefault()}
+            onCloseAutoFocus={(event) => event.preventDefault()}
+            onPointerDownOutside={props.onPointerDownOutside}
+            // Focusing the field opens its list, and that focus reaches the
+            // list as focus outside it: it must not close the list again.
+            onFocusOutside={(event) => {
+              const target = event.detail.originalEvent.target;
+              if (target instanceof Node && anchor?.contains(target))
+                event.preventDefault();
+            }}
+            onEscapeKeyDown={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              closeTime();
+            }}
+          >
+            {optionsView()}
+          </Popover.Content>
+        </ScopedPortal>
+      </Show>
+    </Popover>
+  );
+}

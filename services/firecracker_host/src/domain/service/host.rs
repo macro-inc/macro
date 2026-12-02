@@ -74,8 +74,8 @@ impl<S: Store, D: Disks, G: Goldens, M: Machines, P: HostProbe> HostService<S, D
             .clone()
     }
 
-    /// The `/home` sizes the control plane sells; none before its first
-    /// limits.
+    /// The `/home` sizes the control plane sends: the new computer's and
+    /// those of computers still holding capacity; none before its first limits.
     pub fn home_sizes_gib(&self) -> Vec<u32> {
         self.host_limits()
             .map(|limits| limits.home_disk_gib)

@@ -66,6 +66,8 @@ export default {
   sortName: 'Name',
   sortAToZ: 'A to Z',
   sortZToA: 'Z to A',
+  sortLastInteraction: 'Last interaction',
+  sortLastContacted: 'Last contacted',
 
   // Group options
   groupNone: 'None',
@@ -183,6 +185,9 @@ export default {
   searchProjects: 'Search projects...',
   searchProjectsLabel: 'Search projects',
   unavailableProject: 'Unavailable project',
+  referencedBy: 'Referenced by',
+  referencedByFailed: "Couldn't load what references this project.",
+  untitledRow: 'Untitled row',
   openProjectFilters: 'Open project filters',
   projectListControls: 'Project list controls',
   updated: 'Updated',

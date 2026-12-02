@@ -239,6 +239,8 @@ function OptionContent<T extends string>(props: {
   option: TabOption<T>;
   iconOnly: boolean;
   iconClass: string;
+  /** Classes for the box around the icon, e.g. to drop it when space runs out. */
+  iconBoxClass?: string;
 }) {
   const iconOnly = () => props.iconOnly && props.option.icon !== undefined;
   const dotColor = () =>
@@ -247,7 +249,7 @@ function OptionContent<T extends string>(props: {
     <>
       <Show when={props.option.icon}>
         {(icon) => (
-          <span class="relative inline-flex shrink-0">
+          <span class={cn('relative inline-flex shrink-0', props.iconBoxClass)}>
             <Dynamic
               component={icon()}
               class={cn('shrink-0', props.iconClass)}
@@ -398,7 +400,9 @@ function Track<T extends string>(props: TabsProps<T>) {
             class={cn(
               'relative z-1 inline-flex h-full min-w-0 items-center rounded-full',
               'has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus data-disabled:pointer-events-none data-disabled:opacity-50',
-              props.fullWidth && 'flex-1'
+              // Equal shares can get too narrow for icon and name; each option
+              // then drops its icon and side padding to keep the name whole.
+              props.fullWidth && 'flex-1 @container/track-option'
             )}
           >
             <KSegmentedControl.ItemInput
@@ -408,13 +412,19 @@ function Track<T extends string>(props: TabsProps<T>) {
             <KSegmentedControl.ItemLabel
               class={cn(
                 'flex h-full items-center gap-1.5 rounded-full px-4 text-sm font-medium whitespace-nowrap select-none text-ink-extra-muted hover:text-ink data-checked:text-ink transition-colors duration-120 motion-reduce:transition-none touch:px-2.5',
-                props.fullWidth && 'w-full justify-center'
+                props.fullWidth &&
+                  'w-full justify-center @max-[5.75rem]/track-option:px-1.5'
               )}
             >
               <OptionContent
                 option={option}
                 iconOnly={props.iconOnly ?? false}
                 iconClass="size-3.5"
+                iconBoxClass={
+                  props.fullWidth && !props.iconOnly
+                    ? '@max-[5.75rem]/track-option:hidden'
+                    : undefined
+                }
               />
             </KSegmentedControl.ItemLabel>
           </KSegmentedControl.Item>

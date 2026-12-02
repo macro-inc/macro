@@ -47,7 +47,7 @@ describe('addRefusal', () => {
   const refused = (code: string) =>
     addRefusal(new ThrownResultError([{ code, message: code }]));
 
-  it('reads a declined card and a full size as their own states', () => {
+  it('reads a declined card and no room as their own states', () => {
     expect(refused('PAYMENT_DECLINED')).toEqual({ kind: 'declined' });
     expect(refused('NO_ROOM')).toEqual({ kind: 'no_room' });
   });

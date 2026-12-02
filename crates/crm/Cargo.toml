@@ -125,6 +125,7 @@ properties = { path = "../properties", default-features = false, features = [
 ], optional = true }
 schemars = { workspace = true, optional = true }
 system_properties = { path = "../system_properties" }
+strum = { workspace = true }
 
 # Axum / inbound dependencies
 axum = { workspace = true, optional = true }
@@ -160,4 +161,5 @@ properties = { path = "../properties", default-features = false, features = [
 ] }
 rootcause = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }
+tracing-subscriber = { workspace = true }
 tower = { workspace = true }

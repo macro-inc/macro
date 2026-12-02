@@ -9,7 +9,9 @@ import { ok, type Result } from 'neverthrow';
 import {
   type AI_USAGE_LIMIT_ERROR,
   aiUsageErrorResponseHandler,
+  readAiUsageLimitError,
 } from '../ai-usage-limit';
+import { type ROUTINE_APPS_ERROR, readRoutineAppsError } from './routine-apps';
 
 /** Draft failures the dialog words on its own, beside usage limits. */
 export type DraftErrorCode =
@@ -27,6 +29,19 @@ async function draftErrorResponseHandler(
     return { code: 'TIMEOUT', message: 'Request timed out' };
   }
   return aiUsageErrorResponseHandler(response);
+}
+
+/** Why a run didn't start: usage limits, and the routine's apps. */
+export type RunErrorCode =
+  | typeof AI_USAGE_LIMIT_ERROR
+  | typeof ROUTINE_APPS_ERROR;
+
+async function runErrorResponseHandler(response: Response) {
+  return (
+    (await readAiUsageLimitError(response)) ??
+    (await readRoutineAppsError(response)) ??
+    statusError(response.status)
+  );
 }
 
 /** Why a background draft didn't start, beside the blocking draft's reasons. */
@@ -206,9 +221,9 @@ export const scheduledActionClient = {
   },
 
   runNow: async (args: { scheduleId: string }) =>
-    fetchWithToken<InProgressExecution, typeof AI_USAGE_LIMIT_ERROR>(
+    fetchWithToken<InProgressExecution, RunErrorCode>(
       `${scheduledActionHost}/scheduled-actions/${args.scheduleId}/execute`,
-      { method: 'POST', errorResponseHandler: aiUsageErrorResponseHandler }
+      { method: 'POST', errorResponseHandler: runErrorResponseHandler }
     ),
 
   /** Stop the run in progress; with none running, nothing changes. */

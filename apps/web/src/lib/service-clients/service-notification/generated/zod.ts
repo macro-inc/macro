@@ -1469,7 +1469,7 @@ export const listTypedNotificationsResponse = zod
                       content: zod
                         .object({
                           reason: zod
-                            .enum(['companies_merged'])
+                            .enum(['companies_merged', 'contacts_merged'])
                             .describe(
                               "Why someone's CRM email sharing rules changed without them."
                             ),
@@ -3876,7 +3876,7 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                       content: zod
                         .object({
                           reason: zod
-                            .enum(['companies_merged'])
+                            .enum(['companies_merged', 'contacts_merged'])
                             .describe(
                               "Why someone's CRM email sharing rules changed without them."
                             ),
@@ -6233,7 +6233,7 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                       content: zod
                         .object({
                           reason: zod
-                            .enum(['companies_merged'])
+                            .enum(['companies_merged', 'contacts_merged'])
                             .describe(
                               "Why someone's CRM email sharing rules changed without them."
                             ),
@@ -8614,7 +8614,7 @@ export const getTypedNotificationByIdResponse = zod
               content: zod
                 .object({
                   reason: zod
-                    .enum(['companies_merged'])
+                    .enum(['companies_merged', 'contacts_merged'])
                     .describe(
                       "Why someone's CRM email sharing rules changed without them."
                     ),

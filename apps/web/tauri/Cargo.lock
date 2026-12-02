@@ -341,6 +341,7 @@ dependencies = [
  "uuid",
  "webauthn-authenticator-rs",
  "webauthn-rs-proto",
+ "windows 0.61.3",
  "zbus",
 ]
 

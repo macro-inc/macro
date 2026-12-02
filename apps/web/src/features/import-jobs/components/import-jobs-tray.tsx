@@ -1,9 +1,12 @@
 import { t } from '@app/lib/i18n';
+import IconAsana from '@icon/import/asana.svg';
+import { ClickUpIcon } from '@icon/import/clickup-icon';
 import IconHubSpot from '@icon/import/hubspot.svg';
 import IconJira from '@icon/import/jira.svg';
 import IconNotion from '@icon/import/notion.svg';
 import IconLinear from '@icon/mcp-linear.svg';
 import IconSlack from '@icon/slack-color.svg';
+import IconAddressBook from '@icon/system/regular/address-book.svg';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import CaretUp from '@icon/system/regular/caret-up.svg';
 import X from '@icon/system/regular/x.svg';
@@ -30,6 +33,9 @@ const SOURCES: Record<ImportSource, SourceDisplay> = {
   jira: { name: 'Jira', icon: IconJira },
   slack: { name: 'Slack', icon: IconSlack },
   hubspot: { name: 'HubSpot', icon: IconHubSpot },
+  attio: { name: 'Attio', icon: IconAddressBook },
+  asana: { name: 'Asana', icon: IconAsana },
+  clickup: { name: 'ClickUp', icon: ClickUpIcon },
 };
 
 function phaseLabel(source: ImportSource, phase: ImportJobPhase): string {
@@ -37,10 +43,11 @@ function phaseLabel(source: ImportSource, phase: ImportJobPhase): string {
     .with({ kind: 'scanning' }, ({ found }) =>
       match(source)
         .with('notion', () => t('importJobs.scanningPages', { count: found }))
-        .with('linear', 'jira', () =>
+        .with('linear', 'jira', 'clickup', () =>
           t('importJobs.scanningIssues', { count: found })
         )
-        .with('hubspot', () =>
+        .with('asana', () => t('importJobs.scanningTasks', { count: found }))
+        .with('hubspot', 'attio', () =>
           t('importJobs.scanningRecords', { count: found })
         )
         .with('slack', () => t('importJobs.findingChannels'))

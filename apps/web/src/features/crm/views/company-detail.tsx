@@ -40,8 +40,8 @@ import { useCompanyQuery } from './use-crm';
 /**
  * Root of the company detail view, laid out like a project: the host's top
  * tab row picks the section, Overview shows the company with its description and
- * discussion, and the other sections list its team, emails, files, tasks and
- * calls. Properties, sharing, and references open in the floating
+ * discussion, and the other sections list its team, emails, files, tasks,
+ * projects and calls. Properties, sharing, and references open in the floating
  * information panel.
  */
 type CompanyProps = {
@@ -139,7 +139,10 @@ function CompanyContent(props: CompanyProps) {
                   record={{ type: 'company', id: props.companyId }}
                   onOpenPipeline={props.onOpenPipeline}
                 />
-                <CompanyDiscussionSection companyId={props.companyId} />
+                <CompanyDiscussionSection
+                  companyId={props.companyId}
+                  headerReady={!query.isPending}
+                />
               </RecordOverview>
             </Match>
             <Match when={section() === 'team'}>
@@ -161,6 +164,16 @@ function CompanyContent(props: CompanyProps) {
                   fallback={<CrmListSkeleton label="Loading tasks" />}
                 >
                   {(current) => <context.RecordTasks scope={current()} />}
+                </Show>
+              </Suspense>
+            </Match>
+            <Match when={section() === 'projects'}>
+              <Suspense fallback={<CrmListSkeleton label="Loading projects" />}>
+                <Show
+                  when={scope()}
+                  fallback={<CrmListSkeleton label="Loading projects" />}
+                >
+                  {(current) => <context.RecordProjects scope={current()} />}
                 </Show>
               </Suspense>
             </Match>

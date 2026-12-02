@@ -12,26 +12,55 @@ import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { UserContextProvider } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import { teamKeys } from '@queries/team/keys';
 import type { Team } from '@service-auth/generated/schemas/team';
 import type { ComputerSetupMetadata } from '@service-notification/generated/schemas';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { ImperativeDialogHost } from '@ui';
+import { Dropdown, ImperativeDialogHost } from '@ui';
 import { Layer } from '@ui/components/Layer';
 import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroDarkTheme } from '../../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../../theme/themes/macro-light';
 import { themeCssVars } from '../../../theme/utils/themeCssVars';
+import { CloneBrainMenuItem } from '../../components/clone-brain-item';
 import { SettingsPage } from '../../primitives';
 import { TeamMembers } from '../../TeamMembers';
 import { CrmMemberAccessSection } from '../../views/crm-member-access';
 import {
   TeamAgentStatusBanner,
   TeamAgentStatusChip,
+  useCloneBrainAgent,
 } from '../../views/team-agent-dm-status';
+
+/**
+ * The DM's ⋯ as the channel top bar's ChannelTitleMenu offers it to a team
+ * admin: the same gate and item, without the channel's entity actions.
+ */
+function DmMenu(props: { userId: string }) {
+  const agent = useCloneBrainAgent(() => props.userId);
+  return (
+    <Show when={agent()}>
+      {(current) => (
+        <Dropdown placement="bottom-end">
+          <Dropdown.Trigger
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Channel actions"
+          >
+            <DotsThreeIcon class="size-4" />
+          </Dropdown.Trigger>
+          <Dropdown.Content class="min-w-56">
+            <CloneBrainMenuItem agent={current()} />
+          </Dropdown.Content>
+        </Dropdown>
+      )}
+    </Show>
+  );
+}
 
 // `?dark` renders the page in the dark theme.
 const dark = new URLSearchParams(window.location.search).has('dark');
@@ -146,6 +175,7 @@ function DirectMessage(props: { userId: string }) {
           Ada
         </span>
         <TeamAgentStatusChip userId={props.userId} />
+        <DmMenu userId={props.userId} />
       </header>
       <div class="h-40" />
       <div class="px-4 pb-4">

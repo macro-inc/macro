@@ -2,9 +2,10 @@
     "compilerOptions": {
         "strict": true,
         "outDir": "bin",
+        "rootDir": "../..",
         "target": "es2016",
         "module": "commonjs",
-        "moduleResolution": "node",
+        "moduleResolution": "bundler",
         "sourceMap": true,
         "experimentalDecorators": true,
         "pretty": true,

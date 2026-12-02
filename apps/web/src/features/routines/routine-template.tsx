@@ -1,4 +1,5 @@
 import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
+import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { ForwardToChannel } from '@core/component/ForwardToChannel';
@@ -11,7 +12,6 @@ import { useEmail, useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getDisplayName } from '@core/user/displayName';
 import { tryMacroId } from '@core/user/macroId';
-import { getDefaultTimezone } from '@core/util/cron';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildSimpleEntityUrl } from '@core/util/url';
@@ -94,6 +94,7 @@ function ReadOnlyInstructions(props: { prompt: string }) {
 function useActivator(): Accessor<Activator | undefined> {
   const userId = useUserId();
   const email = useEmail();
+  const defaultTimeZone = useDefaultTimeZone();
   return () => {
     const id = userId();
     const address = email();
@@ -102,7 +103,7 @@ function useActivator(): Accessor<Activator | undefined> {
       userId: id,
       email: address,
       displayName: getDisplayName(tryMacroId(id)) || undefined,
-      timezone: getDefaultTimezone(),
+      timezone: defaultTimeZone(),
     };
   };
 }

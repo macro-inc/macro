@@ -20,7 +20,7 @@ mkdir -p "$base/docker"/{core,host}
 chmod a+rx "$base/docker" "$base/docker/core" "$base/docker/host"
 install -m 644 "$repo/packages/muppet/core/maintenance.ts" "$base/docker/core/"
 install -m 644 "$repo/packages/muppet/host/maintenance.ts" "$base/docker/host/"
-install -m 644 "$repo/packages/starter-agent/behavior/context/runtime-maintenance.ts" "$base/docker/"
+install -m 644 "$repo/packages/teammate/behavior/context/runtime-maintenance.ts" "$base/docker/"
 install -m 644 "$repo/nix/macro-box/files/agent-runtime-update" "$base/docker/update"
 install -m 644 "$repo/nix/macro-box/files/"{start-agent,agent-env-setting,agent-runtime-files.py} "$base/docker/"
 install -m 644 "$test_dir"/{setup.sh,service.ts,land.sh} "$base/docker/"

@@ -13,17 +13,17 @@ use serde_json::Value;
 use std::{sync::Arc, time::Duration};
 use uuid::Uuid;
 
+/// Rejection text past this is cut, so a proxy's error page cannot flood the
+/// tool result.
+const MAX_REASON_BYTES: usize = 300;
+
 /// The scheduler's rejection text, which names a safe cause such as a deleted
-/// agent. Bounded so a proxy's error page cannot flood the tool result.
+/// agent.
 async fn rejection_reason(mut response: reqwest::Response) -> String {
-    const MAX_REASON_BYTES: usize = 300;
-    let mut body = Vec::new();
-    while body.len() < MAX_REASON_BYTES {
-        match response.chunk().await {
-            Ok(Some(chunk)) => body.extend_from_slice(&chunk),
-            _ => break,
-        }
-    }
+    reason_text(&read_prefix(&mut response, MAX_REASON_BYTES).await)
+}
+
+fn reason_text(body: &[u8]) -> String {
     let reason = String::from_utf8_lossy(&body[..body.len().min(MAX_REASON_BYTES)]);
     let reason = reason.trim();
     if reason.is_empty() {
@@ -31,6 +31,20 @@ async fn rejection_reason(mut response: reqwest::Response) -> String {
     } else {
         reason.to_owned()
     }
+}
+
+/// At most `max` bytes of a rejection's body: a longer one is cut, not
+/// refused, and a failed read keeps what arrived.
+async fn read_prefix(response: &mut reqwest::Response, max: usize) -> Vec<u8> {
+    let mut body = Vec::new();
+    while body.len() < max {
+        match response.chunk().await {
+            Ok(Some(chunk)) => body.extend_from_slice(&chunk),
+            _ => break,
+        }
+    }
+    body.truncate(max);
+    body
 }
 
 /// Reusable client; internal credentials never come from model arguments.
@@ -102,10 +116,32 @@ impl RoutineClient {
                 "Invalid routine ({}). Check the triggers and steps; select agents from ListAgents using their bot.botId.",
                 rejection_reason(response).await
             ),
-            422 => bail!(
-                "Invalid routine configuration, or a required app is not connected or unusable by the selected agent ({}). Ask the user to connect each app in requiredApps (DiscoverConnectors gives a link) or remove it.",
-                rejection_reason(response).await
-            ),
+            422 => {
+                let body = read_prefix(&mut response, MAX_REFUSAL_BYTES).await;
+                match serde_json::from_slice::<AppsRefusal>(&body) {
+                    Ok(AppsRefusal {
+                        error,
+                        code: AppsRefusalCode::AppsNotConnected,
+                    }) => bail!(
+                        "Routine not run: {error} Ask the user to connect the apps it names (DiscoverConnectors gives a link)."
+                    ),
+                    Ok(AppsRefusal {
+                        error,
+                        code: AppsRefusalCode::AppsUnsupported,
+                    }) => bail!(
+                        "Routine not run: {error} Ask the user whether to remove those apps from requiredApps or select an agent that can use apps."
+                    ),
+                    // A newer scheduler's refusal: its own words still explain it.
+                    Ok(AppsRefusal {
+                        error,
+                        code: AppsRefusalCode::Other,
+                    }) => bail!("Routine not run: {error} Tell the user."),
+                    Err(_) => bail!(
+                        "Invalid routine configuration, or a required app is not connected or unusable by the selected agent ({}). Ask the user to connect each app in requiredApps (DiscoverConnectors gives a link) or remove it.",
+                        reason_text(&body)
+                    ),
+                }
+            }
             401 | 403 | 404 => bail!(
                 "Routine or target is unavailable to this user ({}).",
                 rejection_reason(response).await
@@ -167,6 +203,23 @@ struct PlanRefusal {
 #[serde(rename_all = "snake_case")]
 enum PlanRefusalCode {
     RoutineLimitReached,
+}
+
+/// A 422 the scheduler sends for a run refused over its routine's apps;
+/// `error` names them. A save refused the same way answers plain text.
+#[derive(Deserialize)]
+struct AppsRefusal {
+    error: String,
+    code: AppsRefusalCode,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum AppsRefusalCode {
+    AppsNotConnected,
+    AppsUnsupported,
+    #[serde(other)]
+    Other,
 }
 #[derive(Deserialize)]
 struct WireRoutine {
