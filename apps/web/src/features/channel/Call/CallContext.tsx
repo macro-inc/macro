@@ -436,6 +436,8 @@ export type CallState = {
   cancelMediaPermissionRecovery: (device: 'microphone' | 'camera') => void;
   /** Whether local screen share is active */
   isScreenSharing: () => boolean;
+  /** Whether this participant agreed to be recorded in the current call */
+  hasRecordingConsent: () => boolean;
   /** Whether the recording notice is asking this participant for consent */
   recordingNoticeOpen: () => boolean;
   /** Agree to be recorded in this call and publish the chosen media */
@@ -1347,6 +1349,31 @@ function createCallState() {
     }
   }
 
+  /**
+   * Finishes setup's microphone step: honor a mute that landed while it ran,
+   * or finish the published track. Consent given during setup is left to
+   * consentToRecording's own toggle, which owns the microphone then.
+   */
+  async function settleSetupMicrophone(
+    targetRoom: Room,
+    consentedDuringSetup: boolean
+  ) {
+    if (consentedDuringSetup) return;
+    if (store.isAudioMuted || !hasRecordingConsent()) {
+      // The user muted while the initial enable was in flight; honor their
+      // latest intent instead of letting background setup re-open the mic.
+      try {
+        await targetRoom.localParticipant.setMicrophoneEnabled(false);
+      } catch (e) {
+        console.error('failed to keep microphone muted', e);
+      }
+      return;
+    }
+    // Attach Krisp when supported; otherwise use one browser-native layer.
+    // ensureNoiseSuppressionOnMicTrack is a no-op when the user's pref is off.
+    await ensureNoiseSuppressionOnMicTrack(targetRoom);
+  }
+
   async function setUpLocalMedia(
     targetRoom: Room,
     setupVersion: number,
@@ -1354,6 +1381,12 @@ function createCallState() {
     mediaSpan?: Span
   ) {
     if (!isCurrentMediaSetup(targetRoom, setupVersion)) return;
+
+    // Consent given while setup runs publishes the chosen media itself
+    // (consentToRecording); setup then leaves those devices alone.
+    const consentedAtStart = hasRecordingConsent();
+    const consentedDuringSetup = () =>
+      !consentedAtStart && hasRecordingConsent();
 
     // Respect the pre-join microphone preference before opening a device, and
     // publish nothing at all before this call's recording consent.
@@ -1381,22 +1414,14 @@ function createCallState() {
       }
     }
     if (!isCurrentMediaSetup(targetRoom, setupVersion)) return;
-    if (store.isAudioMuted || !hasRecordingConsent()) {
-      // The user muted while the initial enable was in flight; honor their
-      // latest intent instead of letting background setup re-open the mic.
-      try {
-        await targetRoom.localParticipant.setMicrophoneEnabled(false);
-      } catch (e) {
-        console.error('failed to keep microphone muted', e);
-      }
-    } else {
-      // Attach Krisp when supported; otherwise use one browser-native layer.
-      // ensureNoiseSuppressionOnMicTrack is a no-op when the user's pref is off.
-      await ensureNoiseSuppressionOnMicTrack(targetRoom);
-    }
+    await settleSetupMicrophone(targetRoom, consentedDuringSetup());
     if (!isCurrentMediaSetup(targetRoom, setupVersion)) return;
 
-    if (!store.isVideoMuted && hasRecordingConsent()) {
+    if (
+      !store.isVideoMuted &&
+      hasRecordingConsent() &&
+      !consentedDuringSetup()
+    ) {
       try {
         await enablePrejoinOrDevice(
           targetRoom,
@@ -1487,7 +1512,12 @@ function createCallState() {
       // the recording notice; consent then restores these defaults.
       const callId = store.activeCallId;
       const consented = callId !== null && recordingConsent.hasConsent(callId);
-      if (callId && !consented) recordingConsent.joined(callId, defaults);
+      if (callId && !consented)
+        recordingConsent.joined(
+          callId,
+          defaults,
+          preferences?.recovery === true
+        );
       setStore('isAudioMuted', !(consented && defaults.microphone));
       setStore('isVideoMuted', !(consented && defaults.camera));
       if (preferences?.microphoneDeviceId !== undefined)
@@ -2017,6 +2047,7 @@ function createCallState() {
     cameraPermission: mediaPermissions.camera,
     cancelMediaPermissionRecovery: mediaPermissions.cancelRecovery,
     isScreenSharing: () => store.isScreenSharing,
+    hasRecordingConsent,
     recordingNoticeOpen: () =>
       room() !== null && recordingConsent.noticeOpen(store.activeCallId),
     consentToRecording,

@@ -4,6 +4,7 @@ import { createClient, fetchExchange } from '@urql/core';
 import { createSignal, type ParentProps } from 'solid-js';
 import { createCallMediaPermissions } from '../../primitives/call-media-permissions';
 import { createCallPin } from '../../primitives/create-call-pin';
+import { createRecordingConsent } from '../../primitives/create-recording-consent';
 
 const params = new URLSearchParams(location.search);
 if (params.has('layout'))
@@ -204,8 +205,37 @@ async function captureMedia(
     }
   );
 }
+// `consent=ask` joins like a participant who hasn't agreed to the recording
+// yet: the real consent primitive gates every publish, as CallContext does.
+const recordingConsent = createRecordingConsent();
+if (params.get('consent') === 'ask')
+  recordingConsent.joined(callId, { microphone: true, camera: false });
+else recordingConsent.consent(callId);
+function blockedByRecordingConsent(device?: 'microphone' | 'camera') {
+  if (recordingConsent.hasConsent(callId)) return false;
+  recordingConsent.attempted(callId, device);
+  return true;
+}
+async function toggleAudio(enabled?: boolean) {
+  const on = enabled ?? audioMuted();
+  if (on && blockedByRecordingConsent('microphone')) return;
+  await captureMedia('microphone', on);
+}
+async function toggleVideo(enabled?: boolean) {
+  const on = enabled ?? videoMuted();
+  if (on && blockedByRecordingConsent('camera')) return;
+  await captureMedia('camera', on);
+}
 const call = {
   activeCallId: () => callId,
+  hasRecordingConsent: () => recordingConsent.hasConsent(callId),
+  recordingNoticeOpen: () => recordingConsent.noticeOpen(callId),
+  consentToRecording: async () => {
+    const media = recordingConsent.consent(callId);
+    if (media.microphone) await toggleAudio(true);
+    if (media.camera) await toggleVideo(true);
+  },
+  declineRecording: () => recordingConsent.decline(),
   get pin() {
     pin ??= createCallPin({
       callId: () => callId,
@@ -247,11 +277,10 @@ const call = {
     permissions?.cancelRecovery(device),
   isVideoMuted: videoMuted,
   isScreenSharing: screenSharing,
-  toggleAudio: async (enabled?: boolean) =>
-    captureMedia('microphone', enabled ?? audioMuted()),
-  toggleVideo: async (enabled?: boolean) =>
-    captureMedia('camera', enabled ?? videoMuted()),
+  toggleAudio,
+  toggleVideo,
   toggleScreenShare: async () => {
+    if (!screenSharing() && blockedByRecordingConsent()) return;
     setScreenSharing(!screenSharing());
   },
   shareScreenAudio: shareAudio,
@@ -283,7 +312,8 @@ const call = {
 export const CallProvider = (props: ParentProps) => props.children;
 export const useCallContext = () => {
   permissions ??= createCallMediaPermissions({
-    onGranted: (device) => captureMedia(device, true),
+    onGranted: (device) =>
+      device === 'microphone' ? toggleAudio(true) : toggleVideo(true),
   });
   return call;
 };

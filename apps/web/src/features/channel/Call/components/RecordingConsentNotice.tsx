@@ -20,7 +20,14 @@ export function RecordingConsentNotice(props: {
       onConfirm={props.onConsent}
       title={t('calls.recordingNoticeTitle')}
       body={t('calls.recordingNoticeBody')}
-      confirmLabel={t('calls.joinWithAudio')}
+      onOpenAutoFocus={(event) => {
+        // The notice takes focus itself, not a choice: Space held for
+        // push-to-talk, or pressed next, must never answer it.
+        event.preventDefault();
+        if (event.currentTarget instanceof HTMLElement)
+          event.currentTarget.focus();
+      }}
+      confirmLabel={t('calls.agree')}
       cancelLabel={t('calls.stayMuted')}
     />
   );

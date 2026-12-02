@@ -22,6 +22,13 @@ type ControllerOptions = Parameters<
 const controller = vi.hoisted(() => ({
   options: undefined as ControllerOptions | undefined,
   rooms: [] as FakeRoom[],
+  /** Runs before each new room's media setup, to hold setup mid-flight. */
+  beforeSetup: undefined as ((room: FakeRoom) => void) | undefined,
+}));
+const permissions = vi.hoisted(() => ({
+  onGranted: undefined as
+    | ((device: 'microphone' | 'camera') => Promise<void>)
+    | undefined,
 }));
 
 vi.mock('@app/lib/analytics', () => ({ analytics: { track: vi.fn() } }));
@@ -62,6 +69,20 @@ vi.mock('../use-callkit', () => ({
   startNativeCallKitOutgoingCall: vi.fn(),
   syncNativeCallStateAfterLeave: vi.fn(),
 }));
+// The real permission state, with its recovery callback kept for the test.
+vi.mock('../primitives/call-media-permissions', async (importActual) => {
+  const actual =
+    await importActual<typeof import('../primitives/call-media-permissions')>();
+  return {
+    ...actual,
+    createCallMediaPermissions: (
+      options?: Parameters<typeof actual.createCallMediaPermissions>[0]
+    ) => {
+      permissions.onGranted = options?.onGranted;
+      return actual.createCallMediaPermissions(options);
+    },
+  };
+});
 vi.mock('../livekit-loader', async (importActual) => ({
   ...(await importActual<typeof import('../livekit-loader')>()),
   getLivekit: () => null,
@@ -86,13 +107,16 @@ vi.mock('../LivekitJsCallController', () => ({
         options.setActiveCall(token.channelId, token.callId);
         options.setConnectionState('connected' as never);
         options.setInitialMediaState(preferences);
+        controller.beforeSetup?.(room);
         await options.finishLocalMediaSetup(
           room as unknown as Room,
           options.nextMediaSetupVersion(),
           preferences?.localTracks
         );
       },
-      disconnect: async () => undefined,
+      disconnect: async () => {
+        options.setRoom(null);
+      },
       dispose: () => undefined,
       isSpeaking: () => false,
     };
@@ -108,7 +132,7 @@ function fakeRoom() {
     state: 'connected',
     localParticipant: {
       identity: 'user-1',
-      setMicrophoneEnabled: vi.fn(async () => undefined),
+      setMicrophoneEnabled: vi.fn(async (_enabled: boolean) => undefined),
       setCameraEnabled: vi.fn(async () => undefined),
       setScreenShareEnabled: vi.fn(async () => undefined),
       publishTrack: vi.fn(async () => undefined),
@@ -164,6 +188,8 @@ let motionStyles: HTMLStyleElement;
 beforeEach(() => {
   controller.options = undefined;
   controller.rooms = [];
+  controller.beforeSetup = undefined;
+  permissions.onGranted = undefined;
   // jsdom loads no app CSS; without motion defaults a closed dialog waits
   // for an animation that never ends.
   motionStyles = document.createElement('style');
@@ -213,7 +239,7 @@ describe('recording consent', () => {
     const room = controller.rooms[0];
 
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Join with audio' })
+      await screen.findByRole('button', { name: 'Agree' })
     );
 
     await waitFor(() => expect(call.isAudioMuted()).toBe(false));
@@ -230,7 +256,7 @@ describe('recording consent', () => {
     const room = controller.rooms[0];
 
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Join with audio' })
+      await screen.findByRole('button', { name: 'Agree' })
     );
 
     await waitFor(() => expect(noticeShown()).toBe(false));
@@ -262,7 +288,7 @@ describe('recording consent', () => {
 
     // Agreeing now turns on only what was last tried: the microphone attempt
     // was answered with Stay muted, and the join-time default with it.
-    fireEvent.click(screen.getByRole('button', { name: 'Join with audio' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Agree' }));
     await waitFor(() =>
       expect(enabled(room.localParticipant.setCameraEnabled)).toBe(true)
     );
@@ -274,7 +300,7 @@ describe('recording consent', () => {
     const call = renderCall();
     await call.meetingSession.connectWithToken(token('call-1'));
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Join with audio' })
+      await screen.findByRole('button', { name: 'Agree' })
     );
     await waitFor(() => expect(noticeShown()).toBe(false));
 
@@ -291,5 +317,133 @@ describe('recording consent', () => {
     const other = controller.rooms[2];
     expect(await findNotice()).toBeTruthy();
     expect(enabled(other.localParticipant.setMicrophoneEnabled)).toBe(false);
+  });
+
+  it('blocks screen share before consent', async () => {
+    const call = renderCall();
+    await call.meetingSession.connectWithToken(token('call-1'));
+    const room = controller.rooms[0];
+    fireEvent.click(await screen.findByRole('button', { name: 'Stay muted' }));
+    await waitFor(() => expect(noticeShown()).toBe(false));
+
+    await call.toggleScreenShare();
+
+    expect(await findNotice()).toBeTruthy();
+    expect(room.localParticipant.setScreenShareEnabled).not.toHaveBeenCalled();
+    expect(call.isScreenSharing()).toBe(false);
+  });
+
+  it('shows the notice instead of publishing when permission recovers before consent', async () => {
+    const call = renderCall();
+    await call.meetingSession.connectWithToken(token('call-1'));
+    const room = controller.rooms[0];
+    fireEvent.click(await screen.findByRole('button', { name: 'Stay muted' }));
+    await waitFor(() => expect(noticeShown()).toBe(false));
+
+    await permissions.onGranted?.('microphone');
+    await permissions.onGranted?.('camera');
+
+    expect(await findNotice()).toBeTruthy();
+    expect(enabled(room.localParticipant.setMicrophoneEnabled)).toBe(false);
+    expect(enabled(room.localParticipant.setCameraEnabled)).toBe(false);
+    expect(call.isAudioMuted()).toBe(true);
+    expect(call.isVideoMuted()).toBe(true);
+  });
+
+  it('gives an open notice to the call switched to, with its own defaults', async () => {
+    const call = renderCall();
+    await call.meetingSession.connectWithToken(token('call-1'), {
+      microphoneEnabled: true,
+      cameraEnabled: false,
+    });
+    await findNotice();
+
+    await call.meetingSession.connectWithToken(token('call-2'), {
+      microphoneEnabled: false,
+      cameraEnabled: true,
+    });
+    const second = controller.rooms[1];
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Agree' })
+    );
+
+    await waitFor(() =>
+      expect(enabled(second.localParticipant.setCameraEnabled)).toBe(true)
+    );
+    expect(enabled(second.localParticipant.setMicrophoneEnabled)).toBe(false);
+    expect(call.isAudioMuted()).toBe(true);
+    await waitFor(() => expect(noticeShown()).toBe(false));
+  });
+
+  it('closes the notice when the participant leaves', async () => {
+    const call = renderCall();
+    await call.meetingSession.connectWithToken(token('call-1'));
+    await findNotice();
+
+    await call.meetingSession.disconnect();
+
+    await waitFor(() => expect(noticeShown()).toBe(false));
+  });
+
+  it('keeps a muted choice through reconnects until a toggle asks again', async () => {
+    const call = renderCall();
+    await call.meetingSession.connectWithToken(token('call-1'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Stay muted' }));
+    await waitFor(() => expect(noticeShown()).toBe(false));
+
+    await call.meetingSession.connectWithToken(token('call-1'), {
+      recovery: true,
+    });
+    const recovered = controller.rooms[1];
+    expect(noticeShown()).toBe(false);
+    expect(enabled(recovered.localParticipant.setMicrophoneEnabled)).toBe(
+      false
+    );
+    expect(call.isAudioMuted()).toBe(true);
+
+    await call.toggleAudio();
+    expect(await findNotice()).toBeTruthy();
+    expect(enabled(recovered.localParticipant.setMicrophoneEnabled)).toBe(
+      false
+    );
+
+    // A new join, unlike a reconnect, asks again.
+    fireEvent.click(screen.getByRole('button', { name: 'Stay muted' }));
+    await waitFor(() => expect(noticeShown()).toBe(false));
+    await call.meetingSession.connectWithToken(token('call-1'));
+    expect(await findNotice()).toBeTruthy();
+  });
+
+  it('leaves the microphone on when consent lands during media setup', async () => {
+    const call = renderCall();
+    const held: (() => void)[] = [];
+    const hold = () =>
+      new Promise<undefined>((resolve) => {
+        held.push(() => resolve(undefined));
+      });
+    controller.beforeSetup = (room) => {
+      // Hold setup's microphone-off, then consent's microphone-on.
+      room.localParticipant.setMicrophoneEnabled
+        .mockImplementationOnce(hold)
+        .mockImplementationOnce(hold);
+    };
+    const connected = call.meetingSession.connectWithToken(token('call-1'), {
+      microphoneEnabled: true,
+    });
+    await waitFor(() => expect(held).toHaveLength(1));
+    const room = controller.rooms[0];
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Agree' })
+    );
+    await waitFor(() => expect(held).toHaveLength(2));
+    // Setup resumes while consent's microphone is still turning on.
+    held[0]();
+    await connected;
+    held[1]();
+
+    await waitFor(() => expect(call.isAudioMuted()).toBe(false));
+    const calls = room.localParticipant.setMicrophoneEnabled.mock.calls;
+    expect(calls.map((args) => args[0])).toEqual([false, true]);
   });
 });

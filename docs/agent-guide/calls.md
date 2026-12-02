@@ -837,17 +837,21 @@ Every call is recorded and transcribed. In browser call sessions (web, the
 desktop app, phone browsers, and meeting links for members and guests on every
 platform), a person joins with the microphone, camera and screen share off and
 sees **This call is recorded and transcribed** (a centered dialog; a bottom
-sheet on phones) with **Join with audio** and **Stay muted**. Join with audio
-publishes their own defaults: the microphone unless setup left it off, and the
-camera if setup turned it on. Stay muted, Escape, the backdrop or the sheet's
-close keep them listening; Leave stays available. Until they agree, turning on
-the microphone, camera or screen share (buttons, ⌘D, ⇧⌘E, holding Space,
-permission recovery) shows the notice again and publishes nothing; agreeing
-then turns on the microphone or camera they tried (Stay muted forgets those
-attempts and the join defaults), and screen share waits for the next click. A browser full screen exits so the notice is
+sheet on phones) with **Agree** and **Stay muted**. The notice
+opens with focus on itself, not on a button, so a stray Space picks neither.
+Agreeing publishes their own defaults: the microphone unless setup left it off,
+and the camera if setup turned it on. Stay muted, Escape, the backdrop or the
+sheet's close keep them listening; Leave is one step away (dismiss the notice
+first). Until they agree, turning on the microphone, camera or screen share
+(buttons, ⌘D, ⇧⌘E, permission recovery) shows the notice again and publishes
+nothing; holding Space opens it when the key is released. Agreeing then turns
+on the microphone or camera they tried (Stay muted forgets those attempts and
+the join defaults), and screen share waits for the next click. A browser full screen exits so the notice is
 visible. Consent lasts for that call in this app session: rejoining or
 recovering the same call publishes as before, another call asks again, and a
-reload asks again. `call_action` records `recording_consented` and
+reload asks again. Stay muted also lasts for the call: a reconnect or restored
+visit keeps the person listening without reopening the notice, while a new
+join or turning something on asks again. `call_action` records `recording_consented` and
 `recording_declined`. A **Recording** pill with a red dot stays at the top left
 of the call stage on every width.
 Native CallKit/Telecom sessions (the iOS app, and Android 8+ apps with native

@@ -260,7 +260,7 @@ export default {
   recordingNoticeTitle: 'This call is recorded and transcribed',
   recordingNoticeBody:
     'Your audio and video will be included in the recording and transcript only if you agree.',
-  joinWithAudio: 'Join with audio',
+  agree: 'Agree',
   stayMuted: 'Stay muted',
   recording: 'Recording',
   recordingDescription: 'This call is being recorded and transcribed',

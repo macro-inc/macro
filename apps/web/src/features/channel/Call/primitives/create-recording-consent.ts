@@ -1,7 +1,7 @@
 import { createStore } from 'solid-js/store';
 
 /** What to publish once the participant agrees to be recorded. */
-export type ConsentedMedia = {
+type ConsentedMedia = {
   microphone: boolean;
   camera: boolean;
 };
@@ -9,6 +9,8 @@ export type ConsentedMedia = {
 type RecordingConsentState = {
   /** Calls this participant agreed to be recorded in, this app session. */
   consentedCallIds: string[];
+  /** Calls this participant chose to stay muted in, this app session. */
+  declinedCallIds: string[];
   /** The call whose recording notice is showing. */
   noticeCallId: string | null;
   /** Media to publish on consent, for the call awaiting it. */
@@ -23,6 +25,7 @@ type RecordingConsentState = {
 export function createRecordingConsent() {
   const [state, setState] = createStore<RecordingConsentState>({
     consentedCallIds: [],
+    declinedCallIds: [],
     noticeCallId: null,
     pending: null,
   });
@@ -39,8 +42,18 @@ export function createRecordingConsent() {
     /**
      * Joining a call without consent: publish nothing, remember the
      * participant's own media defaults for consent, and show the notice.
+     * Reconnecting to a call they chose to stay muted in keeps them listening
+     * without asking again; turning something on still asks.
      */
-    joined(callId: string, media: ConsentedMedia) {
+    joined(callId: string, media: ConsentedMedia, recovery = false) {
+      if (recovery && state.declinedCallIds.includes(callId)) {
+        if (state.pending?.callId !== callId)
+          setState('pending', {
+            callId,
+            media: { microphone: false, camera: false },
+          });
+        return;
+      }
       setState({ pending: { callId, media }, noticeCallId: callId });
     },
 
@@ -84,13 +97,20 @@ export function createRecordingConsent() {
      * participant then tries to turn on.
      */
     decline() {
-      setState((current) => ({
-        noticeCallId: null,
-        pending: current.pending && {
-          callId: current.pending.callId,
-          media: { microphone: false, camera: false },
-        },
-      }));
+      setState((current) => {
+        const callId = current.noticeCallId ?? current.pending?.callId;
+        return {
+          noticeCallId: null,
+          declinedCallIds:
+            !callId || current.declinedCallIds.includes(callId)
+              ? current.declinedCallIds
+              : [...current.declinedCallIds, callId],
+          pending: current.pending && {
+            callId: current.pending.callId,
+            media: { microphone: false, camera: false },
+          },
+        };
+      });
     },
   };
 }
