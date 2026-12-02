@@ -7,7 +7,6 @@ import { fetchPrLinks } from './pr-links-query';
 const soup = vi.hoisted(() => ({
   requests: [] as { variables: { input: unknown }; options: unknown }[],
   rows: [] as { id: string }[],
-  hasSessions: true,
 }));
 
 // The transport answers with the rows a request names; mapping runs for real.
@@ -43,19 +42,17 @@ vi.mock('@service-agent-harness/client', () => ({
   agentHarnessServiceClient: {
     sessionsForPullRequests: async (urls: string[]) =>
       ok({
-        pullRequests: soup.hasSessions
-          ? urls.map((url, n) => ({
-              url,
-              sessions: [
-                {
-                  sessionId: SESSION(n),
-                  source: 'agent',
-                  threadParent: null,
-                  originMessageId: null,
-                },
-              ],
-            }))
-          : [],
+        pullRequests: urls.map((url, n) => ({
+          url,
+          sessions: [
+            {
+              sessionId: SESSION(n),
+              source: 'agent',
+              threadParent: null,
+              originMessageId: null,
+            },
+          ],
+        })),
       }),
   },
 }));
@@ -204,7 +201,6 @@ const pullRequest = (n: number) => ({
 beforeEach(() => {
   soup.requests.length = 0;
   soup.rows = [];
-  soup.hasSessions = true;
 });
 
 it('reads tasks, opening sessions and companies by id, once per kind', async () => {
@@ -249,10 +245,18 @@ it('reads tasks, opening sessions and companies by id, once per kind', async () 
 });
 
 it('sends no Soup request for a kind with no ids', async () => {
-  soup.hasSessions = false;
+  vi.doMock('@service-agent-harness/client', () => ({
+    agentHarnessServiceClient: {
+      sessionsForPullRequests: async () => ok({ pullRequests: [] }),
+    },
+  }));
+  vi.resetModules();
+  const { fetchPrLinks: fetchWithoutSessions } = await import(
+    './pr-links-query'
+  );
   soup.rows = [task(0)];
 
-  await fetchPrLinks([pullRequest(0)]);
+  await fetchWithoutSessions([pullRequest(0)]);
 
   expect(
     soup.requests.map((request) => JSON.stringify(request.variables.input))
