@@ -97,8 +97,7 @@ where
             }
         }
         if participant_left || matches!(ended, Ok(true)) {
-            self.send_call_record_event(call, "call_participant_left")
-                .await;
+            self.publish_call_record_change(call, "call_participant_left");
         }
         ended?;
         Ok(())

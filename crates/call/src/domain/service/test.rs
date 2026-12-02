@@ -406,11 +406,26 @@ struct SentChannelMessage {
 #[derive(Clone, Default)]
 struct RecordingConnectionService {
     messages: Arc<Mutex<Vec<SentChannelMessage>>>,
+    received: Arc<tokio::sync::Notify>,
 }
 
 impl RecordingConnectionService {
     fn messages(&self) -> Vec<SentChannelMessage> {
         self.messages.lock().unwrap().clone()
+    }
+
+    async fn wait_for_messages(&self, count: usize) -> Vec<SentChannelMessage> {
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let messages = self.messages();
+                if messages.len() >= count {
+                    return messages;
+                }
+                self.received.notified().await;
+            }
+        })
+        .await
+        .expect("gateway messages should arrive")
     }
 }
 
@@ -433,6 +448,7 @@ impl ConnectionService for RecordingConnectionService {
             message_type: message_type.to_string(),
             message,
         });
+        self.received.notify_one();
         Ok(())
     }
 }
@@ -1475,7 +1491,7 @@ async fn standalone_participant_left_refreshes_only_direct_viewers(pool: sqlx::P
         .await
         .expect("participant-left webhook succeeds");
 
-    let messages = connection_service.messages();
+    let messages = connection_service.wait_for_messages(1).await;
     let [event] = messages.as_slice() else {
         panic!("expected one event, got {}", messages.len());
     };
@@ -1637,7 +1653,7 @@ async fn participant_joined_webhook_notifies_answering_user_and_call_viewers() {
         .await
         .expect("participant-joined webhook succeeds");
 
-    let messages = connection_service.messages();
+    let messages = connection_service.wait_for_messages(2).await;
     let [message, joined] = messages.as_slice() else {
         panic!(
             "expected answer and participant events, got {}",
