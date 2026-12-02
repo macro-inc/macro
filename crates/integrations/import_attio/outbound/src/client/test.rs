@@ -5,8 +5,9 @@
 
 use super::*;
 use crate::standin::AttioStandin;
+use connectors::ApiResponse;
 use connectors::fake::{FakeConnection, FakeConnectors};
-use connectors::{ApiResponse, Connectors};
+use connectors::outbound::composition::Connectors;
 use http::{HeaderMap, HeaderValue, StatusCode};
 use import_attio_core::{AttioCode, DealOwner, MemberId, Money, StageId};
 use std::sync::Mutex;

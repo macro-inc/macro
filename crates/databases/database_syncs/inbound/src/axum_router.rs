@@ -124,9 +124,14 @@ pub struct ListDatabaseSyncsResponse {
     pub syncs: Vec<DatabaseSync>,
 }
 
-impl IntoResponse for DatabaseSyncError {
+/// HTTP response mapping for database sync use-case errors.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct DatabaseSyncApiError(#[from] DatabaseSyncError);
+
+impl IntoResponse for DatabaseSyncApiError {
     fn into_response(self) -> axum::response::Response {
-        let (status, message) = match self {
+        let (status, message) = match self.0 {
             // By class only: a refusal can quote the source's values or titles.
             DatabaseSyncError::Database(error) => match error {
                 DatabaseError::NotFound => (StatusCode::NOT_FOUND, "not found".to_string()),
@@ -228,7 +233,7 @@ impl IntoResponse for DatabaseSyncError {
 pub async fn sources_handler<Service, EntityAccess, Authorization>(
     State(state): State<DatabaseSyncsRouterState<Service, EntityAccess, Authorization>>,
     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
-) -> Result<Json<AvailableSources>, DatabaseSyncError>
+) -> Result<Json<AvailableSources>, DatabaseSyncApiError>
 where
     Service: DatabaseSyncsService,
     Authorization: MacroAuthorizationService,
@@ -266,7 +271,7 @@ pub async fn create_sync_handler<Service, EntityAccess, Authorization>(
     access: DatabaseAccessLevelExtractor<EditAccessLevel, EntityAccess, Authorization>,
     State(state): State<DatabaseSyncsRouterState<Service, EntityAccess, Authorization>>,
     Json(request): Json<NewSync>,
-) -> Result<(StatusCode, Json<DatabaseSync>), DatabaseSyncError>
+) -> Result<(StatusCode, Json<DatabaseSync>), DatabaseSyncApiError>
 where
     Service: DatabaseSyncsService,
     EntityAccess: EntityAccessService,
@@ -297,7 +302,7 @@ where
 pub async fn list_syncs_handler<Service, EntityAccess, Authorization>(
     access: DatabaseAccessLevelExtractor<EditAccessLevel, EntityAccess, Authorization>,
     State(state): State<DatabaseSyncsRouterState<Service, EntityAccess, Authorization>>,
-) -> Result<Json<ListDatabaseSyncsResponse>, DatabaseSyncError>
+) -> Result<Json<ListDatabaseSyncsResponse>, DatabaseSyncApiError>
 where
     Service: DatabaseSyncsService,
     EntityAccess: EntityAccessService,
@@ -333,7 +338,7 @@ pub async fn sync_now_handler<Service, EntityAccess, Authorization>(
     access: DatabaseAccessLevelExtractor<EditAccessLevel, EntityAccess, Authorization>,
     State(state): State<DatabaseSyncsRouterState<Service, EntityAccess, Authorization>>,
     Path(path): Path<(Uuid, SyncId)>,
-) -> Result<StatusCode, DatabaseSyncError>
+) -> Result<StatusCode, DatabaseSyncApiError>
 where
     Service: DatabaseSyncsService,
     EntityAccess: EntityAccessService,
@@ -369,7 +374,7 @@ pub async fn delete_sync_handler<Service, EntityAccess, Authorization>(
     access: DatabaseAccessLevelExtractor<EditAccessLevel, EntityAccess, Authorization>,
     State(state): State<DatabaseSyncsRouterState<Service, EntityAccess, Authorization>>,
     Path(path): Path<(Uuid, SyncId)>,
-) -> Result<StatusCode, DatabaseSyncError>
+) -> Result<StatusCode, DatabaseSyncApiError>
 where
     Service: DatabaseSyncsService,
     EntityAccess: EntityAccessService,

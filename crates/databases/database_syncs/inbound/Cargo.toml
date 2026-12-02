@@ -18,6 +18,7 @@ macro_user_id = { workspace = true }
 model_error_response = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
+thiserror = { workspace = true }
 tokio = { workspace = true, features = ["time"] }
 tokio-util = { workspace = true }
 tracing = { workspace = true }

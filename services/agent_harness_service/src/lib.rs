@@ -1621,7 +1621,7 @@ pub async fn run() -> anyhow::Result<()> {
             team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
             brain_status::HarnessActivityAudience::new(
                 pool.clone(),
-                channels::outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone()),
+                PgChannelsRepo::new(pool.clone()),
                 connection_gateway.clone(),
             ),
         ),
