@@ -342,7 +342,10 @@ it('lists nothing for operators that match nothing, without reading the feed', (
     expect(search.isSettling()).toBe(false);
     expect(search.hasNextPage()).toBe(false);
     expect(search.data()).toEqual([]);
-    Object.assign(capture.browseState, { isPending: false, hasNextPage: undefined });
+    Object.assign(capture.browseState, {
+      isPending: false,
+      hasNextPage: undefined,
+    });
     dispose();
   });
 });
