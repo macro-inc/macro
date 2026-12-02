@@ -5,9 +5,9 @@
 -- finishes it under the same id and table instead of making another.
 --
 -- A new table, so only expands the schema: code already deployed never reads
--- it. Its foreign keys lock their existing parents (database_entities,
--- "User") until commit, and the trigger below locks database_tables; wait
--- for them only briefly.
+-- it. Its foreign key locks its existing parent (database_entities) until
+-- commit, and the trigger below locks database_tables; wait for them only
+-- briefly.
 SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE database_sync_claims (
@@ -16,8 +16,11 @@ CREATE TABLE database_sync_claims (
     source TEXT NOT NULL CHECK (source IN ('granola_meetings', 'notion_data_source')),
     source_config JSONB NOT NULL CHECK (jsonb_typeof(source_config) = 'object'),
     -- Whose meetings, for Granola; NULL for a Notion data source, one source
-    -- for every editor.
-    owner TEXT REFERENCES "User"(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    -- for every editor. No foreign key: a claim goes with its database
+    -- alone, so a profile delete reaches it through one cascade path only.
+    -- A claim whose owner's profile is gone ends at its next claim or
+    -- finish, which locks the creator's "User" row first and finds it gone.
+    owner TEXT,
     -- The table the sync's id derives, made by whichever create finishes
     -- the claim; no foreign key, as the claim comes before it.
     table_id UUID NOT NULL UNIQUE,

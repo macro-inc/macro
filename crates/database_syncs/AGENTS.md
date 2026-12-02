@@ -159,7 +159,11 @@ The full per-path table is the module doc of
 - Fenced writes take the writer's `"User"` row before the database.
 - A profile delete holds 0 exclusively first, a permanent database delete 1;
   each cascade below runs in Postgres' order, safe because every other
-  holder of a lower level holds that one first.
+  holder of a lower level holds that one first. Claims reach a profile
+  delete only through their database (`owner` has no foreign key).
+- The order covers the locks our paths take. Cascades of unrelated deletes
+  can still cross; profile, table and permanent database deletes retry a
+  deadlock victim through `pg_conflict_retry`.
 - A deadlock victim on a claim or finish is `CreateInterrupted` (409); only
   a lock wait past `CLAIM_LOCK_WAIT` is `SlotBusy` (429).
 

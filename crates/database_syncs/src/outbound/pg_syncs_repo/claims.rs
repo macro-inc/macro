@@ -38,8 +38,16 @@
 //! first, so it waits for the delete or finishes before it, and nothing
 //! below 1 can be held against the cascade. A profile delete is the same
 //! one level up: it holds the `"User"` row exclusively, then cascades to
-//! the databases it owns and the syncs and claims it made; every path that
-//! acts as that user holds its row first.
+//! the databases it owns and the syncs it made; every path that acts as
+//! that user holds its row first. A claim reaches a profile delete only
+//! through its database (its `owner` has no foreign key), so a claim
+//! whose owner is gone ends at its next claim or finish, which finds the
+//! creator's row missing.
+//!
+//! The order governs the locks our own paths take. Cascades of unrelated
+//! deletes (two profiles, a profile and a table, a profile and a
+//! database) run in Postgres' own order and can still cross; those deletes
+//! retry the transaction Postgres aborts (`pg_conflict_retry`).
 //!
 //! A deadlock victim on a claim or a finish answers `Interrupted`, a
 //! conflict the caller retries; only a lock wait past [`CLAIM_LOCK_WAIT`]
