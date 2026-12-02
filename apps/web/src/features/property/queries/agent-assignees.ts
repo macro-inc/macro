@@ -1,4 +1,5 @@
 import { useAgentMentionUsers } from '@channel/use-agent-mention-users';
+import { CURSOR_BOT_HANDLE, isCursorBotId } from '@core/constant/cursorAgent';
 import { isMacroAgentId } from '@core/constant/macroAgent';
 import type { IUser } from '@core/user';
 import { useAgentsQuery } from '@queries/agents/agents';
@@ -34,5 +35,13 @@ export function useAgentAssignees(
   // Reuse the message composer's system-agent roster and rollout policy.
   // Classic Macro replies inline without a session, so it cannot be assigned.
   const available = useAgentMentionUsers(savedAgents, enabled);
-  return () => available().filter((agent) => !isMacroAgentId(agent.id));
+  // The built-in Grok Build entry reads `@build` like a saved agent's handle.
+  return () =>
+    available()
+      .filter((agent) => !isMacroAgentId(agent.id))
+      .map((agent) =>
+        isCursorBotId(agent.id)
+          ? { ...agent, email: `@${CURSOR_BOT_HANDLE}` }
+          : agent
+      );
 }

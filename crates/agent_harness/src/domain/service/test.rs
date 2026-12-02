@@ -4924,7 +4924,7 @@ async fn a_repository_for_a_persona_that_cannot_take_one_is_refused_by_name() {
         panic!("expected a repository refusal, got {result:?}");
     };
     assert!(reason.contains("repoUrl"), "{reason}");
-    assert!(reason.contains("Cursor"), "{reason}");
+    assert!(reason.contains("Grok Build"), "{reason}");
     assert_eq!(containers.spawned(), 0);
 }
 

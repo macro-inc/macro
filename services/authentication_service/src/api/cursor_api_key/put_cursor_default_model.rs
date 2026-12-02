@@ -12,7 +12,7 @@ use crate::api::context::{ApiContext, AuthorizationService};
 #[derive(Debug, serde::Serialize, serde::Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PutCursorDefaultModelRequest {
-    /// A Cursor model id (e.g. `grok-4.6`), or `null` to clear the choice and
+    /// A Grok Build model id (e.g. `grok-4.6`), or `null` to clear the choice and
     /// fall back to the deployment default.
     pub model_id: Option<String>,
     /// The value of the model's reasoning-effort parameter (e.g. `high`), or
@@ -21,15 +21,15 @@ pub struct PutCursorDefaultModelRequest {
     pub effort: Option<String>,
 }
 
-/// Choose the model, and optionally the effort, this user's `@cursor` sessions
+/// Choose the model, and optionally the effort, this user's `@build` (Grok Build) sessions
 /// start on.
 ///
 /// Stores the id and effort value only; the other parameters are resolved from
-/// Cursor's own variants at session start. Saving a model without an effort
+/// Grok Build's own variants at session start. Saving a model without an effort
 /// clears the previous effort, which belonged to the previous model. Not
 /// validated against the live model list here — the settings controls offer
 /// only real values, and a stale id or effort degrades to the deployment or
-/// model default at spawn rather than failing, so a round trip to Cursor on
+/// model default at spawn rather than failing, so a round trip to Grok Build on
 /// every save would buy nothing.
 #[utoipa::path(
     put,

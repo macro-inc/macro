@@ -1,66 +1,71 @@
 ---
-title: "Cursor"
-sidebarTitle: "Cursor"
+title: "Grok Build"
+sidebarTitle: "Grok Build"
 icon: "code"
-description: "Run coding agents on your Cursor plan from Macro, and see the sessions Macro starts in Cursor's agent list."
+description: "Run coding agents on your Grok Build plan (formerly Cursor) from Macro, and see the sessions Macro starts in Grok Build's agent list."
 ---
 
-Connect Cursor so your coding agents run as Cursor cloud agents on your own Cursor plan. You start and follow a session from Macro; the work runs in Cursor Cloud and streams into the session in Macro.
+Connect Grok Build so your coding agents run as Grok Build cloud agents on your own Grok Build plan. You start and follow a session from Macro; the work runs in Grok Build's cloud and streams into the session in Macro.
 
 <Note>
-  Your Cursor plan must include [cloud agents](https://cursor.com/docs/cloud-agent), and a Cursor account admin must connect source control for your Cursor account. Each session is billed to your Cursor account, so it also needs [usage left to pay for it](#cursor-usage-and-billing).
+  Grok Build is the new name for Cursor. Your Cursor API key, plan and agents keep working; nothing in Macro needs to be reconnected.
+
+  Your Grok Build plan must include [cloud agents](https://cursor.com/docs/cloud-agent), and a Grok Build account admin must connect source control for your account. Each session is billed to your Grok Build account, so it also needs [usage left to pay for it](#grok-build-usage-and-billing).
 </Note>
 
-## Connect Cursor
+## Connect Grok Build
 
 <Steps>
-  <Step title="Create an API key in Cursor">
-    In the [Cursor dashboard](https://cursor.com/dashboard/api), open **API & SSH Keys** and click **New API Key**.
+  <Step title="Create an API key in Grok Build">
+    In the [Grok Build dashboard](https://cursor.com/dashboard/api), open **API & SSH Keys** and click **New API Key**.
   </Step>
   <Step title="Paste it into Macro">
-    Open **Settings → Machines**, choose **Cursor**, and paste the key. Macro stores it encrypted and only uses it to start and follow your Cursor sessions.
+    Open **Settings → Machines**, choose **Grok Build**, and paste the key. Macro stores it encrypted and only uses it to start and follow your Grok Build sessions.
   </Step>
   <Step title="Choose a default model">
-    New Cursor agents start with this model. You can change it per agent.
+    New Grok Build agents start with this model. You can change it per agent.
   </Step>
 </Steps>
 
-To remove the connection, click **Disconnect** on the same page. This deletes Macro's copy of the key; revoke the key in the Cursor dashboard if you no longer need it.
+To remove the connection, click **Disconnect** on the same page. This deletes Macro's copy of the key; revoke the key in the Grok Build dashboard if you no longer need it.
 
-## Run a Cursor agent
+## Run a Grok Build agent
 
-In **Settings → Agents**, create an agent (or edit one) and set where it runs to **In Cursor**. Then:
+In **Settings → Agents**, create an agent (or edit one) and set where it runs to **In Grok Build**. Then:
 
 - In **Agents**, switch to **Code**, pick the agent, choose a repository and branch, and send your prompt.
 - In a [channel](/product/channels), @mention the agent. The session opens in the thread, and later mentions in that thread go to the same session.
+- To use Grok Build itself without creating an agent, mention **@build** in a channel. **@cursor** still works, typed or picked from the menu.
 
-A session needs access to its repository on both sides. Macro lists the repositories your [GitHub](/integrations/github) connection covers, and Cursor needs source control connected for that repository too. Connecting one does not connect the other, so a repository missing from either side fails to start.
+A session needs access to its repository on both sides. Macro lists the repositories your [GitHub](/integrations/github) connection covers, and Grok Build needs source control connected for that repository too. Connecting one does not connect the other, so a repository missing from either side fails to start.
 
 Each session works like any other coding session in Macro: you see its progress, tool calls, and linked pull request, and you can send follow-ups or stop it.
 
-## Cursor usage and billing
+<a id="cursor-usage-and-billing" />
 
-Cursor bills every message you send to a Cursor agent to the account behind your API key, at the rate of the agent's model. A valid key with every permission isn't enough on its own: when the account is out of prepaid credit, or too close to its spend limit, Cursor refuses the run and the session shows **Cursor billing stopped this message**. Nothing was sent, and nothing is wrong with your key or with Macro.
+## Grok Build usage and billing
 
-What to change depends on your Cursor plan:
+Grok Build bills every message you send to a Grok Build agent to the account behind your API key, at the rate of the agent's model. A valid key with every permission isn't enough on its own: when the account is out of prepaid credit, or too close to its spend limit, Grok Build refuses the run and the session shows **Grok Build billing stopped this message**. Nothing was sent, and nothing is wrong with your key or with Macro.
 
-- **The X Subscription (Premium, Super, Ultra):** add credit or turn on Auto Top-up under **Additional usage credits** at [grok.com/dashboard/billing](https://grok.com/dashboard/billing). If you reached the monthly additional usage limit you set there, raise it. Third-party models such as Claude and GPT always draw on this credit. Cursor's own models, such as Grok and Composer, use your plan's weekly usage first.
-- **A legacy Cursor plan:** turn on on-demand usage or raise your spend limit on the **Spending** tab of the [Cursor dashboard](https://cursor.com/dashboard).
+What to change depends on your plan:
 
-On a Cursor team, only an admin may be able to change these. Then send your message again. Cursor's [usage-based charges](https://cursor.com/help/account-and-billing/overages) page has the details for each plan.
+- **The X Subscription (Premium, Super, Ultra):** add credit or turn on Auto Top-up under **Additional usage credits** at [grok.com/dashboard/billing](https://grok.com/dashboard/billing). If you reached the monthly additional usage limit you set there, raise it. Third-party models such as Claude and GPT always draw on this credit. Grok Build's own models, such as Grok and Composer, use your plan's weekly usage first.
+- **A legacy Cursor plan:** turn on on-demand usage or raise your spend limit on the **Spending** tab of the [dashboard](https://cursor.com/dashboard).
 
-## See Macro's sessions in Cursor
+On a team, only an admin may be able to change these. Then send your message again. The [usage-based charges](https://cursor.com/help/account-and-billing/overages) page has the details for each plan.
 
-A session Macro starts is a regular cloud agent on your Cursor account, so you can open it from Cursor Web or the Cursor agents window. Follow-ups you send there show up in the Macro session too.
+## See Macro's sessions in Grok Build
 
-Cursor hides agents started through its API from the agent list by default, and that includes every session Macro starts. To list them without opening each one from Macro:
+A session Macro starts is a regular cloud agent on your Grok Build account, so you can open it from the web or the Grok Build desktop app's agents window. Follow-ups you send there show up in the Macro session too.
+
+Grok Build hides agents started through its API from the agent list by default, and that includes every session Macro starts. To list them without opening each one from Macro:
 
 <Steps>
-  <Step title="Open your agent list in Cursor">
-    Go to [cursor.com/agents](https://cursor.com/agents), or open the agents window in Cursor.
+  <Step title="Open your agent list in Grok Build">
+    Go to [cursor.com/agents](https://cursor.com/agents), or open the agents window in the Grok Build desktop app.
   </Step>
   <Step title="Filter by source">
-    Click **Filter**, then **Source**, and select **API**. Choosing a source overrides Cursor's default, so the sessions Macro started appear in the list.
+    Click **Filter**, then **Source**, and select **API**. Choosing a source overrides the default, so the sessions Macro started appear in the list.
   </Step>
 </Steps>
 

@@ -13,15 +13,15 @@ expression: commands
   },
   {
     "name": "create-hook",
-    "description": "Create Cursor hooks for agent lifecycle events."
+    "description": "Create Grok Build hooks for agent lifecycle events."
   },
   {
     "name": "create-rule",
-    "description": "Create Cursor rules for persistent AI guidance."
+    "description": "Create Grok Build rules for persistent AI guidance."
   },
   {
     "name": "create-skill",
-    "description": "Create a Cursor Agent Skill (SKILL.md)."
+    "description": "Create a Grok Build Agent Skill (SKILL.md)."
   },
   {
     "name": "create-subagent",
@@ -37,7 +37,7 @@ expression: commands
   },
   {
     "name": "goal",
-    "description": "Set a goal that Cursor will pursue to completion.",
+    "description": "Set a goal that Grok Build will pursue to completion.",
     "input": {
       "hint": "<objective>"
     }
@@ -55,7 +55,7 @@ expression: commands
   },
   {
     "name": "migrate-to-skills",
-    "description": "Convert Cursor rules and slash commands to Agent Skills."
+    "description": "Convert Grok Build rules and slash commands to Agent Skills."
   },
   {
     "name": "review",
@@ -71,7 +71,7 @@ expression: commands
   },
   {
     "name": "sdk",
-    "description": "Guide integrations on the Cursor TypeScript or Python SDK."
+    "description": "Guide integrations on the Grok Build TypeScript or Python SDK."
   },
   {
     "name": "shell",

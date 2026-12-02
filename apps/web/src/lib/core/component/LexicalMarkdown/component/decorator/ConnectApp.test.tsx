@@ -129,34 +129,34 @@ describe('connect-app chip', () => {
     render(() => (
       <ConnectApp
         appSlug="cursor"
-        name="Cursor"
+        name="Grok Build"
         target="harness"
         key="node"
         theme={{}}
       />
     ));
-    fireEvent.click(screen.getByRole('button', { name: 'Connect Cursor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Grok Build' }));
     expect(mocks.openSettings).toHaveBeenCalledWith('Harness');
     expect(mocks.requestConnectApp).not.toHaveBeenCalled();
   });
 
-  it('reads as connected once the reader has a Cursor key, and stops navigating', () => {
+  it('reads as connected once the reader has a Grok Build key, and stops navigating', () => {
     mocks.cursor.data = { registered: true };
     render(() => (
       <ConnectApp
         appSlug="cursor"
-        name="Cursor"
+        name="Grok Build"
         target="harness"
         key="node"
         theme={{}}
       />
     ));
-    const chip = screen.getByRole('button', { name: 'Cursor connected' });
+    const chip = screen.getByRole('button', { name: 'Grok Build connected' });
     fireEvent.click(chip);
     expect(mocks.openSettings).not.toHaveBeenCalled();
   });
 
-  it('keeps unknown harnesses connectable without fetching Cursor status', () => {
+  it('keeps unknown harnesses connectable without fetching Grok Build status', () => {
     mocks.cursor.data = { registered: true };
     render(() => (
       <ConnectApp
@@ -182,14 +182,16 @@ describe('connect-app chip', () => {
     render(() => (
       <ConnectApp
         appSlug="cursor"
-        name="Cursor"
+        name="Grok Build"
         target="harness"
         key="node"
         theme={{}}
       />
     ));
 
-    expect(screen.getByRole('button', { name: 'Connect Cursor' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Connect Grok Build' })
+    ).toBeTruthy();
   });
 
   it.each([['codex-cloud', 'Codex']])(
@@ -245,17 +247,19 @@ describe('connect-app chip', () => {
     expect(mocks.openSettings).toHaveBeenCalledWith('Harness');
   });
 
-  it('does not let a Cursor key satisfy an app chip for an app of the same name', () => {
+  it('does not let a Grok Build key satisfy an app chip for an app of the same name', () => {
     mocks.cursor.data = { registered: true };
     render(() => (
       <ConnectApp
         appSlug="cursor"
-        name="Cursor"
+        name="Grok Build"
         target="connections"
         key="node"
         theme={{}}
       />
     ));
-    expect(screen.getByRole('button', { name: 'Connect Cursor' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Connect Grok Build' })
+    ).toBeTruthy();
   });
 });

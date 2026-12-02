@@ -45,7 +45,7 @@ export const DEMO_CHANNEL: DemoMessage[] = [
   {
     id: 'launch-2',
     person: 'teo',
-    body: 'Deploy checks look good. Cursor is wrapping up the retry fix, and I’ll review the pull request next.',
+    body: 'Deploy checks look good. Grok Build is wrapping up the retry fix, and I’ll review the pull request next.',
   },
   {
     id: 'launch-3',

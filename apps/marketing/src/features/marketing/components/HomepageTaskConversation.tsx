@@ -7,7 +7,7 @@ const InviteTask = () => (
   <HomepageMention
     kind="task"
     label="Fix the team invite handoff"
-    description="Cursor implements. Claude reviews. Teo verifies both invite paths."
+    description="Grok Build implements. Claude reviews. Teo verifies both invite paths."
     href="#invite-task"
   />
 );
@@ -38,9 +38,10 @@ export default function HomepageTaskConversation() {
             text: (
               <>
                 I’ll make a task.{' '}
-                <span class="homepage-person-mention">@Cursor</span>, fix the
-                redirect. <span class="homepage-person-mention">@Claude</span>,
-                review the edge cases. I’ll test it before we ship.
+                <span class="homepage-person-mention">@Grok Build</span>, fix
+                the redirect.{' '}
+                <span class="homepage-person-mention">@Claude</span>, review the
+                edge cases. I’ll test it before we ship.
               </>
             ),
           },

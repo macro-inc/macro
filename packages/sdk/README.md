@@ -623,7 +623,7 @@ their runtime, coding/chat choice, apps, channel scope and permission settings.
 `agent.update(patch)` changes only the settings it names (`PATCH /agents/{id}`);
 `agent.replace(options)` replaces everything, including the owning team, and
 `AgentOptions` takes channel, team and host handles. `macro.agents.coding()` lists the coding personas the caller can
-start right now, built-in ones such as Cursor included; pass an entry's `agent`
+start right now, built-in ones such as Grok Build (formerly Cursor) included; pass an entry's `agent`
 to `macro.agentSessions.createManaged`.
 `channel.agentConversations()` returns conversations with session and turn handles;
 `conversation.startFresh(session)` and `turn.retry(actionId)` expose explicit

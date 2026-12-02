@@ -434,7 +434,9 @@ test('uses the shared AI picker and exposes its real connection and creation act
   await picker.click();
   // The card's name button reads Model while no model is chosen.
   await chooser.getByRole('button', { name: 'Model', exact: true }).click();
-  await chooser.getByRole('button', { name: 'Cursor', exact: true }).click();
+  await chooser
+    .getByRole('button', { name: 'Grok Build', exact: true })
+    .click();
   await expect(page.getByTestId('agent-action')).toContainText('connect:');
   await chooser.getByRole('button', { name: 'Model', exact: true }).click();
   await chooser.getByRole('button', { name: 'New', exact: true }).click();

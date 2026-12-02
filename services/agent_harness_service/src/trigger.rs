@@ -11,6 +11,7 @@ use agent_trigger::domain::sources::{MessageTriggerEvents, TriggerEvents};
 use agent_trigger::domain::task_assignment::{
     ProjectTaskAssignmentContext, TaskAssignmentContext, process_task_assignment,
 };
+use agent_trigger::domain::text_mentions::TextMentionRollout;
 use agent_trigger::outbound::{
     BotRepoAgentLookup, ChannelRepoTypeLookup, DssTaskAssignmentContext, JevTriggerJudge,
     LexicalExplicitReplyExtractor, MessageDiscussionReader, MessageThreadHistory, ParentNameReader,
@@ -23,6 +24,8 @@ use entity_access::domain::{ports::EntityAccessService, service::EntityAccessSer
 use entity_access::outbound::PgAccessRepository;
 use entity_registry::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
+use feature_flags::FeatureFlags as _;
+use feature_flags::outbound::posthog::PostHogFeatureFlags;
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, record_span_error};
 use lexical_client::LexicalClient;
 use macro_event_broker::{
@@ -30,6 +33,7 @@ use macro_event_broker::{
     MacroEventConsumerService,
 };
 use macro_service_urls::{DocumentStorageServiceUrl, LexicalServiceUrl, StaticFileServiceUrl};
+use macro_user_id::user_id::MacroUserIdStr;
 use messages::domain::api::MessageServiceApi;
 use messages::outbound::pg_message_repo::PgMessageRepository;
 use properties::{
@@ -115,6 +119,33 @@ pub struct TriggerServices {
     pub admission: Arc<dyn ai_billing::AiAdmissionService>,
     /// Message service used to announce task assignments.
     pub messages: Arc<dyn MessageServiceApi>,
+    /// Per-user flags; `None` (no PostHog key) leaves typed `@handle`s
+    /// reaching no one.
+    pub feature_flags: Option<PostHogFeatureFlags>,
+}
+
+/// The rollout Grok Build's mention menu entry follows on the web; its typed
+/// handle follows the same one.
+const GROK_BUILD_ROLLOUT_FLAG: &str = "enable-cursor-agents";
+
+/// Typed `@handle`s reach a bot only for people in its rollout: Grok Build's
+/// `@build`/`@cursor` for people in `enable-cursor-agents`.
+struct FlaggedTextMentions(PostHogFeatureFlags);
+
+#[async_trait::async_trait]
+impl TextMentionRollout for FlaggedTextMentions {
+    async fn reaches(&self, user: &MacroUserIdStr<'static>, bot: bot_id::BotId) -> bool {
+        if bot != bot_id::CURSOR_BOT_ID {
+            return false;
+        }
+        match self.0.load(user).await {
+            Ok(flags) => flags.is_enabled(GROK_BUILD_ROLLOUT_FLAG),
+            Err(error) => {
+                tracing::warn!(error = ?error, "grok build rollout unreadable; ignoring a typed handle");
+                false
+            }
+        }
+    }
 }
 
 /// Keeps the trigger consumer running across transient failures.
@@ -153,6 +184,7 @@ async fn run(
         classifier,
         admission,
         messages,
+        feature_flags,
     } = services;
     let lexical = LexicalClient::new(internal_api_key, LexicalServiceUrl::new()?.to_string());
     let documents = DocumentStorageServiceClient::new(
@@ -240,6 +272,10 @@ async fn run(
         ),
     ))
     .with_admission(admission);
+    let trigger = match feature_flags {
+        Some(flags) => trigger.with_text_mentions(Arc::new(FlaggedTextMentions(flags))),
+        None => trigger,
+    };
     let channel_types = ChannelRepoTypeLookup::new(PgChannelsRepo::new(pool.clone()));
     let publisher = MacroEventBrokerService::new(
         KafkaEventPublisher::new(&kafka_brokers)?,

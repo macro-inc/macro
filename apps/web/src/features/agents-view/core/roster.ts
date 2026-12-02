@@ -115,7 +115,7 @@ export function runtimeLabel(
     case 'macro-inmem':
       return MACRO_HARNESS_NAME;
     case 'cursor':
-      return 'Cursor';
+      return 'Grok Build';
     case 'macrod':
       return (
         runtimes.find((runtime) => runtime.id === harnessId)?.name ??
@@ -162,10 +162,10 @@ function availability(
 ): Pick<RosterAgent, 'connectLabel' | 'unavailableReason'> {
   if (agent.harness === 'cursor' && input.cursorNeedsConnection)
     return {
-      connectLabel: 'Connect Cursor',
+      connectLabel: 'Connect Grok Build',
       unavailableReason: state.connected
         ? undefined
-        : 'Connect Cursor to start it',
+        : 'Connect Grok Build to start it',
     };
   if (state.needsRuntimeAccess)
     return {
@@ -182,7 +182,7 @@ function availability(
       unavailableReason: 'Its machine is disconnected',
     };
   if (agent.harness === 'cursor' && !state.connected)
-    return { unavailableReason: 'Connect Cursor to start it' };
+    return { unavailableReason: 'Connect Grok Build to start it' };
   return {};
 }
 
@@ -262,15 +262,18 @@ export function buildAgentRoster(input: RosterInput): RosterAgent[] {
       kind: 'coder',
       name: CURSOR_BOT_NAME,
       handle: CURSOR_BOT_HANDLE,
-      description: 'Cursor cloud agents, run with your Cursor account.',
+      description:
+        'Grok Build (formerly Cursor) cloud agents, run with your Grok Build account.',
       harness: 'cursor',
       defaultModel: input.cursorDefaultModel,
       share: 'system',
-      runtime: { label: 'Cursor', connected: input.cursorConnected },
+      runtime: { label: 'Grok Build', connected: input.cursorConnected },
       unavailableReason: input.cursorConnected
         ? undefined
-        : 'Connect Cursor to start it',
-      connectLabel: input.cursorNeedsConnection ? 'Connect Cursor' : undefined,
+        : 'Connect Grok Build to start it',
+      connectLabel: input.cursorNeedsConnection
+        ? 'Connect Grok Build'
+        : undefined,
     },
     ...input.agents.map((agent) => persistedAgent(agent, input)),
   ];

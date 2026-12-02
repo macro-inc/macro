@@ -378,7 +378,7 @@ describe('createMagicChipModel', () => {
       await settle();
       expect(model.header()?.pullRequestUrl).toBe(first);
       expect(model.header()?.agent).toBe(
-        harness === 'codex-cloud' ? 'Codex Agent' : 'Cursor Agent'
+        harness === 'codex-cloud' ? 'Codex Agent' : 'Grok Build Agent'
       );
       await handleAgentSessionUpdated({ agentSessionId: 'session' });
       await settle();

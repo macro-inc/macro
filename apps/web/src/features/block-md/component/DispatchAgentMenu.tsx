@@ -218,7 +218,7 @@ const PLATFORM_ACTIONS: AgentAction[] = [
   },
   {
     key: 'cursor',
-    name: 'Cursor',
+    name: 'Grok Build',
     icon: CursorIcon,
     execute: (prompt) =>
       window.open(

@@ -285,7 +285,7 @@ export function WorkspaceAgents(props: {
                         icon: ChatGptIcon,
                       },
                       {
-                        name: 'Cursor',
+                        name: 'Grok Build',
                         detail: 'Coding agent · launch-team/workspace',
                         id: 'deploy',
                         icon: CursorIcon,

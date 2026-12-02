@@ -481,7 +481,7 @@ async fn an_exhausted_usage_limit_is_typed_with_a_notice() {
         );
         assert_eq!(
             notice.link.as_ref().map(|link| link.url.as_str()),
-            Some("https://macro.com/docs/AI/cursor#cursor-usage-and-billing")
+            Some("https://macro.com/docs/AI/cursor#grok-build-usage-and-billing")
         );
         let refusal = exceeded.refusal();
         assert!(

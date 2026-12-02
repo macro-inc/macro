@@ -175,7 +175,7 @@ pub enum CursorClientError {
     /// diagnostics that are safe to print: enough to recognize a placeholder
     /// or a stray quote, never enough to reconstruct a real key.
     #[error(
-        "not a Cursor API key (got {length} chars starting {prefix:?}, expected a \"grok_\" or \"crsr_\" prefix)"
+        "not a Grok Build API key (got {length} chars starting {prefix:?}, expected a \"grok_\" or \"crsr_\" prefix)"
     )]
     MalformedKey {
         /// Length of the offending key.

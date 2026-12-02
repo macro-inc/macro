@@ -1,6 +1,6 @@
 use super::super::test::*;
 use super::*;
-use messages::domain::{api::MockMessageServiceApi, models::SimpleMention};
+use messages::domain::{api::MockMessageServiceApi, mentions::TextHandles, models::SimpleMention};
 use std::sync::Mutex;
 
 struct Classifier {
@@ -40,7 +40,12 @@ async fn admission_failure_suppresses_inference_without_fallback() {
             classifier.clone(),
         )
         .with_admission(admission.clone());
-        assert!(detector.detect(&event(&trigger)).await.is_empty());
+        assert!(
+            detector
+                .detect(&event(&trigger), TextHandles::Read)
+                .await
+                .is_empty()
+        );
         assert!(classifier.calls.lock().unwrap().is_empty());
         assert_eq!(admission.calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
@@ -63,7 +68,7 @@ async fn document_mention_triggers_each_canonical_bot_once_without_classificatio
     )
     .with_admission(admission.clone());
     assert_eq!(
-        detector.detect(&event(&trigger)).await,
+        detector.detect(&event(&trigger), TextHandles::Read).await,
         vec![BotInvocation {
             bot_id: bot_id::MACRO_AI_BOT_ID,
             trigger: BotTrigger::Mention
@@ -72,6 +77,44 @@ async fn document_mention_triggers_each_canonical_bot_once_without_classificatio
     assert!(classifier.calls.lock().unwrap().is_empty());
     assert_eq!(admission.calls.load(std::sync::atomic::Ordering::SeqCst), 0);
 }
+#[tokio::test]
+async fn build_and_cursor_typed_as_text_invoke_grok_build() {
+    for content in ["@build fix the login page", "@cursor fix the login page"] {
+        let trigger = message(1, None, content);
+        let classifier = classifier(Ok(true));
+        let detector = MentionOrInferredDetector::new(
+            Arc::new(MockMessageServiceApi::new()),
+            Arc::new(Access::default()),
+            classifier.clone(),
+        );
+        assert_eq!(
+            detector.detect(&event(&trigger), TextHandles::Read).await,
+            vec![BotInvocation {
+                bot_id: bot_id::CURSOR_BOT_ID,
+                trigger: BotTrigger::Mention
+            }],
+            "{content}"
+        );
+        assert!(classifier.calls.lock().unwrap().is_empty());
+    }
+}
+#[tokio::test]
+async fn an_agents_finished_reply_naming_build_invokes_nothing() {
+    let trigger = message(1, None, "Mention @build to start it.");
+    let classifier = classifier(Ok(true));
+    let detector = MentionOrInferredDetector::new(
+        Arc::new(MockMessageServiceApi::new()),
+        Arc::new(Access::default()),
+        classifier.clone(),
+    );
+    assert!(
+        detector
+            .detect(&event(&trigger), TextHandles::Skip)
+            .await
+            .is_empty()
+    );
+}
+
 #[tokio::test]
 async fn unattributed_bot_messages_never_trigger_another_response() {
     let mut trigger = message(1, None, "@macro help");
@@ -88,7 +131,12 @@ async fn unattributed_bot_messages_never_trigger_another_response() {
         access,
         classifier.clone(),
     );
-    assert!(detector.detect(&event(&trigger)).await.is_empty());
+    assert!(
+        detector
+            .detect(&event(&trigger), TextHandles::Read)
+            .await
+            .is_empty()
+    );
     assert!(classifier.calls.lock().unwrap().is_empty());
 }
 #[tokio::test]
@@ -101,7 +149,7 @@ async fn root_without_mention_is_never_inferred() {
     );
     assert!(
         detector
-            .detect(&event(&message(1, None, "hello")))
+            .detect(&event(&message(1, None, "hello")), TextHandles::Read)
             .await
             .is_empty()
     );
@@ -134,7 +182,7 @@ async fn inferred_document_follow_up_requires_prior_agent_participation_and_clas
             Arc::new(Access::default()),
             classifier.clone(),
         );
-        let result = detector.detect(&event(&trigger)).await;
+        let result = detector.detect(&event(&trigger), TextHandles::Read).await;
         assert_eq!(!result.is_empty(), expected);
         if expected {
             assert_eq!(result[0].trigger, BotTrigger::Inferred);
@@ -153,12 +201,22 @@ async fn access_revocation_suppresses_explicit_and_inferred_document_triggers() 
         classifier.clone(),
     );
     let mut trigger = message(2, Some(Uuid::from_u128(1)), "please continue");
-    assert!(detector.detect(&event(&trigger)).await.is_empty());
+    assert!(
+        detector
+            .detect(&event(&trigger), TextHandles::Read)
+            .await
+            .is_empty()
+    );
     trigger.mentions.push(SimpleMention {
         entity_type: "bot".into(),
         entity_id: bot_id::MACRO_AI_BOT_ID.into_storage_id().to_string(),
     });
-    assert!(detector.detect(&event(&trigger)).await.is_empty());
+    assert!(
+        detector
+            .detect(&event(&trigger), TextHandles::Read)
+            .await
+            .is_empty()
+    );
     assert!(classifier.calls.lock().unwrap().is_empty());
 }
 #[tokio::test]
@@ -175,7 +233,10 @@ async fn unavailable_history_cannot_be_replaced_by_an_unverified_event_transcrip
     );
     assert!(
         detector
-            .detect(&event(&message(2, Some(Uuid::from_u128(1)), "continue")))
+            .detect(
+                &event(&message(2, Some(Uuid::from_u128(1)), "continue")),
+                TextHandles::Read,
+            )
             .await
             .is_empty()
     );
@@ -212,7 +273,10 @@ async fn attributed_bots_require_an_explicit_other_bot_mention_and_current_acces
         );
         let detector = MentionOrInferredDetector::new(Arc::new(api), access, classifier.clone());
         assert_eq!(
-            !detector.detect(&event(&trigger)).await.is_empty(),
+            !detector
+                .detect(&event(&trigger), TextHandles::Read)
+                .await
+                .is_empty(),
             expected
         );
         assert!(classifier.calls.lock().unwrap().is_empty());
@@ -260,7 +324,10 @@ async fn agents_handing_a_thread_back_and_forth_stop_at_the_hop_limit() {
             classifier(Ok(true)),
         );
         assert_eq!(
-            !detector.detect(&event(&trigger)).await.is_empty(),
+            !detector
+                .detect(&event(&trigger), TextHandles::Read)
+                .await
+                .is_empty(),
             expected,
             "hop {hop}"
         );
@@ -293,7 +360,7 @@ async fn an_agents_follow_up_is_inferred_for_macro_and_labelled_by_its_name() {
     );
 
     assert_eq!(
-        detector.detect(&event(&trigger)).await,
+        detector.detect(&event(&trigger), TextHandles::Read).await,
         vec![BotInvocation {
             bot_id: bot_id::MACRO_AI_BOT_ID,
             trigger: BotTrigger::Inferred,
@@ -331,7 +398,12 @@ async fn a_reply_to_a_clients_comment_never_pulls_macro_in() {
         classifier.clone(),
     );
 
-    assert!(detector.detect(&event(&trigger)).await.is_empty());
+    assert!(
+        detector
+            .detect(&event(&trigger), TextHandles::Read)
+            .await
+            .is_empty()
+    );
     assert!(classifier.calls.lock().unwrap().is_empty());
 }
 
@@ -354,7 +426,12 @@ async fn a_clients_comment_is_labelled_by_the_client_once_macro_has_answered() {
         classifier.clone(),
     );
 
-    assert!(detector.detect(&event(&trigger)).await.is_empty());
+    assert!(
+        detector
+            .detect(&event(&trigger), TextHandles::Read)
+            .await
+            .is_empty()
+    );
     let calls = classifier.calls.lock().unwrap();
     let transcript = &calls[0];
     assert_eq!(transcript[0].sender, "Claude Code");
@@ -377,7 +454,7 @@ async fn an_explicit_mention_still_reaches_macro_under_a_clients_comment() {
     );
 
     assert_eq!(
-        detector.detect(&event(&trigger)).await,
+        detector.detect(&event(&trigger), TextHandles::Read).await,
         vec![BotInvocation {
             bot_id: bot_id::MACRO_AI_BOT_ID,
             trigger: BotTrigger::Mention,
@@ -406,7 +483,12 @@ async fn macro_never_infers_a_reply_to_its_own_message() {
         classifier.clone(),
     );
 
-    assert!(detector.detect(&event(&trigger)).await.is_empty());
+    assert!(
+        detector
+            .detect(&event(&trigger), TextHandles::Read)
+            .await
+            .is_empty()
+    );
     assert!(classifier.calls.lock().unwrap().is_empty());
 }
 
@@ -421,7 +503,12 @@ async fn an_unattributed_agent_follow_up_infers_nothing() {
         classifier.clone(),
     );
 
-    assert!(detector.detect(&event(&trigger)).await.is_empty());
+    assert!(
+        detector
+            .detect(&event(&trigger), TextHandles::Read)
+            .await
+            .is_empty()
+    );
     assert!(classifier.calls.lock().unwrap().is_empty());
 }
 
@@ -460,6 +547,11 @@ async fn an_inferred_agent_chain_stops_at_the_hop_limit_before_classifying() {
         classifier.clone(),
     );
 
-    assert!(detector.detect(&event(&trigger)).await.is_empty());
+    assert!(
+        detector
+            .detect(&event(&trigger), TextHandles::Read)
+            .await
+            .is_empty()
+    );
     assert!(classifier.calls.lock().unwrap().is_empty());
 }

@@ -9,7 +9,7 @@ import type { CursorApiKeyStatusDefaultModelId } from './cursorApiKeyStatusDefau
 import type { CursorApiKeyStatusUpdatedAt } from './cursorApiKeyStatusUpdatedAt';
 
 /**
- * What settings needs to render the Cursor connection.
+ * What settings needs to render the Grok Build connection.
 
 Deliberately thin. `registered` drives the whole UI; `updatedAt` lets it say
 when the key was last replaced, which is the only thing a user can check
@@ -24,7 +24,7 @@ export interface CursorApiKeyStatus {
 default model's effort parameter (e.g. `high`). `None` means the
 model's own default; never set without `default_model_id`. */
   defaultEffort?: CursorApiKeyStatusDefaultEffort;
-  /** The Cursor model id this user's sessions start on, when they have
+  /** The Grok Build model id this user's sessions start on, when they have
 chosen one. `None` means the deployment default is in effect — the
 settings dropdown shows that as its resting value. */
   defaultModelId?: CursorApiKeyStatusDefaultModelId;

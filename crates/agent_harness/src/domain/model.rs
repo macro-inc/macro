@@ -821,8 +821,8 @@ impl SessionAnnouncement {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionBlocker {
-    /// `@cursor` runs on the mentioner's own Cursor account, and they have
-    /// not registered a key in settings yet.
+    /// `@build` runs on the mentioner's own Grok Build account, and they
+    /// have not registered a key in settings yet.
     CursorNotConnected,
     /// The mentioner has not connected their ChatGPT account for Codex.
     CodexNotConnected,

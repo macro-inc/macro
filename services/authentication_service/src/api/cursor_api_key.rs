@@ -22,7 +22,7 @@ pub(in crate::api) mod list_cursor_models;
 pub(in crate::api) mod put_cursor_api_key;
 pub(in crate::api) mod put_cursor_default_model;
 
-/// Routes for the settings surface's Cursor connection.
+/// Routes for the settings surface's Grok Build (formerly Cursor) connection.
 pub fn router() -> Router<ApiContext> {
     Router::new()
         .route("/", get(get_cursor_api_key::handler))
@@ -34,7 +34,7 @@ pub fn router() -> Router<ApiContext> {
         .route("/default-model", put(put_cursor_default_model::handler))
 }
 
-/// What settings needs to render the Cursor connection.
+/// What settings needs to render the Grok Build connection.
 ///
 /// Deliberately thin. `registered` drives the whole UI; `updatedAt` lets it say
 /// when the key was last replaced, which is the only thing a user can check
@@ -48,7 +48,7 @@ pub fn router() -> Router<ApiContext> {
 pub struct CursorApiKeyStatus {
     /// Whether this user has a key stored.
     pub registered: bool,
-    /// The Cursor model id this user's sessions start on, when they have
+    /// The Grok Build model id this user's sessions start on, when they have
     /// chosen one. `None` means the deployment default is in effect — the
     /// settings dropdown shows that as its resting value.
     pub default_model_id: Option<String>,
@@ -63,17 +63,17 @@ pub struct CursorApiKeyStatus {
 /// Everything the three handlers can fail with.
 #[derive(Debug, thiserror::Error)]
 pub enum CursorApiKeyError {
-    /// The supplied value does not look like a Cursor API key.
-    #[error("value does not look like a Cursor API key")]
+    /// The supplied value does not look like a Grok Build API key.
+    #[error("value does not look like a Grok Build API key")]
     MalformedKey,
     /// An operation that needs a connected account was attempted without one,
     /// such as listing the account's available models before pasting a key.
-    #[error("connect a Cursor API key first")]
+    #[error("connect a Grok Build API key first")]
     NotConnected,
-    /// Cursor's own API could not be reached or refused the request — listing
+    /// Grok Build's own API could not be reached or refused the request — listing
     /// models, say. Distinct from [`Self::Internal`] so the client can tell
-    /// "Cursor is having a moment" from "we broke".
-    #[error("Cursor's API is unavailable right now")]
+    /// "Grok Build is having a moment" from "we broke".
+    #[error("Grok Build's API is unavailable right now")]
     CursorUnavailable,
     /// Encryption or persistence failed.
     #[error("internal error")]

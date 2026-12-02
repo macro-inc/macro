@@ -6,10 +6,10 @@
  */
 
 /**
- * Explicit GitHub repository for a managed Cursor session, as one of the
+ * Explicit GitHub repository for a managed Grok Build session, as one of the
 urls `GET /agent-repositories` lists for the caller. Access is checked
 for the session owner. On a managed request that names no `botId`,
-this starts the session as Cursor — the only managed persona that
+this starts the session as Grok Build — the only managed persona that
 honors a repository. For external sessions this is informational:
 cloning it is the runtime operator's job.
  */

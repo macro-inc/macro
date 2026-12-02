@@ -38,7 +38,7 @@ export const PR_ORIGIN_TOOLS: readonly PrOriginTool[] = [
 export const PR_ORIGIN_LABELS: Record<PrOriginTool, string> = {
   claude: 'Claude',
   codex: 'Codex',
-  cursor: 'Cursor',
+  cursor: 'Grok Build',
   devin: 'Devin',
   copilot: 'Copilot',
   jules: 'Jules',

@@ -221,7 +221,7 @@ export function AgentWorkflow(props: { phase: number }) {
               person: 'teo',
               text: (
                 <>
-                  <span class="homepage-person-mention">@Cursor</span>{' '}
+                  <span class="homepage-person-mention">@Grok Build</span>{' '}
                   investigate the failing deploy and fix it on this branch.
                 </>
               ),

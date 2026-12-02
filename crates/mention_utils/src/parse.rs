@@ -70,8 +70,13 @@ pub struct ParsedUserMention<'a> {
 impl ParsedUserMention<'_> {
     /// Display name for a mentioned bot. Prefers the names written into the
     /// tag by the composer, then the first-party bot registry, so a bot never
-    /// renders under another bot's name.
+    /// renders under another bot's name. Grok Build always reads as its
+    /// handle, `@build`, as it does in the app, including mentions written
+    /// while it was Cursor.
     fn bot_display_name(&self, bot: &BotIdStr<'_>) -> &str {
+        if bot.bot_id() == bot_id::CURSOR_BOT_ID {
+            return bot_id::CURSOR_MENTION_LABEL;
+        }
         [self.display_name.as_deref(), self.email.as_deref()]
             .into_iter()
             .flatten()

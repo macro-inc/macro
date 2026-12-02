@@ -64,7 +64,7 @@ async fn rejection_skips_the_entire_judge_including_image_preparation_and_acks()
             .with_admission(admission.clone());
             assert!(
                 service
-                    .evaluate(&posted)
+                    .evaluate(&posted, TextHandles::Read)
                     .await
                     .expect("ack optional inference")
                     .is_empty()
@@ -83,7 +83,7 @@ async fn explicit_mentions_and_reply_targets_route_without_admission() {
             .with_admission(admission.clone());
         assert_eq!(
             mention_service
-                .evaluate(&message(vec![mention_of(BotId::TEST_A)]))
+                .evaluate(&message(vec![mention_of(BotId::TEST_A)]), TextHandles::Read)
                 .await
                 .unwrap()
                 .len(),
@@ -100,7 +100,10 @@ async fn explicit_mentions_and_reply_targets_route_without_admission() {
             MockImplicitTriggerJudge::new(),
         )
         .with_admission(admission.clone());
-        let events = service.evaluate(&message(vec![])).await.unwrap();
+        let events = service
+            .evaluate(&message(vec![]), TextHandles::Read)
+            .await
+            .unwrap();
         assert_eq!(
             existing_channel_metadata(&events).kind,
             ThreadMessageKind::ExplicitReply
@@ -128,7 +131,10 @@ async fn admitted_inference_uses_the_sender_and_does_not_retry_a_failed_judge() 
             judge_saying(outcome),
         )
         .with_admission(admission.clone());
-        let events = service.evaluate(&message(vec![])).await.unwrap();
+        let events = service
+            .evaluate(&message(vec![]), TextHandles::Read)
+            .await
+            .unwrap();
         assert_eq!(!events.is_empty(), expected);
         assert_eq!(admission.calls.load(Ordering::SeqCst), 1);
     }

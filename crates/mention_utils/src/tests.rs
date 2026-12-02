@@ -191,11 +191,11 @@ fn bot_mention_renders_display_name() {
 }
 
 #[test]
-fn cursor_bot_mention_renders_cursor_not_macro() {
+fn grok_build_mention_written_as_cursor_renders_its_handle() {
     let input = r#"<m-user-mention>{"userId":"bot|00000000-0000-0000-0000-00000000c5c5","email":"Cursor","displayName":"Cursor"}</m-user-mention> investigate this"#;
     let parsed = ParsedXmlText::parse(input).unwrap();
     let rendered = PlainTextFormatter::format_xml_text(parsed).0;
-    assert_eq!(rendered, "Cursor investigate this");
+    assert_eq!(rendered, "@build investigate this");
 }
 
 #[test]
@@ -217,18 +217,18 @@ fn team_bot_mention_renders_email_field_as_name() {
 #[test]
 fn system_bot_mention_without_name_fields_uses_registry() {
     let input =
-        r#"<m-user-mention>{"userId":"bot|00000000-0000-0000-0000-00000000c5c5"}</m-user-mention>"#;
+        r#"<m-user-mention>{"userId":"bot|00000000-0000-0000-0000-00000000c0de"}</m-user-mention>"#;
     let parsed = ParsedXmlText::parse(input).unwrap();
     let rendered = PlainTextFormatter::format_xml_text(parsed).0;
-    assert_eq!(rendered, "Cursor");
+    assert_eq!(rendered, "Codex");
 }
 
 #[test]
 fn bot_mention_ignores_blank_name_fields() {
-    let input = r#"<m-user-mention>{"userId":"bot|00000000-0000-0000-0000-00000000c5c5","email":"","displayName":" "}</m-user-mention>"#;
+    let input = r#"<m-user-mention>{"userId":"bot|00000000-0000-0000-0000-00000000c0de","email":"","displayName":" "}</m-user-mention>"#;
     let parsed = ParsedXmlText::parse(input).unwrap();
     let rendered = PlainTextFormatter::format_xml_text(parsed).0;
-    assert_eq!(rendered, "Cursor");
+    assert_eq!(rendered, "Codex");
 }
 
 #[test]

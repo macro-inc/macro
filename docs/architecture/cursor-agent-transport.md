@@ -1,6 +1,9 @@
 # Cursor-managed agents as a third session transport
 
-Status: implemented. This is the design as built; where the shipped code
+Status: implemented. Cursor has since been renamed Grok Build: its bot's
+handle is `@build`, and `@cursor` stays an alias (`bot_id::SystemBot::aliases`)
+that chips and plain text still reach. The rest of this page keeps the names
+it was written with. This is the design as built; where the shipped code
 diverged from the original draft the text says so rather than describing a plan
 that no longer exists.
 

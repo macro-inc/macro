@@ -6,7 +6,7 @@
  */
 
 /**
- * The Cursor model id this user's sessions start on, when they have
+ * The Grok Build model id this user's sessions start on, when they have
 chosen one. `None` means the deployment default is in effect — the
 settings dropdown shows that as its resting value.
  */

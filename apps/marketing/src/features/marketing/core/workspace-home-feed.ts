@@ -25,7 +25,7 @@ export const sampleHomeFeed: { title: string; items: HomeFeedItem[] }[] = [
         view: 'agents',
         id: 'deploy',
         coding: true,
-        title: 'Cursor · Fix the deploy pipeline',
+        title: 'Grok Build · Fix the deploy pipeline',
       },
       { view: 'messages', id: 'launch', title: 'launch' },
       {
@@ -80,7 +80,7 @@ export const sampleHomeFeed: { title: string; items: HomeFeedItem[] }[] = [
         view: 'agents',
         id: 'release-notes',
         coding: true,
-        title: 'Cursor · Prepare the release notes',
+        title: 'Grok Build · Prepare the release notes',
       },
       { view: 'messages', id: 'customers', title: 'customers' },
     ],

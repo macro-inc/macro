@@ -80,8 +80,8 @@ export function RouteGithub() {
         />
         <FeaturePageSection
           id="coding-agents"
-          title="@mention Cursor, merge from Macro Chat."
-          description="Tag Cursor or another coding agent right inside Macro Chat to investigate and open a branch. Review the diff and merge the PR without leaving the channel."
+          title="@mention Grok Build, merge from Macro Chat."
+          description="Tag Grok Build or another coding agent right inside Macro Chat to investigate and open a branch. Review the diff and merge the PR without leaving the channel."
           screen={featureScreens['coding-agents']}
         />
         <FeaturePageSection

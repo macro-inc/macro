@@ -1,8 +1,12 @@
 //! Parent-independent parsing of message mention identities.
 
+use super::events::MessagePostedMetadata;
 use super::models::SimpleMention;
 use bot_id::{BotId, BotIdStr};
 use std::collections::HashSet;
+
+#[cfg(test)]
+mod test;
 
 /// Entity type used by message mentions that target a bot.
 pub const BOT_MENTION_ENTITY_TYPE: &str = "bot";
@@ -31,6 +35,55 @@ pub fn bot_mention_ids(mentions: &[SimpleMention]) -> Vec<BotId> {
                 .filter(|id| *id == bot_id::MACRO_AI_BOT_ID),
             _ => None,
         })
+        .filter(|id| seen.insert(*id))
+        .collect()
+}
+
+/// Whether a post's plain-text `@handle`s are read.
+///
+/// A direct post is read: a person's, or one a bot made for a person
+/// (a routine, a code-mode program, an MCP client). An agent session's
+/// finished reply is not, so an agent that tells someone to "mention
+/// @build" starts nothing; it reaches another agent only through a chip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextHandles {
+    /// Read the post's typed handles.
+    Read,
+    /// Count only its chips.
+    Skip,
+}
+
+/// First-party bots a post names by a plain-text `@handle`
+/// ([`bot_id::system_bot_by_text_handle`]), so `@build`, or the former
+/// `@cursor`, typed without picking the mention chip reaches Grok Build.
+///
+/// Empty for [`TextHandles::Skip`] and for a post nobody invoked (an
+/// unattributed bot post). Never the sending bot itself.
+pub fn text_mentioned_bot_ids(
+    posted: &MessagePostedMetadata,
+    text_handles: TextHandles,
+) -> Vec<BotId> {
+    if text_handles == TextHandles::Skip || posted.invoking_user().is_none() {
+        return Vec::new();
+    }
+
+    let sender = posted.sender.as_bot().map(|bot| bot.bot_id());
+    let mut seen = HashSet::new();
+    mention_utils::text_handles::plain_text_handles(&posted.content)
+        .into_iter()
+        .filter_map(|handle| bot_id::system_bot_by_text_handle(&handle))
+        .map(|bot| bot.id)
+        .filter(|id| Some(*id) != sender && seen.insert(*id))
+        .collect()
+}
+
+/// Every bot a post reaches: its chips, then the bots it names as text
+/// ([`text_mentioned_bot_ids`]).
+pub fn mentioned_bot_ids(posted: &MessagePostedMetadata, text_handles: TextHandles) -> Vec<BotId> {
+    let mut seen = HashSet::new();
+    bot_mention_ids(&posted.mentions)
+        .into_iter()
+        .chain(text_mentioned_bot_ids(posted, text_handles))
         .filter(|id| seen.insert(*id))
         .collect()
 }

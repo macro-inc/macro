@@ -119,9 +119,9 @@ export function RouteAgents() {
             <div class="agents-connection-path">
               <h3>Macro inside your agent</h3>
               <p>
-                Use Macro from Claude, ChatGPT, Cursor, or another MCP client.
-                Search your workspace and work with its documents and tasks from
-                there.
+                Use Macro from Claude, ChatGPT, Grok Build, or another MCP
+                client. Search your workspace and work with its documents and
+                tasks from there.
               </p>
               <a class="agents-setup-link" href="/docs/AI/mcp/overview">
                 Connect with MCP <ArrowUpRight aria-hidden="true" />

@@ -10,8 +10,8 @@
 
 Id, name and family: the dropdown lists models, not the hundreds of
 parameter variants each carries. The chosen id's parameters are resolved to
-Cursor's default variant at session start. The family is the same heading
-the Cursor ACP agent groups its session model select under, so the settings
+Grok Build's default variant at session start. The family is the same heading
+the Grok Build ACP agent groups its session model select under, so the settings
 picker and the in-session picker read the same way.
  */
 export interface CursorModelOption {

@@ -1,3 +1,4 @@
+import { agentSearchAliases } from '@core/constant/cursorAgent';
 import { type UserItem, useQuickAccess } from '@core/context/quickAccess';
 import { UNANSWERED_SEARCH_LIMIT_MS } from '@core/context/quickAccess/projected-list';
 import { useEmail, useUserId } from '@core/context/user';
@@ -93,6 +94,13 @@ const GROUPS = [
   },
 ] as const;
 
+/** An agent's search aliases, appended to its search text. */
+function searchAliases(id: string): string {
+  return agentSearchAliases(id)
+    .map((alias) => ` | ${alias}`)
+    .join('');
+}
+
 /**
  * Hook for managing user mentions in the mentions menu.
  * Handles user list retrieval, search, filtering, and special groups.
@@ -161,7 +169,7 @@ export function useUsersMention(
 
     return createFreshSearch<UserItem>({
       config: { ...baseConfig, ...NAME_MATCH_RANKING },
-      getName: (item) => item.searchText,
+      getName: (item) => `${item.searchText}${searchAliases(item.id)}`,
       getDisplayName: (item) => item.data.name || item.data.email,
       isPersonItem: (item) => !isBotMentionUser(item),
       getTimestamp: (item) => ({

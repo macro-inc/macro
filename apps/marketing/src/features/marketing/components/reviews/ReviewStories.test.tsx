@@ -125,7 +125,7 @@ it('shows one coding-agent response with an openable session and PR', async () =
   ).toHaveLength(1);
   expect(view.getByText('#491 · Fix mobile sign-in')).toBeTruthy();
   fireEvent.click(view.getByRole('button', { name: 'Open session' }));
-  expect(view.getByText('Cursor · Fix mobile sign-in')).toBeTruthy();
+  expect(view.getByText('Grok Build · Fix mobile sign-in')).toBeTruthy();
   fireEvent.click(view.getByRole('button', { name: 'Changes' }));
   expect(
     view.getByRole('region', { name: 'Pull request changes' })
@@ -141,7 +141,7 @@ it('uses completed local states for reduced motion', () => {
   expect(view.container.querySelector('.demo-cursor')).toBeNull();
 });
 
-it('keeps Julia’s request and one completed Cursor PR response in the original bug thread', () => {
+it('keeps Julia’s request and one completed Grok Build PR response in the original bug thread', () => {
   const view = render(() => <GithubConversationDemo agent />);
   const thread = view.container.querySelector<HTMLElement>(
     '[data-thread-id="bug"]'

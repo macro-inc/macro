@@ -10,6 +10,6 @@ import type { CursorModelOption } from './cursorModelOption';
  * The models this account may choose from.
  */
 export interface CursorModelsResponse {
-  /** The offered models, in the order Cursor returned them. */
+  /** The offered models, in the order Grok Build returned them. */
   models: CursorModelOption[];
 }

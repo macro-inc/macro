@@ -132,7 +132,9 @@ export function CursorDefaultModel(props: { triggerClass?: string }) {
         when={!cursorModels.isError}
         fallback={
           <div class="flex items-center gap-2">
-            <p class="text-xs text-negative">Could not load Cursor models.</p>
+            <p class="text-xs text-negative">
+              Could not load Grok Build models.
+            </p>
             <Button
               type="button"
               variant="secondary"
@@ -150,7 +152,7 @@ export function CursorDefaultModel(props: { triggerClass?: string }) {
           when={modelData()?.status === 'available'}
           fallback={
             <p class="text-xs text-ink-muted">
-              Cursor does not support model selection.
+              Grok Build does not support model selection.
             </p>
           }
         >

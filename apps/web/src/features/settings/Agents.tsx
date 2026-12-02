@@ -126,7 +126,7 @@ type AgentSummary = {
   tag: string;
   avatarUrl?: string;
   instructions: string;
-  /** "In Macro", "In Cursor", … for the row's subtitle. */
+  /** "In Macro", "In Grok Build", … for the row's subtitle. */
   whereItRuns: string;
   defaultModel: string;
   channelSummary: string;
@@ -227,7 +227,7 @@ export function Agents(props: {
         if (target.harness === 'cursor') {
           return {
             id: 'cursor',
-            name: 'Cursor',
+            name: 'Grok Build',
             kind: 'builtin',
             allowPermissionBypass: true,
             target,
@@ -583,7 +583,7 @@ function savedModelId(agent: AgentWithHarnessId): string {
 
 function whereItRunsLabel(id: string, harness?: ConnectedHarness): string {
   if (id === 'in-memory') return 'In Macro';
-  if (id === 'cursor') return 'In Cursor';
+  if (id === 'cursor') return 'In Grok Build';
   // Any other id is a registered macrod harness uuid; if it is not in the
   // connected list any more, the harness has been removed.
   if (harness?.computer)
@@ -1428,11 +1428,11 @@ function AgentEditorPage(props: {
                   </WhereItRunsOption>
                   <WhereItRunsOption
                     value="cursor"
-                    title="In Cursor"
+                    title="In Grok Build"
                     description={
                       cursorHarness()
-                        ? 'Runs as a Cursor Cloud agent on your Cursor plan.'
-                        : 'Connect Cursor first. Runs as a Cursor Cloud agent on your Cursor plan.'
+                        ? 'Runs as a Grok Build cloud agent on your Grok Build plan.'
+                        : 'Connect Grok Build first. Runs as a Grok Build cloud agent on your Grok Build plan.'
                     }
                     icon={<CursorIcon />}
                     checked={harnessId() === 'cursor'}
@@ -1444,7 +1444,7 @@ function AgentEditorPage(props: {
                           variant="ghost"
                           size="sm"
                           class="text-ink"
-                          aria-label="Connect Cursor"
+                          aria-label="Connect Grok Build"
                           disabled={busy()}
                           onClick={() => setSetup('cursor')}
                         >

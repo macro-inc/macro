@@ -10,13 +10,14 @@ mod test;
 #[cfg(feature = "admission")]
 use ai_billing::{AiAdmissionService, AiFeature, DisabledAiAdmissionService};
 
+use crate::domain::text_mentions::{NoTextMentions, TextMentionRollout};
 use agent_session::domain::error::Result;
 use agent_session::domain::model::{AgentSession, AgentSessionId, ThreadSession};
 use agent_session::domain::ports::AgentSessionRepo;
 use bot_id::BotId;
 use bots::domain::models::{Agent, AgentChannelScope, Bot, BotKind, BotOwner};
 use entity_access::domain::models::EntityAccessReceipt;
-use messages::domain::mentions::bot_mention_ids;
+use messages::domain::mentions::{TextHandles, bot_mention_ids, text_mentioned_bot_ids};
 use messages::domain::service::MessageWrite;
 use messages::domain::{events::MessagePostedMetadata, models::MessageParent};
 
@@ -207,6 +208,7 @@ pub struct AgentTriggerService<Repo, Bots, Teams, Channels, Replies, Judge, Hist
     judge: Judge,
     history: History,
     conversations: Option<Arc<dyn ConversationRouting>>,
+    text_mentions: Arc<dyn TextMentionRollout>,
     #[cfg(feature = "admission")]
     admission: Arc<dyn AiAdmissionService>,
 }
@@ -242,6 +244,7 @@ where
             judge,
             history,
             conversations: None,
+            text_mentions: Arc::new(NoTextMentions),
             #[cfg(feature = "admission")]
             admission: Arc::new(DisabledAiAdmissionService),
         }
@@ -251,6 +254,13 @@ where
     /// or thread replies.
     pub fn with_conversations(mut self, router: Arc<dyn ConversationRouting>) -> Self {
         self.conversations = Some(router);
+        self
+    }
+
+    /// Let typed `@handle`s reach the bots `rollout` allows. Without it only
+    /// chips start sessions.
+    pub fn with_text_mentions(mut self, rollout: Arc<dyn TextMentionRollout>) -> Self {
+        self.text_mentions = rollout;
         self
     }
 
@@ -447,7 +457,11 @@ where
         agent.trigger.inferred.threshold = tracing::field::Empty,
         agent.trigger.inferred.bot_id = tracing::field::Empty,
     ))]
-    pub async fn evaluate(&self, posted: &MessagePostedMetadata) -> Result<Vec<TriggerDecision>> {
+    pub async fn evaluate(
+        &self,
+        posted: &MessagePostedMetadata,
+        text_handles: TextHandles,
+    ) -> Result<Vec<TriggerDecision>> {
         let Some(user) = posted.invoking_user() else {
             return Ok(Vec::new());
         };
@@ -468,7 +482,7 @@ where
                 ConversationDecision::Deliver(decisions) => return Ok(decisions),
             }
         }
-        let mut mentioned = bot_mention_ids(&posted.mentions);
+        let mut mentioned = self.mentioned_bots(posted, text_handles, &user).await;
         mentioned.sort_by_key(ToString::to_string);
         tracing::Span::current().record(
             "message.scope",
@@ -501,6 +515,23 @@ where
         }
 
         Ok(events)
+    }
+
+    /// The post's chips, then the bots it names by a typed handle that
+    /// `user` is in the rollout of.
+    async fn mentioned_bots(
+        &self,
+        posted: &MessagePostedMetadata,
+        text_handles: TextHandles,
+        user: &MacroUserIdStr<'static>,
+    ) -> Vec<BotId> {
+        let mut mentioned = bot_mention_ids(&posted.mentions);
+        for bot in text_mentioned_bot_ids(posted, text_handles) {
+            if !mentioned.contains(&bot) && self.text_mentions.reaches(user, bot).await {
+                mentioned.push(bot);
+            }
+        }
+        mentioned
     }
 
     #[tracing::instrument(

@@ -9,6 +9,6 @@
  * The key the user pasted.
  */
 export interface PutCursorApiKeyRequest {
-  /** A Cursor API key: `grok_…`, or `crsr_…` for older keys. */
+  /** A Grok Build API key: `grok_…`, or `crsr_…` for older keys. */
   apiKey: string;
 }

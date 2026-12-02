@@ -13,6 +13,9 @@ AI editors, lexical, and notification text.
   formatters (`PlainTextFormatter`) that turn tagged text into plain text for
   notification bodies, digests, and search.
 - `src/serialize.rs`: writes mentions as chip XML.
+- `src/text_handles.rs`: `@handle` written as plain text (outside chips and
+  code, never an email address), which agent triggers resolve through
+  `bot_id::system_bot_by_text_handle`.
 - `src/tests.rs`: round-trip parse/serialize cases.
 
 ## Scope
@@ -41,6 +44,8 @@ AI editors, lexical, and notification text.
 
 ## Gotchas
 
+- Grok Build's chip renders as `@build` in plain text whatever name it was
+  written with (older ones say Cursor); other bots render their name.
 - New chip parsers should use `nom`, matching the rest of this crate, rather
   than hand-rolled string scanning.
 - Agents leave `documentName` empty or omit it (the app shows the live name),

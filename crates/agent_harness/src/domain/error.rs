@@ -30,7 +30,7 @@ pub enum HarnessError {
     /// whose session never answers. Closing that needs a way to post a failure
     /// back to the thread, which [`crate::domain::ports::SessionAnnouncer`]
     /// does not have — it announces sessions and nothing else.
-    #[error("connect your Cursor account in Settings → Agents → Harness to use @cursor")]
+    #[error("connect your Grok Build account in Settings → Agents → Harness to use @build")]
     CursorNotConnected,
     /// The agent would not open an ACP session.
     #[error("acp handshake failed: {0}")]

@@ -41,8 +41,8 @@ describe('harnessDisplayName', () => {
     expect(harnessDisplayName('sandbox')).toBe('Macro Agent');
   });
 
-  it('names the Cursor runtime', () => {
-    expect(harnessDisplayName('cursor')).toBe('Cursor');
+  it('names the Grok Build runtime', () => {
+    expect(harnessDisplayName('cursor')).toBe('Grok Build');
   });
 
   it('leaves registered harness names alone', () => {
@@ -66,7 +66,7 @@ describe('harnessTitle', () => {
 
 describe('sessionHarnessTitle', () => {
   it.each([
-    [CURSOR_BOT_ID, 'Cursor'],
+    [CURSOR_BOT_ID, 'Grok Build'],
     [CODEX_BOT_ID, 'Codex Cloud'],
   ] as const)(
     'names a %s session from the bot even when the row says opencode',

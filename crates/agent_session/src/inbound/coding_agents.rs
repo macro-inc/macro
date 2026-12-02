@@ -92,7 +92,7 @@ struct ListRequest {
 /// The coding agents the caller can start a session as right now.
 #[derive(Serialize, ToSchema)]
 pub struct CodingAgentsResponse {
-    /// Available coding personas, built-in ones such as Cursor first.
+    /// Available coding personas, built-in ones such as Grok Build first.
     pub agents: Vec<CodingAgent>,
 }
 
@@ -172,7 +172,7 @@ async fn list<Service: CodingAgentService, Auth: MacroAuthorizationService>(
 
 /// List the coding agents the caller can start a session as: the same
 /// personas the `ListCodingAgents` tool offers, including built-in ones whose
-/// runtime the caller has connected (Cursor once its key is saved).
+/// runtime the caller has connected (Grok Build once its key is saved).
 #[utoipa::path(
     get,
     path = "/coding-agents",

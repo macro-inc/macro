@@ -107,7 +107,7 @@ it('keeps pasted HTML out of the draft and preserves existing mention nodes', ()
   expect(editor.textContent).toBe('@Teo plain text');
 });
 
-it('renders Claude and Cursor as person mentions in both editors and sent messages', () => {
+it('renders Claude and Grok Build as person mentions in both editors and sent messages', () => {
   render(() => (
     <>
       <DemoMentionMenu />
@@ -117,17 +117,17 @@ it('renders Claude and Cursor as person mentions in both editors and sent messag
     </>
   ));
   const editor = screen.getByRole('textbox', { name: 'Message' });
-  for (const name of ['claude', 'cursor']) {
+  for (const name of ['claude', 'grok']) {
     typeAtEnd(editor, `@${name}`);
     fireEvent.keyDown(editor, { key: 'Enter' });
   }
-  expect(editor.textContent).toBe('@Claude @Cursor ');
+  expect(editor.textContent).toBe('@Claude @Grok Build ');
   expect(editor.querySelectorAll('.mention-person')).toHaveLength(2);
   expect(editor.querySelector('.demo-mention-icon')).toBeNull();
   const result = render(() => (
     <DemoMentionText text={serializeDemoEditor(editor)} />
   ));
-  expect(result.container.textContent).toBe('@Claude @Cursor ');
+  expect(result.container.textContent).toBe('@Claude @Grok Build ');
   expect(result.container.querySelector('.demo-mention-icon')).toBeNull();
 });
 

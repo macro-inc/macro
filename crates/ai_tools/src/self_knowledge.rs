@@ -81,7 +81,7 @@ channels.
   event-system
 - Agents you run yourself: https://macro.com/docs/AI/bring-your-own.md (Claude
   Code, Codex, and other local agents through macrod) ·
-  https://macro.com/docs/AI/cursor.md (Cursor)
+  https://macro.com/docs/AI/cursor.md (Grok Build, formerly Cursor)
 - MCP: https://macro.com/docs/AI/mcp/overview.md
 - Other: https://macro.com/docs/account/teams.md ·
   https://macro.com/docs/switch-to-macro.md ·

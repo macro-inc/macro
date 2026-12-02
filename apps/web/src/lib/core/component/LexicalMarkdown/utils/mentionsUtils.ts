@@ -1,5 +1,6 @@
 import type { BlockAlias, BlockName } from '@core/block';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
+import { CURSOR_BOT_HANDLE, isCursorBotId } from '@core/constant/cursorAgent';
 import type { EntityItem, QuickAccessItem } from '@core/context/quickAccess';
 import { trackMention } from '@core/signal/mention';
 import type { ChannelWithParticipants, IUser } from '@core/user';
@@ -75,6 +76,7 @@ type DateItem = ParsedDate & {
 };
 
 function getUserMentionDisplayName(user: IUser): string {
+  if (isCursorBotId(user.id)) return CURSOR_BOT_HANDLE;
   const name = user.name.trim();
   if (name && name !== user.email) return name.split(/\s+/)[0] || name;
   return user.email.split('@')[0] || user.email;

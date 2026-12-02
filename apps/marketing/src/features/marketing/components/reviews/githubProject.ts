@@ -99,7 +99,7 @@ export function createGithubWorkspace(agent = false) {
                 id: 'request',
                 person: 'julia' as const,
                 time: '9:54 AM',
-                body: '@[Cursor](demo-mention:cursor) can you fix this?',
+                body: '@[Grok Build](demo-mention:cursor) can you fix this?',
                 replyTo: 'bug',
                 taskId: GITHUB_TASK,
               },

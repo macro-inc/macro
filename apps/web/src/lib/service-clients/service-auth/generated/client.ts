@@ -991,7 +991,7 @@ export const cancelCodexLogin = async (
 /**
  * Never returns the key, or any part of it. There is no screen that needs one,
 and a masked key still leaks its length and alphabet.
- * @summary Whether the caller has a Cursor API key registered.
+ * @summary Whether the caller has a Grok Build API key registered.
  */
 export type getCursorApiKeyResponse200 = {
   data: CursorApiKeyStatus;
@@ -1047,9 +1047,9 @@ export const getCursorApiKey = async (
 /**
  * The key is validated on shape alone — this cannot distinguish a live key
 from forty random characters behind the right prefix. Confirming it against
-Cursor's `GET /v1/me` is the obvious improvement, and is what would let this
+Grok Build's `GET /v1/me` is the obvious improvement, and is what would let this
 report the connected account rather than only that a key exists.
- * @summary Registers or replaces the caller's Cursor API key.
+ * @summary Registers or replaces the caller's Grok Build API key.
  */
 export type putCursorApiKeyResponse200 = {
   data: CursorApiKeyStatus;
@@ -1112,13 +1112,13 @@ export const putCursorApiKey = async (
 };
 
 /**
- * This does **not** revoke the key at Cursor — it keeps working everywhere
-else it is used, and only Cursor can revoke it. Any UI offering this has to
+ * This does **not** revoke the key at Grok Build — it keeps working everywhere
+else it is used, and only Grok Build can revoke it. Any UI offering this has to
 say so rather than implying otherwise.
 
 Deleting when there is nothing to delete succeeds: the caller's intent is
 "I should have no key registered", and that is already true.
- * @summary Forgets the caller's Cursor API key.
+ * @summary Forgets the caller's Grok Build API key.
  */
 export type deleteCursorApiKeyResponse200 = {
   data: CursorApiKeyStatus;
@@ -1174,13 +1174,13 @@ export const deleteCursorApiKey = async (
 
 /**
  * Stores the id and effort value only; the other parameters are resolved from
-Cursor's own variants at session start. Saving a model without an effort
+Grok Build's own variants at session start. Saving a model without an effort
 clears the previous effort, which belonged to the previous model. Not
 validated against the live model list here — the settings controls offer
 only real values, and a stale id or effort degrades to the deployment or
-model default at spawn rather than failing, so a round trip to Cursor on
+model default at spawn rather than failing, so a round trip to Grok Build on
 every save would buy nothing.
- * @summary Choose the model, and optionally the effort, this user's `@cursor` sessions
+ * @summary Choose the model, and optionally the effort, this user's `@build` (Grok Build) sessions
 start on.
  */
 export type putCursorDefaultModelResponse200 = {
@@ -1248,11 +1248,11 @@ export const putCursorDefaultModel = async (
 
 /**
  * Reached only from the settings dropdown, so it decrypts the user's own key
-and asks Cursor directly — the list is per-account and changes, so there is
-nothing to cache statically. Reuses the harness's Cursor client rather than
+and asks Grok Build directly — the list is per-account and changes, so there is
+nothing to cache statically. Reuses the harness's Grok Build client rather than
 reimplementing the `/v1/models` parse, keeping one source of truth for what
 a model is.
- * @summary List the models the caller's Cursor account offers.
+ * @summary List the models the caller's Grok Build account offers.
  */
 export type listCursorModelsResponse200 = {
   data: CursorModelsResponse;

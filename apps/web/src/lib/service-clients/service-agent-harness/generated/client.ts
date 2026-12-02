@@ -4380,7 +4380,7 @@ export const listAgentWorkRegistrations = async (
 /**
  * @summary List the coding agents the caller can start a session as: the same
 personas the `ListCodingAgents` tool offers, including built-in ones whose
-runtime the caller has connected (Cursor once its key is saved).
+runtime the caller has connected (Grok Build once its key is saved).
  */
 export type listCodingAgentsResponse200 = {
   data: CodingAgentsResponse;

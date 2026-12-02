@@ -701,7 +701,7 @@ export type CurrentSystemStatus = SystemStatus & {
 };
 
 /**
- * What settings needs to render the Cursor connection.
+ * What settings needs to render the Grok Build connection.
  *
  * Deliberately thin. `registered` drives the whole UI; `updatedAt` lets it say
  * when the key was last replaced, which is the only thing a user can check
@@ -719,7 +719,7 @@ export type CursorApiKeyStatus = {
      */
     defaultEffort?: string | null;
     /**
-     * The Cursor model id this user's sessions start on, when they have
+     * The Grok Build model id this user's sessions start on, when they have
      * chosen one. `None` means the deployment default is in effect — the
      * settings dropdown shows that as its resting value.
      */
@@ -739,8 +739,8 @@ export type CursorApiKeyStatus = {
  *
  * Id, name and family: the dropdown lists models, not the hundreds of
  * parameter variants each carries. The chosen id's parameters are resolved to
- * Cursor's default variant at session start. The family is the same heading
- * the Cursor ACP agent groups its session model select under, so the settings
+ * Grok Build's default variant at session start. The family is the same heading
+ * the Grok Build ACP agent groups its session model select under, so the settings
  * picker and the in-session picker read the same way.
  */
 export type CursorModelOption = {
@@ -763,7 +763,7 @@ export type CursorModelOption = {
  */
 export type CursorModelsResponse = {
     /**
-     * The offered models, in the order Cursor returned them.
+     * The offered models, in the order Grok Build returned them.
      */
     models: Array<CursorModelOption>;
 };
@@ -1942,7 +1942,7 @@ export type PutAgentApiKeyRequest = {
  */
 export type PutCursorApiKeyRequest = {
     /**
-     * A Cursor API key: `grok_…`, or `crsr_…` for older keys.
+     * A Grok Build API key: `grok_…`, or `crsr_…` for older keys.
      */
     apiKey: string;
 };
@@ -1957,7 +1957,7 @@ export type PutCursorDefaultModelRequest = {
      */
     effort?: string | null;
     /**
-     * A Cursor model id (e.g. `grok-4.6`), or `null` to clear the choice and
+     * A Grok Build model id (e.g. `grok-4.6`), or `null` to clear the choice and
      * fall back to the deployment default.
      */
     modelId?: string | null;

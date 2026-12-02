@@ -13,15 +13,15 @@ use crate::api::context::{ApiContext, AuthorizationService};
 #[derive(Debug, serde::Serialize, serde::Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PutCursorApiKeyRequest {
-    /// A Cursor API key: `grok_…`, or `crsr_…` for older keys.
+    /// A Grok Build API key: `grok_…`, or `crsr_…` for older keys.
     pub api_key: String,
 }
 
-/// Registers or replaces the caller's Cursor API key.
+/// Registers or replaces the caller's Grok Build API key.
 ///
 /// The key is validated on shape alone — this cannot distinguish a live key
 /// from forty random characters behind the right prefix. Confirming it against
-/// Cursor's `GET /v1/me` is the obvious improvement, and is what would let this
+/// Grok Build's `GET /v1/me` is the obvious improvement, and is what would let this
 /// report the connected account rather than only that a key exists.
 #[utoipa::path(
     put,

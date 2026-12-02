@@ -520,12 +520,12 @@ describe('Input slots', () => {
     expect(container.querySelector('[data-composer-collapsed]')).toBeNull();
   });
 
-  it('offers Cursor and Codex within their rollouts before account setup', () => {
+  it('offers Grok Build and Codex within their rollouts before account setup', () => {
     editorMocks.cursorEnabled = true;
     editorMocks.codexEnabled = true;
     render(() => <ChannelInput input={baseInput} />);
     expect(editorMocks.mentionUsers?.().map((user) => user.name)).toEqual(
-      expect.arrayContaining(['Cursor', 'Codex'])
+      expect.arrayContaining(['Grok Build', 'Codex'])
     );
   });
 
@@ -562,13 +562,13 @@ describe('Input slots', () => {
     ]);
   });
 
-  it('hides Cursor and Codex outside their rollouts, including supplied bot entries', () => {
+  it('hides Grok Build and Codex outside their rollouts, including supplied bot entries', () => {
     const builtIns = () => [cursorMentionUser(), codexMentionUser()];
     render(() => (
       <ChannelInput input={baseInput} participants={builtIns} bots={builtIns} />
     ));
     const names = editorMocks.mentionUsers?.().map((user) => user.name);
-    expect(names).not.toContain('Cursor');
+    expect(names).not.toContain('Grok Build');
     expect(names).not.toContain('Codex');
   });
 

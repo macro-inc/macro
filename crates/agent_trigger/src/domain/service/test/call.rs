@@ -31,7 +31,7 @@ async fn system_mentions_in_first_and_later_call_messages_preserve_the_call_root
         let (replies, judge) = no_implicit();
         let service = service_reading(sessions_without_existing(), bots, replies, judge, history);
 
-        let events = service.evaluate(&posted).await.unwrap();
+        let events = service.evaluate(&posted, TextHandles::Read).await.unwrap();
         let [TriggerDecision::Open { bot_id, message }] = events.as_slice() else {
             panic!("expected a new call agent session, got {events:?}");
         };
@@ -163,7 +163,7 @@ async fn call_mentions_route_followups_to_the_session_at_the_call_root() {
     let (replies, judge) = no_implicit();
 
     let events = service(sessions, bots, replies, judge)
-        .evaluate(&posted)
+        .evaluate(&posted, TextHandles::Read)
         .await
         .unwrap();
     let decision = existing_channel_metadata(&events);
@@ -189,7 +189,7 @@ async fn queued_call_mentions_cannot_invoke_after_write_access_is_revoked() {
     );
     assert!(
         service
-            .evaluate(&call_message(false))
+            .evaluate(&call_message(false), TextHandles::Read)
             .await
             .unwrap()
             .is_empty()

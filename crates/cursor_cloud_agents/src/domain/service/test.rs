@@ -720,12 +720,13 @@ async fn an_error_run_status_fails_the_turn() {
         refusal.notice.map(|notice| *notice),
         Some(FailureNotice {
             kind: FailureNoticeKind::ProviderRunFailed,
-            title: "Cursor run failed".to_owned(),
-            body: "Cursor stopped this run with an error. Open the run in Cursor to see why, \
+            title: "Grok Build run failed".to_owned(),
+            body:
+                "Grok Build stopped this run with an error. Open the run in Grok Build to see why, \
                    then send another message to continue."
-                .to_owned(),
+                    .to_owned(),
             link: Some(FailureLink {
-                label: "Open in Cursor".to_owned(),
+                label: "Open in Grok Build".to_owned(),
                 url: "https://cursor.com/agents/bc-fake".to_owned(),
             }),
         })
@@ -2765,7 +2766,7 @@ async fn an_unconnected_repository_reaches_the_client_as_an_instruction() {
     // What `inbound::acp` puts in the JSON-RPC error, verbatim.
     assert_eq!(
         error.to_string(),
-        "Cursor can't access macro-inc/macro. Connect the repository to Cursor's GitHub app, then prompt again."
+        "Grok Build can't access macro-inc/macro. Connect the repository to Grok Build's GitHub app, then prompt again."
     );
     assert!(
         !error.to_string().contains("repository_access"),
@@ -2808,10 +2809,10 @@ async fn an_exhausted_cursor_budget_reaches_the_client_as_a_notice() {
         .notice
         .as_ref()
         .expect("a spent budget carries a notice");
-    assert_eq!(notice.title, "Cursor billing stopped this message");
+    assert_eq!(notice.title, "Grok Build billing stopped this message");
     assert_eq!(
         notice.link.as_ref().map(|link| link.url.as_str()),
-        Some("https://macro.com/docs/AI/cursor#cursor-usage-and-billing")
+        Some("https://macro.com/docs/AI/cursor#grok-build-usage-and-billing")
     );
     for text in [&refusal.message, &notice.body] {
         assert!(

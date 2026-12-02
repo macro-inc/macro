@@ -53,6 +53,10 @@ for bot mutations that channel bots, agent triggers, and memory build on.
 
 ## Gotchas
 
+- A first-party bot's handle or former handle (`build`, `cursor`, `macro`,
+  `codex`...) is refused on create and on a handle change
+  (`reject_system_handle`): plain-text `@build`/`@cursor` reach Grok Build.
+  A bot that already held one keeps it.
 - Agent create/update/patch must persist `has_agent = true` atomically with
   configuration writes; mention dispatch gates on this flag for every harness.
 - Soft-deleting a harness unbinds its agents (a trigger nulls

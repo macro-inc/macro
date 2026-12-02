@@ -127,7 +127,7 @@ where
             if kind != AgentKind::Cursor {
                 return Err(
                     agent_session::domain::error::AgentSessionError::InvalidRepositorySelection(
-                        "repoUrl needs a Cursor coding agent; choose a Cursor agent persona or \
+                        "repoUrl needs a Grok Build coding agent; choose a Grok Build agent persona or \
                          omit repoUrl",
                     ),
                 );

@@ -48,10 +48,10 @@ describe('buildAgentRoster', () => {
     expect(roster.every((agent) => agent.share === 'system')).toBe(true);
   });
 
-  it('offers to connect Cursor until it is connected', () => {
+  it('offers to connect Grok Build until it is connected', () => {
     const cursor = buildAgentRoster(EMPTY).find((a) => a.id === CURSOR_BOT_ID);
-    expect(cursor?.unavailableReason).toBe('Connect Cursor to start it');
-    expect(cursor?.connectLabel).toBe('Connect Cursor');
+    expect(cursor?.unavailableReason).toBe('Connect Grok Build to start it');
+    expect(cursor?.connectLabel).toBe('Connect Grok Build');
     expect(cursor?.runtime.connected).toBe(false);
 
     const connected = buildAgentRoster({
@@ -98,7 +98,7 @@ describe('buildAgentRoster', () => {
     });
     expect(saved[0]?.unavailableReason).toBeUndefined();
     expect(saved[1]?.share).toBe('team');
-    expect(saved[1]?.runtime).toEqual({ label: 'Cursor', connected: true });
+    expect(saved[1]?.runtime).toEqual({ label: 'Grok Build', connected: true });
     expect(saved[2]?.runtime).toEqual({
       label: 'wolf-laptop',
       connected: false,

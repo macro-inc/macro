@@ -25,7 +25,7 @@ vi.mock('@queries/agents/agents', () => ({
     isSuccess: true,
     data: [
       agent('codex-agent', 'Codex', 'all', 'codex-cloud'),
-      agent(CURSOR_BOT_ID, 'Cursor', 'all', 'cursor'),
+      agent(CURSOR_BOT_ID, 'Grok Build', 'all', 'cursor'),
     ],
   }),
 }));
@@ -90,7 +90,7 @@ describe('availableBotMentionUsers', () => {
     });
   });
 
-  it('updates Cursor mention visibility when the rollout changes', () => {
+  it('updates Grok Build mention visibility when the rollout changes', () => {
     createRoot((dispose) => {
       const [enabled, setEnabled] = createSignal(false);
       flags.cursor = enabled;
@@ -110,27 +110,27 @@ describe('availableBotMentionUsers', () => {
     });
   });
 
-  it('gates built-in Cursor while preserving custom agents regardless of harness', () => {
-    const global = agent('global-cursor', 'Global Cursor', 'all', 'cursor');
+  it('gates built-in Grok Build while preserving custom agents regardless of harness', () => {
+    const global = agent('global-cursor', 'Global Grok Build', 'all', 'cursor');
     const installed = agent(
       'installed-cursor',
-      'Installed Cursor',
+      'Installed Grok Build',
       'selected',
       'cursor'
     );
     const codex = agent('codex', 'Codex', 'all', 'codex-cloud');
     expect(
       availableBotMentionUsers(
-        [bot(CURSOR_BOT_ID, 'Cursor'), installed.bot],
+        [bot(CURSOR_BOT_ID, 'Grok Build'), installed.bot],
         [global, installed, codex],
         false
       ).map((user) => user.id)
     ).toEqual(['bot|installed-cursor', 'bot|global-cursor', 'bot|codex']);
   });
-  it('hides the built-in Cursor bot before agent metadata is available', () => {
+  it('hides the built-in Grok Build bot before agent metadata is available', () => {
     expect(
       availableBotMentionUsers(
-        [bot(CURSOR_BOT_ID, 'Cursor'), bot('custom', 'Custom agent')],
+        [bot(CURSOR_BOT_ID, 'Grok Build'), bot('custom', 'Custom agent')],
         [],
         false
       ).map((user) => user.id)
@@ -208,8 +208,13 @@ describe('availableBotMentionUsers', () => {
     ]);
   });
 
-  it('offers a global Cursor agent before Cursor is connected', () => {
-    const cursorAgent = agent('cursor-agent', 'Cursor agent', 'all', 'cursor');
+  it('offers a global Grok Build agent before Grok Build is connected', () => {
+    const cursorAgent = agent(
+      'cursor-agent',
+      'Grok Build agent',
+      'all',
+      'cursor'
+    );
 
     expect(availableBotMentionUsers([], [cursorAgent], true)).toHaveLength(1);
   });

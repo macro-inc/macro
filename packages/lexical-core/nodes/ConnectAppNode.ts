@@ -18,7 +18,8 @@ const VERSION = 2;
 /**
  * The tag an agent emits when a tool call failed because the person running
  * the session has not connected an app, and the tag the harness posts when
- * `@cursor` was mentioned by someone without a Cursor key. Mirrors the
+ * Grok Build (`@build`, formerly `@cursor`) was mentioned by someone without
+ * a Grok Build key. Mirrors the
  * backend's `CONNECT_APP_TAG`; the payload shape is
  * `{"appSlug": ..., "name": ..., "target"?: ...}`.
  */

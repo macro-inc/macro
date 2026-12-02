@@ -104,19 +104,28 @@ pub const MACRO_CODER_HANDLE: &str = "coder";
 /// Display name for the "Macro Coder" system bot.
 pub const MACRO_CODER_NAME: &str = "Macro Coder";
 
-/// Stable [`BotId`] for the "Cursor" system bot.
+/// Stable [`BotId`] for the Grok Build (formerly Cursor) system bot.
 ///
 /// Mentioning it opens an agent session like [`MACRO_CODER_BOT_ID`] does, but
-/// the session is served by a Cursor cloud agent rather than a Macro-managed
-/// sandbox.
+/// the session is served by a Grok Build cloud agent rather than a
+/// Macro-managed sandbox. The id keeps its old `CURSOR_` name, like the
+/// `cursor` harness slug.
 pub const CURSOR_BOT_ID: BotId =
     BotId::new_from_uuid(Uuid::from_u128(0x0000_0000_0000_0000_0000_0000_0000_c5c5));
 
-/// Stable handle for the "Cursor" system bot (used for `@` mentions).
-pub const CURSOR_HANDLE: &str = "cursor";
+/// Stable handle for the Grok Build system bot (used for `@` mentions).
+pub const CURSOR_HANDLE: &str = "build";
 
-/// Display name for the "Cursor" system bot.
-pub const CURSOR_NAME: &str = "Cursor";
+/// The handle Grok Build had while it was named Cursor. Text that still says
+/// `@cursor` reaches the same bot; see [`SystemBot::aliases`].
+pub const CURSOR_FORMER_HANDLE: &str = "cursor";
+
+/// How a Grok Build mention reads in text: its handle, whatever name the
+/// mention was written with (older ones say Cursor).
+pub const CURSOR_MENTION_LABEL: &str = "@build";
+
+/// Display name for the Grok Build system bot.
+pub const CURSOR_NAME: &str = "Grok Build";
 
 /// Stable identity for the per-owner Codex cloud agent.
 pub const CODEX_BOT_ID: BotId = BotId::new_from_uuid(Uuid::from_u128(0xc0de));
@@ -143,6 +152,12 @@ pub struct SystemBot {
     pub name: &'static str,
     /// Handle used for `@` mentions.
     pub handle: &'static str,
+    /// Former handles that still reach this bot, so text written before a
+    /// rename keeps working. Like [`Self::handle`], no other bot may take one.
+    pub aliases: &'static [&'static str],
+    /// Whether `@handle` (or an alias) written as plain text in a message
+    /// reaches it, as in Slack or GitHub, without the composer's mention chip.
+    pub text_mentions: bool,
     /// Whether mentioning this bot opens an agent session.
     pub has_agent: bool,
 }
@@ -156,6 +171,8 @@ pub const SYSTEM_BOTS: &[SystemBot] = &[
         id: MACRO_AI_BOT_ID,
         name: MACRO_AI_NAME,
         handle: MACRO_AI_HANDLE,
+        aliases: &[],
+        text_mentions: false,
         has_agent: false,
     },
     // The same persona as the bot above, under a second id because only this
@@ -164,24 +181,32 @@ pub const SYSTEM_BOTS: &[SystemBot] = &[
         id: MACRO_NEW_BOT_ID,
         name: MACRO_AI_NAME,
         handle: MACRO_NEW_HANDLE,
+        aliases: &[],
+        text_mentions: false,
         has_agent: true,
     },
     SystemBot {
         id: MACRO_CODER_BOT_ID,
         name: MACRO_CODER_NAME,
         handle: MACRO_CODER_HANDLE,
+        aliases: &[],
+        text_mentions: false,
         has_agent: true,
     },
     SystemBot {
         id: CURSOR_BOT_ID,
         name: CURSOR_NAME,
         handle: CURSOR_HANDLE,
+        aliases: &[CURSOR_FORMER_HANDLE],
+        text_mentions: true,
         has_agent: true,
     },
     SystemBot {
         id: CODEX_BOT_ID,
         name: CODEX_NAME,
         handle: CODEX_HANDLE,
+        aliases: &[],
+        text_mentions: false,
         has_agent: true,
     },
     // Posts as itself for autonomous platform operations, but nothing mentions
@@ -190,6 +215,8 @@ pub const SYSTEM_BOTS: &[SystemBot] = &[
         id: MACRO_SYSTEM_BOT_ID,
         name: MACRO_SYSTEM_NAME,
         handle: MACRO_SYSTEM_HANDLE,
+        aliases: &[],
+        text_mentions: false,
         has_agent: false,
     },
 ];
@@ -200,10 +227,15 @@ pub fn system_bot(id: BotId) -> Option<&'static SystemBot> {
     SYSTEM_BOTS.iter().find(|bot| bot.id == id)
 }
 
-/// The first-party bot with this handle, when it is one.
+/// The first-party bot with this handle or former handle, ignoring ASCII
+/// case (`@Build` is `@build`), when it is one.
 #[must_use]
 pub fn system_bot_by_handle(handle: &str) -> Option<&'static SystemBot> {
-    SYSTEM_BOTS.iter().find(|bot| bot.handle == handle)
+    SYSTEM_BOTS.iter().find(|bot| {
+        std::iter::once(bot.handle)
+            .chain(bot.aliases.iter().copied())
+            .any(|known| known.eq_ignore_ascii_case(handle))
+    })
 }
 
 /// The handle users type to reach the bot `id`, whose own handle is `handle`.
@@ -217,6 +249,13 @@ pub fn mention_handle(id: BotId, handle: &str) -> &str {
     } else {
         handle
     }
+}
+
+/// The first-party bot a plain-text `@handle` reaches, when one does; see
+/// [`SystemBot::text_mentions`].
+#[must_use]
+pub fn system_bot_by_text_handle(handle: &str) -> Option<&'static SystemBot> {
+    system_bot_by_handle(handle).filter(|bot| bot.text_mentions)
 }
 
 /// Whether `id` is a first-party bot, and so has no `bots` row.

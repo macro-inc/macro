@@ -39,12 +39,14 @@ export function harnessTitle(harness: string | undefined): string {
   ) {
     return MACRO_HARNESS_NAME;
   }
+  // Cursor is now Grok Build; the `cursor` slug stays.
+  if (harness === 'cursor') return 'Grok Build';
   return titledHarness(harness);
 }
 
 /**
  * The harness slug a session should be labeled with. First-party cloud bots
- * own a fixed slug (Cursor / Codex), even when an older row
+ * own a fixed slug (Grok Build / Codex), even when an older row
  * was stamped with the sandboxed-coder default (`opencode`).
  */
 export function sessionHarnessSlug(session: {
@@ -76,7 +78,7 @@ export function harnessDisplayName(harness: string): string {
     case 'sandbox':
       return MACRO_HARNESS_NAME;
     case 'cursor':
-      return 'Cursor';
+      return 'Grok Build';
     case 'codex-cloud':
       return 'Codex';
     default:

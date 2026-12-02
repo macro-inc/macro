@@ -50,7 +50,7 @@ fn chip_carries_the_announcement_identity() {
 #[test]
 fn declined_mentions_target_their_harness_settings() {
     for (blocker, slug, name) in [
-        (SessionBlocker::CursorNotConnected, "cursor", "Cursor"),
+        (SessionBlocker::CursorNotConnected, "cursor", "Grok Build"),
         (SessionBlocker::CodexNotConnected, "codex-cloud", "Codex"),
         (
             SessionBlocker::CodexEnvironmentNotConfigured,

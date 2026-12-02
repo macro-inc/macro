@@ -59,7 +59,12 @@ export const homepagePeople = {
   },
   macro: { name: 'Macro', shortName: 'Macro', initials: 'M', photo: macro },
   claude: { name: 'Claude', shortName: 'Claude', initials: 'C', photo: claude },
-  cursor: { name: 'Cursor', shortName: 'Cursor', initials: 'C', photo: cursor },
+  cursor: {
+    name: 'Grok Build',
+    shortName: 'Grok Build',
+    initials: 'GB',
+    photo: cursor,
+  },
 } as const;
 
 export type HomepagePersonId = keyof typeof homepagePeople;

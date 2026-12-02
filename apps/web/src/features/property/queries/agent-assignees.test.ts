@@ -123,6 +123,17 @@ describe('task agent assignees', () => {
     });
   });
 
+  it('lists Grok Build under its @build handle', () => {
+    fixture.cursorRollout = true;
+    createRoot((dispose) => {
+      const grokBuild = useAgentAssignees(() => true)().find(
+        ({ id }) => id === CURSOR_BOT_PRINCIPAL_ID
+      );
+      expect(grokBuild).toMatchObject({ name: 'Grok Build', email: '@build' });
+      dispose();
+    });
+  });
+
   it('offers the session agent and excludes classic Macro', () => {
     fixture.codexRollout = true;
     fixture.cursorRollout = true;

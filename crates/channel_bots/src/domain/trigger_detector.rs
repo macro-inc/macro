@@ -10,6 +10,7 @@ use messages::domain::{
     agent_hops::{MAX_AGENT_HOPS, agent_hops},
     api::MessageReader,
     events::MessagePostedMetadata,
+    mentions::TextHandles,
     models::Message,
     service::MessageWrite,
 };
@@ -213,7 +214,11 @@ impl<I> TriggerDetector for MentionOrInferredDetector<I>
 where
     I: InferredTriggerClassifier,
 {
-    async fn detect(&self, candidate: &MessagePostedMetadata) -> Vec<BotInvocation> {
+    async fn detect(
+        &self,
+        candidate: &MessagePostedMetadata,
+        text_handles: TextHandles,
+    ) -> Vec<BotInvocation> {
         let Some(user) = candidate.invoking_user() else {
             return Vec::new();
         };
@@ -223,7 +228,7 @@ where
         if candidate.sender.as_bot().is_some() && !self.within_hop_limit(candidate, access).await {
             return Vec::new();
         }
-        let mentioned = messages::domain::mentions::bot_mention_ids(&candidate.mentions);
+        let mentioned = messages::domain::mentions::mentioned_bot_ids(candidate, text_handles);
         if !mentioned.is_empty() {
             return mentioned
                 .into_iter()

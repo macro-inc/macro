@@ -59,10 +59,10 @@ export function CursorConnectPage(props: { onClose: () => void }) {
     try {
       await saveKey.mutateAsync(key);
       setApiKey('');
-      toast.success('Cursor connected');
+      toast.success('Grok Build connected');
     } catch (error) {
       toast.failure(
-        failureMessage(error, 'Failed to save your Cursor API key')
+        failureMessage(error, 'Failed to save your Grok Build API key')
       );
     }
   };
@@ -70,25 +70,25 @@ export function CursorConnectPage(props: { onClose: () => void }) {
   const disconnectCursor = async () => {
     if (disconnect.isPending) return;
     const confirmed = await confirmDialog({
-      title: 'Disconnect Cursor?',
-      body: "Remove your Cursor connection from Macro? This removes Macro's copy of the API key but does not revoke it in Cursor.",
+      title: 'Disconnect Grok Build?',
+      body: "Remove your Grok Build connection from Macro? This removes Macro's copy of the API key but does not revoke it in Grok Build.",
       confirmLabel: 'Disconnect',
       tone: 'danger',
     });
     if (!confirmed || disconnect.isPending) return;
     try {
       await disconnect.mutateAsync();
-      toast.success('Cursor disconnected');
+      toast.success('Grok Build disconnected');
     } catch (error) {
-      toast.failure(failureMessage(error, 'Failed to disconnect Cursor'));
+      toast.failure(failureMessage(error, 'Failed to disconnect Grok Build'));
     }
   };
 
   return (
     <SettingsPage
-      title={connected() ? 'Cursor' : 'Connect Cursor'}
+      title={connected() ? 'Grok Build' : 'Connect Grok Build'}
       showTitleInSheet
-      description="Run agents on your own Cursor subscription. Sessions run in Cursor Cloud and stream into Macro."
+      description="Run agents on your own Grok Build subscription. Sessions run in Grok Build's cloud and stream into Macro."
       actions={
         <Button variant="ghost" size="sm" onClick={props.onClose}>
           <ArrowLeftIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
@@ -96,7 +96,7 @@ export function CursorConnectPage(props: { onClose: () => void }) {
         </Button>
       }
     >
-      <section aria-label="Connect Cursor">
+      <section aria-label="Connect Grok Build">
         <SettingsSurface class="@container p-6">
           <form
             onSubmit={(event) => {
@@ -104,17 +104,17 @@ export function CursorConnectPage(props: { onClose: () => void }) {
               fireAndForget(connect(), 'cursor-connect');
             }}
           >
-            <ol aria-label="Cursor setup steps" class="list-none">
-              <SetupStep number={1} title="Create an API key in Cursor">
+            <ol aria-label="Grok Build setup steps" class="list-none">
+              <SetupStep number={1} title="Create an API key in Grok Build">
                 <p>
-                  In the Cursor dashboard, open{' '}
+                  In the Grok Build dashboard, open{' '}
                   <span class="font-medium text-ink">API &amp; SSH Keys</span>{' '}
                   and click{' '}
                   <span class="font-medium text-ink">New API Key</span>.
                 </p>
                 <img
                   src={cursorApiKeysScreenshot}
-                  alt="Cursor dashboard with API & SSH Keys selected and the New API Key button"
+                  alt="Grok Build dashboard with API & SSH Keys selected and the New API Key button"
                   width={1200}
                   height={145}
                   class="block h-auto w-full rounded-[10px] border border-ink/10"
@@ -126,14 +126,14 @@ export function CursorConnectPage(props: { onClose: () => void }) {
               <SetupStep number={2} title="Paste your API key">
                 <p>
                   Macro stores it encrypted and only uses it to start and follow
-                  your Cursor sessions.
+                  your Grok Build sessions.
                 </p>
                 <Show
                   when={loaded()}
                   fallback={
                     <p class="text-xs">
                       {status.isError
-                        ? 'Could not load your Cursor connection. Try refreshing this page.'
+                        ? 'Could not load your Grok Build connection. Try refreshing this page.'
                         : 'Loading…'}
                     </p>
                   }
@@ -199,8 +199,8 @@ export function CursorConnectPage(props: { onClose: () => void }) {
               </SetupStep>
               <SetupStep number={3} title="Choose default model">
                 <p>
-                  New Cursor agents start with this model. You can change it per
-                  agent.
+                  New Grok Build agents start with this model. You can change it
+                  per agent.
                 </p>
                 <div class="flex flex-col gap-1.5">
                   <span class="text-xs font-medium text-ink">
@@ -211,7 +211,7 @@ export function CursorConnectPage(props: { onClose: () => void }) {
                     fallback={
                       <SetupField class="text-sm text-ink-muted">
                         <span aria-disabled="true">
-                          Available once Cursor is connected
+                          Available once Grok Build is connected
                         </span>
                       </SetupField>
                     }
@@ -243,7 +243,7 @@ export function CursorConnectPage(props: { onClose: () => void }) {
                       size="sm"
                       disabled={!apiKey().trim() || saveKey.isPending}
                     >
-                      {saveKey.isPending ? 'Connecting…' : 'Connect Cursor'}
+                      {saveKey.isPending ? 'Connecting…' : 'Connect Grok Build'}
                     </Button>
                   </>
                 }

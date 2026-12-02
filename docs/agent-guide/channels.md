@@ -797,7 +797,7 @@ own time zone (the default time zone they set, else their primary
 calendar's; see `calendar_events`' `CalendarOccurrenceService::time_zone`), so it resolves relative times ("tomorrow at 4",
 "EOD") without asking; when neither names a zone the prompt falls back to UTC and the
 bot asks before scheduling a specific clock time. Within the rollout, `@Macro` — plus
-`@cursor` / `@codex` when available — opens
+`@build` (Grok Build) / `@codex` when available — opens
 an agent session; follow-up
 `@` mentions of that bot in the same thread route to it.
 An agent mentioned in a thread reply gets, on its first turn, the images and
@@ -821,9 +821,9 @@ ordinary edits are not. Agents handing the thread back and forth stop after 128
 agent turns (64 round trips) with no person writing in between; the next agent
 message is logged and triggers nothing, before any classifier runs. The invoked session's
 prompt reads "Started by <agent> for <person>" (or "Asked by" on a follow-up).
-To verify, ask session-backed `@Macro` to post a mention of `@cursor`, then have
-Cursor post a mention of session-backed Macro in the same thread. Check that the
-first mention opens Cursor and the return mention continues Macro's existing
+To verify, ask session-backed `@Macro` to post a mention of `@build`, then have
+Grok Build post a mention of session-backed Macro in the same thread. Check that the
+first mention opens Grok Build and the return mention continues Macro's existing
 session. Repeat with revoked channel access and confirm no new work starts.
 
 When the backend is configured with AI usage enforcement, a rejected classic
@@ -866,14 +866,14 @@ show no Merge button. Merged and closed PRs show no Merge button. Expanded sessi
 collapse control. The card never expands in place.
 
 Built-in provider agents are offered before account setup, each within its own
-rollout: `@cursor` requires the `enable-cursor-agents` flag (local override:
+rollout: `@build` requires the `enable-cursor-agents` flag (local override:
 `VITE_ENABLE_CURSOR_AGENTS`), and `@codex` requires `enable-codex-agents` (local override:
 `VITE_ENABLE_CODEX_AGENTS`). Outside a rollout the entry is absent from
 the mention menu and from task agent assignees, even when that bot is already a
 channel participant. Custom agents keep their channel visibility rules
 regardless of which harness they use.
 A mention without a connected account creates no session and replies in the thread
-with a **Connect Cursor** or **Connect Codex** chip. Each chip
+with a **Connect Grok Build** or **Connect Codex** chip. Each chip
 opens Settings → Agents → Machines, where the connection cards in the reader's rollout are visible. The same
 chip reads **connected** after setup; mention the bot again to start a session.
 Codex also prompts for a cloud environment when ChatGPT is connected but no
@@ -885,12 +885,12 @@ can continue updating during the turn. Mention
 eligibility is covered by component/query tests; the channel interaction requires
 a configured backend for end-to-end verification.
 
-Within the Cursor rollout, `@cursor` is offered whether connected or not. A mention from someone with
-no Cursor API key opens no session: the Cursor bot replies in the thread that
-`@cursor` runs on their own account and is not connected yet, followed by a
-**Connect Cursor** chip. Clicking the chip opens Settings → Agents → Machines; once a key
-is saved the same chip reads **Cursor connected** and stops navigating. The
-original mention is not replayed - mention `@cursor` again after connecting.
+Within the Cursor rollout, the Grok Build bot (formerly Cursor) is offered whether connected or not. Its handle is `@build`; the mention menu also finds it by typing `@cur` or `@gro`, and its chip reads `@build`, including on messages written while it was `@cursor`. A post that says `@build` or `@cursor` as plain text reaches it too, for people in the same rollout (checked on the server): typed without picking the chip, or posted for a person through the SDK or API, a routine, code mode or an MCP client. Code, quotes, links and email addresses don't count, an agent session's finished reply reaches it only through a chip, Grok Build never reaches itself, and no other built-in agent answers to plain text. Other bots can't take either handle. A mention from someone with
+no Grok Build API key opens no session: the bot replies in the thread that
+`@build` runs on their own account and is not connected yet, followed by a
+**Connect Grok Build** chip. Clicking the chip opens Settings → Agents → Machines; once a key
+is saved the same chip reads **Grok Build connected** and stops navigating. The
+original mention is not replayed - mention `@build` again after connecting.
 
 Cursor sessions choose a repository from the mentioning user's linked GitHub App
 installations on their first prompt. A session without a repository can still use

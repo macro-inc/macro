@@ -62,7 +62,7 @@ export default function HomepagePullRequest() {
             text: (
               <>
                 I’ve started {prLink()} to fix the flaky deploy pipeline.{' '}
-                <span class="homepage-person-mention">@Cursor</span>,
+                <span class="homepage-person-mention">@Grok Build</span>,
                 investigate the failures and build the fix on this branch.
               </>
             ),
@@ -82,7 +82,7 @@ export default function HomepagePullRequest() {
                     agentSessionId={DEPLOY_SESSION_ID}
                     requester="Teo"
                     showRequest={false}
-                    request="@Cursor, investigate the failures and build the fix on this branch."
+                    request="@Grok Build, investigate the failures and build the fix on this branch."
                     markdown={DEPLOY_RESULT}
                     pullRequest={prLink(true)}
                     headerActions={

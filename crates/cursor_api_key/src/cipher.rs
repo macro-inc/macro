@@ -100,7 +100,7 @@ impl std::fmt::Debug for CursorApiKey {
 /// and the length or prefix of a rejected secret is not worth putting in an
 /// error that may be logged.
 #[derive(Debug, thiserror::Error)]
-#[error("value does not look like a Cursor API key")]
+#[error("value does not look like a Grok Build API key")]
 pub struct MalformedCursorApiKey;
 
 /// An encrypted key, ready to persist.

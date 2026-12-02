@@ -68,6 +68,14 @@ session that results.
   since Jev reads text only.
 - A new trigger variant must also be taught to `crates/webhook` ingestion
   and the SSE fan-out, or it will be silently dropped end to end.
+- Mentioned bots are the post's chips plus the bots it names by a typed
+  `@handle` (`messages::domain::mentions::text_mentioned_bot_ids`; only Grok
+  Build answers to text: `@build`, and `@cursor` from before its rename).
+  Typed handles are read on direct posts with an invoking user (a person, or a
+  routine, code-mode or MCP post made for one), never on a finished reply
+  (`TriggerInput::text_handles`), never for the sending bot itself, and only
+  for people the bot's rollout allows (`domain::text_mentions`; the harness
+  checks `enable-cursor-agents`, and a host without flags reads none).
 - Attributed bot messages (`MessagePostedMetadata::invoking_user`) trigger
   exactly like human ones: explicit, reply-target and inferred. The agent hop
   limit (`messages::domain::agent_hops`) is the loop guard and runs before any

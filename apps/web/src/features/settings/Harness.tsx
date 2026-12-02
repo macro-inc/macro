@@ -159,10 +159,10 @@ export function Harness(
     try {
       await saveCursorApiKey.mutateAsync(apiKey);
       setCursorApiKey('');
-      toast.success('Cursor connected');
+      toast.success('Grok Build connected');
     } catch (error) {
       toast.failure(
-        failureMessage(error, 'Failed to save your Cursor API key')
+        failureMessage(error, 'Failed to save your Grok Build API key')
       );
     }
   };
@@ -170,8 +170,8 @@ export function Harness(
   const handleDisconnectCursor = async () => {
     if (disconnectCursor.isPending) return;
     const confirmed = await confirmDialog({
-      title: 'Disconnect Cursor?',
-      body: "Remove your Cursor connection from Macro? This removes Macro's copy of the API key but does not revoke it in Cursor.",
+      title: 'Disconnect Grok Build?',
+      body: "Remove your Grok Build connection from Macro? This removes Macro's copy of the API key but does not revoke it in Grok Build.",
       confirmLabel: 'Disconnect',
       tone: 'danger',
     });
@@ -179,9 +179,9 @@ export function Harness(
     try {
       await disconnectCursor.mutateAsync();
       setCursorApiKey('');
-      toast.success('Cursor disconnected');
+      toast.success('Grok Build disconnected');
     } catch (error) {
-      toast.failure(failureMessage(error, 'Failed to disconnect Cursor'));
+      toast.failure(failureMessage(error, 'Failed to disconnect Grok Build'));
     }
   };
 
@@ -273,7 +273,7 @@ export function Harness(
                   <div class="min-w-0 flex-1">
                     <div class="flex min-h-5 items-start justify-between gap-3">
                       <h2 class="min-w-0 text-sm/5 font-medium text-ink">
-                        Cursor
+                        Grok Build
                       </h2>
                       <Show when={cursorRegistered()}>
                         <span class="inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-md bg-success-bg px-2 text-[11px]/none font-medium text-success">
@@ -282,8 +282,8 @@ export function Harness(
                       </Show>
                     </div>
                     <p class="mt-1 text-sm text-ink-muted">
-                      Bring your own Cursor subscription to Macro. Manage Cursor
-                      Cloud sessions directly in the app.
+                      Bring your own Grok Build subscription to Macro. Manage
+                      Grok Build cloud sessions directly in the app.
                     </p>
 
                     <Show
@@ -294,7 +294,7 @@ export function Harness(
                       fallback={
                         <p class="mt-4 text-xs text-ink-muted">
                           {cursorStatus.isError
-                            ? 'Could not load your Cursor connection. Try refreshing this page.'
+                            ? 'Could not load your Grok Build connection. Try refreshing this page.'
                             : 'Loading…'}
                         </p>
                       }
@@ -338,7 +338,7 @@ export function Harness(
                               </Button>
                             </div>
                             <p class="text-xs text-ink-extra-muted">
-                              Create an API key in Cursor and paste it here.
+                              Create an API key in Grok Build and paste it here.
                               Macro stores it encrypted.
                             </p>
                           </div>
@@ -352,7 +352,7 @@ export function Harness(
                             <CursorDefaultModel />
                           </div>
                           <p class="text-xs text-ink-extra-muted">
-                            The model new `@cursor` sessions start on.
+                            The model new `@build` sessions start on.
                             Recommended models stay up top; everything else is
                             behind More models.
                           </p>
@@ -361,7 +361,7 @@ export function Harness(
                         <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
                           <p class="flex-1 basis-56 text-xs text-ink-extra-muted">
                             Disconnecting removes Macro's copy of the key but
-                            does not revoke it in Cursor.
+                            does not revoke it in Grok Build.
                           </p>
                           <Button
                             type="button"

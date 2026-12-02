@@ -55,7 +55,7 @@ type SessionIdentity = {
 /**
  * The persona as the header names it: the runtime's product name, with
  * "Agent" appended when that name does not already end in it (`Macro Agent`,
- * `Cursor Agent`). A titled slug for a runtime the composer does not name.
+ * `Grok Build Agent`). A titled slug for a runtime the composer does not name.
  */
 function agentName(session: {
   harness?: string;

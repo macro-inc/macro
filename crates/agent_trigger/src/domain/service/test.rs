@@ -6,6 +6,7 @@ mod call;
 mod configured_agent;
 mod task_assignment;
 
+use crate::domain::text_mentions::TextMentionRollout;
 use agent_session::domain::error::AgentSessionError;
 use agent_session::domain::model::{AgentSession, AgentSessionId, SessionStatus, ThreadSession};
 use agent_session::domain::ports::MockAgentSessionRepo;
@@ -301,7 +302,7 @@ fn sessions_without_existing() -> MockAgentSessionRepo {
 async fn mention_yields_event(posted: &MessagePostedMetadata, facts: impl Into<FactMocks>) -> bool {
     let (replies, judge) = no_implicit();
     !service(sessions_without_existing(), facts, replies, judge)
-        .evaluate(posted)
+        .evaluate(posted, TextHandles::Read)
         .await
         .expect("evaluate message")
         .is_empty()
@@ -332,7 +333,13 @@ async fn an_unattributed_bot_mention_cannot_trigger_an_agent() {
         replies,
         judge,
     );
-    assert!(service.evaluate(&posted).await.unwrap().is_empty());
+    assert!(
+        service
+            .evaluate(&posted, TextHandles::Read)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -459,6 +466,208 @@ async fn a_system_agent_is_available_without_channel_membership() {
     assert!(mention_yields_event(&posted, bots).await);
 }
 
+/// A rollout that answers the same for every person and bot.
+struct Rollout(bool);
+
+#[async_trait::async_trait]
+impl TextMentionRollout for Rollout {
+    async fn reaches(&self, _user: &MacroUserIdStr<'static>, _bot: BotId) -> bool {
+        self.0
+    }
+}
+
+/// Bots that resolve Grok Build as a system bot with no saved agent.
+fn grok_build_lookup() -> MockAgentBotLookup {
+    let mut bots = MockAgentBotLookup::new();
+    bots.expect_get_agent()
+        .once()
+        .return_once(|_| Box::pin(async { Ok(None) }));
+    bots.expect_get_bot()
+        .once()
+        .return_once(|bot_id| Box::pin(async move { Ok(Some(system_bot(bot_id))) }));
+    bots
+}
+
+/// Sessions with none yet for Grok Build in the post's thread.
+fn no_grok_build_session(posted: &MessagePostedMetadata) -> MockAgentSessionRepo {
+    let mut sessions = MockAgentSessionRepo::new();
+    sessions
+        .expect_find_for_thread()
+        .with(
+            mockall::predicate::eq(posted.thread_id),
+            mockall::predicate::eq(Some(bot_id::CURSOR_BOT_ID)),
+        )
+        .once()
+        .return_once(|_, _| Box::pin(async { Ok(ThreadSession::None) }));
+    sessions
+}
+
+fn opens_grok_build(events: &[TriggerDecision]) -> bool {
+    matches!(
+        events,
+        [TriggerDecision::Open { bot_id: opened, .. }] if *opened == bot_id::CURSOR_BOT_ID
+    )
+}
+
+/// Grok Build answers to `@build`, and to `@cursor` from when it was Cursor,
+/// typed as plain text as well as picked as a mention chip.
+#[tokio::test]
+async fn build_and_cursor_typed_as_text_open_a_grok_build_session() {
+    for content in [
+        "@build fix the login page",
+        "@cursor fix the login page",
+        "hey @Build, fix it",
+    ] {
+        let mut posted = message(vec![]);
+        posted.content = content.to_owned();
+        let (replies, judge) = no_implicit();
+        let service = service(
+            no_grok_build_session(&posted),
+            grok_build_lookup(),
+            replies,
+            judge,
+        )
+        .with_text_mentions(Arc::new(Rollout(true)));
+
+        let events = service
+            .evaluate(&posted, TextHandles::Read)
+            .await
+            .expect("evaluate message");
+        assert!(opens_grok_build(&events), "{content}: {events:?}");
+    }
+}
+
+/// A routine, a code-mode program or an MCP client posts as a bot for a
+/// person; its typed handle counts like the person's.
+#[tokio::test]
+async fn a_bot_post_made_for_a_person_reaches_grok_build_by_text() {
+    let mut posted = message(vec![]);
+    posted.content = "@build fix the flaky tests".to_owned();
+    posted.sender = ChannelSender::new_from_bot(bot_id::MACRO_NEW_BOT_ID);
+    posted.triggered_by = Some(user().to_string());
+    let (replies, judge) = no_implicit();
+    let service = service_reading(
+        no_grok_build_session(&posted),
+        grok_build_lookup(),
+        replies,
+        judge,
+        thread_of(vec![]),
+    )
+    .with_text_mentions(Arc::new(Rollout(true)));
+
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
+    assert!(opens_grok_build(&events), "{events:?}");
+}
+
+/// An agent's finished reply that names `@build` (say, telling someone how
+/// to start it), an unattributed bot post and a person outside Grok Build's
+/// rollout open nothing.
+#[tokio::test]
+async fn typed_build_opens_nothing_from_a_reply_an_unattributed_post_or_outside_the_rollout() {
+    let reply = {
+        let mut posted = message(vec![]);
+        posted.content = "Mention @build to start it.".to_owned();
+        (posted, TextHandles::Skip, true)
+    };
+    let unattributed = {
+        let mut posted = message(vec![]);
+        posted.content = "@build fix it".to_owned();
+        posted.sender = ChannelSender::new_from_bot(BotId::TEST_B);
+        (posted, TextHandles::Read, true)
+    };
+    let outside_rollout = {
+        let mut posted = message(vec![]);
+        posted.content = "the @build job is red".to_owned();
+        (posted, TextHandles::Read, false)
+    };
+    for (posted, text_handles, in_rollout) in [reply, outside_rollout, unattributed] {
+        // Nobody invoked an unattributed post, so it reads no sessions.
+        let sessions = if posted.invoking_user().is_some() {
+            implicit_sessions(vec![])
+        } else {
+            MockAgentSessionRepo::new()
+        };
+        let (replies, judge) = no_implicit();
+        let service = service(sessions, MockAgentBotLookup::new(), replies, judge)
+            .with_text_mentions(Arc::new(Rollout(in_rollout)));
+
+        assert!(
+            service
+                .evaluate(&posted, text_handles)
+                .await
+                .expect("evaluate message")
+                .is_empty(),
+            "{}",
+            posted.content
+        );
+    }
+}
+
+/// Without a rollout source (the default), typed handles reach no one.
+#[tokio::test]
+async fn typed_build_opens_nothing_on_a_host_without_a_rollout() {
+    let mut posted = message(vec![]);
+    posted.content = "@build fix it".to_owned();
+    let sessions = implicit_sessions(vec![]);
+    let (replies, judge) = no_implicit();
+    let service = service(sessions, MockAgentBotLookup::new(), replies, judge);
+
+    assert!(
+        service
+            .evaluate(&posted, TextHandles::Read)
+            .await
+            .expect("evaluate message")
+            .is_empty()
+    );
+}
+
+/// A chip and the typed handle in one message reach Grok Build once.
+#[tokio::test]
+async fn a_grok_build_chip_and_its_typed_handle_open_one_session() {
+    let mut posted = message(vec![mention_of(bot_id::CURSOR_BOT_ID)]);
+    posted.content = "@build and again @cursor".to_owned();
+    let (replies, judge) = no_implicit();
+    let service = service(
+        sessions_without_existing(),
+        grok_build_lookup(),
+        replies,
+        judge,
+    )
+    .with_text_mentions(Arc::new(Rollout(true)));
+
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
+    assert_eq!(events.len(), 1);
+}
+
+/// Only Grok Build answers to typed text; `@macro` still needs the chip,
+/// and an address is not a handle.
+#[tokio::test]
+async fn other_typed_handles_and_addresses_open_nothing() {
+    for content in ["@macro help", "@codex help", "mail ops@build.test"] {
+        let mut posted = message(vec![]);
+        posted.content = content.to_owned();
+        let sessions = implicit_sessions(vec![]);
+        let (replies, judge) = no_implicit();
+        let service = service(sessions, MockAgentBotLookup::new(), replies, judge)
+            .with_text_mentions(Arc::new(Rollout(true)));
+
+        assert!(
+            service
+                .evaluate(&posted, TextHandles::Read)
+                .await
+                .expect("evaluate message")
+                .is_empty(),
+            "{content}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn forwards_a_mentioned_thread_reply_to_its_session() {
     let posted = message(vec![mention_of(BotId::TEST_A)]);
@@ -486,7 +695,10 @@ async fn forwards_a_mentioned_thread_reply_to_its_session() {
     let (replies, judge) = no_implicit();
     let service = service(sessions, bots, replies, judge);
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     let metadata = existing_channel_metadata(&events);
     assert_eq!(metadata.bot_id, BotId::TEST_A);
     assert_eq!(metadata.session_id, AgentSessionId::TEST_A);
@@ -503,7 +715,7 @@ async fn a_thread_reply_without_a_mention_does_not_forward() {
 
     assert!(
         service
-            .evaluate(&posted)
+            .evaluate(&posted, TextHandles::Read)
             .await
             .expect("evaluate message")
             .is_empty()
@@ -527,7 +739,10 @@ async fn evaluates_every_mentioned_agent_bot() {
     let (replies, judge) = no_implicit();
     let service = service(sessions, bots, replies, judge);
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     assert_eq!(events.len(), 2);
     let mut event_bots: Vec<_> = events
         .iter()
@@ -560,7 +775,10 @@ async fn evaluates_a_repeated_bot_mention_once() {
     let (replies, judge) = no_implicit();
     let service = service(sessions, bots, replies, judge);
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     assert_eq!(events.len(), 1);
     let TriggerDecision::Open { bot_id, .. } = &events[0] else {
         panic!("expected a new-session decision");
@@ -590,7 +808,7 @@ async fn ignores_a_mentioned_bot_without_an_agent() {
 
     assert!(
         service
-            .evaluate(&posted)
+            .evaluate(&posted, TextHandles::Read)
             .await
             .expect("evaluate message")
             .is_empty()
@@ -620,7 +838,10 @@ async fn deduplicates_a_session_found_for_multiple_mentions() {
     let (replies, judge) = no_implicit();
     let service = service(sessions, bots, replies, judge);
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     let metadata = existing_channel_metadata(&events);
     assert_eq!(metadata.session_id, AgentSessionId::TEST_A);
 }
@@ -725,7 +946,10 @@ async fn an_explicit_reply_in_a_session_thread_triggers_without_a_mention() {
         MockImplicitTriggerJudge::new(),
     );
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     let metadata = existing_channel_metadata(&events);
     assert_eq!(metadata.session_id, AgentSessionId::TEST_A);
     assert_eq!(metadata.bot_id, BotId::TEST_A);
@@ -743,7 +967,10 @@ async fn a_message_the_judge_reads_as_addressed_triggers_as_inferred() {
         judge_saying(Ok(vec![0.9])),
     );
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     let metadata = existing_channel_metadata(&events);
     assert_eq!(metadata.kind, ThreadMessageKind::Inferred);
 }
@@ -761,7 +988,7 @@ async fn a_message_addressed_to_nobody_yields_nothing() {
 
     assert!(
         service
-            .evaluate(&posted)
+            .evaluate(&posted, TextHandles::Read)
             .await
             .expect("evaluate message")
             .is_empty()
@@ -777,7 +1004,7 @@ async fn a_thread_without_sessions_never_consults_the_judge() {
 
     assert!(
         service
-            .evaluate(&posted)
+            .evaluate(&posted, TextHandles::Read)
             .await
             .expect("evaluate message")
             .is_empty()
@@ -794,7 +1021,7 @@ async fn a_bot_sender_never_triggers_implicitly() {
 
     assert!(
         service
-            .evaluate(&posted)
+            .evaluate(&posted, TextHandles::Read)
             .await
             .expect("evaluate message")
             .is_empty()
@@ -828,7 +1055,10 @@ async fn implicit_triggering_skips_sessions_of_agentless_bots() {
         MockImplicitTriggerJudge::new(),
     );
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     let metadata = existing_channel_metadata(&events);
     assert_eq!(metadata.session_id, AgentSessionId::TEST_B);
     assert_eq!(metadata.bot_id, BotId::TEST_B);
@@ -851,7 +1081,10 @@ async fn the_judge_picks_which_of_two_live_agents_a_message_is_for() {
         judge_saying(Ok(vec![0.2, 0.8])),
     );
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     let metadata = existing_channel_metadata(&events);
     assert_eq!(metadata.session_id, AgentSessionId::TEST_B);
     assert_eq!(metadata.bot_id, BotId::TEST_B);
@@ -870,7 +1103,7 @@ async fn a_message_the_judge_reads_as_for_both_live_agents_yields_nothing() {
 
     assert!(
         service
-            .evaluate(&posted)
+            .evaluate(&posted, TextHandles::Read)
             .await
             .expect("evaluate message")
             .is_empty()
@@ -889,7 +1122,7 @@ async fn a_judge_answering_for_the_wrong_number_of_agents_yields_nothing() {
 
     assert!(
         service
-            .evaluate(&posted)
+            .evaluate(&posted, TextHandles::Read)
             .await
             .expect("evaluate message")
             .is_empty()
@@ -927,7 +1160,10 @@ async fn the_judge_reads_every_live_agent_numbered_in_the_thread() {
         history,
     );
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     let decision = existing_channel_metadata(&events);
     assert_eq!(decision.session_id, AgentSessionId::TEST_A);
     assert_eq!(decision.confidence, Some(90));
@@ -946,7 +1182,10 @@ async fn a_failing_extractor_falls_through_to_the_judge() {
         judge_saying(Ok(vec![0.9])),
     );
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     assert_eq!(
         existing_channel_metadata(&events).kind,
         ThreadMessageKind::Inferred
@@ -968,7 +1207,7 @@ async fn a_failing_judge_yields_nothing_instead_of_an_error() {
 
     assert!(
         service
-            .evaluate(&posted)
+            .evaluate(&posted, TextHandles::Read)
             .await
             .expect("evaluate message")
             .is_empty()
@@ -998,7 +1237,10 @@ async fn the_judge_reads_the_thread_around_the_agent() {
         history,
     );
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     assert_eq!(
         existing_channel_metadata(&events).kind,
         ThreadMessageKind::Inferred
@@ -1022,7 +1264,10 @@ async fn an_explicit_reply_never_reads_the_thread() {
         history,
     );
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     assert_eq!(
         existing_channel_metadata(&events).kind,
         ThreadMessageKind::ExplicitReply
@@ -1052,7 +1297,10 @@ async fn an_unreadable_thread_still_judges_the_message_alone() {
         history,
     );
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     assert_eq!(
         existing_channel_metadata(&events).kind,
         ThreadMessageKind::Inferred
@@ -1070,7 +1318,10 @@ async fn an_explicit_reply_to_the_originating_message_triggers_without_a_mention
         MockImplicitTriggerJudge::new(),
     );
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     let metadata = existing_channel_metadata(&events);
     assert_eq!(metadata.session_id, AgentSessionId::TEST_A);
     assert_eq!(metadata.bot_id, BotId::TEST_A);
@@ -1088,7 +1339,10 @@ async fn an_explicit_reply_to_another_user_falls_through_to_the_judge() {
         judge_saying(Ok(vec![0.9])),
     );
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     assert_eq!(
         existing_channel_metadata(&events).kind,
         ThreadMessageKind::Inferred
@@ -1109,7 +1363,10 @@ async fn an_explicit_reply_to_one_of_two_live_agents_routes_to_that_agent() {
         MockImplicitTriggerJudge::new(),
     );
 
-    let events = service.evaluate(&posted).await.expect("evaluate message");
+    let events = service
+        .evaluate(&posted, TextHandles::Read)
+        .await
+        .expect("evaluate message");
     let metadata = existing_channel_metadata(&events);
     assert_eq!(metadata.session_id, AgentSessionId::TEST_B);
     assert_eq!(metadata.bot_id, BotId::TEST_B);
@@ -1132,7 +1389,7 @@ async fn an_explicit_reply_to_neither_of_two_live_agents_is_left_to_the_judge() 
 
     assert!(
         service
-            .evaluate(&posted)
+            .evaluate(&posted, TextHandles::Read)
             .await
             .expect("evaluate message")
             .is_empty()
@@ -1155,7 +1412,7 @@ async fn an_explicit_reply_to_a_shared_originating_message_is_left_to_the_judge(
 
     assert!(
         service
-            .evaluate(&posted)
+            .evaluate(&posted, TextHandles::Read)
             .await
             .expect("evaluate message")
             .is_empty()
@@ -1254,7 +1511,13 @@ async fn a_queued_discussion_mention_cannot_invoke_after_access_is_revoked() {
             judge,
             history,
         );
-        assert!(service.evaluate(&posted).await.unwrap().is_empty());
+        assert!(
+            service
+                .evaluate(&posted, TextHandles::Read)
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 }
 
@@ -1276,7 +1539,7 @@ async fn document_explicit_followups_route_to_the_existing_agent() {
         extractor(Ok(Some(reply))),
         MockImplicitTriggerJudge::new(),
     );
-    let events = service.evaluate(&posted).await.unwrap();
+    let events = service.evaluate(&posted, TextHandles::Read).await.unwrap();
     assert_eq!(
         existing_channel_metadata(&events).message.parent,
         posted.parent
@@ -1322,7 +1585,13 @@ async fn a_session_from_another_parent_cannot_receive_a_document_followup() {
         MockExplicitReplyExtractor::new(),
         MockImplicitTriggerJudge::new(),
     );
-    assert!(service.evaluate(&posted).await.unwrap().is_empty());
+    assert!(
+        service
+            .evaluate(&posted, TextHandles::Read)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 fn crm_parents() -> [MessageParent; 2] {
@@ -1440,7 +1709,7 @@ async fn attributed_bot_mentions_open_or_resume_the_target_session() {
                 .returning(|_| Box::pin(async { Ok(vec![]) }));
             let (replies, judge) = no_implicit();
             let events = service_reading(sessions, bots, replies, judge, history)
-                .evaluate(&posted)
+                .evaluate(&posted, TextHandles::Read)
                 .await
                 .unwrap();
             assert_eq!(
@@ -1483,7 +1752,7 @@ async fn attributed_bots_cannot_bypass_access_or_trigger_themselves() {
             judge,
             history
         )
-        .evaluate(&posted)
+        .evaluate(&posted, TextHandles::Read)
         .await
         .unwrap()
         .is_empty()
@@ -1522,7 +1791,7 @@ async fn unattributed_bot_messages_do_not_trigger() {
                 judge,
                 MockThreadHistory::new()
             )
-            .evaluate(&posted)
+            .evaluate(&posted, TextHandles::Read)
             .await
             .unwrap()
             .is_empty()
@@ -1573,7 +1842,7 @@ async fn agents_mentioning_each_other_stop_at_the_hop_limit_without_a_person() {
             judge,
             thread_of(thread[..read].to_vec()),
         )
-        .evaluate(&posted)
+        .evaluate(&posted, TextHandles::Read)
         .await
         .unwrap();
         assert_eq!(!events.is_empty(), triggers, "hop {hop}");
@@ -1603,7 +1872,7 @@ async fn an_agents_unmentioned_follow_up_reaches_another_agents_session() {
         ]);
 
         let events = service(sessions, agent_bots(), replies, judge)
-            .evaluate(&posted)
+            .evaluate(&posted, TextHandles::Read)
             .await
             .unwrap();
 
@@ -1623,7 +1892,7 @@ async fn an_agent_never_infers_into_its_own_session() {
     let (replies, judge) = no_implicit();
 
     let events = service(sessions, agent_bots(), replies, judge)
-        .evaluate(&posted)
+        .evaluate(&posted, TextHandles::Read)
         .await
         .unwrap();
 
@@ -1658,7 +1927,7 @@ async fn an_inferred_agent_chain_stops_at_the_hop_limit_before_judging() {
         judge,
         thread_of(thread),
     )
-    .evaluate(&posted)
+    .evaluate(&posted, TextHandles::Read)
     .await
     .unwrap();
 

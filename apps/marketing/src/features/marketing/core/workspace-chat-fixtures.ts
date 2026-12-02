@@ -302,7 +302,7 @@ export function sampleWorkspaceChannels(): DummyData['channels'] {
           'm2',
           'rahul',
           '9:36 AM',
-          'Deploy checks look good. Cursor is wrapping up the retry fix.',
+          'Deploy checks look good. Grok Build is wrapping up the retry fix.',
           { taskId: 'deploy' }
         ),
         message(
@@ -856,7 +856,7 @@ export function sampleWorkspaceChannels(): DummyData['channels'] {
           'agents-cursor',
           'jacob',
           '10:21 AM',
-          '@Cursor take the retry fix through review and update the task when the PR is ready',
+          '@Grok Build take the retry fix through review and update the task when the PR is ready',
           { taskId: 'deploy' }
         ),
         message(

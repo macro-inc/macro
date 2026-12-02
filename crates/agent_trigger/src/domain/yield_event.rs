@@ -145,7 +145,10 @@ fn yield_channel_event(
         });
     }
 
-    let mentioned = bot_mention_ids(&posted.mentions).contains(&session_bot);
+    // `mentioned_bot` is the bot this post was evaluated for: one it chips,
+    // or names by a typed handle its rollout allowed.
+    let mentioned = mentioned_bot == Some(session_bot)
+        || bot_mention_ids(&posted.mentions).contains(&session_bot);
 
     match (existing, mentioned) {
         (ThreadSession::CreatedFromThread(session), true) => {

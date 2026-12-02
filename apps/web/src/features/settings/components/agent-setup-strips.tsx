@@ -69,9 +69,9 @@ export function AgentSetupStrips(props: {
         fallback={
           <SetupStrip
             icon={<CursorIcon />}
-            title="Connect Cursor"
-            subject="Cursor"
-            description="Use your Cursor subscription to run agents in Macro."
+            title="Connect Grok Build"
+            subject="Grok Build"
+            description="Use your Grok Build subscription to run agents in Macro."
             action="Connect"
             onAction={props.onCursor}
           />
@@ -79,9 +79,9 @@ export function AgentSetupStrips(props: {
       >
         <SetupStrip
           icon={<CursorIcon />}
-          title="Cursor"
-          subject="Cursor"
-          description="Runs on your Cursor plan."
+          title="Grok Build"
+          subject="Grok Build"
+          description="Runs on your Grok Build plan."
           status="Connected"
           action="Manage"
           onAction={props.onCursor}

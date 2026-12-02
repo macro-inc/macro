@@ -121,7 +121,7 @@ describe('CursorConnectPage', () => {
     render(() => <CursorConnectPage onClose={vi.fn()} />);
 
     expect(
-      screen.getByRole('heading', { name: 'Connect Cursor' })
+      screen.getByRole('heading', { name: 'Connect Grok Build' })
     ).toBeTruthy();
     expect(
       screen.getByRole('img', { name: /API & SSH Keys selected/ })
@@ -129,27 +129,29 @@ describe('CursorConnectPage', () => {
     expect(
       screen.getByRole('link', { name: /Open API & SSH Keys/ })
     ).toHaveProperty('href', 'https://cursor.com/dashboard/api');
-    expect(screen.getByText('Available once Cursor is connected')).toBeTruthy();
+    expect(
+      screen.getByText('Available once Grok Build is connected')
+    ).toBeTruthy();
 
     const apiKey = screen.getByLabelText('API key');
     await waitFor(() => expect(document.activeElement).toBe(apiKey));
     expect(apiKey).toHaveProperty('type', 'password');
 
-    const connect = screen.getByRole('button', { name: 'Connect Cursor' });
+    const connect = screen.getByRole('button', { name: 'Connect Grok Build' });
     expect(connect).toHaveProperty('disabled', true);
 
     fireEvent.input(apiKey, { target: { value: 'not-a-cursor-key' } });
     fireEvent.click(connect);
     expect(mocks.save).not.toHaveBeenCalled();
     expect(mocks.toastFailure).toHaveBeenCalledWith(
-      'Cursor API keys start with grok_ or crsr_'
+      'Grok Build API keys start with grok_ or crsr_'
     );
 
     fireEvent.input(apiKey, { target: { value: '  grok_example  ' } });
     fireEvent.click(connect);
     await waitFor(() => {
       expect(mocks.save).toHaveBeenCalledWith('grok_example');
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Cursor connected');
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('Grok Build connected');
     });
   });
 
@@ -161,7 +163,7 @@ describe('CursorConnectPage', () => {
     expect(screen.getByText('Loading…')).toBeTruthy();
   });
 
-  it('manages a connected Cursor: default model, disconnect, done', async () => {
+  it('manages a connected Grok Build: default model, disconnect, done', async () => {
     mocks.status.data = {
       registered: true,
       defaultModelId: null,
@@ -171,7 +173,7 @@ describe('CursorConnectPage', () => {
     const onClose = vi.fn();
     render(() => <CursorConnectPage onClose={onClose} />);
 
-    expect(screen.getByRole('heading', { name: 'Cursor' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Grok Build' })).toBeTruthy();
     expect(screen.getByText('Connected')).toBeTruthy();
     expect(screen.queryByLabelText('API key')).toBeNull();
 
@@ -186,7 +188,9 @@ describe('CursorConnectPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => {
       expect(mocks.disconnect).toHaveBeenCalledOnce();
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Cursor disconnected');
+      expect(mocks.toastSuccess).toHaveBeenCalledWith(
+        'Grok Build disconnected'
+      );
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
