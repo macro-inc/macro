@@ -103,13 +103,12 @@ export function useAddTeamAgent(options: {
         setPurchaseKey(crypto.randomUUID());
         setState({ kind: 'declined', agent });
       })
-      // Taken back. Within the first wait only a declined charge did that,
-      // on a server that didn't keep the agent (a refund needs two failed
-      // starts, minutes apart); after a retry it is that refund.
+      // Taken back with its charge undone, after a second failed start. A
+      // declined card keeps the agent (payment_declined).
       .with('gone', () => {
         declinedAgent = undefined;
         setPurchaseKey(crypto.randomUUID());
-        setState(attempt === 1 ? { kind: 'declined' } : { kind: 'refunded' });
+        setState({ kind: 'refunded' });
       })
       .with('failed', () => {
         // The second failure is undone on the server: charge and computer.

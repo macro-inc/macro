@@ -133,10 +133,9 @@ it('finishes Add even when the agent id cannot be hashed', async () => {
   expect(mocks.attributes.has('agent.user_id')).toBe(false);
 });
 
-it('reads an agent taken back during the first wait as a declined card, with a new purchase key', async () => {
+it('reads an agent taken back as refunded, with a new purchase key', async () => {
   mocks.mutateAsync.mockResolvedValue(AGENT);
-  // The invite answered before the charge; the card was refused, so the
-  // computer was released and the agent taken back.
+  // Two failed starts released the computer, refunded it and took the agent back.
   mocks.fetchTeamAgents.mockResolvedValue({ agents: [] });
   const onAdded = vi.fn();
 
@@ -157,7 +156,7 @@ it('reads an agent taken back during the first wait as a declined card, with a n
   });
 
   expect(onAdded).not.toHaveBeenCalled();
-  expect(state).toEqual({ kind: 'declined' });
+  expect(state).toEqual({ kind: 'refunded' });
   expect(keyAfter).not.toBe(keyBefore);
   expect(mocks.attributes.get('add.outcome')).toBe('gone');
 });
