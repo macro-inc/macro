@@ -998,7 +998,9 @@ does not start a new event; the next press creates one. The same holds for an
 open menu or popover beside the grid (Booking links, New, the month picker,
 the view switcher, settings, search), and for Add guests or Forward invitation
 open inside event details: that press closes the editor, the next closes the
-details. Clicking another event switches the open details.
+details. With the New event composer's date picker or guest picker open, it
+closes only the picker and leaves the draft's dates alone. Clicking another
+event switches the open details.
 Desktop event details stay inside the visible calendar grid, including Home
 previews and narrow splits. They overlap wide Day-view events when needed and
 shrink to fit the pane; long details scroll while the RSVP row stays visible.
