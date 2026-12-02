@@ -137,7 +137,7 @@ fingerprint stays valid until it changes.
 | Regular / advisory progress events | 1024 each |
 | Calls of one SDK operation (`Limits::max_calls_per_operation`); the next call stops the run with an error naming it | 200 (routine steps: 1000) |
 | Unfinished at the deadline after 50+ calls of one operation | the run stops just before the deadline, naming it as a likely loop |
-| V8 old-space target per child | 128 MiB |
+| V8 old-space target per child | 128 MiB; over it V8 aborts the child (SIGTRAP) and the run fails with `Limit`, saying it ran out of memory |
 | CPU time per child (`Limits::max_cpu`, off by default) | kernel stops it (SIGXCPU) |
 | Scheduling (`Limits::background`, off by default) | niceness 10 |
 
