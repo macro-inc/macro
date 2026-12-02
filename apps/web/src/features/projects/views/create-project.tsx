@@ -14,6 +14,7 @@ import { $getRoot } from 'lexical';
 import { createMemo, For, onMount, Show } from 'solid-js';
 import { ProjectDescriptionComposer } from '../components/project-description-composer';
 import { useProjectsContext } from '../context/projects-context';
+import { PROJECT_NAME_ATTRIBUTE } from '../new-project-name-focus';
 import {
   createProjectComposer,
   type ProjectComposerDraft,
@@ -188,6 +189,7 @@ export function CreateProject(props: {
               ref={titleInput}
               autofocus
               aria-label="Project name"
+              {...{ [PROJECT_NAME_ATTRIBUTE]: '' }}
               placeholder="Project name"
               class="ph-no-capture w-full min-w-0 text-xl/7 font-medium outline-none bg-transparent placeholder:text-ink-placeholder"
               value={composer.name()}

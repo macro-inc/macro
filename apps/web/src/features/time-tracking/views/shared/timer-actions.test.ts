@@ -395,6 +395,39 @@ it('confirms a stop with the length and an Edit action', async () => {
   expect(options.actions[0].label).toBe('Edit');
 });
 
+function stoppedWithoutEntry(ranSeconds: number) {
+  const timer = { ...fakeTimer(DESIGN), seconds: () => ranSeconds };
+  timer.stop.mockResolvedValue(
+    ok({
+      kind: 'committed',
+      data: {
+        timeTracking: { id: 'tracking', serverNow: '', runningTimer: null },
+        entry: null,
+        task: null,
+      },
+    })
+  );
+  return timer;
+}
+
+it('says plainly that a stop under half a minute logged nothing', async () => {
+  actionsFor(stoppedWithoutEntry(29)).stop();
+
+  await vi.waitFor(() => expect(mocks.alert).toHaveBeenCalledOnce());
+  expect(mocks.alert).toHaveBeenCalledWith(
+    'Nothing logged on Design audit: under 30 seconds'
+  );
+  expect(mocks.success).not.toHaveBeenCalled();
+});
+
+it('says the timer was already discarded when a longer run saved nothing', async () => {
+  actionsFor(stoppedWithoutEntry(300)).stop();
+
+  await vi.waitFor(() => expect(mocks.alert).toHaveBeenCalledOnce());
+  expect(mocks.alert).toHaveBeenCalledWith('This timer was already discarded');
+  expect(mocks.success).not.toHaveBeenCalled();
+});
+
 it('asks what to log for a timer past the limit, then stops it that way', async () => {
   const timer = fakeTimer(DESIGN);
   timer.stop

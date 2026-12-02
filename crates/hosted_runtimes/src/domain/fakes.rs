@@ -31,6 +31,10 @@ mod image_upgrades;
 pub use image_upgrades::StoredUpgrade;
 mod moves;
 mod overcommit;
+mod release_channels;
+pub use release_channels::FakeReleaseChannels;
+mod runtime_releases;
+pub use runtime_releases::FakeReleaseCatalog;
 mod runtime_updates;
 pub use runtime_updates::StoredRuntimeUpdate;
 #[cfg(test)]
@@ -135,6 +139,8 @@ pub struct FakeRepo {
     pub overcommit: overcommit::FakeOvercommit,
     /// Usage readings, each computer's in the order recorded.
     pub usage: Mutex<HashMap<ComputerId, Vec<crate::domain::usage::StoredSample>>>,
+    /// Minutes each computer was awake.
+    pub awake: Mutex<std::collections::HashSet<(ComputerId, chrono::DateTime<chrono::Utc>)>>,
     /// Moves (`domain::moves`), in the order created.
     pub moves: Mutex<Vec<crate::domain::moves::ComputerMove>>,
     /// Image upgrades.
@@ -181,6 +187,20 @@ impl crate::domain::agent::ComputerAgents for FakeRepo {
         agent: &MacroUserIdStr<'_>,
     ) -> Result<bool, Self::Error> {
         Ok(self.computer_for_agent(team_id, agent).await?.is_some())
+    }
+
+    async fn live_computer_of_agent(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ComputerId>, Self::Error> {
+        let computers = self.computers.lock().unwrap();
+        Ok(self
+            .agents
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(id, linked)| linked.as_ref() == agent.as_ref() && computers.contains_key(id))
+            .map(|(id, _)| *id))
     }
 }
 
@@ -910,6 +930,7 @@ pub fn state(phase: crate::domain::lifecycle::Phase) -> crate::domain::lifecycle
         failure: None,
         awaiting_agent: false,
         first_start_failures: 0,
+        agent_handed_over: false,
         refund: None,
     }
 }

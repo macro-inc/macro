@@ -7,6 +7,9 @@ use super::{
 use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
 use uuid::Uuid;
 
+/// Why a personal booking page cannot be created yet.
+const NO_BOOKING_CALENDAR: &str = "Connect a calendar to create a booking link";
+
 /// Scheduling domain service with replaceable persistence, directory, and calendars.
 pub struct Service<R, C, D> {
     pub(super) repository: R,
@@ -158,9 +161,31 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
         };
         self.authorize(user, &owner, false).await?;
         let previous = self.repository.profile(owner.profile.id).await?;
+        self.validate_personal_start(&owner, previous.as_ref())
+            .await?;
         self.validate_hosts(&owner, previous.as_ref()).await?;
         self.validate_accounts(&owner, previous.as_ref()).await?;
         self.repository.save_profile(owner).await
+    }
+    /// A personal booking page starts only once its owner has connected a
+    /// calendar that can take bookings: without one, its links could neither
+    /// read their availability nor put a booked meeting on a calendar. A page
+    /// already saved keeps saving after its calendars are disconnected.
+    async fn validate_personal_start(
+        &self,
+        owner: &OwnedProfile,
+        previous: Option<&OwnedProfile>,
+    ) -> Result<(), Error>
+    where
+        C: BookingAccounts,
+    {
+        let Some(host) = owner.user_id.as_deref() else {
+            return Ok(());
+        };
+        if previous.is_some() || !self.calendars.booking_accounts(host).await?.is_empty() {
+            return Ok(());
+        }
+        Err(Error::Invalid(NO_BOOKING_CALENDAR.into()))
     }
     /// A personal link books only on a connected account its host can write,
     /// and a video meeting needs an account that can add one. Only a changed

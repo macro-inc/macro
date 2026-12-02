@@ -126,9 +126,13 @@ vi.mock('@queries/soup/graphql/active-queries', () => ({
 
 import type { SerializedSearchParams } from '@app/lib/split-router';
 import { paneRoute } from '@app/routes/app-route';
-import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import {
+  globalSplitManager,
+  setGlobalSplitManager,
+} from '@app/signal/splitLayout';
 import type {
   OpenWithSplitOptions,
+  SplitHandle,
   SplitManager,
 } from '@components/app/split-layout/layoutManager';
 import {
@@ -224,10 +228,12 @@ describe('agent session search navigation', () => {
     async ({ notify, ...result }) => {
       const openWithSplit = vi.fn(() => result);
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: () => undefined,
         getOrchestrator: () => ({
           getBlockHandle: vi.fn(async () => undefined),
         }),
+        findOpenView: vi.fn(),
         openWithSplit,
       } as unknown as SplitManager);
       await openEntityInSplitFromUnifiedList(entity, {});
@@ -245,6 +251,7 @@ describe('agent session search navigation', () => {
     const goToLocationFromParams = vi.fn();
     const getBlockHandle = vi.fn(async () => ({ goToLocationFromParams }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: () => undefined,
       getOrchestrator: () => ({ getBlockHandle }),
       getSplitByContent: vi.fn(),
@@ -352,6 +359,7 @@ describe('project rows', () => {
       vi.mocked(isTouchDevice).mockReturnValue(touch);
       const openWithSplit = vi.fn(() => ({ status: 'opened' }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: () => undefined,
         getOrchestrator: () => ({
           getBlockHandle: vi.fn(async () => undefined),
@@ -406,6 +414,7 @@ describe('project rows', () => {
     async (openInNewSplit) => {
       const openWithSplit = vi.fn(() => ({ status: 'opened' }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: () => undefined,
         getOrchestrator: () => ({
           getBlockHandle: vi.fn(async () => undefined),
@@ -548,6 +557,7 @@ describe('non-blocking latest channel opens', () => {
       (_content: unknown, _options?: OpenWithSplitOptions) => ({ status })
     );
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: () => ({
         getBlockHandle: vi.fn(async () => undefined),
@@ -1295,6 +1305,7 @@ describe('calendar view navigation', () => {
   it('opens and targets the singleton Calendar route', async () => {
     const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getSplitByContent: vi.fn(),
       findOpenView: vi.fn(),
@@ -1397,6 +1408,7 @@ describe('Hosted details and Drive document routing', () => {
   it('opens GitHub pull requests as Reviews-hosted content', async () => {
     const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       openWithSplit,
     } as unknown as SplitManager);
@@ -1433,6 +1445,7 @@ describe('Hosted details and Drive document routing', () => {
     vi.mocked(isTouchDevice).mockReturnValue(true);
     const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({})),
       openWithSplit,
@@ -1466,6 +1479,7 @@ describe('Hosted details and Drive document routing', () => {
       vi.mocked(isTouchDevice).mockReturnValue(true);
       const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: vi.fn(),
         getOrchestrator: vi.fn(() => ({})),
         openWithSplit,
@@ -1485,6 +1499,7 @@ describe('Hosted details and Drive document routing', () => {
     async (fileType) => {
       const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: vi.fn(),
         getOrchestrator: vi.fn(() => ({})),
         getSplitByContent: vi.fn(),
@@ -1791,6 +1806,7 @@ describe('getChannelEntityTarget', () => {
     const notification = sendNotification('shared-open', 'message');
     const openWithSplit = vi.fn(() => ({ status: 'opened' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({
         getBlockHandle: vi.fn(async () => undefined),
@@ -1824,7 +1840,10 @@ describe('getChannelEntityTarget', () => {
     const notification = sendNotification('non-member-unread', 'message');
     fetchChannelNotifications.mockResolvedValueOnce([notification]);
     const openWithSplit = vi.fn(() => ({ status: 'opened' }));
-    setGlobalSplitManager({ openWithSplit } as unknown as SplitManager);
+    setGlobalSplitManager({
+      paneShowing: vi.fn(),
+      openWithSplit,
+    } as unknown as SplitManager);
     const bulkMarkAsRead = vi.fn(async () => {});
     const channel = await hydrateChannelNotificationSelection({
       type: 'channel',
@@ -1852,6 +1871,7 @@ describe('getChannelEntityTarget', () => {
     const getBlockHandle = vi.fn(async () => undefined);
     const openWithSplit = vi.fn(() => ({ status: 'navigating' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({ getBlockHandle })),
       getSplitByContent: vi.fn(),
@@ -1904,6 +1924,7 @@ describe('getChannelEntityTarget', () => {
         return { status };
       });
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: vi.fn(),
         getOrchestrator: vi.fn(() => ({
           getBlockHandle: vi.fn(async () => undefined),
@@ -1946,6 +1967,7 @@ describe('getChannelEntityTarget', () => {
     const bulkMarkAsRead = vi.fn(async () => {});
     let onApplied: (() => void) | undefined;
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({
         getBlockHandle: vi.fn(async () => undefined),
@@ -1978,6 +2000,7 @@ describe('getChannelEntityTarget', () => {
     const reply = replyNotification('reply-target', 'reply-message', 'root');
     const openWithSplit = vi.fn(() => ({ status: 'opened' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({
         getBlockHandle: vi.fn(async () => undefined),
@@ -2059,6 +2082,7 @@ describe('getChannelEntityTarget', () => {
       };
       const openWithSplit = vi.fn(() => ({ status: 'opened' }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: vi.fn(),
         getOrchestrator: vi.fn(() => ({
           getBlockHandle: vi.fn(async () => undefined),
@@ -2247,6 +2271,7 @@ describe('getDocumentCommentTarget', () => {
 
     const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({})),
       getSplitByContent: vi.fn(),
@@ -2330,6 +2355,7 @@ describe('getDocumentCommentTarget', () => {
     const goToLocationFromParams = vi.fn();
     const getBlockHandle = vi.fn(async () => ({ goToLocationFromParams }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({ getBlockHandle })),
       getSplitByContent: vi.fn(),
@@ -2357,6 +2383,7 @@ describe('getDocumentCommentTarget', () => {
     const goToLocationFromParams = vi.fn();
     const getBlockHandle = vi.fn(async () => ({ goToLocationFromParams }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({ getBlockHandle })),
       getSplitByContent: vi.fn(),
@@ -2420,7 +2447,7 @@ const callHit = (transcriptId: string) => ({
 });
 
 const searchEntity = (
-  type: 'email' | 'call',
+  type: 'email' | 'call' | 'document' | 'channel_message',
   contentHitData: unknown[] | null
 ): EntityData =>
   ({
@@ -2462,9 +2489,222 @@ describe('getRowClickFallbackLocation', () => {
     expect(getRowClickFallbackLocation(entity)).toBeUndefined();
   });
 
-  it('returns no location for non-snippet entities', () => {
+  it('returns no location for an entity without search data', () => {
     const entity = { type: 'document', id: 'd1' } as unknown as EntityData;
     expect(getRowClickFallbackLocation(entity)).toBeUndefined();
+  });
+
+  it('opens a document at the hit its row shows', () => {
+    const location = { type: 'md', nodeId: 'node-2' };
+    const entity = searchEntity('document', [
+      { type: 'md', content: 'the matched paragraph', location },
+      {
+        type: 'md',
+        content: 'another',
+        location: { type: 'md', nodeId: 'n3' },
+      },
+    ]);
+    expect(getRowClickFallbackLocation(entity)).toEqual(location);
+  });
+
+  it('keeps a channel message on its own message target', () => {
+    const entity = searchEntity('channel_message', [
+      {
+        type: 'channel',
+        content: 'hi',
+        location: { type: 'channel', messageId: 'm1' },
+      },
+    ]);
+    expect(getRowClickFallbackLocation(entity)).toBeUndefined();
+  });
+});
+
+describe('a result already open in another split', () => {
+  const location = { type: 'md', nodeId: 'node-2' };
+  const doc = {
+    ...searchEntity('document', [{ type: 'md', content: 'match', location }]),
+    fileType: 'md',
+  } as EntityData;
+  function splitsWith(openElsewhere: boolean, showingPane = 'split-2') {
+    const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+    const findOpenView = vi.fn(() =>
+      openElsewhere ? { owner: 'split-2' } : undefined
+    );
+    // The pane showing the result, by its claim, outside the list's own.
+    const paneShowing = vi.fn((_content: unknown, exclude?: string) =>
+      openElsewhere && showingPane !== exclude ? { id: showingPane } : undefined
+    );
+    setGlobalSplitManager({
+      paneShowing,
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({})),
+      getSplitByContent: vi.fn(),
+      findOpenView,
+      openWithSplit,
+    } as unknown as SplitManager);
+    return { openWithSplit, findOpenView };
+  }
+  const searchOf = (open: ReturnType<typeof vi.fn>) =>
+    (open.mock.calls.at(-1)?.[1] as OpenWithSplitOptions | undefined)?.search;
+
+  it('opens a row at its first hit while no split shows it', async () => {
+    const { openWithSplit } = splitsWith(false);
+    await openEntityInSplitFromUnifiedList(doc, {});
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-2'],
+    });
+  });
+
+  it('opens a Drive document without its hit when a split shows it, so that split is reused', async () => {
+    const { openWithSplit, findOpenView } = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(doc, {});
+    expect(findOpenView).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'md', id: 'document-1' })
+    );
+    expect(openWithSplit).toHaveBeenCalledOnce();
+    expect(searchOf(openWithSplit)).toBeUndefined();
+  });
+
+  it('with Shift, opens a result another pane shows from the list, so that pane is brought up at its hit', async () => {
+    // Opened without a duplicate from the list's pane, the router's claim
+    // yields to the pane showing it, keeping its route and carrying the hit.
+    const { openWithSplit } = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
+    expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({
+        preferNewSplit: false,
+        allowDuplicate: false,
+        focusShownPane: true,
+      })
+    );
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-2'],
+    });
+    await openEntityInSplitFromUnifiedList(doc, {
+      openInNewSplit: true,
+      location: { type: 'md', nodeId: 'node-5' },
+    });
+    expect(openWithSplit).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ preferNewSplit: false, allowDuplicate: false })
+    );
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-5'],
+    });
+  });
+
+  it('with Shift and no hit, still goes through the router to the pane showing it', async () => {
+    const { openWithSplit } = splitsWith(true);
+    const plain = {
+      ...searchEntity('document', []),
+      fileType: 'md',
+    } as EntityData;
+    await openEntityInSplitFromUnifiedList(plain, { openInNewSplit: true });
+    expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({
+        preferNewSplit: false,
+        allowDuplicate: false,
+        search: {},
+      })
+    );
+  });
+
+  it('with Shift, opens a new split while no pane shows it', async () => {
+    const { openWithSplit } = splitsWith(false);
+    await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
+    expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({
+        preferNewSplit: true,
+        allowDuplicate: true,
+        focusShownPane: false,
+      })
+    );
+  });
+
+  it("with Shift, opens a new split when the list's own pane shows it, as Home's preview does", async () => {
+    const { openWithSplit } = splitsWith(true, 'home');
+    await openEntityInSplitFromUnifiedList(doc, {
+      openInNewSplit: true,
+      splitHandle: {
+        id: 'home',
+        content: () => ({ type: 'component', id: 'home' }),
+      } as unknown as SplitHandle,
+    });
+    expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ preferNewSplit: true, allowDuplicate: true })
+    );
+  });
+
+  it('with Shift and no list split, does not count the active split showing it', async () => {
+    // Command-K and the universal input open with no list split: the open
+    // starts from the active split, which may itself preview the result.
+    const { openWithSplit } = splitsWith(true, 'home');
+    vi.mocked(globalSplitManager()!.activeSplit).mockReturnValue({
+      id: 'home',
+      content: () => ({ type: 'component', id: 'home' }),
+    } as unknown as SplitHandle);
+    await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
+    expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ preferNewSplit: true })
+    );
+  });
+
+  it('with Shift on touch, opens a new pane as before', async () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    const { openWithSplit } = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
+    expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ preferNewSplit: true })
+    );
+  });
+
+  it('keeps the hit for Shift and for a hit that was clicked', async () => {
+    const { openWithSplit } = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-2'],
+    });
+    await openEntityInSplitFromUnifiedList(doc, {
+      location: { type: 'md', nodeId: 'node-5' },
+    });
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-5'],
+    });
+  });
+
+  it('keeps the hit where the router hands it to the split showing the result', async () => {
+    // An agent session, and a document on touch, aren't hosted: the router
+    // brings up the split that holds them, at the hit.
+    const agent = {
+      type: 'agent_session',
+      id: 'session',
+      search: {
+        nameHighlight: null,
+        senderHighlightTerms: null,
+        source: 'service',
+        contentHitData: [
+          {
+            type: 'agent',
+            content: 'match',
+            location: { type: 'agent', messageTurn: 3, author: 'user' },
+          },
+        ],
+      },
+    } as unknown as EntityData;
+    const { openWithSplit } = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(agent, {});
+    expect(targetSearch(openWithSplit, 'agent-detail')).toMatchObject({
+      messageTurn: ['3'],
+    });
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    await openEntityInSplitFromUnifiedList(doc, {});
+    expect(searchOf(openWithSplit)).toBeDefined();
   });
 });
 
@@ -2475,6 +2715,7 @@ describe('call navigation', () => {
       vi.mocked(isTouchDevice).mockReturnValue(touch);
       const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: () => undefined,
         getOrchestrator: () => ({}),
         openWithSplit,
@@ -2504,6 +2745,7 @@ describe('call navigation', () => {
         status: 'unavailable',
       }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: () => undefined,
         getOrchestrator: () => ({}),
         openWithSplit,
@@ -2602,6 +2844,7 @@ describe('company and contact Discussion rows', () => {
       const getBlockHandle = vi.fn(async () => ({ goToLocationFromParams }));
       const openWithSplit = vi.fn(() => ({ status: 'reused' }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: vi.fn(),
         getOrchestrator: vi.fn(() => ({ getBlockHandle })),
         openWithSplit,
@@ -2631,6 +2874,7 @@ describe('company and contact Discussion rows', () => {
   it('opens a desktop row in Customers at its message through the router', async () => {
     const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({})),
       openWithSplit,
@@ -2671,6 +2915,7 @@ describe('company and contact Discussion rows', () => {
     const getBlockHandle = vi.fn();
     const openWithSplit = vi.fn(() => ({ status: 'opened' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({ getBlockHandle })),
       openWithSplit,
@@ -2690,6 +2935,7 @@ describe('company and contact Discussion rows', () => {
     vi.mocked(isTouchDevice).mockReturnValue(true);
     const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({})),
       openWithSplit,

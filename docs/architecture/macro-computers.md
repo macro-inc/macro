@@ -229,7 +229,12 @@ attempt, so a busy database never fails a computer or abandons a removal.
   limits (`memory.max` of the VMs' cgroup at the hard ceiling, and the zram
   squeeze window from the low to the high watermark), mirrors which
   guests are hibernated into `hosted_runtime.hibernated_at`, and above the
-  high watermark hibernates the idlest guests until under the low one. Idle
+  high watermark hibernates the idlest guests until under the low one. It
+  never hibernates a computer whose agent teammate has something scheduled
+  within 10 minutes (`SCHEDULE_LEAD`): the teammate reports its earliest
+  scheduled firing, other than the heartbeat's tick, with `PUT
+  /computers/agents/me/next-wake`, kept in `hosted_runtime.next_wake_at`
+  (a value more than an hour past, `SCHEDULE_STALE`, is ignored). Idle
   means under 10 % of a vCPU between passes for `minimum_idle`, and no agent
   session on the computer's harness with a turn under way or prompts queued
   (asked only under pressure). A hibernated computer stays `Running` to its
@@ -237,6 +242,15 @@ attempt, so a busy database never fails a computer or abandons a removal.
   its team powers it on (`wake_requested_at`) or when a prompt finds its
   runtime absent (`computers/wake.rs` wraps the runtime connections, waits up
   to 20 s for macrod's dial, else the prompt stays queued until macrod dials).
+  An agent teammate's computer also wakes for what the teammate must hear
+  about: a message that mentions it, a direct message to it, or a reply in a
+  thread it posted in (the harness's `agent-teammate-wake` consumer of
+  `macro.messages`, `computers/agent_wake/messages.rs`); mail, through the
+  internal `POST /internal/computers/agents/{user_id}/wake`
+  (`computer_wake_client`); and its own schedules, which the pass wakes
+  within `SCHEDULE_LEAD` of `next_wake_at`. The teammate catches up on what
+  it missed once its streams reopen, and a one-off reminder that came due
+  while it slept fires late instead of being dropped.
   Wakes are admitted like starts and run through a per-host queue
   `max_concurrent_starts` wide; refused ones stay requested and the pass
   retries them, longest waiting first. The host agent does the rest on its
@@ -274,8 +288,15 @@ attempt, so a busy database never fails a computer or abandons a removal.
   Later}`, which notifies `Failed{Payment}` and queues `UndoAgentInvite`. The
   takeover timer does the same for a request that died part way. While
   charging, cancel/undo/restore are `Rejected::PaymentPending` (409), an
-  agent's credentials wait (`DeliverAgent` comes with `ChargeSucceeded` if
-  macrod already connected), and subscription snapshots skip the computer. A
+  agent's credentials do not wait (`DeliverAgent` comes on macrod's connect,
+  so the agent starts while Stripe invoices, and may report online and greet
+  before a decline takes it back: its inviter can see ready, then failed). A
+  decline revokes them: an agent's computer queues `UndoAgentInvite` whether
+  the buyer saw the decline (beside the request's own undo, which also
+  revokes the keys and mailbox, in case that request dies) or it was found
+  later, and enrollment issues nothing to a released computer and revokes the
+  key and voids the repo token it issued while the computer was released.
+  Subscription snapshots skip the computer. A
   release while charging (team release, team deletion, a second failed first
   start) queues `SettleCharge{landed: Remove | Refund}`, which waits on the
   billing guard, fences the add and removes (or refunds, then removes) an

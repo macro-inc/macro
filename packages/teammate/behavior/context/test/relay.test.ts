@@ -164,7 +164,83 @@ describe('relayHandler: brain routes', () => {
     expect(sentSolve?.url).toBe('https://egress.example/brain/captcha/solve');
   });
 
-  test('only the two routes, only POST, only with the capability', async () => {
+  test("the brain's OpenAI and Gemini calls go on with the agent's key and its main-loop mark", async () => {
+    const macro = upstream();
+    const relay = brainHandler(macro.fetch);
+    const openai = await relay(
+      new Request('http://127.0.0.1:1/brain/openai/v1/responses', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${capability}`,
+          'x-macro-agent-loop': 'main',
+          'x-macro-invocation': '01a1fa00-0000-7000-8000-00000000c0de',
+          traceparent:
+            '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+          'content-type': 'application/json',
+        },
+        body: '{"model":"gpt-6.2-sol"}',
+      })
+    );
+    const gemini = await relay(
+      new Request(
+        'http://127.0.0.1:1/brain/google/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse',
+        {
+          method: 'POST',
+          headers: {
+            'x-goog-api-key': capability,
+            'x-macro-agent-loop': 'main',
+          },
+          body: '{"contents":[]}',
+        }
+      )
+    );
+    expect([openai.status, gemini.status]).toEqual([201, 201]);
+    const [sentOpenai, sentGemini] = macro.seen;
+    expect(sentOpenai?.url).toBe(
+      'https://egress.example/brain/openai/v1/responses'
+    );
+    expect(sentOpenai?.headers.get('authorization')).toBe(`Bearer ${apiKey}`);
+    expect(sentOpenai?.headers.get('x-macro-agent-loop')).toBe('main');
+    expect(sentOpenai?.headers.get('x-macro-invocation')).toBe(
+      '01a1fa00-0000-7000-8000-00000000c0de'
+    );
+    expect(sentOpenai?.headers.get('traceparent')).toBe(
+      '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+    );
+    expect(await sentOpenai?.text()).toBe('{"model":"gpt-6.2-sol"}');
+    expect(sentGemini?.url).toBe(
+      'https://egress.example/brain/google/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse'
+    );
+    expect(sentGemini?.headers.get('authorization')).toBe(`Bearer ${apiKey}`);
+    expect(sentGemini?.headers.get('x-goog-api-key')).toBeNull();
+  });
+
+  test('a brain call keeps no query but Gemini’s alt=sse, and never a key in the URL', async () => {
+    const macro = upstream();
+    const relay = brainHandler(macro.fetch);
+    const statuses = await Promise.all(
+      [
+        'http://127.0.0.1:1/brain/google/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse&key=leaked',
+        'http://127.0.0.1:1/brain/google/v1beta/models/gemini-4-neon:generateContent?key=leaked',
+        'http://127.0.0.1:1/brain/openai/v1/responses?alt=sse',
+        'http://127.0.0.1:1/brain/google/v1beta/models/gemini-4-neon:countTokens',
+        'http://127.0.0.1:1/brain/google/v1beta/cachedContents',
+      ].map(async (url) => {
+        const response = await relay(
+          new Request(url, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${capability}` },
+            body: '{}',
+          })
+        );
+        return response.status;
+      })
+    );
+    expect(statuses).toEqual([400, 400, 400, 404, 404]);
+    expect(macro.seen).toEqual([]);
+  });
+
+  test('only the brain routes, only POST, only with the capability', async () => {
     const macro = upstream();
     const relay = brainHandler(macro.fetch);
     const other = await relay(
@@ -240,6 +316,28 @@ describe('relayHandler', () => {
     expect(forwarded?.headers.get('x-macro-bot-token')).toBeNull();
     expect(forwarded?.headers.get('content-type')).toBe('application/json');
     expect(await forwarded?.text()).toBe('{"title":"a"}');
+  });
+
+  test("drops a script's credential delivery header, so the vault never hands it a value", async () => {
+    const macro = upstream();
+    await handler(macro.fetch)(
+      new Request(
+        'http://127.0.0.1:9/storage/passwords/agent/teams/t/items/i/credential',
+        {
+          method: 'POST',
+          headers: {
+            'x-macro-user-api-key': capability,
+            'X-Macro-Credential-Delivery': '1',
+            'x-macro-passwords': '1',
+          },
+          body: '{}',
+        }
+      )
+    );
+    const [forwarded] = macro.seen;
+    expect(forwarded?.headers.get('x-macro-credential-delivery')).toBeNull();
+    expect(forwarded?.headers.get('x-macro-passwords')).toBe('1');
+    expect(forwarded?.headers.get('x-macro-user-api-key')).toBe(apiKey);
   });
 
   test('refuses a wrong or missing capability, and forwards nothing', async () => {
