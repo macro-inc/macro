@@ -23,6 +23,7 @@ import {
   type Digest,
   finalOf,
   finished,
+  type Priority,
   queuePosition,
   type Report,
   reported,
@@ -141,6 +142,8 @@ export const later = ({
             }),
         now: clock.now(),
         ...(traceparent === undefined ? {} : { traceparent }),
+        ...(asked.priority === undefined ? {} : { priority: asked.priority }),
+        ...(asked.computer === undefined ? {} : { computer: asked.computer }),
       });
       // Saved first: only then may anyone be told the agent is on it.
       await jobs.change(jobId, () => digest);
@@ -201,8 +204,9 @@ export const later = ({
 
 /**
  * Hands yourself a task to do in a run of its own, and returns its id at
- * once. You work on one task at a time: a task handed over while another
- * runs waits its turn, and `listLater` says where it is in line.
+ * once. A few tasks run at once, the most urgent first, and only one of
+ * them on the computer: a task handed over when that is full waits its
+ * turn, and `listLater` says where it is in line and why it waits.
  *
  * Use it for anything longer than a few quick reads, first, before looking
  * anything up, and for anything on your computer (the browser, a CAPTCHA,
@@ -218,6 +222,10 @@ export const later = ({
  * `ack` in the result says whether it got there ('none' when you had
  * already answered there). Handing over several tasks in one place, name
  * them all in the first one's `ack`: only that one is posted.
+ * `priority` is urgent, high, normal (the default) or low; urgent goes
+ * first but never stops a running task. Set `computer: true` for anything
+ * on your computer (the browser, a CAPTCHA, the desktop): only one such
+ * task runs at a time.
  */
 export const doLater = async (
   { work }: Pick<LaterContext, 'work'>,
@@ -227,6 +235,8 @@ export const doLater = async (
     readonly channelId?: string;
     readonly root?: string;
     readonly ack?: string;
+    readonly priority?: Priority;
+    readonly computer?: boolean;
   }
 ): Promise<{ readonly id: string; readonly ack: Acknowledged }> => {
   if (asked.task.trim() === '') throw new Error('task: empty');

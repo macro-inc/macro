@@ -301,3 +301,48 @@ async fn an_old_claimant_cannot_leave_a_visible_session_eligible_for_cleanup(poo
         SessionStatus::NoMessages
     );
 }
+
+/// A warm row prepared before the owner's other sessions moves above them when claimed: the claim
+/// is when it becomes their newest session, and lists sort by `modified_at`.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_claim_moves_the_session_to_the_top_of_its_owners_list(pool: PgPool) {
+    let bot = create_test_bot(&pool).await;
+    let repo = test_repo(&pool);
+    let mut params = new_session(bot, None, None);
+    params.purpose = SessionPurpose::Warm;
+    let warm = repo.create(params).await.unwrap();
+    sqlx::query!(
+        "UPDATE agent_session SET created_at = NOW() - INTERVAL '5 minutes', modified_at = NOW() - INTERVAL '5 minutes' WHERE id = $1",
+        warm.id.as_uuid()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let later = repo.create(new_session(bot, None, None)).await.unwrap();
+    assert!(repo.get(warm.id).await.unwrap().modified_at < later.modified_at);
+
+    assert_eq!(
+        repo.claim(
+            warm.id,
+            &warm.owner_id,
+            bot,
+            &warm.model,
+            warm.instructions.as_deref(),
+            &trigger_context::TriggerOrigin::Unknown
+        )
+        .await
+        .unwrap(),
+        WarmClaim::Claimed
+    );
+
+    let claimed = repo.get(warm.id).await.unwrap();
+    assert!(claimed.modified_at > later.modified_at);
+    let entity_updated_at = sqlx::query_scalar!(
+        "SELECT updated_at FROM entity WHERE id = $1",
+        warm.id.as_uuid()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(entity_updated_at, claimed.modified_at);
+}

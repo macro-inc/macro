@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
 import { chromium as playwright } from 'playwright-core';
-import type { Trace } from '../../../agent/trace.ts';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
@@ -176,6 +176,16 @@ const solveOn = async ({
         withTab,
         driving,
         fetch: (request) => fetch(request),
+        workLog: {
+          relay: () =>
+            Promise.resolve({ url: 'http://127.0.0.1:1', token: 't' }),
+          fetch: () => Promise.resolve(Response.json({ written: true })),
+          trace: passthrough,
+          timeoutMs: 1_000,
+          log: { event: async () => undefined },
+          wakeId: () => undefined,
+          id: () => crypto.randomUUID(),
+        },
       },
       config: { me: 'agent-1@example.invalid' },
       relay: () =>
