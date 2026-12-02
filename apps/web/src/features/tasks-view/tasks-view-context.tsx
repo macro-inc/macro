@@ -205,7 +205,7 @@ export type TasksViewContext = {
   filterByTag: (optionId: string) => void;
   /** Filters by one assignee the same way, from an assignee's hover card. */
   filterByAssignee: (userId: string) => void;
-  setPrimarySort: (id: TaskSortId) => void;
+  setPrimarySort: (id: TaskSortId, reversed?: boolean) => void;
   isSidebarSectionOpen: (id: string) => boolean;
   setSidebarSectionOpen: (id: string, open: boolean) => void;
 };
