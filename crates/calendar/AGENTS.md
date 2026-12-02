@@ -20,6 +20,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`calendar_events/inbound`](calendar_events/inbound/AGENTS.md) (package `calendar_events_inbound`) | Part of `calendar_events`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`calendar_events/outbound`](calendar_events/outbound/AGENTS.md) (package `calendar_events_outbound`) | Part of `calendar_events`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`calendar_scheduling`](calendar_scheduling/AGENTS.md) | Part of Calendar: personal and Macro-team booking pages — event types, availability, collective/round-robin hosts, booking limits, and the booking lifecycle. |
+| [`calendar_scheduling/core`](calendar_scheduling/core/AGENTS.md) (package `calendar_scheduling_core`) | Part of `calendar_scheduling`: the domain: models, ports and services. No I/O. |
+| [`calendar_scheduling/inbound`](calendar_scheduling/inbound/AGENTS.md) (package `calendar_scheduling_inbound`) | Part of `calendar_scheduling`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`calendar_scheduling/outbound`](calendar_scheduling/outbound/AGENTS.md) (package `calendar_scheduling_outbound`) | Part of `calendar_scheduling`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 
 ## Recipes
 

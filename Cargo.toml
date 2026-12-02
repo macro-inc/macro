@@ -538,6 +538,9 @@ members = [
   "crates/email/reminders/core",
   "crates/email/reminders/inbound",
   "crates/email/reminders/outbound",
+  "crates/calendar/calendar_scheduling/core",
+  "crates/calendar/calendar_scheduling/inbound",
+  "crates/calendar/calendar_scheduling/outbound",
 ]
 
 [workspace.dependencies]
@@ -996,6 +999,9 @@ calendar_events_core = { path = "crates/calendar/calendar_events/core", default-
 calendar_events_inbound = { path = "crates/calendar/calendar_events/inbound", default-features = false }
 calendar_events_outbound = { path = "crates/calendar/calendar_events/outbound", default-features = false }
 calendar_scheduling = { path = "crates/calendar/calendar_scheduling" }
+calendar_scheduling_core = { path = "crates/calendar/calendar_scheduling/core", default-features = false }
+calendar_scheduling_inbound = { path = "crates/calendar/calendar_scheduling/inbound", default-features = false }
+calendar_scheduling_outbound = { path = "crates/calendar/calendar_scheduling/outbound", default-features = false }
 calendar_service_url = { path = "crates/platform/service_urls/calendar_service_url" }
 call = { path = "crates/comms/call", default-features = false }
 call_core = { path = "crates/comms/call/core", default-features = false }
