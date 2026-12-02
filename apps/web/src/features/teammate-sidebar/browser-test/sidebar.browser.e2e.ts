@@ -134,6 +134,9 @@ test('Costs shows the month to date per day', async ({ page }) => {
   await expect(sidebar.locator('[data-teammate-costs-total]')).toContainText(
     '$'
   );
+  await expect(sidebar.locator('[data-teammate-costs-counted]')).toHaveText(
+    '$2.45 counted against the AI allowance'
+  );
   await expect(
     sidebar.getByRole('list', { name: 'Per day' }).getByRole('listitem').first()
   ).toBeVisible();

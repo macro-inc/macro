@@ -220,6 +220,8 @@ const costs: TeamAgentCosts = {
   currency: 'usd',
   totalCostCents: modelCostCents,
   modelCostCents,
+  // Agent session usage is uncounted, so most of it is not against the allowance.
+  countedCostCents: EMPTY ? 0 : 245,
   days,
 };
 queryClient.setQueryData(teamAgentKeys.costs(AGENT, month).queryKey, costs);

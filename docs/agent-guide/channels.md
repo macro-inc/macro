@@ -172,7 +172,8 @@ in a split; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
 lists its mailbox read-only; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, and the channels it is in; Costs shows this
-month's model usage at API prices per day. The sidebar replaces the floating Work panel in these DMs.
+month's actual model usage at API prices, per day, with the part counted
+against the AI allowance on a line under the total. The sidebar replaces the floating Work panel in these DMs.
 
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on
