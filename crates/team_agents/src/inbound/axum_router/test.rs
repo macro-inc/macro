@@ -327,6 +327,25 @@ async fn a_person_creates_a_team_agent() {
     assert_eq!(service.0.load(Ordering::SeqCst), 1);
 }
 
+/// An agent's computer is the one computer: a request naming a size is
+/// refused before anything is bought.
+#[tokio::test]
+async fn an_invite_naming_a_size_is_refused() {
+    let service = Arc::new(Reached::default());
+    let request = Request::post("/")
+        .header(header::AUTHORIZATION, "Bearer valid")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            r#"{"purchaseKey": "k", "name": "Ada", "jobDescription": "j", "personality": "p", "size": "xl"}"#,
+        ))
+        .unwrap();
+
+    let response = router(service.clone()).oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(service.0.load(Ordering::SeqCst), 0);
+}
+
 async fn error_body(error: TeamAgentError) -> (StatusCode, serde_json::Value) {
     let response = error.into_response();
     let status = response.status();

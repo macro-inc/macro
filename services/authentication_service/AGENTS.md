@@ -83,7 +83,7 @@ access, webhook reconciliation and billing workers remain independent of attachm
   never sent); `charge_status` reads a key's receipt. Removing an item already
   gone, or from a deleted team, succeeds. `purchase_terms` (buy dialog
   only) makes one `team_payment_terms` read and one `preview_item_prorations`
-  call for every size; it refuses a trialing Stripe-billed team and previews
+  call for every size asked (the computer service asks only Standard); it refuses a trialing Stripe-billed team and previews
   nothing for a comped one (`due_today` 0).
 - With no computer prices, purchase returns 503 `computers are not available in this environment` through the shared computer router, before contacting Stripe.
 - The Stripe inbox's `computers` consumer reports each team subscription

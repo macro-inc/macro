@@ -646,7 +646,7 @@ async fn a_comped_reservation_converts_with_its_reason(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn capacity_counts_recorded_resources_independently_of_size(pool: PgPool) {
+async fn capacity_counts_recorded_resources(pool: PgPool) {
     insert_team(&pool).await;
     let repo = PgComputerRepo::new(pool, policy());
     host(&repo, "resource-host", 24, 0, 1).await;
@@ -804,21 +804,21 @@ async fn awake_computers_are_those_awake_with_a_harness(pool: PgPool) {
             ('00000000-0000-7000-8000-0000000000a2', 'Asleep', 'macro|owner@example.com',
                 'macro|owner@example.com', '00000000-0000-7000-8000-0000000000c2');
         INSERT INTO hosted_runtime
-            (id, team_id, name, size, vcpus, memory_gib, disk_gib, catalog_entry, state,
+            (id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry, state,
              created_by, price_id, purchase_key, host_id, awake, harness_id)
         VALUES
             ('00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-0000000000aa',
-                'Awake', 'standard', 4, 8, 100, 'standard@2026-11', '{}',
+                'Awake', 4, 8, 100, 'standard@2026-11', '{}',
                 'macro|owner@example.com', 'price_standard', 'buy-1',
                 '00000000-0000-7000-8000-00000000b0b0', true,
                 '00000000-0000-7000-8000-0000000000a1'),
             ('00000000-0000-7000-8000-0000000000c2', '00000000-0000-7000-8000-0000000000aa',
-                'Asleep', 'standard', 4, 8, 100, 'standard@2026-11', '{}',
+                'Asleep', 4, 8, 100, 'standard@2026-11', '{}',
                 'macro|owner@example.com', 'price_standard', 'buy-2',
                 '00000000-0000-7000-8000-00000000b0b0', false,
                 '00000000-0000-7000-8000-0000000000a2'),
             ('00000000-0000-7000-8000-0000000000c3', '00000000-0000-7000-8000-0000000000aa',
-                'Unenrolled', 'standard', 4, 8, 100, 'standard@2026-11', '{}',
+                'Unenrolled', 4, 8, 100, 'standard@2026-11', '{}',
                 'macro|owner@example.com', 'price_standard', 'buy-3',
                 '00000000-0000-7000-8000-00000000b0b0', true, NULL);
         "#,
