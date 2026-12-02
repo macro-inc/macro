@@ -133,9 +133,9 @@ export function taskCreateId(candidate?: string): string {
 /**
  * The UUIDv7 task id for sending `payload` from submission `submissionId`:
  * the submission's time, and bits from a hash of both. The same send always
- * gets the same id, so sending it again after a reload or from a reopened
- * draft returns the task an earlier send made; an edited send is a new
- * create. A submission id that is not a UUIDv7 gets a new id.
+ * gets the same id, so sending it again returns the task an earlier send
+ * made; an edited send is a new create. A submission id that is not a UUIDv7
+ * gets a new id.
  */
 export async function taskCreateIdFor(
   submissionId: string,

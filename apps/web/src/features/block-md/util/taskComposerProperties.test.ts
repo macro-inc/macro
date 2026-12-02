@@ -42,6 +42,7 @@ import {
   createTaskComposerProperties,
   createTaskWithProperties,
   taskComposerProjectValue,
+  taskCreatePayload,
 } from './taskComposerProperties';
 
 afterEach(() => vi.clearAllMocks());
@@ -727,4 +728,25 @@ it('matches a created task reference whatever the case of its id', () => {
       'another'
     )
   ).toBe(false);
+});
+
+it('gives a create the same payload whatever empty values its draft holds', () => {
+  const due = new Date('2026-12-03T00:00:00Z');
+  const empty = taskCreatePayload('Ship it', '', [], new Map());
+  expect(
+    taskCreatePayload(
+      'Ship it',
+      '',
+      [[SYSTEM_PROPERTY_IDS.DUE_DATE, { valueType: 'DATE', value: null }]],
+      new Map()
+    )
+  ).toBe(empty);
+  expect(
+    taskCreatePayload(
+      'Ship it',
+      '',
+      [[SYSTEM_PROPERTY_IDS.DUE_DATE, { valueType: 'DATE', value: due }]],
+      new Map()
+    )
+  ).not.toBe(empty);
 });

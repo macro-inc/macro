@@ -138,6 +138,22 @@ function taskPropertyDefinition(
   };
 }
 
+/**
+ * What a create sends for these values, as a string: two sends that would send
+ * the same create give the same string, whatever empty values the draft held.
+ */
+export function taskCreatePayload(
+  title: string,
+  content: string,
+  properties: Array<[string, PropertyApiValues]>,
+  definitions: Map<string, TaskDefinition>
+): string {
+  const sent = newTaskProperties(properties, definitions).map(
+    ({ definitionId, input }) => [definitionId, input]
+  );
+  return JSON.stringify([title, content, sent]);
+}
+
 /** The composer's values as the create sends them, leaving out empty ones. */
 function newTaskProperties(
   properties: Array<[string, PropertyApiValues]>,

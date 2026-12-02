@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   taskValues: {} as Record<string, PropertyApiValues>,
   taskDefinitions: new Map<string, PropertyDefinition>(),
   definitionsWait: vi.fn<() => Promise<void>>(),
+  taskIdWait: vi.fn<() => Promise<void>>(),
   accountCurrent: true,
   referencesUnavailable: false,
   saveEmail: vi.fn(),
@@ -168,6 +169,8 @@ vi.mock('@app/features/block-md/queries/create-document-with-tags', () => ({
 }));
 vi.mock('@app/features/block-md/util/taskComposerProperties', () => ({
   createTaskWithProperties: mocks.task,
+  taskCreatePayload: (title: string, content: string, properties: unknown) =>
+    JSON.stringify([title, content, properties]),
   defaultTaskPropertyValues: () => ({}),
 }));
 vi.mock('./queries/task-field-source', () => ({
@@ -182,8 +185,10 @@ vi.mock('./queries/task-field-source', () => ({
 }));
 vi.mock('@queries/task-create', () => ({
   taskCreateId: (id?: string) => id ?? 'task',
-  taskCreateIdFor: async (submissionId: string, payload: string) =>
-    `${submissionId}:${payload}`,
+  taskCreateIdFor: async (submissionId: string, payload: string) => {
+    await mocks.taskIdWait();
+    return `${submissionId}:${payload}`;
+  },
   createTask: mocks.taskSnapshot,
 }));
 vi.mock('@app/features/email-compose/compose-adapter', () => ({
@@ -295,6 +300,7 @@ beforeEach(() => {
   mocks.taskValues = {};
   mocks.taskDefinitions = new Map();
   mocks.definitionsWait.mockResolvedValue(undefined);
+  mocks.taskIdWait.mockResolvedValue(undefined);
   mocks.accountCurrent = true;
   mocks.referencesUnavailable = false;
   mocks.session.mockReturnValue('session');
@@ -588,7 +594,7 @@ describe('destination adapters', () => {
     expect(ids[0]).toMatch(/^retry-id:/);
     expect(ids[2]).toMatch(/^retry-id:.*Edited/);
   });
-  it('sends a reopened task under its earlier id, and an edited one under a new id', async () => {
+  it('sends a submission from a new instance under its earlier id, and an edited one under a new id', async () => {
     mocks.task.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
     const submission = input('task');
     const sendOnce = () =>
@@ -931,6 +937,23 @@ describe('destination adapters', () => {
     const started = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     mocks.definitionsWait.mockImplementation(async () => {
+      started.resolve();
+      await release.promise;
+    });
+    const submitting = execute(input('task'));
+    await started.promise;
+    mocks.accountCurrent = false;
+    const rejected = expect(submitting).rejects.toThrow(
+      'Query account changed'
+    );
+    release.resolve();
+    await rejected;
+    expect(mocks.task).not.toHaveBeenCalled();
+  });
+  it('does not create a task after the submitting account changes while its id is made', async () => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    mocks.taskIdWait.mockImplementation(async () => {
       started.resolve();
       await release.promise;
     });
