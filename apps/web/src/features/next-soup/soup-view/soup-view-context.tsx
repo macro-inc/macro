@@ -1239,6 +1239,90 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         .filter((draft) => localDraftMatchesFilters(draft, filters))
     ).map((entity) => attachNotifications(entity)) as SoupEntity[];
   };
+  const { searchQuery } = search;
+  // A page can come back without a row but with a cursor: the service checks
+  // a page of candidates and may keep none (`has:attachment` alone, when
+  // recent mail has no attachment). Search reads on through such pages, a
+  // few a load as Mail does, so it says it found nothing only at the end.
+  // Each request reads on afresh: the text the service gets, the tokens bound
+  // to ids, and the filters both lists go by.
+  const searchPagesScope = createMemo(() => {
+    const bound = boundFilters();
+    let listInput: unknown = null;
+    try {
+      listInput = itemsInput();
+    } catch {
+      // The list reports a filter it can't read, and has no pages to read on.
+    }
+    return JSON.stringify([
+      serviceText().trim(),
+      bound ? searchOperatorQuery(bound) : null,
+      listInput,
+    ]);
+  });
+  const searchPages = advanceEmptyPages({
+    scope: searchPagesScope,
+    enabled: () =>
+      enabled() &&
+      activeListView() === 'search' &&
+      !searchAwaitingInput() &&
+      !operatorNamesPending(),
+    ready: () =>
+      search.isSearching()
+        ? !search.isSearchServiceLoading() &&
+          searchQuery.isSuccess &&
+          !searchQuery.isPlaceholderData &&
+          !searchQuery.isFetching
+        : itemsQueryHasData() && !itemsQuery.isFetching && !itemsQuery.error,
+    // The server's own rows: a page client filters empty is not one the
+    // service cut short.
+    rows: () =>
+      (search.isSearching()
+        ? search.serviceSearchResults()
+        : (itemsQueryData()?.entities ?? [])
+      ).map((entity) => entity.id),
+    hasNextPage: () => searchPagesLeft(),
+    loadMore: () =>
+      search.isSearching()
+        ? searchQuery.fetchNextPage()
+        : itemsQuery.fetchNextPage(),
+  });
+  function searchPagesLeft() {
+    return search.isSearching()
+      ? searchQuery.isEnabled && searchQuery.hasNextPage
+      : itemsQuery.isEnabled && itemsQuery.hasNextPage;
+  }
+  const readsOnEmptyPages = () => enabled() && activeListView() === 'search';
+  // A page that fails on the way leaves pages to read: Search further
+  // retries it rather than the list ending at nothing found.
+  const searchPageFailed = () =>
+    !!searchPages.error() ||
+    (search.isSearching()
+      ? searchQuery.isFetchNextPageError
+      : itemsQuery.isFetchNextPageError);
+  const searchStoppedShort = () =>
+    readsOnEmptyPages() &&
+    (searchPages.stoppedShort() || (searchPageFailed() && searchPagesLeft()));
+
+  // While a new search reads on through pages that held none of its rows,
+  // the last search's rows stay on screen, as they do while it loads.
+  const readsOnWithoutRows = () =>
+    readsOnEmptyPages() &&
+    search.isSearching() &&
+    searchPages.isFetching() &&
+    search.serviceSearchResults().length === 0;
+  // The operators of the search whose rows are on screen, set below once a
+  // search's rows are current.
+  const [foundWith, setFoundWith] = createSignal(untrack(searchParts));
+  // Only another search's rows stay: the same search reading on again (its
+  // last row deleted) shows none.
+  const readsOnForNewSearch = () =>
+    readsOnWithoutRows() && foundWith() !== searchParts();
+  const shownServiceRows = createMemo<EntityData[]>((shown) => {
+    const rows = search.serviceSearchResults();
+    return rows.length === 0 && readsOnForNewSearch() ? shown : rows;
+  }, []);
+
   const items = createMemo<SoupEntity[]>(
     (prev) => {
       const searching = search.isSearching();
@@ -1287,7 +1371,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         search.localFuzzyResults(),
         featuredDocuments()
       );
-      const service = search.serviceSearchResults();
+      const service = shownServiceRows();
 
       const needle = search.searchText().toLowerCase();
       const recovery = localDraftRows().filter((entity) =>
@@ -1358,12 +1442,12 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // (settled, not pending, not a placeholder; a cached search refetching in
   // the background is current), in an effect, after the query has taken in
   // the update that changed the search.
-  const [foundWith, setFoundWith] = createSignal(untrack(searchParts));
   const searchResultsCurrent = () =>
     search.isSearching() &&
     search.isServiceDebounceSettled() &&
     !search.searchQuery.isPending &&
-    !search.searchQuery.isPlaceholderData;
+    !search.searchQuery.isPlaceholderData &&
+    !readsOnForNewSearch();
   createEffect(() => {
     if (searchResultsCurrent()) setFoundWith(() => searchParts());
   });
@@ -1375,9 +1459,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       searchResultsCurrent()
     )
       return undefined;
-    const kept = new Set(
-      search.serviceSearchResults().map((entity) => entity.id)
-    );
+    const kept = new Set(shownServiceRows().map((entity) => entity.id));
     // The new text's own name matches are the new search's.
     if (!search.isLocalSearchSettling()) {
       for (const entity of search.localFuzzyResults()) kept.delete(entity.id);
@@ -1392,7 +1474,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     const found = foundWith();
     if (!search.isSearching() || !found || found === searchParts()) return;
     return {
-      ids: new Set(search.serviceSearchResults().map((entity) => entity.id)),
+      ids: new Set(shownServiceRows().map((entity) => entity.id)),
       predicates: predicatesFor(searchResultIndexes(found.read)),
     };
   };
@@ -1860,7 +1942,6 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     return result;
   });
 
-  const { searchQuery } = search;
   const searchSourceHasData = () =>
     (searchQuery.data !== undefined && !searchQuery.isPlaceholderData) ||
     (!searchQuery.isPlaceholderData && entities().length > 0);
@@ -1873,70 +1954,6 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       (entity) => entity.type === 'email' && ids.has(entity.id)
     );
   };
-
-  // A page can come back without a row but with a cursor: the service checks
-  // a page of candidates and may keep none (`has:attachment` alone, when
-  // recent mail has no attachment). Search reads on through such pages, a
-  // few a load as Mail does, so it says it found nothing only at the end.
-  // Each request reads on afresh: the text the service gets, the tokens bound
-  // to ids, and the filters both lists go by.
-  const searchPagesScope = createMemo(() => {
-    const bound = boundFilters();
-    let listInput: unknown = null;
-    try {
-      listInput = itemsInput();
-    } catch {
-      // The list reports a filter it can't read, and has no pages to read on.
-    }
-    return JSON.stringify([
-      serviceText().trim(),
-      bound ? searchOperatorQuery(bound) : null,
-      listInput,
-    ]);
-  });
-  const searchPages = advanceEmptyPages({
-    scope: searchPagesScope,
-    enabled: () =>
-      enabled() &&
-      activeListView() === 'search' &&
-      !searchAwaitingInput() &&
-      !operatorNamesPending(),
-    ready: () =>
-      search.isSearching()
-        ? !search.isSearchServiceLoading() &&
-          searchQuery.isSuccess &&
-          !searchQuery.isPlaceholderData &&
-          !searchQuery.isFetching
-        : itemsQueryHasData() && !itemsQuery.isFetching && !itemsQuery.error,
-    // The server's own rows: a page client filters empty is not one the
-    // service cut short.
-    rows: () =>
-      (search.isSearching()
-        ? search.serviceSearchResults()
-        : (itemsQueryData()?.entities ?? [])
-      ).map((entity) => entity.id),
-    hasNextPage: () => searchPagesLeft(),
-    loadMore: () =>
-      search.isSearching()
-        ? searchQuery.fetchNextPage()
-        : itemsQuery.fetchNextPage(),
-  });
-  function searchPagesLeft() {
-    return search.isSearching()
-      ? searchQuery.isEnabled && searchQuery.hasNextPage
-      : itemsQuery.isEnabled && itemsQuery.hasNextPage;
-  }
-  const readsOnEmptyPages = () => enabled() && activeListView() === 'search';
-  // A page that fails on the way leaves pages to read: Search further
-  // retries it rather than the list ending at nothing found.
-  const searchPageFailed = () =>
-    !!searchPages.error() ||
-    (search.isSearching()
-      ? searchQuery.isFetchNextPageError
-      : itemsQuery.isFetchNextPageError);
-  const searchStoppedShort = () =>
-    readsOnEmptyPages() &&
-    (searchPages.stoppedShort() || (searchPageFailed() && searchPagesLeft()));
 
   const context = {
     extensions: props.extensions,
@@ -1969,10 +1986,13 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         searchPages.isFetching(),
       isPlaceholderData: () =>
         itemsSource().isPlaceholderData() && !search.isSearching(),
+      // Pages read for a search with no rows yet are its search, not more of
+      // a list.
       isFetchingNextPage: () =>
-        itemsSource().isFetchingNextPage() ||
-        searchQuery.isFetchingNextPage ||
-        searchPages.isFetching(),
+        !readsOnWithoutRows() &&
+        (itemsSource().isFetchingNextPage() ||
+          searchQuery.isFetchingNextPage ||
+          searchPages.isFetching()),
       hasNextPage: () => {
         if (!enabled()) return false;
 
@@ -2043,7 +2063,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     focusSearchField: () => searchFieldFocus?.(),
     provideSearchFieldFocus,
     showMoreChats,
-    isSearchServiceLoading: search.isSearchServiceLoading,
+    isSearchServiceLoading: () =>
+      search.isSearchServiceLoading() || readsOnWithoutRows(),
     isLocalSearchSettling: search.isLocalSearchSettling,
     queryFilters,
     restorePersistedQueryFilters,
