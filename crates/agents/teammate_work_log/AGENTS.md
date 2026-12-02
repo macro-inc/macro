@@ -12,11 +12,11 @@ other is refused), a sign-in's vault item.
 
 ## Start here
 
-- `src/domain/models.rs`: `WorkLogEvent`, each kind with its detail.
-- `src/domain/service.rs`: who may write which kind, and what a reader sees.
-- `src/domain/ports.rs`: storage, entity visibility, and `TeamMembership`
+- `core/src/models.rs`: `WorkLogEvent`, each kind with its detail.
+- `core/src/service.rs`: who may write which kind, and what a reader sees.
+- `core/src/ports.rs`: storage, entity visibility, and `TeamMembership`
   (teams, from their owners; the harness answers it).
-- `src/outbound/pg_work_log.rs`: the tables and the read.
+- `outbound/src/pg_work_log.rs`: the tables and the read.
 
 ## Scope
 

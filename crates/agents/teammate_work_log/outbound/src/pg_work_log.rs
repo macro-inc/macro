@@ -11,13 +11,15 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::{
+use teammate_work_log_core::{
     models::{
-        EntityLink, NewWorkLog, WorkLogCursor, WorkLogEntry, WorkLogEvent, WorkLogKind,
-        WriteOutcome,
+        EntityLink, NewWorkLog, WorkLogCursor, WorkLogEntry, WorkLogEvent,
+        WorkLogKind as DomainWorkLogKind, WriteOutcome,
     },
     ports::WorkLogRepo,
 };
+
+use crate::kind::WorkLogKind;
 
 /// Postgres implementation of [`WorkLogRepo`].
 #[derive(Clone)]
@@ -64,7 +66,7 @@ impl WorkLogRepo for PgWorkLog {
             row.team_id,
             row.wake_id,
             row.task_id,
-            row.event.kind() as WorkLogKind,
+            WorkLogKind::from(row.event.kind()) as WorkLogKind,
             row.summary,
             detail,
             row.occurred_at,
@@ -172,7 +174,7 @@ impl WorkLogRepo for PgWorkLog {
                     id: row.id,
                     wake_id: row.wake_id,
                     task_id: row.task_id,
-                    event: WorkLogEvent::from_parts(row.kind, row.detail)
+                    event: WorkLogEvent::from_parts(row.kind.into(), row.detail)
                         .map_err(|error| sqlx::Error::Decode(Box::new(error)))?,
                     summary: row.summary,
                     occurred_at: row.occurred_at,
@@ -221,7 +223,7 @@ impl WorkLogRepo for PgWorkLog {
                     id: row.id,
                     wake_id: row.wake_id,
                     task_id: row.task_id,
-                    event: WorkLogEvent::from_parts(row.kind, row.detail)
+                    event: WorkLogEvent::from_parts(row.kind.into(), row.detail)
                         .map_err(|error| sqlx::Error::Decode(Box::new(error)))?,
                     summary: row.summary,
                     occurred_at: row.occurred_at,
@@ -234,7 +236,7 @@ impl WorkLogRepo for PgWorkLog {
         &self,
         agent: &MacroUserIdStr<'_>,
         id: Uuid,
-    ) -> Result<Option<WorkLogKind>, Self::Err> {
+    ) -> Result<Option<DomainWorkLogKind>, Self::Err> {
         sqlx::query_scalar!(
             r#"
             SELECT kind AS "kind: WorkLogKind"
@@ -246,5 +248,6 @@ impl WorkLogRepo for PgWorkLog {
         )
         .fetch_optional(&self.pool)
         .await
+        .map(|kind| kind.map(Into::into))
     }
 }

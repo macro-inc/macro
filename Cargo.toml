@@ -165,6 +165,8 @@ members = [
   "crates/agents/team_agents/inbound",
   "crates/agents/team_agents/outbound",
   "crates/agents/teammate_work_log",
+  "crates/agents/teammate_work_log/core",
+  "crates/agents/teammate_work_log/outbound",
   "crates/ai/agent_loop",
   "crates/ai/cognition",
   "crates/ai/cognition/core",
@@ -214,6 +216,8 @@ members = [
   "crates/billing/stripe_inbox/inbound",
   "crates/billing/stripe_inbox/outbound",
   "crates/billing/teammate_billing",
+  "crates/billing/teammate_billing/core",
+  "crates/billing/teammate_billing/outbound",
   "crates/calendar/calcom_webhooks",
   "crates/calendar/calcom_webhooks/core",
   "crates/calendar/calcom_webhooks/inbound",
@@ -232,7 +236,6 @@ members = [
   "crates/clients/cache-schema",
   "crates/clients/cache-turso",
   "crates/clients/cache-wasm",
-  "crates/clients/turso-opfs",
   "crates/clients/computer_wake_client",
   "crates/clients/connect_client",
   "crates/clients/firecracker_host_api",
@@ -241,6 +244,7 @@ members = [
   "crates/clients/openbao_client",
   "crates/clients/predicate_index",
   "crates/clients/stripe_sdk_types",
+  "crates/clients/turso-opfs",
   "crates/comms/ai_chat",
   "crates/comms/ai_chat/core",
   "crates/comms/ai_chat/inbound",
@@ -289,6 +293,9 @@ members = [
   "crates/databases/database_sql_runner/inbound",
   "crates/databases/database_sql_wasm",
   "crates/databases/database_syncs",
+  "crates/databases/database_syncs/core",
+  "crates/databases/database_syncs/inbound",
+  "crates/databases/database_syncs/outbound",
   "crates/databases/database_webhooks",
   "crates/databases/database_webhooks/core",
   "crates/databases/database_webhooks/inbound",
@@ -433,6 +440,8 @@ members = [
   "crates/integrations/import/outbound",
   "crates/integrations/import_asana",
   "crates/integrations/import_attio",
+  "crates/integrations/import_attio/core",
+  "crates/integrations/import_attio/outbound",
   "crates/integrations/import_clickup",
   "crates/integrations/import_hubspot",
   "crates/integrations/import_hubspot/core",
@@ -504,6 +513,9 @@ members = [
   "crates/projects/project/inbound",
   "crates/projects/project/outbound",
   "crates/projects/task_date_firings",
+  "crates/projects/task_date_firings/core",
+  "crates/projects/task_date_firings/inbound",
+  "crates/projects/task_date_firings/outbound",
   "crates/projects/task_dedup",
   "crates/projects/task_dedup/core",
   "crates/projects/task_dedup/outbound",
@@ -697,14 +709,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/integrations/import_attio/core",
-  "crates/integrations/import_attio/outbound",
-  "crates/projects/task_date_firings/core",
-  "crates/projects/task_date_firings/inbound",
-  "crates/projects/task_date_firings/outbound",
-  "crates/databases/database_syncs/core",
-  "crates/databases/database_syncs/inbound",
-  "crates/databases/database_syncs/outbound",
   "crates/agents/brain_gateway/core",
   "crates/agents/brain_gateway/inbound",
   "crates/agents/brain_gateway/outbound",
@@ -1748,7 +1752,11 @@ team_agents_outbound = { path = "crates/agents/team_agents/outbound", default-fe
 team_id = { path = "crates/types/team_id" }
 team_types = { path = "crates/types/team_types" }
 teammate_billing = { path = "crates/billing/teammate_billing" }
+teammate_billing_core = { path = "crates/billing/teammate_billing/core", default-features = false }
+teammate_billing_outbound = { path = "crates/billing/teammate_billing/outbound", default-features = false }
 teammate_work_log = { path = "crates/agents/teammate_work_log" }
+teammate_work_log_core = { path = "crates/agents/teammate_work_log/core", default-features = false }
+teammate_work_log_outbound = { path = "crates/agents/teammate_work_log/outbound", default-features = false }
 teams = { path = "crates/accounts/teams", default-features = false }
 teams_core = { path = "crates/accounts/teams/core", default-features = false }
 teams_inbound = { path = "crates/accounts/teams/inbound", default-features = false }

@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 
-use crate::domain::{
+use teammate_billing_core::{
     models::{Wake, WakeStamp},
     ports::{FinishOutcome, StampOutcome, WakeLedger},
 };

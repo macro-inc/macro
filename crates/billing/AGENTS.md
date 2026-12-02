@@ -29,6 +29,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`stripe_inbox/inbound`](stripe_inbox/inbound/AGENTS.md) (package `stripe_inbox_inbound`) | Part of `stripe_inbox`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`stripe_inbox/outbound`](stripe_inbox/outbound/AGENTS.md) (package `stripe_inbox_outbound`) | Part of `stripe_inbox`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`teammate_billing`](teammate_billing/AGENTS.md) | Part of agent teammates: their wakes, the runs of their brain, by the server's clock. |
+| [`teammate_billing/core`](teammate_billing/core/AGENTS.md) (package `teammate_billing_core`) | Part of `teammate_billing`: the domain: models, ports and services. No I/O. |
+| [`teammate_billing/outbound`](teammate_billing/outbound/AGENTS.md) (package `teammate_billing_outbound`) | Part of `teammate_billing`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 
 ## Recipes
 

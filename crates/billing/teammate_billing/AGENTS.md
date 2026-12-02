@@ -23,10 +23,10 @@ finish.
 
 ## Start here
 
-- `src/domain/models.rs`: wake ids, and when a wake is running
+- `core/src/models.rs`: wake ids, and when a wake is running
   (`Wake::is_running`: not finished, a call within `WAKE_IDLE_CLOSE`, under
   `WAKE_MAX`).
-- `src/outbound/pg_wake_ledger.rs`: the table.
+- `outbound/src/pg_wake_ledger.rs`: the table.
 
 ## Scope
 
