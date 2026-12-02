@@ -78,4 +78,16 @@ export default {
   useCreditsBody:
     "{{name}} signs out of Claude and runs on your team's Macro credits.",
   useCreditsFailed: "Couldn't switch {{name}} to Macro credits. Try again.",
+  railAgents: 'Agents',
+  railYourAgents: 'Your agent teammates',
+  railInviteAgent: 'Invite agent',
+  railInviteFirstAgent: 'Invite your first agent',
+  railLoading: 'Loading agents',
+  railLoadFailed: "Couldn't load agents.",
+  railWorking: 'Working',
+  railWaiting: 'Waiting on you',
+  railOnline: 'Online',
+  railNoComputer: 'No computer',
+  railMore: { one: '{{count}} more', other: '{{count}} more' },
+  railFewer: 'Show fewer',
 };
