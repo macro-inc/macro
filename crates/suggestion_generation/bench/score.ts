@@ -244,11 +244,10 @@ export function scoreRoutines(generation: Generation, marks: RoutineMark[], trut
 export function feedMail(generation: Generation, mail?: MailThreads) {
   const cards = generation.cards.filter((card) => card.state === 'proposed');
   const threads = (card: CardRow) => new Set(card.targets.filter((t) => t.entity_type === 'email_thread').map((t) => t.entity_id));
-  // The thread a card replies on: its draft's, else a reply's first thread (the one it is about); the rest it cites are background.
+  // What a card replies on: its draft's thread, else a reply's first item (the one it is about, maybe a channel message); the rest it cites are background.
   const replies = (card: CardRow) => {
-    const draft = card.targets.find((t) => t.role === 'draft');
-    const replied = draft ?? (card.action === 'reply' ? card.targets.find((t) => t.entity_type === 'email_thread') : undefined);
-    return new Set(replied ? [replied.entity_id] : []);
+    const replied = card.targets.find((t) => t.role === 'draft') ?? (card.action === 'reply' ? card.targets[0] : undefined);
+    return new Set(replied?.entity_type === 'email_thread' ? [replied.entity_id] : []);
   };
   const sections = cards.flatMap((card) => (card.topic_key?.startsWith('area:') ? [card.topic_key] : []));
   const read = cards.some((card) => card.topic_key !== undefined);
@@ -435,8 +434,9 @@ export function summary(attempts: Attempt[]) {
  */
 function feedSummary(done: (Attempt & { score: Score })[]) {
   const mailed = done.filter((a) => a.score.asks !== undefined);
-  // A judge that marks cold mail marks every card; an empty feed has none to show it, so it counts when the rest of the side (one judge) was judged so.
-  const marksMail = done.some((a) => a.feedMarks?.cards.some((mark) => mark.cold !== undefined));
+  // A judge that marks cold mail marks every card. An empty feed has none to show it (and none to take up cold mail), so it counts when the rest of
+  // the side (one judge) was judged so, or when no feed of it has a card.
+  const marksMail = done.some((a) => a.feedMarks?.cards.some((mark) => mark.cold !== undefined)) || !done.some((a) => a.feedMarks?.cards.length);
   const judged = done.filter((a) => a.feedMarks && (a.feedMarks.cards.length ? a.feedMarks.cards.every((mark) => mark.cold !== undefined) : marksMail));
   const sectioned = done.filter((a) => a.score.sectioned !== undefined);
   const sum = (attempts: typeof done, get: (a: (typeof done)[number]) => number) => attempts.reduce((total, a) => total + get(a), 0);

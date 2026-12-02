@@ -62,6 +62,7 @@ describe('feedMail', () => {
       generation([
         card('reply-citing-pitch', { action: 'reply', targets: [thread('ask-1'), thread('cold-1'), thread('ask-2')] }),
         card('drafted-reply', { action: 'reply', targets: [thread('cold-2'), thread('ask-3'), thread('ask-3', 'draft')] }),
+        card('channel-reply', { action: 'reply', targets: [{ role: 'about', entity_type: 'channel', entity_id: 'ch-1' }, thread('ask-2')] }),
       ]),
       mail,
     );
@@ -95,5 +96,7 @@ describe('scoreFeed', () => {
     expect(summary([attempt, empty]).judgedMail).toBeUndefined();
     const judged = { ...attempt, feedMarks: { feed_rating: 5, cards: [mark('C1')] }, score: scoreFeed(generation([card('C1')]), { feed_rating: 5, cards: [mark('C1')] }, truth) } as Attempt;
     expect(summary([judged, empty]).judgedMail).toBe(2);
+    // A side whose every feed is empty took up no cold mail, whichever judge it had.
+    expect(summary([empty, empty]).judgedMail).toBe(2);
   });
 });
