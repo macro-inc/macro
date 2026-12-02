@@ -1,4 +1,7 @@
-import { useViewControlHotkeys } from '@app/components/view-shell';
+import {
+  useViewControlHotkeys,
+  useViewShell,
+} from '@app/components/view-shell';
 import { ListHeaderSearch } from '@app/components/view-shell/ListHeader';
 import { t } from '@app/lib/i18n';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
@@ -10,11 +13,16 @@ export function VaultSearch(props: {
   onValueChange: (value: string) => void;
 }) {
   const panel = useSplitPanel();
+  const shell = useViewShell();
+  // A narrow pane draws the open item over the list and keeps the header
+  // mounted under it, where the field can't be seen.
+  const listCovered = () => shell.detail.placement() === 'replace';
   let focusSearch: (() => void) | undefined;
   if (panel) {
     useViewControlHotkeys({
       scopeId: panel.splitHotkeyScope,
-      enabled: () => panel.isPanelActive() && !isTouchDevice(),
+      enabled: () =>
+        panel.isPanelActive() && !isTouchDevice() && !listCovered(),
       search: {
         description: t('passwords.search'),
         run: () => {

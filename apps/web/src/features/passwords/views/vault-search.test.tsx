@@ -11,12 +11,22 @@ import {
 import { setActiveScope } from '@core/hotkey/state';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+
+const [placement, setPlacement] = createSignal<'inline' | 'replace'>('inline');
+vi.mock('@app/components/view-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@app/components/view-shell')>()),
+  useViewShell: () => ({ detail: { placement } }),
+}));
+
 import { VaultSearch } from './vault-search';
 
-afterEach(() => setActiveScope('global'));
+afterEach(() => {
+  setActiveScope('global');
+  setPlacement('inline');
+});
 
-it('focuses the header search on Ctrl/Cmd+F, as the other list views do', async () => {
+function setup() {
   const [search, setSearch] = createSignal('');
   let split!: HTMLDivElement;
   function Harness() {
@@ -44,13 +54,30 @@ it('focuses the header search on Ctrl/Cmd+F, as the other list views do', async 
   }
   const view = render(() => <Harness />);
   split.focus();
+  return {
+    field: () => view.queryByRole('searchbox', { name: 'Search passwords' }),
+    press: async () => {
+      const modifier = IS_MAC ? { metaKey: true } : { ctrlKey: true };
+      fireEvent.keyDown(split, { key: 'f', ...modifier });
+      fireEvent.keyUp(split, { key: 'f', ...modifier });
+      await Promise.resolve();
+    },
+  };
+}
 
-  const modifier = IS_MAC ? { metaKey: true } : { ctrlKey: true };
-  fireEvent.keyDown(split, { key: 'f', ...modifier });
-  fireEvent.keyUp(split, { key: 'f', ...modifier });
-  await Promise.resolve();
+it('focuses the header search on Ctrl/Cmd+F, as the other list views do', async () => {
+  const { field, press } = setup();
 
-  expect(document.activeElement).toBe(
-    view.getByRole('searchbox', { name: 'Search passwords' })
-  );
+  await press();
+
+  expect(document.activeElement).toBe(field());
+});
+
+it('leaves Ctrl/Cmd+F alone while an open item covers the list', async () => {
+  setPlacement('replace');
+  const { field, press } = setup();
+
+  await press();
+
+  expect(field()).toBeNull();
 });
