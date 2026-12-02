@@ -1161,7 +1161,15 @@ not to account-wide paired machine count; a user can pair several computers.
   keep their membership current, so read-state writes pass them as unmaintained
   revalidations, and provider sync events, settled Outlook operations, inbox
   backfill and inbox removal call `revalidateMailFolderLists`. Preserve newer selections when a
-  pending folder restore finishes.
+  pending folder restore finishes. A Trash hides its threads from the other
+  Mail lists (`holdEmailTrash`, `queries/email/trash-visibility.ts`) while the
+  write is pending and for 30 seconds after it commits: an inbox page read
+  issued before the commit, or answered by a replica behind it, lands
+  afterwards and would flash the rows back. A failed write, a thread the
+  server refused, Undo and Restore show the rows again at once. A replayed
+  Trash's settlement says only that it committed, so the mailbox effects
+  exchange publishes which threads each Trash's answer accepted
+  (`onEmailTrashAcknowledged`), live or replayed.
 
 Agent split headers show live viewers through `BlockLiveIndicators` with the
 resolved session ID; keep the existing `AgentSessionProvider` subscription to
