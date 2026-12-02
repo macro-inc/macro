@@ -8353,7 +8353,8 @@
             "type": ["string", "null"],
             "description": "The call voice picked in the invite; `None` keeps the starter\nagent's default."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "CreateTeamRequest": {
         "type": "object",
