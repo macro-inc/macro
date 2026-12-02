@@ -9,13 +9,11 @@ import {
   graphqlTargetFilters,
   literalTree,
 } from '@queries/soup/graphql/filter-ast';
-import {
-  DriveSoupShareProvenanceDocument,
-  type DriveSoupShareProvenanceQuery,
-  type GraphqlShareProvenanceKind,
-  type SoupInitialInput,
+import type {
+  DriveSoupShareProvenanceQuery,
+  GraphqlShareProvenanceKind,
+  SoupInitialInput,
 } from '@service-storage/graphql/generated/graphql';
-import { getGraphqlSoupNetworkClient } from '@service-storage/graphql-soup';
 import {
   type Accessor,
   createEffect,
@@ -111,6 +109,11 @@ export function driveShareProvenanceInput(
   };
 }
 
+/** One provenance read from the server, bypassing any cache. */
+export type ReadDriveShareProvenance = (
+  initial: SoupInitialInput
+) => Promise<{ data?: DriveSoupShareProvenanceQuery; error?: unknown }>;
+
 export type DriveShareProvenanceSource = {
   byKey: Accessor<ReadonlyMap<string, DriveShareProvenance>>;
   get: (
@@ -131,6 +134,7 @@ export type DriveShareProvenanceSource = {
 export function createDriveShareProvenanceSource(options: {
   enabled: Accessor<boolean>;
   entities: Accessor<readonly Pick<EntityData, 'type' | 'id'>[]>;
+  read: ReadDriveShareProvenance;
 }): DriveShareProvenanceSource {
   const [byKey, setByKey] = createSignal<
     ReadonlyMap<string, DriveShareProvenance>
@@ -160,13 +164,7 @@ export function createDriveShareProvenanceSource(options: {
   const fetchBatch = (batch: readonly Entry[]) =>
     Telemetry.span('drive.share_provenance', async (span) => {
       span.setAttr('drive.share_provenance.rows', batch.length);
-      const result = await getGraphqlSoupNetworkClient()
-        .query<DriveSoupShareProvenanceQuery>(
-          DriveSoupShareProvenanceDocument,
-          { input: { initial: driveShareProvenanceInput(batch) } },
-          { requestPolicy: 'network-only' }
-        )
-        .toPromise();
+      const result = await options.read(driveShareProvenanceInput(batch));
       if (result.error) span.error('Share provenance read failed');
       span.setAttr(
         'drive.share_provenance.returned',

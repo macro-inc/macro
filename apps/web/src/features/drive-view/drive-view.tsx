@@ -24,6 +24,11 @@ import {
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import {
+  DriveSoupShareProvenanceDocument,
+  type DriveSoupShareProvenanceQuery,
+} from '@service-storage/graphql/generated/graphql';
+import { getGraphqlSoupNetworkClient } from '@service-storage/graphql-soup';
+import {
   createEffect,
   createMemo,
   on,
@@ -107,6 +112,14 @@ function DriveComposition(props: { route: DriveRouteState }) {
       return location.kind === 'tab' && location.tab === 'shared';
     },
     entities: () => source.items().map((row) => row.entity),
+    read: (initial) =>
+      getGraphqlSoupNetworkClient()
+        .query<DriveSoupShareProvenanceQuery>(
+          DriveSoupShareProvenanceDocument,
+          { input: { initial } },
+          { requestPolicy: 'network-only' }
+        )
+        .toPromise(),
   });
   const actions = createDriveHostActions({
     projectId: () => state.projectId(),

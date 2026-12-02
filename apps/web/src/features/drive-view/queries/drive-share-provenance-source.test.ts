@@ -1,5 +1,9 @@
 import { createRoot, createSignal } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  createDriveShareProvenanceSource,
+  type ReadDriveShareProvenance,
+} from './drive-share-provenance';
 
 type Answer = { data?: unknown; error?: Error };
 type Request = {
@@ -9,24 +13,16 @@ type Request = {
 
 const requests: Request[] = [];
 
-vi.mock('@service-storage/graphql-soup', () => ({
-  getGraphqlSoupNetworkClient: () => ({
-    query: (_document: unknown, variables: { input: { initial: unknown } }) => {
-      const filters = JSON.stringify(variables.input.initial);
-      const ids = [...filters.matchAll(/"id":"(db-\d+)"/g)].map((m) => m[1]);
-      let resolve!: (answer: Answer) => void;
-      const answer = new Promise<Answer>((done) => {
-        resolve = done;
-      });
-      requests.push({ ids, resolve });
-      return { toPromise: () => answer };
-    },
-  }),
-}));
-
-const { createDriveShareProvenanceSource } = await import(
-  './drive-share-provenance'
-);
+const read = (initial: unknown) => {
+  const filters = JSON.stringify(initial);
+  const ids = [...filters.matchAll(/"id":"(db-\d+)"/g)].map((m) => m[1]);
+  let resolve!: (answer: Answer) => void;
+  const answer = new Promise<Answer>((done) => {
+    resolve = done;
+  });
+  requests.push({ ids, resolve });
+  return answer as ReturnType<ReadDriveShareProvenance>;
+};
 
 const databases = (count: number, from = 0) =>
   Array.from({ length: count }, (_, index) => ({
@@ -54,7 +50,11 @@ function setup(initial: ReturnType<typeof databases>) {
   return createRoot((dispose) => {
     const [enabled, setEnabled] = createSignal(true);
     const [entities, setEntities] = createSignal(initial);
-    const source = createDriveShareProvenanceSource({ enabled, entities });
+    const source = createDriveShareProvenanceSource({
+      enabled,
+      entities,
+      read,
+    });
     return { source, setEnabled, setEntities, dispose };
   });
 }
