@@ -39,11 +39,18 @@ class FakeAnimation {
   constructor(private readonly duration: number) {
     this.schedule();
   }
+  get currentTime() {
+    return this.position + this.playbackRate * (Date.now() - this.since);
+  }
   reverse() {
-    this.position += this.playbackRate * (Date.now() - this.since);
+    this.position = this.currentTime;
     this.since = Date.now();
     this.playbackRate = -this.playbackRate;
     this.schedule();
+  }
+  cancel() {
+    clearTimeout(this.timer);
+    this.playState = 'idle';
   }
   private schedule() {
     clearTimeout(this.timer);

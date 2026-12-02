@@ -296,10 +296,6 @@ the search keeps, and their tap keeping them) and its full text keeping
 one row for a result whose matches come back on two pages are in the same
 suite's `mobile-input.browser.e2e.ts`, on phone and tablet;
 `MOBILE_SEARCH_SCREENSHOT_DIR` saves their screenshots.
-Command K's **Searching…** line under listed rows (fading back out when the
-answer lands while it fades in, and staying half a second for a slow search)
-has a backend-free regression in real Chromium:
-`bunx playwright test --config src/features/command/views/browser-test/playwright.config.ts`.
 Command K's drafts (a search written in operators staying a search however
 long, a draft title without the editor's Markdown escapes, and a failed
 extraction leaving **Search for** with the typed words and searching them; the
@@ -314,6 +310,11 @@ CI doesn't run that suite, so run all of it before merging a change to the
 universal input, Command K or the composers it hosts:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts --project chromium`
 (under `tests/view-parity/isolated-network.sh ""` where interfaces change).
+
+Command K's **Searching…** line under listed rows (fading back out when the
+answer lands while it fades in, and staying half a second for a slow search)
+has a backend-free regression in real Chromium:
+`bunx playwright test --config src/features/command/views/browser-test/playwright.config.ts`.
 
 Agent image attachments preserve external and inline image URLs; only configured
 static-file endpoints receive thumbnail sizing. The backend-free regression is
