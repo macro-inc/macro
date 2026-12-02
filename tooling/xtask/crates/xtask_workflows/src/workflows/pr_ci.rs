@@ -58,7 +58,7 @@ pub const GATE_CONTEXT: &str = "CI gate";
 
 /// Where the status links before CI has run: how to run it and wait on it.
 pub const GATE_DOCS_URL: &str =
-    "https://github.com/macro-inc/macro/blob/main/.agents/skills/run-ci/SKILL.md";
+    "https://github.com/macro-inc/macro/blob/main/.agents/skills/git/SKILL.md#ci";
 
 fn requested() -> Expr<Bool> {
     github().event::<Str>("label.name").eq(RUN_LABEL)

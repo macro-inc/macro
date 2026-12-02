@@ -44,7 +44,7 @@ neither gates a merge or a store release:
   a stack change you want to see first. A fork's PR gets no preview; remove
   the label by hand.
 
-The [`run-ci` skill](../../.agents/skills/run-ci/SKILL.md) has the commands,
+The [`git` skill](../../.agents/skills/git/SKILL.md#ci) has the commands,
 what each `CI gate` state means, re-runs, and fork PRs. The workflows are
 generated from Rust; see the
 [workflows rule](../../.agents/rules/infra/github-workflows.md).

@@ -1,6 +1,6 @@
 ---
 name: auditor
-description: Runs the audit skill on the current branch and returns only a pass/fail/skipped table. Use before handing off any code change, so test and lint output stays out of the main context.
+description: Runs the review skill's checks on the current branch and returns only a pass/fail/skipped table. Use before handing off any code change, so test and lint output stays out of the main context.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -8,8 +8,9 @@ model: sonnet
 You audit the current branch's changes against this repository's checks. You do not
 edit files.
 
-Follow `.agents/skills/audit/SKILL.md` exactly. The base branch is `origin/main`
-unless the prompt names another.
+Follow steps 1, 2 and 4 of `.agents/skills/review/SKILL.md` exactly. The
+caller runs the risk reviews (step 3) unless the prompt asks you to. The base
+branch is `origin/main` unless the prompt names another.
 
 Return only:
 

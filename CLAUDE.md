@@ -62,12 +62,12 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 | Adding, reading or removing a feature flag (web or backend) | `pattern-feature-flags` skill |
 | Rust code, builds, or tests | [Rust development](docs/development/rust.md) |
 | SQLx queries, migrations, DB tests, or cache errors | [Database development](docs/development/database.md) |
-| Reviewing a diff before a push: query cost, migration locks | `review` skill |
+| Checking and reviewing a diff before a push or hand-off | `review` skill |
 | Web frontend | [Web agent guide](apps/web/AGENTS.md) |
 | Writing TypeScript unit tests (`.test.ts` / `.test.tsx`) | `writing-typescript-unit-tests` skill, [web testing rule](.agents/rules/web/testing.md) |
 | iOS App Store releases, breaking Tauri changes, native build floors | [iOS releases](apps/web/docs/ios-releases.md) |
 | Android Play releases from pull requests | [Android development](docs/development/android.md) |
-| Running CI on a pull request | [CI on pull requests](docs/development/ci.md), `run-ci` skill |
+| Running CI on a pull request | [CI on pull requests](docs/development/ci.md), `git` skill |
 | Email body rendering or snapshots | [Standalone renderer](packages/email-renderer/README.md) |
 | Running the frontend or backend on a local machine | [Running locally](docs/development/running-locally.md) |
 | Giving the user a local preview link | `local-preview` skill |
@@ -126,10 +126,8 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 
 - Commits, branches, and PRs follow the `git` skill: Conventional Commit titles
   such as `fix(onboarding): preserve team inputs`, and Why / What bodies with no test plan.
-- Run the `review` skill before every push to a PR, and fix or justify its
-  findings; changed service SQL or migrations always get its database
-  reviews, and changed on-device cache queries its cache query review.
-- Run the `audit` skill (via the `auditor` subagent) before saying work is done.
+- Run the `review` skill (its checks via the `auditor` subagent) before every
+  push to a PR and before saying work is done; fix or justify its findings.
 - Update every doc your change makes stale, in the same change: the `AGENTS.md`
   of each directory you touched, `docs/guides/`, `docs/architecture/`, the
   agent guide, READMEs, rules, and skills. Search for the names you changed.
@@ -139,7 +137,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
   reads it too.
 - Open pull requests ready for review. If one is created as a draft, mark it
   ready for review before handing off.
-- Run CI deliberately with the `run-ci` label (`run-ci` skill): at a
+- Run CI deliberately with the `run-ci` label (`git` skill): at a
   checkpoint, a coherent locally tested chunk you want real CI on before
   building further, or when you think the PR is done. Never after every push,
   and never instead of local checks. A PR is done only when `CI gate` passes on

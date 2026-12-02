@@ -467,7 +467,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
-          CI_GATE_DOCS_URL: https://github.com/macro-inc/macro/blob/main/.agents/skills/run-ci/SKILL.md
+          CI_GATE_DOCS_URL: https://github.com/macro-inc/macro/blob/main/.agents/skills/git/SKILL.md#ci
           PR_CHECKS_URL: ${{ github.event.pull_request.html_url }}/checks
   report:
     if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name != github.repository

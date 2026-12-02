@@ -109,26 +109,9 @@ GitHub Actions workflows are generated from Rust: edit
 `tooling/xtask/crates/xtask_workflows`, never the YAML (see the
 [workflows rule](../../rules/infra/github-workflows.md)).
 
-Run the [`review`](../review/SKILL.md) skill on every PR pass, before the first
-push and again after changes that add or alter what it covers. It picks the
-reviews that apply to the diff; at least one always does, and a diff can
-need several. A diff that touches SQL that runs in a service (its queries,
-query builders or SQL functions) or a migration always gets the database
-reviews (`query-review`, `migration-review`), and so does one that calls an
-existing service query more often or over a wider scope. A diff that changes
-a query against the on-device cache engine (cache-turso SQL or the code that
-builds it, a web live query or keyed read, or a caller that widens one) gets
-[`cache-query-review`](../cache-query-review/SKILL.md); widening a
-cache-first read can also widen the service query for the rows the cache
-lacks, which needs both. Fix every `block` finding before pushing; fix or
-justify the rest in the PR body.
-
-`query-review` checks the plan that the
-[`query-writing`](../query-writing/SKILL.md) skill had you record for each
-service query before committing it. A changed service query without one is
-not ready to push.
-
-Run the `audit` skill before handing off; it covers tests and area checks.
+Then run the [`review`](../review/SKILL.md) skill: it runs the checks that
+apply to the diff and the risk reviews (database, cache queries). Fix every
+`fail` and `block` before pushing; fix or justify the rest in the PR body.
 
 ## PR description
 
@@ -181,10 +164,65 @@ verification captures unless explicitly requested.
 ## Handing off a PR
 
 Open PRs ready for review, not as drafts; if one was created as a draft, mark it
-ready. The `CI gate` passes only after a run requested with the `run-ci` label;
-the [`run-ci` skill](../run-ci/SKILL.md) says when to request one. A PR whose
-`CI gate` is failing, still running, or not run on the latest commit is not done:
-wait on it and fix failures before handing off.
+ready. A PR whose `CI gate` is failing, still running, or not run on its latest
+commit is not done: run CI (below), wait, and fix failures before handing off.
+
+## CI
+
+CI runs only when asked: adding the `run-ci` label runs every check on the PR's
+head commit (`PR CI`) and the label comes off as the run starts. The result is
+the `CI gate` status on that commit, which `main` requires on the PR's latest
+commit, so every push needs a new run. More in
+[CI on pull requests](../../../docs/development/ci.md).
+
+**When.** After the local checks pass: at a checkpoint (a coherent, locally
+tested chunk), when you think the PR is done, and after pushing a CI fix. Not
+after every push, and never instead of local checks.
+
+**Run it.** Push, wait until `gh pr view <pr> --json headRefOid` shows your
+commit (a label that beats the push fails at once), then:
+
+```sh
+gh api -X DELETE repos/macro-inc/macro/issues/<pr>/labels/run-ci   # if still on
+gh api repos/macro-inc/macro/issues/<pr>/labels -f "labels[]=run-ci"
+```
+
+A new run cancels the PR's previous one. In a native stack, keep each member
+on its parent and label each one; GitHub refuses to retarget them, so if the
+gate is never requested, report that rather than unstacking. A non-native
+stacked PR whose label starts nothing can target `main` for the run
+(`gh api -X PATCH repos/macro-inc/macro/pulls/<pr> -f base=main`): wait for
+`MERGEABLE`, re-add the label, set the base back once `CI gate` reports, and
+don't merge it while its base is `main`. The test suites aren't in `PR CI`
+(they run on `main` after the merge), so run the affected tests locally first.
+The email end-to-end suites are not in
+`PR CI`; for email or calendar changes run `email_e2e_browser.yml` and
+`email_e2e.yml` with `gh workflow run <file> --ref <branch>`.
+
+**Wait.** Once `CI gate` says `Running on <sha>`, wait with
+`gh pr checks <pr> --watch --required --fail-fast` (not before: a
+`Not run on this commit` gate stays pending forever), never your own polling
+loop. To read the state once, use the `CI gate` row of `gh pr checks <pr>`.
+
+| `CI gate` | Do |
+| --- | --- |
+| pending, `Not run on this commit` | Add the label |
+| pending, `Running on <sha>` | Wait |
+| pass, `Passed on <sha>` | Done |
+| fail, `Failed: <jobs>` | Read `gh run view <run-id> --log-failed`, fix, push, run again |
+| fail, `The PR moved on ...` / `The merge commit did not include ...` | Labelled too soon after a push: add the label again |
+| fail, `PR CI can't start` or missing | The PR conflicts with `main` (or predates `PR CI`): merge `main` in, push, add the label |
+
+**Failures.** Fix every failure the branch caused and run again. For an
+unrelated one (a flaky job), note the job and error in the PR body, rerun only
+the failed jobs once (`gh run rerun <run-id> --failed`; `CI gate` updates when
+they finish), and report it as a blocker if it fails again.
+
+**Fork PRs.** A maintainer adds the label after reading the diff, since the run
+executes the fork's code; re-running a fork's failed jobs doesn't update
+`CI gate`, so add the label again. A fork that changes `.github/` or
+`xtask_workflows` fails with `fork changes CI workflows`: push it to a branch
+here and run CI on a PR from that branch.
 
 ## Fix PRs
 

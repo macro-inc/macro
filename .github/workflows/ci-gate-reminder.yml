@@ -460,4 +460,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          CI_GATE_DOCS_URL: https://github.com/macro-inc/macro/blob/main/.agents/skills/run-ci/SKILL.md
+          CI_GATE_DOCS_URL: https://github.com/macro-inc/macro/blob/main/.agents/skills/git/SKILL.md#ci

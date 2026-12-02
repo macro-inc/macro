@@ -50,7 +50,7 @@ carries the role-model line.
   `AGENTS.md` files instead of copying them. No forward-dated promises.
 - **Where guidance goes.** A rule for certain paths goes in `.agents/rules/`; a
   step-by-step change goes in `docs/guides/`; a repeatable task that isn't a
-  code shape is a workflow skill (`git`, `review`, `run-ci`), not a pattern.
+  code shape is a workflow skill (`git`, `review`), not a pattern.
   See "Keeping guidance current" in the root `CLAUDE.md`.
 
 ## When to add, change or retire one
@@ -119,4 +119,4 @@ carries the role-model line.
 ## Test
 
 Every path a skill names exists (`git ls-files` or `ls`), every relative link
-resolves, every `name` matches its directory, and the `audit` skill passes.
+resolves, every `name` matches its directory, and the `review` skill passes.
