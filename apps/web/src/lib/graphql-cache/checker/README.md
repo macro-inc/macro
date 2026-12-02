@@ -92,13 +92,14 @@ choices `runSchedule` replays it from.
 
 - **A violation that is not known.** The change broke the handover, or let a
   schedule through that nobody had looked at. Fix it; don't list it.
-- **A known violation it no longer finds.** The change fixed it: delete its
-  entry.
+- **A known violation its scripts no longer find** (entries without `deep`).
+  The change fixed it: delete its entry.
 
 The exploration parts run in separate files and can't see each other's
 findings, so the scripts are what prove a known violation is still there: give
 every entry that isn't `deep` a script that shows it. A `deep` entry is checked
-by hand, from a `HANDOVER_CHECKER_DEEP` run's report.
+by hand, from the report of
+`HANDOVER_CHECKER_DEEP=1 HANDOVER_CHECKER_REPORT=<dir> bunx vitest run src/lib/graphql-cache/checker`.
 
 A violation is known when an entry has the same symptom and no more faults. A
 fault is named with whether it hit a page with an engine (`owner`) and counted
