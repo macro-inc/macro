@@ -62,7 +62,7 @@ fn single_star_does_not_match_nested_directories_and_literal_paths_match_exactly
         r#"
         [[layer]]
         name = "types"
-        paths = ["crates/types/*", "crates/bot_id"]
+        paths = ["crates/types/*", "crates/types/identity/bot_id"]
         may_depend_on = ["types"]
         "#,
     )
@@ -74,7 +74,7 @@ fn single_star_does_not_match_nested_directories_and_literal_paths_match_exactly
         },
         Crate {
             name: "bot_id".to_owned(),
-            path: "crates/bot_id".to_owned(),
+            path: "crates/types/identity/bot_id".to_owned(),
         },
         Crate {
             name: "nested".to_owned(),
@@ -82,7 +82,7 @@ fn single_star_does_not_match_nested_directories_and_literal_paths_match_exactly
         },
         Crate {
             name: "bot_id_extra".to_owned(),
-            path: "crates/bot_id_extra".to_owned(),
+            path: "crates/types/identity/bot_id_extra".to_owned(),
         },
     ];
 
@@ -103,21 +103,21 @@ fn allow_entry_moves_a_violation_to_allowed_and_an_unused_one_is_stale() {
         r#"
         [[layer]]
         name = "types"
-        paths = ["crates/model"]
+        paths = ["crates/types/shared_types"]
         may_depend_on = ["types"]
 
         [[layer]]
         name = "domain"
-        paths = ["crates/agent"]
+        paths = ["crates/ai/agent_loop"]
         may_depend_on = ["types", "domain"]
 
         [[allow]]
-        from = "model"
-        to = "agent"
+        from = "shared_types"
+        to = "agent_loop"
         reason = "chat message types; N1 moves them out"
 
         [[allow]]
-        from = "model"
+        from = "shared_types"
         to = "email"
         reason = "removed since"
         "#,
@@ -125,17 +125,17 @@ fn allow_entry_moves_a_violation_to_allowed_and_an_unused_one_is_stale() {
     .unwrap();
     let crates = vec![
         Crate {
-            name: "model".to_owned(),
-            path: "crates/model".to_owned(),
+            name: "shared_types".to_owned(),
+            path: "crates/types/shared_types".to_owned(),
         },
         Crate {
-            name: "agent".to_owned(),
-            path: "crates/agent".to_owned(),
+            name: "agent_loop".to_owned(),
+            path: "crates/ai/agent_loop".to_owned(),
         },
     ];
     let edges = vec![Edge {
-        from: "model".to_owned(),
-        to: "agent".to_owned(),
+        from: "shared_types".to_owned(),
+        to: "agent_loop".to_owned(),
         kind: EdgeKind::Normal,
     }];
 
@@ -145,14 +145,14 @@ fn allow_entry_moves_a_violation_to_allowed_and_an_unused_one_is_stale() {
         report,
         Report {
             allowed: vec![Violation {
-                from: "model".to_owned(),
+                from: "shared_types".to_owned(),
                 from_layer: "types".to_owned(),
-                to: "agent".to_owned(),
+                to: "agent_loop".to_owned(),
                 to_layer: "domain".to_owned(),
                 kind: EdgeKind::Normal,
             }],
             stale_allows: vec![Allow {
-                from: "model".to_owned(),
+                from: "shared_types".to_owned(),
                 to: "email".to_owned(),
                 reason: "removed since".to_owned(),
             }],
@@ -167,17 +167,17 @@ fn dev_edges_are_exempt_except_that_only_dev_edges_may_reach_a_dev_only_layer() 
         r#"
         [[layer]]
         name = "types"
-        paths = ["crates/bot_id"]
+        paths = ["crates/types/identity/bot_id"]
         may_depend_on = ["types"]
 
         [[layer]]
         name = "domain"
-        paths = ["crates/email"]
+        paths = ["crates/email/email"]
         may_depend_on = ["types", "domain", "testing"]
 
         [[layer]]
         name = "testing"
-        paths = ["crates/local_e2e_test_support"]
+        paths = ["crates/testing/local_e2e_test_support"]
         may_depend_on = ["types", "domain", "testing"]
         dev_only = true
         "#,
@@ -186,15 +186,15 @@ fn dev_edges_are_exempt_except_that_only_dev_edges_may_reach_a_dev_only_layer() 
     let crates = vec![
         Crate {
             name: "bot_id".to_owned(),
-            path: "crates/bot_id".to_owned(),
+            path: "crates/types/identity/bot_id".to_owned(),
         },
         Crate {
             name: "email".to_owned(),
-            path: "crates/email".to_owned(),
+            path: "crates/email/email".to_owned(),
         },
         Crate {
             name: "local_e2e_test_support".to_owned(),
-            path: "crates/local_e2e_test_support".to_owned(),
+            path: "crates/testing/local_e2e_test_support".to_owned(),
         },
     ];
     let edges = vec![
@@ -238,13 +238,13 @@ fn may_depend_on_packages_allows_one_crate_of_another_layer() {
         r#"
         [[layer]]
         name = "client"
-        paths = ["crates/client/*"]
+        paths = ["crates/clients/*"]
         may_depend_on = ["client"]
         may_depend_on_packages = ["agent_fold"]
 
         [[layer]]
         name = "domain"
-        paths = ["crates/folds/*"]
+        paths = ["crates/agents/*"]
         may_depend_on = ["client", "domain"]
         "#,
     )
@@ -252,15 +252,15 @@ fn may_depend_on_packages_allows_one_crate_of_another_layer() {
     let crates = vec![
         Crate {
             name: "cache-core".to_owned(),
-            path: "crates/client/cache-core".to_owned(),
+            path: "crates/clients/cache-core".to_owned(),
         },
         Crate {
             name: "agent_fold".to_owned(),
-            path: "crates/folds/agent_fold".to_owned(),
+            path: "crates/agents/agent_fold".to_owned(),
         },
         Crate {
             name: "codex_fold".to_owned(),
-            path: "crates/folds/codex_fold".to_owned(),
+            path: "crates/agents/codex_fold".to_owned(),
         },
     ];
     let edges = vec![
@@ -298,7 +298,7 @@ fn ignored_crates_and_edges_touching_them_are_skipped_and_unmatched_literal_path
 
         [[layer]]
         name = "types"
-        paths = ["crates/bot_id", "crates/moved_away", "crates/types/**"]
+        paths = ["crates/types/identity/bot_id", "crates/moved_away", "crates/types/**"]
         may_depend_on = ["types"]
         "#,
     )
@@ -306,7 +306,7 @@ fn ignored_crates_and_edges_touching_them_are_skipped_and_unmatched_literal_path
     let crates = vec![
         Crate {
             name: "bot_id".to_owned(),
-            path: "crates/bot_id".to_owned(),
+            path: "crates/types/identity/bot_id".to_owned(),
         },
         Crate {
             name: "workspace-hack".to_owned(),
@@ -341,14 +341,14 @@ fn a_crate_matched_by_two_layers_is_a_config_error() {
 
         [[layer]]
         name = "domain"
-        paths = ["crates/email"]
+        paths = ["crates/email/email"]
         may_depend_on = ["types", "domain"]
         "#,
     )
     .unwrap();
     let crates = vec![Crate {
         name: "email".to_owned(),
-        path: "crates/email".to_owned(),
+        path: "crates/email/email".to_owned(),
     }];
 
     let error = check(&config, &crates, &[]).unwrap_err();
