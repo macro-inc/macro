@@ -125,6 +125,7 @@ import {
   onCleanup,
   type Setter,
   Suspense,
+  untrack,
   useContext,
 } from 'solid-js';
 import { unwrap } from 'solid-js/store';
@@ -1333,6 +1334,39 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     return { scope, ids };
   });
 
+  const predicatesFor = (indexes: readonly string[] | undefined) =>
+    (indexes ?? []).flatMap((id) =>
+      soup.predicates.available.filter((candidate) => candidate.id === id)
+    );
+  // While the next search loads, Search keeps the last search's rows
+  // (`keepRowsWhileSearching`). They stay filtered by the operators they were
+  // found with, so a new `type:` doesn't empty the list before its own rows
+  // arrive; the name matches for the new text go by the new operators.
+  // The operators are taken once the service's rows are the current search's
+  // (settled, not pending, not a placeholder; a cached search refetching in
+  // the background is current), in an effect, after the query has taken in
+  // the update that changed the search.
+  const [foundWith, setFoundWith] = createSignal(untrack(searchParts));
+  const searchResultsCurrent = () =>
+    search.isSearching() &&
+    search.isServiceDebounceSettled() &&
+    !search.searchQuery.isPending &&
+    !search.searchQuery.isPlaceholderData;
+  createEffect(() => {
+    if (searchResultsCurrent()) setFoundWith(() => searchParts());
+  });
+  const keptSearchRows = () => {
+    // The current search's rows go by its own operators at once, before the
+    // effect records them.
+    if (searchResultsCurrent()) return;
+    const found = foundWith();
+    if (!search.isSearching() || !found || found === searchParts()) return;
+    return {
+      ids: new Set(search.serviceSearchResults().map((entity) => entity.id)),
+      predicates: predicatesFor(searchResultIndexes(found.read)),
+    };
+  };
+
   const baseEntities = () => {
     let transformed = items();
     const ctx = getFilterContext();
@@ -1360,9 +1394,10 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         : operators?.matchesNothing || operatorNamesPending()
     )
       return [];
-    const operatorPredicates = (operatorIndexes ?? []).flatMap((id) =>
-      soup.predicates.available.filter((candidate) => candidate.id === id)
-    );
+    const operatorPredicates = predicatesFor(operatorIndexes);
+    const kept = keptSearchRows();
+    const typedFor = (entity: SoupEntity) =>
+      kept?.ids.has(entity.id) ? kept.predicates : operatorPredicates;
 
     const next = [];
     for (const entity of transformed) {
@@ -1370,11 +1405,10 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         continue;
       }
       // The types `type:` and the other operators leave are alternatives.
+      const typed = typedFor(entity);
       if (
-        operatorPredicates.length > 0 &&
-        !operatorPredicates.some((candidate) =>
-          candidate.predicate(entity, ctx)
-        )
+        typed.length > 0 &&
+        !typed.some((candidate) => candidate.predicate(entity, ctx))
       ) {
         continue;
       }
