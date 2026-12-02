@@ -9,30 +9,27 @@ import { SettingsSelect } from '../../components/settings-select';
 import { WhereItRunsOption } from '../../components/where-it-runs-option';
 import { useTeamComputers } from '../primitives/team-computers';
 import { ComputerBuyFlow } from './computer-buy-flow';
-import {
-  GetComputerRow,
-  offerBlockedByPlan,
-  offerPriceText,
-} from './MacroComputers';
+import { GetComputerRow, offerBlockedByPlan } from './MacroComputers';
 
 /**
- * Whether the viewer can buy the team a computer from Settings → Agents, and
- * the line that sells it: "$20/month · ready in minutes".
+ * Whether the viewer can get the team a computer from Settings → Agents, and
+ * the line that offers it: "Included with your plan · ready in minutes",
+ * once one is on sale.
  */
 export function useComputerOffer() {
   const isAdmin = useIsTeamAdmin();
   const { canPurchase, computers } = useTeamComputers();
   const canBuy = () => canPurchase() && isAdmin();
   const offer = useComputerOfferQuery(canBuy);
-  const priceLine = () => {
-    const price = offerPriceText(offer.isSuccess ? offer.data : undefined);
-    return price && `${price} · ${t('computers.readyInMinutes')}`;
-  };
+  const offerLine = () =>
+    offer.isSuccess && !offer.data.soldOut
+      ? t('computers.includedReadyInMinutes')
+      : undefined;
   return {
     // A trialing team, or one with no paid plan, can't buy; Settings →
     // Machines says why.
     canBuy: () => canBuy() && !offerBlockedByPlan(offer),
-    priceLine,
+    offerLine,
     hasComputers: () => computers().length > 0,
   };
 }
@@ -46,7 +43,7 @@ export function RunOnComputerRow() {
   const [buying, setBuying] = createSignal(false);
   return (
     <>
-      <Show when={offer.canBuy() && !offer.hasComputers() && offer.priceLine()}>
+      <Show when={offer.canBuy() && !offer.hasComputers() && offer.offerLine()}>
         {(line) => (
           <GetComputerRow
             title={t('computers.runAgentsTitle')}
@@ -105,7 +102,7 @@ export function ComputerWhereItRuns(props: {
             <WhereItRunsOption
               value="new-computer"
               title={t('computers.newComputer')}
-              description={offer.priceLine() ?? t('computers.onComputerHint')}
+              description={offer.offerLine() ?? t('computers.onComputerHint')}
               icon={<HardDrivesIcon />}
               checked={false}
               disabled
@@ -150,10 +147,10 @@ export function ComputerWhereItRuns(props: {
               onClick={() => setBuying(true)}
             >
               <PlusIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-              {/* The price line is long on a phone: it truncates rather than
+              {/* The offer line is long on a phone: it truncates rather than
                   widening the form. */}
               <span class="min-w-0 truncate">
-                {[t('computers.newComputer'), offer.priceLine()]
+                {[t('computers.newComputer'), offer.offerLine()]
                   .filter(Boolean)
                   .join(' · ')}
               </span>

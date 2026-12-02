@@ -68,19 +68,18 @@ impl PgComputerRepo {
 
     /// Run the transition for a computer already locked in `tx`, and store
     /// its state, effects and timers. A rejected request writes nothing.
-    #[tracing::instrument(name = "computer.lifecycle.event", skip_all, fields(%computer_id, event, phase, team_id, catalog_entry, billing_kind, rejected, otel.status_code), err)]
+    #[tracing::instrument(name = "computer.lifecycle.event", skip_all, fields(%computer_id, event, phase, team_id, catalog_entry, rejected, otel.status_code), err)]
     pub(super) async fn apply_locked(
         tx: &mut Tx<'_>,
         computer_id: ComputerId,
         event: &Event,
         now: DateTime<Utc>,
-        policy: BillingPolicy,
     ) -> Result<Option<Applied>, PgComputerError> {
         Self::lock_host(tx, computer_id).await?;
         let row = sqlx::query_as!(
             ComputerRow,
             r#"
-            SELECT id, team_id, host_id, name, vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, state, harness_id, created_by,
+            SELECT id, team_id, host_id, name, vcpus, memory_gib, disk_gib, catalog_entry, state, harness_id, created_by,
                    created_at, enrolled_at, enrollment_generation, setup_completed_at, default_agent_id, image, hibernated_at
             FROM hosted_runtime
             WHERE id = $1
@@ -98,7 +97,6 @@ impl PgComputerRepo {
         let span = tracing::Span::current();
         span.record("team_id", tracing::field::display(computer.team_id));
         span.record("catalog_entry", computer.catalog_entry.as_str());
-        span.record("billing_kind", computer.funding.kind());
         // Read only the enum tag; reasons and other event payloads are private.
         if let Some(tag) = serde_json::to_value(event)?
             .get("event")
@@ -140,7 +138,6 @@ impl PgComputerRepo {
                 now,
                 host_has_room,
                 enrollment_generation: computer.enrollment_generation,
-                policy,
             },
         );
         let (mut state, effects) = match transitioned {
@@ -157,17 +154,12 @@ impl PgComputerRepo {
             delivered: matches!(event, Event::AgentDelivered),
         };
         let waiting_for_capacity = state.waiting_for_capacity();
-        let (phase, connected, payment) = (
-            state.phase.clone(),
-            state.macrod_connected,
-            state.payment_progress(),
-        );
+        let (phase, connected) = (state.phase.clone(), state.macrod_connected);
         let finished_setup = state
             .setup
             .as_mut()
             .map(|setup| {
-                let mut finished =
-                    setup.advance(&phase, connected, waiting_for_capacity, payment, now);
+                let mut finished = setup.advance(&phase, connected, waiting_for_capacity, now);
                 finished.extend(setup.advance_agent(agent, now));
                 finished
             })
@@ -209,7 +201,7 @@ impl PgComputerRepo {
             WHERE id = $1
             "#,
             computer_id.as_uuid(),
-            serde_json::to_value(&state)?,
+            rollout::stored_state(&state)?,
             state.is_awake(),
             now,
             i64::from(computer.enrollment_generation.get()),
@@ -265,7 +257,6 @@ impl PgComputerRepo {
                     catalog_entry: computer.catalog_entry.as_str().to_owned(),
                     host_id: Some(computer.host.to_string()),
                     generation: i64::from(computer.enrollment_generation.get()),
-                    billing_kind: computer.funding.kind(),
                 },
             );
         }

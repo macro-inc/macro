@@ -2,24 +2,26 @@
 
 ## What it is
 
-Macro computers: hosted VMs a team buys, each running macrod so it shows up
-in Settings → Runtimes like a paired machine. This crate owns the computer
-lifecycle, capacity, purchase/billing orchestration and the fleet ports.
+Macro computers: hosted VMs a team gets, each running macrod so it shows up
+in Settings → Runtimes like a paired machine. Computers are free for teams
+on a paid plan: nothing here charges or bills. This crate owns the computer
+lifecycle, capacity, purchases and the fleet ports.
 
 ## How it works
 
 `domain::lifecycle::transition(state, event, context)` is pure; `ComputerRepo::apply`
 locks the row, runs it and stores state, outbox effects and timers in one
-transaction. Workers run the effects: billing in authentication_service, fleet
-effects and timers in agent_harness_service. The full system (rollout,
-configuration, billing, capacity, enrollment, setup tracing) is in
+transaction. Workers run the effects: agent take-backs in
+authentication_service, fleet effects and timers in agent_harness_service.
+The full system (rollout, configuration, capacity, enrollment, setup
+tracing) is in
 [docs/architecture/macro-computers.md](../../docs/architecture/macro-computers.md);
 read it before changing behaviour.
 
 ## Start here
 
-- `src/domain/lifecycle.rs` + `lifecycle/test.rs`: states, events, effects, invariants; `lifecycle/billing.rs` holds the billing and charging transitions.
-- `src/domain/service.rs`: the team-facing `ComputerService` (purchase, offer_for, purchase_offer, list, power, retry, cancel, release). `purchase_offer` is the buy dialog's offer: one `Billing::purchase_terms` call (today's prorated charge, renewal date, card), never made on the purchase path.
+- `src/domain/lifecycle.rs` + `lifecycle/test.rs`: states, events, effects, invariants.
+- `src/domain/service.rs`: the team-facing `ComputerService` (purchase, offer_for, list, power, retry, release). A purchase checks `ports::PaidPlan` (a team on a trial or without a subscription is refused), reserves capacity and converts the reservation at once. `offer_for` gives the one computer on sale, its specs and whether it is sold out.
 - `src/domain/enrollment.rs`: the first-boot contract with `macrod enroll`.
 - `src/domain/image.rs`: versioned images and the root/data disk split.
 - `src/domain/spec.rs`: `COMPUTER_SPEC`, the one computer every purchase
@@ -59,9 +61,6 @@ read it before changing behaviour.
   of one run (absent on a run's first reading; memory is on every reading).
   Memory is what only the computer holds (`anon` + swap), not what it shares
   with its image; a host agent that reports no swap gives no reading.
-  The same pass keeps each awake guest's minute (running a process, not
-  hibernated, read or not) in `hosted_runtime_awake_hour` (`record_awake`: a
-  bit per minute, idempotent, never pruned), which teammate billing sums.
 - `src/domain/moves.rs` + `src/domain/operator/moves.rs`: moving a computer to
   another host (seed rounds while it runs, cutover, flip, verify, rollback),
   advanced by the move pass. The agents copy the ZFS dataset between
@@ -132,7 +131,7 @@ read it before changing behaviour.
   `feature_flags` (rollout),
   `entity_access`, `macro_authorization`; with `outbound`, `harnesses` (its
   repository for Claude logins, never its tables).
-- Used by: authentication_service (routes, billing worker), agent_harness_service
+- Used by: authentication_service (routes, reservation confirm and agents workers), agent_harness_service
   (operator, harnessd), `coding_agent_worker` (enrollment).
 
 ## Checks
@@ -154,8 +153,12 @@ read it before changing behaviour.
 - A pool timeout is `ports::StorageUnavailable`
   (`ComputerError::is_storage_unavailable`): passes skip the tick and effects
   keep their attempts. Never count it as an effect failure.
-- A billing removal keeps one idempotency key across retries; see
-  `removal_key` and the subscription guard in `crates/teams/AGENTS.md`.
+- Rollout from billed computers: replicas of the billed code read rows this
+  code writes, so `outbound/pg/rollout.rs` writes every computer as comped
+  (`comp_reason = 'free'`, a `billing` and `billing_changed_at` in the state
+  JSON) and `due_timers` skips the timer kinds only billed code schedules.
+  New code ignores those fields. Remove the shim with the follow-up drop
+  migration once no billed replica runs.
 - `PageOperator` is the log event `computer needs an operator` (error level);
   alerts key on it.
 - `NotifySetup` tells the buyer how first setup ended through the
@@ -169,7 +172,7 @@ read it before changing behaviour.
   online report sends instead.
 - The operator leases fleet effects and timers only for the hosts it drives
   (`ports::HostScope::Only`: the local home host, or every host row with a
-  connection); billing passes `HostScope::Every`. Purchases land only on
+  connection); passes that act on every computer use `HostScope::Every`. Purchases land only on
   admitting hosts (`hosted_runtime_host.admitting`).
 - First start: until setup completes, and for an agent computer until its
   agent reports online (`ComputerState::awaiting_agent`, cleared by
@@ -186,33 +189,16 @@ read it before changing behaviour.
   failure cleared); see the recovery rules in the architecture doc.
   A give-up during the first start counts in `first_start_failures`, except
   `Failure::HostLost` (a host outage is not the computer's failure); the first
-  leaves the computer for a team retry
-  (no new charge), the second (`MAX_FIRST_START_FAILURES`) releases it
-  (`EndsAt{now}`, Destroy), queues `Effect::RefundPurchase` (billing worker:
-  a credit note on the purchase's invoice under `computer-refund:{id}`,
-  recorded as `ComputerState::refund`, then the item removed without
-  proration) and `Effect::UndoAgentInvite` (agents worker), and notifies
+  leaves the computer for a team retry, the second
+  (`MAX_FIRST_START_FAILURES`) releases it (Destroy), queues
+  `Effect::UndoAgentInvite` (agents worker), and notifies
   `SetupOutcome::Released`.
 - The agents worker (`ComputerService::run_agent_effects`, run by
   authentication_service with team_agents as `ports::AgentInvites`, only with
   `COMPUTERS_AGENT_EFFECTS=true`) retries
-  with `BILLING_BACKOFF` and gives up after `MAX_AGENT_ATTEMPTS` with the error
-  log `agent invite undo abandoned`; a refund that exhausts its attempts logs
-  `computer purchase refund abandoned`, and one that finds no paid purchase for
-  a billed computer logs `computer purchase refund found no paid purchase`.
-  Alerts key on all three
+  with `AGENT_UNDO_BACKOFF` and gives up after `MAX_AGENT_ATTEMPTS` with the error
+  log `agent invite undo abandoned`; an alert keys on it
   (`infra/stacks/monitoring/monitors/computers.ts`).
-- A charged purchase converts before it charges: the request holds the
-  computer's billing guard and runs the charge while the fleet creates the
-  guest (`Billing::Charging`, `Charger::Request`). Anything that acts on
-  billing while charging must handle `Charging`: billing requests are
-  `Rejected::PaymentPending`, releases queue `Effect::SettleCharge`, and
-  `TimerKind::ChargeUnsettled` (`CHARGE_TAKEOVER`) hands a charge the request
-  never answered to the billing worker (`Effect::Charge`, never abandoned).
-  A billing effect turned away by `BillingError::ChangeInFlight` (another
-  change to the subscription still settling, e.g. a release's item removal)
-  is deferred `CHANGE_IN_FLIGHT_RETRY` (`ComputerRepo::defer_effect`), not
-  backed off, and spends no attempt.
 - Each host's capacity comes from its own row (NOT NULL settings, measured
   defaults); registration only reports hardware (`HostRegistration`: vCPUs and
   memory), and recomputes the row's units from its settings.

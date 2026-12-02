@@ -10,7 +10,7 @@ import { MachineRow } from '../../components/connected-runtimes-section';
 import { HarnessIcon } from '../../integration-ui';
 import { SettingsCard, SettingsSurface } from '../../primitives';
 import { useTeamComputers } from '../primitives/team-computers';
-import { offerBlockedByPlan, offerPriceText } from './MacroComputers';
+import { offerBlockedByPlan } from './MacroComputers';
 
 /**
  * The top of Settings → Machines for a team admin who can buy a computer: a
@@ -29,13 +29,11 @@ export function GetComputerEntry(props: {
   const offer = useComputerOfferQuery(shown);
   const settings = useSettingsState();
   const planBlock = () => offerBlockedByPlan(offer);
-  const price = () => offerPriceText(offer.isSuccess ? offer.data : undefined);
-  const facts = () =>
-    [
-      t('computers.factAlwaysOn'),
-      t('computers.factClaudePlans'),
-      price(),
-    ].filter((fact): fact is string => Boolean(fact));
+  const facts = () => [
+    t('computers.factAlwaysOn'),
+    t('computers.factClaudePlans'),
+    t('computers.factIncluded'),
+  ];
 
   const action = (size: 'sm' | 'lg') => (
     <Show
@@ -109,10 +107,7 @@ export function GetComputerEntry(props: {
             <MachineRow
               name={t('computers.getComputer')}
               meta={
-                planBlock()?.message ??
-                [t('computers.getComputerValueShort'), price()]
-                  .filter(Boolean)
-                  .join(' · ')
+                planBlock()?.message ?? t('computers.getComputerValueShort')
               }
               actions={action('sm')}
             />

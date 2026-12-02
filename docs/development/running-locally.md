@@ -706,10 +706,6 @@ document storage, app and egress URLs) that the harness resolves through
 `macro_service_urls` when it issues the enrollment; xtask sets the harness's
 `OVERRIDE_*` values to the addresses the fleet's guests reach.
 
-`COMPUTER_RETENTION_DAYS` (default `14`) and `COMPUTER_PAST_DUE_GRACE_DAYS`
-(default `7`) set Macro computers' retention and past-due grace in both
-authentication_service and agent_harness_service; set them only to override.
-
 Harness config required for a fleet:
 `COMPUTERS_CONTROL_PLANE_ID`, `COMPUTERS_HOST_NAME`, `COMPUTERS_IMAGE`,
 and `COMPUTERS_AGENT_IMAGE` (agent teammates' computers). The local Docker host's
@@ -728,25 +724,19 @@ plane drives every such row with the mTLS identity in
 
 Authentication does not read a fleet selector. It resolves physical attachment on
 every computer HTTP request from the owning host heartbeat (fresh within five
-minutes); without attachment these routes answer typed 503 before reads, billing
-or queued effects. The operator refreshes its heartbeat at startup and every
+minutes); without attachment these routes answer typed 503 before reads, plan
+checks or queued effects. The operator refreshes its heartbeat at startup and every
 60-second reconcile pass. PostHog `enable-macro-computers` is the product
 rollout gate. Absent attachment is not a feature switch.
 
-Configure all six
-`STRIPE_COMPUTER_{STANDARD,LARGE,XL}_{MONTHLY,YEARLY}_PRICE_ID` values or none;
-partial groups and malformed IDs fail startup and Doppler validation even without
-a fleet. Preserve configured prices when detaching a fleet: billing cleanup and
-reconciliation still need them. Pure catalog/spec access does not require prices
-or attachment. No size or interval receives a fallback price. Local Doppler supplies test-mode prices.
-`--no-doppler` supplies explicit
-placeholder price IDs for startup only; replace them with real test prices
-before buying a computer.
+Computers are free and have no prices. Getting one needs a team on a paid
+plan (a subscription that is not trialing); pure catalog/spec access needs
+neither a plan nor attachment.
 
 Provision the same required keys in each service's deployment Doppler config
 before enabling a fleet there. Request/connect/operation/state-change/shutdown
-deadlines are infrastructure config; lifecycle retention, retry and
-reconciliation timings remain named policy constants.
+deadlines are infrastructure config; lifecycle retry and reconciliation
+timings remain named policy constants.
 
 Select a fleet with:
 

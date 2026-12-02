@@ -1,5 +1,5 @@
 //! The one retry backoff every lifecycle wait uses: capacity checks, crash
-//! restarts and billing effect retries.
+//! restarts and agent take-back retries.
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
@@ -26,8 +26,8 @@ pub const RESTART_BACKOFF: Backoff = Backoff {
     max: std::time::Duration::from_secs(10 * 60),
 };
 
-/// Retries of a failed billing effect: 30 s doubling to 1 h.
-pub const BILLING_BACKOFF: Backoff = Backoff {
+/// Retries of a failed agent take-back: 30 s doubling to 1 h.
+pub const AGENT_UNDO_BACKOFF: Backoff = Backoff {
     first: std::time::Duration::from_secs(30),
     max: std::time::Duration::from_secs(60 * 60),
 };

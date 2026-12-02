@@ -1,5 +1,3 @@
-use std::str::FromStr;
-
 use futures::{SinkExt, StreamExt};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
@@ -45,9 +43,6 @@ fn computer(phase: crate::domain::lifecycle::Phase) -> Computer {
         },
         catalog_entry: crate::domain::spec::CatalogEntryId::try_new("standard@2026-10".to_owned())
             .unwrap(),
-        funding: crate::domain::models::Funding::Stripe {
-            price_id: stripe::PriceId::from_str("price_saved").unwrap(),
-        },
         host: crate::domain::ids::HostId::new(Uuid::nil()),
         state: crate::domain::fakes::state(phase),
         harness_id: None,

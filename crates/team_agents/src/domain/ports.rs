@@ -291,7 +291,7 @@ pub trait TeamAgentService: Send + Sync + 'static {
     /// (deactivated). Every step is idempotent; a failed one but the
     /// mailbox (best effort) fails the removal with the agent still listed,
     /// so removing it again finishes.
-    /// Not gated by the rollout, so an admin can always stop billing.
+    /// Not gated by the rollout, so an admin can always take an agent back.
     fn delete(
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,

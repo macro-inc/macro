@@ -1,8 +1,8 @@
 //! Macro computers' control plane in this process: the fleet operator and
 //! its loops, and macrod presence → lifecycle events.
 //!
-//! Purchases, billing and the team routes live in authentication_service,
-//! which owns Stripe; both share the `hosted_runtime*` tables.
+//! Purchases and the team routes live in authentication_service; both share
+//! the `hosted_runtime*` tables.
 
 use hosted_runtimes::domain::ids::{ComputerId, PairingId};
 use hosted_runtimes::domain::image::GuestImages;
@@ -286,7 +286,7 @@ pub(crate) async fn operator(
     ServiceDeployment.deployment()?;
 
     let operator = ComputerOperator::start(
-        PgComputerRepo::new(operator_pool(pool), config.computer_billing_policy()?),
+        PgComputerRepo::new(operator_pool(pool)),
         fleet,
         HostedHarnesses {
             service: harnesses,
@@ -303,7 +303,7 @@ pub(crate) async fn operator(
     .await
     .map_err(|error| anyhow::anyhow!("computer operator failed to start: {error}"))?
     .with_computers_in_use(Arc::new(in_use::SessionsInUse::new(
-        PgComputerRepo::new(operator_pool(pool), config.computer_billing_policy()?),
+        PgComputerRepo::new(operator_pool(pool)),
         pool.clone(),
     )));
     Ok(Some(Arc::new(operator)))

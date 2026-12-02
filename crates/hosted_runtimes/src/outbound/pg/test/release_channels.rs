@@ -385,7 +385,7 @@ async fn a_version_with_build_metadata_is_refused(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_computer_is_pinned_to_a_channel_and_records_its_runtime(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     host(&repo, "channel-host", 32, 0, 2).await;
     let computer = bought(&repo, 1).await.id;
     let channels = PgReleaseChannels::new(pool.clone());

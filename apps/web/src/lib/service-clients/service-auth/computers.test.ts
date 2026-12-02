@@ -77,12 +77,12 @@ describe('offer errors', () => {
 });
 
 describe('purchase errors', () => {
-  it('keeps its own 422 wording and shares the trial, rollout and provider refusals', async () => {
+  it('shares the plan, trial, rollout and provider refusals', async () => {
     fetchWithToken.mockResolvedValue(ok({}));
     await computersClient.purchase({ purchaseKey: 'key' });
     const handler = fetchWithToken.mock.calls[0][1].errorResponseHandler;
 
-    expect((await handler(response(422, {}))).code).toBe('NOT_PURCHASABLE');
+    expect((await handler(response(422, {}))).code).toBe('NO_PAID_PLAN');
     expect((await handler(response(502, {}))).code).toBe(
       'BILLING_PROVIDER_FAILED'
     );

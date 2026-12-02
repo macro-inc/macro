@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE hosted_runtime_host SET ram_allocation_percent = 100, reserved_memory_gib = 0, oversell_factor = 3 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ceaafe35000d8a78a5920b2e746cc426bfd06df5829ddc5c4cdf1cf97833c352"
+}

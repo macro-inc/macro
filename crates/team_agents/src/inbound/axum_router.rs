@@ -85,7 +85,6 @@ impl IntoResponse for TeamAgentError {
             | Self::NoRoom
             | Self::PurchaseConfirming
             | Self::InviteInProgress => StatusCode::CONFLICT,
-            Self::PaymentDeclined => StatusCode::PAYMENT_REQUIRED,
             Self::RepoUnavailable(_) | Self::VoiceUnavailable(_) | Self::MailUnavailable(_) => {
                 StatusCode::BAD_GATEWAY
             }
@@ -112,7 +111,6 @@ impl IntoResponse for TeamAgentError {
         };
         let code = match &self {
             Self::NoRoom => Some(PurchaseRefusalCode::NoRoom),
-            Self::PaymentDeclined => Some(PurchaseRefusalCode::PaymentDeclined),
             Self::InviteInProgress => Some(PurchaseRefusalCode::InviteInProgress),
             _ => None,
         };
@@ -177,7 +175,6 @@ where
         (status = 201, body = TeamAgent),
         (status = 400, body = ErrorResponse),
         (status = 401, body = ErrorResponse),
-        (status = 402, body = TeamAgentErrorBody, description = "The card was declined (`payment_declined`); nothing was created"),
         (status = 403, body = ErrorResponse),
         (status = 409, body = TeamAgentErrorBody, description = "No room for a computer (`no_room`), or the invite is in flight (`invite_in_progress`); nothing was created"),
         (status = 500, body = ErrorResponse),

@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 /// `pg_notify` channel of the effect outbox. The payload is the worker the
-/// effect waits for (`fleet` or `billing`), sent when its transaction commits.
+/// effect waits for (`fleet` or `agents`), sent when its transaction commits.
 pub(super) const EFFECT_QUEUED_CHANNEL: &str = "hosted_runtime_effect_queued";
 
 /// How long a failed listener waits before connecting again.

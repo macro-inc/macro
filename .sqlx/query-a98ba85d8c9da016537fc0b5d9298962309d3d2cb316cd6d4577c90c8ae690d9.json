@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO team_agents (user_id, team_id, created_by, persona_seed, purchase_key)\n        VALUES ('macro|bot@agents.macro.invalid', $1, 'macro|admin@example.com',\n                '{\"name\": \"Bot\", \"job_description\": \"\", \"personality\": \"\"}', 'invite-1')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a98ba85d8c9da016537fc0b5d9298962309d3d2cb316cd6d4577c90c8ae690d9"
+}

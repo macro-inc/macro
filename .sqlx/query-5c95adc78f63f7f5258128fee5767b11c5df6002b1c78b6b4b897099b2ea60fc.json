@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT price_id, comp_reason, state->'billing'->>'billing' AS billing FROM hosted_runtime WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "price_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "comp_reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "billing",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "5c95adc78f63f7f5258128fee5767b11c5df6002b1c78b6b4b897099b2ea60fc"
+}

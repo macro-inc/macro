@@ -78,13 +78,6 @@ async fn add_team_agent_on_a_paying_team_grants_premium_roles_without_billing() 
             .unwrap(),
         0
     );
-    assert!(
-        customer_repository
-            .item_change_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
     assert_eq!(
         *roles_service.upsert_calls.lock().unwrap(),
         vec![(

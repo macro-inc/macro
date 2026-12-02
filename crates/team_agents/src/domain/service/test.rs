@@ -306,8 +306,8 @@ struct FakeComputers {
     bought_before_online_reports: bool,
     /// The computers rollout doesn't include the buyer.
     rollout_off: bool,
-    /// Reads of the computer's state after which it reads as released (a
-    /// declined charge); `None` never.
+    /// Reads of the computer's state after which it reads as released (the
+    /// agent removed mid-issuance); `None` never.
     released_after_reads: Option<usize>,
     state_reads: Arc<std::sync::atomic::AtomicUsize>,
     /// (purchase key, computer, agent) links made by purchases.
@@ -668,8 +668,8 @@ async fn a_refused_purchase_takes_back_the_repo_seat_and_account() {
         entries[3..],
         [
             "computer.purchase Sam Rivera by macro|admin@example.com".to_owned(),
-            // Its computer may have been handed the agent before the charge
-            // failed: its key and mailbox go first.
+            // Its computer may have been handed the agent before the
+            // purchase failed: its key and mailbox go first.
             "api_key.revoke_all".to_owned(),
             "mailbox.release".to_owned(),
             "repo.delete".to_owned(),
@@ -1246,11 +1246,11 @@ async fn an_agents_computer_enrolls_with_fresh_credentials_and_its_addresses() {
 }
 
 #[tokio::test]
-async fn a_computer_released_by_a_declined_charge_enrolls_without_the_agent() {
+async fn a_released_computer_enrolls_without_the_agent() {
     let (service, journal) = service(
         true,
         FakeComputers {
-            released_after_reads: Some(0),
+            released: Arc::new(AtomicBool::new(true)),
             ..FakeComputers::default()
         },
     );
@@ -1270,7 +1270,7 @@ async fn a_computer_released_by_a_declined_charge_enrolls_without_the_agent() {
 }
 
 #[tokio::test]
-async fn credentials_issued_as_a_declined_charge_releases_the_computer_are_revoked() {
+async fn credentials_issued_as_a_removal_releases_the_computer_are_revoked() {
     let (service, journal) = service(
         true,
         FakeComputers {
