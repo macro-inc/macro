@@ -242,7 +242,6 @@ describe('a drafted routine in the editor', () => {
           {
             index: 0,
             sub_routine: 'check_replies',
-            title: 'Label it',
             problems: ['TS2339'],
           },
         ],
