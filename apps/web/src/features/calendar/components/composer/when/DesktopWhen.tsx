@@ -7,6 +7,7 @@ import { Button, ToggleSwitch } from '@ui';
 import { batch, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { whenSummary } from '../../../core/when-summary';
+import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 import { useCalendarPreferences } from '../../../utils/preferences';
 import { ComposerTimeZone } from '../parts/ComposerTimeZone';
 import { ComposerRangeFeedback } from './ComposerRangeFeedback';
@@ -62,6 +63,7 @@ export function DesktopWhen() {
               <Popover.Content
                 ref={content}
                 class="menu-surface z-action-menu flex w-[268px] max-h-[calc(100dvh-32px)] flex-col gap-2 overflow-y-auto rounded-xl p-2 outline-none"
+                onPointerDownOutside={closeMenuWithoutCreatingEvent}
                 onOpenAutoFocus={(event) => {
                   event.preventDefault();
                   queueMicrotask(() =>

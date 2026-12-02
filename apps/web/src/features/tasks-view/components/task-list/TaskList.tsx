@@ -282,6 +282,8 @@ export function TaskList(props: TaskListProps) {
     return row?.kind === 'entity' ? row.entity : undefined;
   };
 
+  const restoreListFocus = () => grid()?.focus();
+
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => (row.kind === 'entity' ? row.entity : undefined),
@@ -292,6 +294,7 @@ export function TaskList(props: TaskListProps) {
 
       grid()?.focus();
     },
+    restoreFocus: restoreListFocus,
   });
 
   const listInteractions = useListInteractions({
@@ -347,7 +350,7 @@ export function TaskList(props: TaskListProps) {
     list: actionState,
     selectedEntities: selectedTasks,
     focusedEntity: focusedTask,
-    restoreFocus: () => grid()?.focus(),
+    restoreFocus: restoreListFocus,
     viewContext: entityActionViewContext,
     splitHandle: panel.handle,
     condition: panel.isPanelActive,

@@ -149,6 +149,12 @@ vi.mock(
     PriorityCollapseOverflowSensor: mocks.pass,
   })
 );
+// Not a DM with an agent teammate: no Clone brain.
+vi.mock('@app/features/settings/views/team-agent-dm-status', () => ({
+  useDmCloneBrainAgent: () => () => undefined,
+  TeamAgentDmStatusChip: () => null,
+  TeamAgentDmBanner: () => null,
+}));
 vi.mock('@app/components/priority-collapse/createPriorityCollapser', () => ({
   useRegisterPriorityCollapseItem: () => () => false,
 }));

@@ -1,11 +1,13 @@
 /**
- * Outside presses on open event details.
+ * Outside presses on open event details and on the calendar's menus and
+ * popovers.
  *
  * The details popover is non-modal, so the press that dismisses it also lands
  * on the grid. FullCalendar starts a date selection on mousedown and reports
  * it on mouseup — after the popover has already closed on pointerdown — which
  * opens a new event. Google Calendar consumes that press: the details close,
- * and a later press is what creates.
+ * and a later press is what creates. The same goes for a menu or popover
+ * beside the grid (Booking links, New, the month picker).
  */
 
 const DATE_SELECTION_BLOCKERS = [
@@ -20,6 +22,12 @@ export type OpenEventOutsidePress =
   | 'close'
   | 'close-without-creating';
 
+/** A Kobalte outside-press event (`onPointerDownOutside`). */
+type OutsidePressEvent = {
+  preventDefault: () => void;
+  detail: { originalEvent: Event };
+};
+
 /** Whether this grid press is one FullCalendar would turn into a new event. */
 export function pointerDownStartsCalendarDateSelection(
   target: EventTarget | null
@@ -30,13 +38,25 @@ export function pointerDownStartsCalendarDateSelection(
 }
 
 /**
+ * A primary mouse or pen press on empty grid time. Touch is left alone —
+ * phones open sheets rather than popovers over the grid, and canceling the
+ * pointer would swallow the tap that dismisses the sheet.
+ */
+function pressStartsCalendarDateSelection(event: Event): boolean {
+  return (
+    event instanceof PointerEvent &&
+    event.button === 0 &&
+    event.pointerType !== 'touch' &&
+    pointerDownStartsCalendarDateSelection(event.target)
+  );
+}
+
+/**
  * How an outside press on open event details should resolve.
  *
  * Event chips and explicit event targets keep the details up so the click can
  * switch selection. A primary mouse/pen press on empty grid time closes the
- * details and must not start a new event. Touch closes only — phones do not
- * create from a grid press, and canceling the pointer would swallow the tap
- * that dismisses the sheet.
+ * details and must not start a new event; touch closes only.
  */
 export function classifyOpenEventOutsidePress(
   event: Event
@@ -49,14 +69,7 @@ export function classifyOpenEventOutsidePress(
   ) {
     return 'keep-open';
   }
-  if (
-    event instanceof PointerEvent &&
-    event.button === 0 &&
-    event.pointerType !== 'touch' &&
-    pointerDownStartsCalendarDateSelection(target)
-  ) {
-    return 'close-without-creating';
-  }
+  if (pressStartsCalendarDateSelection(event)) return 'close-without-creating';
   return 'close';
 }
 
@@ -99,11 +112,15 @@ export function consumeSuppressedCalendarDateSelection() {
   return true;
 }
 
+function closeWithoutCreating(event: OutsidePressEvent) {
+  // Cancelling the pointerdown drops the compatibility mousedown, so
+  // FullCalendar never starts a date selection on this press.
+  event.detail.originalEvent.preventDefault();
+  armSuppressedCalendarDateSelection();
+}
+
 /** Applies {@link classifyOpenEventOutsidePress} to a popover outside event. */
-export function handleOpenEventOutsidePress(event: {
-  preventDefault: () => void;
-  detail: { originalEvent: Event };
-}) {
+export function handleOpenEventOutsidePress(event: OutsidePressEvent) {
   const action = classifyOpenEventOutsidePress(event.detail.originalEvent);
   if (action === 'keep-open') {
     // FullCalendar and external calendar target controls select on click
@@ -112,10 +129,16 @@ export function handleOpenEventOutsidePress(event: {
     event.preventDefault();
     return;
   }
-  if (action === 'close-without-creating') {
-    // Cancelling the pointerdown drops the compatibility mousedown, so
-    // FullCalendar never starts a date selection on this press.
-    event.detail.originalEvent.preventDefault();
-    armSuppressedCalendarDateSelection();
-  }
+  if (action === 'close-without-creating') closeWithoutCreating(event);
+}
+
+/**
+ * The `onPointerDownOutside` of a menu or popover beside the grid: a press on
+ * empty grid time only closes it, so a second press is what starts a new
+ * event. A modal menu already keeps the press from the grid; this also covers
+ * non-modal ones and a modal one whose layer leaves the page clickable.
+ */
+export function closeMenuWithoutCreatingEvent(event: OutsidePressEvent) {
+  if (pressStartsCalendarDateSelection(event.detail.originalEvent))
+    closeWithoutCreating(event);
 }

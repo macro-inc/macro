@@ -1,10 +1,11 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { type Span, Telemetry } from '@macro-inc/observability';
+import { refetchComputerOffer } from '@queries/computers/computers';
 import {
   fetchTeamAgents,
   useCreateTeamAgentMutation,
 } from '@queries/team-agents/team-agents';
 import { recordAgentTelemetryId } from '@queries/team-agents/telemetry-id';
-import type { ComputerSize } from '@service-auth/computers';
 import type { CreateTeamAgent, TeamAgent } from '@service-auth/team-agents';
 import { createSignal, onCleanup } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -106,13 +107,12 @@ export function useAddTeamAgent(options: {
       .exhaustive();
   };
 
-  const add = async (request: CreateTeamAgent, size: ComputerSize) => {
+  const add = async (request: CreateTeamAgent) => {
     if (state().kind === 'adding') return;
     const teamId = options.teamId();
     setState({ kind: 'adding' });
     await Telemetry.span('team-agent.add', async (span) => {
       span.setAttr('team.id', teamId);
-      span.setAttr('computer.size', request.size);
       span.setAttr('add.attempt', 1);
       let agent: TeamAgent;
       phase = 'request';
@@ -133,10 +133,12 @@ export function useAddTeamAgent(options: {
             .returnType<AddAgentState>()
             .with({ kind: 'no_room' }, () => ({
               kind: 'no_room',
-              size,
+              at: Date.now(),
             }))
             .otherwise((other) => other)
         );
+        if (refused.kind === 'no_room')
+          fireAndForget(refetchComputerOffer(), 'team-agent.add');
         return;
       }
       if (agent.computerId) span.setAttr('computer.id', agent.computerId);
@@ -197,7 +199,7 @@ export function useAddTeamAgent(options: {
   return {
     state,
     purchaseKey,
-    /** Back to editing after the name or size changed. */
+    /** Back to editing after the name changed. */
     edit: () => {
       const current = state().kind;
       if (current === 'no_room' || current === 'refused')

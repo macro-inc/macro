@@ -2,6 +2,7 @@ import type { EntityData } from '@entity';
 import type { TaskStatusCategories } from '@property/utils/task-status';
 import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';
+import { searchWantsAWord } from '@queries/soup/search-refusal';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import type { Accessor } from 'solid-js';
 import { createMemo } from 'solid-js';
@@ -38,7 +39,7 @@ import { buildSoupSearchRequest } from './search-request';
  * The base query every search starts from, before its operators. Read at each
  * request: the Search preset follows flags that may load later.
  */
-const searchBase = () =>
+export const searchBase = () =>
   queryStateFrom(compileSearchQuery(searchFiltersSchema.parse({})));
 
 /**
@@ -97,8 +98,8 @@ export function createEmbeddedSearchSource(options: {
   );
   const serviceText = () =>
     searchServiceText(parts(), options.operatorLookup());
-  // The feed can't tell messages or calls by sender, so a sender alone, with
-  // no word for the service, waits for one.
+  // The feed can't tell messages or calls by sender, so a sender the service
+  // isn't asked about (its operators conflict) waits for a word.
   const needsKeywords = () =>
     !serviceText().trim() &&
     parts().read.groups.some((group) => group.name === 'from');
@@ -176,8 +177,11 @@ export function createEmbeddedSearchSource(options: {
       keepPreviousData: false,
     })
   );
+  // A service that wants a word for the operators (one from before a sender
+  // could list alone) reads as waiting for one, not as a failed search.
+  const wantsAWord = () => searchWantsAWord(search.searchQuery.error);
   return {
-    needsKeywords,
+    needsKeywords: () => needsKeywords() || wantsAWord(),
     items: () =>
       !enabled()
         ? []
@@ -194,7 +198,7 @@ export function createEmbeddedSearchSource(options: {
         ? browse.isPending || browse.isFetching || namesPending()
         : search.isLoading()),
     error: () =>
-      !enabled()
+      !enabled() || wantsAWord()
         ? undefined
         : browsing()
           ? browse.error?.message

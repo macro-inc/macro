@@ -163,5 +163,6 @@ export const createSearchState = ({
     searchQuery: search.searchQuery,
     isSearchServiceLoading: search.isSearchServiceLoading,
     isLocalSearchSettling: search.isLocalSearchSettling,
+    isServiceDebounceSettled: search.isServiceDebounceSettled,
   };
 };

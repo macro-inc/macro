@@ -31,6 +31,16 @@ template in both full and per-service filtered Nix sources. The template is
 only the agent's own repository; its code is `packages/teammate`, which the
 image places in `node_modules`.
 
+Brain migrations (`docs/design/brain-migrations.md`) ship in the teammate
+runtime (`packages/teammate/.migrations`); the teammate asks its owner, then
+applies, adapts or declines each and records its answer in its repository as
+`.migrations/<NN>/MIGRATION.md`. This crate never runs or asks for them: after
+every accepted push, `IndexAfterPush` re-reads the records whose blob changed
+into `teammate_repo_migration` (an index of the repos). Internal, read-only
+routes: `/internal/repos/{id}/migrations` and
+`/internal/brain-migrations/{n}/unanswered`; the operator CLI is
+`cargo run -p agent_git --features cli --bin brain-migrations`.
+
 ## Start here
 
 - `src/domain/service.rs`: every access and limit decision.
@@ -38,7 +48,8 @@ image places in `node_modules`.
 
 ## Scope
 
-- Owns: `agent_repos`, the repo directories, repo tokens.
+- Owns: `agent_repos`, `agent_job_index`, `teammate_repo_migration`, the
+  repo directories, repo tokens.
 - Not here: creating the agent account → `crates/team_agents`; team roles →
   `crates/teams` (read through `TeamRepository`).
 
@@ -69,6 +80,25 @@ image places in `node_modules`.
   the rollout off all get the same 401; the rollout is checked after the
   credential, so an unauthenticated caller costs no flag evaluation. Only an
   admin's push, with the rollout on, is 403.
+- Clone tokens ("Clone brain"): `POST /clone-tokens` (Macro user credential,
+  `clone_token_router`, the only route with CORS: the web app calls it) mints
+  an `mct_` token for a team admin or owner, with the rollout on; anyone else
+  and a missing repo get 404. HTTP Basic password = clone token: read only,
+  that repo only, for `CLONE_TOKEN_TTL` (10 min). Its requests are served as
+  protocol v0 (`Git-Protocol` dropped), so a fresh clone is the ref
+  advertisement plus one upload-pack, and that upload-pack spends the token
+  atomically as it starts (after its process slot): strictly single use, and
+  a clone that fails after it needs a new token. So a shallow (`--depth`) or
+  partial (`--filter`) clone, which needs more than one upload-pack, fails
+  after the first; the copied command is a full clone. A clone token works
+  only while its minter is still an admin of the team. It is looked up
+  before the repo, so a missing and an existing repo cost a caller the same
+  queries; a spent or expired token its holder presents is told so
+  (`CloneTokenUsed`), anything else is the usual 401. git keeps the URL as
+  the clone's `origin`; a later fetch with it fails, since it is spent.
+  `agent_repo_clone_tokens` keeps only the digest; its rows (minted_by,
+  minted_at, expires_at, spent_at) are the audit trail and outlive the repo
+  (no foreign keys). Git request spans record `git.credential`.
 - Creating again for the same team keeps the repo and replaces the token
   (explicit re-key); another team is 409.
 - A create builds the repo on local scratch disk (`tempfile`, under

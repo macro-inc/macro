@@ -24,6 +24,8 @@ const catalog = vi.hoisted(() => ({
 vi.mock('@property/hooks/useSystemTaskStatusCategories', () => ({
   useSystemTaskStatusCategories: () => () => catalog.read?.() ?? new Map(),
 }));
+// Whether the harness opens an agent session for each pull request.
+const harness = vi.hoisted(() => ({ opensSessions: true }));
 
 // The transport answers with the rows a request names; mapping runs for real.
 vi.mock('@service-storage/graphql-soup-fetch', async (importOriginal) => {
@@ -58,17 +60,19 @@ vi.mock('@service-agent-harness/client', () => ({
   agentHarnessServiceClient: {
     sessionsForPullRequests: async (urls: string[]) =>
       ok({
-        pullRequests: urls.map((url, n) => ({
-          url,
-          sessions: [
-            {
-              sessionId: SESSION(n),
-              source: 'agent',
-              threadParent: null,
-              originMessageId: null,
-            },
-          ],
-        })),
+        pullRequests: harness.opensSessions
+          ? urls.map((url, n) => ({
+              url,
+              sessions: [
+                {
+                  sessionId: SESSION(n),
+                  source: 'agent',
+                  threadParent: null,
+                  originMessageId: null,
+                },
+              ],
+            }))
+          : [],
       }),
   },
 }));
@@ -219,6 +223,7 @@ beforeEach(() => {
   soup.rows = [];
   soup.taskIds = [];
   catalog.read = undefined;
+  harness.opensSessions = true;
 });
 
 it('reads tasks, opening sessions and companies by id, once per kind', async () => {
@@ -386,18 +391,10 @@ it('reprojects retained task statuses without refetching links or exposing hidde
   });
 });
 it('sends no Soup request for a kind with no ids', async () => {
-  vi.doMock('@service-agent-harness/client', () => ({
-    agentHarnessServiceClient: {
-      sessionsForPullRequests: async () => ok({ pullRequests: [] }),
-    },
-  }));
-  vi.resetModules();
-  const { fetchPrLinks: fetchWithoutSessions } = await import(
-    './pr-links-query'
-  );
+  harness.opensSessions = false;
   soup.rows = [task(0)];
 
-  await fetchWithoutSessions([pullRequest(0)]);
+  await fetchPrLinks([pullRequest(0)]);
 
   expect(
     soup.requests.map((request) => JSON.stringify(request.variables.input))

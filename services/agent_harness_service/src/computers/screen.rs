@@ -31,6 +31,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 
 pub mod access;
+pub mod clipboard_secrets;
 pub mod guest_files;
 pub mod media;
 pub mod refreezes;
@@ -77,6 +78,12 @@ pub type Screens = ScreenService<
     access::MacroPeople,
 >;
 
+/// Agents' status lines and their changes, shown in every `state`.
+pub type ScreenActivity = team_agents::domain::activity::ActivityFeed<
+    team_agents::outbound::pg_activity::PgActivityStore,
+    team_agents::outbound::pg_activity::PgActivityChanges,
+>;
+
 /// One media path per transport.
 #[derive(Clone)]
 pub struct ScreenMedias {
@@ -98,6 +105,7 @@ pub type MacrodConnection = Arc<dyn Fn(HarnessId) -> Option<RuntimeConnectionId>
 /// State for the screen routes.
 pub struct ScreenState<Auth> {
     screens: Arc<Screens>,
+    activity: Arc<ScreenActivity>,
     tunnel: Arc<dyn tunnel::GuestTunnel>,
     waker: Arc<dyn tunnel::ScreenWaker>,
     medias: ScreenMedias,
@@ -111,6 +119,7 @@ impl<Auth> Clone for ScreenState<Auth> {
     fn clone(&self) -> Self {
         Self {
             screens: Arc::clone(&self.screens),
+            activity: Arc::clone(&self.activity),
             tunnel: Arc::clone(&self.tunnel),
             waker: Arc::clone(&self.waker),
             medias: self.medias.clone(),
@@ -131,6 +140,7 @@ impl<Auth> FromRef<ScreenState<Auth>> for MacroAuthorizationState<Auth> {
 /// What the screen routes are built from.
 pub struct ScreenRoutes<Auth> {
     pub screens: Arc<Screens>,
+    pub activity: Arc<ScreenActivity>,
     pub tunnel: Arc<dyn tunnel::GuestTunnel>,
     pub waker: Arc<dyn tunnel::ScreenWaker>,
     pub medias: ScreenMedias,
@@ -146,6 +156,7 @@ where
 {
     let state = ScreenState {
         screens: routes.screens,
+        activity: routes.activity,
         tunnel: routes.tunnel,
         waker: routes.waker,
         medias: routes.medias,
@@ -346,6 +357,7 @@ where
     };
     let deps = SocketDeps {
         screens: Arc::clone(&state.screens),
+        activity: Arc::clone(&state.activity),
         tunnel: Arc::clone(&state.tunnel),
         waker: Arc::clone(&state.waker),
         media,

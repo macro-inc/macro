@@ -76,3 +76,18 @@ under `services/` throw and validate with zod; elsewhere in `apps/web` and
   stays inside `lib/graphql-cache/worker/**`, `lib/queries/soup/backfill.ts` and
   `lib/queries/soup/sync/stream.ts` and is never mixed with neverthrow in one
   module. Don't add lodash, immer, axios, ky, or another validator.
+- **FE-76** Our packages compile with TypeScript 7 (tsgo): the `typescript`
+  package everywhere, run as `tsc`. Read code with its API: compiler calls
+  through `typescript/async` under Bun (whose pipes the sync API can't use)
+  or `typescript/sync` under Node, and `typescript/ast` for the AST types and
+  helpers. Its root export has no compiler API. Import `typescript6` (`npm:typescript@6.0.3`) only where the
+  TS 7 API has no equivalent yet (synchronous callers under Bun,
+  checker-heavy generators), and patch a dependency that needs the classic
+  API to it (`@hey-api/openapi-ts`, Pulumi's ts-node in `infra/`); TypeDoc
+  keeps the classic peer Bun installs beside it. The agent runtime
+  (`packages/muppet`, `packages/teammate`) keeps `typescript@5.9.3` as its
+  dependency, because that is the classic module agents' code and the script
+  checker get in the runtime image (changing it is a teammate major), and
+  type-checks with the repository's TypeScript 7 by path. Never install
+  `@typescript/typescript6`: Bun links the alphabetically first `tsc` bin,
+  and its `@typescript/old` would make every `tsc` script run TypeScript 6.

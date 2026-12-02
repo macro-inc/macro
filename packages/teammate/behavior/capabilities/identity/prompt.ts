@@ -4,6 +4,12 @@
  */
 import { fill } from '../../prompt/fill.ts';
 import introduceText from './introduce.md' with { type: 'text' };
+import introduceFallbackText from './introduce-fallback.md' with {
+  type: 'text',
+};
+import introduceFallbackNamed from './introduce-fallback-named.md' with {
+  type: 'text',
+};
 import knownText from './known.md' with { type: 'text' };
 import nameQuestion from './name-question.md' with { type: 'text' };
 import named from './named.md' with { type: 'text' };
@@ -32,3 +38,12 @@ export const known = (identity: string): string =>
 
 /** What the agent is asked on the first wake of its life. */
 export const introduce = fill(introduceText);
+
+/**
+ * The first hello the owner is sent with no model, when every first wake
+ * ended without one.
+ */
+export const introduceFallback = (name: string | undefined): string =>
+  name === undefined
+    ? fill(introduceFallbackText)
+    : fill(introduceFallbackNamed, { name });

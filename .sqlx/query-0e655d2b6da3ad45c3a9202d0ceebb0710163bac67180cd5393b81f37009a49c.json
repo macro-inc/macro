@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM computer_screen_driver_leases",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "0e655d2b6da3ad45c3a9202d0ceebb0710163bac67180cd5393b81f37009a49c"
+}
