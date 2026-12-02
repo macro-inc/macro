@@ -653,6 +653,10 @@ export const SoupViewList = (props: SoupViewListProps) => (
   </SoupRowMetadataProvider>
 );
 
+/** The first row that is an item, past group headers and load-more rows. */
+const firstEntityRowId = (rows: readonly SoupRow[]) =>
+  rows.find((row) => !row.getIsGrouped() && !row.getIsLoadMore())?.id;
+
 const SoupViewListContent = (props: SoupViewListProps) => {
   const panel = useSplitPanelOrThrow();
   const {
@@ -766,19 +770,20 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     )
   );
 
-  // Featured rows change as results arrive; a row the person moved to keeps
-  // the focus.
-  createEffect(
-    on(
-      featuredIds,
-      () => {
-        if (!focusEffectsEnabled()) return;
-
-        firstRowFocus.regrouped();
-      },
-      { defer: true }
-    )
-  );
+  // Featured rows change as results arrive, and a new search's rows replace
+  // the last one's; a row the person moved to keeps the focus.
+  firstRowFocus.regroupOn({
+    featuredIds,
+    firstId: () => firstEntityRowId(rows()),
+    settled: () =>
+      currentView() !== 'search' ||
+      !(
+        source.isLoading() ||
+        isSearchServiceLoading() ||
+        isLocalSearchSettling()
+      ),
+    enabled: focusEffectsEnabled,
+  });
 
   const registerFocusEffects = (shouldMoveInitialFocus = true) => {
     setMoveInitialFocus(shouldMoveInitialFocus);

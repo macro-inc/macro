@@ -220,7 +220,17 @@ fn build_channel_search_request(
     request_builder.size(args.page_size + 1);
     request_builder.query(query);
 
-    if let SearchCursorOption::NotDone(Some(cursor)) = &args.cursor {
+    // A cursor from the other order has the wrong number of values for this
+    // sort, which OpenSearch refuses: the search starts over instead.
+    if let SearchCursorOption::NotDone(Some(cursor)) = &args.cursor
+        && matches!(
+            (cursor, args.sort_mode),
+            (
+                SearchMethodCursor::UpdatedAt { .. },
+                ChannelSortMode::Message
+            ) | (SearchMethodCursor::Thread { .. }, ChannelSortMode::Thread)
+        )
+    {
         request_builder.set_search_after(cursor.search_after());
     }
 
@@ -351,6 +361,7 @@ fn build_channel_cursor(last: &SearchHit, mode: ChannelSortMode) -> Option<Searc
         ChannelSortMode::Message => Some(SearchMethodCursor::UpdatedAt {
             entity_id: last.entity_id,
             updated_at: last.updated_at.unwrap_or_else(Utc::now),
+            hit_id: last.hit_id(),
         }),
         ChannelSortMode::Thread => match &last.goto {
             Some(SearchGotoContent::Channels(ch)) => Some(SearchMethodCursor::Thread {

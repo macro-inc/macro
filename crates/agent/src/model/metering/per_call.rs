@@ -1,7 +1,7 @@
 //! Per-provider-call pricing for speed tiers and long-context requests.
 
 use super::{MeteringError, ModelSpeed};
-use ai_usage::financial::{ProviderModel, UsageEvidence};
+use ai_usage::financial::{ProviderModel, TrustedTokenUsage, UsageEvidence};
 use ai_usage::{UsageAmount, UsageContext, UsageRecorder};
 use serde_json::Value;
 use std::sync::Arc;
@@ -56,55 +56,79 @@ impl PerCallUsage {
         let UsageEvidence::Reported(tokens) = evidence else {
             return Ok(());
         };
-        let speed = match delivered {
-            Some("default" | "standard") => ModelSpeed::Standard,
-            Some("fast") if self.model.starts_with("anthropic/") => ModelSpeed::Fast,
-            // OpenAI renamed priority processing to Fast mode and reports either name.
-            Some("priority" | "fast") if self.model.starts_with("openai/") => ModelSpeed::Priority,
-            Some("ultrafast") if self.model.starts_with("openai/") => ModelSpeed::Ultrafast,
-            None if self.requested == ModelSpeed::Standard => ModelSpeed::Standard,
-            _ => {
-                tracing::error!(model = %self.model, "provider did not report a supported billing speed");
-                return Err(MeteringError::Unsupported);
-            }
-        };
-        if !speed.billable(&self.model) {
-            return Err(MeteringError::Unsupported);
-        }
-        let bare = self
-            .model
-            .split_once('/')
-            .ok_or(MeteringError::Unsupported)?
-            .1;
-        let mut price_key = bare.to_owned();
-        match speed {
-            ModelSpeed::Standard => {}
-            ModelSpeed::Priority => price_key.push_str(":priority"),
-            ModelSpeed::Fast => price_key.push_str(":fast"),
-            ModelSpeed::Ultrafast => price_key.push_str(":ultrafast"),
-        }
-        // The threshold uses inclusive prompt tokens, per call, not the sum of
-        // all prompts in a tool loop. Reasoning is billed as output once.
-        if let Some(threshold) = ModelSpeed::long_context_threshold(&self.model)
-            && tokens
-                .input()
-                .saturating_add(tokens.cache_read())
-                .saturating_add(tokens.cache_write())
-                > threshold
-        {
-            price_key.push_str(":long");
-        }
-        self.recorder.record(self.usage.clone().into_event(
-            price_key,
-            UsageAmount::Tokens {
-                input: tokens.input(),
-                output: tokens.output() + tokens.reasoning(),
-                cache_read: tokens.cache_read(),
-                cache_write: tokens.cache_write(),
-            },
-        ));
+        let priced = price_call(&self.model, self.requested, delivered, tokens)?;
+        self.recorder.record(
+            self.usage
+                .clone()
+                .into_event(priced.pricing_id, priced.amount),
+        );
         Ok(())
     }
+}
+
+/// One provider call's usage under the `ai_pricing` row it bills at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PricedCall {
+    /// The row: the bare model name, its delivered tier, and `:long` when the
+    /// call's prompt passed the model's long-context threshold.
+    pub pricing_id: String,
+    /// The billable tokens; reasoning bills at the output rate.
+    pub amount: UsageAmount,
+}
+
+/// Price one call of `model` (`provider/name`) that asked for `requested`
+/// and was served at `delivered` (the provider's own tier or speed word).
+/// A tier the provider did not confirm, or one `model` has no price for, is
+/// [`MeteringError::Unsupported`]: never priced at a guess.
+pub fn price_call(
+    model: &str,
+    requested: ModelSpeed,
+    delivered: Option<&str>,
+    tokens: TrustedTokenUsage,
+) -> Result<PricedCall, MeteringError> {
+    let speed = match delivered {
+        Some("default" | "standard") => ModelSpeed::Standard,
+        Some("fast") if model.starts_with("anthropic/") => ModelSpeed::Fast,
+        // OpenAI renamed priority processing to Fast mode and reports either name.
+        Some("priority" | "fast") if model.starts_with("openai/") => ModelSpeed::Priority,
+        Some("ultrafast") if model.starts_with("openai/") => ModelSpeed::Ultrafast,
+        None if requested == ModelSpeed::Standard => ModelSpeed::Standard,
+        _ => {
+            tracing::error!(model = %model, "provider did not report a supported billing speed");
+            return Err(MeteringError::Unsupported);
+        }
+    };
+    if !speed.billable(model) {
+        return Err(MeteringError::Unsupported);
+    }
+    let bare = model.split_once('/').ok_or(MeteringError::Unsupported)?.1;
+    let mut pricing_id = bare.to_owned();
+    match speed {
+        ModelSpeed::Standard => {}
+        ModelSpeed::Priority => pricing_id.push_str(":priority"),
+        ModelSpeed::Fast => pricing_id.push_str(":fast"),
+        ModelSpeed::Ultrafast => pricing_id.push_str(":ultrafast"),
+    }
+    // The threshold uses inclusive prompt tokens, per call, not the sum of
+    // all prompts in a tool loop. Reasoning is billed as output once.
+    if let Some(threshold) = ModelSpeed::long_context_threshold(model)
+        && tokens
+            .input()
+            .saturating_add(tokens.cache_read())
+            .saturating_add(tokens.cache_write())
+            > threshold
+    {
+        pricing_id.push_str(":long");
+    }
+    Ok(PricedCall {
+        pricing_id,
+        amount: UsageAmount::Tokens {
+            input: tokens.input(),
+            output: tokens.output() + tokens.reasoning(),
+            cache_read: tokens.cache_read(),
+            cache_write: tokens.cache_write(),
+        },
+    })
 }
 
 #[cfg(test)]

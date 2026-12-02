@@ -438,7 +438,9 @@ impl<S, Auth> FromRef<AgentEnrollmentRouterState<S, Auth>> for MacroAuthorizatio
 }
 
 /// Internal-only: `POST /team_agent_enrollment/{computer_id}/{generation}`,
-/// the agent part of a computer's enrollment, for the computer operator.
+/// the agent part of a computer's enrollment, for the computer operator; and
+/// `DELETE /team_agent_removal/{team_id}/{agent_user_id}`, finishing an
+/// agent's removal, for operators.
 pub fn agent_enrollment_router<S, Auth, T>(state: AgentEnrollmentRouterState<S, Auth>) -> Router<T>
 where
     S: TeamAgentService,
@@ -450,7 +452,32 @@ where
             "/team_agent_enrollment/{computer_id}/{generation}",
             post(issue_agent_enrollment_handler::<S, Auth>),
         )
+        .route(
+            "/team_agent_removal/{team_id}/{agent_user_id}",
+            delete(finish_team_agent_removal_handler::<S, Auth>),
+        )
         .with_state(state)
+}
+
+/// Finish removing an agent from a team, seated or not: everything its
+/// removal releases goes, and its account stays deactivated. 204 when done,
+/// also when there was nothing left; 404 for an account that isn't an
+/// agent's or is seated on another team. Safe to repeat.
+#[tracing::instrument(skip_all, fields(%team_id), err)]
+pub async fn finish_team_agent_removal_handler<S, Auth>(
+    _authorization: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentEnrollmentRouterState<S, Auth>>,
+    Path((team_id, agent_user_id)): Path<(Uuid, String)>,
+) -> Result<StatusCode, TeamAgentError>
+where
+    S: TeamAgentService,
+    Auth: MacroAuthorizationService,
+{
+    let agent = MacroUserIdStr::parse_from_str(&agent_user_id)
+        .map(MacroUserIdStr::into_owned)
+        .map_err(|_| TeamAgentError::InvalidAgentId)?;
+    state.service.finish_removal(team_id, &agent).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Fresh credentials and environment for the agent a computer runs: 200 with
