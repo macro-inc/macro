@@ -4706,7 +4706,7 @@ export type PurchaseTeamComputerErrors = {
     402: ErrorResponse;
     409: ErrorResponse;
     /**
-     * The team's subscription can't bill a computer; a body naming a field the route doesn't take, such as a size, gets a plain-text 422
+     * The team's subscription can't bill a computer (JSON), or the body names a field the route doesn't take, such as a size (plain text)
      */
     422: ErrorResponse;
     503: ErrorResponse;
@@ -5371,9 +5371,9 @@ export type CreateTeamAgentErrors = {
      */
     409: TeamAgentErrorBody;
     /**
-     * The body names a field the route doesn't take, such as a size (plain text)
+     * The body names a field the route doesn't take, such as a size
      */
-    422: unknown;
+    422: string;
     500: ErrorResponse;
     502: ErrorResponse;
 };
