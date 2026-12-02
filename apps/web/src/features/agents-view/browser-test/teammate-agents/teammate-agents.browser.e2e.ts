@@ -69,9 +69,9 @@ test('a row opens the teammate DM and reads as selected', async ({ page }) => {
     'teammate:macro|cy-agent@example.test'
   );
 
-  // Invite agent opens the agent creator's draft conversation.
+  // Invite agent opens the agent creator.
   await page.getByRole('button', { name: 'Invite agent' }).click();
-  await expect(page.getByTestId('selected')).toHaveText(/^agent-draft-/);
+  await expect(page.getByTestId('selected')).toHaveText('creator');
 });
 
 test('the sidebar search filters teammates by name', async ({ page }) => {

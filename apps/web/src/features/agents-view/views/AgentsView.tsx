@@ -46,6 +46,7 @@ import {
 import { RoutinesPage } from '../../routines/routines-page';
 import '../agents-view.css';
 
+import { openAgentDraftId } from '@app/features/agent-creator/primitives/agent-drafts';
 import { changeSessionArchiveState } from '@app/features/block-agent/queries/change-session-archive-state';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
@@ -594,6 +595,13 @@ function AgentsWorkspace(props: AgentsViewProps) {
           search={search()}
           activeChannelId={props.dmChannelId}
           onOpenChannel={teammateDm.show}
+          // The creator is the new teammate's DM in Chat, beside the channels.
+          onInvite={() =>
+            layout.openWithSplit(
+              { type: 'channel', id: openAgentDraftId() },
+              { referredFrom: 'agents' }
+            )
+          }
           onOpenTeammate={teammateDm.openTeammate}
         />
       }

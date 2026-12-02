@@ -2,7 +2,6 @@
 // #12978, here over the team's agent teammates.
 import { CollapsibleSection, ViewSidebar } from '@app/components/view-shell';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
-import { openAgentDraftId } from '@app/features/agent-creator/primitives/agent-drafts';
 import { WorkingDots } from '@app/features/block-agent/ui/WorkingDots';
 import { useCanInviteAgents } from '@app/features/settings/primitives/can-invite-agents';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
@@ -151,8 +150,10 @@ export type TeammateAgentsSectionProps = {
   search: string;
   /** The DM on screen, whose teammate's row reads as selected. */
   activeChannelId?: string;
-  /** Shows a channel: a teammate's DM, or the agent creator's draft. */
+  /** Shows a teammate's DM. */
   onOpenChannel: (channelId: string) => void;
+  /** Opens the agent creator. */
+  onInvite: () => void;
   /** Opens the DM with a teammate that has none yet. */
   onOpenTeammate: (agentUserId: string) => void;
 };
@@ -238,7 +239,7 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
     if (row.dm) props.onOpenChannel(row.dm.channelId);
     else props.onOpenTeammate(row.agent.userId);
   };
-  const invite = () => props.onOpenChannel(openAgentDraftId());
+  const invite = () => props.onInvite();
 
   return (
     <Show when={shown()}>

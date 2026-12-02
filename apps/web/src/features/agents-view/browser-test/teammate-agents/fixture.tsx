@@ -97,6 +97,7 @@ render(
                   activeChannelId={shown()}
                   onOpenChannel={setShown}
                   onOpenTeammate={(userId) => setShown(`teammate:${userId}`)}
+                  onInvite={() => setShown('creator')}
                 />
               </aside>
               <output data-testid="selected">{shown()}</output>
