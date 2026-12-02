@@ -1,4 +1,5 @@
 import { useCrmContactDiscovery } from '@app/features/crm/record-adapter';
+import { EMAIL_TAB_LABELS } from '@app/features/email-view/constants';
 import {
   type SearchOperatorLookup,
   searchOperatorKnownNames,
@@ -10,6 +11,11 @@ import {
   searchQueryParts,
 } from '@app/features/next-soup/core/search-operators';
 import { createTagOptions } from '@app/features/next-soup/soup-view/filters-bar/tag-filter-state';
+import {
+  createSearchEmptyReading,
+  unmatchedSearchMessage,
+  useOpenMailFolder,
+} from '@app/features/next-soup/soup-view/search-empty-reading';
 import { createSearchOperatorLookup } from '@app/features/next-soup/soup-view/search-operator-lookup';
 import { searchWaitMessage } from '@app/features/next-soup/soup-view/search-wait-message';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
@@ -72,6 +78,7 @@ import { createSearchResultWindow } from './create-search-result-window';
 import { createSearchScrollRestoration } from './create-search-scroll-restoration';
 import {
   createMobileSearchSuggestions,
+  focusSearchAtEnd,
   MobileSearchStarters,
   MobileSearchSuggestionRows,
 } from './MobileSearchStarters';
@@ -339,6 +346,20 @@ function MobileFullTextResults(props: {
     const reason = search.waits();
     return reason ? searchWaitMessage(reason) : undefined;
   };
+  // Why a search found nothing, read as the Search view reads it: an
+  // operator that names nothing, with a fix, or a Mail folder search never
+  // holds, which Mail opens.
+  const empty = createSearchEmptyReading({
+    text: state.query,
+    bindings: state.bindings,
+    lookup: props.operatorLookup,
+    enabled: () => typedSearch,
+  });
+  const openFolder = useOpenMailFolder();
+  const emptyMessage = () => {
+    const operator = empty.unmatched();
+    return operator ? unmatchedSearchMessage(operator) : waitMessage();
+  };
   const hasAuthoritativeError = () =>
     !!search.error() && !isTransientRequestError(search.error());
   const panel = useSplitPanelOrThrow();
@@ -498,9 +519,47 @@ function MobileFullTextResults(props: {
           results.items().length === 0
         }
       >
-        <p class="p-3 text-ink-muted">
-          {waitMessage() ?? t('commandMenu.noResults')}
-        </p>
+        <Show
+          when={empty.unsearchedFolder()}
+          fallback={
+            <>
+              <p class="p-3 text-ink-muted">
+                {emptyMessage() ?? t('commandMenu.noResults')}
+              </p>
+              <Show when={empty.fix()}>
+                {(found) => (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      state.setQuery(found().text);
+                      focusSearchAtEnd();
+                    }}
+                  >
+                    {t('searchResults.didYouMean', { name: found().label })}
+                  </Button>
+                )}
+              </Show>
+            </>
+          }
+        >
+          {(folder) => (
+            <>
+              <p class="p-3 text-ink-muted">
+                {t('searchResults.unsearchedFolder', {
+                  folder: EMAIL_TAB_LABELS[folder()],
+                })}
+              </p>
+              <Button
+                variant="ghost"
+                onClick={(event) => openFolder(folder(), event)}
+              >
+                {t('searchResults.openFolder', {
+                  folder: EMAIL_TAB_LABELS[folder()],
+                })}
+              </Button>
+            </>
+          )}
+        </Show>
       </Show>
     </div>
   );
