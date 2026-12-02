@@ -115,7 +115,11 @@ minutes and Notion every 30.
   its sync id in the delete's transaction (`database_sync_table_deleted`, a
   `BEFORE DELETE` trigger on `database_tables` from the claims migration): the
   claim ends and the id is tombstoned, since the table's history keeps its
-  id from being made again; the source's next create claims a fresh id. A
+  id from being made again; the source's next create claims a fresh id.
+  Every path that changes a sync id's rows takes one order: the table's row
+  (a table delete; a finish locks it `FOR KEY SHARE`), then the id's
+  advisory lock (`lock_sync_id`'s key, which the trigger reuses), then the
+  sync or claim row, then the tombstone. A
   recovered table publishes mappings only for
   the columns it has; fields the source gained meanwhile get columns on the
   first run. `finish_claim` answers the slot's live sync, and drops the

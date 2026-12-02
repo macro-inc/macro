@@ -499,6 +499,14 @@ impl PgSyncsRepo {
             &sync.created_by,
         )
         .await?;
+        // The table's row before the id's lock, in the order a delete of the
+        // table takes them; a table already gone fails the insert below.
+        sqlx::query_scalar!(
+            "SELECT id FROM database_tables WHERE id = $1 FOR KEY SHARE",
+            sync.table_id.as_uuid(),
+        )
+        .fetch_optional(&mut *transaction)
+        .await?;
         lock_sync_id(&mut transaction, sync.id).await?;
         // The slot's live sync wins: this claim's, stored by another create,
         // or one a writer that ignores claims stored meanwhile.

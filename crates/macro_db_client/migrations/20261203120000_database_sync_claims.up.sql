@@ -45,23 +45,34 @@ END;
 $$;
 
 -- A synced or claimed table deleted: its sync id is retired with it, in the
--- delete's transaction. A claim of the table ends, so no create finishes it
--- and the source's next create claims a fresh id and table; the id, the
--- sync's or the claim's, is tombstoned, so no create claims it again and
--- collides with the deleted table's history. Ending the claim waits for a
--- table write still holding it, and a finish after it stores nothing.
+-- delete's transaction. The sync, or the claim that would make it, goes, and
+-- the id is tombstoned, so no create claims it again and collides with the
+-- deleted table's history; the source's next create claims a fresh id.
+--
+-- In the order every path that changes a sync id's rows takes: the id's
+-- advisory lock (the key `lock_sync_id` uses), then the sync or claim row,
+-- then the tombstone. A stop, a claim or a finish of the id therefore waits
+-- for this delete or runs before it, never across it. A finish locks the
+-- table's row before the id, as this delete does.
 CREATE FUNCTION database_sync_table_deleted()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
+DECLARE
+    retired UUID;
 BEGIN
-    WITH unclaimed AS (
-        DELETE FROM database_sync_claims WHERE table_id = OLD.id RETURNING sync_id
-    )
-    INSERT INTO database_sync_tombstones (sync_id)
-    SELECT sync_id FROM unclaimed
-    UNION
-    SELECT id FROM database_syncs WHERE table_id = OLD.id
+    -- At most one: a table's id derives from its sync's.
+    SELECT id INTO retired FROM database_syncs WHERE table_id = OLD.id;
+    IF retired IS NULL THEN
+        SELECT sync_id INTO retired FROM database_sync_claims WHERE table_id = OLD.id;
+    END IF;
+    IF retired IS NULL THEN
+        RETURN OLD;
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended(retired::text, 0));
+    DELETE FROM database_syncs WHERE id = retired AND table_id = OLD.id;
+    DELETE FROM database_sync_claims WHERE sync_id = retired;
+    INSERT INTO database_sync_tombstones (sync_id) VALUES (retired)
     ON CONFLICT (sync_id) DO NOTHING;
     RETURN OLD;
 END;
