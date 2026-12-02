@@ -21,6 +21,8 @@ import { ListEntity, ListLayoutProvider } from '@entity/composed/ListEntity';
 import { Entity } from '@entity/entity';
 import { type EntityData, isTaskEntity } from '@entity/types/entity';
 import type { WithNotification } from '@entity/types/notification';
+import { useSystemTaskStatusCategories } from '@property/hooks/useSystemTaskStatusCategories';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import type { GroupMeta } from '@queries/soup/grouped/types';
 import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import { formatDocumentName } from '@service-storage/util/filename';
@@ -117,8 +119,11 @@ function refsToQuery(refs: EntityRef[]): Query {
 
 // Cached query meta outlives the widget; the gate closes over the plain query
 // snapshot only, never the component scope.
-function queryItemFilter(source: Query): SoupEntityFilter {
-  return (entity) => entityMatchesQuery(entity, source);
+function queryItemFilter(
+  source: Query,
+  categories: TaskStatusCategories
+): SoupEntityFilter {
+  return (entity) => entityMatchesQuery(entity, source, categories);
 }
 
 /** Keep task titles readable while retaining live properties and split navigation. */
@@ -299,14 +304,17 @@ function Rows(props: ListProps) {
   // `groupBy` orders the returned entities by the requested facet (the grouped
   // select flattens groups into `data.entities` in group order).
   const notificationSource = useGlobalNotificationSource();
+  const statusCategories = useSystemTaskStatusCategories();
   const itemsQuery = useSoupItemsQuery(
-    () => listSoupInput(query(), props.groupBy),
+    () => listSoupInput(query(), props.groupBy, statusCategories()),
     () => {
       // Unlike the soup view, this query has no client `itemFilter`, so the
       // normalized cache would prepend ANY optimistically/WS-inserted entity
       // into it (a new task landing in an email-scoped list, etc.). Gate inserts
       // on the same `Query` that produced the input so only matching rows appear.
-      return { meta: { itemFilter: queryItemFilter(query()) } };
+      return {
+        meta: { itemFilter: queryItemFilter(query(), statusCategories()) },
+      };
     }
   );
 

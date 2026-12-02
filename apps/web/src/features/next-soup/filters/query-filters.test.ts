@@ -1,4 +1,5 @@
 import type { EntityData } from '@entity';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { describe, expect, it } from 'vitest';
 import type { Query } from './filter-store/types';
 import {
@@ -139,6 +140,65 @@ describe('entityMatchesQuery', () => {
     ).toBe(true);
     expect(
       entityMatchesQuery(taggedTaskItem('doc-one', ['opt-1']), query)
+    ).toBe(false);
+  });
+  it('enforces category intent and exact retained statuses for optimistic inserts', () => {
+    const task = documentItem('custom-task', {
+      fileType: 'md',
+      subType: { type: 'task', is_completed: true },
+      properties: [
+        {
+          definition: { id: SYSTEM_PROPERTY_IDS.STATUS },
+          value: { type: 'SelectOption', value: ['custom-status'] },
+        },
+      ],
+    });
+    const completed: Query = {
+      include: { subType: ['task'] },
+      taskStatusCategories: { include: ['completed'] },
+    };
+    expect(
+      entityMatchesQuery(
+        task,
+        completed,
+        new Map([['custom-status', 'started']])
+      )
+    ).toBe(false);
+    expect(
+      entityMatchesQuery(
+        task,
+        completed,
+        new Map([['custom-status', 'completed']])
+      )
+    ).toBe(true);
+    expect(entityMatchesQuery(task, completed, new Map())).toBe(false);
+    expect(
+      entityMatchesQuery(
+        task,
+        {
+          include: { subType: ['task'] },
+          taskStatusCategories: { exclude: ['completed', 'canceled'] },
+        },
+        new Map()
+      )
+    ).toBe(true);
+    expect(
+      entityMatchesQuery(
+        task,
+        {
+          include: {
+            subType: ['task'],
+            properties: [
+              {
+                propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+                type: 'select',
+                value: 'another-status',
+              },
+            ],
+          },
+        },
+        new Map()
+      )
     ).toBe(false);
   });
 });

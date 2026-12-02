@@ -17,6 +17,9 @@ vi.mock('@core/component/ItemPreview', () => ({
   }),
 }));
 
+vi.mock('@property/hooks/useSystemTaskStatusCategories', () => ({
+  useSystemTaskStatusCategories: () => () => new Map(),
+}));
 vi.mock('@core/component/EntityIcon', () => ({
   EntityIcon: (props: { targetType: string }) => (
     <i data-icon={props.targetType} />

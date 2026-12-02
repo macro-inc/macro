@@ -1,3 +1,4 @@
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import {
   firstPageRecord,
   recordedFirstPage,
@@ -14,3 +15,16 @@ it.each(Object.entries(listInputCases()))(
     );
   }
 );
+
+it('compiles task category intent from the owning catalog snapshot', () => {
+  const input = listSoupInput(
+    {
+      include: { subType: ['task'] },
+      taskStatusCategories: { include: ['completed'] },
+    },
+    undefined,
+    new Map([['custom-finished', 'completed']])
+  );
+  expect(JSON.stringify(input)).toContain('custom-finished');
+  expect(JSON.stringify(input)).toContain(SYSTEM_PROPERTY_IDS.STATUS);
+});
