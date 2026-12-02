@@ -5,6 +5,7 @@ import type {
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { ThrownResultError } from '@core/util/result';
+import { Telemetry } from '@macro-inc/observability';
 import { err, ok } from 'neverthrow';
 import { type Accessor, createSignal, type Setter } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -85,6 +86,7 @@ afterEach(() => {
   cleanup();
   client.clear();
   vi.resetAllMocks();
+  vi.restoreAllMocks();
 });
 
 function readSummary(initial: UsageWindow): {
@@ -188,6 +190,47 @@ describe('a run’s usage read', () => {
       expect(reads.map((read) => read().status)).toEqual(['ready', 'ready'])
     );
     expect(mocks.getRunUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it('requests a batch in the trace of the read that asked first', async () => {
+    const traces: string[] = [];
+    let current = 'none';
+    vi.spyOn(Telemetry, 'captureContext').mockImplementation(() => {
+      const name = `trace-${traces.length}`;
+      traces.push(name);
+      return {
+        run: (work) => {
+          const outer = current;
+          current = name;
+          try {
+            return work();
+          } finally {
+            current = outer;
+          }
+        },
+      };
+    });
+    const asked: string[] = [];
+    mocks.getRunUsage.mockImplementation(
+      async ({ runIds }: { runIds: string[] }) => {
+        asked.push(current);
+        return ok(
+          runIds.map((runId) => ({
+            runId,
+            total: spent(1),
+            followUp: NO_USAGE,
+            parts: [],
+            partial: false,
+          }))
+        );
+      }
+    );
+    const reads = readRuns(['run-a', 'run-b']);
+    await waitFor(() =>
+      expect(reads.map((read) => read().status)).toEqual(['ready', 'ready'])
+    );
+    // Captured when run-a asked, not when the batch's timer fired.
+    expect(asked).toEqual(['trace-0']);
   });
 
   it('settles every run when the answer is not a list', async () => {

@@ -1,4 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { useAiBillingSummaryQuery } from '@queries/auth/ai-billing';
 import { scheduledActionClient } from '@service-scheduled-action/client';
@@ -27,6 +28,8 @@ type RunKey = { scheduleId: string; runId: string };
 type PendingRun = {
   resolve: (usage: RunUsage) => void;
   reject: (error: Error) => void;
+  /** The trace that asked, captured before the batch's timer drops it. */
+  trace: TraceContext;
 };
 
 /** A read that answered without the run, typed as a service error (FE-37). */
@@ -53,14 +56,15 @@ class RunUsageLoader {
   );
 
   load(key: RunKey): Promise<RunUsage> {
+    const trace = Telemetry.captureContext();
     return new Promise((resolve, reject) => {
       const id = runKey(key);
       const waiting = this.pending.get(id);
       if (waiting) {
-        waiting.push({ resolve, reject });
+        waiting.push({ resolve, reject, trace });
         return;
       }
-      this.pending.set(id, [{ resolve, reject }]);
+      this.pending.set(id, [{ resolve, reject, trace }]);
       fireAndForget(this.batcher.addItem(key), 'routine-run-usage');
     });
   }
@@ -84,11 +88,25 @@ class RunUsageLoader {
   private async readSchedule(scheduleId: string, runIds: string[]) {
     let usage = new Map<string, RunUsage>();
     let failure: ThrownResultError = unavailable('Run usage unavailable');
+    // One request serves several readers; it joins the first one's trace.
+    const [first] = runIds;
+    const trace =
+      (first && this.pending.get(runKey({ scheduleId, runId: first }))?.[0]
+        ?.trace) ||
+      Telemetry.captureContext();
     try {
-      const result = await scheduledActionClient.getRunUsage({
-        scheduleId,
-        runIds,
-      });
+      const result = await trace.run(() =>
+        Telemetry.span('routine.run_usage.read', async (span) => {
+          span.setAttr('routine.id', scheduleId);
+          span.setAttr('run.count', runIds.length);
+          const read = await scheduledActionClient.getRunUsage({
+            scheduleId,
+            runIds,
+          });
+          if (read.isErr()) span.error(new ThrownResultError(read.error));
+          return read;
+        })
+      );
       if (result.isErr()) failure = new ThrownResultError(result.error);
       else if (!Array.isArray(result.value))
         failure = unavailable('Run usage response is not a list');
