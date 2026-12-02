@@ -1,7 +1,6 @@
 import * as aws from '@pulumi/aws';
 import * as awsx from '@pulumi/awsx';
 import * as pulumi from '@pulumi/pulumi';
-import * as doppler from '@pulumiverse/doppler';
 import {
   DATADOG_API_KEY,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
@@ -709,18 +708,10 @@ export class AuthenticationService extends pulumi.ComponentResource {
       },
       { parent: this }
     );
-    // MacroConfig reads only Doppler in ECS, so the key reaches the service
-    // through it rather than the container environment.
-    new doppler.Secret(
-      `authentication-AGENT_BROWSER_PROXY_KMS_KEY_ID-${stack}`,
-      {
-        project: 'authentication-service',
-        config: stack === 'prod' ? 'prd' : 'dev',
-        name: 'AGENT_BROWSER_PROXY_KMS_KEY_ID',
-        value: alias.name,
-      },
-      { parent: this }
-    );
+    // MacroConfig reads only Doppler in ECS: AGENT_BROWSER_PROXY_KMS_KEY_ID
+    // is this alias's name, set in Doppler (this stack has no Doppler
+    // provider).
+    return alias;
   }
 
   initializeSecurityGroups({
