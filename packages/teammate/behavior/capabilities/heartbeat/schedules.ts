@@ -69,6 +69,8 @@ export const Act = z.object({
       tries: z.number().int().min(1),
       /** Which try this firing is, from 1. */
       attempt: z.number().int().min(1),
+      /** A file written, with the time, once the owner has the DM (from the wake or the fallback). */
+      deliveredFile: z.string().min(1).optional(),
     })
     .optional(),
   /** The trace whatever set the schedule ran in (W3C `traceparent`): a wake joins it. */
