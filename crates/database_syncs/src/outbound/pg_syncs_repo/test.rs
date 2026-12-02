@@ -737,7 +737,10 @@ async fn a_sync_with_no_claim_is_not_stored(pool: PgPool) {
     let repository = PgSyncsRepo::new(pool);
     let new = new_sync(database, table, ALICE, SyncSource::GranolaMeetings);
 
-    repository.finish_claim(new.clone()).await.unwrap();
+    assert_eq!(
+        repository.finish_claim(new.clone()).await.unwrap(),
+        FinishedClaim::Ended
+    );
 
     assert_eq!(repository.sync(new.id).await.unwrap(), None);
 }
@@ -799,11 +802,7 @@ async fn a_claim_of_a_busy_slot_is_answered_instead_of_waiting(pool: PgPool) {
     let (database, _) = insert_database(&pool, ALICE).await;
     let repository = PgSyncsRepo::new(pool.clone());
     let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
-    let (kind, config) = stored_source(&SyncSource::GranolaMeetings).unwrap();
-    let slot = format!(
-        "database_sync_source:{database}:{}:{config}:{ALICE}",
-        kind.as_ref()
-    );
+    let slot = slot_key(database, &SyncSource::GranolaMeetings, &alice).unwrap();
     // Another create holds the slot and does not let go.
     let mut holder = pool.begin().await.unwrap();
     sqlx::query_scalar!(
@@ -826,11 +825,30 @@ async fn a_claim_of_a_busy_slot_is_answered_instead_of_waiting(pool: PgPool) {
     .await
     .expect("a busy slot is answered, not waited on");
 
-    assert!(
-        !matches!(claimed, Ok(SourceClaim::Pending(_))),
-        "{claimed:?}"
-    );
+    assert!(matches!(claimed, Ok(SourceClaim::Busy)), "{claimed:?}");
+    // A finish of the slot is answered the same way.
+    let finished = tokio::time::timeout(
+        Duration::from_secs(15),
+        repository.finish_claim(new_sync(
+            database,
+            TableId::from_uuid(Uuid::now_v7()),
+            ALICE,
+            SyncSource::GranolaMeetings,
+        )),
+    )
+    .await
+    .expect("a busy slot is answered, not waited on");
+    assert!(matches!(finished, Ok(FinishedClaim::Busy)), "{finished:?}");
+
     holder.rollback().await.unwrap();
+    let fresh = Uuid::now_v7();
+    assert_eq!(
+        repository
+            .claim_source(database, &SyncSource::GranolaMeetings, &alice, fresh)
+            .await
+            .unwrap(),
+        SourceClaim::Pending(fresh)
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -893,8 +911,10 @@ async fn a_claim_whose_slot_another_writer_filled_is_dropped_for_that_sync(pool:
     };
     repository.insert_sync(older.clone()).await.unwrap();
 
-    let _ = repository.finish_claim(pending.clone()).await;
+    let finished = repository.finish_claim(pending.clone()).await.unwrap();
 
+    let stored = repository.sync(older.id).await.unwrap().unwrap();
+    assert_eq!(finished, FinishedClaim::Live(stored));
     assert_eq!(repository.sync(pending.id).await.unwrap(), None);
     assert_eq!(claim_rows(&pool, pending.id).await, 0);
     assert_eq!(repository.database_syncs(database).await.unwrap().len(), 1);

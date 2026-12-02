@@ -81,7 +81,7 @@ minutes and Notion every 30.
   deletes, the rows no part of it read. A cursor Notion refuses starts a new
   scan.
 - A run's table writes go through `DatabasesSyncWrites::apply_sync_ops` with
-  a `SyncWriteFence`: inside the databases service's own transaction,
+  a `SyncWriteFence::Lease`: inside the databases service's own transaction,
   `database_sync_fenced_write` (a SQL function in this crate's migration)
   checks the lease (id and expiry) holding the sync row `FOR KEY SHARE` and
   records the written rows in `database_sync_rows`, revisions only moving
@@ -89,10 +89,10 @@ minutes and Notion every 30.
   creator's edit access is resolved again before every write. Row-ledger
   writes outside a table write (`reserve_rows`, `park_rows`, `forget_rows`,
   `mark_seen`, `settle_rows`, `defer_rows`) and `finish` check the lease the same way.
-- A deleted sync's id goes to `database_sync_tombstones`, so a create of it
-  still in flight cannot store it again; `claim_source`, `finish_claim` and
-  `delete_sync` take the id's advisory lock first, so the tombstone check
-  never reads a stale snapshot.
+- A deleted sync's id, or a stopped claim's, goes to
+  `database_sync_tombstones`, so a create of it still in flight cannot store
+  it again; `claim_source`, `finish_claim` and `delete_sync` take the id's
+  advisory lock first, so the tombstone check never reads a stale snapshot.
 - A database keeps one live sync per source: a Notion data source by its
   canonical id (`NotionId` normalizes case and dashes), Granola per creator
   (it is their meetings). `create_sync` answers the live sync of the source
@@ -104,10 +104,19 @@ minutes and Notion every 30.
   the sync leaves its claim and table to the next create, never a second
   table. A Notion claim finished by another editor stores that editor as
   creator. Both steps are short transactions under a transaction-scoped
-  advisory lock on the database and source key; no connection is held
-  across the table write. `IdTaken` means the id is someone else's or was
-  deleted with no claim or live sync of the source, refused before any
-  table is made. No unique index on `database_syncs` backs the rule yet (it
+  advisory lock on the database and source key, with `lock_timeout` bounding
+  every wait (`CLAIM_LOCK_WAIT`): a wait past it is `SlotBusy`, a 429 with
+  `Retry-After`. No connection is held across the table write. The table
+  write is fenced on the claim (`apply_claimed`, a `SyncWriteFence::Claim`
+  running `database_sync_claim_fenced_write`, which holds the claim
+  `FOR SHARE`): a claim stopped (`delete_sync` by the proposed id ends it and
+  tombstones the id) or finished and since removed writes nothing, and the
+  create answers `ClaimEnded`. A recovered table publishes mappings only for
+  the columns it has; fields the source gained meanwhile get columns on the
+  first run. `finish_claim` answers the slot's live sync, and drops the
+  claim, when another writer stored one. `IdTaken` means the id is live
+  anywhere, deleted, or another slot's claim, checked under the id's lock
+  before any table is made. No unique index on `database_syncs` backs the rule yet (it
   would 500 the old writer during a rollout or rollback; a follow-up adds it
   once this code is everywhere).
 - `claim_due` starts a scan (new `scan_generation`) whenever the sync has no

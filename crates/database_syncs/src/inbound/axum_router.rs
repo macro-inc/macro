@@ -173,6 +173,25 @@ impl IntoResponse for DatabaseSyncError {
                     "the source could not be read; try again".to_string(),
                 )
             }
+            DatabaseSyncError::SlotBusy => {
+                let mut response = (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    Json(ErrorResponse {
+                        message: "another create of this source is in progress; try again shortly"
+                            .into(),
+                    }),
+                )
+                    .into_response();
+                response.headers_mut().insert(
+                    axum::http::header::RETRY_AFTER,
+                    axum::http::HeaderValue::from_static("1"),
+                );
+                return response;
+            }
+            DatabaseSyncError::ClaimEnded => (
+                StatusCode::CONFLICT,
+                "the sync was stopped or removed while it was being made".to_string(),
+            ),
             DatabaseSyncError::RateLimited { retry_after } => {
                 let mut response = (
                     StatusCode::TOO_MANY_REQUESTS,

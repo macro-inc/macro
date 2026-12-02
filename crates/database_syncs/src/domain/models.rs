@@ -268,9 +268,27 @@ pub enum SourceClaim {
     /// A create of the source holds the slot under this sync id, perhaps
     /// this one: whoever comes next finishes it, under its id and table.
     Pending(SyncId),
-    /// No create holds the slot, and the create's id names a deleted sync or
-    /// another source's claim.
+    /// No create holds the slot, and the create's id names a live sync, a
+    /// deleted one, or another slot's claim.
     IdTaken,
+    /// Another create held the slot longer than a claim waits for it.
+    Busy,
+}
+
+/// How a claim's finish ended.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FinishedClaim {
+    /// This finish stored the claim's sync.
+    Stored(DatabaseSync),
+    /// The slot already has a live sync: the claim's own, stored by another
+    /// create, or one a writer that ignores claims stored. The claim, if it
+    /// stood, is dropped.
+    Live(DatabaseSync),
+    /// The claim was stopped, or finished and its sync since removed:
+    /// nothing was stored.
+    Ended,
+    /// Another create held the slot longer than a finish waits for it.
+    Busy,
 }
 
 /// A Notion data source the creator's connection can read.
@@ -373,6 +391,14 @@ pub enum DatabaseSyncError {
     /// The id names another sync.
     #[error("the id names another sync")]
     IdTaken,
+    /// Another create of the same source is storing its claim; retry
+    /// shortly.
+    #[error("another create of this source is in progress")]
+    SlotBusy,
+    /// The create's claim was stopped, or finished and its sync removed,
+    /// before this create made its table: nothing was made.
+    #[error("the sync this create was making was stopped or removed meanwhile")]
+    ClaimEnded,
     /// The user has not connected the source.
     #[error("connect the source first")]
     SourceDisconnected,

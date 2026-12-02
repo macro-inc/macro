@@ -921,7 +921,10 @@ async fn a_create_stopped_by_its_id_while_it_makes_its_table_writes_nothing() {
     );
 
     assert!(stopped.is_ok(), "{stopped:?}");
-    assert!(created.is_err(), "{created:?}");
+    assert!(
+        matches!(created, Err(DatabaseSyncError::ClaimEnded)),
+        "{created:?}"
+    );
     assert!(tables.batches.lock().unwrap().is_empty());
     assert!(repository.syncs.lock().unwrap().is_empty());
     assert!(repository.claims.lock().unwrap().is_empty());
@@ -1615,10 +1618,10 @@ async fn notion_people_stay_as_they_are_while_the_directory_is_unreadable() {
 }
 
 #[tokio::test]
-async fn a_create_that_loses_the_id_to_another_creator_is_refused() {
+async fn a_create_whose_id_another_creator_stored_meanwhile_stores_nothing() {
     let (service, repository, tables, _, _, _) = service();
-    // A parallel request by someone else stores its sync under the id
-    // first, with the table this attempt is about to take up.
+    // Another writer stores someone else's sync under the claimed id
+    // before the finish, with the table this attempt made.
     *repository.racing_sync.lock().unwrap() = Some(NewSyncRecord {
         id: SYNC,
         database_id: DATABASE,
@@ -1633,10 +1636,13 @@ async fn a_create_that_loses_the_id_to_another_creator_is_refused() {
         .await;
 
     assert!(
-        matches!(created, Err(DatabaseSyncError::IdTaken)),
+        matches!(created, Err(DatabaseSyncError::ClaimEnded)),
         "{created:?}"
     );
     assert_eq!(tables.batches.lock().unwrap().len(), 1);
+    let syncs = repository.syncs.lock().unwrap();
+    assert_eq!(syncs.len(), 1);
+    assert_eq!(syncs[0].created_by.as_ref(), BOB);
 }
 
 #[tokio::test]

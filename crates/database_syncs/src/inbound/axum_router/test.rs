@@ -45,6 +45,28 @@ async fn a_source_problem_answers_what_the_caller_can_do_about_it() {
     );
 }
 
+#[tokio::test]
+async fn a_busy_source_slot_answers_a_rate_limit_the_client_retries_after() {
+    let response = DatabaseSyncError::SlotBusy.into_response();
+
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        response.headers().get(axum::http::header::RETRY_AFTER),
+        Some(&axum::http::HeaderValue::from_static("1"))
+    );
+}
+
+#[tokio::test]
+async fn a_create_whose_claim_ended_answers_a_conflict() {
+    assert_eq!(
+        answer(DatabaseSyncError::ClaimEnded).await,
+        (
+            StatusCode::CONFLICT,
+            json!({ "message": "the sync was stopped or removed while it was being made" })
+        )
+    );
+}
+
 #[test]
 fn a_sync_serializes_its_source_and_status_tagged() {
     let sync = DatabaseSync {

@@ -10,8 +10,8 @@ use models_databases::{DatabaseId, DatabaseOp, OpResult, RowId, TableId};
 
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
-    AvailableSources, ClaimedSync, DatabaseSync, DatabaseSyncError, FinishedRun, NewSync,
-    NewSyncRecord, SourceClaim, SourceKind, SyncId, SyncSource, SyncStatus,
+    AvailableSources, ClaimedSync, DatabaseSync, DatabaseSyncError, FinishedClaim, FinishedRun,
+    NewSync, NewSyncRecord, SourceClaim, SourceKind, SyncId, SyncSource, SyncStatus,
 };
 use crate::domain::plan::{Fingerprint, RowMapping};
 
@@ -92,13 +92,12 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         sync_id: SyncId,
     ) -> impl Future<Output = Result<SourceClaim, rootcause::Report>> + Send;
 
-    /// Store the sync of a pending claim, due at once, and end the claim.
-    /// Nothing is stored when the claim has ended, its id is stored, or a
-    /// sync under it was deleted.
+    /// Store the sync of a pending claim, due at once, and end the claim,
+    /// unless the slot already has a live sync or the claim has ended.
     fn finish_claim(
         &self,
         sync: NewSyncRecord,
-    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
+    ) -> impl Future<Output = Result<FinishedClaim, rootcause::Report>> + Send;
 
     /// A database's syncs, oldest first.
     fn database_syncs(
@@ -257,12 +256,15 @@ pub trait SyncTables: Send + Sync + 'static {
         rows: &[RowId],
     ) -> impl Future<Output = Result<HashSet<RowId>, DatabaseError>> + Send;
 
-    /// Apply ops as `viewer`, all or none: a new synced table's.
-    fn apply(
+    /// Apply a new synced table's ops as `viewer`, all or none, only while
+    /// the create's claim on `claim` stands, checked in the write's own
+    /// transaction: [`DatabaseError::SyncLeaseLost`] when it ended.
+    fn apply_claimed(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         viewer: Viewer,
         ops: Vec<DatabaseOp>,
+        claim: SyncId,
     ) -> impl Future<Output = Result<Vec<OpResult>, DatabaseError>> + Send;
 
     /// Apply a run's ops as `viewer`, all or none, only while the run holds

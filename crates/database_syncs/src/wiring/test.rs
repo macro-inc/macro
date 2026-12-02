@@ -476,9 +476,8 @@ async fn a_malformed_source_link_never_reaches_the_logs(pool: PgPool) {
     assert!(syncs.run_due().await.unwrap());
     // And a write that does carry it, refused by the table, is not logged
     // with it.
-    let tables = DatabasesServiceTables::new(databases.clone());
-    let refused = tables
-        .apply(
+    let refused = databases
+        .apply_sync_ops(
             EntityAccessReceipt::dangerously_assert_authenticated_user(
                 sync.created_by.clone(),
                 &sync.database_id.to_string(),
@@ -488,7 +487,7 @@ async fn a_malformed_source_link_never_reaches_the_logs(pool: PgPool) {
                 user_id: sync.created_by.clone(),
                 acting_bot: None,
             },
-            vec![models_databases::DatabaseOp::Rows {
+            databases::domain::models::OpBatch::from(vec![models_databases::DatabaseOp::Rows {
                 table: sync.table_id,
                 change: models_databases::RowsChange::Insert {
                     rows: vec![vec![CellWrite {
@@ -497,7 +496,8 @@ async fn a_malformed_source_link_never_reaches_the_logs(pool: PgPool) {
                     }]],
                     ids: None,
                 },
-            }],
+            }]),
+            None,
         )
         .await;
 
@@ -684,13 +684,14 @@ impl<Tables: SyncTables + Clone> SyncTables for CutOff<Tables> {
         self.tables.existing_rows(database_id, table_id, rows).await
     }
 
-    async fn apply(
+    async fn apply_claimed(
         &self,
         receipt: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
         viewer: databases::domain::models::Viewer,
         ops: Vec<models_databases::DatabaseOp>,
+        claim: crate::domain::models::SyncId,
     ) -> Result<Vec<models_databases::OpResult>, databases::domain::models::DatabaseError> {
-        let applied = self.tables.apply(receipt, viewer, ops).await;
+        let applied = self.tables.apply_claimed(receipt, viewer, ops, claim).await;
         let held = self.held.lock().unwrap().take();
         if let Some((reached, release)) = held {
             reached.notify_one();
@@ -972,9 +973,8 @@ async fn a_completer_paused_until_its_table_was_deleted_writes_nothing(pool: PgP
     release.notify_one();
     let resumed = paused.await.unwrap();
 
-    // Refused for what it is, not by whatever the table write ran into.
     assert!(
-        resumed.is_err() && !matches!(resumed, Err(DatabaseSyncError::Database(_))),
+        matches!(resumed, Err(DatabaseSyncError::ClaimEnded)),
         "{resumed:?}"
     );
     assert_eq!(table_count(&databases, database).await, before);

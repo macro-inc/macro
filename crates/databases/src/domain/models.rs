@@ -366,22 +366,42 @@ impl FirstTableIds {
     }
 }
 
-/// A synced table's write: it commits only while its sync still holds the
-/// lease it ran under, and records the rows it wrote in the sync's ledger in
-/// the same transaction, through the `database_sync_fenced_write` function
-/// the synced tables' migration owns. Checked and recorded after the batch
-/// takes the database's lock, so a sync deleted or taken over meanwhile
-/// waits for the write to commit or roll back, and nothing it wrote lands
-/// after.
+/// A synced table's write, checked in its own transaction after the batch
+/// takes the database's lock: a sync deleted, taken over or stopped
+/// meanwhile waits for the write to commit or roll back, and nothing it
+/// wrote lands after. A refused write is [`WritesOutcome::SyncLeaseLost`].
 #[derive(Debug, Clone, PartialEq)]
-pub struct SyncWriteFence {
-    /// The sync.
-    pub sync_id: uuid::Uuid,
-    /// The lease its run holds.
-    pub lease: uuid::Uuid,
-    /// The rows the write leaves the sync's ledger with, as that function
-    /// reads them.
-    pub ledger_rows: serde_json::Value,
+pub enum SyncWriteFence {
+    /// A run's write: it commits only while its sync still holds the lease
+    /// it ran under, and records the rows it wrote in the sync's ledger in
+    /// the same transaction, through the `database_sync_fenced_write`
+    /// function the synced tables' migration owns.
+    Lease {
+        /// The sync.
+        sync_id: uuid::Uuid,
+        /// The lease its run holds.
+        lease: uuid::Uuid,
+        /// The rows the write leaves the sync's ledger with, as that
+        /// function reads them.
+        ledger_rows: serde_json::Value,
+    },
+    /// A create's write of a new synced table: it commits only while the
+    /// create's claim on the sync id stands, through the
+    /// `database_sync_claim_fenced_write` function the claims' migration
+    /// owns.
+    Claim {
+        /// The claimed sync id.
+        sync_id: uuid::Uuid,
+    },
+}
+
+impl SyncWriteFence {
+    /// The sync the write is for.
+    pub fn sync_id(&self) -> uuid::Uuid {
+        match self {
+            Self::Lease { sync_id, .. } | Self::Claim { sync_id } => *sync_id,
+        }
+    }
 }
 
 /// Command to create a database (with its [`FirstTable`]).
@@ -800,7 +820,8 @@ pub enum WritesOutcome {
     SchemaMoved(TableId),
     /// The database is gone or trashed, or a written table is gone.
     TableNotFound(TableId),
-    /// A synced table's write whose sync no longer holds its lease.
+    /// A synced table's write whose sync no longer holds its lease, or whose
+    /// create's claim ended.
     SyncLeaseLost,
     /// A table is no longer at the version it was expected at.
     VersionConflict(TableId),
@@ -1228,8 +1249,8 @@ pub enum DatabaseError {
     /// An op of a batch was refused, so none of the batch was written.
     #[error("{0}")]
     InvalidOp(OpRefusal),
-    /// A synced table's write whose sync no longer holds its lease: nothing
-    /// was written.
+    /// A synced table's write whose sync no longer holds its lease, or whose
+    /// create's claim ended: nothing was written.
     #[error("the sync writing this table no longer holds it")]
     SyncLeaseLost,
     /// Persistence failure.

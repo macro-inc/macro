@@ -24,8 +24,8 @@ use uuid::Uuid;
 
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
-    ClaimedSync, DatabaseSync, FinishedRun, NewSyncRecord, SourceClaim, SourceKind, SyncId,
-    SyncScan, SyncSource, SyncStatus,
+    ClaimedSync, DatabaseSync, FinishedClaim, FinishedRun, NewSyncRecord, SourceClaim, SourceKind,
+    SyncId, SyncScan, SyncSource, SyncStatus,
 };
 use crate::domain::plan::RowMapping;
 use crate::domain::ports::{
@@ -216,23 +216,43 @@ impl DatabaseSyncsRepo for FakeRepo {
         Ok(SourceClaim::Pending(sync_id))
     }
 
-    async fn finish_claim(&self, sync: NewSyncRecord) -> Result<(), rootcause::Report> {
+    async fn finish_claim(&self, sync: NewSyncRecord) -> Result<FinishedClaim, rootcause::Report> {
         if std::mem::take(&mut *self.fail_next_finish.lock().unwrap()) {
             return Err(rootcause::report!("the process stopped"));
         }
         if let Some(racing) = self.racing_sync.lock().unwrap().take() {
             self.store(racing);
         }
+        let live = self.live_source_sync(sync.database_id, &sync.source, &sync.created_by);
         let mut claims = self.claims.lock().unwrap();
         let claimed = claims.iter().any(|claim| {
             claim.0 == sync.id && claim.1 == sync.database_id && claim.2 == sync.source
         });
         claims.retain(|claim| claim.0 != sync.id);
         drop(claims);
-        if claimed {
-            self.store(sync);
+        if let Some(live) = live {
+            return Ok(FinishedClaim::Live(live));
         }
-        Ok(())
+        let taken = self
+            .syncs
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|stored| stored.id == sync.id);
+        if !claimed || taken || self.tombstones.lock().unwrap().contains(&sync.id) {
+            return Ok(FinishedClaim::Ended);
+        }
+        let id = sync.id;
+        self.store(sync);
+        Ok(FinishedClaim::Stored(
+            self.syncs
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|stored| stored.id == id)
+                .cloned()
+                .expect("stored"),
+        ))
     }
 
     async fn database_syncs(
@@ -257,7 +277,10 @@ impl DatabaseSyncsRepo for FakeRepo {
         let mut syncs = self.syncs.lock().unwrap();
         let before = syncs.len();
         syncs.retain(|sync| !(sync.database_id == database_id && sync.id == sync_id));
-        let deleted = syncs.len() != before;
+        let mut claims = self.claims.lock().unwrap();
+        let claimed = claims.len();
+        claims.retain(|claim| !(claim.0 == sync_id && claim.1 == database_id));
+        let deleted = syncs.len() != before || claims.len() != claimed;
         if deleted {
             self.tombstones.lock().unwrap().insert(sync_id);
         }
@@ -772,18 +795,62 @@ impl SyncTables for FakeTables {
             .collect())
     }
 
-    async fn apply(
+    async fn apply_claimed(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         _viewer: Viewer,
         ops: Vec<DatabaseOp>,
+        claim: SyncId,
     ) -> Result<Vec<OpResult>, DatabaseError> {
-        let database_id: DatabaseId = receipt.entity().entity_id.parse().unwrap();
+        self.hold().await;
+        let ledger = self.ledger.lock().unwrap().clone().expect("a ledger");
+        if !ledger
+            .claims
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|held| held.0 == claim)
+        {
+            return Err(DatabaseError::SyncLeaseLost);
+        }
+        self.write(&receipt, ops)
+    }
+
+    async fn apply_fenced(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        _viewer: Viewer,
+        ops: Vec<DatabaseOp>,
+        fence: SyncFence<'_>,
+    ) -> Result<Vec<OpResult>, DatabaseError> {
+        self.hold().await;
+        let ledger = self.ledger.lock().unwrap().clone().expect("a ledger");
+        if !ledger.held(fence.sync_id, fence.lease) {
+            return Err(DatabaseError::SyncLeaseLost);
+        }
+        let applied = self.write(&receipt, ops)?;
+        ledger.record(fence.sync_id, fence.written);
+        Ok(applied)
+    }
+}
+
+impl FakeTables {
+    /// Wait here when [`FakeTables::hold_next_apply`] says so.
+    async fn hold(&self) {
         let held = self.hold_next_apply.lock().unwrap().take();
         if let Some(held) = held {
             held.reached.notify_one();
             held.release.notified().await;
         }
+    }
+
+    /// Apply a batch, all or none.
+    fn write(
+        &self,
+        receipt: &EntityAccessReceipt<EditAccessLevel>,
+        ops: Vec<DatabaseOp>,
+    ) -> Result<Vec<OpResult>, DatabaseError> {
+        let database_id: DatabaseId = receipt.entity().entity_id.parse().unwrap();
         if std::mem::take(&mut *self.fail_next_apply.lock().unwrap()) {
             return Err(DatabaseError::Repo(rootcause::report!(
                 "the process stopped"
@@ -813,22 +880,6 @@ impl SyncTables for FakeTables {
             hook();
         }
         Ok(results)
-    }
-
-    async fn apply_fenced(
-        &self,
-        receipt: EntityAccessReceipt<EditAccessLevel>,
-        viewer: Viewer,
-        ops: Vec<DatabaseOp>,
-        fence: SyncFence<'_>,
-    ) -> Result<Vec<OpResult>, DatabaseError> {
-        let ledger = self.ledger.lock().unwrap().clone().expect("a ledger");
-        if !ledger.held(fence.sync_id, fence.lease) {
-            return Err(DatabaseError::SyncLeaseLost);
-        }
-        let applied = self.apply(receipt, viewer, ops).await?;
-        ledger.record(fence.sync_id, fence.written);
-        Ok(applied)
     }
 }
 

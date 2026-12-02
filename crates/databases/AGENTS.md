@@ -79,8 +79,9 @@ service with Axum, agent-tool and Postgres adapters.
 - `DatabasesSyncWrites::apply_sync_ops` is the synced tables' write path: it
   does not log its errors (a refusal quotes source values), and with a
   `SyncWriteFence` its transaction also runs `database_sync_fenced_write`
-  (owned by `crates/database_syncs`'s migration) after the database lock;
-  `WritesOutcome::SyncLeaseLost` / `DatabaseError::SyncLeaseLost` mean
+  (a run's lease) or `database_sync_claim_fenced_write` (a create's claim),
+  both owned by `crates/database_syncs`'s migrations, after the database
+  lock; `WritesOutcome::SyncLeaseLost` / `DatabaseError::SyncLeaseLost` mean
   nothing was written.
 
 - `DatabaseStorageTransactions::apply_storage_ops_in` plans a storage batch

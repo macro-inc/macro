@@ -203,7 +203,7 @@ where
         self.apply_in(transaction, writes).await
     }
 
-    #[tracing::instrument(err, skip(self, writes, fence), fields(writes = writes.writes.len(), sync_id = %fence.sync_id))]
+    #[tracing::instrument(err, skip(self, writes, fence), fields(writes = writes.writes.len(), sync_id = %fence.sync_id()))]
     async fn apply_fenced_writes(
         &self,
         writes: &Writes,
@@ -221,18 +221,35 @@ where
         {
             return Ok(missing_database(writes));
         }
-        // The sync's row stays locked until this transaction ends, so its
-        // delete or takeover waits for these writes to commit or roll back.
-        // It is locked after the database's own lock, as a table delete
-        // cascading to the sync takes them, so the two never deadlock.
-        let held = sqlx::query_scalar!(
-            r#"SELECT database_sync_fenced_write($1, $2, $3) AS "held!""#,
-            fence.sync_id,
-            fence.lease,
-            fence.ledger_rows,
-        )
-        .fetch_one(&mut *transaction)
-        .await?;
+        // The sync's row, or its create's claim, stays locked until this
+        // transaction ends, so its delete, takeover, stop or finish waits for
+        // these writes to commit or roll back. It is locked after the
+        // database's own lock, as a table delete cascading to the sync takes
+        // them, so the two never deadlock.
+        let held = match fence {
+            SyncWriteFence::Lease {
+                sync_id,
+                lease,
+                ledger_rows,
+            } => {
+                sqlx::query_scalar!(
+                    r#"SELECT database_sync_fenced_write($1, $2, $3) AS "held!""#,
+                    sync_id,
+                    lease,
+                    ledger_rows,
+                )
+                .fetch_one(&mut *transaction)
+                .await?
+            }
+            SyncWriteFence::Claim { sync_id } => {
+                sqlx::query_scalar!(
+                    r#"SELECT database_sync_claim_fenced_write($1) AS "held!""#,
+                    sync_id,
+                )
+                .fetch_one(&mut *transaction)
+                .await?
+            }
+        };
         if !held {
             return Ok(WritesOutcome::SyncLeaseLost);
         }

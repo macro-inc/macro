@@ -24,3 +24,18 @@ CREATE TABLE database_sync_claims (
 -- PostgreSQL 14 lacks; the lookup uses the same expression.
 CREATE UNIQUE INDEX database_sync_claims_slot_key
     ON database_sync_claims (database_id, source, source_config, COALESCE(owner, ''));
+
+-- A create's table write, checked in the write's own transaction after the
+-- database's locks: whether its claim still stands. The claim stays locked
+-- until the write commits or rolls back, so a stop or a finish of the claim
+-- waits for it, and a write after either finds the claim gone and writes
+-- nothing.
+CREATE FUNCTION database_sync_claim_fenced_write(p_sync_id UUID)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    PERFORM 1 FROM database_sync_claims WHERE sync_id = p_sync_id FOR SHARE;
+    RETURN FOUND;
+END;
+$$;
