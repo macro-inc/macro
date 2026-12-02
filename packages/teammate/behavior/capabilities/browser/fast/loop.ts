@@ -66,7 +66,7 @@ export type LoopPorts = {
 export type Subgoal = {
   /** One concrete subgoal, with when to stop: "sign up with ada@example.com; stop at the code". */
   readonly goal: string;
-  /** Browser actions at most; 25 by default. */
+  /** Browser actions at most, a whole number from 1; 25 by default. */
   readonly maxSteps?: number;
 };
 
@@ -191,6 +191,10 @@ export const runSubgoal = (
   confidence: Confidence = defaultConfidence
 ): Promise<Outcome> =>
   ports.trace('browser.subgoal', async (subgoal) => {
+    if (!Number.isInteger(maxSteps) || maxSteps < 1)
+      throw new Error(
+        `maxSteps must be a whole number from 1, not ${String(maxSteps)}`
+      );
     const started = ports.now();
     const steps: Taken[] = [];
     const recent: string[] = [];

@@ -577,3 +577,13 @@ test('a human check the solver can’t clear hands back once', async () => {
   expect(outcome.reason).toBe('captcha');
   expect(outcome.detail).toContain('unsolvable');
 });
+
+test('a step budget that is not a whole number from 1 is refused before any step', async () => {
+  for (const maxSteps of [Number.NaN, Number.POSITIVE_INFINITY, 0, 2.5]) {
+    const { ports, steps } = scripted({ pages: [form], answers: [] });
+    await expect(runSubgoal(ports, { goal: 'x', maxSteps })).rejects.toThrow(
+      'maxSteps'
+    );
+    expect(steps).toEqual([]);
+  }
+});
