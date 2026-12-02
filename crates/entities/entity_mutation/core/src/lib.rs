@@ -11,3 +11,14 @@ pub mod capability;
 mod models;
 
 mod ports;
+
+pub use capability::{
+    DeleteEntityPermanently, DuplicateEntity, MoveEntity, RenameEntity, RestoreEntity, TrashEntity,
+    UpdateEntitySharePolicy,
+};
+pub use models::{
+    DuplicateEntityRequest, EntityMutationActor, EntityMutationEffect, EntityMutationErrorCode,
+    EntityMutationSuccess, MoveEntityRequest, RenameEntityRequest, UpdateEntitySharePolicyRequest,
+    project_refs,
+};
+pub use ports::{EntityMutationService, MutateEntitiesResult, UnavailableEntityMutationService};
