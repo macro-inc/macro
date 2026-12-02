@@ -239,7 +239,7 @@ const makePorts = (base: Base): BrowserPorts => {
         },
         action,
         parent
-    )
+      )
     );
   // Read here and stored from here: the value never leaves this process. Its
   // span has the field and the item's id, never the value.

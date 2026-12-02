@@ -338,7 +338,10 @@ export const solveCaptcha = (
         let result: RunOutcome;
         try {
           result = await needs.captcha.busy.hold(() =>
-            withDeadline(plainSolver(needs, span, deadline), deadline)(run.runId)
+            withDeadline(
+              plainSolver(needs, span, deadline),
+              deadline
+            )(run.runId)
           );
         } catch {
           // A solver that throws ends as a failure, unless the owner took
