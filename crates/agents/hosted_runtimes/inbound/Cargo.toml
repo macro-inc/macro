@@ -39,6 +39,7 @@ utoipa = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
 
 [dev-dependencies]
+feature_flags = { workspace = true }
 hosted_runtimes_core = { workspace = true, default-features = false, features = ["test-utils"] }
 chrono = { workspace = true, features = ["serde"] }
 model_user = { workspace = true }

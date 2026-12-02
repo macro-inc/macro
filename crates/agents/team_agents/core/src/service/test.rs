@@ -4,7 +4,7 @@ use std::sync::{
 };
 
 use entity_access_core::models::EntityType;
-use feature_flags::{FlagSnapshot, FlagValue};
+use feature_flags_core::{FlagSnapshot, FlagValue};
 use rootcause::Report;
 
 use super::*;

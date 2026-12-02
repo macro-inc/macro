@@ -17,11 +17,3 @@ pub use cursor_cloud_agents_inbound as inbound;
 
 /// Driven adapters other than the Cursor API — today, git repo resolution.
 pub use cursor_cloud_agents_outbound as outbound;
-
-/// Replaying recorded raw SSE back through decode → translate.
-#[cfg(any(test, feature = "test-utils"))]
-pub use cursor_cloud_agents_core::replay;
-
-/// In-memory port implementations and recorded fixtures, for tests.
-#[cfg(any(test, feature = "test-utils"))]
-pub use cursor_cloud_agents_core::testing;

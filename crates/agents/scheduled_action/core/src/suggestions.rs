@@ -42,7 +42,7 @@ use std::sync::Arc;
 use anyhow::{Result, bail};
 use chrono::Utc;
 use chrono_tz::Tz;
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_owner::CreationPrincipal;
@@ -189,7 +189,7 @@ where
     }
 
     /// The flags for the person; none when they can't be read.
-    async fn flags(&self, user: &MacroUserIdStr<'_>) -> Option<feature_flags::FlagSnapshot> {
+    async fn flags(&self, user: &MacroUserIdStr<'_>) -> Option<feature_flags_core::FlagSnapshot> {
         self.flags
             .as_ref()?
             .load(user)
@@ -204,7 +204,10 @@ where
     }
 
     #[tracing::instrument(name = "routine.suggestions_flag", err, skip_all)]
-    async fn require_flag(&self, user: &MacroUserIdStr<'_>) -> Result<feature_flags::FlagSnapshot> {
+    async fn require_flag(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> Result<feature_flags_core::FlagSnapshot> {
         match self.flags(user).await {
             Some(flags) if flags.is_enabled(ROUTINE_SUGGESTIONS_FLAG) => Ok(flags),
             _ => bail!(ActionPolicyError::NotFound),

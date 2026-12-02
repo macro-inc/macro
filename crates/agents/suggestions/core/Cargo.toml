@@ -14,7 +14,7 @@ async-trait = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 entity_kind = { workspace = true }
-feature_flags = { workspace = true }
+feature_flags_core = { workspace = true }
 futures = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }

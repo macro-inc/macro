@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use entity_kind::EntityType;
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use futures::StreamExt as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;

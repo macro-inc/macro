@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use ai_usage_core::UsageContext;
-use jev_classifier::domain::JevError;
+use jev_classifier_core::JevError;
 use serde_json::json;
 
 use super::super::test_support::*;

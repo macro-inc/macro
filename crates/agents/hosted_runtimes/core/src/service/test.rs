@@ -28,7 +28,8 @@ mod first_start;
 mod purchase_offers;
 #[cfg(test)]
 mod quarantine;
-pub mod rollout;
+#[cfg(test)]
+mod rollout;
 #[cfg(test)]
 mod runtime_update_downtime;
 #[cfg(test)]

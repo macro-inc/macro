@@ -12,7 +12,7 @@ async-trait = { workspace = true }
 bot_id = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
-feature_flags = { workspace = true }
+feature_flags_core = { workspace = true }
 futures = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
@@ -32,6 +32,7 @@ trigger_context = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 
 [dev-dependencies]
+feature_flags = { workspace = true }
 anyhow = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
 model_owner = { workspace = true }

@@ -71,6 +71,7 @@ use entity_access::domain::models::{
     TeamRole, UserTeamInfo,
 };
 use hosted_runtimes_core::fakes::TEAM;
+use hosted_runtimes_core::rollout::ComputerRollout;
 use hosted_runtimes_core::service::test::availability::{
     assert_no_http_work, detached_router_service,
 };
@@ -217,7 +218,7 @@ impl EntityAccessService for TeamAccess {
 #[tokio::test]
 async fn registered_routes_reject_detached_fleet_without_side_effects() {
     for comped in [false, true] {
-        let (service, id) = detached_router_service(comped, true).await;
+        let (service, id) = detached_router_service(comped, enabled_rollout()).await;
         let state = ComputerRouterState {
             service: service.clone(),
             entity_access_service: Arc::new(TeamAccess(TeamRole::Admin)),
@@ -298,7 +299,7 @@ async fn registered_routes_reject_detached_fleet_without_side_effects() {
 
 #[tokio::test]
 async fn registered_routes_preserve_rollout_denials() {
-    let (service, _) = detached_router_service(false, false).await;
+    let (service, _) = detached_router_service(false, ComputerRollout::default()).await;
     let state = ComputerRouterState {
         service: service.clone(),
         entity_access_service: Arc::new(TeamAccess(TeamRole::Admin)),
@@ -335,7 +336,15 @@ async fn registered_routes_preserve_rollout_denials() {
 #[tokio::test]
 async fn rollout_reports_the_callers_rollout_even_while_the_fleet_is_detached() {
     for (rolled_out, expected) in [(true, true), (false, false)] {
-        let (service, _) = detached_router_service(false, rolled_out).await;
+        let (service, _) = detached_router_service(
+            false,
+            if rolled_out {
+                enabled_rollout()
+            } else {
+                ComputerRollout::default()
+            },
+        )
+        .await;
         let router: Router = team_router(ComputerRouterState {
             service: service.clone(),
             entity_access_service: Arc::new(TeamAccess(TeamRole::Member)),
@@ -367,7 +376,7 @@ async fn rollout_reports_the_callers_rollout_even_while_the_fleet_is_detached() 
 #[tokio::test]
 async fn listing_answers_with_the_teams_rows_while_the_fleet_is_detached() {
     // A team that never bought a computer, and one with a computer.
-    let (with_computer, id) = detached_router_service(false, false).await;
+    let (with_computer, id) = detached_router_service(false, ComputerRollout::default()).await;
     let without = std::sync::Arc::new(
         hosted_runtimes_core::service::ComputerService::new(
             hosted_runtimes_core::fakes::FakeRepo::default(),
@@ -439,7 +448,7 @@ async fn purchase_offers_are_for_admins_only() {
             .with_comp_policy(
                 hosted_runtimes_core::service::test::availability::RouterCompPolicy(false),
             )
-            .with_rollout(hosted_runtimes_core::service::test::rollout::enabled_rollout()),
+            .with_rollout(enabled_rollout()),
         );
         let router: Router = team_router(ComputerRouterState {
             service: service.clone(),
@@ -608,4 +617,16 @@ async fn usage_answers_a_member_with_each_computers_latest_reading_and_day() {
     assert_eq!(body[0]["points"].as_array().unwrap().len(), 96);
     assert_eq!(body[0]["points"][95], latest);
     assert_eq!(body[0]["points"][94], serde_json::Value::Null);
+}
+
+fn enabled_rollout() -> ComputerRollout {
+    let mut flags = feature_flags::outbound::fake::FakeFeatureFlags::default();
+    flags.set(
+        MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
+        Ok(feature_flags::FlagSnapshot::new([(
+            hosted_runtimes_core::rollout::ENABLE_MACRO_COMPUTERS.into(),
+            feature_flags::FlagValue::Boolean(true),
+        )])),
+    );
+    ComputerRollout::new(flags)
 }

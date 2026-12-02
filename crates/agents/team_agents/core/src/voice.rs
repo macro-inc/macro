@@ -4,7 +4,7 @@
 use std::future::Future;
 
 use entity_access_core::models::{AdminTeamRole, EntityAccessReceipt};
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

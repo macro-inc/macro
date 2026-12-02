@@ -16,7 +16,7 @@ use documents_core::events::DocumentTopicEvent;
 use email::domain::events::EmailTopicEvent;
 use github_core::broker::GithubWebhookTopicEvent;
 use github_core::models::GithubWebhookReceived;
-use jev_classifier::domain::YesNoQuestion;
+use jev_classifier_core::YesNoQuestion;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use messages_core::{

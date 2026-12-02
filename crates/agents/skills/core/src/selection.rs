@@ -13,7 +13,7 @@ mod test;
 use std::sync::Arc;
 use std::time::Duration;
 
-use cognition::domain::{
+use cognition_core::{
     Answer, BatchedOutcome, Cognition, MAX_QUESTIONS, RoutingRequest, decide_in_batches,
 };
 use futures::future::join_all;

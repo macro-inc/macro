@@ -72,7 +72,7 @@ pub type RouterService = ComputerService<
 
 pub async fn detached_router_service(
     comped: bool,
-    rollout_enabled: bool,
+    rollout: crate::rollout::ComputerRollout,
 ) -> (std::sync::Arc<RouterService>, ComputerId) {
     let repo = FakeRepo {
         sold_units: 9,
@@ -91,16 +91,14 @@ pub async fn detached_router_service(
     );
     repo.events.lock().unwrap().clear();
     repo.effects.lock().unwrap().clear();
-    let mut service = ComputerService::new(
+    let service = ComputerService::new(
         repo,
         FakeBilling::default(),
         FixedClock,
         crate::ports::StaticFleetAttachment(crate::models::FleetAttachment::Detached),
     )
-    .with_comp_policy(RouterCompPolicy(comped));
-    if rollout_enabled {
-        service = service.with_rollout(rollout::enabled_rollout());
-    }
+    .with_comp_policy(RouterCompPolicy(comped))
+    .with_rollout(rollout);
     (std::sync::Arc::new(service), id)
 }
 

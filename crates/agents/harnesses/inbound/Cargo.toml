@@ -25,6 +25,7 @@ utoipa = { workspace = true }
 bot_id = { workspace = true, features = ["schema"] }
 chrono = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
+harnesses_core = { workspace = true, features = ["test-utils"] }
 rootcause = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tower = { workspace = true }

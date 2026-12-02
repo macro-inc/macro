@@ -10,7 +10,7 @@
 
 use chrono::{TimeDelta, Utc};
 use entity_kind::EntityType;
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 

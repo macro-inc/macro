@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use cognition::domain::{
+use cognition_core::{
     DecisionRequest, DecisionResponse, GenerateObjectRequest, GenerateObjectResponse,
 };
 use rootcause::Report;

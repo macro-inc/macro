@@ -30,13 +30,13 @@ email = { workspace = true, features = ["outbound"] }
 entity_access_core = { workspace = true, features = ["inbound", "ports"] }
 entity_kind = { workspace = true }
 shared_entity_registry = { workspace = true }
-feature_flags = { workspace = true }
+feature_flags_core = { workspace = true }
 futures = { workspace = true }
 genai_telemetry = { workspace = true }
 github_core = { workspace = true, features = ["installation_claims"] }
 glob = { workspace = true }
 http = { workspace = true }
-jev_classifier = { workspace = true, features = ["outbound"] }
+jev_classifier_core = { workspace = true, features = ["outbound"] }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
@@ -65,6 +65,7 @@ trigger_context = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 
 [dev-dependencies]
+feature_flags = { workspace = true }
 messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }

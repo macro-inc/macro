@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use entity_access_core::models::{
     AdminTeamRole, EntityAccessReceipt, MemberTeamRole, RequiredPermission,
 };
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use hosted_runtimes_core::{
     agent::{AgentEnrollment, AgentEnrollmentError, AgentEnv, AgentEnvKey},
     enrollment::EnrollmentGeneration,

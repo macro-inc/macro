@@ -34,7 +34,7 @@ bot_id = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 computer_id = { workspace = true }
 computer_types = { workspace = true }
-feature_flags = { workspace = true }
+feature_flags_core = { workspace = true }
 futures = { workspace = true }
 harness_id = { workspace = true }
 macro_env = { workspace = true, optional = true }
@@ -58,6 +58,7 @@ uuid = { workspace = true, features = ["serde", "v7"] }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+feature_flags = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
 proptest = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
