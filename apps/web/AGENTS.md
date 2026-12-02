@@ -281,7 +281,9 @@ list/board switches:
 The universal input's search (operators written into **Search for**, a person's
 name searched by name while an address still being typed holds the search,
 typing in place, an edited **Search for** submitting
-at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow) has a
+at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow, and
+a result whose matches come back on two pages keeping one row with all of
+them; `GLOBAL_SEARCH_SCREENSHOT_DIR` saves that case's screenshot) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
 Command K's drafts (a search written in operators staying a search however

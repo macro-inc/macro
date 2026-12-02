@@ -169,7 +169,12 @@ and loads, the Search view keeps the last search's service results under a
 shared search state); other views drop them as before.
 
 A result with content hits folds them behind `Show N matches` under its name
-(`Show N more matches` where a host shows the first). A row click or Enter
+(`Show N more matches` where a host shows the first). A search page ends where
+its result budget runs out, so a result whose hits fall on both sides of that
+point (an email thread's messages, a chat's name and content) comes back on
+the next page too: `useSearchSoupQuery`'s `select` keeps it on its first row
+and adds that page's hits to it, as one page lists an entity's hits, so Search,
+Command K, phone full text and Mail count them all. A row click or Enter
 opens it at its first hit (`getRowClickFallbackLocation`), as clicking that
 hit does. A hosted detail (a Drive document on desktop, a call, a review)
 opened at a location goes to the router with `allowDuplicate`, so when a split
