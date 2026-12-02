@@ -400,7 +400,7 @@ export function summary(attempts: Attempt[]) {
       ? { aimed: avg(done.map((a) => a.score.aimed!)), workStreams: avg(done.map((a) => a.score.workStreams!)) }
       : {}),
     ...jobs,
-    ...feedSummary(done),
+    ...feedSummary(done, attempts),
     failedGenerations: done.filter((a) => a.generation.status !== 'ready').length,
     // Generations run to find the work: how many drafting sessions read a list, what share of the key's work streams the lists named (none where no list was read), and how many entries named none.
     // Where every judgement failed, `lists` is 0 and the shares are NaN: the report says none could be judged.
@@ -433,7 +433,7 @@ export function summary(attempts: Attempt[]) {
  * some card points at and some reply answers; cards in a section, as a share,
  * and sections a feed.
  */
-function feedSummary(done: (Attempt & { score: Score })[]) {
+function feedSummary(done: (Attempt & { score: Score })[], run: Attempt[]) {
   const mailed = done.filter((a) => a.score.asks !== undefined);
   // A judge that marks cold mail marks every card. An empty feed has none to show it (and none to take up cold mail), so it counts when the rest of
   // the side (one judge) was judged so, or when no feed of it has a card.
@@ -442,7 +442,8 @@ function feedSummary(done: (Attempt & { score: Score })[]) {
   const sectioned = done.filter((a) => a.score.sectioned !== undefined);
   const sum = (attempts: typeof done, get: (a: (typeof done)[number]) => number) => attempts.reduce((total, a) => total + get(a), 0);
   return {
-    ...(judged.length
+    // Each group shows only over as many held-out people as any aggregate needs.
+    ...(judged.length && aggregate(judged, run)
       ? {
           cold: avg(judged.map((a) => a.score.wrong.cold ?? 0)),
           coldGenerations: judged.filter((a) => (a.score.wrong.cold ?? 0) > 0).length,
@@ -451,7 +452,7 @@ function feedSummary(done: (Attempt & { score: Score })[]) {
           judgedMail: judged.length,
         }
       : {}),
-    ...(mailed.length
+    ...(mailed.length && aggregate(mailed, run)
       ? {
           onCold: avg(mailed.map((a) => a.score.onCold!)),
           coldReplies: avg(mailed.map((a) => a.score.coldReplies!)),
@@ -460,7 +461,7 @@ function feedSummary(done: (Attempt & { score: Score })[]) {
           mailed: mailed.length,
         }
       : {}),
-    ...(sectioned.length
+    ...(sectioned.length && aggregate(sectioned, run)
       ? {
           sectionedShare: sum(sectioned, (a) => a.score.sectioned!) / Math.max(1, sum(sectioned, (a) => a.score.suggestions)),
           sections: avg(sectioned.map((a) => a.score.sections!)),

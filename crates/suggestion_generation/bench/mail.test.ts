@@ -99,5 +99,9 @@ describe('scoreFeed', () => {
     expect(summary([judged, empty]).judgedMail).toBe(2);
     // A side whose every feed is empty took up no cold mail, whichever judge it had.
     expect(summary([empty, empty]).judgedMail).toBe(2);
+    // Held out, one person's counts alone are never shown.
+    const alone = { ...judged, heldout: true, persona: 'h1' } as Attempt;
+    expect(summary([alone, { ...alone, rep: 2 }]).judgedMail).toBeUndefined();
+    expect(summary([alone, { ...alone, persona: 'h2' }]).judgedMail).toBe(2);
   });
 });

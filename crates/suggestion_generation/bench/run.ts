@@ -434,7 +434,7 @@ async function cardsOf(db: SQL, user: string): Promise<CardRow[]> {
   return (await db.unsafe(
     `SELECT s.id::text, s.kind, s.title, s.summary, s.importance, s.categories, s.state, s.created_at::text,
             e.action, p.prompt, p.run_mode, e.draft_preview, p.sends, s.topic_key,
-            (SELECT coalesce(m.body_text, m.body_html_sanitized, m.snippet)
+            (SELECT coalesce(NULLIF(m.body_text, ''), m.body_html_sanitized, m.snippet)
                FROM suggestion_target t JOIN email_messages m ON m.id::text = t.part_id
               WHERE t.suggestion_id = s.id AND t.role = 'draft' LIMIT 1) AS draft_text,
             (SELECT json_agg(c.email_address ORDER BY c.email_address)
