@@ -34,7 +34,6 @@ import { useIsAuthenticated, useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
 import { isTransientRequestError } from '@core/util/request-error';
-import { createSteadyFlag } from '@core/util/steady-flag';
 import {
   type EntityData,
   ListEntity,
@@ -76,6 +75,7 @@ import {
   createMobileFullTextSearch,
 } from '../queries/mobile-full-text-search';
 import { useCommandServiceSearch } from '../queries/service-search';
+import { createSearchingLine } from '../views/searching-line';
 import { createMobileSearchEntry } from './create-mobile-search-entry';
 import { createSearchPagination } from './create-search-pagination';
 import { createSearchResultWindow } from './create-search-result-window';
@@ -159,7 +159,6 @@ function MobileNameResults(props: {
     serviceSearch: useCommandServiceSearch,
   });
   usePending('search.names', source.isLoadingEntities);
-  const searchingShown = createSteadyFlag(source.isSearchingEntities);
   usePending('search.rank', source.isSettling);
   let previousWindow: string | undefined;
   let previousWindowQuery = '';
@@ -199,6 +198,10 @@ function MobileNameResults(props: {
     discard: source.hasAuthoritativeError,
   });
   const items = results.items;
+  const searchingLine = createSearchingLine(
+    source.isSearchingEntities,
+    () => items().length > 0
+  );
   // The rows loaded so far can all be ones the typed `type:` leaves out while
   // the search still answers.
   const stillLoading = () => source.isLoadingEntities() || source.isSettling();
@@ -337,8 +340,12 @@ function MobileNameResults(props: {
           )}
         </VList>
       </Show>
-      <Show when={searchingShown() && items().length > 0}>
-        <p role="status" class="px-2 py-2 text-sm text-ink-muted">
+      <Show when={searchingLine.present()}>
+        <p
+          ref={searchingLine.fadeIn}
+          role="status"
+          class="px-2 py-2 text-sm text-ink-muted"
+        >
           {t('commandMenu.searching')}
         </p>
       </Show>

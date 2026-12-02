@@ -3,11 +3,15 @@ import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
 /** A steadied view of a transient state, for status text that must not flash.
  * It turns on only after `source` has stayed on for `delay`, and once on it
  * stays on for at least `hold`, however briefly `source` goes off. A blocked
- * thread does not count as `source` staying on. */
+ * thread does not count as `source` staying on. `opening` is for a status
+ * that fades in over that long: one that `source` turns off while it is still
+ * opening turns off at once, for the caller to fade back out, instead of
+ * holding under an answer that has already landed. */
 export function createSteadyFlag(
   source: Accessor<boolean>,
   delay = 300,
-  hold = 500
+  hold = 500,
+  opening = 0
 ): Accessor<boolean> {
   const [steady, setSteady] = createSignal(false);
   let shownAt = 0;
@@ -33,8 +37,12 @@ export function createSteadyFlag(
       schedule(() => schedule(turnOn, 0), delay);
       return;
     }
-    if (steady()) schedule(() => setSteady(false), shownAt + hold - Date.now());
-    else clearTimeout(timer);
+    if (!steady()) {
+      clearTimeout(timer);
+      return;
+    }
+    const shownFor = Date.now() - shownAt;
+    schedule(() => setSteady(false), shownFor < opening ? 0 : hold - shownFor);
   });
   onCleanup(() => clearTimeout(timer));
   return steady;
