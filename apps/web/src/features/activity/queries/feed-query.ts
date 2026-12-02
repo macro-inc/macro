@@ -5,8 +5,13 @@ import {
   type MyActivityQuery,
   type MyActivityQueryVariables,
 } from '@service-storage/graphql/generated/graphql';
-import { type Accessor, createMemo, onCleanup } from 'solid-js';
-import { registerActivityRevalidator } from '../../../lib/queries/activity/push-registry';
+import type { ActivityEventFieldsFragment } from '@service-storage/graphql/generated/graphql';
+import { type Accessor, createMemo, createSignal, onCleanup } from 'solid-js';
+import {
+  type ActivityInvalidation,
+  type PushedActivityEvents,
+  registerActivityRevalidator,
+} from '../../../lib/queries/activity/push-registry';
 import type { ActivityContext } from '../context/activity-context';
 import type { ActivityEvent, ActivityScope } from '../core/event';
 import { decodeActivityEvent } from './decode';
@@ -26,16 +31,43 @@ function feedInput(
   return scope === 'team' ? { ...page, scope: 'TEAM' } : page;
 }
 
+/** Actions the subject feed leaves out (`subject_feed` in `crates/activity`). */
+const ACTIONS_OUTSIDE_SUBJECT_FEED = new Set(['appearance_changed']);
+
+/** Whether the viewer's own feed lists a pushed event. */
+function inOwnFeed(event: ActivityEventFieldsFragment, viewerId: string) {
+  return (
+    event.subjectId === viewerId &&
+    !(
+      event.action.__typename === 'GraphqlActivityUnknownAction' &&
+      ACTIONS_OUTSIDE_SUBJECT_FEED.has(event.action.tag)
+    )
+  );
+}
+
+/** Newest first, as the feed orders: by time, then id. */
+function newestFirst(a: ActivityEvent, b: ActivityEvent) {
+  if (a.occurredAt !== b.occurredAt)
+    return a.occurredAt < b.occurredAt ? 1 : -1;
+  return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+}
+
 /**
  * Infinite query over one activity feed, newest first: the authenticated
  * user's own, or their teammates' on items shared with the user. Pages chase
  * the server's opaque keyset cursor until it comes back null.
+ *
+ * Pushes: the viewer's own feed shows each pushed event of theirs on top
+ * without a read; the team feed, whose membership only the server knows,
+ * reads again for pushes about someone else. Both read again in full for a
+ * reconnect or an invalidation that names no events.
  */
 export function createMyActivityQuery(
-  context: Pick<ActivityContext, 'graphql'>,
+  context: Pick<ActivityContext, 'graphql' | 'currentUserId'>,
   options: { scope: ActivityScope; enabled: Accessor<boolean> }
 ) {
   const client = createMemo(context.graphql);
+  const [pushed, setPushed] = createSignal<readonly ActivityEvent[]>([]);
   const result = createUrqlInfiniteQuery<
     MyActivityQuery,
     MyActivityQueryVariables,
@@ -56,14 +88,49 @@ export function createMyActivityQuery(
         .flatMap((page) => page.user.activity.items)
         .map(decodeActivityEvent),
   }));
-  onCleanup(
-    registerActivityRevalidator({
-      client,
-      refresh: () => {
-        if (options.enabled())
-          return result.refetch({ requestPolicy: 'network-only' });
-      },
-    })
-  );
-  return result;
+  const readAgain = async () => {
+    if (!options.enabled()) return;
+    const before = new Set(pushed().map(({ id }) => id));
+    await result.refetch({ requestPolicy: 'network-only' });
+    // The read has every event shown on top before it, or the server
+    // dropped it; an event pushed during the read stays on top.
+    setPushed((current) => current.filter(({ id }) => !before.has(id)));
+  };
+  const show = (events: readonly ActivityEventFieldsFragment[]) => {
+    if (events.length === 0) return;
+    const known = new Set(pushed().map(({ id }) => id));
+    const fresh = events
+      .filter(({ id }) => !known.has(id))
+      .map(decodeActivityEvent);
+    if (fresh.length > 0)
+      setPushed((current) => [...current, ...fresh].sort(newestFirst));
+  };
+  const refresh = (
+    entities: ActivityInvalidation,
+    events: PushedActivityEvents | undefined
+  ) => {
+    if (entities === null) return readAgain();
+    const viewerId = context.currentUserId();
+    if (options.scope === 'mine') {
+      // Nothing but the viewer's own events enters their feed.
+      if (events) show(events.filter((event) => inOwnFeed(event, viewerId)));
+      return;
+    }
+    if (!events || events.some((event) => event.subjectId !== viewerId))
+      return readAgain();
+  };
+  onCleanup(registerActivityRevalidator({ client, refresh }));
+  const withPushed = (server: ActivityEvent[] | undefined) => {
+    const top = pushed();
+    if (server === undefined || top.length === 0) return server;
+    const shown = new Set(server.map(({ id }) => id));
+    const fresh = top.filter(({ id }) => !shown.has(id));
+    return fresh.length === 0 ? server : [...fresh, ...server];
+  };
+  return new Proxy(result, {
+    get: (target, key, receiver) =>
+      key === 'data'
+        ? withPushed(target.data)
+        : Reflect.get(target, key, receiver),
+  });
 }

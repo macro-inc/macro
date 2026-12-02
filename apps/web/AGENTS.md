@@ -1087,6 +1087,10 @@ them. Identity chips read again only without a live cache, whose Soup patches
 keep them; project lists (`ProjectSoup`) also read again for initiative Soup
 patches (`initiative-list-revalidation.ts`). A project write names the projects
 it changed (`refreshProjectQueries(ids)`), `null` only when it cannot.
+The Activity feed puts the viewer's own pushed events (`ActivityUpdates`) on top
+without a read; the team feed reads again only for someone else's events, and
+the overview once per run of the viewer's own (`OVERVIEW_PUSH_THROTTLE_MS`).
+Only a reconnect or an invalidation that names no events reads all of them.
 
 Resolve server date-group keys through the shared `DATE_GROUP_BUCKETS` metadata
 in `lib/queries/soup/grouped/api.ts` for labels and display order; cached Mail

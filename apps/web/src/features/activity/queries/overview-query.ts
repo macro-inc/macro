@@ -4,6 +4,8 @@ import {
   type MyActivityOverviewQuery,
   type MyActivityOverviewQueryVariables,
 } from '@service-storage/graphql/generated/graphql';
+import { throttle } from '@core/util/debounce';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import { registerActivityRevalidator } from '../../../lib/queries/activity/push-registry';
 import type { ActivityContext } from '../context/activity-context';
@@ -14,8 +16,17 @@ function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
+/** How long a run of the viewer's own pushes waits before one overview read. */
+export const OVERVIEW_PUSH_THROTTLE_MS = 10_000;
+
+/**
+ * The viewer's activity overview: day counts and top entities of their own
+ * activity. Only the viewer's own pushed events change it, and a run of them
+ * reads it again once; a reconnect or an invalidation naming no events reads
+ * it again at once.
+ */
 export function createMyActivityOverviewQuery(
-  context: Pick<ActivityContext, 'graphql'>,
+  context: Pick<ActivityContext, 'graphql' | 'currentUserId'>,
   options: { enabled: Accessor<boolean> }
 ) {
   const client = createMemo(context.graphql);
@@ -34,12 +45,22 @@ export function createMyActivityOverviewQuery(
     keepPreviousData: true,
     select: (data) => decodeActivityOverview(data.user.activityOverview),
   }));
+  const readAgain = async () => {
+    if (options.enabled())
+      await result.refetch({ requestPolicy: 'network-only' });
+  };
+  const readAgainSoon = throttle(
+    () => fireAndForget(readAgain(), 'activity-overview'),
+    OVERVIEW_PUSH_THROTTLE_MS
+  );
   onCleanup(
     registerActivityRevalidator({
       client,
-      refresh: () => {
-        if (options.enabled())
-          return result.refetch({ requestPolicy: 'network-only' });
+      refresh: (entities, events) => {
+        if (entities === null) return readAgain();
+        const viewerId = context.currentUserId();
+        if (events?.some((event) => event.subjectId === viewerId))
+          readAgainSoon();
       },
     })
   );
