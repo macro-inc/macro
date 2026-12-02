@@ -34,7 +34,9 @@ export const sourceExtensions = [
  * directory ends with `/`. The guards, credentials and the relay, redaction,
  * budget enforcement, the vault, and patching itself, so a patch can't
  * switch off what keeps the teammate within its limits or turn off these
- * refusals. These are paths, not packages: a library these files import
+ * refusals. A package's `package.json` and TS configs are refused in every
+ * package, so a patch can't route an import around these paths. These are
+ * paths, not packages: a library these files import
  * (zod, say) can still be patched, which is visible like every patch.
  */
 export const refused: Readonly<Record<string, readonly string[]>> = {

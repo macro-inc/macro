@@ -8,7 +8,7 @@
 import { z } from 'zod';
 
 /** A package name as npm spells it: `zod`, `@macro-inc/teammate`. */
-const packageName = z
+export const packageName = z
   .string()
   .regex(
     /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/,

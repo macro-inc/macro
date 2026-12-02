@@ -442,6 +442,12 @@ test('what no patch may do, from what git reads in it', () => {
   expect(refusal('lib', { ...plainChange, paths: ['build/addon.node'] })).toBe(
     "changes build/addon.node, which isn't TS or JS source"
   );
+  expect(
+    refusal('@macro-inc/muppet', { ...plainChange, paths: ['package.json'] })
+  ).toBe('changes package.json, which no patch may change');
+  expect(
+    refusal('lib', { ...plainChange, paths: ['sub/tsconfig.build.json'] })
+  ).toBe('changes sub/tsconfig.build.json, which no patch may change');
   expect(refusal('lib', { ...plainChange, binary: true })).toBe(
     'changes a binary file'
   );

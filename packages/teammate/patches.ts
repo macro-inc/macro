@@ -43,7 +43,7 @@ import {
 } from './behavior/capabilities/patches/config.ts';
 import {
   applyError,
-  type Inspected,
+  inspect,
   outcome,
   patched,
   refusal,
@@ -106,25 +106,6 @@ const git = async (
     child.exited,
   ]);
   return { ok: code === 0, out, err };
-};
-
-/** A patch as git reads it: the paths it would write and what else it does. */
-const inspect = async (
-  directory: string,
-  patch: string,
-  bytes: number
-): Promise<Inspected | string> => {
-  const numstat = await git(directory, ['apply', '--numstat', '-z', patch]);
-  if (!numstat.ok) return applyError(numstat.err);
-  const shown = await git(directory, ['apply', '--summary', patch]);
-  if (!shown.ok) return applyError(shown.err);
-  const records = numstat.out.split('\0').filter((entry) => entry !== '');
-  return {
-    paths: records.map((entry) => entry.split('\t').at(-1) ?? ''),
-    binary: records.some((entry) => entry.startsWith('-\t')),
-    summary: shown.out,
-    bytes,
-  };
 };
 
 /** Makes a copy of the image's read-only files writable, so it can be patched and removed. */
@@ -223,7 +204,7 @@ const tryPatch = async (
     return outcome(record, status, version, reason);
   };
   const inspected = await inspect(
-    copy,
+    (args) => git(copy, args),
     patchPath,
     new TextEncoder().encode(text).length
   );

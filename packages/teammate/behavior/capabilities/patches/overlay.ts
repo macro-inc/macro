@@ -28,6 +28,32 @@ export type Inspected = {
   readonly bytes: number;
 };
 
+/** Runs git with these arguments where the patch applies. */
+export type PatchGit = (args: readonly string[]) => Promise<{
+  readonly ok: boolean;
+  readonly out: string;
+  readonly err: string;
+}>;
+
+/** A patch as git reads it: the paths it would write and what else it does, or why git can't read it. */
+export const inspect = async (
+  git: PatchGit,
+  patch: string,
+  bytes: number
+): Promise<Inspected | string> => {
+  const numstat = await git(['apply', '--numstat', '-z', patch]);
+  if (!numstat.ok) return applyError(numstat.err);
+  const shown = await git(['apply', '--summary', patch]);
+  if (!shown.ok) return applyError(shown.err);
+  const records = numstat.out.split('\0').filter((entry) => entry !== '');
+  return {
+    paths: records.map((entry) => entry.split('\t').at(-1) ?? ''),
+    binary: records.some((entry) => entry.startsWith('-\t')),
+    summary: shown.out,
+    bytes,
+  };
+};
+
 const isRefused = (name: string, path: string): boolean =>
   (refused[name] ?? []).some((rule) =>
     rule.endsWith('/') ? path.startsWith(rule) : path === rule
@@ -63,6 +89,11 @@ export const refusal = (
   const native = paths.find((path) => !isSource(path));
   if (native !== undefined)
     return `changes ${native}, which isn't TS or JS source`;
+  const manifest = paths.find((path) =>
+    /(^|\/)(package\.json|tsconfig[^/]*\.json)$/.test(path)
+  );
+  if (manifest !== undefined)
+    return `changes ${manifest}, which no patch may change`;
   const guarded = paths.find((path) => isRefused(name, path));
   if (guarded !== undefined)
     return `changes ${guarded}, which no patch may change`;
