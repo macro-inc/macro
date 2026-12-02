@@ -47,8 +47,9 @@ not elapsed 24-hour intervals. Direct composer edits detach only that draft date
 changing draft start recalculates a still-relative due date.
 
 Omitting `dates` preserves legacy task-template date property defaults unchanged,
-including absolute timestamp and time precision. New tagged dates are additive
-in the REST, SDK, and generated MCP schemas.
+including absolute timestamp and time precision when a starter references the
+legacy template. New tagged dates override those defaults, including clearing a
+date. They remain additive in the REST, SDK, and generated MCP schemas.
 
 ## Persistence and recovery
 

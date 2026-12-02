@@ -127,10 +127,22 @@ fn task_properties(task: &PreparedTask, zone: Tz) -> anyhow::Result<Vec<Property
         (SystemPropertyKey::START_DATE_UUID, task.start),
         (SystemPropertyKey::DUE_DATE_UUID, task.due),
     ] {
-        if let Some(date) = date {
+        // Untagged defaults keep their absolute instants and original time precision.
+        let legacy_date = if task.configuration.dates.is_none() {
+            task.configuration.defaults.iter().find(|default| {
+                default.property_id == id && matches!(&default.value, SetPropertyValue::Date { .. })
+            })
+        } else {
+            None
+        };
+        let value = match legacy_date {
+            Some(default) => Some(default.value.clone()),
+            None => date.map(|date| calendar_date(date, zone)).transpose()?,
+        };
+        if let Some(value) = value {
             values.push(PropertyInput {
                 property_id: id.to_string(),
-                value: calendar_date(date, zone)?,
+                value,
             });
         }
     }
