@@ -65,7 +65,7 @@ type EntityEditorBodyProps = EntityEditorProps & {
  * Share's invite for an address with no Macro account, offered while the
  * editor is on a task that exists. Its Share opens beside the picker once
  * the picker has closed (a popover saves first), and a hover card showing
- * the task stays open until Share closes, since Share belongs to it.
+ * the task stays open until Share opens, since the invite belongs to it.
  */
 function createTaskInvite(selfFilter: () => EntityEditorProps['selfFilter']) {
   const ctx = useProperty();
@@ -85,7 +85,7 @@ function createTaskInvite(selfFilter: () => EntityEditorProps['selfFilter']) {
               <TaskShareInvite
                 taskId={id()}
                 email={email}
-                onClose={() => setInvitee(undefined)}
+                onDone={() => setInvitee(undefined)}
               />
             </Suspense>
           )}

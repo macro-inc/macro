@@ -6,7 +6,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HoverCard as StyledHoverCard } from '../../../components/ui/components/HoverCard';
-import { HoverCard } from './HoverCard';
+import { HoverCard, useCloseParentHoverCard } from './HoverCard';
 
 vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: vi.fn(() => false),
@@ -118,6 +118,38 @@ describe('HoverCard', () => {
     expect(activate).toHaveBeenCalledOnce();
     expect(submit).not.toHaveBeenCalled();
   });
+  it('closes from its content, and does nothing outside a card', async () => {
+    function HandOff() {
+      const close = useCloseParentHoverCard();
+      return (
+        <button type="button" onClick={close}>
+          Hand off
+        </button>
+      );
+    }
+    const onOpenChange = vi.fn();
+    render(() => (
+      <>
+        <HoverCard
+          open
+          onOpenChange={onOpenChange}
+          trigger={<span>Standup</span>}
+          content={<HandOff />}
+        />
+        <HandOff />
+      </>
+    ));
+
+    const buttons = await screen.findAllByText('Hand off');
+    const inCard = buttons.find((b) => b.closest('[data-popper-positioner]'));
+    const outside = buttons.find((b) => !b.closest('[data-popper-positioner]'));
+    if (!inCard || !outside) throw new Error('expected both buttons');
+    fireEvent.click(outside);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    fireEvent.click(inCard);
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
   it('dismisses when its trigger is pressed', async () => {
     const onOpenChange = await renderOpenCard();
 

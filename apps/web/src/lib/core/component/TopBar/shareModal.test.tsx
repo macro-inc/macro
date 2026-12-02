@@ -198,6 +198,51 @@ describe('useShareModal', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('opens a detached modal that outlives its opener', async () => {
+    const onOpen = vi.fn();
+    const [owned, setOwned] = createSignal(true);
+    const [ready, setReady] = createSignal(false);
+    let openShare!: () => void;
+    function Opener() {
+      openShare = useShareModal(
+        () =>
+          ready()
+            ? {
+                id: 'doc-1',
+                blockAlias: 'md',
+                itemType: 'document',
+                name: 'Plan',
+                userPermissions: Permissions.OWNER,
+              }
+            : undefined,
+        { detached: true, onOpen }
+      );
+      return null;
+    }
+    render(() => (
+      <>
+        <Show when={owned()}>
+          <Opener />
+        </Show>
+        <ImperativeDialogHost />
+      </>
+    ));
+
+    openShare();
+    expect(onOpen).not.toHaveBeenCalled();
+    setReady(true);
+    await screen.findByTestId('share-modal');
+    expect(onOpen).toHaveBeenCalledOnce();
+
+    setOwned(false);
+    await Promise.resolve();
+    expect(screen.getByTestId('share-modal').textContent).toBe('Plan');
+    screen.getByTestId('share-modal').click();
+    await vi.waitFor(() =>
+      expect(screen.queryByTestId('share-modal')).toBeNull()
+    );
+  });
+
   it('keeps an app-owned share dialog across menu disposal and clears it on app disposal', async () => {
     const [showMenu, setShowMenu] = createSignal(true);
     const [showApp, setShowApp] = createSignal(true);

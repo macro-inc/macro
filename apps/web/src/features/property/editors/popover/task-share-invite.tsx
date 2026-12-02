@@ -1,4 +1,8 @@
 import { t } from '@app/lib/i18n';
+import {
+  useCloseParentHoverCard,
+  useIsInsideHoverCard,
+} from '@core/component/HoverCard';
 import { toast } from '@core/component/Toast/Toast';
 import { useDocumentShareModal } from '@core/component/TopBar/shareModal';
 import { emailToId, recipientEntityMapper } from '@core/user';
@@ -10,14 +14,20 @@ import { createEffect, on, onMount } from 'solid-js';
 
 /**
  * Opens a task's Share with an address that has no Macro account as its
- * recipient, so sending invites them as Share does, and reports when it
- * closes. Rendered beside the picker, since the picker closes first.
+ * recipient, so sending invites them as Share does, and reports when the
+ * invite is over: Share has closed (or opened, in a hover card), or can't
+ * open. Rendered beside the picker, since the picker closes first.
  */
 export function TaskShareInvite(props: {
   taskId: string;
   email: string;
-  onClose: () => void;
+  onDone: () => void;
 }) {
+  // A hover card is drawn above dialogs, so inside one Share opens on its
+  // own and the card closes as it opens. Elsewhere Share stays with the
+  // picker, inside the task's block when it is open, so sending refreshes
+  // that block's sharing state.
+  const closeHoverCard = useCloseParentHoverCard();
   const openShare = useDocumentShareModal(
     () => ({
       documentId: props.taskId,
@@ -30,7 +40,15 @@ export function TaskShareInvite(props: {
         }),
       ],
     }),
-    { onClose: props.onClose }
+    useIsInsideHoverCard()
+      ? {
+          detached: true,
+          onOpen: () => {
+            props.onDone();
+            closeHoverCard();
+          },
+        }
+      : { onClose: () => props.onDone() }
   );
   onMount(openShare);
 
@@ -44,7 +62,7 @@ export function TaskShareInvite(props: {
       (failed) => {
         if (!failed) return;
         toast.failure(t('viewMenus.inviteFailed', { email: props.email }));
-        props.onClose();
+        props.onDone();
       }
     )
   );
