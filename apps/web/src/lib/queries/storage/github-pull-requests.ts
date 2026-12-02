@@ -164,12 +164,6 @@ export type GithubPullRequestsWithDetailsResponse = {
   pullRequests: GithubPullRequestWithDetails[];
 };
 
-export async function fetchStoredGithubPullRequest(
-  id: string
-): Promise<StoredGithubPullRequest> {
-  return throwOnErr(() => storageServiceClient.getGithubPullRequest({ id }));
-}
-
 export async function fetchGithubPullRequestMergeability(
   reference: GithubPullRequestNumber
 ): Promise<GithubPullRequestMergeability> {

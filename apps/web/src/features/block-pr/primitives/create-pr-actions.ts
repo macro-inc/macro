@@ -8,8 +8,13 @@ import FileDashed from '@icon/system/regular/file-dashed.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import XCircle from '@icon/system/regular/x-circle.svg';
 import { Telemetry } from '@macro-inc/observability';
-import { currentQueryAccount } from '@queries/auth/account-scope';
+import {
+  currentQueryAccount,
+  isCurrentQueryAccount,
+} from '@queries/auth/account-scope';
+import { queryClient } from '@queries/client';
 import { useSetGithubPullRequestAutoMergeMutation } from '@queries/storage/pr-auto-merge';
+import { invalidateActivePrGithubQueries } from '@queries/storage/pr-detail-sync';
 import { useSetGithubPullRequestDraftMutation } from '@queries/storage/pr-draft';
 import { useSetGithubPullRequestStateMutation } from '@queries/storage/pr-state';
 import type {
@@ -23,10 +28,7 @@ import {
   type JSX,
   type Owner,
 } from 'solid-js';
-import {
-  invalidatePrForeignEntity,
-  type PrForeignEntityData,
-} from '../data/queries';
+import type { PrForeignEntityData } from '../data/queries';
 import { prDisplayName } from '../util/prKey';
 import {
   createMergePullRequestAction,
@@ -83,10 +85,15 @@ export function createPrActions(
     undefined
 ): PrActions {
   const owner = getOwner();
-  // The routes patch stored state first. Refresh the captured merge target,
-  // even if the selected detail changes while the request is running.
-  const refresh = (id = detail()?.id) => {
-    if (id) invalidatePrForeignEntity(id);
+  const refresh = (id?: string) => {
+    const account = currentQueryAccount();
+    if (id && account)
+      fireAndForget(
+        invalidateActivePrGithubQueries(queryClient, id, () =>
+          isCurrentQueryAccount(account)
+        ),
+        'pr-live-refresh'
+      );
   };
   let otherWriteRevision = 0;
   const setDraft = useSetGithubPullRequestDraftMutation();
@@ -178,13 +185,17 @@ export function createPrActions(
     request: () => Promise<unknown>,
     copy: { done: string; failed: string }
   ) => {
+    const account = currentQueryAccount();
+    if (!account) return;
     otherWriteRevision += 1;
     try {
       await request();
     } catch (error) {
+      if (!isCurrentQueryAccount(account)) return;
       toast.failure(pullRequestFailureMessage(error, copy.failed));
       return;
     }
+    if (!isCurrentQueryAccount(account)) return;
     toast.success(copy.done);
     refresh(foreignEntityId);
   };
