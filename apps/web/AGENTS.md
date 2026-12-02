@@ -1092,7 +1092,7 @@ patches in a loaded project (`initiative-list-revalidation.ts`), and without a
 live cache for every push. A project write names the projects it changed
 (`refreshProjectQueries(ids)`), `null` only when it cannot.
 The Activity feed puts the viewer's own pushed events (`ActivityUpdates`) on top
-without a read; the team feed reads again only for someone else's events, and
+without a read, until a page's worth waits there; the team feed reads again only for someone else's events, and
 the overview once per run of the viewer's own (`OVERVIEW_PUSH_THROTTLE_MS`).
 Only a reconnect or an invalidation that names no events reads all of them.
 A gateway reconnect (native mobile) cancels reads in flight, then invalidates
