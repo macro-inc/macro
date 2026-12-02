@@ -51,7 +51,8 @@ const mountedCards = (page: Page) =>
 const seen = (page: Page) => page.evaluate(() => window.__inboxSeen);
 
 test.describe('desktop', () => {
-  test.use({ viewport: { width: 1440, height: 900 } });
+  // Wider than the feed's column, so its margins show.
+  test.use({ viewport: { width: 1600, height: 900 } });
 
   test('with the rollout off, the list keeps its single preview pane', async ({
     page,
@@ -94,7 +95,8 @@ test.describe('desktop', () => {
     const width = page.viewportSize()?.width ?? 0;
     if (!box) throw new Error('The first card has no box');
     expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(2);
-    expect(box.width).toBeLessThanOrEqual(768);
+    // 76.8rem at most, less its gutters.
+    expect(box.width).toBeLessThanOrEqual(1229 - 48);
 
     // Twelve rows are listed; the cards far below aren't mounted, so neither
     // are their reply boxes.

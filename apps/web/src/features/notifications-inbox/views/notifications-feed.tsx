@@ -224,7 +224,7 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
       onScroll={checkNearEnd}
     >
       <div
-        class="mx-auto w-full max-w-3xl px-6 pb-8"
+        class="mx-auto w-full max-w-[76.8rem] px-6 pb-8"
         style={{ 'padding-top': `${FEED_TOP_PADDING_PX}px` }}
       >
         <Virtualizer

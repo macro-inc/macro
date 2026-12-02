@@ -1348,7 +1348,7 @@ export function NotificationsView(props: NotificationsViewProps) {
           <Suspense>
             <Switch
               fallback={
-                <div class="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
+                <div class="mx-auto flex min-h-0 w-full max-w-[76.8rem] flex-1 flex-col">
                   <Switch>{listStates()}</Switch>
                 </div>
               }
