@@ -8,6 +8,8 @@ const PAGE =
 
 // Set to keep the screenshots the tests take, for a look at the layout.
 const SCREENSHOT_DIR = process.env.NOTIFICATIONS_FEED_SCREENSHOT_DIR;
+/** The fixture's commented document. */
+const DOCUMENT_ID = '0195c0de-0000-7000-8000-0000000000d1';
 
 /** Open the inbox as a list of rows: the rollout off, or a touch device. */
 async function openInbox(page: Page, search = '') {
@@ -67,6 +69,26 @@ const writes = async (page: Page) => {
       !/\/auth\/user\/(profile_pictures|get_names_with_email) /.test(write)
   );
 };
+/** Each parent a mounted view told the gateway it has open. */
+const tracked = (page: Page) => page.evaluate(() => window.__tracked);
+/**
+ * Watch the images the page asks for, and return the ones that would tell a
+ * mail's sender it was opened: Macro's read-receipt pixel, and the image the
+ * fixture's mail carries on its sender's server (asked for directly, or
+ * through the image proxy, which names it in its query). Call before the page
+ * loads; the requests are blocked, and seen all the same.
+ */
+function watchOpenSignals(page: Page) {
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() !== 'image') return;
+    const url = decodeURIComponent(request.url());
+    if (url.includes('/opens/') || url.includes('images.example.test')) {
+      asked.push(url);
+    }
+  });
+  return asked;
+}
 /** Scroll the feed until a row's card is mounted, then bring it into view. */
 async function reach(page: Page, rowId: string) {
   const target = card(page, rowId);
@@ -377,11 +399,17 @@ test.describe('desktop', () => {
     await expect(mara.locator('[data-reply-input]')).toHaveCount(0);
     await expect(feed(page)).toBeFocused();
 
-    // A thread's row shows the thread from its first message.
+    // A thread's row shows the thread from its first message, with every
+    // reply open: folded, a thread shows its oldest replies and would hide
+    // the newest, which is the one the row is about.
     const support = await reach(page, 'thread-support');
     await expect(support.locator('[data-feed-thread]')).toHaveText([
-      /Questions about the team plan.*Can I keep the same workspace/s,
+      /Questions about the team plan.*Does the team plan keep.*the difference is prorated.*Can I keep the same workspace/s,
     ]);
+    await expect(
+      support.getByText('Can I keep the same workspace')
+    ).toBeInViewport();
+    await screenshot(page, 'feed-thread');
     await expect(support.locator('[data-feed-reply]')).toContainText(
       'Reply to #support'
     );
@@ -390,6 +418,7 @@ test.describe('desktop', () => {
   test('an email’s card shows its thread, unread until the reader works in it', async ({
     page,
   }) => {
+    const openSignals = watchOpenSignals(page);
     await openFeed(page);
     const email = await reach(page, 'email-visit');
     const thread = email.locator('[data-feed-email]');
@@ -414,9 +443,12 @@ test.describe('desktop', () => {
     await expect(email.locator('[data-feed-reply]')).toHaveCount(0);
     await expect(email.locator('[data-feed-message]')).toHaveCount(0);
 
-    // In view, nothing is read: not the row, not the mailbox.
+    // In view, nothing is read: not the row, not the mailbox. And the open
+    // mail's sender is told nothing: neither Macro's read-receipt pixel nor
+    // the image on the sender's server was asked for.
     expect(await seen(page)).toEqual([]);
     expect(await writes(page)).toEqual([]);
+    expect(openSignals).toEqual([]);
     await screenshot(page, 'feed-email');
 
     // Opening the hidden messages is the reader at work in the card.
@@ -429,6 +461,28 @@ test.describe('desktop', () => {
       .poll(async () => (await writes(page)).join('\n'))
       .toContain('MarkEmailThreadSeen');
     await expect(page.locator('[data-feed-embed]')).toHaveCount(0);
+    // Opened, the mail loads what it carries, as in the thread view.
+    await expect
+      .poll(() => openSignals.some((url) => url.includes('/opens/')))
+      .toBe(true);
+    await expect
+      .poll(() =>
+        openSignals.some((url) => url.includes('images.example.test'))
+      )
+      .toBe(true);
+
+    // Choosing another card leaves the opened mail as it is: its images
+    // stay, and nothing is asked for again.
+    const asked = openSignals.length;
+    // The card below, near enough for both to stay mounted.
+    const other = card(page, 'doc-comment');
+    await other.locator('[data-slot="item-title"]').click();
+    await expect(other).toHaveAttribute('aria-current', 'true');
+    await expect(email).toHaveAttribute('aria-current', 'false');
+    await expect(thread.getByText('Following up on my note')).toBeVisible();
+    expect(openSignals).toHaveLength(asked);
+    await email.locator('[data-slot="item-title"]').click();
+    await expect(email).toHaveAttribute('aria-current', 'true');
 
     // Esc from the reply returns the keyboard to the feed. The card is still
     // growing around the messages just opened, so the press is repeated until
@@ -460,6 +514,8 @@ test.describe('desktop', () => {
     expect(await seen(page)).toEqual([]);
     expect(await notificationsRead(page)).toEqual([]);
     expect(await writes(page)).toEqual([]);
+    // Nor does the card tell the gateway the reader has the document open.
+    expect(await tracked(page)).toEqual([]);
 
     // Answering marks the row seen without showing it: no document mounts
     // under the reply being written.
@@ -469,7 +525,9 @@ test.describe('desktop', () => {
     expect(await seen(page)).toEqual(['doc-comment']);
     await expect(comment).toHaveAttribute('aria-current', 'false');
     await expect(page.locator('[data-feed-embed]')).toHaveCount(0);
-    expect(await notificationsRead(page)).toEqual([]);
+    // The reader is at work in the thread: the comment they answer is read.
+    await expect.poll(() => notificationsRead(page)).toContain('doc-comment-1');
+    expect(await tracked(page)).toEqual([]);
     await screenshot(page, 'feed-comment');
 
     // Pressing the card shows the row: the document, at its comment, embeds
@@ -486,12 +544,17 @@ test.describe('desktop', () => {
     await expect
       .poll(async () => (await writes(page)).join('\n'))
       .toContain('MARK_SEEN');
+    // The opened document tracks itself, as it does anywhere.
+    await expect
+      .poll(() => tracked(page))
+      .toContain(`open document:${DOCUMENT_ID}`);
     await screenshot(page, 'feed-comment-shown');
   });
 
-  test('mounting every card and scrolling through the feed marks nothing seen or read', async ({
+  test('mounting every card and scrolling through the feed reads nothing, opens no mail and joins no live viewers', async ({
     page,
   }) => {
+    const openSignals = watchOpenSignals(page);
     await openFeed(page);
     const mounted = new Set(await mountedCards(page));
 
@@ -552,6 +615,12 @@ test.describe('desktop', () => {
     expect(await seen(page)).toEqual([]);
     expect(await notificationsRead(page)).toEqual([]);
     expect(await writes(page)).toEqual([]);
+    // No mail's sender was told it was opened: the unread mail's open message
+    // was in view without its read-receipt pixel or its remote image.
+    expect(openSignals).toEqual([]);
+    // And no channel or document was told the reader has it open, which is
+    // what would list them among its live viewers.
+    expect(await tracked(page)).toEqual([]);
     await expect(
       page.locator('[data-feed-card][aria-current="true"]')
     ).toHaveCount(0);

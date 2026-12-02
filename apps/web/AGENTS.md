@@ -1081,8 +1081,10 @@ answered in place, an email's card with its collapsed and open messages and
 its draft, a comment's card with its thread and, once shown, its document, a
 project embedded in its card, the same feed in a narrow split and in the dark
 theme, and no feed on a phone or with the flag off. One test scrolls through
-every card and checks that nothing was marked seen or read: no row, no
-message's notifications, and no write to any service
+every card and checks that nothing was marked seen or read (no row, no
+message's notifications, no write to any service), that no read-receipt pixel
+or remote image of the unread mail was requested, and that no channel or
+document was told to the gateway as open
 (`NOTIFICATIONS_FEED_SCREENSHOT_DIR` saves its screenshots).
 
 Its `reaction-avatar.browser.e2e.ts` (the view's `?reaction` page) adds a
