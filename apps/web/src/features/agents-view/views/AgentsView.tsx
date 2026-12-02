@@ -90,11 +90,14 @@ import { createPersistedComposerDraft } from '../primitives/composer-draft';
 import { createConversationListView } from '../primitives/conversation-list-view';
 import { useWorkspaceDrawerEntry } from '../primitives/drawer-navigation';
 import { mobileAgentRequest } from '../primitives/mobile-agent-request';
+import { createOpenTeammateDm } from '../primitives/open-teammate-dm';
 import { createWorkspaceMode } from '../primitives/workspace-mode';
 import { agentConversationsSoupInput } from '../queries/agent-conversations-query';
 import { createAgentRosterSource } from '../queries/agent-roster-source';
 import { agentsTour } from '../tour';
+import { AgentDmPane } from './agent-dm-pane';
 import { DesktopAgentsSidebar } from './agents-sidebar/agents-sidebar';
+import { TeammateAgentsSection } from './agents-sidebar/teammate-agents-section';
 import { ArchivedConversations } from './archived-conversations/archived-conversations';
 import {
   type AgentRequest,
@@ -133,7 +136,13 @@ function AgentsMobileList(props: { children: JSX.Element }) {
   );
 }
 
-function AgentsWorkspace(props: { route?: AgentsRoute }) {
+type AgentsViewProps = {
+  route?: AgentsRoute;
+  /** An agent teammate's DM shown in the main pane instead. */
+  dmChannelId?: string;
+};
+
+function AgentsWorkspace(props: AgentsViewProps) {
   const panel = useSplitPanelOrThrow();
   const fromWorkspaceDrawer = useWorkspaceDrawerEntry();
   const inlinePreviewLayout = useInlinePreviewLayout();
@@ -515,6 +524,11 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
       modeForConversation(conversation)
     );
   };
+  // A teammate's DM opens beside the sidebar, as the workspace's own entry.
+  const teammateDm = createOpenTeammateDm({
+    layout,
+    currentId: () => panel.handle.content().id,
+  });
   const actions: ConversationActions = {
     openPullRequest: (pr, event) => {
       if (pr.id) {
@@ -572,9 +586,17 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
       filters={listView.filters()}
       onFilterChange={listView.setSelected}
       onClearFilters={listView.clear}
-      activePage={selected() ? undefined : page()}
+      activePage={selected() || props.dmChannelId ? undefined : page()}
       onOpenPage={openSidebarPage}
       onCreateAgent={(kind) => openPage('agents', kind)}
+      teammates={
+        <TeammateAgentsSection
+          search={search()}
+          activeChannelId={props.dmChannelId}
+          onOpenChannel={teammateDm.show}
+          onOpenTeammate={teammateDm.openTeammate}
+        />
+      }
       onCreateRoutine={() =>
         layout.popoverSplit({ type: 'component', id: 'routine-compose' })
       }
@@ -707,7 +729,7 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
 
           <ViewShell.Main class="overflow-hidden">
             <Show
-              when={page() === 'archived'}
+              when={page() === 'archived' && !props.dmChannelId}
               fallback={
                 <>
                   <ViewTour tour={agentsTour} />
@@ -720,95 +742,114 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
                     }}
                   >
                     <Show
-                      when={selected()?.conversation}
+                      when={
+                        props.dmChannelId ? undefined : selected()?.conversation
+                      }
                       keyed
                       fallback={
-                        <>
-                          <Show
-                            when={
-                              page() !== 'routines' &&
-                              page() !== 'archived' &&
-                              !(
-                                mobileLayout() &&
-                                (mobileList() || page() === 'archived')
-                              )
-                            }
-                          >
-                            <Topbar
-                              title={pageTitle()}
-                              onBack={
-                                mobileLayout() &&
-                                !(page() === 'agents' && fromWorkspaceDrawer())
-                                  ? backToPreviousPage
-                                  : undefined
-                              }
-                            />
-                          </Show>
-                          <div class="body">
-                            <Suspense fallback={<LoadingComposer />}>
-                              <Switch>
-                                <Match when={page() === 'routines'}>
-                                  <RoutinesPage />
-                                </Match>
-                                <Match when={page() === 'connections'}>
-                                  <IntegrationsPage />
-                                </Match>
-                                <Match when={page() === 'agents'}>
-                                  <AgentSettings
-                                    createKind={creatingKind()}
-                                    onCloseCreate={closeCreateAgent}
-                                  />
-                                </Match>
-                              </Switch>
-                              <div
-                                class="contents"
-                                classList={{ hidden: page() !== 'new' }}
+                        <Show
+                          when={props.dmChannelId}
+                          keyed
+                          fallback={
+                            <>
+                              <Show
+                                when={
+                                  page() !== 'routines' &&
+                                  page() !== 'archived' &&
+                                  !(
+                                    mobileLayout() &&
+                                    (mobileList() || page() === 'archived')
+                                  )
+                                }
                               >
-                                <NewChatPage
-                                  showUpdates={
-                                    updatesFlag().enabled && page() === 'new'
-                                  }
-                                  updateSessions={updateSessions()}
-                                  onOpenUpdateSession={(id) => {
-                                    const session = updateSessions().find(
-                                      (item) => item.id === id
-                                    );
-                                    if (session)
-                                      openConversation(
-                                        session,
-                                        false,
-                                        modeForConversation(session)
-                                      );
-                                  }}
-                                  mode={workspace.mode()}
-                                  onModeChange={workspace.setMode}
-                                  requestedAgent={requestedAgent()}
-                                  active={
-                                    !mobileLayout() ||
-                                    (!mobileList() && page() === 'new')
-                                  }
-                                  registerFocus={(focus) => {
-                                    composerFocus = focus;
-                                  }}
-                                  workspaceId={panel.handle.id}
-                                  draft={persistedDraft.draft()}
-                                  onDraftChange={persistedDraft.setDraft}
-                                  roster={rosterSource.roster()}
-                                  rosterLoading={rosterSource.loading()}
-                                  availabilityLoading={rosterSource.availabilityLoading()}
-                                  onStart={startConversation}
-                                  onOpenRoster={openRoster}
-                                  belowComposer={
-                                    <TutorialPill
-                                      tutorial="agents"
-                                      class="self-center"
-                                    />
+                                <Topbar
+                                  title={pageTitle()}
+                                  onBack={
+                                    mobileLayout() &&
+                                    !(
+                                      page() === 'agents' &&
+                                      fromWorkspaceDrawer()
+                                    )
+                                      ? backToPreviousPage
+                                      : undefined
                                   }
                                 />
+                              </Show>
+                              <div class="body">
+                                <Suspense fallback={<LoadingComposer />}>
+                                  <Switch>
+                                    <Match when={page() === 'routines'}>
+                                      <RoutinesPage />
+                                    </Match>
+                                    <Match when={page() === 'connections'}>
+                                      <IntegrationsPage />
+                                    </Match>
+                                    <Match when={page() === 'agents'}>
+                                      <AgentSettings
+                                        createKind={creatingKind()}
+                                        onCloseCreate={closeCreateAgent}
+                                      />
+                                    </Match>
+                                  </Switch>
+                                  <div
+                                    class="contents"
+                                    classList={{ hidden: page() !== 'new' }}
+                                  >
+                                    <NewChatPage
+                                      showUpdates={
+                                        updatesFlag().enabled &&
+                                        page() === 'new'
+                                      }
+                                      updateSessions={updateSessions()}
+                                      onOpenUpdateSession={(id) => {
+                                        const session = updateSessions().find(
+                                          (item) => item.id === id
+                                        );
+                                        if (session)
+                                          openConversation(
+                                            session,
+                                            false,
+                                            modeForConversation(session)
+                                          );
+                                      }}
+                                      mode={workspace.mode()}
+                                      onModeChange={workspace.setMode}
+                                      requestedAgent={requestedAgent()}
+                                      active={
+                                        !mobileLayout() ||
+                                        (!mobileList() && page() === 'new')
+                                      }
+                                      registerFocus={(focus) => {
+                                        composerFocus = focus;
+                                      }}
+                                      workspaceId={panel.handle.id}
+                                      draft={persistedDraft.draft()}
+                                      onDraftChange={persistedDraft.setDraft}
+                                      roster={rosterSource.roster()}
+                                      rosterLoading={rosterSource.loading()}
+                                      availabilityLoading={rosterSource.availabilityLoading()}
+                                      onStart={startConversation}
+                                      onOpenRoster={openRoster}
+                                      belowComposer={
+                                        <TutorialPill
+                                          tutorial="agents"
+                                          class="self-center"
+                                        />
+                                      }
+                                    />
+                                  </div>
+                                </Suspense>
                               </div>
-                            </Suspense>
-                          </div>
-                        </>
+                            </>
+                          }
+                        >
+                          {(channelId) => (
+                            <AgentDmPane
+                              channelId={channelId}
+                              focusRequest={teammateDm.focusRequest()}
+                            />
+                          )}
+                        </Show>
                       }
                     >
                       {(conversation) => (
@@ -954,14 +995,17 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
 }
 
 /** Dedicated Agents workspace used by the new app views layout. */
-export function AgentsView(props: { route?: AgentsRoute }) {
+export function AgentsView(props: AgentsViewProps) {
   return (
     <ListEntityMetadataQueryProvider>
       <StaticMarkdownContext>
         <Suspense fallback={<LoadingComposer />}>
           <SplitPanel.Root>
             <SplitPanel.Body>
-              <AgentsWorkspace route={props.route} />
+              <AgentsWorkspace
+                route={props.route}
+                dmChannelId={props.dmChannelId}
+              />
             </SplitPanel.Body>
           </SplitPanel.Root>
         </Suspense>

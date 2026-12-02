@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
 
 const webDirectory = fileURLToPath(new URL('../../../../../', import.meta.url));
-const port = process.env.TEAMMATE_AGENTS_BROWSER_PORT ?? '3088';
+const port = process.env.AGENTS_TEAMMATES_BROWSER_PORT ?? '3088';
 
 export default defineConfig({
   testDir: '.',
@@ -18,12 +18,12 @@ export default defineConfig({
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
     },
   },
-  // The rail is the desktop Chat sidebar; phones list Chat without it.
+  // The section is in the desktop Agents sidebar only.
   projects: [
     { name: 'desktop', use: { viewport: { width: 1440, height: 800 } } },
   ],
   webServer: {
-    command: `MACRO_DEV_HTTPS=false bunx vite --config src/features/channels-view/browser-test/teammate-agents/vite.config.ts --port ${port} --strictPort`,
+    command: `MACRO_DEV_HTTPS=false bunx vite --config src/features/agents-view/browser-test/teammate-agents/vite.config.ts --port ${port} --strictPort`,
     cwd: webDirectory,
     url: `http://localhost:${port}/app/`,
     reuseExistingServer: false,

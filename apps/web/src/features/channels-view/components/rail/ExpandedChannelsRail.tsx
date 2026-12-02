@@ -74,7 +74,6 @@ import {
   useChannelRailSectionState,
   useChannelRailVirtualizer,
 } from './hooks/useChannelRailState';
-import { TeammateAgentsSection } from './TeammateAgentsSection';
 
 const CHANNEL_TABS: TabOption<ChannelsTab>[] = [
   { value: 'browse', label: 'All' },
@@ -759,11 +758,6 @@ export function ExpandedChannelsRail(props: { search: ChannelRailSearch }) {
     <>
       <ExpandedHeader search={props.search} />
       <ChannelsLiveCallsSidebar />
-      <Show when={props.search.isOpen() || rail.tab() === 'browse'}>
-        <TeammateAgentsSection
-          search={props.search.isOpen() ? props.search.query() : ''}
-        />
-      </Show>
       <div class="flex min-h-0 flex-1 flex-col">
         <div
           ref={(element) => {
