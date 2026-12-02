@@ -30,10 +30,6 @@ import {
 } from './constants';
 import { API_PORT, DATA_MOUNT_PATH, renderServerConfig } from './server-config';
 
-/** The legacy vault's name; the account vault takes it over at the switch. */
-const HOSTNAME = 'openbao-dev.macro-internal.com';
-const API_ADDRESS = `https://${HOSTNAME}`;
-
 /**
  * Resources keep their top-level names (no parent), so moving them into this
  * function changed no URN.
@@ -45,8 +41,12 @@ export function createLegacyVault(args: {
   documentStorageSecurityGroupId: pulumi.Output<string>;
   /** The main account's `macro-internal.com` zone. */
   zoneId: pulumi.Input<string>;
+  /** `openbao:hostname`, which the account vault takes over at the switch. */
+  hostname: string;
 }) {
   const { region, vpc, documentStorageSecurityGroupId, zoneId } = args;
+  const HOSTNAME = args.hostname;
+  const API_ADDRESS = `https://${HOSTNAME}`;
   // The Raft directory on EFS. A restore points this at the restored copy
   // (README "Restore"); changing it replaces the access point.
   const DATA_DIRECTORY = new pulumi.Config().get('dataDirectory') ?? '/openbao';

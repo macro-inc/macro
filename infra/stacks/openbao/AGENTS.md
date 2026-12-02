@@ -19,6 +19,8 @@ guide; [the Pulumi rule](../../../.agents/rules/infra/pulumi.md) covers deploys.
 - `vault.ts`: the account vault in the OpenBao account, plus its main-account
   pieces (PrivateLink endpoint, hostname and certificate validation records,
   logs destination).
+- `seal-key.ts`: the multi-Region seal key, its replica, and the key
+  administration statement every key here starts with.
 - `snapshots.ts`: the Raft snapshot bucket, its key, and their replicas.
 - `topology.ts`: the account vault's stack config (`openbao:nodeCount`,
   `instanceType`, `hostname`, `vpcCidr`, `replicaRegion`,

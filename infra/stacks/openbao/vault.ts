@@ -17,10 +17,11 @@ import {
   stack,
 } from '../../packages/shared';
 import { coparse_api_vpc_filtered_subnets } from '../../packages/vpc';
-import { DEPLOY_ROLE_ARN, OPENBAO_ACCOUNT_ID, openbaoAccount } from './account';
+import { OPENBAO_ACCOUNT_ID, openbaoAccount } from './account';
 import { BASE_NAME, DURABLE, HTTPS_PORT, TAGS } from './constants';
 import { createNetwork, ZONES } from './network';
 import { LAUNCH_HOOK_NAME, renderNodeUserData } from './node-bootstrap';
+import { createSealKey } from './seal-key';
 import {
   createSnapshotStorage,
   SNAPSHOT_PREFIX,
@@ -124,7 +125,6 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
 
   const inAccount = { provider, parent };
   const mainAccountId = aws.getCallerIdentityOutput().accountId;
-  const accountRootArn = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:root`;
   const arnPrefix = (service: string) =>
     `arn:aws:${service}:${region}:${OPENBAO_ACCOUNT_ID}`;
 
@@ -183,103 +183,18 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       instanceProfile,
     };
   });
-  // Administration only, and only by the deploy role or break-glass: no
-  // data-plane actions and no grants. Key administrators can still rewrite a
-  // key policy, so the seal key's policy, grant, disable and deletion events
-  // raise alarms (below). The snapshot key's policy starts with it too.
-  const keyAdministration = {
-    sid: 'AllowKeyAdministration',
-    effect: 'Allow',
-    principals: [{ type: 'AWS', identifiers: [accountRootArn] }],
-    conditions: [
-      {
-        test: 'ArnLike',
-        variable: 'aws:PrincipalArn',
-        values: [DEPLOY_ROLE_ARN, BREAK_GLASS_ROLE_PATTERN],
-      },
-    ],
-    actions: [
-      'kms:CancelKeyDeletion',
-      'kms:CreateAlias',
-      'kms:Delete*',
-      'kms:Describe*',
-      'kms:Disable*',
-      'kms:Enable*',
-      'kms:Get*',
-      'kms:List*',
-      'kms:Put*',
-      'kms:ReplicateKey',
-      'kms:Revoke*',
-      'kms:ScheduleKeyDeletion',
-      'kms:TagResource',
-      'kms:UntagResource',
-      'kms:Update*',
-    ],
-    resources: ['*'],
-  };
-  const sealKeyPolicy = aws.iam.getPolicyDocumentOutput(
-    {
-      statements: [
-        keyAdministration,
-        // The only data-plane use: the node roles, to wrap the root key.
-        {
-          sid: 'AllowOpenBaoSeal',
-          effect: 'Allow',
-          principals: [
-            {
-              type: 'AWS',
-              identifiers: nodePlans.map(({ role }) => role.arn),
-            },
-          ],
-          actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:DescribeKey'],
-          resources: ['*'],
-        },
-      ],
-    },
-    inAccount
-  ).json;
-  const sealAlias = `alias/${BASE_NAME}-${stack}`;
-  // Multi-Region: a vault restored in the replica region from a snapshot
-  // unseals with the replica, which holds the same key material.
-  const sealKey = new aws.kms.Key(
-    `${name}-seal-key`,
-    {
-      description: `OpenBao auto-unseal for ${stack}`,
-      deletionWindowInDays: 30,
-      enableKeyRotation: true,
-      multiRegion: true,
-      policy: sealKeyPolicy,
-      tags,
-    },
-    // Losing this key makes the Raft data unrecoverable.
-    { ...inAccount, ...DURABLE }
-  );
-  new aws.kms.Alias(
-    `${name}-seal-key-alias`,
-    { name: sealAlias, targetKeyId: sealKey.keyId },
-    inAccount
-  );
-  const sealKeyReplica = new aws.kms.ReplicaKey(
-    `${name}-seal-key-replica`,
-    {
-      region: topology.replicaRegion,
-      primaryKeyArn: sealKey.arn,
-      description: `OpenBao auto-unseal for ${stack} (replica)`,
-      deletionWindowInDays: 30,
-      policy: sealKeyPolicy,
-      tags,
-    },
-    { ...inAccount, ...DURABLE }
-  );
-  new aws.kms.Alias(
-    `${name}-seal-key-replica-alias`,
-    {
-      region: topology.replicaRegion,
-      name: sealAlias,
-      targetKeyId: sealKeyReplica.keyId,
-    },
-    inAccount
-  );
+  const { keyAdministration, sealKey, sealKeyReplica } = createSealKey({
+    name,
+    alias: `alias/${BASE_NAME}-${stack}`,
+    stack,
+    accountId: OPENBAO_ACCOUNT_ID,
+    replicaRegion: topology.replicaRegion,
+    nodeRoleArns: nodePlans.map(({ role }) => role.arn),
+    breakGlassRolePattern: BREAK_GLASS_ROLE_PATTERN,
+    tags,
+    provider,
+    parent,
+  });
 
   const snapshots = createSnapshotStorage({
     name,

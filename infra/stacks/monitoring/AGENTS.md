@@ -73,10 +73,10 @@ From `infra/`:
 - `monitors/openbao.ts` reads the `openbao-<env>` log group's lines (OpenBao's
   `acquired lock, enabling active operation` and the snapshot job's
   `openbao raft snapshot saved`), DSS's `KMS refused to sign the OpenBao login
-  JWT` warning, and OpenBao's `vault.*` telemetry, which nothing ships yet;
-  its header is the contract. Declare the snapshot age monitor
-  (`SNAPSHOTS_DEPLOYED`) only once that environment's snapshots run: it alerts
-  on silence.
+  JWT` warning; its header is the contract. Its snapshot age monitor alerts
+  on silence: apply it for an environment only after that vault's first
+  snapshot. Metric monitors (seal, autopilot, Raft, audit) wait for a metrics
+  path from the nodes.
 - `monitors/stripe-inbox.ts` reads the logs `stripe inbox cursor
   dead-lettered`, `stripe inbox dead cursors`, `stripe inbox backlog` and
   `stripe audit mismatch` that

@@ -454,35 +454,29 @@ test('failed bulk items alert only when they last, on complete buckets', () => {
   expect(failed?.inputs.evaluationDelay).toBe(420);
 });
 
-test('OpenBao pages prod for an outage, never dev, and waits for snapshots to run', () => {
+test('OpenBao watches leader churn, snapshot age and signing, paging only prod signing', () => {
   const openbao = monitors().filter((r) => r.name.startsWith('openbao-'));
   expect(openbao.map((r) => r.name).sort()).toEqual([
-    'openbao-audit-failure-dev',
-    'openbao-audit-failure-prod',
-    'openbao-autopilot-unhealthy-dev',
-    'openbao-autopilot-unhealthy-prod',
-    'openbao-failure-tolerance-dev',
-    'openbao-failure-tolerance-prod',
     'openbao-jwt-sign-errors-dev',
     'openbao-jwt-sign-errors-prod',
     'openbao-leader-churn-dev',
     'openbao-leader-churn-prod',
-    'openbao-raft-commit-latency-dev',
-    'openbao-raft-commit-latency-prod',
-    'openbao-sealed-dev',
-    'openbao-sealed-prod',
+    'openbao-snapshot-missing-dev',
+    'openbao-snapshot-missing-prod',
   ]);
-  const sealed = openbao.find((r) => r.name === 'openbao-sealed-prod');
-  expect(sealed?.inputs.query).toBe(
-    'max(last_5m):min:vault.core.unsealed{service:openbao-prod} by {host} < 1'
+  const query = (name: string) =>
+    openbao.find((r) => r.name === name)?.inputs.query;
+  expect(query('openbao-snapshot-missing-prod')).toBe(
+    'logs("service:openbao-prod \\"openbao raft snapshot saved\\"").index("*").rollup("count").last("2h") < 1'
   );
-  expect(sealed?.inputs.message).toContain('@webhook-goalert{{/is_alert}}');
+  expect(query('openbao-leader-churn-prod')).toBe(
+    'logs("service:openbao-prod \\"acquired lock, enabling active operation\\"").index("*").rollup("count").last("1h") > 2'
+  );
+  const signing = openbao.find(
+    (r) => r.name === 'openbao-jwt-sign-errors-prod'
+  );
+  expect(signing?.inputs.message).toContain('@webhook-goalert{{/is_alert}}');
   for (const dev of openbao.filter((r) => r.name.endsWith('-dev'))) {
     expect(handles(dev.inputs.message)).toEqual([]);
   }
-  expect(
-    openbao.find((r) => r.name === 'openbao-leader-churn-prod')?.inputs.query
-  ).toBe(
-    'logs("service:openbao-prod \\"acquired lock, enabling active operation\\"").index("*").rollup("count").last("1h") > 2'
-  );
 });

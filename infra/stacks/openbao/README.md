@@ -488,28 +488,28 @@ move between accounts or seal keys. In order, each with its own go:
    (`-recovery-shares=5 -recovery-threshold=3 -recovery-pgp-keys=...`, never
    into Doppler), enable the snapshot login ("Raft snapshots"), provision,
    and revoke the root token.
-4. Once the first snapshot is in the bucket, set `SNAPSHOTS_DEPLOYED.prod` in
-   `infra/stacks/monitoring/monitors/openbao.ts` and apply the monitoring
-   stack.
+4. Once the first snapshot is in the bucket, apply the monitoring stack
+   (`monitors/openbao.ts`; its snapshot age monitor alerts on silence).
 
 ### Monitoring
 
-`infra/stacks/monitoring/monitors/openbao.ts` declares, per environment:
-sealed node, leader churn, autopilot health and failure tolerance, Raft commit
-latency, audit device failures, snapshot age over two hours, and KMS refusing
-DSS's `Sign`. Leader churn and snapshot age read this stack's logs, which reach
-Datadog today; the `Sign` monitor reads DSS's logs. The rest read OpenBao's
-telemetry metrics (`vault.*`), which nothing ships yet: the nodes run no
-Datadog agent and have no route to Datadog, so those monitors show no data
-until a metrics path exists. Meanwhile the in-account CloudWatch alarms
-("Alarms" above) cover node health, but they notify only an SNS topic nobody
-subscribes to.
+`infra/stacks/monitoring/monitors/openbao.ts` declares, per environment, the
+monitors whose data reaches Datadog today: leader churn and snapshot age over
+two hours (this stack's logs), and KMS refusing DSS's `Sign` (DSS's logs). Seal
+state, autopilot health and failure tolerance, Raft commit latency and audit
+failures need OpenBao's telemetry (`vault.core.unsealed`, `vault.autopilot.*`,
+`vault.raft.commitTime`, `vault.audit.*`), which nothing ships: the nodes run
+no Datadog agent and have no route to Datadog. Those monitors come with that
+metrics path. Meanwhile the in-account CloudWatch alarms ("Alarms" above)
+cover node health and sealed nodes (unhealthy NLB targets), but they notify
+only an SNS topic nobody subscribes to.
 
 ### Still to build
 
 - **Telemetry:** a metrics path from the nodes to Datadog (a Datadog agent
   over Datadog's PrivateLink endpoints, or the CloudWatch agent with a Datadog
-  integration for this account), and the server's `telemetry` stanza.
+  integration for this account), the server's `telemetry` stanza, and with
+  them the seal, autopilot, Raft commit and audit failure monitors.
 - **Alarm delivery:** subscribe `openbao-alarms-<stack>` to on-call.
 - **Node certificate expiry** alert.
 - **Credentials and provisioning:** a scoped provisioner identity and

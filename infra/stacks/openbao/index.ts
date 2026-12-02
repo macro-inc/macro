@@ -50,6 +50,7 @@ const legacy = topology.legacyVault
       vpc,
       documentStorageSecurityGroupId,
       zoneId: zone.zoneId,
+      hostname: topology.hostname,
     })
   : undefined;
 export const address = legacy?.address;
