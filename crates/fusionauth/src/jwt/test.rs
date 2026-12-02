@@ -70,3 +70,20 @@ async fn revoke_refresh_token_reports_a_server_error() {
         Some(upstream_error::UpstreamFailure::Unavailable)
     );
 }
+
+#[tokio::test]
+async fn revoke_refresh_token_gives_up_on_a_server_that_never_answers() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/api/jwt/refresh"))
+        .respond_with(ResponseTemplate::new(200).set_delay(super::revoke::REVOKE_TIMEOUT * 10))
+        .mount(&server)
+        .await;
+
+    let started = std::time::Instant::now();
+    client(server.uri())
+        .revoke_refresh_token("refresh-token")
+        .await
+        .expect_err("a revocation past its deadline must fail");
+    assert!(started.elapsed() < super::revoke::REVOKE_TIMEOUT * 5);
+}
