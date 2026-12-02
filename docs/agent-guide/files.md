@@ -70,16 +70,16 @@ document, and stays in the file tabs. Verify moving one into a nested folder
 shared with another user, that user opening it from the folder, and moving it
 back to root, by **Remove from folder** or a drop on the sidebar's **Drive**
 row. Each move toasts success once. Drive lists databases and forms from the same
-Soup page as files (`databaseFilter` and `formFilter`), so the move's Soup
-patch refiles the row; other views' database and form lists are refiled at
-once and re-read. Deleting a folder trashes the
+Soup page as files (`databaseFilter` and `formFilter`); a move re-reads that
+page once it settles, so the row changes folder after the write's round trip.
+Other views' database and form lists are refiled at once and re-read. Deleting a folder trashes the
 documents and chats inside it but returns its databases and forms (and those in
 its subfolders) to the root, without the sharing the folder passed down; they show
 no folder chip, even after a reload, and restoring the folder does not file them
 again. Databases have no view history and do not appear in **Recent** or
 **Email attachments**; they sort by the page's timestamp like files, and last
-under **Last viewed**. Search matches the databases and forms already loaded
-on the page by name, since search indexes neither. **Shared with me** labels a
+under **Last viewed**. Search matches the tab's or folder's databases and
+forms by name, the first 500 A to Z, since search indexes neither. **Shared with me** labels a
 row shared through a channel (`#name`), a team, or a DM; a direct share has no
 label.
 

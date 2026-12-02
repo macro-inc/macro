@@ -281,10 +281,10 @@ an own write reads every mounted GraphQL list again.
   entity; never invalidate every Soup list, which once saturated the production
   replica. Delivery is at least once.
 
-**Own catalog** (forms, databases): no Soup kind. Return `None` from
-`GraphqlSoupEntityType::try_new`, error in the `graphql_soup` loader arm, and
-list the kind through its own query merged into Drive (section 15). It will not
-appear in Home or Recent; say so in the PR.
+**Opt-in Soup kind** (forms, databases): a Soup kind that lists only through
+its own filter (`formFilter`, `databaseFilter`), which needs a positive
+literal, so lists that don't name it never get it. Drive names it (section
+15). It will not appear in Home or Recent; say so in the PR.
 
 ## 9. GraphQL
 
