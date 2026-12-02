@@ -1280,7 +1280,8 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   centered actionable list states raised toward the toolbar and shared skeletons,
   with separate search-empty and retry states. Company/contact touch headers use a
   Switch view drawer that honors host collapse and square copy-link islands; keep
-  phone breadcrumbs above the switcher and leave the workspace view strip unchanged.
+  phone breadcrumbs above the switcher; the workspace list's row names its view
+  after Show sidebar, whose sheet switches views.
   Open linked items under their Customers source URL; typed record sections append
   only `<id>` and reject redundant typed URLs. Workspace activity and record
   Files/overview notes retain item metadata on their own scoped routes. Keep

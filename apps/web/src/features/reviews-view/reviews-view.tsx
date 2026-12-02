@@ -23,7 +23,6 @@ import {
   prLinksTarget,
   usePrLinksQuery,
 } from '@block-pr/queries/pr-links-query';
-import { type PillTabItem, PillTabs } from '@components/app/mobile/PillTabs';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
@@ -78,7 +77,6 @@ import { reviewsHostedContent } from './reviews-hosted-content';
 import { reviewsTabSearch, reviewsTabSearchCodec } from './reviews-tab-search';
 import {
   DEFAULT_REVIEWS_FILTERS,
-  REVIEWS_SCOPES,
   type ReviewsFilterId,
   type ReviewsFilterSelection,
   type ReviewsLayout,
@@ -97,9 +95,6 @@ const REVIEW_SCOPE_TITLES: Record<ReviewsScope, string> = {
   involving: 'Involves me',
   review_requests: 'Review requests',
 };
-const REVIEW_SCOPE_TABS: PillTabItem<ReviewsScope>[] = REVIEWS_SCOPES.map(
-  (scope) => ({ value: scope, label: REVIEW_SCOPE_TITLES[scope] })
-);
 /** The board's status filter: open pull requests on their way, and merged ones. */
 const BOARD_STATUSES = ['open', 'merged'];
 
@@ -371,17 +366,14 @@ function ReviewsRoot() {
         <ReviewsListTopBar />
         <ViewShell.Header>
           <div class="flex min-w-0 flex-col gap-3">
+            {/* The sidebar sheet switches scopes; the row names the one shown. */}
             <div class="flex h-10 min-w-0 flex-1 items-center gap-2">
-              <PillTabs
-                scrollable
-                leading={
-                  <ViewSidebar.Toggle action="expand" presentation="pill" />
-                }
-                items={REVIEW_SCOPE_TABS}
-                value={scope()}
-                onChange={selectScope}
-              />
-              <ReviewsFilterDrawer {...controls()} />
+              <ViewSidebar.Toggle action="expand" presentation="pill" />
+              <ViewShell.PaneTitle>{scopeTitle()}</ViewShell.PaneTitle>
+              <div class="ml-auto flex shrink-0 items-center gap-2">
+                <ReviewsFilterDrawer {...controls()} />
+                <ViewShell.HidePaneButton />
+              </div>
             </div>
             <SearchBar
               label="Search reviews"
@@ -528,6 +520,7 @@ function ReviewsRoot() {
           <ViewShell.Root
             contentLayout="collection"
             asidePreferenceKey="reviews"
+            titledLeftPane
             resizable
             aside={{ preserveDuringResize: false }}
             main={{ preferredWidth: 640 }}

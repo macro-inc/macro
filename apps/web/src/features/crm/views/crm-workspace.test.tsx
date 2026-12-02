@@ -65,6 +65,10 @@ vi.mock('@app/components/view-shell', () => ({
     Aside: (props: ParentProps) => props.children,
     Main: (props: ParentProps) => props.children,
     Header: (props: ParentProps) => <header>{props.children}</header>,
+    PaneTitle: (props: ParentProps) => (
+      <h1 data-view-shell-pane-title>{props.children}</h1>
+    ),
+    HidePaneButton: () => null,
   },
   ViewSidebar: {
     Title: (props: ParentProps) => <h1>{props.children}</h1>,
@@ -183,6 +187,8 @@ vi.mock('../components/crm-sidebar', () => ({
     onSettings: () => void;
     canAccess: boolean;
     canCreateList: boolean;
+    lists: { id: string; name: string }[];
+    listsEnabled: boolean;
     onNewList: () => void;
     onImport: () => void;
   }) => (
@@ -194,6 +200,32 @@ vi.mock('../components/crm-sidebar', () => ({
         <button type="button" onClick={() => props.onNavigate('people')}>
           People
         </button>
+        <For
+          each={[
+            ['Sales Tasks', 'tasks'],
+            ['Sales Email', 'email'],
+            ['Sales Notes', 'notes'],
+            ['Sales Calls', 'calls'],
+          ]}
+        >
+          {([label, id]) => (
+            <button type="button" onClick={() => props.onNavigate(id)}>
+              {label}
+            </button>
+          )}
+        </For>
+        <Show when={props.listsEnabled}>
+          <For each={props.lists}>
+            {(list) => (
+              <button
+                type="button"
+                onClick={() => props.onNavigate(`list:${list.id}`)}
+              >
+                {list.name}
+              </button>
+            )}
+          </For>
+        </Show>
         <button type="button" onClick={props.onNewList}>
           New list
         </button>
@@ -412,69 +444,46 @@ function setup(
   return { activeTab, record, captureEntryState, setActivityFlag };
 }
 
-it('keeps sidebar destinations in the mobile header when switching records, pipelines and lists', () => {
+const sidebar = () =>
+  within(screen.getByRole('navigation', { name: 'CRM sidebar' }));
+const paneTitle = () =>
+  document.querySelector('[data-view-shell-pane-title]')?.textContent;
+
+it('names the shown view after Show sidebar as the sidebar switches records, pipelines and lists', () => {
   const { activeTab } = setup();
-  const tabs = () =>
-    within(screen.getByRole('navigation', { name: 'CRM views' }));
   expect(
     screen.queryByRole('group', { name: 'Navigation controls' })
   ).toBeNull();
-  expect(
-    tabs().getByRole('button', { name: 'Companies', pressed: true })
-  ).toBeTruthy();
-  fireEvent.click(tabs().getByRole('button', { name: 'People' }));
+  expect(screen.getByRole('button', { name: 'Show navigation' })).toBeTruthy();
+  expect(screen.queryByRole('tab')).toBeNull();
+  expect(paneTitle()).toBe('Companies');
+  fireEvent.click(sidebar().getByRole('button', { name: 'People' }));
   expect(activeTab()).toBe('people');
-  expect(
-    tabs().getByRole('button', { name: 'People', pressed: true })
-  ).toBeTruthy();
-  fireEvent.click(tabs().getByRole('button', { name: 'Sales' }));
+  expect(paneTitle()).toBe('People');
+  fireEvent.click(sidebar().getByRole('button', { name: 'Sales' }));
   expect(activeTab()).toBe('pipeline:sales');
   expect(screen.getByText('Sales table')).toBeTruthy();
-  expect(
-    tabs().getByRole('button', { name: 'Sales', pressed: true })
-  ).toBeTruthy();
-  fireEvent.click(tabs().getByRole('button', { name: 'Favorites' }));
+  expect(paneTitle()).toBe('Sales');
+  fireEvent.click(sidebar().getByRole('button', { name: 'Favorites' }));
   expect(activeTab()).toBe('list:favorites');
-  expect(
-    tabs().getByRole('button', { name: 'Favorites', pressed: true })
-  ).toBeTruthy();
-});
-
-it('omits lists when that feature is disabled', () => {
-  fixture.listsEnabled = false;
-  setup();
-  const tabs = within(screen.getByRole('navigation', { name: 'CRM views' }));
-  expect(
-    tabs
-      .getAllByRole('button')
-      .filter((button) => button.hasAttribute('aria-pressed'))
-      .map((button) => button.textContent)
-  ).toEqual([
-    'Companies',
-    'People',
-    'Sales Tasks',
-    'Sales Email',
-    'Sales Notes',
-    'Sales Calls',
-    'Sales',
-  ]);
+  expect(paneTitle()).toBe('Favorites');
 });
 
 it('opens each CRM activity feed instead of the company list', () => {
   const { activeTab } = setup();
-  const tabs = within(screen.getByRole('navigation', { name: 'CRM views' }));
   for (const [label, id] of [
     ['Sales Tasks', 'tasks'],
     ['Sales Email', 'email'],
     ['Sales Notes', 'notes'],
     ['Sales Calls', 'calls'],
   ]) {
-    fireEvent.click(tabs.getByRole('button', { name: label }));
+    fireEvent.click(sidebar().getByRole('button', { name: label }));
     expect(activeTab()).toBe(id);
     expect(screen.getByText(`${id} feed`)).toBeTruthy();
     expect(screen.queryByText('Record list')).toBeNull();
+    expect(paneTitle()).toBe(label);
   }
-  fireEvent.click(tabs.getByRole('button', { name: 'Companies' }));
+  fireEvent.click(sidebar().getByRole('button', { name: 'Companies' }));
   expect(screen.getByText('Record list')).toBeTruthy();
 });
 
@@ -659,9 +668,8 @@ it('retains an individually shared pipeline while denying the records workspace'
   expect(screen.getByText('Sales table')).toBeTruthy();
   setAllowed(false);
   expect(screen.getByText('Sales table')).toBeTruthy();
-  const tabs = within(screen.getByRole('navigation', { name: 'CRM views' }));
-  expect(tabs.queryByRole('tab', { name: 'Companies' })).toBeNull();
-  expect(tabs.queryByText('Favorites')).toBeNull();
+  expect(sidebar().queryByRole('button', { name: 'Companies' })).toBeNull();
+  expect(sidebar().queryByText('Favorites')).toBeNull();
   workspace.activeTab();
   fixture.workspace &&
     (fixture.workspace as { setActiveTab(tab: string): void }).setActiveTab(
@@ -680,16 +688,15 @@ it.each([false, true])(
     fixture.canAccess = () => false;
     const { activeTab } = setup();
     expect(screen.getByText("You don't have access to CRM")).toBeTruthy();
-    const navigation = within(
-      screen.getByRole('navigation', {
-        name: touch ? 'CRM views' : 'CRM sidebar',
-      })
-    );
-    if (!touch)
+    if (touch)
+      expect(
+        screen.getByRole('button', { name: 'Show navigation' })
+      ).toBeTruthy();
+    else
       expect(
         screen.getByRole('group', { name: 'Navigation controls' })
       ).toBeTruthy();
-    fireEvent.click(navigation.getByRole('button', { name: 'Sales' }));
+    fireEvent.click(sidebar().getByRole('button', { name: 'Sales' }));
     expect(activeTab()).toBe('pipeline:sales');
     expect(screen.getByText('Sales table')).toBeTruthy();
     expect(screen.queryByText('Record list')).toBeNull();
@@ -722,20 +729,19 @@ it.each([
     if (detail === 'record')
       record.open([{ type: 'company', id: 'company', name: '' }]);
     else record.openItem({ itemType: 'document', itemId: 'shared-note' });
-    expect(screen.queryByRole('navigation', { name: 'CRM views' })).toBeNull();
+    const toggle = () =>
+      screen.queryByRole('button', { name: 'Show navigation' });
+    expect(toggle()).toBeNull();
 
     setAllowed(false);
-    const navigation = screen.queryByRole('navigation', {
-      name: 'CRM views',
-    });
     if (!canNavigate) {
-      expect(navigation).toBeNull();
+      expect(toggle()).toBeNull();
       return;
     }
-    const tabs = within(screen.getByRole('navigation', { name: 'CRM views' }));
-    expect(tabs.queryByRole('button', { name: 'Companies' })).toBeNull();
-    expect(tabs.queryByRole('button', { name: 'Favorites' })).toBeNull();
-    fireEvent.click(tabs.getByRole('button', { name: 'Sales' }));
+    expect(toggle()).toBeTruthy();
+    expect(sidebar().queryByRole('button', { name: 'Companies' })).toBeNull();
+    expect(sidebar().queryByRole('button', { name: 'Favorites' })).toBeNull();
+    fireEvent.click(sidebar().getByRole('button', { name: 'Sales' }));
     expect(activeTab()).toBe('pipeline:sales');
     expect(record.records()).toEqual([]);
     expect(record.item()).toBeUndefined();
@@ -779,10 +785,7 @@ it.each(['pending', 'error'] as const)(
     fixture.canAccess = () => false;
     fixture.accessState = () => state;
     const { activeTab } = setup();
-    const navigation = within(
-      screen.getByRole('navigation', { name: 'CRM views' })
-    );
-    fireEvent.click(navigation.getByRole('button', { name: 'People' }));
+    fireEvent.click(sidebar().getByRole('button', { name: 'People' }));
     expect(activeTab()).toBe('people');
     expect(screen.queryByText('Record list')).toBeNull();
     expect(screen.queryByText("You don't have access to CRM")).toBeNull();

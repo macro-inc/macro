@@ -1,14 +1,15 @@
 # Customers (CRM)
 
-On touch, CRM lists fill their pane behind floating filter controls and a list-local top fade. Activity controls stack below the main navigation pills; their combined measured height clears the first row.
+On touch, CRM lists fill their pane behind floating filter controls and a list-local top fade. Activity controls stack below the row that names the current view; their combined measured height clears the first row.
 
 ## Customers (CRM) — `/app/companies`
 
 Desktop navigation docks above 720px and overlays at narrower widths. On wide
 touch, the selected list or pipeline stays left of the empty or selected record,
-item, or settings preview. Show sidebar leads the list's filter pills and opens
-sub-view navigation in a sheet; selecting a destination dismisses it. Narrow
-touch navigation is unchanged.
+item, or settings preview, and **Hide side pane** gives an open one the width.
+On touch the list's row names the current view (Companies, People, an activity
+feed, a pipeline or a list) after Show sidebar, which opens sub-view navigation
+in a sheet; selecting a destination dismisses it.
 Its **New** menu creates a **Company**, a **Contact**, or a **Pipeline** (Pipeline
 only when pipelines are enabled). The new-pipeline dialog's type menu
 (**Companies**, **Contacts**, **Generic**) shows the same icon, title and
@@ -388,7 +389,7 @@ also dismiss it. Focus returns to the section trigger. Contacts do not show Team
 A Customers record link with a section (`/app/companies/company/<id>/team`)
 opens on a phone on that section of the record's own page; a section the
 record type lacks opens Overview.
-The workspace's scrollable mobile view strip is unchanged. Copy-link islands are 40px square on touch with
+The workspace list's touch row names its view after Show sidebar. Copy-link islands are 40px square on touch with
 a 24px icon. Verify both record types, section changes, dismissal, copy feedback,
 and header fit at phone and tablet widths.
 

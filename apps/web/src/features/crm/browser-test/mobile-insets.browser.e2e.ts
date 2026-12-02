@@ -71,23 +71,12 @@ for (const device of [
           await button.click();
           await expect(page.getByText('Selected: tasks')).toBeVisible();
         } else {
-          const button = page.getByRole('button', {
-            name: 'People',
-            exact: true,
-          });
-          await expect(button).toBeVisible({ timeout: 30000 });
-          const box = await button.boundingBox();
+          const row = page.locator('[data-list-row]');
+          await expect(row).toBeVisible({ timeout: 30000 });
+          const box = await row.boundingBox();
           const top = device.hasTouch ? (surface === 'reviews' ? 100 : 55) : 16;
           expect(box!.y).toBeGreaterThanOrEqual(top);
           expect(box!.y).toBeLessThan(top + 5);
-          await button.click();
-          await expect(page.getByText('Selected: people')).toBeVisible();
-          await page
-            .getByRole('button', { name: 'Sales', exact: true })
-            .click();
-          await expect(
-            page.getByText('Selected: pipeline:sales')
-          ).toBeVisible();
         }
         await page.screenshot({
           path: testInfo.outputPath(`${surface}-${device.name}.png`),
