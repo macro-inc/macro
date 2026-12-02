@@ -44,7 +44,7 @@ fn request(record: &Record, agent: &MacroUserIdStr<'static>, limits: RequestLimi
         team: record.metadata.team_id,
         item: record.metadata.id,
         agent: agent.clone(),
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         permission: Permission::View,
         human_creator: Some(record.user_id.clone()),
         request_id: Uuid::now_v7(),
@@ -206,7 +206,7 @@ async fn agent_intents_bind_their_publisher_and_audit_with_completion(pool: PgPo
     let wake = Uuid::now_v7();
     let publisher = IntentAgent {
         agent: agent.clone(),
-        wake: crate::domain::agent::WakeId(wake),
+        wake: agent_wake::WakeId(wake),
         action: AgentAction::AgentUpdate,
     };
     let mut next = record.clone();
@@ -256,7 +256,7 @@ async fn agent_intents_bind_their_publisher_and_audit_with_completion(pool: PgPo
     assert!(matches!(aliased, Err(Error::Conflict)));
     // The same publisher retrying with a new wake keeps the original wake.
     let retry = IntentAgent {
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         ..publisher
     };
     AgentRepository::stage(&repository, operation, &next, &retry)
@@ -302,7 +302,7 @@ async fn agent_enrollment_staging_rejects_foreign_or_settled_keys(pool: PgPool) 
     let wake = Uuid::now_v7();
     let publisher = IntentAgent {
         agent: agent.clone(),
-        wake: crate::domain::agent::WakeId(wake),
+        wake: agent_wake::WakeId(wake),
         action: AgentAction::AgentTotpSetup,
     };
     AgentRepository::stage_totp(&repository, team, record.metadata.id, key, &publisher)
@@ -312,7 +312,7 @@ async fn agent_enrollment_staging_rejects_foreign_or_settled_keys(pool: PgPool) 
         AgentRepository::stage_totp(&repository, team, other.metadata.id, key, &publisher).await;
     assert!(matches!(foreign, Err(Error::Conflict)));
     let resumed = IntentAgent {
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         ..publisher.clone()
     };
     AgentRepository::stage_totp(&repository, team, record.metadata.id, key, &resumed)
@@ -424,7 +424,7 @@ async fn staging_refuses_an_operation_id_already_naming_an_audit_entry(pool: PgP
     next.metadata.version = 2;
     let update = IntentAgent {
         agent: agent.clone(),
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         action: AgentAction::AgentUpdate,
     };
 
@@ -488,7 +488,7 @@ async fn human_and_agent_publication_never_share_an_enrollment_or_intent_id(pool
     let agent = account(&pool, "macro|agent@example.test", true).await;
     let setup = IntentAgent {
         agent: agent.clone(),
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         action: AgentAction::AgentTotpSetup,
     };
     let enrolled = TotpKeyId(Uuid::now_v7());
@@ -673,7 +673,7 @@ async fn an_overlapping_human_intent_and_enrollment_reserve_one_operation(pool: 
     let agent = account(&pool, "macro|agent@example.test", true).await;
     let setup = IntentAgent {
         agent,
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         action: AgentAction::AgentTotpSetup,
     };
     let mut next = record.clone();
@@ -733,7 +733,7 @@ async fn an_overlapping_agent_update_and_enrollment_reserve_one_operation(pool: 
     next.metadata.version = current.metadata.version + 1;
     let update = IntentAgent {
         agent: agent.clone(),
-        wake: crate::domain::agent::WakeId(Uuid::now_v7()),
+        wake: agent_wake::WakeId(Uuid::now_v7()),
         action: AgentAction::AgentUpdate,
     };
     let setup = IntentAgent {

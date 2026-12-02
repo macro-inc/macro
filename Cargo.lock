@@ -668,6 +668,7 @@ dependencies = [
  "agent_session",
  "agent_session_realtime",
  "agent_trigger",
+ "agent_wake",
  "ai_billing",
  "ai_tools",
  "ai_toolset",
@@ -833,6 +834,8 @@ dependencies = [
  "system_properties",
  "task_date_firings",
  "team_agents",
+ "teammate_billing",
+ "teammate_work_log",
  "teams",
  "tempfile",
  "thiserror 2.0.18",
@@ -1221,6 +1224,16 @@ dependencies = [
  "system_properties",
  "tokio",
  "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_wake"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "thiserror 2.0.18",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -16143,6 +16156,7 @@ name = "passwords"
 version = "0.1.0"
 dependencies = [
  "agent_credentials",
+ "agent_wake",
  "async-trait",
  "axum",
  "chrono",
@@ -21676,6 +21690,41 @@ dependencies = [
  "tracing",
  "user_api_key",
  "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammate_billing"
+version = "0.1.0"
+dependencies = [
+ "agent_wake",
+ "chrono",
+ "macro_db_migrator",
+ "macro_user_id",
+ "rootcause",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammate_work_log"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_db_migrator",
+ "macro_user_id",
+ "model-entity",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]
