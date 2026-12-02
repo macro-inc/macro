@@ -2,12 +2,14 @@
 
 use model_entity::EntityType;
 use sqlx::PgPool;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const BATCH_SIZE: i64 = 500;
 /// Attempts per batch before a lock timeout, deadlock, or serialization failure
 /// stops the run. A batch that stays blocked this long needs an operator.
 const MAX_ATTEMPTS: u32 = 30;
+/// How often a run logs its progress at info; every batch logs at debug.
+const PROGRESS_EVERY: Duration = Duration::from_secs(10);
 
 /// What a backfill did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +30,7 @@ pub async fn run(pool: &PgPool) -> Result<Backfill, sqlx::Error> {
         .fetch_one(pool)
         .await?;
     let mut total = 0;
+    let mut logged_at = Instant::now();
     for kind in [EntityType::Chat, EntityType::Document, EntityType::Project] {
         let mut cursor = String::new();
         let mut attempts = 0;
@@ -70,8 +73,14 @@ pub async fn run(pool: &PgPool) -> Result<Backfill, sqlx::Error> {
             attempts = 0;
             total += ids.len() as u64;
             cursor = ids.last().cloned().unwrap_or_default();
-            tracing::info!(%kind, %cursor, total, "backfilled source items");
+            if logged_at.elapsed() >= PROGRESS_EVERY {
+                tracing::info!(%kind, %cursor, total, "backfilled source items");
+                logged_at = Instant::now();
+            } else {
+                tracing::debug!(%kind, %cursor, total, "backfilled source items");
+            }
         }
+        tracing::info!(%kind, total, "backfilled every source item of this kind");
     }
     sqlx::query!("ANALYZE source_items").execute(pool).await?;
     let readable = match maintained_since {

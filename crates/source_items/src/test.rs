@@ -1,4 +1,4 @@
-use crate::{audit, backfill};
+use crate::{audit, backfill, status};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Acquire, PgConnection, PgPool};
 
@@ -1049,4 +1049,44 @@ async fn installing_does_not_wait_for_readers(pool: PgPool) -> Result<(), sqlx::
     grant(&mut conn, "document", DOC, OWNER, "user").await?;
     assert_eq!(rows(&mut conn, DOC).await?.len(), 1);
     assert_exact(&pool).await
+}
+
+/// The status an operator reads before the backfill, after it, and once maintenance is off.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../fixtures", scripts("triggers"))
+)]
+async fn status_follows_maintenance_and_the_backfill(pool: PgPool) -> Result<(), sqlx::Error> {
+    let before = status::read(&pool).await?;
+    assert!(!before.in_recovery);
+    assert!(!status::in_recovery(&pool).await?);
+    assert_eq!(before.enabled_triggers, 20);
+    assert!(before.maintained_since.is_some());
+    assert_eq!(before.backfilled_at, None);
+    assert!(!before.exact);
+    assert_eq!(
+        before.unusable_indexes,
+        Vec::<String>::new(),
+        "the migrations build every read index"
+    );
+    assert_eq!(before.logical_slots, Vec::<String>::new());
+    assert_eq!(before.replay_lag, None);
+
+    assert!(backfill::run(&pool).await?.readable);
+    let after = status::read(&pool).await?;
+    assert!(after.backfilled_at.is_some());
+    assert!(after.exact);
+
+    sqlx::query!("DROP INDEX idx_document_owner_updated_live")
+        .execute(&pool)
+        .await?;
+    sqlx::query!("SELECT source_items_remove_triggers()")
+        .execute(&pool)
+        .await?;
+    let off = status::read(&pool).await?;
+    assert_eq!(off.enabled_triggers, 0);
+    assert_eq!(off.maintained_since, None);
+    assert!(!off.exact);
+    assert_eq!(off.unusable_indexes, ["idx_document_owner_updated_live"]);
+    Ok(())
 }
