@@ -1,0 +1,24 @@
+services/transcription/AGENTS.md
+  s_4414d51b53012d::t_00863f80f4d729 36-38
+  s_4414d51b53012d::t_0ce969a48f1335 30-32
+tooling/xtask/crates/xtask_workflows/src/workflows/release_production.rs
+  s_4414d51b53012d::t_d8aa3660051349 4-6
+docs/development/infrastructure.md
+  s_4414d51b53012d::t_c683359d769dcf 172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5933644f3e26160b9e92bf740649b7186853a90b",
+  "prompts": {},
+  "sessions": {
+    "s_4414d51b53012d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "49e68931-83fd-458d-a0c4-5554d5754281",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
