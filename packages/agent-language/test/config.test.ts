@@ -62,6 +62,24 @@ describe('config checks', () => {
       withHandles({ X: { methods: { y: { returns: 'handle' } } } }),
     ],
     ['an unknown key', { ...BASE, extra: 1 }],
+    [
+      'a method that overrides an ancestor method',
+      withHandles({
+        Contact: {
+          extends: 'Entity',
+          methods: { archive: { returns: 'data' } },
+        },
+      }),
+    ],
+    [
+      'a prop that overrides an ancestor prop',
+      withHandles({ Contact: { extends: 'Entity', props: ['id'] } }),
+    ],
+    ['a builtin root', { ...BASE, root: 'Object' }],
+    [
+      'extends naming a prototype member',
+      withHandles({ X: { extends: 'hasOwnProperty' } }),
+    ],
     ['a root that is not an identifier', { ...BASE, root: 'a.b' }],
   ];
   for (const [name, config] of bad)

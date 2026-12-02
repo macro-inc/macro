@@ -349,7 +349,11 @@ export class Acceptor {
         return;
       case 'AwaitExpression':
       case 'CallExpression':
+        this.expression(node, ctx);
+        return;
       case 'ChainExpression':
+        if (node.expression.type !== 'CallExpression')
+          throw outside(node, 'An expression statement of an optional read');
         this.expression(node, ctx);
         return;
       default:
@@ -441,6 +445,12 @@ export class Acceptor {
           )
             throw outside(property.key, 'This object key');
           checkKeyName(key, property.key);
+          if (PLAIN_DATA_METHODS.has(key) || CALLBACK_METHODS.has(key))
+            throw fail(
+              'D5',
+              `"${key}" is a data method's name, so it is never an object key`,
+              property.key
+            );
           this.expression(property.value as Expression, ctx);
         }
         return;
@@ -649,8 +659,7 @@ export class Acceptor {
               replacer
             );
         }
-        const arrowAt = object.name === 'JSON' && name === 'parse' ? 1 : -1;
-        this.arguments(node.arguments, ctx, (i) => i === arrowAt);
+        this.arguments(node.arguments, ctx, () => false);
         return;
       }
     }

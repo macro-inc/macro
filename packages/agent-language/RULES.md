@@ -54,11 +54,16 @@ rules; the analysis is then the set of SDK methods it can call.
    `(await macro.documents.byTeamSlug(s)).rename("x")`. No promise may float:
    every call finishes before the program returns, so a run's record of calls
    is complete.
-5. **Data is inert.** A data value is never called by program syntax, never
-   passed as a callback, never stored on a prototype, and program-made objects
-   carry no coercion or thenable hooks. That is why computed access (`x[k]`)
-   on data is safe even if it reaches `constructor`: nothing can call what it
-   returns.
+5. **Functions inside data are never called.** Data may hold function
+   values: computed access (`""[k][k]` with `k = "constructor"`) reaches the
+   `Function` constructor, and a static read reaches builtins (`[].values`).
+   The invariant is that no such value can sit where something calls it.
+   Program syntax calls only the five callee forms (S8); a data method is
+   called by name (B2), and no object the program makes has an own property
+   with a data method's name (D5) or a hook name (D1), so `x.join(...)` always
+   runs the builtin `join`; callbacks are always inline arrows; prototypes are
+   never written (S5); and nothing attaches a function under a runtime-chosen
+   key (no `Object.fromEntries`, no `JSON.parse` reviver).
 6. **Parser.** We parse with acorn (a spec-conformant ECMAScript parser) and
    then accept only an allow-list of ESTree node types and fields (GRAMMAR.md's
    ESTree table). A hand-written parser would make the grammar and the parser one
@@ -134,8 +139,7 @@ Each rule: the rule, then why.
   recursion. *Why: every invocation of every function is a visible call site,
   and analyzing functions by inlining terminates.*
 - **F3.** An inline arrow appears only as a callback argument of a data method
-  that takes one (B2), of `.map` on a list of handles (T6), or `JSON.parse`'s
-  reviver (B1). It is never
+  that takes one (B2) or of `.map` on a list of handles (T6). It is never
   stored, returned, or passed anywhere else (not to SDK methods, not to user
   functions, not to `Promise.all`). *Why: callbacks run only through a fixed
   set of well-understood builtins, and an arrow passed to the SDK could be
@@ -166,6 +170,11 @@ Each rule: the rule, then why.
   builds is plain data with no hooks.*
 - **D4.** A call whose callee is reached through computed access (`x[k](...)`)
   or optional call (`x?.()`) is rejected. *Why: the callee must be named.*
+- **D5.** A data method's name (B2: `join`, `map`, `replaceAll`...) is never an
+  object-literal key, plain, quoted, or shorthand (`{ join }`). Destructuring
+  keys and reads are fine. *Why: `{ join: f }.join(...)` would call `f` while
+  the analyzer sees the builtin `join`; with D5, a data method call on data
+  always runs the builtin (decision 5).*
 
 ### Builtins (B)
 
@@ -176,10 +185,12 @@ Each rule: the rule, then why.
   `Math.max`, `Math.floor`, `Math.ceil`, `Math.round`, `Math.abs`,
   `String`, `Number`, `Boolean`, `Date.now`, and `new Date(...)`.
   `JSON.stringify`'s second argument, if any, is the literal `null`.
+  `JSON.parse` takes no reviver.
   *Why: a closed list we can audit; none of them reaches the SDK or calls a
-  function argument except `JSON.parse`'s reviver, which is an inline arrow; argument positions
-  that JavaScript would call (`JSON.stringify`'s replacer, `replaceAll`'s
-  replacer) can't hold a function.*
+  function argument; the argument positions that JavaScript would call
+  (`JSON.stringify`'s replacer, `replaceAll`'s replacer, `JSON.parse`'s
+  reviver) can't hold a function, and a reviver could attach a function under
+  any key, `then` included (decision 5).*
 - **B2.** Data methods, called on data with static names:
   - strings and arrays: `at`, `concat`, `includes`, `indexOf`, `slice`,
     `length` (a property, not a call);
@@ -230,8 +241,10 @@ Kinds of values: `Data`, `Handle(T)`, `Handles(T)` (a list of handles),
 - **T4. Await.** `await e` requires `e : Promise(k)` and gives `k`. A promise
   appears only as the operand of `await`, as an element of `Promise.all`'s
   argument, as an inline arrow's result (in `.map`), or as a named function's
-  or inline arrow's return value (not the program's: its result is data). *Why: no promise floats; every call finishes before the program
-  ends.*
+  or inline arrow's return value (not the program's: its result is data). An
+  arrow returns a promise on all of its paths or on none, and `.map`'s arrow
+  never returns a list of promises (`Promise.all` awaits one level). *Why: no
+  promise floats; every call finishes before the program ends.*
 - **T5. Handles are not data.** A `Handle`, `Handles`, or `Mixed` value
   appears only: as the receiver of a method call or prop read (`Handle`), as
   the receiver of `.map` or `.length` (`Handles`), inside an argument of an
@@ -271,7 +284,10 @@ Kinds of values: `Data`, `Handle(T)`, `Handles(T)` (a list of handles),
   what the SDK throws (a `catch` binding is data), and no handle has a `then`
   member (`await` would call it). The analyzer
   refuses a config in which a method or prop name is banned (D1), a `returns`
-  names an unknown handle type, or `extends` cycles. *Why: data methods (B2)
+  names an unknown handle type, `extends` cycles, a handle type redeclares a
+  method or prop of an ancestor (a `{ "handle": "Document" }` result may be a
+  `Task` at runtime, so an override would run code reported as
+  `Document.<name>`), or the root is a builtin name. *Why: data methods (B2)
   share names with handle methods (`Array.join` and `Channel.join`), so a
   handle hidden in data could be reached by a data method; keeping handles out
   of data is what makes the name overlap harmless.*
@@ -289,11 +305,12 @@ What the sandbox must do for these rules to mean what they say.
 
 - **R1.** It runs the accepted text unchanged, as the body of an async
   function in an ES module (strict mode), wrapped exactly as
-  `export default await (async () => {\n` + program + `\n})();` and with no
-  other bindings than the root and the realm's own builtins. *Why: the
-  analysis assumed module parsing (no HTML comments) and that the root is the
-  only way to the SDK; newlines stop a trailing `//` comment from eating the
-  wrapper.*
+  `export default async function run(macro) {\n` + program + `\n}` and
+  called with the SDK. The root is that parameter, never a property of
+  `globalThis`, and the module has no other bindings than the realm's own
+  builtins. *Why: the analysis assumed module parsing (no HTML comments) and
+  that the root is the only way to the SDK, even for code that escapes;
+  newlines stop a trailing `//` comment from eating the wrapper.*
 - **R2.** Defense in depth, not relied on by the analysis: before the program
   runs, the sandbox removes `eval`, `Function` and the constructors reachable
   from function prototypes, and freezes the builtin prototypes. *Why: if a

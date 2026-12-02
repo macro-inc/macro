@@ -104,9 +104,12 @@ SDK with the type checker; the sample is written by hand.
   that hold one are function parameters. Named functions are top level, called
   only directly, and can't recurse, so the analyzer analyzes each once per
   tuple of argument kinds.
-- Data is inert: it can't be called, passed as a callback, assigned onto, or
-  given hooks (`then`, `toString`, `toJSON` are banned names), so computed
-  access on data can't reach the SDK or run code.
+- Functions inside data are never called: data can't be called, passed as a
+  callback, or assigned onto; objects the program makes carry no hooks
+  (`then`, `toString`, `toJSON` are banned names) and no own property named
+  like a data method (`{ join: f }` is refused), so `x.join()` is always the
+  builtin. Computed access on data may reach `Function`, but nothing can call
+  it.
 - Every call written anywhere counts, branches included: the analysis can
   over-report, never under-report.
 
@@ -141,10 +144,11 @@ Each with what the spike does now.
    `Document.rename` (the declaring class), with `Task` as the receiver. Should
    a policy be able to say `Task.rename` separately?
 7. **No dynamic-key objects.** No member assignment, no computed keys, no
-   `Object.fromEntries`: programs can't build a map keyed by a runtime string.
-   That removes prototype pollution and dynamic `then`/`toJSON` hooks without
-   relying on the sandbox. If agents need maps, add `Object.fromEntries` and
-   rely on the runtime lockdown (RULES.md R2).
+   `Object.fromEntries`, no `JSON.parse` reviver: programs can't build a map
+   keyed by a runtime string. That keeps functions from landing under hook or
+   data-method names (`then`, `join`) without relying on the sandbox. If agents
+   need maps, add a `Map`-free helper in the SDK, or allow
+   `Object.fromEntries` and rely on the runtime lockdown (RULES.md R2).
 8. **Regular expressions** are left out (string methods cover most uses).
 9. **Runtime contract.** The sandbox must run the text as an ES module body
    (RULES.md R1) and should lock down `Function`/`eval` (R2). Not built here.

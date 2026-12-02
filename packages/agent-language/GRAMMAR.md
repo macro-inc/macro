@@ -96,7 +96,7 @@ Template     = "`" { TemplateChars | "${" Expr "}" } "`" ;     (* untagged only 
 ArrayLiteral = "[" [ Element { "," Element } [ "," ] ] "]" ;    (* no holes: D3 *)
 Element      = Expr | "..." Expr ;
 ObjectLiteral= "{" [ Property { "," Property } [ "," ] ] "}" ;   (* D3 *)
-Property     = PropName ":" Expr | Ident | "..." Expr ;          (* D3 *)
+Property     = PropName ":" Expr | Ident | "..." Expr ;          (* D3, D5 *)
 PropName     = IdentifierName | StringLiteral ;                  (* never computed: D3 *)
 Ident        = IdentifierName - ReservedWord ;
 ```

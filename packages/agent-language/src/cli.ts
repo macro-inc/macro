@@ -51,7 +51,15 @@ function main(argv: string[]): number {
     return 2;
   }
   const file = files[0]!;
-  const source = readSource(file);
+  let source: string;
+  try {
+    source = readSource(file);
+  } catch (error) {
+    console.error(
+      `can't read ${file}: ${error instanceof Error ? error.message : error}`
+    );
+    return 2;
+  }
 
   if (command === 'accept') {
     const result = accept(source);

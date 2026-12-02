@@ -148,6 +148,27 @@ function needData(kind: Kind, node: Node, where: string): void {
   );
 }
 
+/** Can control reach the end of these statements (so the function returns undefined)? */
+function completesNormally(statements: Statement[]): boolean {
+  const last = statements.at(-1);
+  if (!last) return true;
+  switch (last.type) {
+    case 'ReturnStatement':
+    case 'ThrowStatement':
+      return false;
+    case 'BlockStatement':
+      return completesNormally(last.body);
+    case 'IfStatement':
+      return (
+        !last.alternate ||
+        completesNormally([last.consequent]) ||
+        completesNormally([last.alternate])
+      );
+    default:
+      return true;
+  }
+}
+
 class Scope {
   readonly names = new Map<string, Kind>();
   constructor(readonly parent?: Scope) {}
@@ -387,11 +408,21 @@ class Analyzer {
     return result;
   }
 
+  /** T4/T7: `.map`'s list, never a list of lists of promises (Promise.all awaits one level). */
+  private mapResult(result: Kind, arrow: Node): Kind {
+    if (result.k === 'promises')
+      throw fail(
+        'T4',
+        "This arrow returns a list of promises, and Promise.all doesn't await nested ones",
+        arrow
+      );
+    return listOf(result);
+  }
+
   private body(node: ArrowFunctionExpression, ctx: Ctx): void {
     if (node.body.type === 'BlockStatement') {
       for (const statement of node.body.body) this.statement(statement, ctx);
-      const last = node.body.body.at(-1);
-      if (last?.type !== 'ReturnStatement' && ctx.frame.kind !== 'program')
+      if (completesNormally(node.body.body) && ctx.frame.kind !== 'program')
         ctx.frame.returns.push(DATA);
     } else this.returnValue(this.kindOf(node.body, ctx), node.body, ctx);
   }
@@ -410,6 +441,15 @@ class Analyzer {
     const frame: Frame = { kind: 'inline', async: node.async, returns: [] };
     this.body(node, { scope, frame });
     const settled = join(frame.returns);
+    if (
+      settled.k === 'mixed' &&
+      frame.returns.some((k) => k.k === 'promise' || k.k === 'promises')
+    )
+      throw fail(
+        'T4',
+        'This arrow returns a promise on some paths and not on others, so a promise could float',
+        node
+      );
     return node.async ? { k: 'promise', of: settled } : settled;
   }
 
@@ -684,7 +724,7 @@ class Analyzer {
           [{ k: 'handle', t: receiver.t }, DATA, receiver],
           ctx
         );
-        return listOf(result);
+        return this.mapResult(result, arrow);
       }
       case 'data':
         return this.dataMethodCall(node, name, ctx);
@@ -793,22 +833,6 @@ class Analyzer {
     const args = node.arguments as Expression[];
     if (builtin === 'Promise' && name === 'all')
       return this.promiseAll(node, ctx);
-    if (builtin === 'JSON' && name === 'parse') {
-      const [text, reviver] = args;
-      if (text) needData(this.kindOf(text, ctx), text, '`JSON.parse`');
-      if (reviver) {
-        if (reviver.type !== 'ArrowFunctionExpression')
-          throw fail('B2', "JSON.parse's reviver is an inline arrow", reviver);
-        needData(
-          this.inlineArrow(reviver, [DATA, DATA], ctx),
-          reviver,
-          'A reviver result'
-        );
-      }
-      for (const extra of args.slice(2))
-        needData(this.kindOf(extra, ctx), extra, '`JSON.parse`');
-      return DATA;
-    }
     for (const arg of args)
       needData(this.kindOf(arg, ctx), arg, `\`${builtin}.${name}\``);
     return DATA;
@@ -862,7 +886,7 @@ class Analyzer {
         const result = this.inlineArrow(callback, params, ctx);
         for (const extra of rest)
           needData(this.kindOf(extra, ctx), extra, `\`.${name}\``);
-        if (name === 'map') return listOf(result);
+        if (name === 'map') return this.mapResult(result, callback);
         needData(result, callback, `\`.${name}\`'s callback result`);
       }
       return DATA;

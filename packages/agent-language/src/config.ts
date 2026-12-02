@@ -5,7 +5,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { BANNED_NAMES } from './language';
+import { BANNED_NAMES, BUILTIN_NAMES } from './language';
 
 /** What a method's result is, once awaited (or directly, for a sync one). */
 export type Returns =
@@ -177,6 +177,8 @@ export function parseConfig(value: unknown): NamespaceConfig {
   if (typeof value.root !== 'string')
     throw new ConfigError('config: root must be a string');
   checkName(value.root, 'config.root');
+  if (BUILTIN_NAMES.has(value.root))
+    throw new ConfigError(`config.root: "${value.root}" is a builtin name`);
   const namespaces = parseNamespaces(value.namespaces, 'config');
   if (!isRecord(value.handles))
     throw new ConfigError('config: handles must be an object');
@@ -186,7 +188,7 @@ export function parseConfig(value: unknown): NamespaceConfig {
     handles[name] = parseHandle(spec, `config.handles.${name}`);
   }
   for (const [name, spec] of Object.entries(handles)) {
-    if (spec.extends !== undefined && !(spec.extends in handles))
+    if (spec.extends !== undefined && !Object.hasOwn(handles, spec.extends))
       throw new ConfigError(
         `config.handles.${name}: extends unknown type "${spec.extends}"`
       );
@@ -206,11 +208,27 @@ export function parseConfig(value: unknown): NamespaceConfig {
     ...Object.values(handles).flatMap((h) => returnedTypes(h.methods ?? {})),
   ];
   for (const t of returned)
-    if (!(t in handles))
+    if (!Object.hasOwn(handles, t))
       throw new ConfigError(
         `config: a method returns unknown handle type "${t}"`
       );
-  return { root: value.root, namespaces, handles };
+  const config: NamespaceConfig = { root: value.root, namespaces, handles };
+  // T9: no overrides. A `{ handle: "Document" }` result may be a `Task` at
+  // runtime, so a name `Task` redeclares would run code the report names
+  // `Document.<name>`.
+  for (const [name, spec] of Object.entries(handles)) {
+    const parent = spec.extends;
+    if (parent === undefined) continue;
+    for (const member of [
+      ...Object.keys(spec.methods ?? {}),
+      ...(spec.props ?? []),
+    ])
+      if (findMethod(config, parent, member) || hasProp(config, parent, member))
+        throw new ConfigError(
+          `config.handles.${name}: "${member}" is already declared on an ancestor; overrides are not allowed`
+        );
+  }
+  return config;
 }
 
 export function loadConfig(path: string): NamespaceConfig {
