@@ -25,9 +25,13 @@ SELECT
         WHERE s.slot_type = 'logical'
         ORDER BY s.slot_name
     ) AS "logical_slots!",
+    -- How far this server's WAL goes: written on a primary, replayed on a standby.
+    (CASE WHEN pg_catalog.pg_is_in_recovery() THEN pg_catalog.pg_last_wal_replay_lsn()
+          ELSE pg_catalog.pg_current_wal_lsn() END)::text AS wal_lsn,
+    -- On a standby, how long ago the last transaction it replayed committed on the primary.
     CASE WHEN pg_catalog.pg_is_in_recovery()
         THEN (pg_catalog.now() - pg_catalog.pg_last_xact_replay_timestamp())::text
-    END AS replay_lag,
+    END AS last_replayed_commit_age,
     pg_catalog.current_setting('hot_standby_feedback') AS "hot_standby_feedback!",
     pg_catalog.current_setting('max_standby_streaming_delay') AS "max_standby_streaming_delay!",
     -- Planner estimates, not counts: a count would scan the tables.

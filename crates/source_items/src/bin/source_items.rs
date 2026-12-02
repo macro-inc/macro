@@ -1,9 +1,14 @@
 use clap::{Parser, Subcommand, ValueEnum};
+use macro_entrypoint::MacroEntrypoint;
+use macro_env::Environment;
 use macro_env_var::env_vars;
 use source_items::status::Status;
-use sqlx::postgres::PgConnectOptions;
+use sqlx::PgPool;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{ConnectOptions, Connection};
 use std::str::FromStr;
 use std::time::Instant;
+use tracing::Instrument;
 
 env_vars! {
     struct DatabaseUrl;
@@ -26,7 +31,16 @@ enum Server {
     Replica,
 }
 
-#[derive(Subcommand)]
+impl Server {
+    fn name(self) -> &'static str {
+        match self {
+            Server::Primary => "primary",
+            Server::Replica => "replica",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Subcommand)]
 enum Command {
     /// Print the projection's state and the runbook's preconditions. Reads only the catalog and
     /// the control row.
@@ -43,17 +57,60 @@ const APPLICATION_NAME: &str = "source_items";
 #[tokio::main]
 async fn main() -> Result<(), rootcause::Report> {
     let args = Args::parse();
-    macro_entrypoint::MacroEntrypoint::default().init();
+    // An operator's tool, read by a person in a terminal or a job log: readable lines, and no
+    // export unless OTEL_EXPORTER_OTLP_ENDPOINT asks for it, whichever database it targets.
+    MacroEntrypoint::new(Environment::Local).init();
     if args.on == Server::Replica && matches!(args.command, Command::Backfill) {
         return Err(rootcause::report!(
             "the backfill writes, so it runs only on the primary"
         ));
     }
     let url = DatabaseUrl::new()?;
-    let pool = sqlx::postgres::PgPoolOptions::new()
+    let pool = connect(url.as_ref(), args.on).await?;
+    println!("Connected to the {}.", args.on.name());
+
+    let command = match args.command {
+        Command::Status => "status",
+        Command::Backfill => "backfill",
+        Command::Audit => "audit",
+    };
+    let span = tracing::info_span!("source_items.run", command, server = args.on.name());
+    run(&pool, args.command, args.on).instrument(span).await
+}
+
+/// One connection, checked to be on the server `--on` names: first once, to fail with a clear
+/// error, then whenever the pool opens it, so a connection that drops and reopens elsewhere
+/// fails instead of running there.
+async fn connect(url: &str, on: Server) -> Result<PgPool, rootcause::Report> {
+    let options = PgConnectOptions::from_str(url)?
+        .application_name(APPLICATION_NAME)
+        // sqlx would log the audit's whole statement as slow; the run prints its timing.
+        .disable_statement_logging();
+    let mut first = options.connect().await?;
+    let reached = server(source_items::status::in_recovery(&mut first).await?);
+    first.close().await?;
+    if reached != on {
+        return Err(rootcause::report!(
+            "DATABASE_URL reaches a {}, not the {} --on names",
+            reached.name(),
+            on.name()
+        ));
+    }
+    let pool = PgPoolOptions::new()
         .max_connections(1)
-        .after_connect(|conn, _| {
+        .after_connect(move |conn, _| {
             Box::pin(async move {
+                let reached = server(source_items::status::in_recovery(&mut *conn).await?);
+                if reached != on {
+                    return Err(sqlx::Error::Configuration(
+                        format!(
+                            "DATABASE_URL reaches a {}, not the {} --on names",
+                            reached.name(),
+                            on.name()
+                        )
+                        .into(),
+                    ));
+                }
                 // The audit is one statement that runs for minutes; bound it explicitly rather
                 // than by whatever the role's default is.
                 sqlx::query!("SET statement_timeout = '1h'")
@@ -67,30 +124,20 @@ async fn main() -> Result<(), rootcause::Report> {
                 Ok(())
             })
         })
-        .connect_with(PgConnectOptions::from_str(url.as_ref())?.application_name(APPLICATION_NAME))
+        .connect_with(options)
         .await?;
+    Ok(pool)
+}
 
-    let in_recovery = source_items::status::in_recovery(&pool).await?;
-    let reached = if in_recovery { "replica" } else { "primary" };
-    let expected = match args.on {
-        Server::Primary => "primary",
-        Server::Replica => "replica",
-    };
-    if reached != expected {
-        return Err(rootcause::report!(
-            "DATABASE_URL reaches a {reached}, not the {expected} --on names"
-        ));
-    }
-    println!("Connected to the {reached}.");
-
+async fn run(pool: &PgPool, command: Command, on: Server) -> Result<(), rootcause::Report> {
     let started = Instant::now();
-    match args.command {
+    match command {
         Command::Status => {
-            let status = source_items::status::read(&pool).await?;
+            let status = source_items::status::read(pool).await?;
             print_status(&status);
         }
         Command::Backfill => {
-            let backfill = source_items::backfill::run(&pool).await?;
+            let backfill = source_items::backfill::run(pool).await?;
             println!(
                 "Backfilled {} item keys in {:.0?}.",
                 backfill.items,
@@ -102,23 +149,48 @@ async fn main() -> Result<(), rootcause::Report> {
                      not trust the table: install the triggers and run the backfill again"
                 ));
             }
+            println!(
+                "WAL position at the end: {}. Audit a replica once its status shows it replayed \
+                 past this.",
+                or_unknown(source_items::status::wal_position(pool).await?)
+            );
             println!("Reads may now trust the table. Run the audit before enabling them.");
         }
         Command::Audit => {
-            let mismatches = source_items::audit::run(&pool).await?;
+            if on == Server::Replica {
+                // The audit's snapshot, taken after this, holds at least what was replayed now.
+                println!(
+                    "Replayed WAL up to {} before the audit began.",
+                    or_unknown(source_items::status::wal_position(pool).await?)
+                );
+            }
+            let mismatches = source_items::audit::run(pool).await?;
             println!(
-                "missing_or_wrong={} extra_or_wrong={} ({reached}, {:.0?})",
+                "missing_or_wrong={} extra_or_wrong={} ({}, {:.0?})",
                 mismatches.missing_or_wrong,
                 mismatches.extra_or_wrong,
+                on.name(),
                 started.elapsed()
             );
             if !mismatches.is_empty() {
                 return Err(rootcause::report!("source_items differs from its inputs"));
             }
-            println!("source_items matches its inputs on the {reached}.");
+            println!("source_items matches its inputs on the {}.", on.name());
         }
     }
     Ok(())
+}
+
+fn server(in_recovery: bool) -> Server {
+    if in_recovery {
+        Server::Replica
+    } else {
+        Server::Primary
+    }
+}
+
+fn or_unknown(value: Option<String>) -> String {
+    value.unwrap_or_else(|| "unknown".into())
 }
 
 fn print_status(status: &Status) {
@@ -154,13 +226,16 @@ fn print_status(status: &Status) {
         "statement_timeout (this session): {}",
         status.statement_timeout
     );
+    if !status.in_recovery {
+        println!("WAL position: {}", or_unknown(status.wal_lsn.clone()));
+    }
     if status.in_recovery {
         println!(
-            "replica: replay lag {}, hot_standby_feedback {}, max_standby_streaming_delay {}",
-            status
-                .replay_lag
-                .clone()
-                .unwrap_or_else(|| "unknown".into()),
+            "replica: replayed WAL up to {}; the last transaction it replayed committed {} ago \
+             (this grows while the primary is idle too); hot_standby_feedback {}, \
+             max_standby_streaming_delay {}",
+            or_unknown(status.wal_lsn.clone()),
+            or_unknown(status.last_replayed_commit_age.clone()),
             status.hot_standby_feedback,
             status.max_standby_streaming_delay
         );

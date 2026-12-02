@@ -1070,7 +1070,9 @@ async fn status_follows_maintenance_and_the_backfill(pool: PgPool) -> Result<(),
         "the migrations build every read index"
     );
     assert_eq!(before.logical_slots, Vec::<String>::new());
-    assert_eq!(before.replay_lag, None);
+    assert_eq!(before.last_replayed_commit_age, None);
+    assert!(before.wal_lsn.is_some());
+    assert!(status::wal_position(&pool).await?.is_some());
 
     assert!(backfill::run(&pool).await?.readable);
     let after = status::read(&pool).await?;

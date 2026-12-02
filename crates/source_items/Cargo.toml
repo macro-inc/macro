@@ -5,10 +5,11 @@ publish = false
 version = "0.1.0"
 
 [features]
-cli = ["dep:clap", "dep:macro_env_var", "dep:macro_entrypoint"]
+cli = ["dep:clap", "dep:macro_env", "dep:macro_env_var", "dep:macro_entrypoint"]
 
 [dependencies]
 clap = { workspace = true, features = ["derive"], optional = true }
+macro_env = { path = "../macro_env", optional = true }
 macro_env_var = { path = "../macro_env_var", optional = true }
 model-entity = { path = "../model-entity" }
 rootcause = { workspace = true }

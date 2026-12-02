@@ -1,0 +1,110 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- Catalog and control reads only: cheap on the primary and on a replica.\nSELECT\n    pg_catalog.pg_is_in_recovery() AS \"in_recovery!\",\n    pg_catalog.current_setting('server_version') AS \"server_version!\",\n    pg_catalog.current_setting('statement_timeout') AS \"statement_timeout!\",\n    c.maintained_since::text AS maintained_since,\n    c.backfilled_at::text AS backfilled_at,\n    public.source_items_enabled_triggers() AS \"enabled_triggers!\",\n    public.source_items_exact() AS \"exact!\",\n    -- The projection's read index and the two read indexes the enabling migrations build:\n    -- missing, or left invalid by an interrupted concurrent build.\n    ARRAY(\n        SELECT wanted.name\n        FROM unnest(ARRAY['source_items_read', 'idx_document_owner_updated_live',\n                          'idx_user_history_user_type_updated']) AS wanted(name)\n        LEFT JOIN pg_catalog.pg_index i\n            ON i.indexrelid = pg_catalog.to_regclass('public.' || wanted.name)\n        WHERE i.indisvalid IS NOT TRUE\n        ORDER BY wanted.name\n    ) AS \"unusable_indexes!\",\n    -- A logical slot means a subscriber (RDS Blue/Green, DMS) whose apply worker would fire the\n    -- ALWAYS triggers too.\n    ARRAY(\n        SELECT s.slot_name::text FROM pg_catalog.pg_replication_slots s\n        WHERE s.slot_type = 'logical'\n        ORDER BY s.slot_name\n    ) AS \"logical_slots!\",\n    -- How far this server's WAL goes: written on a primary, replayed on a standby.\n    (CASE WHEN pg_catalog.pg_is_in_recovery() THEN pg_catalog.pg_last_wal_replay_lsn()\n          ELSE pg_catalog.pg_current_wal_lsn() END)::text AS wal_lsn,\n    -- On a standby, how long ago the last transaction it replayed committed on the primary.\n    CASE WHEN pg_catalog.pg_is_in_recovery()\n        THEN (pg_catalog.now() - pg_catalog.pg_last_xact_replay_timestamp())::text\n    END AS last_replayed_commit_age,\n    pg_catalog.current_setting('hot_standby_feedback') AS \"hot_standby_feedback!\",\n    pg_catalog.current_setting('max_standby_streaming_delay') AS \"max_standby_streaming_delay!\",\n    -- Planner estimates, not counts: a count would scan the tables.\n    (SELECT pg_catalog.sum(GREATEST(r.reltuples, 0))::bigint FROM pg_catalog.pg_class r\n     WHERE r.oid IN ('public.\"Document\"'::regclass, 'public.\"Chat\"'::regclass,\n                     'public.\"Project\"'::regclass)) AS \"items_estimate!\",\n    (SELECT GREATEST(r.reltuples, 0)::bigint FROM pg_catalog.pg_class r\n     WHERE r.oid = 'public.source_items'::regclass) AS \"rows_estimate!\",\n    pg_catalog.pg_size_pretty(pg_catalog.pg_total_relation_size('public.source_items'))\n        AS \"table_size!\"\nFROM public.source_items_control c\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "in_recovery!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "server_version!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "statement_timeout!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "maintained_since",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "backfilled_at",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "enabled_triggers!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "exact!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "unusable_indexes!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 8,
+        "name": "logical_slots!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 9,
+        "name": "wal_lsn",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "last_replayed_commit_age",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "hot_standby_feedback!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "max_standby_streaming_delay!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "items_estimate!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 14,
+        "name": "rows_estimate!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 15,
+        "name": "table_size!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "80f1ae2430a9ff94700709e18d71ce37d1bb5d0a848d8cf39cd112904af31091"
+}
