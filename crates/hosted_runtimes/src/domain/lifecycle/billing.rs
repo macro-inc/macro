@@ -207,14 +207,19 @@ pub(super) fn transition(
                             effects.push(Effect::UndoAgentInvite);
                         }
                     }
+                    // An agent's computer holds the agent, whose DM shows
+                    // the decline: no notice. A plain computer's buyer is
+                    // told.
                     DeclineSeen::Later => {
                         effects.push(Effect::UndoAgentInvite);
-                        effects.push(Effect::NotifySetup {
-                            outcome: SetupOutcome::Failed {
-                                failure: Failure::Payment,
-                                failed_at: now,
-                            },
-                        });
+                        if !(state.awaiting_agent || state.agent_handed_over) {
+                            effects.push(Effect::NotifySetup {
+                                outcome: SetupOutcome::Failed {
+                                    failure: Failure::Payment,
+                                    failed_at: now,
+                                },
+                            });
+                        }
                     }
                 }
             }

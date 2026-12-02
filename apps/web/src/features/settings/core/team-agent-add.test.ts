@@ -36,6 +36,12 @@ describe('addedAgentProgress', () => {
     expect(addedAgentProgress([], 'ada')).toBe('gone');
   });
 
+  it('reads a declined card as declined, the agent kept', () => {
+    expect(
+      addedAgentProgress([{ ...ada, status: 'payment_declined' }], 'ada')
+    ).toBe('declined');
+  });
+
   it('reads a failed computer as failed', () => {
     expect(addedAgentProgress([{ ...ada, status: 'failed' }], 'ada')).toBe(
       'failed'
@@ -56,6 +62,14 @@ describe('addRefusal', () => {
     expect(refused('INVITE_IN_PROGRESS')).toEqual({
       kind: 'refused',
       reason: 'in_progress',
+    });
+    expect(refused('PURCHASE_CONFIRMING')).toEqual({
+      kind: 'refused',
+      reason: 'confirming',
+    });
+    expect(refused('HAS_COMPUTER')).toEqual({
+      kind: 'refused',
+      reason: 'has_computer',
     });
     expect(refused('SOMETHING_NEW')).toEqual({
       kind: 'refused',

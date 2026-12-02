@@ -278,13 +278,17 @@ attempt, so a busy database never fails a computer or abandons a removal.
   beside its 10 s tick) and answers `Confirming` (the invite answers in a few
   hundred milliseconds instead of after the ~2.5 s invoice). The worker's
   charge (span `computer.billing.charge`) is never abandoned; a refusal is
-  `ChargeFailed{seen: Later}`, so the computer is released, the agent taken
-  back and the inviter shown the `Failed{Payment}` setup notice. While
+  `ChargeFailed{seen: Later}`, so the computer is released and its
+  `UndoAgentInvite` holds the agent (`hold_declined`: credentials revoked;
+  account, seat, DM and repo kept; listed `payment_declined`) with no setup
+  notice, for a team admin to buy it a computer again
+  (`POST /team_agents/{agent}/computer`; the new computer takes the agent's
+  link from the declined one). While
   charging, cancel/undo/restore are `Rejected::PaymentPending` (409), an
   agent's credentials do not wait (`DeliverAgent` comes on macrod's connect,
   so the agent starts while Stripe invoices, and may report online and greet
-  before a decline takes it back: its inviter can see ready, then failed). A
-  decline revokes them: an agent's computer queues `UndoAgentInvite` whether
+  before a decline holds it: its inviter can see ready, then payment
+  declined). A decline revokes them: an agent's computer queues `UndoAgentInvite` whether
   the buyer saw the decline (beside the request's own undo, which also
   revokes the keys and mailbox, in case that request dies) or it was found
   later, and enrollment issues nothing to a released computer and revokes the

@@ -310,6 +310,20 @@ impl ComputerRepo for PgComputerRepo {
             Funding::Stripe { price_id } => (Some(price_id.as_str()), None),
             Funding::Comped { reason } => (None, Some(reason.as_str())),
         };
+        // An agent buys again after its last computer's charge was refused:
+        // that released computer gives up the agent, which has one computer.
+        // A live one keeps it, and the insert below refuses the second.
+        if let Some(agent) = &reservation.agent {
+            sqlx::query!(
+                r#"
+                UPDATE hosted_runtime SET agent_user_id = NULL
+                WHERE agent_user_id = $1 AND state->>'failure' = 'payment'
+                "#,
+                agent.as_ref(),
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
         sqlx::query!(
             r#"
             INSERT INTO hosted_runtime

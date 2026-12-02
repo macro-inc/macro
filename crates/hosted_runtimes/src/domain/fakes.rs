@@ -188,6 +188,16 @@ impl crate::domain::agent::ComputerAgents for FakeRepo {
     ) -> Result<bool, Self::Error> {
         Ok(self.computer_for_agent(team_id, agent).await?.is_some())
     }
+
+    async fn declined_settling(&self, agent: &MacroUserIdStr<'_>) -> Result<bool, Self::Error> {
+        let computers = self.computers.lock().unwrap();
+        let effects = self.effects.lock().unwrap();
+        Ok(self.agents.lock().unwrap().iter().any(|(id, linked)| {
+            linked.as_ref() == agent.as_ref()
+                && computers.get(id).is_some_and(|c| c.state.declined())
+                && effects.iter().any(|pending| pending.computer_id == *id)
+        }))
+    }
 }
 
 impl FakeRepo {

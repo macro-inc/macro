@@ -118,6 +118,10 @@ pub enum ReserveError<Err> {
     /// No host that can run the size awake has enough sale capacity.
     #[error("no host has room for this size")]
     SoldOut,
+    /// The agent already has a computer, or a purchase of one confirming;
+    /// only one released for a refused charge gives way to a new one.
+    #[error("the agent already has a computer")]
+    AgentHasComputer,
     /// Reservation storage failed.
     #[error(transparent)]
     Storage(Err),
@@ -425,6 +429,16 @@ pub trait AgentInvites: Send + Sync + 'static {
     /// Remove `agent` from `team_id` as removing an agent does, keeping its
     /// account. Idempotent: an agent already taken back is done.
     fn undo_invite(
+        &self,
+        team_id: Uuid,
+        agent: &macro_user_id::user_id::MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Keep `agent` after its computer's charge was refused and the computer
+    /// released: revoke the credentials it may hold, and keep its account,
+    /// seat, DM and repository for the team to buy it a computer again.
+    /// Idempotent.
+    fn hold_declined(
         &self,
         team_id: Uuid,
         agent: &macro_user_id::user_id::MacroUserIdStr<'_>,

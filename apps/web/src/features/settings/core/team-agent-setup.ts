@@ -5,13 +5,15 @@ import { setupStages } from '../computers/core/setup-progress';
 
 /**
  * Whether an agent teammate can answer, as its row and its DM say it:
- * running, still being set up, stopped by a failed setup, on a computer that
- * is off or not answering, or not running for another reason.
+ * running, still being set up, stopped by a failed setup, without a
+ * computer because its card was declined, on a computer that is off or not
+ * answering, or not running for another reason.
  */
 export type TeamAgentRunState =
   | 'running'
   | 'setting_up'
   | 'setup_failed'
+  | 'payment_declined'
   | 'offline'
   | 'not_running';
 
@@ -27,6 +29,7 @@ export function teamAgentRunState(
       .returnType<TeamAgentRunState>()
       .with('provisioning', 'starting', () => 'setting_up')
       .with('failed', () => 'setup_failed')
+      .with('payment_declined', () => 'payment_declined')
       .with('paused', 'unhealthy', () => 'offline')
       .with('released', () => 'not_running')
       .with('running', () => 'running')

@@ -171,6 +171,7 @@ impl<
                 return Ok(Purchase::Ready(record.id()));
             }
             Err(ReserveError::SoldOut) => return Err(ComputerError::SoldOut(request.size)),
+            Err(ReserveError::AgentHasComputer) => return Err(ComputerError::AgentHasComputer),
             Err(ReserveError::Storage(error)) => return Err(internal(error)),
         };
         span.record("computer_id", tracing::field::display(reservation.id));

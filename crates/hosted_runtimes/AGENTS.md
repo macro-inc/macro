@@ -193,7 +193,14 @@ read it before changing behaviour.
   `SetupOutcome::Released`.
 - The agents worker (`ComputerService::run_agent_effects`, run by
   authentication_service with team_agents as `ports::AgentInvites`, only with
-  `COMPUTERS_AGENT_EFFECTS=true`) retries
+  `COMPUTERS_AGENT_EFFECTS=true`) runs `UndoAgentInvite` as
+  `AgentInvites::hold_declined` for a computer released by a refused charge
+  (`ComputerState::declined`: the agent stays, `payment_declined`) and as
+  `undo_invite` otherwise. An agent's payment failure sends no setup notice
+  (the operator skips `NotifySetup{Failed{Payment}}` for a computer with an
+  agent; its DM shows the decline), and `RosterStatus::declined` reports it.
+  `convert_reservation` unlinks the agent from a computer released for a
+  refused charge, so the agent can be bought a computer again. It retries
   with `BILLING_BACKOFF` and gives up after `MAX_AGENT_ATTEMPTS` with the error
   log `agent invite undo abandoned`; a refund that exhausts its attempts logs
   `computer purchase refund abandoned`, and one that finds no paid purchase for

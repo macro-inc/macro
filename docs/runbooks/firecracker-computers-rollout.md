@@ -80,7 +80,9 @@ dev and production have dropped that value and their `COMPUTERS_INCUS_*` keys
 5. **Turn on the agents worker**: set `COMPUTERS_AGENT_EFFECTS=true` in
    authentication-service's Doppler config wherever the computers rollout is
    on. Absent means off: released agent computers' `UndoAgentInvite` effects
-   then wait in the outbox, and nothing takes the agent back or alerts.
+   then wait in the outbox, and nothing takes the agent back or alerts; a
+   declined agent keeps its credentials, and buying it a computer again is
+   refused (409, still confirming) until the worker runs its hold.
 6. **Open admission** (`admitting = true`) for the test team.
 
 ## 3. Production hosts

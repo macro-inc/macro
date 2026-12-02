@@ -20,4 +20,5 @@ export const TeamAgentStatus = {
   unhealthy: 'unhealthy',
   failed: 'failed',
   released: 'released',
+  payment_declined: 'payment_declined',
 } as const;

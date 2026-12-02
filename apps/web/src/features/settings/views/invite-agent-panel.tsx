@@ -53,7 +53,11 @@ export function InviteAgentPanel(props: {
       }
       onEdit={add.edit}
       onBilling={({ name, size }) => {
-        draft.save(name, size);
+        const state = add.state();
+        // A kept agent waits in its DM, where Try again buys its computer;
+        // a draft would invite a second one.
+        if (state.kind === 'declined' && state.agent) draft.forget();
+        else draft.save(name, size);
         props.onCancel();
         openBilling();
       }}

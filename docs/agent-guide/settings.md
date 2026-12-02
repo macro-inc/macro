@@ -308,16 +308,23 @@ in the dialog (**Add agent** with a spinner) reading
 closes into the agent's DM, where it has said hi; no toast. Past five seconds
 it closes into the DM anyway, where the banner says it is still being set up
 and its Members row shows the setup step. Every failure stays in the dialog
-with the name and size kept: a declined card (402 `payment_declined`;
-nothing was bought) with **Update card** (Settings → Billing; the name and size are kept in
-the tab's sessionStorage, so the next Invite an agent for that team starts
-from them until the agent is added or Cancel is pressed) and **Add agent ·
-$X/month**, which sends a new purchase key. The server answers the invite
-before the card is charged, so a decline normally arrives during the wait:
-the computer is released and the agent taken back, and the dialog reads an
-agent gone within its first wait as that decline (same **Update card**
-state). A decline after the dialog closed shows the failed setup notice
-("The payment for the computer didn't go through, so it was released."); no room for the size (409
+with the name and size kept, and no toast. The server answers the invite
+before the card is charged, so a decline arrives during the wait (or after
+it): the computer is released, nothing is charged, and the agent, its DM,
+seat and repository stay, listed as `payment_declined`. The dialog then says
+"Your card was declined. Nothing was charged. <name> is saved and waits in
+its DM; update the card, then Try again." with **Update card** (Settings →
+Billing) and **Try again**; Try again (and **Add agent · $X/month**) calls
+`POST /team_agents/{agent}/computer` with a new purchase key and the chosen
+size for that same agent, never a second invite, then waits as Add does. A
+decline found after the dialog closed shows only in the agent's DM and
+Members row (no notice). An invite refused with 402 `payment_declined` (a
+repeat of a declined key), or an agent gone within the first wait, reads as
+a decline with nothing kept: "Nothing was charged and nothing was set up",
+with **Update card** (the name and size are kept in the tab's
+sessionStorage, so the next Invite an agent for that team starts from them
+until the agent is added or Cancel is pressed) and **Add agent · $X/month**,
+which sends a new purchase key; no room for the size (409
 `no_room`, checked before any charge), which marks the size sold out and picks
 the next one on sale; a computer that didn't start, whose **Add agent** is the
 computer's own retry (`POST /team/computers/{id}/retry`, no new charge); and a
@@ -331,7 +338,8 @@ computer**, **Starting up**, **Connecting to Macro**), then **Starting**
 (spinner; the computer is up and the agent hasn't reported online yet), then
 **Running**, **Paused**, **Not responding** (its computer stopped answering
 after setup, or crashed and is restarting; it comes back by itself),
-**Needs attention** or **Released**. A failed
+**Needs attention**, **Payment declined** (its card was declined; it has no
+computer until Try again in its DM) or **Released**. A failed
 computer's row offers owners and admins **Retry**, the computer's own retry,
 so it never buys a second computer. Owners and admins pick a voice later from
 the row's ⋯ (**Change voice**), which also holds **Remove agent**: **Save voice** calls
@@ -385,7 +393,15 @@ short chip) and above the composer; messages still send. **Setting up** (also
 while the agent is **Starting**): "<name>
 is still being set up. It'll answer once it's ready."; a failed setup:
 "<name> isn't running: setup failed." with **Retry** for owners and admins;
-a powered-off computer, or one that is **Not responding**: "<name> isn't
+a declined card (chip **Payment declined**): "Your card was declined.
+Nothing was charged. <name> is saved and waits in its DM; update the card,
+then Try again." with **Update card** (Settings → Billing) and **Try again**
+for owners and admins (others see the words only); Try again calls
+`POST /team_agents/{agent}/computer` with a new purchase key and no size (the
+declined computer's size), and the DM goes back to its setting-up state. A
+refusal says so in the banner, never a toast (no room: "No room for <name>'s
+computer right now. Nothing was charged. Try again later."). A powered-off
+computer, or one that is **Not responding**: "<name> isn't
 running: its computer is offline."; a released one: "<name> isn't running
 right now." The state comes from the team's agents, the same source as the
 Members row, so every member sees the same banner.

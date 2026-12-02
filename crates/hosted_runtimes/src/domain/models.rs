@@ -624,6 +624,12 @@ pub enum PurchaseRefusalCode {
     /// An earlier request with the same purchase key is still under way;
     /// retry with that key.
     InviteInProgress,
+    /// The agent has a computer, or one being bought; only an agent whose
+    /// last computer's charge was refused is bought one again.
+    HasComputer,
+    /// The agent's computer purchase is still confirming; retry once it
+    /// settles.
+    PurchaseConfirming,
 }
 
 /// An agent teammate's computer as the team roster sees it.
@@ -636,6 +642,8 @@ pub struct RosterStatus {
     /// Its first start waits on the agent reporting online. False for
     /// computers bought before agents reported, which are up once ready.
     pub awaiting_agent: bool,
+    /// Released because its purchase's charge was refused.
+    pub declined: bool,
 }
 
 /// The coarse status the team sees.

@@ -41,6 +41,9 @@ describe('teamAgentRunState', () => {
     expect(teamAgentRunState({ status: 'failed' })).toBe('setup_failed');
     expect(teamAgentRunState({ status: 'paused' })).toBe('offline');
     expect(teamAgentRunState({ status: 'released' })).toBe('not_running');
+    expect(teamAgentRunState({ status: 'payment_declined' })).toBe(
+      'payment_declined'
+    );
     expect(teamAgentRunState({ status: 'running' })).toBe('running');
   });
 

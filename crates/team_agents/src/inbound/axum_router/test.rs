@@ -47,6 +47,14 @@ impl TeamAgentService for Reached {
     ) -> Result<TeamAgent, TeamAgentError> {
         self.reached()
     }
+    async fn buy_computer(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: BuyAgentComputer,
+    ) -> Result<TeamAgent, TeamAgentError> {
+        self.reached()
+    }
     async fn list(
         &self,
         _: EntityAccessReceipt<MemberTeamRole>,
@@ -357,6 +365,20 @@ async fn a_repeat_of_an_invite_in_flight_is_coded() {
     let (status, body) = error_body(TeamAgentError::InviteInProgress).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["code"], "invite_in_progress");
+}
+
+#[tokio::test]
+async fn buying_again_for_an_agent_with_a_computer_is_coded() {
+    let (status, body) = error_body(TeamAgentError::HasComputer).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "has_computer");
+}
+
+#[tokio::test]
+async fn a_purchase_still_confirming_is_coded() {
+    let (status, body) = error_body(TeamAgentError::PurchaseConfirming).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "purchase_confirming");
 }
 
 /// A bad purchase key reaches the service, which refuses it before creating

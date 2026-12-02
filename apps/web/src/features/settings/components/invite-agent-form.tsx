@@ -26,6 +26,8 @@ function refusalText(reason: AddRefusal): string {
     .with('on_trial', () => t('computers.trialBlocked'))
     .with('unavailable', () => t('teamAgents.computerUnavailable'))
     .with('in_progress', () => t('teamAgents.inviteInProgress'))
+    .with('confirming', () => t('teamAgents.purchaseConfirming'))
+    .with('has_computer', () => t('teamAgents.hasComputer'))
     .with('repository', () => t('teamAgents.repositoryFailed'))
     .with('unknown', () => t('teamAgents.failed'))
     .exhaustive();
@@ -51,7 +53,10 @@ export function InviteAgentForm(props: {
   onRetryStart: (agent: TeamAgent) => void;
   /** The name or size changed after a refusal. */
   onEdit: () => void;
-  /** Update card after a decline, with what was typed so it can come back. */
+  /**
+   * Update card after a decline, with what was typed so it can come back
+   * when no agent was kept.
+   */
   onBilling: (draft: { name: string; size: ComputerSize | undefined }) => void;
   /** Where the form starts, e.g. the draft put aside to update the card. */
   initialName?: string;
@@ -258,23 +263,42 @@ export function InviteAgentForm(props: {
       class="flex flex-col gap-3 empty:hidden"
     >
       <Switch>
-        <Match when={props.state.kind === 'declined'}>
-          <FailureNotice
-            actions={
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() =>
-                  props.onBilling({ name: name(), size: offer()?.size })
+        <Match when={props.state.kind === 'declined' && props.state}>
+          {(declined) => (
+            <FailureNotice
+              actions={
+                <>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      props.onBilling({ name: name(), size: offer()?.size })
+                    }
+                  >
+                    {t('teamAgents.updateCard')}
+                  </Button>
+                  {/* Buys the kept agent a computer again, like Add. */}
+                  <Show when={declined().agent}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={submit}
+                    >
+                      {t('teamAgents.tryAgain')}
+                    </Button>
+                  </Show>
+                </>
+              }
+            >
+              <Show when={declined().agent} fallback={t('teamAgents.declined')}>
+                {(agent) =>
+                  t('teamAgents.paymentDeclined', { name: agent().name })
                 }
-              >
-                {t('teamAgents.updateCard')}
-              </Button>
-            }
-          >
-            {t('teamAgents.declined')}
-          </FailureNotice>
+              </Show>
+            </FailureNotice>
+          )}
         </Match>
         <Match when={noRoomSize()}>
           {(full) => (

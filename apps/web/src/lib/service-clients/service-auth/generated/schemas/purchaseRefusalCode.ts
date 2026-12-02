@@ -19,4 +19,6 @@ export const PurchaseRefusalCode = {
   payment_declined: 'payment_declined',
   no_room: 'no_room',
   invite_in_progress: 'invite_in_progress',
+  has_computer: 'has_computer',
+  purchase_confirming: 'purchase_confirming',
 } as const;

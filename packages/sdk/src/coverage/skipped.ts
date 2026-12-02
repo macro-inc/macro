@@ -157,6 +157,7 @@ export const authExcluded = [
 ];
 
 export const authBacklog = [
+  'buyTeamAgentComputer', // Buying a declined agent a computer again charges the card; an admin app flow for now.
   'createTeamAgent', // Inviting an agent teammate buys a computer; an admin app flow for now.
   'deleteTeamAgent', // Removing an agent teammate releases its computer; an admin app flow for now.
   'listTeamAgents', // Agent teammates fit a team entity; wrap with the team namespace later.

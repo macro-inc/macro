@@ -183,4 +183,12 @@ pub trait ComputerAgents: Send + Sync + 'static {
         team_id: uuid::Uuid,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// Whether the agent's computer was released for a refused charge and
+    /// still has effects to run (its agent's hold, its teardown). A new
+    /// computer bought now would take the agent's link before they read it.
+    fn declined_settling(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 }

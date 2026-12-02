@@ -47,6 +47,7 @@ fn purchase_error(error: ComputerError) -> TeamAgentError {
         ),
         ComputerError::RolloutDisabled => TeamAgentError::NotEnabled,
         ComputerError::SoldOut(size) => TeamAgentError::NoRoom(size),
+        ComputerError::AgentHasComputer => TeamAgentError::HasComputer,
         ComputerError::Billing(BillingError::PaymentFailed) => TeamAgentError::PaymentDeclined,
         ComputerError::SizeNotOffered => {
             TeamAgentError::ComputerUnavailable("this computer size isn't offered".to_owned())
@@ -88,9 +89,11 @@ fn computer_state(
     kind: models::ComputerStatusKind,
     availability: FleetAttachment,
     awaiting_agent: bool,
+    declined: bool,
 ) -> ComputerState {
     use models::ComputerStatusKind as Kind;
     let state = match kind {
+        _ if declined => ComputerState::PaymentDeclined,
         Kind::Purchasing => ComputerState::Purchasing,
         Kind::SettingUp => ComputerState::SettingUp,
         Kind::Ready if awaiting_agent => ComputerState::AwaitingAgent,
@@ -106,7 +109,10 @@ fn computer_state(
         // Without a fleet nothing runs, but terminal states stay terminal.
         (
             FleetAttachment::Detached,
-            ComputerState::Purchasing | ComputerState::Failed | ComputerState::Released,
+            ComputerState::Purchasing
+            | ComputerState::Failed
+            | ComputerState::Released
+            | ComputerState::PaymentDeclined,
         ) => state,
         (FleetAttachment::Detached, _) => ComputerState::Paused,
         (FleetAttachment::Attached, state) => state,
@@ -136,6 +142,16 @@ where
 
     #[tracing::instrument(name = "team_agents.invite.purchase", skip_all, fields(team_id = %purchase.team_id), err)]
     async fn purchase(&self, purchase: ComputerPurchase) -> Result<ComputerId, TeamAgentError> {
+        // Buying again before the declined computer's hold and teardown ran
+        // would take the agent's link out from under them.
+        if self
+            .agents
+            .declined_settling(&purchase.agent)
+            .await
+            .map_err(TeamAgentError::internal)?
+        {
+            return Err(TeamAgentError::PurchaseConfirming);
+        }
         self.service
             .purchase_for_agent(
                 models::PurchaseRequest {
@@ -187,6 +203,7 @@ where
                 roster.status.status,
                 roster.attachment,
                 roster.awaiting_agent,
+                roster.declined,
             )),
             Err(error) => roster_error(error),
         }
@@ -206,6 +223,7 @@ where
             .status;
         Ok(ComputerDetails {
             name: status.name,
+            size: status.size,
             harness_id: status.harness_id,
         })
     }

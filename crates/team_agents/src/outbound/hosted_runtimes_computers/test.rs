@@ -22,7 +22,7 @@ fn an_attached_computer_maps_to_the_agents_state() {
         (ComputerStatusKind::Purchasing, ComputerState::Purchasing),
     ] {
         assert_eq!(
-            computer_state(kind, FleetAttachment::Attached, false),
+            computer_state(kind, FleetAttachment::Attached, false, false),
             state,
             "{kind:?}"
         );
@@ -32,21 +32,42 @@ fn an_attached_computer_maps_to_the_agents_state() {
 #[test]
 fn without_a_fleet_a_live_computer_is_paused_but_terminal_ones_stay() {
     assert_eq!(
-        computer_state(ComputerStatusKind::Ready, FleetAttachment::Detached, true),
+        computer_state(
+            ComputerStatusKind::Ready,
+            FleetAttachment::Detached,
+            true,
+            false
+        ),
         ComputerState::Paused
     );
     assert_eq!(
-        computer_state(ComputerStatusKind::Failed, FleetAttachment::Detached, false),
+        computer_state(
+            ComputerStatusKind::Failed,
+            FleetAttachment::Detached,
+            false,
+            false
+        ),
         ComputerState::Failed
     );
     assert_eq!(
         computer_state(
             ComputerStatusKind::Released,
             FleetAttachment::Detached,
+            false,
             false
         ),
         ComputerState::Released
     );
+}
+
+#[test]
+fn a_computer_released_for_a_refused_charge_is_payment_declined_even_without_a_fleet() {
+    for availability in [FleetAttachment::Attached, FleetAttachment::Detached] {
+        assert_eq!(
+            computer_state(ComputerStatusKind::Released, availability, false, true),
+            ComputerState::PaymentDeclined
+        );
+    }
 }
 
 #[test]
@@ -94,7 +115,12 @@ fn a_declined_card_is_its_own_refusal() {
 #[test]
 fn an_up_computer_waiting_on_its_agent_says_so() {
     assert_eq!(
-        computer_state(ComputerStatusKind::Ready, FleetAttachment::Attached, true),
+        computer_state(
+            ComputerStatusKind::Ready,
+            FleetAttachment::Attached,
+            true,
+            false
+        ),
         ComputerState::AwaitingAgent
     );
 }
