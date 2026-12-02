@@ -187,9 +187,12 @@ alone): up to five pages a load, after the first page and after each Load More,
 while the view shows loading. A load that ends without a row while more pages
 remain, or whose page fails on the way, shows `No matches in the next pages.
 Search further`, in place of the empty state or at the list's end; pressing it
-reads up to five more. A list too short to scroll reads on by itself while its
-rows fit, since it never reaches the scroll end that loads the next page. `No
-results for "…"` shows only once the last page is read.
+(click, or Enter or Space once Tab reaches it) reads up to five more. The button
+carries `data-owns-enter`, so the list's Enter and Shift+Enter hotkeys leave it
+to the button instead of opening the highlighted row. A list too short to
+scroll reads on by itself while its rows fit, since it never reaches the scroll
+end that loads the next page. `No results for "…"` shows only once the last
+page is read.
 
 A result with content hits folds them behind `Show N matches` under its name
 (`Show N more matches` where a host shows the first). A search page ends where
