@@ -57,6 +57,7 @@ fn a_charged_purchase_provisions_at_once_and_arms_the_takeover() {
             failure: None,
             awaiting_agent: false,
             first_start_failures: 0,
+            agent_handed_over: false,
             refund: None,
         }
     );
@@ -184,10 +185,16 @@ fn a_decline_the_buyer_was_answered_releases_the_computer_quietly() {
         );
         assert!(!next.is_live(), "{phase:?}: its units are freed");
         assert!(next.declined(), "{phase:?}");
-        // The buyer got the 402 and its caller undoes the agent invite.
+        // The buyer got the 402 and its caller undoes the agent invite; the
+        // agent may already hold its credentials, so the take-back is also
+        // queued, in case that request dies first. No notice: the buyer saw it.
         assert_eq!(
             effects,
-            vec![Effect::Destroy { host: HOST }, Effect::RevokeHarness],
+            vec![
+                Effect::Destroy { host: HOST },
+                Effect::RevokeHarness,
+                Effect::UndoAgentInvite
+            ],
             "{phase:?}"
         );
     }
@@ -359,6 +366,7 @@ fn a_second_failed_first_start_while_charging_fences_the_charge_for_a_refund() {
         setup: Some(SetupTimeline::started(now() - Duration::seconds(5))),
         awaiting_agent: true,
         first_start_failures: MAX_FIRST_START_FAILURES - 1,
+        agent_handed_over: false,
         ..charging(Phase::Booting)
     };
 
@@ -394,7 +402,7 @@ fn a_second_failed_first_start_while_charging_fences_the_charge_for_a_refund() {
 }
 
 #[test]
-fn an_agent_connecting_before_its_charge_settles_gets_its_credentials_after() {
+fn an_agent_connecting_before_its_charge_settles_gets_its_credentials_at_once() {
     let state = ComputerState {
         awaiting_agent: true,
         ..charging(Phase::Booting)
@@ -403,7 +411,21 @@ fn an_agent_connecting_before_its_charge_settles_gets_its_credentials_after() {
     let (connected, effects) = transition(&state, &Event::MacrodConnected, context(true)).unwrap();
     assert!(connected.macrod_connected);
     assert_eq!(connected.phase, Phase::Running);
-    assert_eq!(effects, vec![], "no credentials before the charge settles");
+    assert_eq!(
+        effects,
+        vec![
+            Effect::DeliverAgent,
+            Effect::ScheduleTimer {
+                kind: TimerKind::AgentStartDue,
+                at: now() + AGENT_START_DEADLINE,
+            },
+            Effect::ScheduleTimer {
+                kind: TimerKind::AgentRedeliver,
+                at: now() + AGENT_REDELIVERY,
+            },
+        ],
+        "the charge settling doesn't hold the agent back"
+    );
 
     let (paid, effects) = transition(
         &connected,
@@ -421,18 +443,70 @@ fn an_agent_connecting_before_its_charge_settles_gets_its_credentials_after() {
     );
     assert_eq!(
         effects,
+        vec![],
+        "the agent was already handed over: no restart"
+    );
+}
+
+#[test]
+fn an_agent_still_waiting_is_redelivered_while_its_charge_settles() {
+    let state = ComputerState {
+        awaiting_agent: true,
+        macrod_connected: true,
+        ..charging(Phase::Running)
+    };
+
+    let (_, effects) = transition(&state, &Event::AgentRedeliver, context(true)).unwrap();
+    assert_eq!(
+        effects,
         vec![
             Effect::DeliverAgent,
-            Effect::ScheduleTimer {
-                kind: TimerKind::AgentStartDue,
-                at: now() + AGENT_START_DEADLINE,
-            },
             Effect::ScheduleTimer {
                 kind: TimerKind::AgentRedeliver,
                 at: now() + AGENT_REDELIVERY,
             },
         ]
     );
+}
+
+#[test]
+fn a_decline_after_the_agent_was_handed_over_releases_the_computer() {
+    let state = ComputerState {
+        awaiting_agent: true,
+        ..charging(Phase::Booting)
+    };
+    let (connected, _) = transition(&state, &Event::MacrodConnected, context(true)).unwrap();
+
+    let (declined, effects) = transition(
+        &connected,
+        &Event::ChargeFailed {
+            seen: DeclineSeen::ByBuyer,
+        },
+        context(true),
+    )
+    .unwrap();
+    assert_eq!(declined.phase, Phase::Destroying);
+    assert_eq!(declined.failure, Some(Failure::Payment));
+    assert!(!declined.awaiting_agent);
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::DeliverAgent)),
+        "nothing more is handed over"
+    );
+    assert!(
+        effects.contains(&Effect::UndoAgentInvite),
+        "its keys are revoked even if the buyer's request dies"
+    );
+    let (_, later) = transition(
+        &connected,
+        &Event::ChargeFailed {
+            seen: DeclineSeen::Later,
+        },
+        context(true),
+    )
+    .unwrap();
+    assert!(later.contains(&Effect::UndoAgentInvite));
 }
 
 #[test]

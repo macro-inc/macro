@@ -757,6 +757,7 @@ export function Channel(props: ChannelProps) {
   const findBar = createChannelFindBar({
     channelId: () => props.channelId,
     viewerId: userId,
+    members: participants.users,
     goToMessage,
     clearSelection,
     isMessageLoaded: (id) => messageIndex.keys.includes(id),
@@ -991,7 +992,10 @@ export function Channel(props: ChannelProps) {
                         direction="desc"
                       >
                         <FindBar.SubmitButton />
-                        <ChannelFindField />
+                        <ChannelFindField
+                          members={participants.users}
+                          viewerId={userId}
+                        />
                         <FindBar.Count />
                         <FindBar.PreviousButton />
                         <FindBar.NextButton />

@@ -6,10 +6,18 @@
  */
 import { chromium } from 'playwright-core';
 import type { Challenge, PageFacts, Widget } from './detect.ts';
+import {
+  inIsolatedWorld,
+  type Measure,
+  NavigatedAway,
+  type ReadOf,
+  unmeasured,
+} from './isolated.ts';
 
 /**
  * The little of the page's DOM the functions below touch, typed here: they
- * run in the page, and this package has no DOM types of its own.
+ * run in the page (its own world, or an isolated one), and this package has
+ * no DOM types of its own.
  */
 type PageElement = {
   readonly tagName: string;
@@ -121,45 +129,83 @@ const asWidget = (raw: RawWidget): Widget => {
   return { className: raw.className, siteKey: raw.siteKey, ...defined };
 };
 
-/** What `detect` needs from the current page. */
-export const readFacts = async (page: Page): Promise<PageFacts> => {
-  const read = await page.evaluate((markers) => {
-    const { document } = globalThis as unknown as PageGlobals;
-    const widgets = Array.from(document.querySelectorAll('[data-sitekey]')).map(
-      (element) => ({
-        className: element.getAttribute('class') ?? '',
-        siteKey: element.getAttribute('data-sitekey') ?? '',
-        size: element.getAttribute('data-size'),
-        action: element.getAttribute('data-action'),
-        cdata: element.getAttribute('data-cdata'),
-        dataS: element.getAttribute('data-s'),
-        callback: element.getAttribute('data-callback'),
-      })
-    );
-    const scripts = Array.from(document.scripts).map((script) => script.src);
-    const found = markers.filter(
-      (name) =>
-        document.getElementById(name) !== null ||
-        document.getElementsByClassName(name).length > 0
-    );
-    return { title: document.title, widgets, scripts, markers: found };
-  }, markerNames);
+type RawFacts = {
+  readonly title: string;
+  readonly widgets: readonly RawWidget[];
+  readonly scripts: readonly string[];
+  readonly markers: readonly string[];
+};
+
+/** Reads the page's facts; run in an isolated world, never the page's own. */
+const readPage = (markers: readonly string[]): RawFacts => {
+  const { document } = globalThis as unknown as PageGlobals;
+  const widgets = Array.from(document.querySelectorAll('[data-sitekey]')).map(
+    (element) => ({
+      className: element.getAttribute('class') ?? '',
+      siteKey: element.getAttribute('data-sitekey') ?? '',
+      size: element.getAttribute('data-size'),
+      action: element.getAttribute('data-action'),
+      cdata: element.getAttribute('data-cdata'),
+      dataS: element.getAttribute('data-s'),
+      callback: element.getAttribute('data-callback'),
+    })
+  );
+  const scripts = Array.from(document.scripts).map((script) => script.src);
+  const found = markers.filter(
+    (name) =>
+      document.getElementById(name) !== null ||
+      document.getElementsByClassName(name).length > 0
+  );
+  return { title: document.title, widgets, scripts, markers: found };
+};
+
+/** The page's facts, and the document load they were read from. */
+export type PageRead = {
+  readonly facts: PageFacts;
+  /** Changes only when a new document loads, never on `pushState`. */
+  readonly loaderId: string;
+};
+
+/**
+ * What `detect` needs from the current page, read in an isolated world so
+ * a page that rewrites its own built-ins can't fake a widget being gone.
+ * The frames are the browser's own list, never the page's DOM.
+ */
+export const readPageFacts = async (
+  page: Page,
+  measure: Measure = unmeasured,
+  of: ReadOf = 'find'
+): Promise<PageRead> => {
+  const { value: read, loaderId } = await measure(of, () =>
+    inIsolatedWorld(page, readPage, [markerNames])
+  );
   return {
-    url: page.url(),
-    title: read.title,
-    widgets: read.widgets
-      .filter((widget) => widget.siteKey !== '')
-      .map(asWidget),
-    frames: page.frames().map((frame) => frame.url()),
-    scripts: read.scripts.filter((src) => src !== ''),
-    markers: read.markers,
+    facts: {
+      url: page.url(),
+      title: read.title,
+      widgets: read.widgets
+        .filter((widget) => widget.siteKey !== '')
+        .map(asWidget),
+      frames: page.frames().map((frame) => frame.url()),
+      scripts: read.scripts.filter((src) => src !== ''),
+      markers: read.markers,
+    },
+    loaderId,
   };
 };
 
+/** What `detect` needs from the current page. */
+export const readFacts = async (
+  page: Page,
+  measure: Measure = unmeasured
+): Promise<PageFacts> => (await readPageFacts(page, measure)).facts;
+
 /** What putting a token in the page did. */
 export type Injected = {
-  /** Response fields that now hold the token. */
+  /** Response fields that now hold the token, counted where the page can't answer for itself. */
   readonly filled: number;
+  /** False when the page moved on before they could be counted (a callback that submits): `filled` is then 0. */
+  readonly filledRead: boolean;
   /** The widget's own callback: run, threw, named but not found, or none named. */
   readonly callback: 'ran' | 'threw' | 'missing' | 'none';
   /**
@@ -172,6 +218,18 @@ export type Injected = {
   readonly callbacksFound: number;
   /** reCAPTCHA v3: `grecaptcha.execute` now answers with the token. */
   readonly executeAnswered: boolean;
+};
+
+/** How many fields named one of `names` hold `token`; run in an isolated world. */
+const fieldsHolding = (names: readonly string[], token: string): number => {
+  const { document } = globalThis as unknown as PageGlobals;
+  let holding = 0;
+  for (const name of names)
+    for (const field of Array.from(
+      document.querySelectorAll(`[name="${name}"], #${name}`)
+    ))
+      if (field.value === token) holding += 1;
+  return holding;
 };
 
 /** Where each kind's widget keeps its token. */
@@ -192,7 +250,7 @@ const responseFields: Record<Challenge['kind'], readonly string[]> = {
  * that callback, so a filled field alone leaves them stuck. For v2,
  * `grecaptcha.getResponse` answers the token too.
  */
-export const injectToken = (
+export const injectToken = async (
   page: Page,
   {
     challenge,
@@ -202,9 +260,11 @@ export const injectToken = (
     readonly challenge: Challenge;
     readonly token: string;
     readonly callback?: string;
-  }
-): Promise<Injected> =>
-  page.evaluate(
+  },
+  measure: Measure = unmeasured
+): Promise<Injected> => {
+  // Filling the fields and running the callback are the page's own: its world.
+  const injected = await page.evaluate(
     ({ names, token, callback, v3, v2, siteKey }) => {
       const scope = globalThis as unknown as PageGlobals;
       let filled = 0;
@@ -385,6 +445,20 @@ export const injectToken = (
       siteKey: challenge.siteKey,
     }
   );
+  // How many fields took it is read where the page can't answer for itself.
+  try {
+    const { value: filled } = await measure('fields', () =>
+      inIsolatedWorld(page, fieldsHolding, [
+        responseFields[challenge.kind],
+        token,
+      ])
+    );
+    return { ...injected, filled, filledRead: true };
+  } catch (error) {
+    if (!(error instanceof NavigatedAway)) throw error;
+    return { ...injected, filled: 0, filledRead: false };
+  }
+};
 
 /** How long the page gets to react to a token before it is looked at again. */
 export const settleMs = 5_000;
