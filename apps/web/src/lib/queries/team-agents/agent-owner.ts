@@ -1,5 +1,6 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { enableAgentTeammates } from '@core/constant/featureFlags';
+import { isAgentAccount, tryMacroId } from '@core/user';
 import type { Accessor } from 'solid-js';
 import { useCurrentTeamQuery } from '../team/teams';
 import { useTeamAgentsQuery } from './team-agents';
@@ -13,7 +14,16 @@ export function useAgentOwnerId(
   userId: Accessor<string | undefined>
 ): Accessor<string | undefined> {
   const flag = useFeatureFlag(enableAgentTeammates);
-  const enabled = () => !!userId() && !flag().loading && flag().enabled;
+  // Only an agent account can be a teammate: bots and people read nothing.
+  const enabled = () => {
+    const id = userId();
+    return (
+      !!id &&
+      isAgentAccount(tryMacroId(id)) &&
+      !flag().loading &&
+      flag().enabled
+    );
+  };
   const team = useCurrentTeamQuery(enabled);
   const agents = useTeamAgentsQuery(
     () => (team.isSuccess ? (team.data?.team.id ?? '') : ''),
