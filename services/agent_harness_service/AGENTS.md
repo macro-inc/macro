@@ -153,6 +153,18 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   are recorded once, when the socket closes, as the agent's creator's usage
   (`livekit-inference-deepgram-*` pricing rows). Upstream error details stay
   in logs. Span: `speech_gateway.session`; never record transcripts or text.
+- `src/proxy_gateway.rs`: `POST /brain/proxy/usage` on the egress listener,
+  the telemetry of the bytes an agent teammate's browser moves through its
+  proxy pool. The computer's forwarder reports `{sessionId, totalBytes}` (a
+  running total per forwarder run, both directions) every minute with the
+  brain key (same `BrainAccess` auth as the other `/brain` routes). The
+  route records span attributes (`proxy.session_id`, `proxy.reported_bytes`,
+  agent and team) and adds the growth since the session's last report to the
+  `ahs.proxy.bytes` counter. Never priced, billed or written to `ai_usage`:
+  the pool is flat-rate (static IPs, unmetered). The last total per session
+  is kept in memory, so a restart or another replica can count a session's
+  bytes again; the exact figure is the largest `proxy.reported_bytes` per
+  session on the spans. Span: `proxy_gateway.usage`.
 - `src/solver_runs.rs` + `src/solver_runs/pg.rs`: the budget of an agent
   teammate's CAPTCHA run, in Postgres (`agent_captcha_runs`,
   `agent_captcha_solves`) so it holds across replicas and deploys. A run
