@@ -290,22 +290,33 @@ function patchCachedCallTeamShare(
   };
 }
 
-export function setCallRecordTeamShareCache(callId: string, shared: boolean) {
+/**
+ * Drop in-flight record reads before a write, so a slower response cannot
+ * overwrite it. With nothing cached there is nothing to write, and a
+ * cancelled first read would leave its readers pending, so read it again.
+ */
+function cancelCallRecordReads(callId: string) {
   const queryKey = callKeys.record(callId).queryKey;
-  // Drop in-flight GETs so a slower record response cannot overwrite this write.
   queryClient.cancelQueries({ queryKey });
-  queryClient.setQueryData<CallRecord>(queryKey, (prev) =>
-    prev ? patchCachedCallTeamShare(prev, shared) : prev
+  if (queryClient.getQueryData<CallRecord>(queryKey) === undefined) {
+    invalidateCallRecord(callId);
+  }
+}
+
+export function setCallRecordTeamShareCache(callId: string, shared: boolean) {
+  cancelCallRecordReads(callId);
+  queryClient.setQueryData<CallRecord>(
+    callKeys.record(callId).queryKey,
+    (prev) => (prev ? patchCachedCallTeamShare(prev, shared) : prev)
   );
 }
 
 /** Mark the cached live record stopped, so a reread cannot restart it in the UI. */
 export function setCallRecordRecordingStoppedCache(callId: string) {
-  const queryKey = callKeys.record(callId).queryKey;
-  // Drop in-flight GETs so a slower record response cannot overwrite this write.
-  queryClient.cancelQueries({ queryKey });
-  queryClient.setQueryData<CallRecord>(queryKey, (prev) =>
-    prev ? { ...prev, recordingStopped: true } : prev
+  cancelCallRecordReads(callId);
+  queryClient.setQueryData<CallRecord>(
+    callKeys.record(callId).queryKey,
+    (prev) => (prev ? { ...prev, recordingStopped: true } : prev)
   );
 }
 

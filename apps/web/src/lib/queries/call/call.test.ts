@@ -28,6 +28,7 @@ vi.mock('../storage/entity-mutations', () => ({
 
 import { queryClient } from '@queries/client';
 import type { CallRecord } from '@service-storage/generated/schemas/callRecord';
+import { QueryObserver } from '@tanstack/solid-query';
 import {
   buildCallTeamSharePayload,
   fetchCallSharePermission,
@@ -35,6 +36,7 @@ import {
   refetchLeftCallRecord,
   setActiveCallEndedCache,
   setActiveCallStartedCache,
+  setCallRecordRecordingStoppedCache,
   setCallRecordTeamShareCache,
   sharePermissionFromCallRecord,
   updateCallTeamShare,
@@ -331,6 +333,63 @@ describe('call team sharing helpers', () => {
     expect(queryClient.getQueryData<CallRecord>(key)).toMatchObject({
       shareWithTeam: true,
     });
+  });
+});
+
+describe('call recording stopped cache', () => {
+  beforeEach(() => {
+    queryClient.clear();
+  });
+
+  it('marks a cached live record stopped and drops a late read', async () => {
+    const key = callKeys.record('call-live').queryKey;
+    queryClient.setQueryData(
+      key,
+      record({ callId: 'call-live', isActive: true })
+    );
+    const late = Promise.withResolvers<CallRecord>();
+    const fetchResult = queryClient.fetchQuery({
+      queryKey: key,
+      staleTime: 0,
+      retry: false,
+      queryFn: () => late.promise,
+    });
+
+    setCallRecordRecordingStoppedCache('call-live');
+    late.resolve(record({ callId: 'call-live', isActive: true }));
+    await fetchResult.catch(() => undefined);
+
+    expect(queryClient.getQueryData<CallRecord>(key)?.recordingStopped).toBe(
+      true
+    );
+  });
+
+  it('reads the record again when the stop cancels its first read', async () => {
+    const key = callKeys.record('call-live').queryKey;
+    const first = Promise.withResolvers<CallRecord>();
+    const queryFn = vi
+      .fn<() => Promise<CallRecord>>()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(
+        record({ callId: 'call-live', isActive: true, recordingStopped: true })
+      );
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn,
+      retry: false,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+
+    setCallRecordRecordingStoppedCache('call-live');
+    first.resolve(record({ callId: 'call-live', isActive: true }));
+
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryData<CallRecord>(key)?.recordingStopped).toBe(
+        true
+      )
+    );
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    unsubscribe();
   });
 });
 
