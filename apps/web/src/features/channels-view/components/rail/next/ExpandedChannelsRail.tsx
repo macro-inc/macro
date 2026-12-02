@@ -47,6 +47,7 @@ import {
   useChannelsRail,
 } from '../ChannelsRailContext';
 import { RailListError, RailListLoadingMore } from '../ChannelsRailSection';
+import { TeammateAgentsSection } from '../TeammateAgentsSection';
 import {
   type ChannelRailSectionRows,
   groupChannelRailSections,
@@ -944,6 +945,9 @@ export function ExpandedChannelsRail(props: { search: ChannelRailSearch }) {
     <>
       <ExpandedHeader search={props.search} />
       <ChannelsLiveCallsSidebar />
+      <TeammateAgentsSection
+        search={props.search.isOpen() ? props.search.query() : ''}
+      />
       <div
         ref={(element) => {
           rail.registerRootRef(element);
