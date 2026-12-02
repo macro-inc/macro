@@ -1,9 +1,7 @@
 import {
-  prForeignEntityQueryKey,
   prMergeabilityQueryKey,
   prMergeOptionsQueryKey,
 } from '@app/features/block-pr/data/keys';
-import type { PrForeignEntityData } from '@app/features/block-pr/data/queries';
 import type { QueryClient, QueryKey } from '@tanstack/solid-query';
 
 export async function invalidateActivePrQuery(
@@ -11,47 +9,48 @@ export async function invalidateActivePrQuery(
   queryKey: QueryKey,
   isCurrent: () => boolean = () => true
 ): Promise<void> {
-  // Include first loads and inactive reads, which invalidation alone cannot fence.
   if (!isCurrent()) return;
   await client.cancelQueries({ queryKey });
   if (!isCurrent()) return;
   await client.invalidateQueries({ queryKey, refetchType: 'active' });
 }
 
-/** Refresh independently so a slow GitHub mergeability read cannot hold up checks. */
-export async function invalidateActivePrDetail(
+/** Refresh related live GitHub reads without creating or updating a PR-record cache. */
+export async function invalidateActivePrGithubQueries(
   client: QueryClient,
   id: string,
   isCurrent: () => boolean = () => true,
   githubKey?: string
 ): Promise<void> {
-  const cached = client.getQueriesData<PrForeignEntityData>({
-    queryKey: prForeignEntityQueryKey(id).slice(0, 2),
+  if (!isCurrent()) return;
+  const queries = client.getQueryCache().findAll({
+    queryKey: prMergeabilityQueryKey(id).slice(0, 1),
+    predicate: ({ queryKey }) =>
+      queryKey[1] === 'mergeability' || queryKey[1] === 'merge-options',
   });
-  const anchor = cached.find(([, data]) => data?.id === id)?.[1];
-  const reference =
-    githubKey ??
-    (anchor?.prRef
-      ? `${anchor.prRef.owner}/${anchor.prRef.repo}/pull/${anchor.prRef.number}`
+  const anchor = queries.find(
+    ({ queryKey }) =>
+      queryKey[2] === id &&
+      typeof queryKey[3] === 'string' &&
+      typeof queryKey[4] === 'string'
+  );
+  const repository =
+    githubKey?.split('/pull/')[0].toLowerCase() ??
+    (anchor
+      ? `${anchor.queryKey[3]}/${anchor.queryKey[4]}`.toLowerCase()
       : undefined);
   const ids = new Set([id]);
-  // A newly stacked member need not appear in an older stack snapshot. Match repository
-  // identity instead, refetching only mounted details and leaving inactive readers stale.
-  if (reference) {
-    for (const [, data] of cached) {
-      if (!data?.prRef) continue;
-      const prefix =
-        `${data.prRef.owner}/${data.prRef.repo}/pull/`.toLowerCase();
-      if (reference.toLowerCase().startsWith(prefix)) ids.add(data.id);
+  for (const { queryKey } of queries) {
+    if (
+      repository &&
+      typeof queryKey[2] === 'string' &&
+      `${queryKey[3]}/${queryKey[4]}`.toLowerCase() === repository
+    ) {
+      ids.add(queryKey[2]);
     }
   }
   await Promise.all(
     [...ids].flatMap((memberId) => [
-      invalidateActivePrQuery(
-        client,
-        prForeignEntityQueryKey(memberId),
-        isCurrent
-      ),
       invalidateActivePrQuery(
         client,
         prMergeabilityQueryKey(memberId),

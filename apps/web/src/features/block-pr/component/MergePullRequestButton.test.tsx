@@ -4,7 +4,7 @@ import { queryClient } from '@queries/client';
 import { fetchGithubPullRequestMergeOptions } from '@queries/storage/github-pull-requests';
 import { pullRequestMentionKeys } from '@queries/storage/keys';
 import { useSetGithubPullRequestAutoMergeMutation } from '@queries/storage/pr-auto-merge';
-import { invalidateActivePrDetail } from '@queries/storage/pr-detail-sync';
+import { invalidateActivePrGithubQueries } from '@queries/storage/pr-detail-sync';
 import { handlePullRequestUpdated } from '@queries/storage/pr-mention-sync';
 import { useMergeGithubPullRequestMutation } from '@queries/storage/pr-merge';
 import {
@@ -29,7 +29,6 @@ import { confirmDialog } from '@ui';
 import { err, ok } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { prForeignEntityQueryKey } from '../data/keys';
 import { prMergeOptionsQueryOptions } from '../data/merge-options';
 import {
   prMergeabilityQueryKey,
@@ -689,7 +688,7 @@ describe('MergePullRequestButton', () => {
           return 'before-push';
         })
         .mockResolvedValue('latest');
-      const key = prForeignEntityQueryKey(id);
+      const key = prMergeabilityQueryKey(id);
       const observer = new QueryObserver(queryClient, {
         queryKey: key,
         queryFn: read,
@@ -731,50 +730,40 @@ describe('MergePullRequestButton', () => {
     }
   });
 
-  it('marks inactive details and mergeability stale without refetching them', async () => {
+  it('marks inactive mergeability stale without refetching it', async () => {
     const id = 'inactive-id';
     const read = vi.fn().mockResolvedValue('stored');
     const options = {
-      queryKey: prForeignEntityQueryKey(id),
+      queryKey: prMergeabilityQueryKey(id),
       queryFn: read,
       staleTime: Infinity,
     };
     await queryClient.fetchQuery(options);
-    await queryClient.fetchQuery({
-      ...options,
-      queryKey: prMergeabilityQueryKey(id),
-    });
     read.mockClear();
-    await invalidateActivePrDetail(queryClient, id);
+    await invalidateActivePrGithubQueries(queryClient, id, () => true);
     expect(read).not.toHaveBeenCalled();
-    expect(
-      queryClient.getQueryState(prForeignEntityQueryKey(id))?.isInvalidated
-    ).toBe(true);
     expect(
       queryClient.getQueryState(prMergeabilityQueryKey(id))?.isInvalidated
     ).toBe(true);
-    for (const [index, queryKey] of [
-      prForeignEntityQueryKey(id),
-      prMergeabilityQueryKey(id),
-    ].entries()) {
-      const observer = new QueryObserver(queryClient, { ...options, queryKey });
-      const unsubscribe = observer.subscribe(() => {});
-      try {
-        await waitFor(() => expect(read).toHaveBeenCalledTimes(index + 1));
-        expect(queryClient.getQueryData(queryKey)).toBe('stored');
-        await waitFor(() =>
-          expect(queryClient.getQueryState(queryKey)?.isInvalidated).toBe(false)
-        );
-      } finally {
-        unsubscribe();
-        observer.destroy();
-      }
+    const observer = new QueryObserver(queryClient, options);
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await waitFor(() => expect(read).toHaveBeenCalledOnce());
+      expect(queryClient.getQueryData(options.queryKey)).toBe('stored');
+      await waitFor(() =>
+        expect(queryClient.getQueryState(options.queryKey)?.isInvalidated).toBe(
+          false
+        )
+      );
+    } finally {
+      unsubscribe();
+      observer.destroy();
     }
   });
 
   it('keeps an inactive query stale when its pre-push read completes', async () => {
     const id = 'inactive-pending';
-    const key = prForeignEntityQueryKey(id);
+    const key = prMergeabilityQueryKey(id);
     queryClient.setQueryData(key, 'old');
     let release!: (value: string) => void;
     const earlier = queryClient.fetchQuery({
@@ -788,7 +777,7 @@ describe('MergePullRequestButton', () => {
     const settled = earlier.catch((error: unknown) => {
       expect(isCancelledError(error)).toBe(true);
     });
-    await invalidateActivePrDetail(queryClient, id);
+    await invalidateActivePrGithubQueries(queryClient, id, () => true);
     release('before-push');
     await settled;
     expect(queryClient.getQueryData(key)).toBe('old');
@@ -809,7 +798,7 @@ describe('MergePullRequestButton', () => {
         return 'before-push';
       })
       .mockResolvedValue('after-push');
-    const key = prForeignEntityQueryKey(id);
+    const key = prMergeabilityQueryKey(id);
     const observer = new QueryObserver(queryClient, {
       queryKey: key,
       queryFn: read,
@@ -819,7 +808,11 @@ describe('MergePullRequestButton', () => {
     const unsubscribe = observer.subscribe(() => {});
     const earlier = observer.refetch();
     try {
-      const pushed = invalidateActivePrDetail(queryClient, id);
+      const pushed = invalidateActivePrGithubQueries(
+        queryClient,
+        id,
+        () => true
+      );
       expect(signal?.aborted).toBe(true);
       await pushed;
       expect(read).toHaveBeenCalledTimes(2);
@@ -863,7 +856,7 @@ describe('MergePullRequestButton', () => {
         return 'first-push';
       })
       .mockResolvedValue('second-push');
-    const key = prForeignEntityQueryKey(id);
+    const key = prMergeabilityQueryKey(id);
     const observer = new QueryObserver(queryClient, {
       queryKey: key,
       queryFn: read,
@@ -873,9 +866,17 @@ describe('MergePullRequestButton', () => {
     const unsubscribe = observer.subscribe(() => {});
     const old = observer.refetch();
     try {
-      const first = invalidateActivePrDetail(queryClient, id);
+      const first = invalidateActivePrGithubQueries(
+        queryClient,
+        id,
+        () => true
+      );
       await replacementStart;
-      const second = invalidateActivePrDetail(queryClient, id);
+      const second = invalidateActivePrGithubQueries(
+        queryClient,
+        id,
+        () => true
+      );
       expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
       await second;
       expect(read).toHaveBeenCalledTimes(3);
@@ -923,7 +924,7 @@ describe('MergePullRequestButton', () => {
         return 'second';
       })
       .mockResolvedValue('latest');
-    const key = prForeignEntityQueryKey(id);
+    const key = prMergeabilityQueryKey(id);
     const observer = new QueryObserver(queryClient, {
       queryKey: key,
       queryFn: read,
@@ -932,11 +933,23 @@ describe('MergePullRequestButton', () => {
     });
     const unsubscribe = observer.subscribe(() => {});
     try {
-      const first = invalidateActivePrDetail(queryClient, id);
+      const first = invalidateActivePrGithubQueries(
+        queryClient,
+        id,
+        () => true
+      );
       await firstStart;
-      const second = invalidateActivePrDetail(queryClient, id);
+      const second = invalidateActivePrGithubQueries(
+        queryClient,
+        id,
+        () => true
+      );
       await secondStart;
-      const latest = invalidateActivePrDetail(queryClient, id);
+      const latest = invalidateActivePrGithubQueries(
+        queryClient,
+        id,
+        () => true
+      );
       await latest;
       expect(read).toHaveBeenCalledTimes(3);
       expect(queryClient.getQueryData(key)).toBe('latest');
@@ -951,78 +964,6 @@ describe('MergePullRequestButton', () => {
       observer.destroy();
     }
   });
-
-  it('refreshes detail independently of slow mergeability reads', async () => {
-    for (const existingMergeRead of [true, false]) {
-      const id = 'independent-push';
-      let releaseMerge: (() => void) | undefined;
-      let detailReady: (() => void) | undefined;
-      let secondDetailStarted: (() => void) | undefined;
-      const mergeGate = new Promise<void>((resolve) => {
-        releaseMerge = resolve;
-      });
-      const firstDetail = new Promise<void>((resolve) => {
-        detailReady = resolve;
-      });
-      const secondDetail = new Promise<void>((resolve) => {
-        secondDetailStarted = resolve;
-      });
-      const read = vi
-        .fn()
-        .mockResolvedValueOnce('detail-current')
-        .mockImplementation(async () => {
-          secondDetailStarted?.();
-          return 'detail-newer';
-        });
-      const readMerge = vi.fn().mockImplementation(async () => {
-        await mergeGate;
-        return 'mergeable';
-      });
-      const detailObserver = new QueryObserver(queryClient, {
-        queryKey: prForeignEntityQueryKey(id),
-        queryFn: read,
-        initialData: 'old',
-        staleTime: Infinity,
-      });
-      const mergeOptions = {
-        queryKey: prMergeabilityQueryKey(id),
-        queryFn: readMerge,
-        initialData: 'old',
-        staleTime: Infinity,
-      };
-      const mergeObserver = new QueryObserver(queryClient, mergeOptions);
-      const unsubscribeDetail = detailObserver.subscribe((result) => {
-        if (result.data === 'detail-current') detailReady?.();
-      });
-      const unsubscribeMerge = mergeObserver.subscribe(() => {});
-      const earlier = existingMergeRead ? mergeObserver.refetch() : undefined;
-      try {
-        const firstPush = invalidateActivePrDetail(queryClient, id);
-        await firstDetail;
-        expect(readMerge).toHaveBeenCalledTimes(existingMergeRead ? 2 : 1);
-        const nextPush = invalidateActivePrDetail(queryClient, id);
-        await secondDetail;
-        expect(read).toHaveBeenCalledTimes(2);
-        expect(readMerge).toHaveBeenCalledTimes(existingMergeRead ? 3 : 2);
-        releaseMerge?.();
-        await earlier;
-        await firstPush;
-        await nextPush;
-        expect(readMerge).toHaveBeenCalledTimes(existingMergeRead ? 3 : 2);
-        expect(queryClient.getQueryData(prForeignEntityQueryKey(id))).toBe(
-          'detail-newer'
-        );
-      } finally {
-        releaseMerge?.();
-        unsubscribeDetail();
-        unsubscribeMerge();
-        detailObserver.destroy();
-        mergeObserver.destroy();
-        queryClient.clear();
-      }
-    }
-  });
-
   it('passes the chosen merge method and retains the confirmed target', async () => {
     let confirm: ((value: boolean) => void) | undefined;
     const confirmation = new Promise<boolean>((resolve) => {
@@ -1082,7 +1023,10 @@ describe('MergePullRequestButton', () => {
       authServiceClient.getGithubPullRequestMergeOptions
     ).mockResolvedValue(ok(enabled));
     const options = prMergeOptionsQueryOptions('active-options', target);
-    const inactive = prMergeOptionsQueryOptions('inactive-options', target);
+    const inactive = prMergeOptionsQueryOptions('inactive-options', {
+      ...target,
+      repo: 'other-repo',
+    });
     queryClient.setQueryData(options.queryKey, disabled);
     queryClient.setQueryData(inactive.queryKey, disabled);
     const observer = new QueryObserver(queryClient, {
@@ -1091,8 +1035,16 @@ describe('MergePullRequestButton', () => {
     });
     const unsubscribe = observer.subscribe(() => {});
     try {
-      await invalidateActivePrDetail(queryClient, 'active-options');
-      await invalidateActivePrDetail(queryClient, 'inactive-options');
+      await invalidateActivePrGithubQueries(
+        queryClient,
+        'active-options',
+        () => true
+      );
+      await invalidateActivePrGithubQueries(
+        queryClient,
+        'inactive-options',
+        () => true
+      );
       expect(
         authServiceClient.getGithubPullRequestMergeOptions
       ).toHaveBeenCalledTimes(1);
@@ -1135,7 +1087,7 @@ describe('MergePullRequestButton', () => {
         await blocked;
       });
     try {
-      const refresh = invalidateActivePrDetail(
+      const refresh = invalidateActivePrGithubQueries(
         queryClient,
         'retired-refresh',
         () =>

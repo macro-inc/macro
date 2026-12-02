@@ -1,4 +1,8 @@
-import { prForeignEntityQueryKey } from '@app/features/block-pr/data/keys';
+import {
+  prMergeabilityQueryKey,
+  prMergeOptionsQueryKey,
+} from '@app/features/block-pr/data/keys';
+
 import { changesKeys } from '@app/features/changes/queries/keys';
 import {
   externalWriteVersion,
@@ -40,11 +44,7 @@ vi.mock('@queries/client', async () => {
 });
 
 import { queryClient } from '@queries/client';
-import {
-  prForeignEntityKeys,
-  pullRequestMentionKeys,
-  reviewsMergeabilityKeys,
-} from './keys';
+import { pullRequestMentionKeys, reviewsMergeabilityKeys } from './keys';
 import {
   handlePullRequestUpdated,
   invalidatePullRequestMentions,
@@ -279,11 +279,20 @@ describe('PR gateway updates', () => {
     expect(refreshLists).not.toHaveBeenCalled();
   });
 
-  it('revalidates repository stack details and matching conflict batches, not lists', async () => {
-    const detailKey =
-      prForeignEntityKeys['foreign-entity']('personal-copy').queryKey;
-    const unrelatedDetailKey =
-      prForeignEntityKeys['foreign-entity']('unrelated').queryKey;
+  it('revalidates only matching live GitHub queries and conflict batches, not lists', async () => {
+    const liveKey = [
+      ...prMergeabilityQueryKey('personal-copy'),
+      'owner',
+      'repo',
+      12,
+    ];
+    const unrelatedLiveKey = [
+      ...prMergeabilityQueryKey('unrelated'),
+      'owner',
+      'other-repo',
+      99,
+    ];
+
     const conflictsKey = reviewsMergeabilityKeys.mergeability([
       'owner/repo#12',
     ]).queryKey;
@@ -291,16 +300,9 @@ describe('PR gateway updates', () => {
       'owner/repo#99',
     ]).queryKey;
     const listKey = ['reviews-list'];
-    queryClient.setQueryData(detailKey, {
-      id: 'personal-copy',
-      prRef: { owner: 'owner', repo: 'repo', number: 12 },
-      pullRequest: { githubKey: entity.foreignEntityId },
-    });
-    queryClient.setQueryData(unrelatedDetailKey, {
-      id: 'unrelated',
-      prRef: { owner: 'owner', repo: 'repo', number: 99 },
-      pullRequest: { githubKey: 'owner/repo/pull/99' },
-    });
+    queryClient.setQueryData(liveKey, 'mergeable');
+    queryClient.setQueryData(unrelatedLiveKey, 'mergeable');
+
     for (const key of [conflictsKey, unrelatedConflictsKey, listKey]) {
       queryClient.setQueryData(key, []);
     }
@@ -310,10 +312,10 @@ describe('PR gateway updates', () => {
       metadata: { status: 'closed' },
     });
 
-    expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(liveKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(conflictsKey)?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(unrelatedDetailKey)?.isInvalidated).toBe(
-      true
+    expect(queryClient.getQueryState(unrelatedLiveKey)?.isInvalidated).toBe(
+      false
     );
     expect(
       queryClient.getQueryState(unrelatedConflictsKey)?.isInvalidated
@@ -350,31 +352,37 @@ describe('PR gateway updates', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     unsubscribe();
   });
-  it('refreshes related mounted details when a previously unknown stack member changes', async () => {
-    const related = {
-      id: 'related',
-      prRef: { owner: 'owner', repo: 'repo', number: 11 },
-    };
-    const inactive = {
-      id: 'inactive',
-      prRef: { owner: 'owner', repo: 'repo', number: 10 },
-    };
-    const unrelated = {
-      id: 'unrelated',
-      prRef: { owner: 'owner', repo: 'different', number: 11 },
-    };
-    const relatedRead = vi.fn(async () => related);
-    const unrelatedRead = vi.fn(async () => unrelated);
-    queryClient.setQueryData(prForeignEntityQueryKey(related.id), related);
-    queryClient.setQueryData(prForeignEntityQueryKey(inactive.id), inactive);
-    queryClient.setQueryData(prForeignEntityQueryKey(unrelated.id), unrelated);
+  it('refreshes related live queries when a previously unknown stack member changes', async () => {
+    const relatedKey = [
+      ...prMergeabilityQueryKey('related'),
+      'owner',
+      'repo',
+      11,
+    ];
+    const inactiveKey = [
+      ...prMergeOptionsQueryKey('inactive'),
+      'owner',
+      'repo',
+      10,
+    ];
+    const unrelatedKey = [
+      ...prMergeabilityQueryKey('unrelated'),
+      'owner',
+      'different',
+      11,
+    ];
+    const relatedRead = vi.fn(async () => 'mergeable');
+    const unrelatedRead = vi.fn(async () => 'mergeable');
+    queryClient.setQueryData(relatedKey, 'unknown');
+    queryClient.setQueryData(inactiveKey, { autoMerge: null });
+    queryClient.setQueryData(unrelatedKey, 'unknown');
     const first = new QueryObserver(queryClient, {
-      queryKey: prForeignEntityQueryKey(related.id),
+      queryKey: relatedKey,
       queryFn: relatedRead,
       staleTime: Infinity,
     });
     const other = new QueryObserver(queryClient, {
-      queryKey: prForeignEntityQueryKey(unrelated.id),
+      queryKey: unrelatedKey,
       queryFn: unrelatedRead,
       staleTime: Infinity,
     });
@@ -384,14 +392,8 @@ describe('PR gateway updates', () => {
       await handlePullRequestUpdated(entity);
       expect(relatedRead).toHaveBeenCalledOnce();
       expect(unrelatedRead).not.toHaveBeenCalled();
-      expect(
-        queryClient.getQueryState(prForeignEntityQueryKey(inactive.id))
-          ?.isInvalidated
-      ).toBe(true);
-      expect(
-        queryClient.getQueryState(prForeignEntityQueryKey(inactive.id))
-          ?.fetchStatus
-      ).toBe('idle');
+      expect(queryClient.getQueryState(inactiveKey)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(inactiveKey)?.fetchStatus).toBe('idle');
     } finally {
       unsubscribe();
       stopOther();
@@ -417,25 +419,13 @@ describe('PR gateway updates', () => {
       });
       for (const row of rows) {
         queryClient.setQueryData(
-          prForeignEntityKeys['foreign-entity'](row.id).queryKey,
-          {
-            id: row.id,
-            prRef: {
-              owner: 'owner',
-              repo: row.metadata.repo,
-              number: row.metadata.number,
-            },
-            pullRequest: { githubKey: row.foreignEntityId },
-          }
-        );
-        queryClient.setQueryData(
           pullRequestMentionKeys.foreignEntity(row.id).queryKey,
           { ...entity, id: row.id, foreignEntityId: row.foreignEntityId }
         );
       }
       queryClient.setQueryData(byKey, entity);
       const releases: (() => void)[] = [];
-      const detailReads: string[] = [];
+      const mergeabilityReads: string[] = [];
       const observe = (
         queryKey: readonly unknown[],
         data: unknown,
@@ -451,27 +441,16 @@ describe('PR gateway updates', () => {
       };
       for (const row of rows.slice(0, 2)) {
         observe(
-          prForeignEntityKeys['foreign-entity'](row.id).queryKey,
-          {
-            id: row.id,
-            prRef: {
-              owner: 'owner',
-              repo: row.metadata.repo,
-              number: row.metadata.number,
-            },
-            pullRequest: { githubKey: row.foreignEntityId },
-          },
+          [
+            ...prMergeabilityQueryKey(row.id),
+            'owner',
+            'repo',
+            Number(row.foreignEntityId.split('/').at(-1)),
+          ],
+          'mergeable',
           async () => {
-            detailReads.push(row.id);
-            return {
-              id: row.id,
-              prRef: {
-                owner: 'owner',
-                repo: row.metadata.repo,
-                number: row.metadata.number,
-              },
-              pullRequest: { githubKey: row.foreignEntityId },
-            };
+            mergeabilityReads.push(row.id);
+            return 'mergeable';
           }
         );
       }
@@ -497,7 +476,7 @@ describe('PR gateway updates', () => {
           ['team', 1, '2026-09-14T00:01:00Z'],
           ['unrelated', count - 1, '2026-09-14T00:03:00Z'],
         ] as const) {
-          detailReads.length = 0;
+          mergeabilityReads.length = 0;
           conflicts.mockClear();
           statistics.mockClear();
           reads.mockClear();
@@ -512,7 +491,7 @@ describe('PR gateway updates', () => {
           const elapsedMs = performance.now() - started;
           const cachedReads = reads.mock.calls.length;
           const target = phase !== 'unrelated';
-          expect([...detailReads].sort()).toEqual(
+          expect([...mergeabilityReads].sort()).toEqual(
             target ? [rows[0].id, rows[1].id].sort() : []
           );
           expect(conflicts).toHaveBeenCalledTimes(target ? 1 : 0);
@@ -529,9 +508,9 @@ describe('PR gateway updates', () => {
               cachedRecords: count,
               phase,
               cachedReads,
-              detailReads: detailReads.length,
-              returnedDetailRows: detailReads.length,
-              mergeabilityReads: conflicts.mock.calls.length,
+              mergeabilityReads: mergeabilityReads.length,
+              returnedLiveRows: mergeabilityReads.length,
+              conflictBatchReads: conflicts.mock.calls.length,
               statisticsReads: statistics.mock.calls.length,
               elapsedMs,
             })

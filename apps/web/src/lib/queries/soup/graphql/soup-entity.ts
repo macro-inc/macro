@@ -618,13 +618,25 @@ function emailEntity(
 function foreignEntity(
   record: SoupRecord<'GraphqlSoupForeignEntity'>
 ): GithubPullRequestEntity {
-  // `authorLogin`/`authorId`/`labels` are enrichment-only fields the backend
-  // returns but that aren't on the base generated schema yet.
+  // Soup carries stored PR fields, but older records can lack later additions.
   const metadata = record.sourceMetadata as unknown as GithubPullRequest &
     EnrichedGithubPullRequest &
-    Pick<StoredGithubPullRequest, 'reviewDecision' | 'head'> & {
-      labels?: GithubPullRequestLabel[] | null;
-    };
+    Partial<
+      Pick<
+        StoredGithubPullRequest,
+        | 'head'
+        | 'base'
+        | 'defaultBranch'
+        | 'githubCreatedAt'
+        | 'githubUpdatedAt'
+        | 'authorGithubUserId'
+        | 'assignees'
+        | 'requestedReviewers'
+        | 'requestedReviewerGithubUserIds'
+        | 'reviews'
+        | 'reviewDecision'
+      >
+    > & { labels?: GithubPullRequestLabel[] | null };
   const status: GithubPullRequestEntity['metadata']['status'] = match(
     metadata.status
   )
@@ -657,6 +669,14 @@ function foreignEntity(
       authorId: metadata.authorId ?? undefined,
       description: metadata.description ?? undefined,
       headBranch: metadata.head?.name ?? undefined,
+      baseBranch: metadata.base?.name ?? undefined,
+      defaultBranch: metadata.defaultBranch ?? undefined,
+      githubCreatedAt: metadata.githubCreatedAt ?? undefined,
+      githubUpdatedAt: metadata.githubUpdatedAt ?? undefined,
+      authorGithubUserId:
+        metadata.authorGithubUserId ?? metadata.authorId?.toString(),
+      assignees: metadata.assignees ?? undefined,
+      requestedReviewers: metadata.requestedReviewers ?? undefined,
       draft: metadata.draft ?? undefined,
       requestedReviewerGithubUserIds:
         metadata.requestedReviewerGithubUserIds ?? undefined,

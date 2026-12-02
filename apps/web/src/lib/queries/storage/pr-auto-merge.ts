@@ -14,7 +14,7 @@ import type {
   SetGithubPullRequestAutoMergeRequest,
 } from '@service-auth/generated/schemas';
 import { type QueryClient, useMutation } from '@tanstack/solid-query';
-import { invalidateActivePrDetail } from './pr-detail-sync';
+import { invalidateActivePrGithubQueries } from './pr-detail-sync';
 import { rememberMergeOperation } from './pr-merge-progress';
 
 export type SetGithubPullRequestAutoMergeInput = {
@@ -65,7 +65,7 @@ function prAutoMergeMutationOptions(client: QueryClient) {
       // A response can arrive before the webhook or after a write succeeded but
       // its confirmation failed. Re-read GitHub without authoring PR state.
       fireAndForget(
-        invalidateActivePrDetail(client, input.id, () =>
+        invalidateActivePrGithubQueries(client, input.id, () =>
           isCurrentQueryAccount(input.queryAccount)
         ),
         'pr-auto-merge-refresh'

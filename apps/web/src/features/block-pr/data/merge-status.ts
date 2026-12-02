@@ -7,7 +7,7 @@ import {
 } from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
 import { fetchGithubPullRequestMergeStatus } from '@queries/storage/github-pull-requests';
-import { invalidateActivePrDetail } from '@queries/storage/pr-detail-sync';
+import { invalidateActivePrGithubQueries } from '@queries/storage/pr-detail-sync';
 import { invalidateMergedPullRequestCaches } from '@queries/storage/pr-merge';
 import { updateAcceptedMerge } from '@queries/storage/pr-merge-progress';
 import type { ReadGithubPullRequestMergeStatus } from '@service-auth/generated/schemas';
@@ -45,7 +45,7 @@ export function prMergeStatusQueryOptions(
               invalidateMergedPullRequestCaches();
             if (operation.target.foreignEntityId)
               fireAndForget(
-                invalidateActivePrDetail(
+                invalidateActivePrGithubQueries(
                   queryClient,
                   operation.target.foreignEntityId,
                   () => isCurrentQueryAccount(account),

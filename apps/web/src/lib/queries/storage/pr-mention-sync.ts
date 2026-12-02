@@ -12,7 +12,7 @@ import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import { z } from 'zod';
 import { pullRequestMentionKeys, reviewsMergeabilityKeys } from './keys';
 import {
-  invalidateActivePrDetail,
+  invalidateActivePrGithubQueries,
   invalidateActivePrQuery,
 } from './pr-detail-sync';
 
@@ -49,8 +49,7 @@ export async function handlePullRequestUpdated(
   const entity = parsed.data;
   const account = currentQueryAccount();
   if (!account) return;
-  // Soup subscriptions own list metadata. Fence older page responses before
-  // awaiting the separate mention, detail, and live-conflict cache updates.
+  // Soup owns PR metadata. Fence old pages before updating mention and live queries.
   const host = getGraphqlSoupCacheHost();
   if (host) recordExternalWrite(host, ['GraphqlSoupForeignEntity']);
   const keys = [
@@ -84,7 +83,7 @@ export async function handlePullRequestUpdated(
   });
 
   // Preserve lookups for newer snapshots that this push will not replace.
-  // Typed detail, checks, and stats reads cancel and refresh independently below.
+  // Live GitHub and statistics reads cancel and refresh independently below.
   await Promise.all(
     keys
       .filter((_, index) => {
@@ -119,19 +118,22 @@ export async function handlePullRequestUpdated(
   }
   if (!published) return;
   await Promise.all([
-    invalidateActivePrDetail(
+    invalidateActivePrGithubQueries(
       queryClient,
       entity.id,
       () => isCurrentQueryAccount(account),
       entity.foreignEntityId
     ),
     ...mergeabilityQueries.map((query) =>
-      invalidateActivePrQuery(queryClient, query.queryKey)
+      invalidateActivePrQuery(queryClient, query.queryKey, () =>
+        isCurrentQueryAccount(account)
+      )
     ),
     // A push refreshes every mounted capture of this PR, not other PRs.
     invalidateActivePrQuery(
       queryClient,
-      changesKeys.pullRequestStats(githubKey, '').queryKey.slice(0, -1)
+      changesKeys.pullRequestStats(githubKey, '').queryKey.slice(0, -1),
+      () => isCurrentQueryAccount(account)
     ),
   ]);
 }
