@@ -42,6 +42,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`bots`](bots/AGENTS.md) | Part of agent sessions: owns the bot entity itself — models, persistence, ownership (user or team), and HTTP/AI-tool adapters, plus lifecycle events for bot mutations … |
 | [`brain_gateway`](brain_gateway/AGENTS.md) | Part of agent teammates: the harness routes a teammate's brain (Pi, in `@macro-inc/teammate`) calls for providers other than Anthropic, on Macro credits: `/brain/openai/v1/responses` and … |
 | [`computer_screen`](computer_screen/AGENTS.md) | Computer screen frame and live-view storage for agent sessions. |
+| [`computer_screen/core`](computer_screen/core/AGENTS.md) (package `computer_screen_core`) | Part of `computer_screen`: the domain: models, ports and services. No I/O. |
+| [`computer_screen/outbound`](computer_screen/outbound/AGENTS.md) (package `computer_screen_outbound`) | Part of `computer_screen`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `claude_fold` |  |
 | [`code_execution_core`](code_execution_core/AGENTS.md) | Part of agent code mode: the domain half of bounded JavaScript execution. |
 | [`code_execution_outbound`](code_execution_outbound/AGENTS.md) |  |
@@ -51,21 +53,48 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `codex_fold` |  |
 | [`cursor_api_key`](cursor_api_key/AGENTS.md) | Part of agent sessions: a user's Cursor API key — KMS encryption (`cipher`) and row storage (`store`) for the per-user secret `@cursor` sessions run on. |
 | [`cursor_cloud_agents`](cursor_cloud_agents/AGENTS.md) | Part of agent sessions: an ACP agent backed by Cursor cloud agents — one ACP session is one Cursor *agent*, one `session/prompt` is one Cursor *run*, and the run's SSE … |
+| [`cursor_cloud_agents/core`](cursor_cloud_agents/core/AGENTS.md) (package `cursor_cloud_agents_core`) | Part of `cursor_cloud_agents`: the domain: models, ports and services. No I/O. |
+| [`cursor_cloud_agents/inbound`](cursor_cloud_agents/inbound/AGENTS.md) (package `cursor_cloud_agents_inbound`) | Part of `cursor_cloud_agents`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`cursor_cloud_agents/outbound`](cursor_cloud_agents/outbound/AGENTS.md) (package `cursor_cloud_agents_outbound`) | Part of `cursor_cloud_agents`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`dynamic_ui`](dynamic_ui/AGENTS.md) | The view an agent shows a person (`execution.views.present` in agent sessions, `DisplayResults` in chat), as the web's dynamic-UI renderer draws it. |
 | [`harnessd`](harnessd/AGENTS.md) | The agent sign-in daemon baked into the Macro computer image (computers). |
 | [`harnessd_protocol`](harnessd_protocol/AGENTS.md) | The wire types of `harnessd`, the agent sign-in daemon on a Macro computer: JSON lines the control plane writes to `harnessd` over `Fleet::exec`, and the lines it … |
 | [`harnesses`](harnesses/AGENTS.md) | Belongs to agent sessions: registration for user-run agent harnesses (macrod), called machines in the product. |
+| [`harnesses/core`](harnesses/core/AGENTS.md) (package `harnesses_core`) | Part of `harnesses`: the domain: models, ports and services. No I/O. |
+| [`harnesses/inbound`](harnesses/inbound/AGENTS.md) (package `harnesses_inbound`) | Part of `harnesses`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`harnesses/outbound`](harnesses/outbound/AGENTS.md) (package `harnesses_outbound`) | Part of `harnesses`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`hosted_runtimes`](hosted_runtimes/AGENTS.md) | Macro computers: hosted VMs a team buys, each running macrod so it shows up in Settings → Runtimes like a paired machine. |
+| [`hosted_runtimes/core`](hosted_runtimes/core/AGENTS.md) (package `hosted_runtimes_core`) | Part of `hosted_runtimes`: the domain: models, ports and services. No I/O. |
+| [`hosted_runtimes/inbound`](hosted_runtimes/inbound/AGENTS.md) (package `hosted_runtimes_inbound`) | Part of `hosted_runtimes`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`hosted_runtimes/outbound`](hosted_runtimes/outbound/AGENTS.md) (package `hosted_runtimes_outbound`) | Part of `hosted_runtimes`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`macrod`](macrod/AGENTS.md) (package `macrod`) | Part of agent sessions: `macrod`, the agent harness daemon operators run on their own machine — serves a registered harness's agent sessions, bridges the local ACP … |
 | [`routine_program`](routine_program/AGENTS.md) | Routines: the typed program a routine runs. |
 | [`routines`](routines/AGENTS.md) | Part of the agent sessions feature. |
+| [`routines/core`](routines/core/AGENTS.md) (package `routines_core`) | Part of `routines`: the domain: models, ports and services. No I/O. |
+| [`routines/inbound`](routines/inbound/AGENTS.md) (package `routines_inbound`) | Part of `routines`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`routines/outbound`](routines/outbound/AGENTS.md) (package `routines_outbound`) | Part of `routines`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`scheduled_action`](scheduled_action/AGENTS.md) | Serves agent sessions' automations ("routines"): the reusable domain and adapters for scheduled and event-triggered agent automations — cron-style schedules plus … |
+| [`scheduled_action/core`](scheduled_action/core/AGENTS.md) (package `scheduled_action_core`) | Part of `scheduled_action`: the domain: models, ports and services. No I/O. |
+| [`scheduled_action/inbound`](scheduled_action/inbound/AGENTS.md) (package `scheduled_action_inbound`) | Part of `scheduled_action`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`scheduled_action/outbound`](scheduled_action/outbound/AGENTS.md) (package `scheduled_action_outbound`) | Part of `scheduled_action`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`skills`](skills/AGENTS.md) | Part of the agent sessions feature. |
+| [`skills/core`](skills/core/AGENTS.md) (package `skills_core`) | Part of `skills`: the domain: models, ports and services. No I/O. |
+| [`skills/inbound`](skills/inbound/AGENTS.md) (package `skills_inbound`) | Part of `skills`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`skills/outbound`](skills/outbound/AGENTS.md) (package `skills_outbound`) | Part of `skills`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`suggestion_generation`](suggestion_generation/AGENTS.md) | Generations for Suggestions and routine suggestions: runs of hidden agent sessions, at onboarding, in each person's night and when they ask for fresh suggestions, that … |
+| [`suggestion_generation/core`](suggestion_generation/core/AGENTS.md) (package `suggestion_generation_core`) | Part of `suggestion_generation`: the domain: models, ports and services. No I/O. |
+| [`suggestion_generation/inbound`](suggestion_generation/inbound/AGENTS.md) (package `suggestion_generation_inbound`) | Part of `suggestion_generation`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`suggestion_generation/outbound`](suggestion_generation/outbound/AGENTS.md) (package `suggestion_generation_outbound`) | Part of `suggestion_generation`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`suggestions`](suggestions/AGENTS.md) | Suggestions: each person's feed of proactive suggestions (a prompt to run, a note about specific items, or a routine suggestion), written and managed by hidden … |
+| [`suggestions/core`](suggestions/core/AGENTS.md) (package `suggestions_core`) | Part of `suggestions`: the domain: models, ports and services. No I/O. |
+| [`suggestions/inbound`](suggestions/inbound/AGENTS.md) (package `suggestions_inbound`) | Part of `suggestions`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`suggestions/outbound`](suggestions/outbound/AGENTS.md) (package `suggestions_outbound`) | Part of `suggestions`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`suggestions_db_utils`](suggestions_db_utils/AGENTS.md) | Transactional helpers for the `suggestion` tables, for writes that commit with another crate's: routine suggestions (`crates/agents/scheduled_action`) keep, dismiss, retire and … |
 | [`system_skills`](system_skills/AGENTS.md) | Agent skills: Macro's built-in skills, available to every user. |
 | [`team_agents`](team_agents/AGENTS.md) | Agent teammates: AI members of a team, each a real Macro account with its own Macro computer and workspace repository, behind the `enable-agent-teammates` PostHog flag. |
+| [`team_agents/core`](team_agents/core/AGENTS.md) (package `team_agents_core`) | Part of `team_agents`: the domain: models, ports and services. No I/O. |
+| [`team_agents/inbound`](team_agents/inbound/AGENTS.md) (package `team_agents_inbound`) | Part of `team_agents`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`team_agents/outbound`](team_agents/outbound/AGENTS.md) (package `team_agents_outbound`) | Part of `team_agents`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 
 ## Recipes
 

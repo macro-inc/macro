@@ -5,48 +5,31 @@ edition = "2024"
 publish = false
 
 [dependencies]
-agent_correlation = { workspace = true }
-agent_session = { workspace = true }
-async-trait = { workspace = true }
-axum = { workspace = true }
-channels = { workspace = true, default-features = true }
-chrono = { workspace = true }
-chrono-tz = { workspace = true }
-documents = { workspace = true, features = ["outbound", "ports"] }
-email = { workspace = true, features = ["outbound"] }
-email_utils = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
-entity_registry = { workspace = true, features = ["axum"] }
-feature_flags = { workspace = true }
-futures = { workspace = true }
-kafka_util = { workspace = true }
-macro_authorization = { workspace = true, default-features = true, features = ["postgres"] }
-macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
-macro_user_id = { workspace = true }
-macro_uuid = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
-entity_kind = { workspace = true }
-model_owner = { workspace = true }
-folder = { workspace = true }
-rdkafka = { workspace = true }
-rootcause = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-shown_text = { workspace = true }
-suggestions_db_utils = { workspace = true }
-sqlx = { workspace = true }
-strum = { workspace = true }
-thiserror = { workspace = true }
-tokio = { workspace = true }
-tracing = { workspace = true }
-utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+suggestions_core = { workspace = true, default-features = false }
+suggestions_inbound = { workspace = true, default-features = false }
+suggestions_outbound = { workspace = true, default-features = false }
+utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 
 [dev-dependencies]
-entity_access_outbound = { workspace = true, default-features = true }
-bot_id = { workspace = true }
+thiserror = { workspace = true }
+chrono-tz = { workspace = true }
+suggestions_db_utils = { workspace = true }
+suggestions_core = { workspace = true, default-features = false, features = ["test-utils"] }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+entity_kind = { workspace = true }
+feature_flags = { workspace = true }
+futures = { workspace = true }
 macro_db_migrator = { workspace = true }
-model_user = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+model_owner = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
-tokio-util = { workspace = true }
-tower = { workspace = true }
+axum = { workspace = true }
+macro_authorization = { workspace = true, features = ["axum"] }
+model_user = { workspace = true }
+tower = { workspace = true, features = ["util"] }

@@ -1,21 +1,18 @@
 #![deny(missing_docs)]
-//! Agent teammates: AI members of a team, each a real Macro account with its
-//! own Macro computer and workspace repository.
-//!
-//! Inviting one creates its account (no sign-in), joins it to the team with
-//! an included seat, creates its workspace repository, and buys its computer
-//! through the normal per-computer purchase. The computer's enrollment
-//! carries the agent's fresh credentials to the brain in its image.
-//!
-//! # Architecture
-//!
-//! - **domain**: models, ports, and the service.
-//! - **inbound**: the Axum router (feature `inbound`).
-//! - **outbound**: Postgres, teams, API key, repository and computer adapters
-//!   (feature `outbound`).
+//! Facade over the split `team_agents` crates, kept so imports such as
+//! `team_agents::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `team_agents_core`: the domain: models, ports and services. No I/O.
+//! - `team_agents_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `team_agents_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`team_agents_core`).
+pub use team_agents_core as domain;
+
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`team_agents_inbound`).
 #[cfg(feature = "inbound")]
-pub mod inbound;
+pub use team_agents_inbound as inbound;
+
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`team_agents_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
+pub use team_agents_outbound as outbound;

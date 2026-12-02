@@ -9,18 +9,18 @@ instructions an agent follows when the skill is referenced in its input.
 ## Start here
 
 - `src/lib.rs` module doc: the crate's architecture summary (domain/inbound/outbound).
-- `src/domain/ports.rs` + `src/domain/service.rs`: `SkillService` and its
+- `core/src/ports.rs` + `core/src/service.rs`: `SkillService` and its
   default implementation.
-- `src/inbound/toolset.rs`: the three AI tools — `search_skills.rs`,
+- `inbound/src/toolset.rs`: the three AI tools — `search_skills.rs`,
   `list_skills.rs`, `read_skill.rs`.
-- `src/inbound/axum_router.rs` (`axum` feature): the same use cases over HTTP
+- `inbound/src/axum_router.rs` (`axum` feature): the same use cases over HTTP
   for the SDK — `GET /skills[?query=&matchType=]` and `GET /skills/{id}`,
   mounted on cognition by `agent_harness_service`. Code mode hides the three
   tools in favour of `macro.documents.skills()` and `SystemSkill.content()`.
-- `src/domain/selection.rs`: `select_skills`, the Jev router agents use to
+- `core/src/selection.rs`: `select_skills`, the Jev router agents use to
   load the user's skills a request needs (`agent.skill_selection` span).
   Design: `docs/architecture/agent-skills.md`.
-- `src/outbound/`: `document_skill_reader.rs` (reads skill content),
+- `outbound/src/`: `document_skill_reader.rs` (reads skill content),
   `search_service_searcher.rs` (search), `soup_skill_lister.rs` (listing).
 
 ## Scope
@@ -40,9 +40,9 @@ instructions an agent follows when the skill is referenced in its input.
 
 ## Recipes
 
-- Add a skill tool: `src/domain/ports.rs` (port method) →
-  `src/domain/service.rs` → `src/inbound/toolset/<name>.rs` → register in
-  `src/inbound/toolset.rs`.
+- Add a skill tool: `core/src/ports.rs` (port method) →
+  `core/src/service.rs` → `inbound/src/toolset/<name>.rs` → register in
+  `inbound/src/toolset.rs`.
 
 ## Checks
 

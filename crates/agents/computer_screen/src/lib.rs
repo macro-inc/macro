@@ -1,11 +1,12 @@
 #![deny(missing_docs)]
+//! Facade over the split `computer_screen` crates, kept so imports such as
+//! `computer_screen::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `computer_screen_core`: the domain: models, ports and services. No I/O.
+//! - `computer_screen_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-//! Watching and driving an agent teammate's computer screen: single-use
-//! socket tickets, the one driver lease per computer, the audit rows, and
-//! the hold that keeps the agent's brain waiting while a person drives.
-//!
-//! The socket, the guest tunnel and the media relays live in
-//! `agent_harness_service::computers::screen`.
+/// The domain: models, ports and services. No I/O (`computer_screen_core`).
+pub use computer_screen_core as domain;
 
-pub mod domain;
-pub mod outbound;
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`computer_screen_outbound`).
+pub use computer_screen_outbound as outbound;

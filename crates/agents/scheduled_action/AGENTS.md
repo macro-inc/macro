@@ -10,11 +10,11 @@ each run.
 ## Start here
 
 - `src/lib.rs`: module map — `domain`, `inbound`, `outbound`, `swagger`.
-- `src/domain/service.rs` + `src/domain/ports.rs`: the orchestration service
+- `core/src/service.rs` + `core/src/ports.rs`: the orchestration service
   and the ports its adapters implement.
-- `src/domain/event_trigger.rs` + `src/domain/target_runner.rs`: how an event
+- `core/src/event_trigger.rs` + `core/src/target_runner.rs`: how an event
   (Kafka or polled) turns into a dispatched run.
-- `src/domain/program_runner.rs`: runs a routine's steps (`crates/agents/routine_program`)
+- `core/src/program_runner.rs`: runs a routine's steps (`crates/agents/routine_program`)
   in order: code steps through the `RoutineCode` port (the harness's Deno
   executor, with the owner's access) and at most one agent ("Ask
   AI") step through `target_runner.rs`. An old single-agent task runs as one
@@ -28,15 +28,15 @@ each run.
   (`ScheduledActionRepo::run_history`, skipped runs excluded). Every tool and
   code step's output is recorded on its step and the run records its `run`
   info, for the run page.
-- `src/domain/code_check.rs`: saving a routine gives its steps ids, type-checks
+- `core/src/code_check.rs`: saving a routine gives its steps ids, type-checks
   all its code steps together and stamps the task's `sdk` (the version from
   `routine_program::code_version`); unchanged code already checked against the
   current version isn't checked again.
-- `src/domain/catalog.rs`: `GET /scheduled-actions/catalog?timezone=` serves
+- `core/src/catalog.rs`: `GET /scheduled-actions/catalog?timezone=` serves
   `routine_program`'s catalog to the new-routine flow: each trigger as an
   `ActionTrigger` with schedules in that zone, and code steps only where code
   can be saved.
-- `src/domain/drafts.rs` + `src/inbound/draft_router.rs`: `POST
+- `core/src/drafts.rs` + `inbound/src/draft_router.rs`: `POST
   /scheduled-actions/drafts`, AI drafting a routine, a step to add, or a
   change to a code step from the person's words (Draft it and the step
   boxes in the web editor). The draft runs in a hidden agent session
@@ -162,7 +162,7 @@ each run.
   before and after a change to the instructions, the wait or anything else
   on the drafting path. Routine *suggestions* have their own bench,
   `crates/agents/suggestion_generation/bench/`, which reuses `bench/stack.ts`.
-- `src/domain/drafts/jobs.rs` + `src/inbound/draft_job_router.rs`:
+- `core/src/drafts/jobs.rs` + `inbound/src/draft_job_router.rs`:
   background drafts, the same drafter without the waiting request. `POST
   /scheduled-actions/draft-jobs` validates the request and waits only for
   its usage to be admitted (the find call's admission, or a session's
@@ -210,7 +210,7 @@ each run.
   `routine.draft.jobs.sweep`, `routine.draft.interrupt`; no owner id
   (it holds an email). Replicas still on code without job rows sweep them
   as stale blocking drafts after `STALE_DRAFT`.
-- `src/domain/knob_entities.rs`: the items code steps' entity knobs name,
+- `core/src/knob_entities.rs`: the items code steps' entity knobs name,
   checked as the owner through the `KnobEntities` port
   (`outbound/knob_entities.rs` over entity access, and people through
   `KnownPeople`, and trashed documents, tasks, folders and chats through
@@ -224,7 +224,7 @@ each run.
   need a new pick, by step id (not position, so a page editing the routine
   keeps each on its step), with the same reason, for its page. A composition without
   the port refuses entity knobs.
-- `src/domain/suggestions.rs` + `src/inbound/suggestion_router.rs`: routine
+- `core/src/suggestions.rs` + `inbound/src/suggestion_router.rs`: routine
   suggestions and the tools routines sessions write them with. The sessions
   themselves belong to generations (`crates/agents/suggestion_generation`: an
   onboarding run once the inbox connects, then nightly, and on request), which brief each
@@ -320,8 +320,8 @@ each run.
   port the harness sets with `with_suggestion_origins`) are the field
   contract of `infra/stacks/monitoring/monitors/routine-suggestions.ts`;
   renaming an event or field empties its dashboard or alert.
-- `src/domain/service/sub_routines.rs` +
-  `src/outbound/pg_scheduled_action_repo/sub_routines.rs` (the `SubRoutines`
+- `core/src/service/sub_routines.rs` +
+  `outbound/src/pg_scheduled_action_repo/sub_routines.rs` (the `SubRoutines`
   port): sub-routines. A routine created by a routine's run in progress is
   that routine's sub-routine (`ScheduledAction::sub_routine`: `parent_id`,
   `created_by_run_id`, `key`, `paused_by_parent`). The create's credential
@@ -356,7 +356,7 @@ each run.
   (`FinishedRoutineRun::parent_name`). Spans: `routine.create` (parent, run,
   keyed, outcome `created`/`updated`/`refused_cap`), `routine.follow_parent`,
   `routine.detach`.
-- `src/domain/code_upgrade.rs`: before a run uses code checked against an
+- `core/src/code_upgrade.rs`: before a run uses code checked against an
   older version (SDK or `StepContext`), it is checked again, and rewritten by
   a model only if that fails (once per routine and version,
   `scheduled_action_code_upgrade`); a
@@ -377,18 +377,18 @@ each run.
   (`OwnerIdentityNeedsPerson`, 403). It may rename, describe or switch one
   off. `sweep` does the same for every
   enabled routine when the harness starts after a release.
-- `src/domain/event_trigger/github_selector.rs`, `payload_match.rs`: the
+- `core/src/event_trigger/github_selector.rs`, `payload_match.rs`: the
   `github` selector and the exact payload `match` GitHub filters take.
-- `src/domain/event_trigger/property_selector.rs`: the `property` selector task
+- `core/src/event_trigger/property_selector.rs`: the `property` selector task
   property change filters take, matched on the values a change adds.
-- `src/domain/event_trigger/label_selector.rs`: the `labels` selector an
+- `core/src/event_trigger/label_selector.rs`: the `labels` selector an
   `email.labeled` filter takes (label row ids, up to 100), matched on the
   labels the thread gained.
-- `src/domain/event_trigger/describe.rs`: a trigger in words for a routine
+- `core/src/event_trigger/describe.rs`: a trigger in words for a routine
   suggestion's card; a schedule it can't word reads as its cron.
-- `src/inbound/axum_router.rs`, `src/inbound/kafka_consumer.rs`,
-  `src/inbound/event_run_worker.rs`: the three inbound adapters.
-- `src/inbound/task_dates.rs`: `RoutineTaskDates`, the handler the task date
+- `inbound/src/axum_router.rs`, `inbound/src/kafka_consumer.rs`,
+  `inbound/src/event_run_worker.rs`: the three inbound adapters.
+- `inbound/src/task_dates.rs`: `RoutineTaskDates`, the handler the task date
   timer (`crates/projects/task_date_firings`) hands each arriving due or start date to.
   It admits a `task.due` or `task.starting` event (`EventPayload::TaskDate`)
   whose id is the firing's (`TaskDateFiring::id`, a UUIDv7 stamped with the
@@ -397,7 +397,7 @@ each run.
   the clock starts it, so a date a routine or agent set still fires, paced by
   the date itself. The run's event is `RoutineEvent::TaskDue` /
   `TaskStarting` with the task as it reads then.
-- `src/domain/templates.rs` + `src/inbound/template_router.rs`: sharing a
+- `core/src/templates.rs` + `inbound/src/template_router.rs`: sharing a
   routine as a template and activating it as someone else's routine.
 - `services/agent_harness_service/src/scheduling.rs`: the sole runtime host;
   this crate has no deployed binary.
@@ -465,14 +465,14 @@ each run.
 
 ## Recipes
 
-- Add a new event trigger source: `src/domain/event_trigger.rs` →
-  `src/inbound/kafka_consumer.rs` (if Kafka-sourced) →
-  `src/outbound/event_content.rs` (decode payload) → test in the matching
+- Add a new event trigger source: `core/src/event_trigger.rs` →
+  `inbound/src/kafka_consumer.rs` (if Kafka-sourced) →
+  `outbound/src/event_content.rs` (decode payload) → test in the matching
   `test.rs` beside each file.
-- Add an API route: `src/domain/service.rs` → `src/inbound/axum_router.rs` →
-  `src/swagger.rs`.
-- Change dispatch behavior: `src/outbound/pg_polling_dispatcher.rs` /
-  `src/outbound/tokio_dispatcher.rs` → `src/domain/execution.rs`.
+- Add an API route: `core/src/service.rs` → `inbound/src/axum_router.rs` →
+  `inbound/src/swagger.rs`.
+- Change dispatch behavior: `outbound/src/pg_polling_dispatcher.rs` /
+  `outbound/src/tokio_dispatcher.rs` → `core/src/execution.rs`.
 
 - Active routines are capped by the owner's plan (`domain/routine_limit.rs`):
   Free 10, Pro 1,000, Business 3,000, Max 10,000, enterprise teams as Max.

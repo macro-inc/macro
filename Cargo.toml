@@ -87,23 +87,52 @@ members = [
   "crates/agents/codex_connection",
   "crates/agents/codex_fold",
   "crates/agents/computer_screen",
+  "crates/agents/computer_screen/core",
+  "crates/agents/computer_screen/outbound",
   "crates/agents/cursor_api_key",
   "crates/agents/cursor_cloud_agents",
+  "crates/agents/cursor_cloud_agents/core",
+  "crates/agents/cursor_cloud_agents/inbound",
+  "crates/agents/cursor_cloud_agents/outbound",
   "crates/agents/dynamic_ui",
   "crates/agents/harnessd",
   "crates/agents/harnessd_protocol",
   "crates/agents/harnesses",
+  "crates/agents/harnesses/core",
+  "crates/agents/harnesses/inbound",
+  "crates/agents/harnesses/outbound",
   "crates/agents/hosted_runtimes",
+  "crates/agents/hosted_runtimes/core",
+  "crates/agents/hosted_runtimes/inbound",
+  "crates/agents/hosted_runtimes/outbound",
   "crates/agents/macrod",
   "crates/agents/routine_program",
   "crates/agents/routines",
+  "crates/agents/routines/core",
+  "crates/agents/routines/inbound",
+  "crates/agents/routines/outbound",
   "crates/agents/scheduled_action",
+  "crates/agents/scheduled_action/core",
+  "crates/agents/scheduled_action/inbound",
+  "crates/agents/scheduled_action/outbound",
   "crates/agents/skills",
+  "crates/agents/skills/core",
+  "crates/agents/skills/inbound",
+  "crates/agents/skills/outbound",
   "crates/agents/suggestion_generation",
+  "crates/agents/suggestion_generation/core",
+  "crates/agents/suggestion_generation/inbound",
+  "crates/agents/suggestion_generation/outbound",
   "crates/agents/suggestions",
+  "crates/agents/suggestions/core",
+  "crates/agents/suggestions/inbound",
+  "crates/agents/suggestions/outbound",
   "crates/agents/suggestions_db_utils",
   "crates/agents/system_skills",
   "crates/agents/team_agents",
+  "crates/agents/team_agents/core",
+  "crates/agents/team_agents/inbound",
+  "crates/agents/team_agents/outbound",
   "crates/ai/agent_loop",
   "crates/ai/cognition",
   "crates/ai/cognition/core",
@@ -1085,6 +1114,8 @@ comms_db_client = { path = "crates/comms/comms_db_client" }
 complete_graph = { path = "crates/graphql/complete_graph" }
 computer_id = { path = "crates/types/computer_id" }
 computer_screen = { path = "crates/agents/computer_screen" }
+computer_screen_core = { path = "crates/agents/computer_screen/core", default-features = false }
+computer_screen_outbound = { path = "crates/agents/computer_screen/outbound", default-features = false }
 computer_types = { path = "crates/types/computer_types" }
 connect_api_url = { path = "crates/platform/service_urls/connect_api_url" }
 connect_client = { path = "crates/clients/connect_client" }
@@ -1113,6 +1144,9 @@ crm_inbound = { path = "crates/databases/crm/inbound", default-features = false 
 crm_outbound = { path = "crates/databases/crm/outbound", default-features = false }
 cursor_api_key = { path = "crates/agents/cursor_api_key" }
 cursor_cloud_agents = { path = "crates/agents/cursor_cloud_agents" }
+cursor_cloud_agents_core = { path = "crates/agents/cursor_cloud_agents/core", default-features = false }
+cursor_cloud_agents_inbound = { path = "crates/agents/cursor_cloud_agents/inbound", default-features = false }
+cursor_cloud_agents_outbound = { path = "crates/agents/cursor_cloud_agents/outbound", default-features = false }
 database_id = { path = "crates/types/database_id" }
 database_sql_engine = { path = "crates/databases/database_sql_engine" }
 database_sql_runner = { path = "crates/databases/database_sql_runner" }
@@ -1275,7 +1309,13 @@ gtm_invite_outbound = { path = "crates/accounts/gtm_invite/outbound", default-fe
 harness_id = { path = "crates/types/harness_id" }
 harnessd_protocol = { path = "crates/agents/harnessd_protocol" }
 harnesses = { path = "crates/agents/harnesses", default-features = false }
+harnesses_core = { path = "crates/agents/harnesses/core", default-features = false }
+harnesses_inbound = { path = "crates/agents/harnesses/inbound", default-features = false }
+harnesses_outbound = { path = "crates/agents/harnesses/outbound", default-features = false }
 hosted_runtimes = { path = "crates/agents/hosted_runtimes", default-features = false }
+hosted_runtimes_core = { path = "crates/agents/hosted_runtimes/core", default-features = false }
+hosted_runtimes_inbound = { path = "crates/agents/hosted_runtimes/inbound", default-features = false }
+hosted_runtimes_outbound = { path = "crates/agents/hosted_runtimes/outbound", default-features = false }
 id_newtype = { path = "crates/types/id_newtype" }
 illustrator_engine = { path = "crates/engines/illustrator_engine" }
 image_generation = { path = "crates/ai/image_generation" }
@@ -1436,12 +1476,18 @@ roles_and_permissions_core = { path = "crates/entities/roles_and_permissions/cor
 roles_and_permissions_outbound = { path = "crates/entities/roles_and_permissions/outbound", default-features = false }
 routine_program = { path = "crates/agents/routine_program" }
 routines = { path = "crates/agents/routines" }
+routines_core = { path = "crates/agents/routines/core", default-features = false }
+routines_inbound = { path = "crates/agents/routines/inbound", default-features = false }
+routines_outbound = { path = "crates/agents/routines/outbound", default-features = false }
 s3_client = { path = "crates/aws/s3_client" }
 s3_key = { path = "crates/types/s3_key" }
 saved_views = { path = "crates/databases/saved_views" }
 saved_views_core = { path = "crates/databases/saved_views/core", default-features = false }
 saved_views_outbound = { path = "crates/databases/saved_views/outbound", default-features = false }
 scheduled_action = { path = "crates/agents/scheduled_action" }
+scheduled_action_core = { path = "crates/agents/scheduled_action/core", default-features = false }
+scheduled_action_inbound = { path = "crates/agents/scheduled_action/inbound", default-features = false }
+scheduled_action_outbound = { path = "crates/agents/scheduled_action/outbound", default-features = false }
 scheduled_action_service_url = { path = "crates/platform/service_urls/scheduled_action_service_url" }
 search_cursor_types = { path = "crates/types/search_cursor_types" }
 search_processing_service_url = { path = "crates/platform/service_urls/search_processing_service_url" }
@@ -1462,6 +1508,9 @@ shared_types = { path = "crates/types/shared_types", default-features = false }
 shown_text = { path = "crates/ai/shown_text" }
 single_flight = { path = "crates/platform/single_flight" }
 skills = { path = "crates/agents/skills", default-features = false }
+skills_core = { path = "crates/agents/skills/core", default-features = false }
+skills_inbound = { path = "crates/agents/skills/inbound", default-features = false }
+skills_outbound = { path = "crates/agents/skills/outbound", default-features = false }
 slack_integration = { path = "crates/comms/slack_integration" }
 sns_client = { path = "crates/aws/sns_client" }
 soup = { path = "crates/search/soup" }
@@ -1497,8 +1546,14 @@ stripe_provider = { path = "crates/types/stripe_provider" }
 stripe_sdk_types = { path = "crates/clients/stripe_sdk_types" }
 subsequence_match = { path = "crates/types/subsequence_match" }
 suggestion_generation = { path = "crates/agents/suggestion_generation" }
+suggestion_generation_core = { path = "crates/agents/suggestion_generation/core", default-features = false }
+suggestion_generation_inbound = { path = "crates/agents/suggestion_generation/inbound", default-features = false }
+suggestion_generation_outbound = { path = "crates/agents/suggestion_generation/outbound", default-features = false }
 suggestions = { path = "crates/agents/suggestions" }
+suggestions_core = { path = "crates/agents/suggestions/core", default-features = false }
 suggestions_db_utils = { path = "crates/agents/suggestions_db_utils" }
+suggestions_inbound = { path = "crates/agents/suggestions/inbound", default-features = false }
+suggestions_outbound = { path = "crates/agents/suggestions/outbound", default-features = false }
 sync_service_bebop_schema = { path = "services/sync-service/bebop-schema" }
 sync_service_client = { path = "crates/clients/sync_service_client" }
 sync_service_url = { path = "crates/platform/service_urls/sync_service_url" }
@@ -1514,6 +1569,9 @@ task_date_firings = { path = "crates/projects/task_date_firings" }
 task_dedup = { path = "crates/projects/task_dedup" }
 task_templates = { path = "crates/projects/task_templates" }
 team_agents = { path = "crates/agents/team_agents" }
+team_agents_core = { path = "crates/agents/team_agents/core", default-features = false }
+team_agents_inbound = { path = "crates/agents/team_agents/inbound", default-features = false }
+team_agents_outbound = { path = "crates/agents/team_agents/outbound", default-features = false }
 team_id = { path = "crates/types/team_id" }
 team_types = { path = "crates/types/team_types" }
 teams = { path = "crates/accounts/teams", default-features = false }

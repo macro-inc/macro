@@ -1,0 +1,43 @@
+diff --git a/crates/agents/routines/AGENTS.md b/crates/agents/routines/AGENTS.md
+index f1610222722..e99da50f55e 100644
+--- a/crates/agents/routines/AGENTS.md
++++ b/crates/agents/routines/AGENTS.md
+@@ -17,7 +17,7 @@ persona/model to run later.
+   accepts the old single-agent input (`instructions`, `target`, `schedule`)
+   and turns it into one agent step.
+ - `inbound/src/lib.rs`: the AI toolset exposed to MCP and embedded agents.
+-- `src/create_routine.md`: `CreateRoutine`'s description — triggers, the two
++- `inbound/src/create_routine.md`: `CreateRoutine`'s description — triggers, the two
+   step types (code and Ask AI) and a worked example, which a test parses and
+   the harness's real-Deno test type-checks. Its code-step section is
+   `routine_program`'s `code_steps.md`, appended at compile time and shared
+diff --git a/crates/agents/routines/src/create_routine.md b/crates/agents/routines/inbound/src/create_routine.md
+similarity index 100%
+rename from crates/agents/routines/src/create_routine.md
+rename to crates/agents/routines/inbound/src/create_routine.md
+diff --git a/crates/agents/routines/outbound/src/test.rs b/crates/agents/routines/outbound/src/test.rs
+index fee2b12e7ee..86361dd7cf3 100644
+--- a/crates/agents/routines/outbound/src/test.rs
++++ b/crates/agents/routines/outbound/src/test.rs
+@@ -425,7 +425,7 @@ async fn activating_past_the_plan_limit_explains_the_limit_not_the_allowance() {
+ 
+ #[test]
+ fn the_documented_example_is_a_valid_event_routine() {
+-    let doc = include_str!("../../src/create_routine.md");
++    let doc = include_str!("../../inbound/src/create_routine.md");
+     let (_, example) = doc.split_once("Its `steps` string holds:\n").unwrap();
+     let config: RoutineConfiguration = serde_json::from_value(serde_json::json!({
+         "name": "Inbox triage",
+diff --git a/services/agent_harness_service/src/routine_code/test.rs b/services/agent_harness_service/src/routine_code/test.rs
+index af9be865a42..e37d51971e2 100644
+--- a/services/agent_harness_service/src/routine_code/test.rs
++++ b/services/agent_harness_service/src/routine_code/test.rs
+@@ -1145,7 +1145,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
+             let problems = code.check_program(&program).await.unwrap();
+             assert_eq!(problems, Vec::new(), "catalog routine {}", routine.key);
+         }
+-        let doc = include_str!("../../../../crates/agents/routines/src/create_routine.md");
++        let doc = include_str!("../../../../crates/agents/routines/inbound/src/create_routine.md");
+         let (_, example) = doc.split_once("Its `steps` string holds:\n").unwrap();
+         let steps: serde_json::Value = serde_json::from_str(example.trim()).unwrap();
+         let problems = code.check_program(&program(steps)).await.unwrap();

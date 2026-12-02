@@ -9,15 +9,15 @@ agent's brain waiting while a person drives.
 
 ## Start here
 
-- `src/domain/service.rs`: tickets (with who may get one), socket caps,
+- `core/src/service.rs`: tickets (with who may get one), socket caps,
   take-over/hand-back, lapse, `hold_agent`, notices.
-- `src/domain/ports.rs`: storage (`ScreenRepo`), the guest (`DriverSignal`:
+- `core/src/ports.rs`: storage (`ScreenRepo`), the guest (`DriverSignal`:
   freeze the agent and write its driver file, thaw it after), lease changes, who may use a harness's screen
   (`ScreenAccess`: rollout, harness permission, the computer's agent) and who
   people are (`People`).
-- `src/outbound/pg.rs`: the `computer_screen_*` tables; every lease change
+- `outbound/src/pg.rs`: the `computer_screen_*` tables; every lease change
   `pg_notify`s `computer_screen_lease_changed` in its transaction.
-- `src/outbound/lease_changes.rs`: the `LISTEN` side, one connection per process.
+- `outbound/src/lease_changes.rs`: the `LISTEN` side, one connection per process.
 
 ## Scope
 

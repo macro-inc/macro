@@ -35,12 +35,12 @@ before acting"); paired machines keep it off until their owner turns it on.
 
 ## Start here
 
-- `src/domain/service.rs`: pairing, listing, revocation logic.
-- `src/domain/tokens.rs`: harness token minting/verification
+- `core/src/service.rs`: pairing, listing, revocation logic.
+- `core/src/tokens.rs`: harness token minting/verification
   (`constant_time_eq` comparison — don't swap in a non-constant-time check).
-- `src/domain/ports.rs` + `src/domain/models.rs`: repo port and harness model.
-- `src/inbound/axum_router.rs`: the HTTP surface.
-- `src/outbound/pg_harness_repo.rs`: the Postgres adapter.
+- `core/src/ports.rs` + `core/src/models.rs`: repo port and harness model.
+- `inbound/src/axum_router.rs`: the HTTP surface.
+- `outbound/src/pg_harness_repo.rs`: the Postgres adapter.
 
 ## Scope
 
@@ -109,11 +109,11 @@ before acting"); paired machines keep it off until their owner turns it on.
 
 ## Recipes
 
-- Add a registration field or state: `src/domain/models.rs` →
-  `src/domain/service.rs` → `src/outbound/pg_harness_repo.rs` →
-  `src/inbound/axum_router.rs`.
-- Change token scope/verification: `src/domain/tokens.rs` → its callers in
-  `src/domain/service.rs`.
+- Add a registration field or state: `core/src/models.rs` →
+  `core/src/service.rs` → `outbound/src/pg_harness_repo.rs` →
+  `inbound/src/axum_router.rs`.
+- Change token scope/verification: `core/src/tokens.rs` → its callers in
+  `core/src/service.rs`.
 
 ## Checks
 

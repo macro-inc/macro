@@ -11,16 +11,16 @@ notifications as it arrives.
 
 - `src/lib.rs`: the hexagonal layout (`domain`/`api`/`inbound`/`outbound`) —
   read this doc comment first, it's the map.
-- `src/domain/translate.rs`: the Cursor→ACP event translation state machine
+- `core/src/translate.rs`: the Cursor→ACP event translation state machine
   (`TranslateMachine`), mirroring `agent_fold`'s `FoldMachine`.
-- `src/domain/service.rs`: ties a prompt to a run.
-- `src/domain/prompt_image.rs` + `src/outbound/http_prompt_images.rs`: convert
+- `core/src/service.rs`: ties a prompt to a run.
+- `core/src/prompt_image.rs` + `outbound/src/http_prompt_images.rs`: convert
   pasted public raster-image links and ACP images into Cursor prompt images.
-- `src/api.rs` (`src/api/`): the Cursor cloud REST + SSE client.
-- `src/inbound/acp.rs`: newline-delimited JSON-RPC ACP adapter (stdio or
+- `outbound/src/api.rs` (`outbound/src/api/`): the Cursor cloud REST + SSE client.
+- `inbound/src/acp.rs`: newline-delimited JSON-RPC ACP adapter (stdio or
   in-process duplex pipe).
-- `src/outbound/postgres_journal.rs`: the hosted session journal (Postgres);
-  `src/outbound/memory_journal.rs` for standalone/tests.
+- `outbound/src/postgres_journal.rs`: the hosted session journal (Postgres);
+  `core/src/memory_journal.rs` for standalone/tests.
 - `REPLAY.md`: the native journal, recovery, and migration-rollout contract —
   read before touching `domain/journal.rs` or `outbound/postgres_journal.rs`.
 
@@ -40,13 +40,13 @@ notifications as it arrives.
 
 ## Recipes
 
-- Handle a new Cursor SSE event kind: `src/domain/event.rs` →
-  `src/domain/translate.rs` → add a fixture under `fixtures/` → the snapshot
-  tests in `src/replay/test.rs` / `src/inbound/acp/test.rs`.
-- Add a Cursor REST call: `src/api.rs` → its submodule under `src/api/` →
+- Handle a new Cursor SSE event kind: `core/src/event.rs` →
+  `core/src/translate.rs` → add a fixture under `fixtures/` → the snapshot
+  tests in `core/src/replay/test.rs` / `inbound/src/acp/test.rs`.
+- Add a Cursor REST call: `outbound/src/api.rs` → its submodule under `outbound/src/api/` →
   the matching `domain::ports` trait.
 - Change journal recovery/replay behavior: read `REPLAY.md` first, then
-  `src/domain/journal.rs` → `src/outbound/postgres_journal.rs` → `src/replay.rs`.
+  `core/src/journal.rs` → `outbound/src/postgres_journal.rs` → `core/src/replay.rs`.
 
 ## Checks
 

@@ -18,6 +18,7 @@ use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use team_agents::domain::models::{TeamAgentError, VoiceModel};
 use team_agents::domain::voice::{Voice, VoiceProvider, Voices};
+use team_agents::inbound::axum_router::TeamAgentApiError;
 
 /// How long a browser may reuse a sample; a voice's sample never changes.
 const SAMPLE_CACHE_CONTROL: &str = "private, max-age=86400";
@@ -92,7 +93,7 @@ where
 pub(crate) async fn catalog<Provider, Flags, Access, Auth>(
     access: MacroUserTeamExtractorV2<AdminTeamRole, Access, Auth>,
     State(state): State<VoiceState<Provider, Flags, Access, Auth>>,
-) -> Result<Json<Vec<Voice>>, TeamAgentError>
+) -> Result<Json<Vec<Voice>>, TeamAgentApiError>
 where
     Provider: VoiceProvider,
     Flags: FeatureFlags + 'static,
@@ -125,7 +126,7 @@ pub(crate) async fn sample<Provider, Flags, Access, Auth>(
     access: MacroUserTeamExtractorV2<AdminTeamRole, Access, Auth>,
     State(state): State<VoiceState<Provider, Flags, Access, Auth>>,
     Path(model): Path<String>,
-) -> Result<Response, TeamAgentError>
+) -> Result<Response, TeamAgentApiError>
 where
     Provider: VoiceProvider,
     Flags: FeatureFlags + 'static,

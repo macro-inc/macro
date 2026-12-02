@@ -76,7 +76,7 @@ From `infra/`:
   `crates/billing/stripe_inbox` writes from authentication-service; its header is the
   message and field contract.
 - `monitors/harness-presence.ts` reads `harness_presence_disagreement` logged by
-  `crates/agents/harnesses/src/inbound/axum_router.rs`; its header is the field contract.
+  `crates/agents/harnesses/inbound/src/axum_router.rs`; its header is the field contract.
 - `monitors/outlook-sync.ts` reads the health log, sync spans and Graph and
   token span fields email-service emits; its header is the field contract.
   It finds the Graph and token spans by `@outlook.throttle_origin` and
@@ -135,7 +135,7 @@ From `infra/`:
   `rolling_estimated_time_lag_max`: they divide lag by the current consumption
   rate, read years when a consumer slows, and are not event age.
 - `monitors/computer-capacity.ts` reads the `computer.capacity.*` gauges that
-  `crates/agents/hosted_runtimes/src/domain/telemetry.rs` records; its header is the
+  `crates/agents/hosted_runtimes/core/src/telemetry.rs` records; its header is the
   tag contract. Renaming a gauge, tag or `resource` value there silently turns
   its monitors into missing data.
 - `monitors/firecracker.ts` reads `firecracker_host.*` from the host agent,

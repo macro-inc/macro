@@ -142,7 +142,7 @@ async fn main() -> ExitCode {
             client,
             notifier.clone(),
             chooser,
-            Arc::new(cursor_cloud_agents::outbound::memory_journal::MemoryJournal::default()),
+            Arc::new(cursor_cloud_agents::domain::memory_journal::MemoryJournal::default()),
             cursor_cloud_agents::domain::ports::NoArtifactStore,
         )
         .with_default_model(configured_model)

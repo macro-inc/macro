@@ -1,0 +1,6 @@
+#![deny(missing_docs)]
+//! Part of `team_agents`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//!
+//! HTTP routes.
+
+pub mod axum_router;

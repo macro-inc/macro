@@ -118,6 +118,24 @@ class Features(unittest.TestCase):
         self.assertNotIn("dep:d", adapter.get("features", {}).get("outbound", []))
 
 
+class Snapshots(unittest.TestCase):
+    def test_snapshots_follow_their_module_into_its_layer_crate(self):
+        cases = [
+            ("demo__domain__fold__test__pinned.snap", "core", "demo_core__fold__test__pinned.snap"),
+            ("demo__replay__test__case@first_run.sse.snap", "core", "demo_core__replay__test__case@first_run.sse.snap"),
+            ("demo__inbound__acp__test__init.snap", "inbound", "demo_inbound__acp__test__init.snap"),
+            ("demo__outbound__pg__test__row.snap", "outbound", "demo_outbound__pg__test__row.snap"),
+        ]
+        for name, part, renamed in cases:
+            self.assertEqual(
+                split.layer_snapshot_name(name, "demo", f"demo_{part}", split.LAYER_OF[part]), renamed
+            )
+
+    def test_other_files_and_crates_keep_their_names(self):
+        for name in ("demo__domain__x.snap.new", "other__domain__x.snap", "README.md", "demo_core__x.snap"):
+            self.assertIsNone(split.layer_snapshot_name(name, "demo", "demo_core", "domain"))
+
+
 class Fixup(unittest.TestCase):
     def test_new_fixup_files_replay_without_changing_index(self):
         with tempfile.TemporaryDirectory() as directory:

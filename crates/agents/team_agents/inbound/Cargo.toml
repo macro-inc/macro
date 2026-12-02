@@ -1,0 +1,36 @@
+[package]
+edition = "2024"
+name = "team_agents_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+inbound = [
+  "hosted_runtimes/schema",
+  "entity_access/axum",
+  "entity_access/inbound",
+  "team_agents_core/inbound",
+]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+axum = { workspace = true }
+entity_access = { workspace = true, features = ["ports", "axum", "inbound"] }
+hosted_runtimes = { workspace = true, features = ["ports", "schema"] }
+macro_authorization = { workspace = true, features = ["axum"] }
+macro_user_id = { workspace = true }
+model_error_response = { workspace = true }
+serde = { workspace = true }
+team_agents_core = { workspace = true, default-features = false, features = ["inbound"] }
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["chrono", "uuid"] }
+uuid = { workspace = true, features = ["serde", "v7"] }
+
+[dev-dependencies]
+axum = { workspace = true }
+bot_id = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }
