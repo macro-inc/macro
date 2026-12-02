@@ -259,6 +259,9 @@ impl ScheduledActionRepo for FakeRepo {
         if stored.configuration_revision.next()? != action.configuration_revision {
             return Err(ActionPolicyError::UpdateConflict.into());
         }
+        // As the row's `updated_at = now()`.
+        let mut action = action;
+        action.updated_at = chrono::Utc::now();
         *stored = action.clone();
         Ok(action)
     }

@@ -364,8 +364,10 @@ each run.
   (a sub-routine spawns siblings), checks the inputs (`Spawn`), and creates
   the sub-routine through the same path: its name, description and look are
   the definition's, its trigger the definition's (`definition_trigger`: a
-  `once` at the spawn's `at`, else `after_minutes` from now; the same run
-  spawning again under its key keeps the firing it has, `retried_firing`)
+  `once` at the spawn's `at`, else `after_minutes` from now; a keyed spawn
+  finding its sub-routine written or run since the spawning run began, a
+  retried step, keeps the firing it has, `retried_firing`, also when it
+  lost the key to a racing create)
   unless the spawn gives one, and its task the definition's steps carrying the parent's
   `sdk`, which `checked_task` takes as already checked when it is the
   current version, so a spawn never type-checks. It never inherits
@@ -375,9 +377,10 @@ each run.
   (`check_definitions`, 400 `InvalidSubRoutine`); a code upgrade rewrites a
   definition's failing steps too. A run passes `inputs` and the definition
   ids to code (`run_context`), and an Ask AI step is told the inputs. A
-  spawned task always states `inputs`, so a keyed replacement clears ones
-  its definition dropped; an update that leaves `inputs` out keeps the
-  stored ones (`keep_inputs`), while one that leaves out a parent's
+  keyed spawn or create replaces the task whole, so it never keeps inputs
+  its definition dropped; an edit (`update_action`) that leaves `inputs` out
+  keeps the stored ones (`keep_inputs`, which stores an explicit `[]` as no
+  inputs), while one that leaves out a parent's
   `sub_routines` is refused 409 (`ExplicitSubRoutinesRequired`). Span:
   `routine.spawn` (definition id, parent, run, keyed, outcome). Old replicas
   reject a task holding `sub_routines` or `inputs` (`deny_unknown_fields`).

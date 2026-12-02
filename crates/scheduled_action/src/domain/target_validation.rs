@@ -260,15 +260,26 @@ pub(super) fn require_explicit_selection(previous: &Value, incoming: &Value) -> 
     Ok(())
 }
 
-/// `incoming` with the inputs a spawned routine was started with, when it
-/// leaves them out. They are values its parent's run gave, which no editor
-/// shows, so an update keeps them unless it states its own (`[]` clears).
+/// `incoming` with the inputs a spawned routine was started with, when an
+/// edit leaves them out. They are values its parent's run gave, which no
+/// editor shows, so an edit keeps them unless it states its own; `[]` clears
+/// them, and is then left out, as a task without inputs is stored.
 pub(super) fn keep_inputs(previous: &Value, mut incoming: Value) -> Value {
+    let Some(fields) = incoming.as_object_mut() else {
+        return incoming;
+    };
     if non_empty(previous, "inputs")
-        && incoming.get("steps").is_some()
-        && let (Some(fields), Some(inputs)) = (incoming.as_object_mut(), previous.get("inputs"))
+        && fields.contains_key("steps")
+        && let Some(inputs) = previous.get("inputs")
     {
         fields.entry("inputs").or_insert_with(|| inputs.clone());
+    }
+    if fields
+        .get("inputs")
+        .and_then(Value::as_array)
+        .is_some_and(Vec::is_empty)
+    {
+        fields.remove("inputs");
     }
     incoming
 }

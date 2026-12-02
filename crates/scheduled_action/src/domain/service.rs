@@ -762,6 +762,10 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             return Err(ActionPolicyError::OwnerIdentityNeedsPerson.into());
         }
         let was_enabled = action.enabled;
+        // An edit keeps a spawned routine's inputs; a keyed create or spawn
+        // replaces the task whole, so it never inherits them.
+        let mut input = input;
+        input.task = keep_inputs(&action.task, std::mem::take(&mut input.task));
         let updated = self.replace_one(action, input, false).await?;
         if updated.sub_routine.is_none() && updated.enabled != was_enabled {
             self.follow_parent(&updated, requester).await;
@@ -864,7 +868,6 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         Rollout: EventRoutineRollout,
         Plans: RoutinePlans,
     {
-        input.task = keep_inputs(&action.task, std::mem::take(&mut input.task));
         require_explicit_selection(&action.task, &input.task)?;
         let was_active = action.is_active();
         input.task = named_steps(&input.task);

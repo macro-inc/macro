@@ -1181,7 +1181,7 @@ export async function main(context: Context): Promise<object> {
     assert_eq!(
         value,
         serde_json::json!({
-            "keys": ["macro", "trigger"],
+            "keys": ["inputs", "macro", "subRoutines", "trigger"],
             "subject": "Invoice 7",
             "connect": "undefined",
             "worker": "undefined",

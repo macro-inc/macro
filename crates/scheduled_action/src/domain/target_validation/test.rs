@@ -211,9 +211,9 @@ fn an_update_must_restate_sub_routines_and_keeps_inputs_it_leaves_out() {
     let inputs = json!([{ "name": "a", "type": "text", "value": "x" }]);
     let spawned = json!({ "steps": steps, "inputs": inputs });
     assert_eq!(keep_inputs(&spawned, json!({ "steps": steps })), spawned);
-    // Stated inputs win, and `[]` clears them.
+    // Stated inputs win, and `[]` clears them, stored as no inputs at all.
     let cleared = json!({ "steps": steps, "inputs": [] });
-    assert_eq!(keep_inputs(&spawned, cleared.clone()), cleared);
+    assert_eq!(keep_inputs(&spawned, cleared), json!({ "steps": steps }));
 }
 
 #[tokio::test]

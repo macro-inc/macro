@@ -3,7 +3,6 @@ use crate::domain::ports::RequestSessions;
 
 const PARENT_RUN: &str = "0199a000-0000-7000-8000-000000000001";
 const CHILD_RUN: &str = "0199a000-0000-7000-8000-000000000002";
-const OTHER_RUN: &str = "0199a000-0000-7000-8000-000000000004";
 const CORRELATION: &str = "0199a000-0000-7000-8000-000000000003";
 
 fn id(text: &str) -> Uuid {
@@ -549,6 +548,15 @@ fn start_run_in(repo: &FakeRepo, routine: &ScheduledAction, run: &str) {
     });
 }
 
+/// A run id claimed a second after `id` was last written, so that write
+/// happened before the run.
+fn run_starting_after(repo: &FakeRepo, id: Uuid) -> String {
+    let after = stored_in(repo, id).updated_at + chrono::Duration::seconds(1);
+    let millis = u128::try_from(after.timestamp_millis()).unwrap();
+    // UUIDv7: the time in its top 48 bits, then its version and variant.
+    Uuid::from_u128((millis << 80) | (0x7 << 76) | (0b10 << 62)).to_string()
+}
+
 fn stored_in(repo: &FakeRepo, id: Uuid) -> ScheduledAction {
     repo.actions
         .lock()
@@ -685,7 +693,11 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
 
     // A later run's spawn under the key is timed from that spawn.
     repo.running.lock().unwrap().clear();
-    start_run_in(&repo, &parent, OTHER_RUN);
+    start_run_in(
+        &repo,
+        &parent,
+        &run_starting_after(&repo, child.id.unwrap()),
+    );
     let later = service
         .spawn_sub_routine(
             &user_principal(),
@@ -698,6 +710,19 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
         panic!("the same key updates");
     };
     assert_ne!(later.trigger, updated.trigger);
+    // and that run's retry keeps the firing it gave, not the first run's.
+    let later_retry = service
+        .spawn_sub_routine(
+            &user_principal(),
+            spawn_request(json!({ "subRoutine": "check_replies", "inputs": { "threadId": "t1" }, "key": "t1" })),
+            from_code(&parent),
+        )
+        .await
+        .unwrap();
+    let SavedAction::Updated(later_retry) = later_retry else {
+        panic!("the same key updates");
+    };
+    assert_eq!(later_retry.trigger, later.trigger);
 
     // An edit that leaves the inputs out (the SDK's update) keeps them.
     let bound = json!([{ "name": "threadId", "type": "text", "value": "t1" }]);
@@ -741,7 +766,7 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
     let SavedAction::Updated(cleared) = cleared else {
         panic!("the same key updates");
     };
-    assert_eq!(cleared.task["inputs"], json!([]));
+    assert!(cleared.task.get("inputs").is_none());
 }
 
 #[tokio::test]

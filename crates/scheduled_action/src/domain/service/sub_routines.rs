@@ -17,10 +17,12 @@ use crate::domain::models::{
 
 /// What a sub-routine spawned from a definition starts with, beyond its
 /// configuration: the definition's look, and its task as already checked
-/// with its parent's code, when the parent's check stands.
+/// with its parent's code, when the parent's check stands, and whether a
+/// keyed spawn retried by the same run keeps the firing it already has.
 pub(super) struct Spawned {
     appearance: EntityAppearance,
     checked: Option<Value>,
+    keeps_firing: bool,
 }
 
 impl<Rpo, Exe, Grants, Targets, Github, Code, Upgrades, Rollout, Plans>
@@ -96,33 +98,20 @@ where
         let mut spawned = definition
             .spawn(&request.inputs)
             .map_err(ActionPolicyError::Spawn)?;
+        // A once sub-routine timed by the spawn keeps the firing a keyed
+        // retry finds (`update_keyed`); any other trigger is as given.
+        let keeps_firing = request.trigger.is_none()
+            && request.at.is_none()
+            && matches!(definition.trigger, SubRoutineTrigger::Once { .. });
         let trigger = match request.trigger {
             Some(trigger) => trigger,
-            None => {
-                let retried = match (&key, request.at, &definition.trigger) {
-                    (Some(key), None, SubRoutineTrigger::Once { .. }) => {
-                        self.repo.child_by_key(&parent_id, key).await?
-                    }
-                    _ => None,
-                };
-                match retried_firing(retried.as_ref(), &run) {
-                    Some(trigger) => trigger,
-                    None => definition_trigger(definition, request.at, Utc::now())?,
-                }
-            }
+            None => definition_trigger(definition, request.at, Utc::now())?,
         };
         // Its files are checked as they were inside the parent: the parent's
         // recorded check stands for them, and checked_task trusts it only
         // when it is the current version's.
         spawned.sdk = program.sdk.clone();
-        let mut task = serde_json::to_value(&spawned)?;
-        // Stated even when empty, so a keyed replacement clears the inputs a
-        // definition no longer declares instead of keeping the old ones.
-        if let Some(fields) = task.as_object_mut() {
-            fields
-                .entry("inputs")
-                .or_insert_with(|| Value::Array(Vec::new()));
-        }
+        let task = serde_json::to_value(&spawned)?;
         let checked = spawned.sdk.is_some().then(|| task.clone());
         let input = ActionConfiguration {
             name: request.name.unwrap_or_else(|| definition.name.clone()),
@@ -137,6 +126,7 @@ where
         let spawned = Spawned {
             appearance: definition.appearance.clone().unwrap_or_default(),
             checked,
+            keeps_firing,
         };
         let saved = self
             .create_sub_routine(principal, input, run, key, caller.requester, Some(spawned))
@@ -200,10 +190,13 @@ where
             check_pick(pick)?;
         }
 
+        let keeps_firing = spawned.as_ref().is_some_and(|spawned| spawned.keeps_firing);
         if let Some(key) = &key
             && let Some(existing) = self.repo.child_by_key(&parent_id, key).await?
         {
-            return self.update_keyed(existing, input, paused_by_parent).await;
+            return self
+                .update_keyed(existing, input, &run, keeps_firing, paused_by_parent)
+                .await;
         }
         let link = SubRoutine {
             parent_id,
@@ -237,7 +230,8 @@ where
                     .child_by_key(&parent_id, key)
                     .await?
                     .ok_or(error)?;
-                self.update_keyed(existing, input, paused_by_parent).await
+                self.update_keyed(existing, input, &run, keeps_firing, paused_by_parent)
+                    .await
             }
             (Err(error), _) => Err(error),
         }
@@ -246,9 +240,14 @@ where
     async fn update_keyed(
         &self,
         existing: ScheduledAction,
-        input: ActionConfiguration,
+        mut input: ActionConfiguration,
+        run: &RunningRun,
+        keeps_firing: bool,
         paused_by_parent: bool,
     ) -> Result<SavedAction> {
+        if keeps_firing && let Some(trigger) = retried_firing(&existing, run) {
+            input.trigger = trigger;
+        }
         self.replace_one(existing, input, paused_by_parent)
             .await
             .map(SavedAction::Updated)
@@ -405,19 +404,28 @@ where
 }
 
 /// When `run` started: its id is a UUIDv7 made as it was claimed.
-/// The firing a once sub-routine already has when the same run spawns it
-/// again under its key (a retried step), so the retry doesn't push it later.
-/// A later run's spawn is timed afresh.
-fn retried_firing(existing: Option<&ScheduledAction>, run: &RunningRun) -> Option<ActionTrigger> {
-    let existing = existing?;
-    let same_run = existing
-        .sub_routine
-        .as_ref()
-        .is_some_and(|link| link.created_by_run_id == run.run_id);
+/// The firing a once sub-routine already has when it was spawned (or ran)
+/// since `run` started, so a retried step spawning it again under its key
+/// neither pushes it later nor schedules it again after it ran. A later
+/// run's spawn is timed afresh.
+fn retried_firing(existing: &ScheduledAction, run: &RunningRun) -> Option<ActionTrigger> {
     match existing.trigger {
-        ActionTrigger::Once { at } if same_run => Some(ActionTrigger::Once { at }),
+        ActionTrigger::Once { at } if existing.updated_at >= run_started(run) => {
+            Some(ActionTrigger::Once { at })
+        }
         _ => None,
     }
+}
+
+/// When `run` was claimed: its id is a UUIDv7 made then.
+fn run_started(run: &RunningRun) -> DateTime<Utc> {
+    run.run_id
+        .get_timestamp()
+        .and_then(|stamp| {
+            let (seconds, nanos) = stamp.to_unix();
+            DateTime::from_timestamp(i64::try_from(seconds).ok()?, nanos)
+        })
+        .unwrap_or_else(Utc::now)
 }
 
 /// The trigger a routine spawned from `definition` runs on: once at `at`,
