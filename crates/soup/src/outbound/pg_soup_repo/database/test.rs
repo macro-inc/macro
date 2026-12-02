@@ -372,6 +372,26 @@ async fn drive_lists_databases_and_forms_in_one_page(pool: PgPool) {
     );
 }
 
+/// Drive's My files reads documents and folders beside databases and forms.
+/// Their detail arms come first in the union and leave unused columns as bare
+/// `NULL`, so the database and form arms must not give those columns a type.
+#[sqlx::test(fixtures("test/drive.sql"), migrator = "MACRO_DB_MIGRATIONS")]
+async fn databases_and_forms_list_beside_documents_and_folders(pool: PgPool) {
+    let filter = EntityFilterAst {
+        database_filter: Some(Arc::new(include())),
+        form_filter: Some(Arc::new(Expr::val(FormLiteral::Include))),
+        chat_filter: Some(Arc::new(Expr::val(ChatLiteral::Importance(false)))),
+        calendar_event_filter: Some(Arc::new(Expr::val(CalendarEventLiteral::Id(Uuid::nil())))),
+        ..EntityFilterAst::default()
+    };
+
+    let ids = page_ids(&pool, viewer(), SimpleSortMethod::UpdatedAt, filter).await;
+
+    for id in [ROADMAP, FEEDBACK] {
+        assert!(ids.contains(&id), "{id} missing from {ids:?}");
+    }
+}
+
 /// A properties filter matching on a tag, or (`negated`) on its absence.
 fn tag_filter(negated: bool) -> Arc<Expr<item_filters::ast::properties::PropertiesLiteral>> {
     let tag = Expr::val(item_filters::ast::properties::PropertiesLiteral {
