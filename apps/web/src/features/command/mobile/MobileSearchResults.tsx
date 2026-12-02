@@ -354,6 +354,12 @@ function MobileFullTextResults(props: {
     items: incoming,
     discard: hasAuthoritativeError,
   });
+  // An empty list reads on by itself through pages that held no match, so it
+  // is still searching until a page brings a row or the pages run out, as the
+  // Search view says Searching while it reads on.
+  const readingOn = () =>
+    results.items().length === 0 && search.hasNextPage() && !search.error();
+  usePending('search.full-text.pages', readingOn);
   // Page selection rematerializes entities; retain row identity as pages append.
   const rows = createSoupRowStore(results.items);
   const restoration = createSearchScrollRestoration({
@@ -465,7 +471,11 @@ function MobileFullTextResults(props: {
           </StaticMarkdownContext>
         </ListLayoutProvider>
       </ListEntityMetadataQueryProvider>
-      <Show when={search.isSettling() && results.items().length === 0}>
+      <Show
+        when={
+          (search.isSettling() || readingOn()) && results.items().length === 0
+        }
+      >
         <p role="status" class="p-3 text-ink-muted">
           {t('commandMenu.searching')}
         </p>
@@ -484,6 +494,7 @@ function MobileFullTextResults(props: {
       <Show
         when={
           !search.isSettling() &&
+          !readingOn() &&
           !search.error() &&
           results.items().length === 0
         }
