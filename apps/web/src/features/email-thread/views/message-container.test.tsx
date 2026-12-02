@@ -132,6 +132,26 @@ it('keeps an open reply, its focus and text in place when new mail arrives', () 
 
   fireEvent.click(screen.getByText('Close reply'));
   expect(screen.queryByLabelText('Reply')).toBeNull();
-  expect(state.messages.bottomReplyOpen()).toBe(false);
+  expect(state.messages.bottomReplyOpenOn('b')).toBe(false);
   expect(bottomReplyTarget()).toBe('c');
+});
+
+it('keeps the older reply open when the reader also replies to the new mail', () => {
+  const read = [message('a'), message('b')];
+  const { setSnapshot, state } = renderThread(thread(read));
+  state.messages.setBottomReplyOpen(true);
+  const older = screen.getByLabelText<HTMLTextAreaElement>('Reply');
+  older.value = 'Half a reply';
+
+  setSnapshot(thread([...read, message('c', { is_read: false })]));
+  state.messages.setBottomReplyOpen(true);
+  const replies = screen.getAllByLabelText<HTMLTextAreaElement>('Reply');
+  expect(replies).toHaveLength(2);
+  expect(replies[0]).toBe(older);
+  expect(older.value).toBe('Half a reply');
+  expect(
+    [...document.querySelectorAll<HTMLElement>('[data-reply-to]')].map(
+      (reply) => reply.dataset.replyTo
+    )
+  ).toEqual(['b', 'c']);
 });

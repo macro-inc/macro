@@ -478,15 +478,11 @@ export function createThreadNavigation(
     const messageId = target.message.db_id;
     if (!messageId) return false;
 
-    const list = context.messages.list();
-    const chronologicalIndex = list.findIndex(
-      (message) => message.db_id === messageId
-    );
-    if (chronologicalIndex < 0) return false;
+    if (!context.messages.list().some((message) => message.db_id === messageId))
+      return false;
 
     return threadMessageIsExpanded({
-      chronologicalIndex,
-      openedLength: context.messages.openedLength(),
+      shownNewest: context.messages.shownNewest(target.message),
       expansionOverride: context.messages.expandedBodyIds[messageId],
       isUnread: context.messages.shownUnread(target.message),
       hasDraft:

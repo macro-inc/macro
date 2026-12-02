@@ -35,6 +35,20 @@ describe('shownStops', () => {
       message(5),
     ]);
   });
+
+  it('keeps the hidden run of the opened messages and stops at mail that arrived', () => {
+    expect(
+      shownStops({ length: 8, openedLength: 6, showMiddle: false })
+    ).toEqual([
+      { kind: 'title' },
+      message(0),
+      { kind: 'hidden-chip' },
+      message(4),
+      message(5),
+      message(6),
+      message(7),
+    ]);
+  });
 });
 
 describe('adjacentStop', () => {

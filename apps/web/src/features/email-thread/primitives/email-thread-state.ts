@@ -23,6 +23,15 @@ import { createThreadDrafts } from './thread-drafts';
 import { createThreadRecipients } from './thread-recipients';
 import { createThreadSnapshot } from './thread-snapshot';
 
+// How each message looked the first time the open thread showed it.
+type FirstShown = {
+  threadId: string;
+  openedNewestId: string | undefined;
+  seen: readonly string[];
+  unread: readonly string[];
+  newest: readonly string[];
+};
+
 type NavigationTarget = {
   threadId: string;
   messageId: string | undefined;
@@ -53,9 +62,11 @@ export type EmailThreadState = {
     /** How many messages of `list`, oldest first, the thread opened with;
      *  later ones arrived while it was open. */
     openedLength: Accessor<number>;
-    /** Unread now, or at any moment since the thread opened. Opening the
-     *  thread marks it read; what it opened expanded stays expanded. */
+    /** Unread now, or when the open thread first showed it. Opening the
+     *  thread marks it read; what it showed expanded stays expanded. */
     shownUnread: (message: OpenTargetMessage) => boolean;
+    /** The thread's newest message when the open thread first showed it. */
+    shownNewest: (message: OpenTargetMessage) => boolean;
     targetMessageId: Accessor<string | undefined>;
     clearTargetMessage: () => void;
     focusedId: Accessor<string | undefined>;
@@ -70,10 +81,11 @@ export type EmailThreadState = {
     replyingToMessageId: Accessor<string | undefined>;
     setReplyingToMessageId: (id: string | undefined) => void;
     bottomReplyOpen: Accessor<boolean>;
-    /** The message the open bottom reply answers. It keeps the reply after
-     *  newer mail arrives, until the reply is sent or closed. */
-    bottomReplyMessageId: Accessor<string | undefined>;
     setBottomReplyOpen: (open: boolean) => void;
+    /** A reply opened at the bottom of a message stays open on it after
+     *  newer mail arrives, until it is sent or closed. */
+    bottomReplyOpenOn: (messageId: string) => boolean;
+    closeBottomReplyOn: (messageId: string) => void;
     // Sender emails (lowercased) with a CATEGORY_PERSONAL message in the thread
     personalSenders: Accessor<Set<string>>;
   };
@@ -149,70 +161,70 @@ export function createEmailThreadState(
     const thread = threadSnapshot();
     return thread ? selectThreadMessages(thread) : undefined;
   });
-  // The thread's newest message when it opened. Mail that lands while it is
-  // open joins below without folding the messages the reader already sees.
-  const openedNewest = createMemo<
-    { threadId: string; messageId: string } | undefined
-  >((previous) => {
+  // A message's default expansion is decided the first time the open thread
+  // shows it: expanded if it was the newest or unread then. Mail that lands
+  // later, the read mark on open, or mail read on another device then never
+  // fold a card the reader already sees, and the hidden run keeps the
+  // messages the thread opened with.
+  const firstShown = createMemo<FirstShown | undefined>((previous) => {
     const thread = selected();
     if (!thread) return previous;
-    if (
-      previous?.threadId === thread.db_id &&
-      thread.filtered.some((message) => message.db_id === previous.messageId)
-    )
-      return previous;
-    const messageId = thread.filtered.at(-1)?.db_id;
-    return messageId ? { threadId: thread.db_id, messageId } : undefined;
-  });
-  const shownUnreadIds = createMemo<
-    { threadId: string; ids: readonly string[] } | undefined
-  >((previous) => {
-    const thread = selected();
-    if (!thread) return previous;
-    const kept = previous?.threadId === thread.db_id ? previous.ids : [];
-    const added = thread.filtered.flatMap((message) =>
-      message.db_id && isUnreadMessage(message) && !kept.includes(message.db_id)
-        ? [message.db_id]
-        : []
+    const same = previous?.threadId === thread.db_id;
+    const seen = same ? previous.seen : [];
+    const fresh = thread.filtered.filter(
+      (message) => message.db_id && !seen.includes(message.db_id)
     );
-    if (previous?.threadId === thread.db_id && added.length === 0)
-      return previous;
-    return { threadId: thread.db_id, ids: [...kept, ...added] };
+    if (same && fresh.length === 0) return previous;
+    const newestId = thread.filtered.at(-1)?.db_id;
+    return {
+      threadId: thread.db_id,
+      openedNewestId: (same && previous.openedNewestId) || newestId,
+      seen: [...seen, ...fresh.map((message) => message.db_id)],
+      unread: [
+        ...(same ? previous.unread : []),
+        ...fresh.filter(isUnreadMessage).map((message) => message.db_id),
+      ],
+      newest: [
+        ...(same ? previous.newest : []),
+        ...(newestId && fresh.some((message) => message.db_id === newestId)
+          ? [newestId]
+          : []),
+      ],
+    };
   });
   const [isScrollingToMessage, setIsScrollingToMessage] = createSignal(false);
   const [focusedMessageId, setFocusedMessageId] = createSignal<string>();
   const [hiddenChipFocused, setHiddenChipFocused] = createSignal(false);
   const [hoveredStop, setHoveredStop] = createSignal<HoveredThreadStop>();
   const [replyingToMessageId, setReplyingToMessageId] = createSignal<string>();
-  const [bottomReplyTarget, setBottomReplyTarget] = createSignal<{
-    threadId: string;
-    messageId: string;
-  }>();
-  // An open reply belongs to the selected message, even when sending adds
-  // a new last message to the thread.
-  const bottomReplyOpen = () => {
-    const target = bottomReplyTarget();
-    const thread = selected();
-    return (
-      !!target &&
-      target.threadId === thread?.db_id &&
-      target.messageId === thread.filtered.at(-1)?.db_id
+  const [bottomReplies, setBottomReplies] = createSignal<
+    readonly { threadId: string; messageId: string }[]
+  >([]);
+  // An open reply belongs to the message it was opened on, even when sending
+  // or new mail adds a newer last message to the thread.
+  const bottomReplyOpenOn = (messageId: string) => {
+    const threadId = selected()?.db_id;
+    return bottomReplies().some(
+      (reply) => reply.threadId === threadId && reply.messageId === messageId
     );
   };
-  const bottomReplyMessageId = () => {
-    const target = bottomReplyTarget();
-    return target?.threadId === selected()?.db_id
-      ? target?.messageId
-      : undefined;
+  const bottomReplyOpen = () => {
+    const messageId = selected()?.filtered.at(-1)?.db_id;
+    return !!messageId && bottomReplyOpenOn(messageId);
+  };
+  const setBottomReplyOn = (messageId: string, open: boolean) => {
+    const threadId = selected()?.db_id;
+    if (!threadId) return;
+    setBottomReplies((replies) => [
+      ...replies.filter(
+        (reply) => reply.threadId === threadId && reply.messageId !== messageId
+      ),
+      ...(open ? [{ threadId, messageId }] : []),
+    ]);
   };
   const setBottomReplyOpen = (open: boolean) => {
-    const thread = selected();
-    const messageId = thread?.filtered.at(-1)?.db_id;
-    setBottomReplyTarget(
-      open && thread && messageId
-        ? { threadId: thread.db_id, messageId }
-        : undefined
-    );
+    const messageId = selected()?.filtered.at(-1)?.db_id;
+    if (messageId) setBottomReplyOn(messageId, open);
   };
   const [mobileReplyComposerOpen, setMobileReplyComposerOpen] =
     createSignal(false);
@@ -364,12 +376,14 @@ export function createEmailThreadState(
       openedLength: createMemo(() =>
         openedThreadLength(
           selected()?.filtered ?? [],
-          openedNewest()?.messageId
+          firstShown()?.openedNewestId
         )
       ),
       shownUnread: (message) =>
         isUnreadMessage(message) ||
-        (!!message.db_id && !!shownUnreadIds()?.ids.includes(message.db_id)),
+        (!!message.db_id && !!firstShown()?.unread.includes(message.db_id)),
+      shownNewest: (message) =>
+        !!message.db_id && !!firstShown()?.newest.includes(message.db_id),
       unfiltered: createMemo(() => selected()?.messages ?? []),
       // Google's CATEGORY_PERSONAL classification is inconsistent across
       // identical messages, so promote it per-sender across the thread
@@ -390,8 +404,9 @@ export function createEmailThreadState(
       replyingToMessageId,
       setReplyingToMessageId,
       bottomReplyOpen,
-      bottomReplyMessageId,
       setBottomReplyOpen,
+      bottomReplyOpenOn,
+      closeBottomReplyOn: (messageId) => setBottomReplyOn(messageId, false),
     },
     mobileReplyComposer: {
       open: mobileReplyComposerOpen,

@@ -16,23 +16,18 @@ export function hiddenMessagesControl(
 }
 
 /**
- * The newest message the thread opened with stays open, and so does every
- * message that arrived after it, so new mail never folds the one being read.
+ * A message that was the newest or unread when the open thread first showed
+ * it stays expanded, so new mail never folds the one being read.
  */
 export function threadMessageIsExpanded(args: {
-  chronologicalIndex: number;
-  openedLength: number;
+  shownNewest: boolean;
   expansionOverride?: boolean;
   isUnread: boolean;
   hasDraft: boolean;
 }): boolean {
   if (args.expansionOverride === false) return false;
   if (args.expansionOverride === true) return true;
-  return (
-    args.chronologicalIndex >= args.openedLength - 1 ||
-    args.isUnread ||
-    args.hasDraft
-  );
+  return args.shownNewest || args.isUnread || args.hasDraft;
 }
 
 function scrollportRect(container: HTMLElement) {
