@@ -16,13 +16,6 @@ export function createCrmActivityFilters(
   state: Store<CrmActivityViewState>,
   setState: SetStoreFunction<CrmActivityViewState>
 ): ActivityFilters {
-  if (tab === 'email') {
-    return createEmailFilters(
-      () => state.facets,
-      (facets) => setState('facets', reconcile(facets))
-    );
-  }
-  const tags = useTagFilterGroup();
   useDropDeletedTags({
     selected: () => state.facets.tags ?? [],
     remove: (deleted) =>
@@ -31,6 +24,13 @@ export function createCrmActivityFilters(
         tags: (state.facets.tags ?? []).filter((id) => !deleted.includes(id)),
       }),
   });
+  if (tab === 'email') {
+    return createEmailFilters(
+      () => state.facets,
+      (facets) => setState('facets', reconcile(facets))
+    );
+  }
+  const tags = useTagFilterGroup();
   const groups = createMemo((): ListFilterGroup<string, string>[] => [
     ...(tab === 'notes'
       ? [

@@ -86,6 +86,50 @@ describe('useDropDeletedTags', () => {
     dispose();
   });
 
+  it('drops or keeps a tag by the list the refetch brings', () => {
+    const { selected, setSelected, dispose } = setup(['kept']);
+    vi.setSystemTime(MOUNTED_AT + 10_000);
+    setSelected(['kept', 'new-from-a-teammate', 'doomed']);
+    expect(invalidateTags).toHaveBeenCalledOnce();
+
+    setTagsQuery({
+      dataUpdatedAt: MOUNTED_AT + 20_000,
+      data: tagSets('kept', 'new-from-a-teammate'),
+    });
+
+    expect(selected()).toEqual(['kept', 'new-from-a-teammate']);
+    expect(invalidateTags).toHaveBeenCalledOnce();
+    dispose();
+  });
+
+  it('asks once for a list when the refetch brings no newer one', () => {
+    const { selected, setSelected, dispose } = setup(['kept']);
+    vi.setSystemTime(MOUNTED_AT + 10_000);
+    setSelected(['kept', 'unlisted']);
+    expect(invalidateTags).toHaveBeenCalledOnce();
+
+    // Offline: the refetch fails and the list settles with the same stamp.
+    setTagsQuery({ isFetching: true });
+    setTagsQuery({ isFetching: false });
+
+    expect(selected()).toEqual(['kept', 'unlisted']);
+    expect(invalidateTags).toHaveBeenCalledOnce();
+    dispose();
+  });
+
+  it('times a tag picked again from its new selection', () => {
+    const { selected, setSelected, dispose } = setup(['kept', 'doomed']);
+    setSelected(['kept']);
+    vi.setSystemTime(MOUNTED_AT + 10_000);
+    setSelected(['kept', 'doomed']);
+    // A list newer than the first selection but older than the second.
+    setTagsQuery({ dataUpdatedAt: MOUNTED_AT + 5_000, data: tagSets('kept') });
+
+    expect(selected()).toEqual(['kept', 'doomed']);
+    expect(invalidateTags).toHaveBeenCalledOnce();
+    dispose();
+  });
+
   it('waits for a settled, real list', () => {
     setTagsQuery({ isPlaceholderData: true, data: tagSets() });
     const { selected, dispose } = setup(['kept']);

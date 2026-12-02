@@ -1,7 +1,6 @@
 import type { ListFilterGroup } from '@app/components/view-shell';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { useContactFilterOptions } from '@core/user/use-contact-filter-options';
-import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagFilterGroup } from '@property/tags/use-tag-filter-group';
 import { createMemo } from 'solid-js';
 import { useDriveView } from '../context/drive-context';
@@ -29,13 +28,6 @@ export function useDriveFilters() {
   const { state } = useDriveView();
 
   const tagGroup = useTagFilterGroup();
-  useDropDeletedTags({
-    selected: () => state.value().facets.tags ?? [],
-    remove: (deleted) =>
-      state.setTags(
-        (state.value().facets.tags ?? []).filter((id) => !deleted.includes(id))
-      ),
-  });
 
   // Menu structure only depends on location/scope, not the selected facets.
   // Reading the whole state in `groups` remounts its submenus on each selection.

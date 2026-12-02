@@ -7,7 +7,6 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DriveState } from '../core/types';
 import { createDriveState } from '../primitives/drive-state';
@@ -22,17 +21,6 @@ vi.mock('@app/lib/analytics/posthog', () => ({
 }));
 vi.mock('@core/component/EntityIcon', () => ({ EntityIcon: () => null }));
 vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => null }));
-const [tagsQuery, setTagsQuery] = createStore({
-  isSuccess: true,
-  isPlaceholderData: false,
-  isFetching: false,
-  dataUpdatedAt: 0,
-  data: [] as { options: { id: string }[] }[],
-});
-vi.mock('@queries/properties/tags', () => ({
-  useTagsQuery: () => tagsQuery,
-  invalidateTags: vi.fn(),
-}));
 vi.mock('@property/tags/use-tag-filter-group', () => ({
   useTagFilterGroup: () => () => ({ id: 'tags', label: 'Tags', options: [] }),
 }));
@@ -148,42 +136,3 @@ it.each(['pointer', 'keyboard'])(
     expect(value().facets.type).toEqual(['file-pdf']);
   }
 );
-
-it('drops a tag deleted while selected from the selection and the count', () => {
-  setTagsQuery({
-    dataUpdatedAt: Date.now() - 60_000,
-    data: [{ options: [{ id: 'kept' }, { id: 'doomed' }] }],
-  });
-  const [value, setValue] = createSignal<DriveState>({
-    location: { kind: 'tab', tab: 'owned' },
-    scope: 'default',
-    sort: 'updated_at',
-    search: '',
-    facets: { tags: ['kept', 'doomed'] },
-    expandedFolderIds: [],
-    favoritesOpen: true,
-    databasesOpen: true,
-    rootOpen: true,
-  });
-  let filters!: ReturnType<typeof useDriveFilters>;
-  render(() => {
-    state = createDriveState({
-      state: value,
-      setState: setValue,
-      folders: () => [],
-      list: { reset: vi.fn() },
-      showList: vi.fn(),
-    });
-    filters = useDriveFilters();
-    return null;
-  });
-  expect(filters.activeCount()).toBe(2);
-
-  setTagsQuery({
-    dataUpdatedAt: Date.now() + 1_000,
-    data: [{ options: [{ id: 'kept' }] }],
-  });
-
-  expect(filters.selectedIds('tags')).toEqual(['kept']);
-  expect(filters.activeCount()).toBe(1);
-});

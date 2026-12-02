@@ -13,9 +13,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../email-view-context', () => ({ useEmailView: () => mocks.view }));
-vi.mock('@property/tags/drop-deleted-tags', () => ({
-  useDropDeletedTags: () => {},
-}));
 vi.mock('@property/tags/use-tag-filter-group', () => ({
   useTagFilterGroup: () => () => ({ id: 'tags', label: 'Tags', options: [] }),
 }));

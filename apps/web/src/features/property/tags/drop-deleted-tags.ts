@@ -35,6 +35,9 @@ export function useDropDeletedTags(options: {
   );
 
   const selectedSince = new Map<string, number>();
+  // The list a refetch was asked for, so a refetch that brings no newer list
+  // (offline, or a failed request) is not asked for again.
+  let refetchedFor: number | undefined;
   createEffect(() => {
     const selected = options.selected();
     for (const optionId of selectedSince.keys()) {
@@ -57,6 +60,9 @@ export function useDropDeletedTags(options: {
     });
 
     if (deleted.length > 0) options.remove(deleted);
-    if (deleted.length < missing.length) invalidateTags();
+    if (deleted.length < missing.length && refetchedFor !== listedAt) {
+      refetchedFor = listedAt;
+      invalidateTags();
+    }
   });
 }
