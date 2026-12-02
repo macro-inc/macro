@@ -28,6 +28,5 @@ tokio-util = { workspace = true, features = ["compat"] }
 tracing = { workspace = true }
 
 [dev-dependencies]
-agent_fold = { workspace = true, features = ["test-utils"] }
 insta = { version = "1.48.0", features = ["glob", "json"] }
 tokio = { workspace = true, features = ["io-std", "io-util", "sync", "time", "test-util"] }

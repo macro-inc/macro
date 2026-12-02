@@ -82,7 +82,7 @@ index 35889f55c88..98a5771b6d4 100644
    read before touching `domain/journal.rs` or `outbound/postgres_journal.rs`.
  
 diff --git a/crates/agents/cursor_cloud_agents/core/Cargo.toml b/crates/agents/cursor_cloud_agents/core/Cargo.toml
-index 2a23a03fba7..bd25bb3bf9c 100644
+index 2a23a03fba7..d30a5726df6 100644
 --- a/crates/agents/cursor_cloud_agents/core/Cargo.toml
 +++ b/crates/agents/cursor_cloud_agents/core/Cargo.toml
 @@ -6,14 +6,15 @@ version = "0.1.0"
@@ -103,7 +103,7 @@ index 2a23a03fba7..bd25bb3bf9c 100644
  bytes = { workspace = true }
  futures = { workspace = true }
  nom = { workspace = true }
-@@ -22,7 +23,7 @@ serde = { workspace = true }
+@@ -22,11 +23,10 @@ serde = { workspace = true }
  serde_json = { workspace = true }
  sse-core = { workspace = true }
  thiserror = { workspace = true }
@@ -112,6 +112,10 @@ index 2a23a03fba7..bd25bb3bf9c 100644
  tokio-util = { workspace = true, features = ["compat"] }
  tracing = { workspace = true }
  
+ [dev-dependencies]
+-agent_fold = { workspace = true, features = ["test-utils"] }
+ insta = { version = "1.48.0", features = ["glob", "json"] }
+ tokio = { workspace = true, features = ["io-std", "io-util", "sync", "time", "test-util"] }
 diff --git a/crates/agents/cursor_cloud_agents/core/src/error.rs b/crates/agents/cursor_cloud_agents/core/src/error.rs
 index 7085fd0377a..40fdfac03ae 100644
 --- a/crates/agents/cursor_cloud_agents/core/src/error.rs
