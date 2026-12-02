@@ -28,7 +28,7 @@ import {
 } from './queries/source';
 import { BookingWorkspaceView } from './views/booking-workspace-view';
 
-function SchedulingHost(props: ParentProps) {
+export function SchedulingHost(props: ParentProps) {
   const navigate = useNavigate();
   const manageBooking = useManageBookingMutation();
   const user = useUserContext();

@@ -951,3 +951,17 @@ describe('Project task filters', () => {
     ]);
   });
 });
+
+it('searches a date sort by Updated, newest first, whatever direction it carries', () => {
+  const query = taskQuery({
+    ...options,
+    facets: {},
+    crm: { type: 'contact', id: 'contact-1' },
+    nameContains: 'renewal',
+    sort: [{ id: 'due_date_earliest', reversed: true }],
+  });
+  expect(query.sort).toMatchObject({
+    sortMethod: 'UPDATED_AT',
+    sortDirection: 'DESC',
+  });
+});

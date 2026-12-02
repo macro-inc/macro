@@ -3,10 +3,9 @@
 # `agentEnvironment` when the enrollment carries an agent and rewrites it on
 # re-enrollment; without an agent the file is absent and nothing runs.
 #
-# It runs as macro, the user harnessd keeps Claude's sign-in for, but in a
-# hardened system unit: its own home under ~macro/agent and nothing else of
-# /home, no privilege gain (so no sudo), no capabilities. agent.env reaches
-# it as a systemd credential, never as process environment.
+# It runs as macro in a hardened system unit: its own home under ~macro/agent
+# and nothing else of /home, no privilege gain (so no sudo), no capabilities.
+# agent.env reaches it as a systemd credential.
 {
   config,
   lib,
@@ -19,7 +18,7 @@ let
   user = config.users.users.macro;
   uid = toString user.uid;
   agentEnvironment = "/var/lib/macrod/agent.env";
-  # HOME for the agent: its Claude Code settings and git config are its own.
+  # HOME for the agent: its git config is its own.
   home = "${user.home}/agent";
   workspace = "${home}/workspace";
   state = "${home}/state";
@@ -46,9 +45,6 @@ let
   # Every process of the agent and its desktop has this primary group, and
   # the firewall keeps it off macro's own desktop and browser.
   agentGroup = "macro-agent";
-  # harnessd's Claude sign-in (`credential.json`), which the `claude`
-  # wrapper reads.
-  claudeSignIn = "${config.macro.box.harnessd.stateDirectory}/claude";
   # macro's own desktop is :0. The agent's clients see :1, which is the
   # display gate's socket; Xvnc itself is :11 on loopback TCP only, which
   # the agent's group can't reach (the firewall below).
@@ -69,9 +65,7 @@ let
     ln -s ${pkgs.ffmpeg-full}/bin/ffmpeg $out/bin/ffmpeg-x11grab
   '';
   # What the runtime runs by name (calls share :1 through ffmpeg-x11grab and
-  # record the default sink with parec). `claude` comes
-  # from the system profile, where the image installs the wrapper that reads
-  # harnessd's sign-in.
+  # record the default sink with parec).
   runtimePath = [
     bun
     pkgs.git
@@ -82,7 +76,7 @@ let
     ffmpegX11grab
     # Secrets put a value on :1's clipboard.
     pkgs.xclip
-    # For the runtime to run capability scripts and Claude's tools with the
+    # For the runtime to run capability scripts and the model's tools with the
     # credentials directory masked (`bwrap --tmpfs /run/credentials`).
     pkgs.bubblewrap
     # Unused since solveCaptcha became plain code; removed with the harness's
@@ -157,7 +151,7 @@ let
     exec ${lib.getExe cfg.computerUse.package} "$@"
   '';
 
-  # Stdio MCP servers the runtime adds to its Claude Code query.
+  # Stdio MCP servers the runtime gives every wake.
   mcpServers = {
     computer-use-linux = {
       type = "stdio";
@@ -192,8 +186,6 @@ let
     MUPPET_CREDENTIALS_FILE = "%d/agent.env";
     MUPPET_LAST_GOOD_FILE = lastGood;
     MUPPET_RESTART_FILE = restartFile;
-    # Bound read-only below; the runtime binds it into Claude's sandbox.
-    HARNESSD_STATE_DIRECTORY = claudeSignIn;
     MUPPET_MCP_SERVERS_JSON = builtins.toJSON mcpServers;
     # The agent's Chromium on its desktop, for muppet's browser utility.
     MUPPET_BROWSER_CDP_URL = browserCdpUrl;
@@ -219,7 +211,11 @@ let
     # The display gate's driver file: macro (the harness) owns the directory,
     # and the agent runs as macro too, so only the mask keeps it out.
     # No "-": the agent doesn't start rather than start without the mask.
-    InaccessiblePaths = [ screenState ];
+    InaccessiblePaths = [
+      screenState
+      # With no data disk, harnessd's state is outside the masked /home.
+      "-${config.macro.box.harnessd.stateDirectory}"
+    ];
     BindPaths = [ home ];
     ReadWritePaths = [ desktopRuntime ];
     PrivateTmp = true;
@@ -247,11 +243,7 @@ let
     RestartSec = 2;
   };
   hardening = sandbox // {
-    # The token `claude` reads.
-    BindReadOnlyPaths = [
-      claudeSignIn
-      runtimeBundles
-    ];
+    BindReadOnlyPaths = [ runtimeBundles ];
     ReadWritePaths = sandbox.ReadWritePaths ++ [ "${runtimeControl}/receipts" ];
     MemoryMax = "75%";
     TasksMax = 4096;
@@ -432,7 +424,7 @@ in
       type = lib.types.attrsOf json.type;
       readOnly = true;
       default = mcpServers;
-      description = "The stdio MCP servers the runtime adds to its Claude Code query (MUPPET_MCP_SERVERS_JSON).";
+      description = "The stdio MCP servers the runtime gives every wake (MUPPET_MCP_SERVERS_JSON).";
     };
   };
 
@@ -523,12 +515,6 @@ in
         group = agentGroup;
         mode = "0700";
       };
-      # Bound into the agent's unit, so it exists before the first sign-in.
-      ${claudeSignIn}.d = {
-        user = "macro";
-        group = "macro";
-        mode = "0700";
-      };
       ${browserProfile}.d = {
         user = "macro";
         group = "macro";
@@ -538,17 +524,6 @@ in
         user = "macro";
         group = "macro";
         mode = "0700";
-      };
-      # Claude Code's first-run screens never show in a service.
-      "${home}/.claude.json" = {
-        C.argument = toString (
-          pkgs.writeText "agent-claude.json" (builtins.toJSON { hasCompletedOnboarding = true; })
-        );
-        Z = {
-          user = "macro";
-          group = "macro";
-          mode = "0600";
-        };
       };
     };
 

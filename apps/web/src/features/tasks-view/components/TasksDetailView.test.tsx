@@ -108,6 +108,7 @@ function mountDetail() {
     source,
     selectedTask: selected,
     openTask,
+    taskShownElsewhere: () => true,
     closeTask: vi.fn(),
   };
   render(() => <TasksDetailView task={selected()} breadcrumbOrder={2} />);

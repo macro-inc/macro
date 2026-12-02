@@ -135,7 +135,7 @@ export type DropdownSubProps = ComponentProps<typeof KobalteDropdownMenu.Sub>;
 // Text size is inherited from `Dropdown.Content` (defaults to `text-sm`) so a
 // menu can be resized by passing a `text-*` class to the content.
 const ROW_CLASS =
-  'group rounded-lg w-full flex items-center gap-1.5 p-1.5 px-2 text-left font-normal cursor-default outline-none data-highlighted:bg-ink/5 data-disabled:opacity-50 data-disabled:cursor-not-allowed';
+  'group menu-row-icon rounded-lg w-full flex items-center gap-2 p-1.5 px-2 text-left font-normal cursor-default outline-none data-highlighted:bg-ink/5 data-disabled:opacity-50 data-disabled:cursor-not-allowed';
 
 function resolvePortalMount(
   searchRef: HTMLElement | undefined,

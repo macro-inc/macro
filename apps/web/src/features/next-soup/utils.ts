@@ -920,18 +920,36 @@ const openEntity = async (
       channelReadScope: options.channelReadScope,
     });
   };
+  // Shift opens beside the list, but a result another pane already shows is
+  // brought up there at the hit, as a plain click brings it up: the open goes
+  // from the list's pane without a duplicate, so the router's claim yields to
+  // that pane, keeping its route and carrying the hit. The split the open
+  // starts from (the list's, or the active one) doesn't count: Home's preview
+  // still opens beside. Stacked panes on touch keep opening a new pane.
+  const openedFrom = splitHandle ?? splitManager.activeSplit();
+  const yieldsToShown =
+    openInNewSplit &&
+    !isTouchDevice() &&
+    splitManager.paneShowing(splitContent, openedFrom?.id) !== undefined;
   const result = splitManager.openWithSplit(splitContent, {
     search:
       crmOpen?.search ??
-      (target ? searchLocationUpdates(content.id, target) : undefined),
+      (target
+        ? searchLocationUpdates(content.id, target)
+        : yieldsToShown
+          ? {}
+          : undefined),
     onApplied: markNotificationsSeen,
     referredFrom,
     activate: true,
-    preferNewSplit: openInNewSplit,
+    preferNewSplit: openInNewSplit && !yieldsToShown,
+    // The clicked row would otherwise take the keyboard back.
+    focusShownPane: yieldsToShown,
     handle: splitHandle,
     mergeHistory,
     // Hosted details have distinct routes even when they share a component identity.
-    allowDuplicate: allowDuplicate || hostedContent !== undefined,
+    allowDuplicate:
+      !yieldsToShown && (allowDuplicate || hostedContent !== undefined),
     reopen:
       entity.type === 'channel' && !location && openChannelAtLatest
         ? 'latest'

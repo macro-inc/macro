@@ -49,6 +49,66 @@ impl PgScreenRepo {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+
+    /// Take-overs of agents' computers that started or ended at or after
+    /// `since`, oldest first, at most `limit`: what an agent's work log shows
+    /// of people driving it.
+    #[tracing::instrument(name = "computer_screen.agent_drives_since", skip(self), err)]
+    pub async fn agent_drives_since(
+        &self,
+        since: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<AgentDrive>, PgScreenError> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT id, user_id, agent_user_id AS "agent_user_id!", started_at, ended_at, end_reason
+            FROM computer_screen_drives
+            WHERE agent_user_id IS NOT NULL AND GREATEST(started_at, ended_at) >= $1
+            ORDER BY started_at
+            LIMIT $2
+            "#,
+            since,
+            limit,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|row| {
+                Ok(AgentDrive {
+                    id: row.id,
+                    agent: user_id(row.agent_user_id)?,
+                    driver: user_id(row.user_id)?,
+                    started_at: row.started_at,
+                    ended_at: row.ended_at,
+                    end: row
+                        .end_reason
+                        .map(|reason| {
+                            reason
+                                .parse::<DriveEnd>()
+                                .map_err(|_| PgScreenError::Corrupt("drive end reason"))
+                        })
+                        .transpose()?,
+                })
+            })
+            .collect()
+    }
+}
+
+/// One take-over of an agent's computer, as the audit keeps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentDrive {
+    /// The drive's audit row.
+    pub id: Uuid,
+    /// The agent whose computer was driven.
+    pub agent: MacroUserIdStr<'static>,
+    /// Who drove.
+    pub driver: MacroUserIdStr<'static>,
+    /// When they took over.
+    pub started_at: DateTime<Utc>,
+    /// When it ended, if it has.
+    pub ended_at: Option<DateTime<Utc>>,
+    /// How it ended, if it has.
+    pub end: Option<DriveEnd>,
 }
 
 /// A lease row as stored.
@@ -403,13 +463,15 @@ impl ScreenRepo for PgScreenRepo {
             .await?;
             sqlx::query!(
                 r#"
-                INSERT INTO computer_screen_drives (id, computer_id, session_id, user_id, started_at)
-                VALUES ($1, $2, $3, $4, $5)
+                INSERT INTO computer_screen_drives
+                    (id, computer_id, session_id, user_id, agent_user_id, started_at)
+                VALUES ($1, $2, $3, $4, $5, $6)
                 "#,
                 Uuid::now_v7(),
                 grant.computer_id.as_uuid(),
                 session.as_uuid(),
                 grant.user_id.as_ref(),
+                grant.agent_user_id.as_ref().map(|agent| agent.as_ref()),
                 lease.started_at,
             )
             .execute(&mut *tx)

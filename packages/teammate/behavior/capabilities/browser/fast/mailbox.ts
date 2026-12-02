@@ -4,19 +4,26 @@
  * subgoal started. The code is read off the email here, by its shape and the
  * words around it: it never goes to a model.
  */
-import type { Mailbox } from '../../mailbox/macro.ts';
+import type { Mail, Mailbox } from '../../mailbox/macro.ts';
 
 /** What the loop asks of the mailbox during one subgoal. */
 export type SubgoalMail = {
   /** The agent's own address. */
   readonly address: () => Promise<string>;
-  /** A code from mail that arrived since the subgoal started, or undefined when none came in time. */
+  /**
+   * A code from mail that arrived since the subgoal started, or undefined
+   * when none came in time. Until `entered`, it gives the same code again.
+   */
   readonly code: () => Promise<string | undefined>;
+  /** The last code was typed into the page: neither it nor its mail is given again. */
+  readonly entered: () => void;
 };
 
 /** How long the loop waits for a code's email, at most. */
 export const codeWithinMs = 120_000;
 const pollEveryMs = 3_000;
+/** Messages per listing. */
+const pageSize = 20;
 /** The mail the code is read from, at most. */
 const mostMailText = 4_000;
 /** A one-time code's shape: 4 to 8 digits, or two groups of 3 or 4 capitals and digits around a dash (Slack's `TVA-DEW`). */
@@ -47,38 +54,72 @@ export type MailPorts = {
   readonly now: () => number;
 };
 
-/** Starts a subgoal's mail: what is already in the mailbox doesn't count as the code's email. */
+/**
+ * Starts a subgoal's mail: what is already in the mailbox doesn't count as
+ * the code's email. A code comes only from mail newer than that, and a code
+ * once entered is never given again, so a second code field waits for its
+ * own email.
+ */
 export const beginMail = async ({
   mailbox,
   sleep,
   now,
 }: MailPorts): Promise<SubgoalMail> => {
   const before = new Set(
-    (await mailbox.list({ limit: 20 })).messages.map((message) => message.id)
+    (await mailbox.list({ limit: pageSize })).messages.map(
+      (message) => message.id
+    )
   );
+  // Read for a code already: one with none, or whose code was offered, isn't read again.
+  const read = new Set<string>();
+  const entered = new Set<string>();
+  // The code handed out and not yet entered: a step refused before typing it asks again.
+  let offered: string | undefined;
+
+  // The listing is newest first: page down to the first message that was there before.
+  const arrived = async (): Promise<readonly Mail[]> => {
+    const messages: Mail[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const page = await mailbox.list({
+        limit: pageSize,
+        ...(cursor === undefined ? {} : { cursor }),
+      });
+      const old = page.messages.findIndex((message) => before.has(message.id));
+      if (old !== -1) return [...messages, ...page.messages.slice(0, old)];
+      messages.push(...page.messages);
+      if (page.nextCursor === undefined) return messages;
+      cursor = page.nextCursor;
+    }
+  };
+
   return {
     address: async () => (await mailbox.info()).address,
     code: async () => {
+      if (offered !== undefined) return offered;
       const until = now() + codeWithinMs;
-      const tried = new Set<string>();
       while (now() < until) {
-        const fresh = (await mailbox.list({ limit: 10 })).messages.filter(
-          (message) =>
-            message.direction === 'inbound' &&
-            !before.has(message.id) &&
-            !tried.has(message.id)
+        const fresh = (await arrived()).filter(
+          (message) => message.direction === 'inbound' && !read.has(message.id)
         );
         for (const message of fresh) {
-          tried.add(message.id);
+          read.add(message.id);
           const mail = await mailbox.read(message.id);
           const code = codeIn(
             `${mail.untrusted.subject}\n${mail.untrusted.text.slice(0, mostMailText)}`
           );
-          if (code !== undefined) return code;
+          if (code !== undefined && !entered.has(code)) {
+            offered = code;
+            return code;
+          }
         }
         await sleep(pollEveryMs);
       }
       return undefined;
+    },
+    entered: () => {
+      if (offered !== undefined) entered.add(offered);
+      offered = undefined;
     },
   };
 };

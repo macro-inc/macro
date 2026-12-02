@@ -89,6 +89,17 @@ function createPanel(): HTMLDivElement {
 }
 
 /** A list in the first split, with the document open in the second. */
+/**
+ * The person presses the row: the browser sends the press, then focuses
+ * what was pressed. Only focus that follows a press or key takes activation.
+ */
+function pressAndFocus(row: HTMLElement) {
+  row.dispatchEvent(
+    new MouseEvent('pointerdown', { bubbles: true, button: 0 })
+  );
+  row.focus();
+}
+
 function mountListBesideDocument() {
   const view = createRoot((disposeRoot) => {
     dispose = disposeRoot;
@@ -173,7 +184,7 @@ it.each(yieldPaths)(
     expect(document.activeElement).toBe(view.holderPanel);
 
     // The press focuses the list before its click asks for the item.
-    view.row.focus();
+    pressAndFocus(view.row);
     open(view);
     vi.advanceTimersByTime(SETTLE_MS);
 
@@ -186,7 +197,7 @@ it.each(yieldPaths)(
   'moves activation and focus from the list to the split showing an item, for %s',
   (_path, open) => {
     const view = mountListBesideDocument();
-    view.row.focus();
+    pressAndFocus(view.row);
     vi.advanceTimersByTime(IDLE_MS);
     expect(view.manager.activeSplitId()).toBe(view.listId);
 
@@ -200,7 +211,7 @@ it.each(yieldPaths)(
 
 it('leaves focus in the list when a preview following the keyboard yields', () => {
   const view = mountListBesideDocument();
-  view.row.focus();
+  pressAndFocus(view.row);
   vi.advanceTimersByTime(IDLE_MS);
 
   expect(view.guard.canSelect(DOCUMENT)).toBe(false);
@@ -231,7 +242,7 @@ it.each(keepActivePaths)(
   'keeps the list active and focused when a yield asks to keep it, for %s',
   (_path, open) => {
     const view = mountListBesideDocument();
-    view.row.focus();
+    pressAndFocus(view.row);
     vi.advanceTimersByTime(IDLE_MS);
     expect(view.manager.activeSplitId()).toBe(view.listId);
 
@@ -245,7 +256,7 @@ it.each(keepActivePaths)(
 
 it('still says the item is open elsewhere when a yield keeps the list active', () => {
   const view = mountListBesideDocument();
-  view.row.focus();
+  pressAndFocus(view.row);
   vi.advanceTimersByTime(IDLE_MS);
 
   view.guard.canSelect(DOCUMENT, 'navigate', { keepActive: true });

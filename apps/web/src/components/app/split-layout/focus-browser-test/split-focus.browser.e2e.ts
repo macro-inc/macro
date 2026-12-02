@@ -136,3 +136,25 @@ test('a press on a row whose item another split shows gives that split the keybo
     await expectFocused(page, 'r1');
   }
 });
+
+test('a click in another split on a row that opens in place makes that split active', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openTwoBesideThree(page, 'list');
+  const list = pane(page, 'list');
+  await call(page, `activate('r1')`);
+  await pane(page, 'r1').getByRole('textbox', { name: 'r1 draft' }).focus();
+  await expectFocused(page, 'r1');
+
+  // The press focuses the row and the open removes it, so focus falls to
+  // the page before the split focus tracker acts on the row. Time stands
+  // still through the click, so the tracker can't act on the row however
+  // slowly the click is delivered.
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await list.getByRole('button', { name: 'Open in place' }).click();
+  await expect(list.getByText('Opened in place')).toBeVisible();
+  await page.clock.runFor(200);
+  await expect(list).toHaveAttribute('data-active', 'true');
+  await expect(pane(page, 'r1')).toHaveAttribute('data-active', 'false');
+});

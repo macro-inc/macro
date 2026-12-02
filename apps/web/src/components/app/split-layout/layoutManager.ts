@@ -238,6 +238,11 @@ export type OpenWithSplitOptions = {
   replaceWhenFull?: boolean;
   /** If true, prefers opening in a new split. May still replace if layout is at capacity. */
   preferNewSplit?: boolean;
+  /**
+   * When the router brings up a split already showing the content instead,
+   * that split takes the keyboard, as `bringForward` gives a reused view.
+   */
+  focusShownPane?: boolean;
   /** Where a new split goes; a full-height split at the end by default. */
   beside?: SplitPlacement;
   handle?: SplitHandle;
@@ -348,6 +353,15 @@ export type SplitManager = {
   readonly contentNavigationVersion: Accessor<number>;
   /** Find the view owning this content without activating it. */
   findOpenView: (content: SplitContent) => OpenView | undefined;
+  /**
+   * The split that already shows this content, by its claim, outside
+   * `exclude`: a hosted detail too, which `findOpenView` can't tell from its
+   * host view, or a preview inside a split.
+   */
+  paneShowing: (
+    content: SplitContent,
+    exclude?: SplitId
+  ) => SplitHandle | undefined;
   /** Register live inline views; call the returned function when the host is disposed. */
   registerOpenViews: (source: () => readonly ContentInstance[]) => () => void;
   readonly splits: Accessor<ReadonlyArray<SplitState>>;
@@ -391,6 +405,11 @@ export type SplitManager = {
 
   /** Set a split as active by its split id  */
   activateSplit: (id: SplitId) => void;
+  /**
+   * When the active split last changed, in `performance.now()` time, recorded
+   * as it happens. The split focus tracker orders focus changes against it.
+   */
+  lastActivatedAt: () => number;
 
   spotlightSplit: (id: SplitId) => void;
 
@@ -629,6 +648,8 @@ export function createSplitLayout(
 ): SplitManager {
   const { router, toLocation, toContent, defaultSplitContent } = options;
   const stacked = () => options.stacked?.() ?? false;
+  // When the active split last changed (see `lastActivatedAt`).
+  let lastActivatedAt = 0;
   const [state, setState] = createStore<{
     splits: SplitState[];
     /** Splits whose panes the router parked: mounted elsewhere, off screen. */
@@ -697,6 +718,19 @@ export function createSplitLayout(
     if (!view.activate) return;
     view.activate();
     if (!isTouchDevice()) returnFocusAfterOpen();
+  }
+
+  function paneShowing(
+    content: SplitContent,
+    exclude?: SplitId
+  ): SplitHandle | undefined {
+    const claim = claimOf(router.routes, toLocation(content).route);
+    if (!claim) return;
+    const holder = router.claims.holderOf(
+      claim,
+      exclude ? paneOf(exclude) : undefined
+    );
+    return holder?.pane ? getSplit(splitOf(holder.pane)) : undefined;
   }
 
   /** Resolve an entity to its owning view, regardless of how that view renders it. */
@@ -1206,6 +1240,7 @@ export function createSplitLayout(
       setState('parked', (splits) => splits.filter((s) => s.id !== id));
       const front = state.splits.at(-1);
       if (stacked() && state.activeSplitId === id && front) {
+        lastActivatedAt = performance.now();
         setState('activeSplitId', front.id);
         viewState.activate(front.id);
       }
@@ -1249,7 +1284,10 @@ export function createSplitLayout(
 
   function setActiveSplit(id: SplitId) {
     const current = state.activeSplitId;
-    if (current !== id) setState('lastActiveSplitId', current);
+    if (current !== id) {
+      lastActivatedAt = performance.now();
+      setState('lastActiveSplitId', current);
+    }
     if (state.spotlightId && state.spotlightId !== id) {
       setState('spotlightId', undefined);
     }
@@ -1743,6 +1781,13 @@ export function createSplitLayout(
     afterNavigation(result, (outcome) => {
       const applied = outcome.status !== 'cancelled';
       if (applied) options.onApplied?.();
+      if (
+        options.focusShownPane &&
+        outcome.status === 'activated' &&
+        options.activate !== false &&
+        !isTouchDevice()
+      )
+        returnFocusAfterOpen();
     });
   }
 
@@ -2009,6 +2054,7 @@ export function createSplitLayout(
     /** A split's state, whether open or parked. */
     splitState: findSplitById,
     findOpenView,
+    paneShowing,
     registerOpenViews: contentInstances.register,
     activeSplitId: () => state.activeSplitId,
     activeSplit,
@@ -2030,6 +2076,7 @@ export function createSplitLayout(
     adjacentSplit,
     createNewSplit,
     activateSplit,
+    lastActivatedAt: () => lastActivatedAt,
     hasSplit,
     getSplitByContent,
     spotlightSplit,

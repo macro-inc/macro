@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::{
-    models::{ComputerId, ComputerSize, TeamAgents},
+    models::{ComputerId, TeamAgents},
     voice::AgentVoice,
 };
 use axum::{
@@ -287,7 +287,7 @@ fn create(bearer: &str, code_execution: bool) -> Request<Body> {
     }
     request
         .body(Body::from(
-            r#"{"purchaseKey": "k", "name": "Ada", "jobDescription": "j", "personality": "p", "size": "standard"}"#,
+            r#"{"purchaseKey": "k", "name": "Ada", "jobDescription": "j", "personality": "p"}"#,
         ))
         .unwrap()
 }
@@ -327,6 +327,25 @@ async fn a_person_creates_a_team_agent() {
     assert_eq!(service.0.load(Ordering::SeqCst), 1);
 }
 
+/// An agent's computer is the one computer: a request naming a size is
+/// refused before anything is bought.
+#[tokio::test]
+async fn an_invite_naming_a_size_is_refused() {
+    let service = Arc::new(Reached::default());
+    let request = Request::post("/")
+        .header(header::AUTHORIZATION, "Bearer valid")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            r#"{"purchaseKey": "k", "name": "Ada", "jobDescription": "j", "personality": "p", "size": "xl"}"#,
+        ))
+        .unwrap();
+
+    let response = router(service.clone()).oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(service.0.load(Ordering::SeqCst), 0);
+}
+
 async fn error_body(error: TeamAgentError) -> (StatusCode, serde_json::Value) {
     let response = error.into_response();
     let status = response.status();
@@ -337,11 +356,11 @@ async fn error_body(error: TeamAgentError) -> (StatusCode, serde_json::Value) {
 }
 
 #[tokio::test]
-async fn no_room_is_a_coded_conflict_naming_the_size() {
-    let (status, body) = error_body(TeamAgentError::NoRoom(ComputerSize::Large)).await;
+async fn no_room_is_a_coded_conflict() {
+    let (status, body) = error_body(TeamAgentError::NoRoom).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["code"], "no_room");
-    assert_eq!(body["size"], "large");
+    assert!(body.get("size").is_none());
 }
 
 #[tokio::test]
@@ -367,9 +386,7 @@ async fn an_invalid_purchase_key_is_a_bad_request_with_a_message() {
     let request = Request::post("/")
         .header(header::AUTHORIZATION, "Bearer valid")
         .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            r#"{"purchaseKey": "has space", "name": "Ada", "size": "standard"}"#,
-        ))
+        .body(Body::from(r#"{"purchaseKey": "has space", "name": "Ada"}"#))
         .unwrap();
 
     let response = router(service.clone()).oneshot(request).await.unwrap();
