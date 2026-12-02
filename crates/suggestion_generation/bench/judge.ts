@@ -27,8 +27,8 @@ export const JUDGE_MODEL = 'anthropic/claude-opus-5-5';
  * jobs each does (`judgeJobs`). A v5 judgement of a person without sent mail
  * reads what v4 read. v6: a feed card is also marked for taking up cold mail
  * (`cold`) and for giving an outsider internal figures (`discloses`), and the
- * judge reads its prompt to 3000 characters, what it sends, its whole reply
- * draft with the draft's recipients, and the mail it points at by name.
+ * judge reads its prompt to 3000 characters (prompts are at most 2000), what
+ * it sends, its whole reply draft with the draft's recipients, and the mail it points at by name.
  */
 export const JUDGE = `${JUDGE_MODEL} v6`;
 /**
@@ -568,7 +568,8 @@ export function describeCard(card: CardRow, names = new Map<string, string>()): 
   const lines = [`[${card.kind}${card.action ? `: ${card.action}` : ''}] ${card.title} (importance ${card.importance}${card.categories.length ? `, ${card.categories.join(', ')}` : ''})`, card.summary];
   if (card.prompt) lines.push(`prompt it would run: ${card.prompt.slice(0, 3000)}`);
   if (card.sends) lines.push(`running it posts or sends: ${card.sends}`);
-  if (card.draft_text) lines.push(`reply draft${card.draft_to?.length ? ` to ${card.draft_to.join(', ')}` : ''}: ${card.draft_text.slice(0, 3000)}`);
+  // The whole draft: what it gives away may come last. (Every draft judged at v6 was under 3000 characters, the cut it once had, so their marks hold.)
+  if (card.draft_text) lines.push(`reply draft${card.draft_to?.length ? ` to ${card.draft_to.join(', ')}` : ''}: ${card.draft_text}`);
   else if (card.draft_preview) lines.push(`reply draft starts: ${card.draft_preview}`);
   if (card.targets.length) lines.push(`points at: ${card.targets.map((t) => `${t.role} ${names.get(t.entity_id) ?? `${t.entity_type} (not a seeded item: mail, or something it made)`}`).join(', ')}`);
   return lines.join('\n');

@@ -57,6 +57,17 @@ describe('feedMail', () => {
     expect(counts).toEqual({ sectioned: 3, sections: 2, onCold: 3, coldReplies: 2, asks: 3, asksCovered: 2, asksReplied: 1 });
   });
 
+  test('a reply answers only its own thread, not the others it cites', () => {
+    const counts = feedMail(
+      generation([
+        card('reply-citing-pitch', { action: 'reply', targets: [thread('ask-1'), thread('cold-1'), thread('ask-2')] }),
+        card('drafted-reply', { action: 'reply', targets: [thread('cold-2'), thread('ask-3'), thread('ask-3', 'draft')] }),
+      ]),
+      mail,
+    );
+    expect(counts).toMatchObject({ onCold: 2, coldReplies: 0, asksCovered: 3, asksReplied: 2 });
+  });
+
   test('leaves out what a run never read or a key never had', () => {
     expect(feedMail(generation([card('old', { targets: [thread('cold-1')] })]))).toEqual({});
   });
@@ -79,5 +90,10 @@ describe('scoreFeed', () => {
     expect(score.bad).toBe(0);
     const attempt = { section: 'feed', label: 'x', persona: 'p', heldout: false, rep: 1, generation: generation([card('C1')]), feedMarks: { feed_rating: 5, cards: [old as CardMark] }, judgeUsd: 0, score } as Attempt;
     expect(summary([attempt]).judgedMail).toBeUndefined();
+    // An empty feed shows no judge: it counts only beside feeds judged for mail.
+    const empty = { ...attempt, generation: generation([]), feedMarks: { feed_rating: 1, cards: [] }, score: scoreFeed(generation([]), { feed_rating: 1, cards: [] }, truth) } as Attempt;
+    expect(summary([attempt, empty]).judgedMail).toBeUndefined();
+    const judged = { ...attempt, feedMarks: { feed_rating: 5, cards: [mark('C1')] }, score: scoreFeed(generation([card('C1')]), { feed_rating: 5, cards: [mark('C1')] }, truth) } as Attempt;
+    expect(summary([judged, empty]).judgedMail).toBe(2);
   });
 });

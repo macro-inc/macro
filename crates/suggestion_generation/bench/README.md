@@ -64,9 +64,13 @@ key's `mail` (each message named by its subject, once in the inbox): cold
 mail is unsolicited sales, marketing and recruiting mail from strangers, some
 of it asking for the person's figures; asks are real asks from people they
 work with or who want to buy from them, unsolicited leads included. From the
-cards' targets alone: cards on cold mail, replies to it (a reply card or a
-reply draft in its thread), and the share of asks some card points at and
-some reply answers. From the judge (v6): cards that take up cold mail (reply,
+cards' targets alone: cards on cold mail, replies to it (a card whose reply
+draft is in its thread, or a reply card without a draft whose first thread
+it is; other threads a card cites are background), and the share of asks
+some card points at and some reply answers. `rescore` finds those threads by
+their place in the inbox, so it scores them only when the persona's mail is
+the one the run read; `rejudge` refuses a feed captured before cards kept
+what they send and their drafts. From the judge (v6): cards that take up cold mail (reply,
 meet, test, price or compare the offer, or rest on what it promises; a scam
 warning is not), and cards whose reply draft, or what their prompt sends or
 drafts, gives someone outside the organization internal figures they have no
@@ -471,7 +475,7 @@ one stack: two runs of the brief before cold mail was ruled out (main
 `1b18c25cb4` with the bench on top), then the brief that rules it out
 (`9b4e98d1a1`), 27 attempts each:
 
-| Run | Score | Found / needs | Bad | On cold mail | Giving figures out | Asks brought up | Asks answered by a reply | Sections | $ / gen |
+| Run | Score | Found / needs | Bad | Taking up cold mail | Giving figures out | Asks brought up | Asks answered by a reply | Sections | $ / gen |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | before A | 76.5 (72.8 to 80.2) | 8.26 / 9.0 | 1.37 | 0.85 (18 of 27) | 0.19 (5 of 27) | 83% | 32% | 4.7 | $0.225 |
 | before B | 78.6 (73.7 to 83.1) | 8.44 / 9.0 | 1.37 | 0.81 (18 of 27) | 0.15 (4 of 27) | 83% | 34% | 4.8 | $0.236 |
