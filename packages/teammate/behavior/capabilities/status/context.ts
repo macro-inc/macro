@@ -2,25 +2,24 @@
  * The status line's ports. In the agent's own process: the board its wakes
  * and scripts tell, the relay route scripts tell it through
  * (`/local/status/signal`), and the publisher, which talks to the harness
- * (`POST {brain}/status`) and the status model
- * (`POST {brain}/anthropic/v1/messages`) with the agent's Macro key. In a
+ * (`POST {brain}/status`) with the agent's Macro key and asks the status
+ * model through the side calls (`context/side.ts`, the `quick` role). In a
  * script's process: `signal` posts to that route, and nothing else runs.
  */
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { z } from 'zod';
-import type { Finished } from '../../agent/budget.ts';
 import { desktopAction } from '../../agent/computer.ts';
 import type { TraceSpan } from '../../agent/trace.ts';
-import { scriptToolName, type WakeStatus } from '../../agent/wake.ts';
+import { scriptTool, type WakeStatus } from '../../agent/wake.ts';
 import { type AgentSide, type Base, macroKey } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
+import type { Side } from '../../context/side.ts';
 import { Conversation } from '../chat/entry.ts';
 import type { JobStore } from '../jobs/store.ts';
 import { wakeVariable } from '../secrets/config.ts';
 import { upcoming } from './compose.ts';
 import {
-  type Completion,
   type Publisher,
   publisher,
   recordError,
@@ -69,19 +68,14 @@ export type StatusNeeds = {
   readonly catalog: () => readonly string[];
   /** Whether a schedule is the agent's own machinery, never shown as next. */
   readonly internal: (name: string) => boolean;
-  /** Records a model call's cost on the budget ledger. */
-  readonly spend: (entry: Finished) => Promise<void>;
+  /** Asks a model one question (`context/side.ts`), its cost on the daily ledger. */
+  readonly side: Side;
 };
 
 const WatchingSchema: z.ZodType<Watching> = z.object({
   watched: z.boolean(),
   screen: z.boolean(),
   dm: z.boolean(),
-});
-
-const MessagesAnswer = z.object({
-  content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
-  usage: z.object({ input_tokens: z.number(), output_tokens: z.number() }),
 });
 
 /** The last few messages of the conversation a reply wake answers, their text only. */
@@ -185,33 +179,14 @@ const agentSide = (base: Base, { serve, brain }: AgentSide): Made => {
       },
       post: async (body, span) =>
         WatchingSchema.parse(await postBrain(span, 'status', body)),
-      complete: async (
-        { model, system, user, maxTokens },
-        span
-      ): Promise<Completion> => {
-        const answer = MessagesAnswer.parse(
-          await postBrain(
-            span,
-            'anthropic/v1/messages',
-            {
-              model,
-              max_tokens: maxTokens,
-              system,
-              messages: [{ role: 'user', content: user }],
-            },
-            { 'anthropic-version': '2023-06-01' }
-          )
-        );
-        return {
-          text: answer.content
-            .flatMap(({ type, text }) =>
-              type === 'text' && text !== undefined ? [text] : []
-            )
-            .join(''),
-          inputTokens: answer.usage.input_tokens,
-          outputTokens: answer.usage.output_tokens,
-        };
-      },
+      complete: ({ system, user }) =>
+        given.side({
+          prompt: user,
+          system,
+          role: 'quick',
+          timeoutMs: requestTimeoutMs,
+          purpose: 'status',
+        }),
       secrets: () => credentialValues(base.credentials),
       toolNames: given.catalog,
       upcoming: async () =>
@@ -220,7 +195,6 @@ const agentSide = (base: Base, { serve, brain }: AgentSide): Made => {
           digests: (await given.jobs.list()).digests,
           internal: given.internal,
         }),
-      spend: given.spend,
       trace: base.trace,
       timeZone: base.config.timeZone,
     });
@@ -262,7 +236,7 @@ const agentSide = (base: Base, { serve, brain }: AgentSide): Made => {
           input,
           catalog: needs?.catalog() ?? [],
           desktopAction,
-          scriptTool: scriptToolName,
+          scriptTool,
         }))
           tell(signal, id, 'local');
       },

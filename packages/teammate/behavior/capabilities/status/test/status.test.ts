@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { desktopAction } from '../../../agent/computer.ts';
 import type { TraceSpan } from '../../../agent/trace.ts';
-import { scriptToolName } from '../../../agent/wake.ts';
+import { scriptTool } from '../../../agent/wake.ts';
 import { fixedClock } from '../../../context/test/fakes.ts';
 import {
   checkLine,
@@ -11,7 +11,7 @@ import {
   upcoming,
 } from '../compose.ts';
 import { credentialValues, signalClient, signalRoute } from '../context.ts';
-import { type Completion, publisher, type Watching } from '../publisher.ts';
+import { publisher, type Watching } from '../publisher.ts';
 import { board, type StatusSignal, toolSignals } from '../signals.ts';
 
 const catalog = ['solveCaptcha', 'listSchedules', 'sendMessage'];
@@ -87,7 +87,7 @@ test('a tool call signals a desktop action by name, and a script by the catalog 
       input,
       catalog,
       desktopAction,
-      scriptTool: scriptToolName,
+      scriptTool,
     });
   expect(of('mcp__computer-use-linux__left_click', { x: 10, y: 20 })).toEqual([
     { kind: 'desktop', action: 'left_click' },
@@ -100,12 +100,12 @@ test('a tool call signals a desktop action by name, and a script by the catalog 
     "  await solveCaptcha(context, { reason: 'listSchedules for the password hunter2' });",
     '}',
   ].join('\n');
-  expect(of(scriptToolName, { source })).toEqual([
+  expect(of(scriptTool, { source })).toEqual([
     { kind: 'capability', name: 'solveCaptcha' },
     { kind: 'capability', name: 'sendMessage' },
   ]);
   expect(of('Bash', { command: 'ls' })).toEqual([]);
-  expect(of(scriptToolName, { other: 1 })).toEqual([]);
+  expect(of(scriptTool, { other: 1 })).toEqual([]);
 });
 
 test('a model line is turned down for a secret, a tool’s name, an address, more than one line, or being too long', () => {
@@ -259,7 +259,7 @@ test('idle, the line says what is next: a queued job or an owner’s schedule, n
   ).toBe('Next: book, Dec 19');
 });
 
-/** A publisher against fakes: every post, model call, spend and span is kept. */
+/** A publisher against fakes: every post, model call and span is kept. */
 const rig = (options: {
   readonly watched?: boolean;
   readonly answer?: string;
@@ -267,7 +267,6 @@ const rig = (options: {
   const clock = fixedClock('2026-12-01T10:00:00Z');
   const posts: { line: string | null; kind: string }[] = [];
   const asked: string[] = [];
-  const spent: object[] = [];
   const spans: {
     name: string;
     attributes: Record<string, string | number | boolean>;
@@ -315,10 +314,10 @@ const rig = (options: {
       posts.push({ line, kind });
       return { watched: watching.watched, screen: watching.watched, dm: false };
     },
-    complete: async ({ user }): Promise<Completion> => {
+    complete: async ({ user }) => {
       asked.push(user);
       if (faults.model) throw new Error('the model gateway answered 529');
-      return { text: answer.text, inputTokens: 300, outputTokens: 10 };
+      return answer.text;
     },
     secrets: async () => {
       if (faults.secrets) throw new Error('the credentials are unreadable');
@@ -326,9 +325,6 @@ const rig = (options: {
     },
     toolNames: () => catalog,
     upcoming: async () => coming,
-    spend: async (entry) => {
-      spent.push(entry);
-    },
     trace: async (name, run) => {
       const attributes: Record<string, string | number | boolean> = {};
       spans.push({ name, attributes });
@@ -369,7 +365,6 @@ const rig = (options: {
     settled,
     posts,
     asked,
-    spent,
     spans,
     timers,
     watching,
@@ -399,9 +394,6 @@ test('unwatched, the structured line goes up and no model is asked', async () =>
     kind: 'working',
   });
   expect(r.outcomes().at(-1)).toBe('sent');
-  expect(r.spent).toEqual([
-    { event: 'status', cost_usd: (300 * 1 + 10 * 5) / 1_000_000 },
-  ]);
 });
 
 test('watched, a change within 5 s of the last line waits for the gap, keeping the line up meanwhile', async () => {
@@ -460,8 +452,7 @@ for (const [why, bad] of [
       kind: 'working',
     });
     expect(r.outcomes().at(-1)).toBe('fallback');
-    // Each call was made, so each is paid for.
-    expect(r.spent.length).toBe(2);
+    expect(r.asked.length).toBe(2);
   });
 
 test('when the last wake ends, the line is idle; telemetry never carries a line or what it was written from', async () => {
@@ -492,8 +483,7 @@ test('when the last wake ends, the line is idle; telemetry never carries a line 
   expect(
     r.spans.find(({ name }) => name === 'status.compose')?.attributes
   ).toMatchObject({
-    'gen_ai.usage.input_tokens': 300,
-    'gen_ai.usage.output_tokens': 10,
+    'agent.role': 'quick',
     'status.outcome': 'sent',
   });
 });
@@ -692,7 +682,7 @@ test('a structured line the harness refused is posted again on refresh, without 
   expect(r.asked.length).toBe(2);
 });
 
-test('a model call that throws falls back, costs nothing, and says so on its span', async () => {
+test('a model call that throws falls back and says so on its span', async () => {
   const r = rig({ watched: true });
   r.faults.model = true;
   r.signals.started('w1', conversation);
@@ -702,7 +692,6 @@ test('a model call that throws falls back, costs nothing, and says so on its spa
     kind: 'working',
   });
   expect(r.outcomes().at(-1)).toBe('fallback');
-  expect(r.spent).toEqual([]);
   expect(
     r.spans.find(({ name }) => name === 'status.compose')?.attributes
   ).toMatchObject({ 'status.rejected': 'call_failed', failed: 'call_failed' });

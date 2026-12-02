@@ -6,19 +6,15 @@
  * old does it ask a small model for a better one. Rounds never overlap: a
  * change during one runs another after it.
  */
-import type { Finished } from '../../agent/budget.ts';
 import type { Trace, TraceSpan } from '../../agent/trace.ts';
 import {
   checkLine,
   composeGapMs,
-  costUsd,
   decide,
   idleLine,
   idleRefreshMs,
-  maxTokens,
   refreshMs,
   statusFacts,
-  statusModel,
   statusSystem,
   structuredLine,
   type Upcoming,
@@ -35,13 +31,6 @@ export type Watching = {
   readonly dm: boolean;
 };
 
-/** A model's answer: its text, and what it used. */
-export type Completion = {
-  readonly text: string;
-  readonly inputTokens: number;
-  readonly outputTokens: number;
-};
-
 export type PublisherPorts = {
   readonly board: Pick<Board, 'view'>;
   readonly now: () => Temporal.Instant;
@@ -56,24 +45,17 @@ export type PublisherPorts = {
     body: { readonly line: string | null; readonly kind: LineKind },
     span: TraceSpan
   ) => Promise<Watching>;
-  /** One Messages call to the status model, recorded on `span` like `post`. */
-  readonly complete: (
-    request: {
-      readonly model: string;
-      readonly system: string;
-      readonly user: string;
-      readonly maxTokens: number;
-    },
-    span: TraceSpan
-  ) => Promise<Completion>;
+  /** Asks the status model (the `quick` role) for a line: its answer's text, or throws. */
+  readonly complete: (request: {
+    readonly system: string;
+    readonly user: string;
+  }) => Promise<string>;
   /** The agent's credential values, which no line may carry. */
   readonly secrets: () => Promise<readonly string[]>;
   /** The agent's function names, which no line may carry. */
   readonly toolNames: () => Iterable<string>;
   /** Queued jobs and the owner's schedules, for the idle line. */
   readonly upcoming: () => Promise<readonly Upcoming[]>;
-  /** Records a model call's cost on the budget ledger (`recordSpend`). */
-  readonly spend: (entry: Finished) => Promise<void>;
   readonly trace: Trace;
   readonly timeZone: string;
 };
@@ -87,9 +69,6 @@ export type Outcome =
   | 'unchanged'
   | 'idle'
   | 'failed';
-
-/** The event the ledger files the status model's spend under. */
-export const spendEvent = 'status';
 
 const publishSpan = 'status.publish';
 const composeSpan = 'status.compose';
@@ -183,18 +162,13 @@ export const publisher = (ports: PublisherPorts): Publisher => {
           view.job === undefined ? 0 : 1
         )
       );
-      span.set('gen_ai.request.model', statusModel);
-      let completion: Completion;
+      span.set('agent.role', 'quick');
+      let text: string;
       try {
-        completion = await ports.complete(
-          {
-            model: statusModel,
-            system: statusSystem,
-            user: statusFacts(view, checks.secrets),
-            maxTokens,
-          },
-          span
-        );
+        text = await ports.complete({
+          system: statusSystem,
+          user: statusFacts(view, checks.secrets),
+        });
       } catch (error) {
         recordError(span, error);
         span.set('status.outcome', 'fallback');
@@ -202,14 +176,7 @@ export const publisher = (ports: PublisherPorts): Publisher => {
         span.fail?.('call_failed');
         return undefined;
       }
-      span.set('gen_ai.usage.input_tokens', completion.inputTokens);
-      span.set('gen_ai.usage.output_tokens', completion.outputTokens);
-      const cost = costUsd(completion);
-      span.set('status.cost_usd', cost);
-      await ports
-        .spend({ event: spendEvent, cost_usd: cost })
-        .catch(() => span.set('status.spend', 'failed'));
-      const checked = checkLine(completion.text, checks);
+      const checked = checkLine(text, checks);
       if (checked.kind === 'rejected') {
         span.set('status.outcome', 'fallback');
         span.set('status.rejected', checked.reason);

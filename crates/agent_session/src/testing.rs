@@ -1290,6 +1290,7 @@ pub fn test_agent_session(id: AgentSessionId) -> AgentSession {
 pub struct RecordingRealtime {
     published: Arc<Mutex<Vec<LogAppended>>>,
     updated: Arc<Mutex<Vec<AgentSessionId>>>,
+    turn_updated: Arc<Mutex<Vec<AgentSessionId>>>,
     down: bool,
 }
 
@@ -1306,13 +1307,20 @@ impl RecordingRealtime {
         Self {
             published: Arc::default(),
             updated: Arc::default(),
+            turn_updated: Arc::default(),
             down: true,
         }
     }
 
-    /// Sessions whose persisted metadata changed.
+    /// Sessions whose persisted metadata changed, viewers told to refetch
+    /// the log too.
     pub fn updated(&self) -> Vec<AgentSessionId> {
         self.updated.lock().unwrap().clone()
+    }
+
+    /// Sessions whose turn started or ended, the log left to live frames.
+    pub fn turn_updated(&self) -> Vec<AgentSessionId> {
+        self.turn_updated.lock().unwrap().clone()
     }
 
     /// Everything published, in order.
@@ -1334,6 +1342,17 @@ impl AgentSessionRealtime for RecordingRealtime {
             return Err(rootcause::report!("the connection gateway is down"));
         }
         self.updated.lock().unwrap().push(session);
+        Ok(())
+    }
+
+    async fn publish_turn_updated(
+        &self,
+        session: AgentSessionId,
+    ) -> std::result::Result<(), rootcause::Report> {
+        if self.down {
+            return Err(rootcause::report!("the connection gateway is down"));
+        }
+        self.turn_updated.lock().unwrap().push(session);
         Ok(())
     }
 

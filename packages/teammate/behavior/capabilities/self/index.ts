@@ -6,6 +6,8 @@
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
+import type { Base } from '../../context/index.ts';
+import { variables } from '../../context/startup.ts';
 import type { Chat } from '../chat/macro.ts';
 import { land } from '../heartbeat/index.ts';
 import {
@@ -27,9 +29,10 @@ import {
   trailersOf,
 } from './gates.ts';
 
-export type Needs = HeartbeatNeeds & {
-  readonly chat: Pick<Chat, 'dm' | 'decide'>;
-};
+export type Needs = HeartbeatNeeds &
+  Pick<Base, 'relay'> & {
+    readonly chat: Pick<Chat, 'dm' | 'decide'>;
+  };
 
 const programsDirectory = 'bin';
 const agentFile = 'agent';
@@ -143,6 +146,12 @@ export const landSelf = async (
     );
 
   if (principles !== undefined || persona !== undefined) {
+    const relay = await context.relay();
+    const environment = {
+      ...(await context.environment()),
+      [variables.relayUrl]: relay.url,
+      [variables.relayToken]: relay.token,
+    };
     const core = async (text: string) => {
       const directory = await heartbeat.scratch.make();
       try {
@@ -156,7 +165,7 @@ export const landSelf = async (
             '--fixtures',
             'core',
             '--arms',
-            'A',
+            'pi',
             '--runs',
             '1',
             '--principles',
@@ -166,7 +175,7 @@ export const landSelf = async (
           ],
           {
             cwd: config.root,
-            env: await context.environment(),
+            env: environment,
             timeoutMs: evalTimeoutMs,
           }
         );

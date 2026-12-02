@@ -8,14 +8,14 @@ it out (`POST /brain/status`); this area decides what it says.
 wake start/end, tool calls (agent/wake.ts WakeStatus) ───┐
 job label (events/handlers/later.ts runJob)              ├─ board (signals.ts) ─ publisher (publisher.ts)
 captcha start/end: context.status.signal ────────────────┘     │ POST {brain}/status {line|null, kind}
-   in a script's process: relay POST /local/status/signal      │ POST {brain}/anthropic/v1/messages (Haiku 4.5)
+   in a script's process: relay POST /local/status/signal      │ side call, `quick` role (context/side.ts)
 ```
 
 | File           | What it holds                                                                              |
 | -------------- | ------------------------------------------------------------------------------------------ |
 | `signals.ts`   | `StatusSignal`, the board (signals per running wake), and a tool call's signals. Pure.     |
 | `compose.ts`   | The facts for the model, the checks a line must pass, the structured and idle lines, `decide`. Pure. |
-| `publisher.ts` | The rounds: tell the harness, ask the model when it pays, fall back, spend, spans.         |
+| `publisher.ts` | The rounds: tell the harness, ask the model when it pays, fall back, spans.                |
 | `context.ts`   | The real ports: the board per process, the relay route and client, the harness and model calls. |
 
 - **Signals are structured and free.** Names and kinds only: a capability a script imports (from its
@@ -31,7 +31,7 @@ captcha start/end: context.status.signal ─────────────
 - **A model only when it pays.** Every round tells the harness the current line (or, when the line
   shown is of older signals, only asks who watches: `line: null`). Only when someone watches (the
   screen or a DM), the signals changed since the last model line, and that line is 5 s old is
-  Haiku asked. Unwatched, the structured line ("Solving a CAPTCHA", "Working on <job>") is the
+  the `quick` model asked. Unwatched, the structured line ("Solving a CAPTCHA", "Working on <job>") is the
   line. A new desktop action alone is not a change, or a busy desktop would recompose constantly.
   The decided line is kept with its revision, so one whose post failed goes up on the next round
   without asking the model again.
@@ -47,9 +47,10 @@ captcha start/end: context.status.signal ─────────────
   posted only when it changed ("at 09:00" becomes "soon"). The publisher starts on each boot and
   says so first, so a line a crash left saying "working" doesn't stand; on a clean stop (SIGTERM)
   it posts the idle line, waiting 2 s at most, and posts nothing after.
-- **Spend and telemetry.** Each model call's cost (usage at Haiku's price) goes on the daily ledger
-  (`recordSpend`, event `status`). Spans `status.signal`, `status.publish` and `status.compose`
-  carry kinds, counts, tokens, the harness's and the model's `http.response.status_code`, which
+- **Spend and telemetry.** Each model call is a side call (`context/side.ts`, purpose `status`):
+  its cost goes on the daily ledger and its `chat` span carries the model and tokens. Spans
+  `status.signal`, `status.publish` and `status.compose` carry kinds, counts, the role, the
+  harness's `http.response.status_code`, which
   step failed (`post_failed`, `inputs_failed`, `call_failed`) with the error's `error.type` and
   `error.message`, and outcome (`sent`, `fallback`, `unwatched`, `debounced`,
   `unchanged`, `idle`, `failed`), never the line or what it was written from.

@@ -79,7 +79,7 @@ where
                         let work = async {
                             use tracing::Instrument;
                             let computer = self.computer(pending.computer_id).await?;
-                            let span = tracing::info_span!("computer.fleet.work", computer_id = %pending.computer_id, team_id = %computer.team_id, size = computer.size.as_ref());
+                            let span = tracing::info_span!("computer.fleet.work", computer_id = %pending.computer_id, team_id = %computer.team_id, catalog_entry = computer.catalog_entry.as_str());
                             crate::domain::telemetry::adopt(&span, &computer.state);
                             self.run_one(pending).instrument(span).await
                         };
@@ -186,7 +186,7 @@ where
 
     #[tracing::instrument(
         skip(self, pending),
-        fields(effect_id = pending.id, computer_id = %pending.computer_id, attempts = i64::from(pending.attempts), effect, team_id, size, otel.status_code),
+        fields(effect_id = pending.id, computer_id = %pending.computer_id, attempts = i64::from(pending.attempts), effect, team_id, catalog_entry, otel.status_code),
         err
     )]
     pub(super) async fn run_one(&self, pending: PendingEffect) -> Result<(), ComputerError> {
@@ -208,7 +208,7 @@ where
         let computer = self.computer(pending.computer_id).await?;
         crate::domain::telemetry::resume(computer.state.provision_traceparent.as_deref());
         tracing::Span::current().record("team_id", tracing::field::display(computer.team_id));
-        tracing::Span::current().record("size", computer.size.as_ref());
+        tracing::Span::current().record("catalog_entry", computer.catalog_entry.as_str());
         let phase = serde_json::to_value(&pending.effect).map_err(internal)?;
         let phase = phase
             .get("effect")

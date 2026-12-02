@@ -40,10 +40,10 @@ pub struct DirectoryAgent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RunId(pub Uuid);
 
-/// Untrusted correlation of a credential fetch: the wake it ran in, or, for a
-/// long-running process between wakes, its run.
+/// Untrusted correlation of an agent action: the wake it ran in, or, for a
+/// credential fetch by a long-running process between wakes, its run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CredentialAttribution {
+pub enum Attribution {
     /// `X-Macro-Agent-Session-Id`.
     Wake(WakeId),
     /// `X-Macro-Agent-Run-Id`.
