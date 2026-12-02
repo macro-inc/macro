@@ -44,17 +44,28 @@ impl AgentDirectory for FakeDirectory {
     }
 }
 
-/// Rollout fake with explicit switches and an evaluation counter.
+/// Rollout fake with explicit switches, recording whose flags were evaluated.
 pub struct FakeAgentAvailability {
     pub enabled: AtomicBool,
     pub configured: AtomicBool,
-    pub calls: AtomicUsize,
+    /// Users whose flags are off even while `enabled`.
+    pub disabled_for: Mutex<Vec<String>>,
+    pub evaluated: Mutex<Vec<String>>,
 }
 #[async_trait]
 impl AgentAvailability for FakeAgentAvailability {
-    async fn agent_vault_enabled(&self, _: &MacroUserIdStr<'_>) -> bool {
-        self.calls.fetch_add(1, Ordering::SeqCst);
+    async fn agent_vault_enabled(&self, user: &MacroUserIdStr<'_>) -> bool {
+        self.evaluated
+            .lock()
+            .unwrap()
+            .push(user.as_ref().to_owned());
         self.enabled.load(Ordering::SeqCst)
+            && !self
+                .disabled_for
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|disabled| disabled == user.as_ref())
     }
     fn provider_configured(&self) -> bool {
         self.configured.load(Ordering::SeqCst)
@@ -77,6 +88,8 @@ pub struct FakeAgents {
     pub retired: Mutex<Vec<Uuid>>,
     /// Events whose delivery failed and was postponed.
     pub deferred: Mutex<Vec<Uuid>>,
+    /// Committed credential hints and the ids delivered.
+    pub credential_events: Mutex<Vec<CredentialEvent>>,
 }
 impl FakeAgents {
     /// Whether `id` already names an audit entry of the item other than this
@@ -342,8 +355,10 @@ impl AgentRepository for FakeAgents {
             actor: request.agent.clone(),
             agent: request.agent.clone(),
             wake: Some(request.wake),
+            run: None,
             action: crate::domain::agent::AgentAction::AgentAccessRequest,
             permission_revision: Some(row.permission_revision),
+            item_version: None,
             event_id: request.request_id,
         });
         let mut reviewers = self.admins.lock().unwrap().clone();
@@ -405,14 +420,27 @@ impl AgentRepository for FakeAgents {
             });
         }
         rows.insert(key, row.clone());
+        if transition.action == AgentAction::AgentAccessRevoke {
+            self.credential_events
+                .lock()
+                .unwrap()
+                .push(CredentialEvent {
+                    id: Uuid::now_v7(),
+                    team,
+                    item,
+                    agent: transition.agent.clone(),
+                });
+        }
         self.audits.lock().unwrap().push(AgentAudit {
             team,
             item,
             actor: transition.reviewer.clone(),
             agent: transition.agent.clone(),
             wake: None,
+            run: None,
             action: transition.action,
             permission_revision: Some(row.permission_revision),
+            item_version: None,
             event_id: Uuid::now_v7(),
         });
         Ok(row)
@@ -494,11 +522,53 @@ impl AgentRepository for FakeAgents {
         self.delivered.lock().unwrap().push(id);
         Ok(())
     }
+    async fn record_credential_fetch(
+        &self,
+        entry: &AgentAudit,
+        limits: FetchLimits,
+    ) -> Result<FetchAdmission, Error> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let mut audits = self.audits.lock().unwrap();
+        let recent = audits
+            .iter()
+            .filter(|audit| {
+                audit.item == entry.item
+                    && audit.agent.as_ref() == entry.agent.as_ref()
+                    && audit.action == AgentAction::AgentCredentialFetch
+            })
+            .count();
+        if i64::try_from(recent).unwrap() >= limits.max_fetches {
+            return Ok(FetchAdmission::RetryAt(chrono::Utc::now() + limits.window));
+        }
+        audits.push(entry.clone());
+        Ok(FetchAdmission::Recorded)
+    }
+    async fn undelivered_credential_events(&self) -> Result<Vec<CredentialEvent>, Error> {
+        let delivered = self.delivered.lock().unwrap();
+        Ok(self
+            .credential_events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| !delivered.contains(&event.id))
+            .cloned()
+            .collect())
+    }
+    async fn credential_event_delivered(&self, id: Uuid) -> Result<(), Error> {
+        self.delivered.lock().unwrap().push(id);
+        Ok(())
+    }
+    async fn defer_credential_event(&self, id: Uuid) -> Result<(), Error> {
+        self.deferred.lock().unwrap().push(id);
+        Ok(())
+    }
 }
 
 /// Records delivered events.
 pub struct FakeSink {
     pub delivered: Mutex<Vec<AccessEvent>>,
+    /// Delivered credential hints.
+    pub credential_hints: Mutex<Vec<CredentialEvent>>,
     /// Events whose delivery fails.
     pub failing: Mutex<Vec<Uuid>>,
 }
@@ -509,6 +579,10 @@ impl AccessEventSink for FakeSink {
             return Err(Error::Unavailable);
         }
         self.delivered.lock().unwrap().push(event.clone());
+        Ok(())
+    }
+    async fn deliver_credential_changed(&self, event: &CredentialEvent) -> Result<(), Error> {
+        self.credential_hints.lock().unwrap().push(event.clone());
         Ok(())
     }
 }

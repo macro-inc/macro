@@ -18,8 +18,14 @@ import { QueryClientProvider } from '@tanstack/solid-query';
 import { Button } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { CalendarEmbed } from '../components/CalendarEmbed';
+import {
+  calendarSelectionToEditorInitialValues,
+  type EventEditorInitialValues,
+} from '../components/composer/event-form-model';
 import { useCalendarSources } from '../hooks/use-calendar-sources';
 import { type CalendarEvent, mapCalendarOccurrence } from '../types';
+import { consumeSuppressedCalendarDateSelection } from '../utils/open-event-outside-press';
 
 declare global {
   interface Window {
@@ -38,6 +44,16 @@ const WEEK = createCalendarOccurrenceQueryRange(
   new Date(2030, 0, 8)
 );
 
+// `?grid` puts that week beside the composer as a selectable grid: a
+// selection the dismissing press armed is dropped, and any other replaces the
+// open draft with a new event there, as a selection on the calendar page does.
+const showGrid = new URLSearchParams(location.search).has('grid');
+
+type Draft = {
+  event?: CalendarEvent;
+  initialValues?: EventEditorInitialValues;
+};
+
 /**
  * One week's events as a list; an event opens in the real composer split,
  * which saves through the real editor and mutations.
@@ -55,7 +71,8 @@ function Fixture() {
           mapCalendarOccurrence(item, { sourceById: sourceById() })
         )
       : [];
-  const [editing, setEditing] = createSignal<CalendarEvent>();
+  const [editing, setEditing] = createSignal<Draft>();
+  const [created, setCreated] = createSignal<string[]>([]);
   const [saved, setSaved] = createSignal(0);
   // The split's panel, reduced to what a composer asks of it: closing, and
   // on touch the sheet's pinned chrome.
@@ -74,7 +91,7 @@ function Fixture() {
               variant="secondary"
               size="md"
               fullWidth
-              onClick={() => setEditing(event)}
+              onClick={() => setEditing({ event })}
             >
               {event.title}
             </Button>
@@ -87,7 +104,7 @@ function Fixture() {
         </Show>
       </section>
       <Show when={editing()} keyed>
-        {(event) => (
+        {(draft) => (
           <section
             aria-label="Event composer"
             class="portal-scope relative w-120 max-w-full rounded-xl bg-surface"
@@ -95,12 +112,49 @@ function Fixture() {
             <div ref={setDrawerHeader} />
             <SplitPanelContext.Provider value={panel}>
               <EventComposerSplit
-                event={event}
+                event={draft.event}
+                initialValues={draft.initialValues}
                 onSaveSuccess={() => setSaved((count) => count + 1)}
               />
             </SplitPanelContext.Provider>
           </section>
         )}
+      </Show>
+      <Show when={showGrid}>
+        <section
+          aria-label="Week"
+          class="calendar-view flex min-h-0 min-w-0 flex-1 flex-col gap-2"
+        >
+          <ul aria-label="New events" class="flex gap-2 text-sm">
+            <For each={created()}>{(start) => <li>{start}</li>}</For>
+          </ul>
+          <div class="min-h-0 flex-1">
+            <CalendarEmbed
+              initialDate={new Date(2030, 0, 2)}
+              events={[]}
+              eventsById={new Map()}
+              settings={{
+                initialView: 'timeGridWeek',
+                showDayHeaders: true,
+                showWeekends: true,
+                weekStartsOn: 0,
+                timeFormat: '12-hour',
+              }}
+              selection={{
+                color: '#609fe2',
+                onDateSelect: (selection) => {
+                  selection.view.calendar.unselect();
+                  if (consumeSuppressedCalendarDateSelection()) return;
+                  setCreated((list) => [...list, selection.startStr]);
+                  setEditing({
+                    initialValues:
+                      calendarSelectionToEditorInitialValues(selection),
+                  });
+                },
+              }}
+            />
+          </div>
+        </section>
       </Show>
     </main>
   );

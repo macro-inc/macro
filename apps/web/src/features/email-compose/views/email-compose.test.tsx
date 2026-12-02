@@ -10,13 +10,16 @@ import {
 } from '@solidjs/testing-library';
 import {
   type ComponentProps,
+  createSignal,
   type JSX,
   type ParentProps,
   Show,
 } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
+import { message } from '../../email-message/tests/messages';
 import type { EmailDraftStorage } from '../context/compose-capabilities';
 import { useCompose } from '../context/compose-context';
+import { EMAIL_COMPOSE_TO_INPUT_ID } from '../core/constants';
 import { createComposeContext } from '../tests/capabilities';
 import { createEmailEditor, setEmailEditorText } from '../tests/editor';
 import { EmailComposeView } from './email-compose';
@@ -35,6 +38,10 @@ vi.mock('@core/mobile/WrapUnlessMobile', () => ({
   WrapUnlessMobile: (props: ParentProps) => props.children,
 }));
 vi.mock('@ui', () => ({
+  cn: (...classes: unknown[]) => classes.filter(Boolean).join(' '),
+  Button: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button {...props} />
+  ),
   ComposerSurface: (props: ParentProps) => props.children,
 }));
 vi.mock('../components/signature-preview', () => ({
@@ -76,6 +83,11 @@ vi.mock('./compose-layout', () => ({
     return (
       <>
         {props.notice}
+        <input
+          id={EMAIL_COMPOSE_TO_INPUT_ID}
+          aria-label="To"
+          disabled={state.disabled()}
+        />
         <input
           aria-label="Message"
           onInput={(event) => {
@@ -202,3 +214,58 @@ it.each([false, true])(
     expect(screen.queryByRole('button', { name: 'Save Draft' })).toBeNull();
   }
 );
+
+it('keeps the keyboard where Retry was when a retried draft fails again', async () => {
+  const context = createComposeContext();
+  let failAgain!: () => void;
+  let attempts = 0;
+  context.drafts.readDraft = () => {
+    attempts += 1;
+    if (attempts === 1) {
+      return Promise.reject(new Error('cache worker timeout: read'));
+    }
+    return new Promise<never>((_, reject) => {
+      failAgain = () => reject(new Error('cache worker timeout: read'));
+    });
+  };
+  render(() => <EmailComposeView context={context} draftId="draft" />);
+
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  retry.focus();
+  fireEvent.click(retry);
+  const loading = await screen.findByRole('status', { name: 'Loading draft' });
+  expect(document.activeElement).not.toBe(document.body);
+  expect(document.activeElement?.contains(loading)).toBe(true);
+
+  failAgain();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Retry' })
+    )
+  );
+});
+
+it('puts the keyboard in To once a draft the user retried can be edited', async () => {
+  const context = createComposeContext();
+  const [locked, setLocked] = createSignal(true);
+  context.delivery.sendLocked = () => locked();
+  let attempts = 0;
+  context.drafts.readDraft = async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error('cache worker timeout: read');
+    return {
+      draft: message('draft', { is_draft: true }),
+      persistence: 'committed',
+    };
+  };
+  render(() => <EmailComposeView context={context} draftId="draft" />);
+
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  retry.focus();
+  fireEvent.click(retry);
+  const to = await screen.findByRole('textbox', { name: 'To' });
+  expect(document.activeElement).not.toBe(to);
+
+  setLocked(false);
+  await waitFor(() => expect(document.activeElement).toBe(to));
+});

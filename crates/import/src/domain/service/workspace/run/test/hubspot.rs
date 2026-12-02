@@ -15,7 +15,8 @@ use crate::domain::models::{CrmLoss, CrmLossCount, NotionImportReport};
 use crate::domain::models::{WrittenKind, WrittenObject};
 use crate::domain::ports::ImportError;
 use crate::domain::ports::{
-    CrmImportWriter, CrmMember, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry,
+    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMember, CrmRecordKind, CrmRequested, CrmTeam,
+    DealOutcome, NewCrmContact, NewDealEntry,
 };
 use crate::domain::service::WorkspaceImporter;
 
@@ -239,9 +240,53 @@ pub(super) struct Crm {
     /// rows waiting on it are linked to this pipeline, as the teammate's write
     /// finishing meanwhile would.
     on_company: Mutex<Option<(PgPool, Uuid, Uuid)>>,
+    /// The record each create request made, as CRM keeps it: a repeated
+    /// request gets that record back.
+    requests: Mutex<std::collections::HashMap<CrmCreateRequest, Uuid>>,
+    /// Requests CRM made the record of but did not finish (a contact's
+    /// further addresses).
+    unfinished: Mutex<HashSet<CrmCreateRequest>>,
+    /// The user's team changed since the plan: every request is refused.
+    team_changed: std::sync::atomic::AtomicBool,
 }
 
 impl Crm {
+    /// The record an earlier create with `request` made.
+    fn made(&self, request: CrmCreateRequest) -> Option<Uuid> {
+        self.requests.lock().unwrap().get(&request).copied()
+    }
+
+    fn record(&self, request: CrmCreateRequest, id: Uuid) {
+        self.requests.lock().unwrap().insert(request, id);
+    }
+
+    /// Whether record `id` is still in this CRM.
+    fn live(&self, id: Uuid) -> bool {
+        self.companies
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(c, ..)| *c == id)
+            || self.contacts.lock().unwrap().iter().any(|(c, _)| *c == id)
+            || self
+                .pipelines
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(p, ..)| *p == id)
+            || self.entries.lock().unwrap().iter().any(|(e, ..)| *e == id)
+    }
+
+    /// What an earlier create with `request` made, as CRM resolves it.
+    fn replay(&self, request: CrmCreateRequest) -> Option<CrmCreated> {
+        let id = self.made(request)?;
+        Some(if self.live(id) {
+            CrmCreated::Replayed(id)
+        } else {
+            CrmCreated::Unavailable
+        })
+    }
+
     fn crash(&self, name: &str) -> anyhow::Result<()> {
         if self.crash_after_create.lock().unwrap().remove(name) {
             anyhow::bail!("the process stopped");
@@ -280,7 +325,11 @@ impl CrmImportWriter for Crm {
         _: &MacroUserIdStr<'static>,
         name: &str,
         domain: Option<&str>,
-    ) -> anyhow::Result<Uuid> {
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        if let Some(made) = self.replay(request) {
+            return Ok(made);
+        }
         if self.failing_companies.lock().unwrap().contains(name) {
             anyhow::bail!("CRM refused the company");
         }
@@ -321,8 +370,9 @@ impl CrmImportWriter for Crm {
             .lock()
             .unwrap()
             .push((id, name.into(), domain.map(str::to_owned)));
+        self.record(request, id);
         self.crash(name)?;
-        Ok(id)
+        Ok(CrmCreated::Created(id))
     }
     async fn contact_by_email(
         &self,
@@ -342,20 +392,46 @@ impl CrmImportWriter for Crm {
         &self,
         _: &MacroUserIdStr<'static>,
         contact: &NewCrmContact,
-    ) -> anyhow::Result<Uuid> {
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        if let Some(made) = self.replay(request) {
+            if let CrmCreated::Replayed(id) = made
+                && self.unfinished.lock().unwrap().remove(&request)
+            {
+                let mut contacts = self.contacts.lock().unwrap();
+                if let Some((_, existing)) = contacts.iter_mut().find(|(c, _)| *c == id) {
+                    for email in &contact.emails {
+                        if !existing.emails.contains(email) {
+                            existing.emails.push(email.clone());
+                        }
+                    }
+                }
+                return Ok(CrmCreated::Resumed(id));
+            }
+            return Ok(made);
+        }
         if self.failing_contacts.lock().unwrap().remove(&contact.name) {
             anyhow::bail!("CRM was unavailable");
         }
         let id = Uuid::now_v7();
         self.contacts.lock().unwrap().push((id, contact.clone()));
-        Ok(id)
+        self.record(request, id);
+        self.crash(&contact.name)?;
+        Ok(CrmCreated::Created(id))
     }
     async fn create_deal_pipeline(
         &self,
         _: &MacroUserIdStr<'static>,
         name: &str,
         stages: &[String],
-    ) -> anyhow::Result<Uuid> {
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmCreated::TeamChanged);
+        }
+        if let Some(made) = self.replay(request) {
+            return Ok(made);
+        }
         let hook = self.on_pipeline.lock().unwrap().take();
         if let Some((pool, row, company)) = hook {
             sqlx::query!(
@@ -371,7 +447,9 @@ impl CrmImportWriter for Crm {
             .lock()
             .unwrap()
             .push((id, name.into(), stages.to_vec()));
-        Ok(id)
+        self.record(request, id);
+        self.crash(name)?;
+        Ok(CrmCreated::Created(id))
     }
     async fn deal_entries(
         &self,
@@ -395,14 +473,43 @@ impl CrmImportWriter for Crm {
         _: &MacroUserIdStr<'static>,
         pipeline: Uuid,
         deal: &NewDealEntry,
-    ) -> anyhow::Result<Uuid> {
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        if let Some(made) = self.replay(request) {
+            return Ok(made);
+        }
         let id = Uuid::now_v7();
         self.entries
             .lock()
             .unwrap()
             .push((id, pipeline, deal.clone()));
+        self.record(request, id);
         self.crash(&deal.name)?;
-        Ok(id)
+        Ok(CrmCreated::Created(id))
+    }
+    async fn requested(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: CrmRecordKind,
+        request: CrmCreateRequest,
+        _: Option<Uuid>,
+    ) -> anyhow::Result<CrmRequested> {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmRequested::TeamChanged);
+        }
+        Ok(match self.replay(request) {
+            None => CrmRequested::Fresh,
+            Some(CrmCreated::Replayed(id))
+                if self.unfinished.lock().unwrap().contains(&request) =>
+            {
+                CrmRequested::Unfinished(id)
+            }
+            Some(CrmCreated::Replayed(id)) => CrmRequested::Made(id),
+            Some(other) => {
+                anyhow::ensure!(other == CrmCreated::Unavailable, "unexpected {other:?}");
+                CrmRequested::Unavailable
+            }
+        })
     }
 }
 

@@ -50,7 +50,10 @@ export const makeRemoveFromProjectAction = () => {
     if (nextRow) {
       soup.focus.set(nextRow.id);
     }
-    fireAndForget(restoreSoupFocus(nextRow?.id), 'entity-actions');
+    fireAndForget(
+      (soup.restoreFocus ?? restoreSoupFocus)(nextRow?.id),
+      'entity-actions'
+    );
   };
 
   return { canExecute, execute, executeWithSoup };

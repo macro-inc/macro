@@ -32,6 +32,10 @@ const ADMIN = 'macro|lee@example.com';
 const KAI = 'macro|kai@example.com';
 const ADA = 'macro|ada@agents.macro.invalid';
 
+/** The clone token the scripted agent_git mints. */
+const CLONE_TOKEN = `mct_${'0'.repeat(64)}`;
+const CLONE_COMMAND = `git clone https://x:${CLONE_TOKEN}@gateway.macro.com/agent-git/macro%7Cada%40agents.macro.invalid.git ada-brain`;
+
 /** Where to also copy every screenshot, for a PR; unset keeps them in test-results. */
 const screenshotDirectory = process.env.TEAM_AGENTS_SCREENSHOT_DIR;
 
@@ -148,6 +152,10 @@ async function scriptAuthService(
     enterprise?: boolean;
     /** Seat plans that change at renewal, by user id. */
     scheduledSeatPlans?: Record<string, 'premium' | 'max'>;
+    /** Clone tokens agent_git refuses before it mints one. */
+    failedCloneTokens?: number;
+    /** Accounts the names list reports deactivated (removed teammates). */
+    deactivated?: string[];
   } = {}
 ) {
   const backend = {
@@ -180,6 +188,10 @@ async function scriptAuthService(
     removedMembers: [] as string[],
     /** While set, seat moves wait for it before the server answers. */
     planGate: undefined as Promise<void> | undefined,
+    /** Clone tokens asked for, by agent, and how many to refuse first. */
+    cloneTokens: [] as string[],
+    failedCloneTokens: options.failedCloneTokens ?? 0,
+    deactivated: [...(options.deactivated ?? [])],
   };
   const viewerOwnsRuntimes = options.viewerOwnsRuntimes ?? true;
   // Roles the owner changed take effect on the next read.
@@ -255,6 +267,41 @@ async function scriptAuthService(
         contentType: 'application/json',
         body: JSON.stringify(body),
       });
+
+    // The names the DM reads: an agent account, and whether it was deactivated.
+    if (
+      path.endsWith('/user/get_names_with_email') &&
+      request.method() === 'POST'
+    ) {
+      const { user_ids } = request.postDataJSON() as { user_ids: string[] };
+      return json(200, {
+        names: user_ids.map((id) => ({
+          id,
+          first_name: id === ADA ? 'Ada' : null,
+          last_name: null,
+          is_agent: id.endsWith('@agents.macro.invalid'),
+          status: backend.deactivated.includes(id) ? 'deactivated' : 'active',
+        })),
+      });
+    }
+
+    // agent_git mints a clone token for a team admin (Clone brain).
+    if (
+      path.endsWith('/agent-git/clone-tokens') &&
+      request.method() === 'POST'
+    ) {
+      const { agentUserId } = request.postDataJSON() as { agentUserId: string };
+      backend.cloneTokens.push(agentUserId);
+      if (backend.failedCloneTokens > 0) {
+        backend.failedCloneTokens -= 1;
+        return json(500, { message: 'internal error' });
+      }
+      return json(200, {
+        cloneUrl: `https://x:${CLONE_TOKEN}@gateway.macro.com/agent-git/${encodeURIComponent(agentUserId)}.git`,
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        expiresInSeconds: 600,
+      });
+    }
 
     if (path.endsWith('/team_agents') && request.method() === 'GET') {
       backend.reads += 1;
@@ -649,7 +696,7 @@ test('adding an agent waits in the dialog until it is online, then closes into i
   const confirm = page.getByRole('dialog').filter({ hasText: 'Remove Ada?' });
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText(
-    "Its computer and files are deleted. This can't be undone."
+    "Its computer, mailbox and workspace are deleted, and its connected apps are disconnected. What it shared stays. This can't be undone."
   );
   await screenshot(page, testInfo, 'remove-agent-confirm');
   await confirm.getByRole('button', { name: 'Cancel' }).click();
@@ -1321,6 +1368,23 @@ test('a DM with an agent teammate that is not running says so', async ({
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveCount(0);
 });
 
+test('a DM with a removed agent teammate says it was removed', async ({
+  page,
+}, testInfo) => {
+  // Removed: its seat is gone and its account deactivated, so the names
+  // list says so; nothing else about it is listed.
+  await scriptAuthService(page, 0, { agents: [], deactivated: [ADA] });
+  await page.goto('/');
+  await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
+
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  await expect(dm.locator('[data-agent-dm-status]')).toHaveText(
+    "This agent was removed from the team. It won't answer messages here."
+  );
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Removed');
+  await screenshot(page, testInfo, 'dm-removed');
+});
+
 const CRM_ACCESS = { name: /^CRM access for/ };
 
 /** The phone project runs on touch, where a row's ⋯ opens a sheet, not a menu. */
@@ -1818,3 +1882,97 @@ for (const [who, query] of [
       `crm-settings-hidden-${who.split(' ')[0]}`
     );
   });
+
+/** What the page put on the clipboard. */
+async function clipboardText(page: Page) {
+  return await page.evaluate(() => navigator.clipboard.readText());
+}
+
+test("an owner copies a one-time clone of the agent's brain from its row", async ({
+  page,
+  context,
+}, testInfo) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('running')],
+    failedCloneTokens: 1,
+  });
+  await page.goto('/');
+  // The fixture's first, cold load can take longer than an expect's default.
+  await expect(page.locator('[data-member-kind="agent"]')).toContainText(
+    'Ada',
+    { timeout: 15_000 }
+  );
+
+  const menu = await openRowMenu(page, testInfo, 'Ada');
+  await expect(rowAction(menu, testInfo, 'Clone brain')).toBeVisible();
+  await screenshot(page, testInfo, 'clone-brain-menu');
+
+  // A refused mint says so in the item, which stays, and the next try copies.
+  await rowAction(menu, testInfo, 'Clone brain').click();
+  await expect(
+    rowAction(menu, testInfo, "Couldn't copy. Try again")
+  ).toBeVisible();
+  await rowAction(menu, testInfo, "Couldn't copy. Try again").click();
+  const copied = rowAction(menu, testInfo, 'Copied · expires in 10 min');
+  await expect(copied).toBeVisible();
+  await expect(menu).toBeVisible();
+  expect(await clipboardText(page)).toBe(CLONE_COMMAND);
+  expect(backend.cloneTokens).toEqual([ADA, ADA]);
+  await screenshot(page, testInfo, 'clone-brain-copied');
+});
+
+test('a member is offered no Clone brain', async ({ page }) => {
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('running')],
+  });
+  await page.goto(`/?viewer=${encodeURIComponent(MEMBER)}`);
+  // The fixture's first, cold load can take longer than an expect's default.
+  await expect(page.locator('[data-member-kind="agent"]')).toContainText(
+    'Ada',
+    { timeout: 15_000 }
+  );
+  await expect(
+    page.getByRole('button', { name: 'Settings for Ada' })
+  ).toHaveCount(0);
+  await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
+  await expect(
+    page.getByRole('region', { name: 'Direct message' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Channel actions' })
+  ).toHaveCount(0);
+  expect(backend.cloneTokens).toEqual([]);
+});
+
+test("an owner copies the agent's brain from its DM's ⋯", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(
+    onTouch(testInfo),
+    'The DM ⋯ on touch is a sheet the fixture does not draw'
+  );
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('running')],
+  });
+  await page.goto('/');
+  // The fixture's first, cold load can take longer than an expect's default.
+  await expect(page.locator('[data-member-kind="agent"]')).toContainText(
+    'Ada',
+    { timeout: 15_000 }
+  );
+  await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
+
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  await dm.getByRole('button', { name: 'Channel actions' }).click();
+  const menu = page.getByRole('menu');
+  await menu.getByRole('menuitem', { name: 'Clone brain' }).click();
+  await expect(
+    menu.getByRole('menuitem', { name: 'Copied · expires in 10 min' })
+  ).toBeVisible();
+  expect(await clipboardText(page)).toBe(CLONE_COMMAND);
+  expect(backend.cloneTokens).toEqual([ADA]);
+  await screenshot(page, testInfo, 'dm-clone-brain-copied');
+});

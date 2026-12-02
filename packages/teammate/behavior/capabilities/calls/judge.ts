@@ -11,6 +11,7 @@
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
+import type { ModelChoice } from '../../agent/pi/models.ts';
 import { fill } from '../../prompt/fill.ts';
 import { type Pending, pending, ruleOut, type World } from './arbiter.ts';
 import { after, elapsed } from './config.ts';
@@ -19,7 +20,10 @@ import type { CallApi } from './macro.ts';
 import { atText } from './types.ts';
 
 /** A quick model is enough: the answer is one JSON object, and anything unclear is a no. */
-export const judgeModel = 'claude-sonnet-5-5';
+export const judgeModel: ModelChoice = {
+  provider: 'anthropic',
+  id: 'claude-sonnet-5-5',
+};
 /** How often a live channel is reread. */
 export const lookMs = 15_000;
 /** Chat this close before the start can explain the call. */
@@ -153,11 +157,11 @@ export const parseVerdict = (out: string): Verdict => {
 /** One quick question to a model with no project and no tools. Throws if it didn't answer. */
 export type AskModel = (
   prompt: string,
-  model: string,
+  model: ModelChoice,
   timeoutMs?: number
 ) => Promise<string>;
 
-/** One cheap Claude call, tried twice. A failure is a no with the reason on record: the agent stays out, and the next real change asks again. */
+/** One cheap model call, tried twice. A failure is a no with the reason on record: the agent stays out, and the next real change asks again. */
 export const judgeWithClaude = async (
   candidate: Candidate,
   context: JudgeContext,

@@ -43,6 +43,8 @@ export const fieldsSchema = z.object({
   searchFilters: z.string().default(''),
   /** What the tokens of an edited Search for stand for, by id. */
   searchBindings: z.string().default(''),
+  /** The operators of an edited Search for that still hold its search. */
+  searchHeld: z.string().default(''),
   start: z.string().default(''),
   start_assumption: z.string().default(''),
   end: z.string().default(''),

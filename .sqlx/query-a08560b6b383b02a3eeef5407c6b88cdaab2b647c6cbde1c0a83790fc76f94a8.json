@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agent_captcha_recognitions\n               SET finished_at = now(), outcome = $2, task_id = $3\n               WHERE recognize_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a08560b6b383b02a3eeef5407c6b88cdaab2b647c6cbde1c0a83790fc76f94a8"
+}

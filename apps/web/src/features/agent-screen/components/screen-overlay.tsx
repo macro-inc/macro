@@ -45,6 +45,8 @@ export function ScreenOverlay(props: {
   /** Present when this viewer may turn the computer on. */
   onTurnOn?: () => void;
   onRetry: () => void;
+  /** Closes the view; present where it can close (a split, a popover). */
+  onClose?: () => void;
 }) {
   const name = () => ({ name: props.agentName });
 
@@ -142,7 +144,7 @@ export function ScreenOverlay(props: {
                 stopped: t('agentScreen.endedStoppedTitle'),
                 idle: t('agentScreen.endedIdleTitle'),
                 accessRevoked: t('agentScreen.endedRevokedTitle'),
-                notFound: t('agentScreen.endedNotFoundTitle'),
+                deleted: t('agentScreen.endedDeletedTitle'),
                 tooManyScreens: t('agentScreen.endedTooManyScreensTitle'),
                 rateLimited: t('agentScreen.endedRateLimitedTitle'),
                 didNotStart: t('agentScreen.endedDidNotStartTitle', name()),
@@ -180,6 +182,14 @@ export function ScreenOverlay(props: {
                   ? t('agentScreen.tryAgain')
                   : t('agentScreen.viewAgain')}
               </Button>
+            </Show>
+            {/* Gone for good: nothing to try again, only to put away. */}
+            <Show when={ended().reason === 'deleted' && props.onClose}>
+              {(close) => (
+                <Button size="sm" variant="secondary" onClick={() => close()()}>
+                  {t('agentScreen.close')}
+                </Button>
+              )}
             </Show>
           </Message>
         )}

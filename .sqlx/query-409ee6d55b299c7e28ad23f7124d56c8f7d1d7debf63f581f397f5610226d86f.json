@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO computer_screen_sessions (id, harness_id, computer_id, user_id, transport, surface, mode)\n        VALUES ($1, $2, $3, 'macro|alice@example.com', 'vnc', 'desktop', 'drive')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "409ee6d55b299c7e28ad23f7124d56c8f7d1d7debf63f581f397f5610226d86f"
+}
