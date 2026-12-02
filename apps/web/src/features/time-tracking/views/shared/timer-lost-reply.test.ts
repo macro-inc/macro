@@ -29,9 +29,8 @@ vi.mock('../../primitives/create-task-time', () => ({
 vi.mock('../../queries/timer', () => ({
   createRunningTimerQuery: () => ({
     timer,
-    serverNow: () => undefined,
-    fresh: () => false,
-    pending: () => false,
+    serverClock: () => undefined,
+    answered: () => true,
     refetch: mocks.refetch,
   }),
   startTimer: mocks.startTimer,

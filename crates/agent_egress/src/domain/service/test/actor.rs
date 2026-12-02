@@ -9,7 +9,7 @@ struct ActorTransport(Mutex<Vec<Value>>);
 impl ActorMcpTransport for ActorTransport {
     async fn exchange(
         &self,
-        _: AgentSessionId,
+        _: McpCaller,
         _: MacroUserIdStr<'static>,
         _: UpstreamCall,
         request: Value,
@@ -497,7 +497,7 @@ struct RateLimitedTransport;
 impl ActorMcpTransport for RateLimitedTransport {
     async fn exchange(
         &self,
-        _: AgentSessionId,
+        _: McpCaller,
         _: MacroUserIdStr<'static>,
         _: UpstreamCall,
         _: Value,

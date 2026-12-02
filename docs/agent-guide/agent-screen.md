@@ -52,6 +52,16 @@ the harness list.
   socket, or a 429 ticket with `too_many_screens`) ends the view with "Too
   many screens are open for this computer" and **Try again**; it is not
   retried on its own.
+- A deleted computer (one a restored pane or `screen/<harnessId>` URL still
+  names) ends the view with "This computer was deleted" and **Close**, which
+  closes the pane. The harness list holds only computers the viewer may run,
+  so a computer it never had still gets a ticket: a 404 means deleted, a 403
+  the access message. Only a computer the list had and then dropped while the
+  view is open ends as deleted without a ticket (closing its connection). At
+  open, a list cached from before that lacks the computer is fetched again
+  first, and the view shows Connecting meanwhile. It is not retried. Both
+  ways record `computer.screen.outcome` `deleted` on `view.agent_screen`; the
+  connection's own outcome is `deleted` or `ticket_notFound`.
 - The ticket rate limit (a 429 with `too_many_tickets`, or with no code)
   shows "Reconnecting is paused for a minute", retries once after the
   minute, and if still limited ends with **Try again**.
@@ -112,9 +122,12 @@ zooms, pans or picks **Fit** in the zoom control.
 
 ## Testing without a computer
 
-`transports/vnc-frame/novnc-clipboard.test.ts` runs the real noVNC against a
-scripted RFB server. The layouts have a backend-free browser regression over a
-stand-in transport (desktop split at 600 and 380 px, phone, light and dark), plus the real agent DM top bar (`ChannelDetailTopBar`) over
+The views and the session are tested with fake transports (vitest, jsdom):
+`views/agent-screen.test.tsx` drives both layouts through drops, lapses and
+take-overs; `transports/vnc-frame/novnc-clipboard.test.ts` runs the real
+noVNC against a scripted RFB server. The layouts have a backend-free browser
+regression over a stand-in transport (desktop split at 600 and 380 px, phone,
+light and dark), plus the real agent DM top bar (`ChannelDetailTopBar`) over
 stubbed channel and team queries, where the Offline chip drops to its dot
 before the agent's name truncates, and an agent's chat reply whose screen
 links read as chips (`chat.html`): `just test-agent-screen-browser` from
