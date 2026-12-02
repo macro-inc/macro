@@ -311,6 +311,44 @@ can edit or delete them. Ownership cannot change. Updates and `template.delete()
 use the observed revision; after a conflict, read a fresh handle before retrying.
 Template edits and deletion never change tasks already created from them.
 
+### Project templates
+
+`macro.projectTemplates` creates, lists, captures, and manages personal or team-owned
+project templates. `capture(project, { timeZone })` reads reusable defaults and
+ordered starter tasks from an existing initiative without saving a template.
+Property, assignee, and referenced task-template values come back as handles.
+A template's `team` controls ownership, not its `shareWithTeam` project default.
+`title` is the default project name, separate from the template name.
+
+Project and starter-task `dates` preserve independent tagged `start` and `due`
+defaults: `{ type: 'fixed', date: '2026-12-01' }`,
+`{ type: 'relative', days: 7 }`, or `null`. Unrelated updates keep saved rules.
+Update and delete use the handle's observed revision; after a conflict, read a
+fresh handle. Edits never change projects already created from the template.
+
+```ts
+const project = macro.initiatives.byId(existingProjectId);
+const draft = await macro.projectTemplates.capture(project, { timeZone: 'UTC' });
+const template = await macro.projectTemplates.create({
+  name: 'Planning',
+  idempotencyKey: crypto.randomUUID(), // reuse with the same input on retry
+  ...draft,
+});
+const input = {
+  creationId: crypto.randomUUID(), // reuse this with identical project fields on retry
+  timeZone: 'UTC',
+  project: { name: 'Next plan' },
+};
+const result = await template.apply(input);
+// Even on partial_failure, result.project and result.createdTasks are handles.
+// Retry with the admitted revision to finish missing starter tasks, even if the
+// template changed or was deleted. Keep creationId and project fields identical.
+const retry = await macro.projectTemplates.byId(template.id).apply({
+  ...input,
+  revision: result.templateRevision,
+});
+```
+
 ### Databases
 
 Databases are collections of tables. Tables, columns, and views are parts of

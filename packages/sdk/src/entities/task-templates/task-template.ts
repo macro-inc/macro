@@ -55,7 +55,7 @@ export interface UpdateTaskTemplateOptions {
   properties?: readonly TaskTemplateProperty[];
 }
 
-function configuration(
+export function templateConfiguration(
   fields: readonly TaskTemplateProperty[],
   descriptionMarkdown: string,
   title?: string,
@@ -113,7 +113,7 @@ export class TaskTemplate extends MacroEntity<TaskTemplateRecord> {
           id: opts.idempotencyKey,
           name: opts.name,
           teamId: opts.team?.id,
-          configuration: configuration(
+          configuration: templateConfiguration(
             opts.properties ?? [],
             opts.descriptionMarkdown ?? '',
             opts.title,
@@ -214,7 +214,7 @@ export class TaskTemplate extends MacroEntity<TaskTemplateRecord> {
                     opts.descriptionMarkdown ??
                     current.configuration.descriptionMarkdown,
                 }
-              : configuration(
+              : templateConfiguration(
                   opts.properties,
                   opts.descriptionMarkdown ??
                     current.configuration.descriptionMarkdown,

@@ -59,7 +59,7 @@ method signature or hint tag changes the snapshots: review the diff, then
   (`packages/code-mode-sdk/scripts/catalog.ts`); a tool's description starts
   with its entity's `@routing` sentence. `GROUP_NAMES` in the generator
   renames directories whose name says nothing as a tool name (`foreign` is
-  `linked_items`), maps task templates and time tracking to `tasks`, and
+  `linked_items`), maps task templates and time tracking to `tasks`, project templates to `projects`, and
   gives a few non-code-mode directories a group of their own; anything left
   over lands in `core`, which should stay empty.
 - Descriptions are written for code mode: the generator rewrites
