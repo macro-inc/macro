@@ -128,12 +128,30 @@ export function usageAmount(totals: UsageTotals, unit: UsageUnit): number {
   return allowancePercent(totals.countedCostMicros, unit);
 }
 
-/** `part` of `whole`, in percent. */
-export function shareOf(part: UsageTotals, whole: UsageTotals): number {
-  if (whole.countedCostMicros > 0)
-    return (part.countedCostMicros / whole.countedCostMicros) * 100;
+/**
+ * `part` of `whole` in percent, measured as `unit` reads usage, so a share
+ * agrees with the amounts beside it; by tokens when nothing counted.
+ */
+export function shareOf(
+  part: UsageTotals,
+  whole: UsageTotals,
+  unit: UsageUnit
+): number {
+  const amount = usageAmount(whole, unit);
+  if (amount > 0) return (usageAmount(part, unit) / amount) * 100;
   const tokens = totalTokens(whole);
   return tokens > 0 ? (totalTokens(part) / tokens) * 100 : 0;
+}
+
+/** Sorts heaviest first, as `unit` reads usage; by cost between equals. */
+export function heavierFirst(
+  a: UsageTotals,
+  b: UsageTotals,
+  unit: UsageUnit
+): number {
+  return (
+    usageAmount(b, unit) - usageAmount(a, unit) || b.costMicros - a.costMicros
+  );
 }
 
 export const NO_USAGE: UsageTotals = {
@@ -261,9 +279,13 @@ export type ModelRow = {
   totals: UsageTotals;
 };
 
-/** The summary's "By model" rows, dearest first, with web searches apart. */
+/**
+ * The summary's "By model" rows, heaviest first as `unit` reads usage, with
+ * web searches apart.
+ */
 export function modelRows(
-  models: readonly Pick<ModelUsage, 'model' | 'feature' | keyof UsageTotals>[]
+  models: readonly Pick<ModelUsage, 'model' | 'feature' | keyof UsageTotals>[],
+  unit: UsageUnit
 ): ModelRow[] {
   const byModel = new Map<string | null, UsageTotals>();
   for (const row of models) {
@@ -272,11 +294,7 @@ export function modelRows(
   }
   return [...byModel.entries()]
     .map(([model, totals]) => ({ model, totals }))
-    .sort(
-      (a, b) =>
-        b.totals.countedCostMicros - a.totals.countedCostMicros ||
-        b.totals.costMicros - a.totals.costMicros
-    );
+    .sort((a, b) => heavierFirst(a.totals, b.totals, unit));
 }
 
 /** The chart's series, in the order they stack from the axis. */
@@ -407,6 +425,23 @@ function subtractTotals(a: UsageTotals, b: UsageTotals): UsageTotals {
   };
 }
 
+/** Heavy runs the summary lists. */
+const HEAVIEST_SHOWN = 5;
+
+/**
+ * The heaviest of the runs the server sent, as `unit` reads usage: it sends
+ * them dearest first, which on a plan that reads tokens isn't the order the
+ * amounts beside them read.
+ */
+export function heaviestRuns<T extends UsageTotals>(
+  runs: readonly T[],
+  unit: UsageUnit
+): T[] {
+  return [...runs]
+    .sort((a, b) => heavierFirst(a, b, unit))
+    .slice(0, HEAVIEST_SHOWN);
+}
+
 /** The routine's own spend in the summary: everything but what it created. */
 export function directTotals(
   summary: Pick<RoutineUsageSummary, 'routines'>,
@@ -477,9 +512,12 @@ function stepOrder(label: StepLabel): number {
     .exhaustive();
 }
 
-/** A run's usage by model, dearest first. */
-export function runModelRows(run: Pick<RunUsage, 'parts'>): ModelRow[] {
-  return modelRows(run.parts);
+/** A run's usage by model, heaviest first as `unit` reads usage. */
+export function runModelRows(
+  run: Pick<RunUsage, 'parts'>,
+  unit: UsageUnit
+): ModelRow[] {
+  return modelRows(run.parts, unit);
 }
 
 /** The runs whose usage the summary leaves out of its total: they used none. */

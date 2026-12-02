@@ -13,6 +13,7 @@ import {
   chartDays,
   formatPercent,
   formatTokens,
+  heaviestRuns,
   modelRows,
   NO_USAGE,
   runStepRows,
@@ -156,17 +157,50 @@ describe('usageText', () => {
 });
 
 describe('shareOf', () => {
-  it('shares by counted cost, else by tokens', () => {
+  const allowance = { kind: 'allowance', includedCents: 2000 } as const;
+  const tokensUnit = { kind: 'tokens' } as const;
+
+  it('shares by counted cost on an allowance, else by tokens', () => {
     expect(
       shareOf(
         totals({ countedCostMicros: 1 }),
-        totals({ countedCostMicros: 4 })
+        totals({ countedCostMicros: 4 }),
+        allowance
       )
     ).toBe(25);
     expect(
-      shareOf(totals({ inputTokens: 1 }), totals({ inputTokens: 2 }))
+      shareOf(
+        totals({ inputTokens: 1 }),
+        totals({ inputTokens: 2 }),
+        allowance
+      )
     ).toBe(50);
-    expect(shareOf(NO_USAGE, NO_USAGE)).toBe(0);
+    expect(shareOf(NO_USAGE, NO_USAGE, allowance)).toBe(0);
+  });
+
+  it('shares by tokens on a plan that reads tokens, whatever they cost', () => {
+    // A cheap model's many tokens against a dear model's few.
+    const cheap = totals({ countedCostMicros: 1, inputTokens: 900 });
+    const dear = totals({ countedCostMicros: 9, inputTokens: 100 });
+    expect(shareOf(cheap, addTotals(cheap, dear), tokensUnit)).toBe(90);
+    expect(
+      modelRows(
+        [
+          { ...dear, feature: 'routine', model: 'sonnet' },
+          { ...cheap, feature: 'routine', model: 'haiku' },
+        ],
+        tokensUnit
+      ).map((row) => row.model)
+    ).toEqual(['haiku', 'sonnet']);
+    expect(
+      heaviestRuns(
+        [
+          { runId: 'dear', ...dear },
+          { runId: 'cheap', ...cheap },
+        ],
+        tokensUnit
+      ).map((run) => run.runId)
+    ).toEqual(['cheap', 'dear']);
   });
 });
 
@@ -274,7 +308,8 @@ describe('stepRows', () => {
 
 describe('modelRows', () => {
   it('sums each model, puts web searches apart and sorts dearest first', () => {
-    const rows = modelRows([
+    const rows = modelRows(
+      [
       {
         ...totals({ countedCostMicros: 2 }),
         feature: 'routine',
@@ -290,7 +325,9 @@ describe('modelRows', () => {
         feature: 'agent',
         model: 'haiku',
       },
-    ]);
+      ],
+      { kind: 'allowance', includedCents: 2000 }
+    );
     expect(
       rows.map((row) => [row.model, row.totals.countedCostMicros])
     ).toEqual([

@@ -34,6 +34,8 @@ import {
   chartDays,
   directTotals,
   hasUsage,
+  heavierFirst,
+  heaviestRuns,
   modelRows,
   NO_USAGE,
   shareOf,
@@ -209,7 +211,7 @@ function SummaryBody(
   const createdTotal = () => created().reduce<UsageTotals>(addTotals, NO_USAGE);
   const short = (totals: UsageTotals) => usageShort(totals, props.unit);
   const steps = () => stepRows(props.summary, props.routineId, props.steps);
-  const models = () => modelRows(props.summary.models);
+  const models = () => modelRows(props.summary.models, props.unit);
   const routineTotal = () =>
     addTotals(directTotals(props.summary, props.routineId), createdTotal());
   return (
@@ -305,7 +307,7 @@ function SummaryBody(
                 row.runs > 0 ? totalTokens(row.totals) / row.runs : 0
               )}
               usage={short(row.totals)}
-              share={shareOf(row.totals, routineTotal())}
+              share={shareOf(row.totals, routineTotal(), props.unit)}
               muted={row.label.kind === 'upgrade'}
             />
           )}
@@ -335,7 +337,7 @@ function SummaryBody(
                         .join(' · ')
                 }
                 usage={short(row.totals)}
-                share={shareOf(row.totals, total())}
+                share={shareOf(row.totals, total(), props.unit)}
               />
             )}
           </For>
@@ -346,7 +348,7 @@ function SummaryBody(
       </div>
       <Show when={props.summary.runs.length > 0}>
         <UsageSection title={t('routineUsage.heaviestRuns')}>
-          <For each={props.summary.runs.slice(0, 5)}>
+          <For each={heaviestRuns(props.summary.runs, props.unit)}>
             {(run) => props.runRow(run, short(run))}
           </For>
         </UsageSection>
@@ -370,7 +372,7 @@ function CreatedRoutines(
   const rows = () => {
     const spent = props.summary.routines
       .filter((routine) => routine.routineId !== props.routineId)
-      .sort((a, b) => b.countedCostMicros - a.countedCostMicros)
+      .sort((a, b) => heavierFirst(a, b, props.unit))
       .map((routine): { id: string; totals: UsageTotals } => ({
         id: routine.routineId,
         totals: routine,

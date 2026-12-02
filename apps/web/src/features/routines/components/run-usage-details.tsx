@@ -85,7 +85,7 @@ export function RunUsageDetails(props: {
   created: boolean;
 }) {
   const steps = () => runStepRows(props.usage, props.steps);
-  const models = () => runModelRows(props.usage);
+  const models = () => runModelRows(props.usage, props.unit);
   return (
     <div class="grid min-w-0 text-sm">
       <div class="grid gap-0.5 px-4 pb-3 pt-3.5">
