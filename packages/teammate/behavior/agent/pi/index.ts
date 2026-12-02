@@ -34,7 +34,7 @@ import {
   type ScreenDriver,
 } from '../computer.ts';
 import type { Guard } from '../guard.ts';
-import { type ModelRole, type Roles, wakeRole } from '../roles.ts';
+import { type Roles, wakeRole } from '../roles.ts';
 import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
 import {
   capabilityTools,
@@ -223,7 +223,6 @@ const forgetFailedTurn = (sessionManager: SessionManager): void => {
 
 export const agentPi = ({
   roles,
-  askedRole,
   openSession,
   sessions,
   effects,
@@ -249,9 +248,7 @@ export const agentPi = ({
   processStopped = () => 0,
 }: {
   /** A wake runs on `brain`, and a job's run on `deep` once enough of its earlier runs failed (`escalation`). */
-  readonly roles: Pick<Roles, ModelRole | 'escalation'>;
-  /** The role a wake's job asked for, by wake id (the jobs lane); `brain` when none. */
-  readonly askedRole?: (wakeId: string) => ModelRole | undefined;
+  readonly roles: Pick<Roles, 'brain' | 'deep' | 'escalation'>;
   readonly openSession: OpenSession;
   readonly sessions: Sessions;
   /** Where a run's scripts record their side effects: its session, while it runs. */
@@ -310,7 +307,7 @@ export const agentPi = ({
       span.set('gen_ai.operation.name', 'invoke_agent');
       const where = thread(event, id);
       // The brain's until the session shows whether a job's run goes deep.
-      let role: ModelRole = 'brain';
+      let role: 'brain' | 'deep' = 'brain';
       let { model, thinking }: { model: ModelChoice; thinking: Thinking } =
         roles.brain;
       span.set('gen_ai.conversation.id', where.id);
@@ -491,7 +488,6 @@ export const agentPi = ({
         role = wakeRole(roles, {
           job: where.kind === 'job',
           failedRuns: runs - doneRuns,
-          asked: askedRole?.(id),
         });
         ({ model, thinking } = roles[role]);
         span.set('agent.role', role);

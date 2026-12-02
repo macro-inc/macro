@@ -34,14 +34,6 @@ const agent = agentPi({
       model: { provider: 'anthropic', id: 'claude-test' },
       thinking: 'high',
     },
-    quick: {
-      model: { provider: 'anthropic', id: 'claude-test' },
-      thinking: 'off',
-    },
-    vision: {
-      model: { provider: 'anthropic', id: 'claude-test' },
-      thinking: 'off',
-    },
     escalation: { afterFailedRuns: 2 },
   },
   screenDriver: async () => 'agent',
