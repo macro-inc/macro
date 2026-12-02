@@ -250,21 +250,64 @@ describe('PR gateway updates', () => {
     await handlePullRequestUpdated(incoming);
 
     expect(queryClient.getQueryData(byId)).toEqual(newer);
-    expect(queryClient.getQueryData(byKey)).toEqual(incoming);
+    expect(queryClient.getQueryData(byKey)).toEqual(newer);
   });
 
-  it('retains a newer same-record snapshot held only by the shared key', async () => {
+  it.each([false, true])(
+    'refreshes a by-id snapshot from a newer shared entry (cached: %s)',
+    async (cached) => {
+      const newer = {
+        ...entity,
+        metadata: { status: 'merged' },
+        updatedAt: '2026-09-14T00:02:00Z',
+      };
+      queryClient.setQueryData(byKey, newer);
+      if (cached) queryClient.setQueryData(byId, entity);
+
+      await handlePullRequestUpdated(entity);
+
+      expect(queryClient.getQueryData(byKey)).toEqual(newer);
+      expect(queryClient.getQueryData(byId)).toEqual(newer);
+    }
+  );
+
+  it('retains a newer record that arrives during lookup cancellation', async () => {
     const newer = {
       ...entity,
       metadata: { status: 'merged' },
       updatedAt: '2026-09-14T00:02:00Z',
     };
-    queryClient.setQueryData(byKey, newer);
+    const originalCancel = queryClient.cancelQueries.bind(queryClient);
+    const cancel = vi
+      .spyOn(queryClient, 'cancelQueries')
+      .mockImplementation(async (...args) => {
+        await originalCancel(...args);
+        queryClient.setQueryData(byId, newer);
+      });
+    try {
+      await handlePullRequestUpdated(entity);
+      expect(queryClient.getQueryData(byId)).toEqual(newer);
+      expect(queryClient.getQueryData(byKey)).toEqual(newer);
+    } finally {
+      cancel.mockRestore();
+    }
+  });
 
-    await handlePullRequestUpdated(entity);
-
-    expect(queryClient.getQueryData(byKey)).toEqual(newer);
-    expect(queryClient.getQueryData(byId)).toBeUndefined();
+  it('does not cancel lookups when both snapshots are already newer', async () => {
+    const newer = {
+      ...entity,
+      metadata: { status: 'merged' },
+      updatedAt: '2026-09-14T00:02:00Z',
+    };
+    queryClient.setQueryData(byId, newer);
+    queryClient.setQueryData(byKey, { ...newer });
+    const cancel = vi.spyOn(queryClient, 'cancelQueries');
+    try {
+      await handlePullRequestUpdated(entity);
+      expect(cancel).not.toHaveBeenCalled();
+    } finally {
+      cancel.mockRestore();
+    }
   });
 
   it('ignores malformed events and other foreign entity sources', async () => {
@@ -449,7 +492,7 @@ describe('PR gateway updates', () => {
           expect(statistics).toHaveBeenCalledTimes(target ? 2 : 0);
           expect(projectedRows).toBe(10);
           expect(renderedRows).toBe(10);
-          expect(cachedReads).toBe(11);
+          expect(cachedReads).toBe(14);
           console.info(
             'COPY_UPDATE_FANOUT',
             JSON.stringify({
