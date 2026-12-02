@@ -389,6 +389,69 @@ impl OvercommitRepo for PgComputerRepo {
         Ok(ids.into_iter().map(ComputerId::new_from_uuid).collect())
     }
 
+    #[tracing::instrument(name = "computer.overcommit.set_next_wake", skip_all, fields(computer_id = %computer_id), err)]
+    async fn set_next_wake(
+        &self,
+        computer_id: ComputerId,
+        at: Option<DateTime<Utc>>,
+    ) -> Result<(), PgComputerError> {
+        sqlx::query!(
+            "UPDATE hosted_runtime SET next_wake_at = $2 WHERE id = $1",
+            computer_id.as_uuid(),
+            at,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(name = "computer.overcommit.due_by", skip_all, fields(host_id = %host), err)]
+    async fn due_by(
+        &self,
+        host: HostId,
+        after: DateTime<Utc>,
+        before: DateTime<Utc>,
+    ) -> Result<std::collections::HashSet<ComputerId>, PgComputerError> {
+        let ids = sqlx::query_scalar!(
+            r#"
+            SELECT id FROM hosted_runtime
+            WHERE host_id = $1 AND next_wake_at BETWEEN $2 AND $3
+            "#,
+            host.into_inner(),
+            after,
+            before,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids.into_iter().map(ComputerId::new_from_uuid).collect())
+    }
+
+    #[tracing::instrument(name = "computer.overcommit.request_due_wakes", skip_all, fields(host_id = %host, requested = tracing::field::Empty), err)]
+    async fn request_due_wakes(
+        &self,
+        host: HostId,
+        after: DateTime<Utc>,
+        before: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Result<std::collections::HashSet<ComputerId>, PgComputerError> {
+        let ids = sqlx::query_scalar!(
+            r#"
+            UPDATE hosted_runtime SET wake_requested_at = COALESCE(wake_requested_at, $4)
+            WHERE host_id = $1 AND hibernated_at IS NOT NULL
+              AND next_wake_at BETWEEN $2 AND $3
+            RETURNING id
+            "#,
+            host.into_inner(),
+            after,
+            before,
+            now,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        tracing::Span::current().record("requested", ids.len());
+        Ok(ids.into_iter().map(ComputerId::new_from_uuid).collect())
+    }
+
     #[tracing::instrument(name = "computer.overcommit.admit_wake", skip_all, fields(computer_id = %computer_id, host_id = tracing::field::Empty, refusal = tracing::field::Empty), err)]
     async fn admit_wake(
         &self,
