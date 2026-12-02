@@ -1,4 +1,4 @@
-You handed yourself this task earlier, to do in a run of its own. Do it now.
+You handed yourself this task earlier, to do in a run of its own. Do it now. Commit and push your notes often, as you go, a step at a time, with git's `commit` then `push`; code still goes through a worktree and `land`.
 
 {{task}}
 

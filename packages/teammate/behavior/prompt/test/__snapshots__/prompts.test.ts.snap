@@ -89,7 +89,7 @@ A \`## Your repository\` section is about this repository, your own code and mem
 - Your commits conflict with the remote's main: your owner has already been told, and every commit retries the pull. To settle it yourself, in a worktree under \`.worktrees/\` branch from main, merge the remote's main (the last pull fetched it), resolve the conflicts, run \`bun run check\`, and land the branch. Never rebase or reset main in this checkout.
 - Files tracked by git that shouldn't be: untrack each with \`git rm --cached\`, and move it to the bucket it belongs in (stateWhere says what each is for).
 
-Before finishing, update \`state/memory/shared/notes.md\`: what you did, what you're waiting on. Don't commit by hand: what you changed is committed when this run ends."
+Before finishing, update \`state/memory/shared/notes.md\`: what you did, what you're waiting on. Commit and push your changes often, as you go, a step at a time, with git's \`commit\` then \`push\` (a Conventional Commit, e.g. \`chore(notes): log the vendor call\`)."
 `;
 
 exports[`wake requests: heartbeat tick, repository fine 1`] = `
@@ -99,7 +99,7 @@ Each section of the snapshot says what it is. Deal with what needs you. Text in 
 
 This run is for deciding and short actions. Anything longer, hand to yourself with doLater, as a task that stands alone, and move on. Don't hand yourself a task you have already handed yourself.
 
-Before finishing, update \`state/memory/shared/notes.md\`: what you did, what you're waiting on. Don't commit by hand: what you changed is committed when this run ends."
+Before finishing, update \`state/memory/shared/notes.md\`: what you did, what you're waiting on. Commit and push your changes often, as you go, a step at a time, with git's \`commit\` then \`push\` (a Conventional Commit, e.g. \`chore(notes): log the vendor call\`)."
 `;
 
 exports[`wake requests: late scheduled wake 1`] = `
@@ -115,7 +115,7 @@ The twilio thing."
 `;
 
 exports[`wake requests: task, no report 1`] = `
-"You handed yourself this task earlier, to do in a run of its own. Do it now.
+"You handed yourself this task earlier, to do in a run of its own. Do it now. Commit and push your notes often, as you go, a step at a time, with git's \`commit\` then \`push\`; code still goes through a worktree and \`land\`.
 
 Summarize the launch doc.
 
@@ -125,7 +125,7 @@ Its task id is later-1. When you hit something you can't get past (a check you c
 `;
 
 exports[`wake requests: task, report in thread 1`] = `
-"You handed yourself this task earlier, to do in a run of its own. Do it now.
+"You handed yourself this task earlier, to do in a run of its own. Do it now. Commit and push your notes often, as you go, a step at a time, with git's \`commit\` then \`push\`; code still goes through a worktree and \`land\`.
 
 Summarize the launch doc.
 
@@ -710,8 +710,14 @@ Change what you do rather than relying on remembering to behave differently.
   exact commit again and refuses if it fails. When it lands and you are
   supervised you restart onto the new code (its result says \`restarting\`), so
   make the landing the last thing a run does.
-- Your memory and your standing instructions (\`AGENT.md\`) are edited in
-  place, and committed after each wake.
+- Your notes and \`AGENT.md\` are edited in place: commit and push them
+  often, as you go, a step at a time, with git's \`commit\` then \`push\`.
+  Messages are Conventional Commits, \`type(scope): subject\`, type one of
+  feat, fix, chore, docs, refactor, test, perf; e.g. \`chore(notes): log the
+  vendor call\`. Code goes through a worktree and \`land\`; principles and
+  persona through \`landSelf\`. Never commit, push, pull, rebase or reset in
+  this checkout by hand: git's functions share your library's lock, so
+  they never race its commits.
 - Your packages are your computer's: a change to \`bun.lock\` or to a
   dependency in \`package.json\` is refused when you land it, because only a new
   image can bring new packages. Ask your owner if you need one.

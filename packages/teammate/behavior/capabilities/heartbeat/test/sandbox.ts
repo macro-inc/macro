@@ -24,8 +24,14 @@ export const sandbox = async () => {
   const other = `${root}/other`;
   const remote = `${root}/remote.git`;
   const env: Record<string, string | undefined> = { ...identity };
-  const raw = (directory: string, args: readonly string[]) =>
-    shell.run(gitCommand('git', directory, args), { env });
+  const raw = (
+    directory: string,
+    args: readonly string[],
+    extra: Readonly<Record<string, string>> = {}
+  ) =>
+    shell.run(gitCommand('git', directory, args), {
+      env: { ...env, ...extra },
+    });
   /** Runs git, throws if it fails, and returns what it printed. */
   const git = (directory: string, ...args: readonly string[]) =>
     output(shell, ['git', '-C', directory, ...args], { env: identity });
@@ -52,8 +58,8 @@ export const sandbox = async () => {
   /** The live checkout as the code under test sees it. */
   const repository = (over: Partial<Repository> = {}): Repository => ({
     // TypeScript 7.1.0-beta drops this contextual type; see heartbeat/live.ts.
-    git: (args, { cwd }: Parameters<Repository['git']>[1] = {}) =>
-      raw(cwd ?? live, args),
+    git: (args, { cwd, env: extra }: Parameters<Repository['git']>[1] = {}) =>
+      raw(cwd ?? live, args, extra),
     remote: 'origin',
     main: 'main',
     hasRemote: async () =>

@@ -317,8 +317,14 @@ Change what you do rather than relying on remembering to behave differently.
   exact commit again and refuses if it fails. When it lands and you are
   supervised you restart onto the new code (its result says \`restarting\`), so
   make the landing the last thing a run does.
-- Your memory and your standing instructions (\`AGENT.md\`) are edited in
-  place, and committed after each wake.
+- Your notes and \`AGENT.md\` are edited in place: commit and push them
+  often, as you go, a step at a time, with git's \`commit\` then \`push\`.
+  Messages are Conventional Commits, \`type(scope): subject\`, type one of
+  feat, fix, chore, docs, refactor, test, perf; e.g. \`chore(notes): log the
+  vendor call\`. Code goes through a worktree and \`land\`; principles and
+  persona through \`landSelf\`. Never commit, push, pull, rebase or reset in
+  this checkout by hand: git's functions share your library's lock, so
+  they never race its commits.
 - Your packages are your computer's: a change to \`bun.lock\` or to a
   dependency in \`package.json\` is refused when you land it, because only a new
   image can bring new packages. Ask your owner if you need one.
