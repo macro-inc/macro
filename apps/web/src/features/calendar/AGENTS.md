@@ -94,6 +94,7 @@ Gallery examples supplement real-route checks; they do not replace them.
 - Nest desktop source rows with ViewSidebar.Branch; keep Team out of office inside Calendars, initially folded, and persist disclosures with the shared user-scoped sidebar storage.
 - Filter cached team overlays by viewer/team member choices; use the shared people picker with stable open ordering and no upcoming area for zero choices.
 - Keep the existing Booking links dropdown in the desktop header; maintain its pane-width icon-only collapse.
+- Give each menu or popover in the calendar page's header, sidebar and search `onPointerDownOutside={closeMenuWithoutCreatingEvent}` (`utils/open-event-outside-press.ts`): the press that dismisses it otherwise reaches FullCalendar and opens a new event. A Kobalte popover handles an outside press only while it is the top layer, so one nested in event details or the composer needs its own.
 - Preserve unknown availability as unknown; never infer free status from unsupported or failed reads.
 - Reject nonexistent DST times and preserve RRULE fields when changing time zone.
 - Mount scoped popover content only while open so focus attaches and restores correctly.

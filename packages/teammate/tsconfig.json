@@ -22,6 +22,7 @@
     "cli.ts",
     "commands.ts",
     "behavior",
+    "capabilities",
     "eval",
     "skills",
     "test"

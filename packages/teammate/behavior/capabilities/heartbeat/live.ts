@@ -87,11 +87,12 @@ export const repositoryOf = (context: RepositoryNeeds): Repository => {
   // parameter with a default (fixed in 7.1 nightlies); annotate until 7.1 ships.
   const git: Repository['git'] = async (
     args,
-    { cwd }: Parameters<Repository['git']>[1] = {}
+    { cwd, env }: Parameters<Repository['git']>[1] = {}
   ) =>
     context.shell.run(gitCommand(settings.git, cwd ?? config.root, args), {
       env: {
         ...(await context.environment()),
+        ...env,
         GIT_AUTHOR_NAME: config.identity.name,
         GIT_AUTHOR_EMAIL: config.identity.email,
         GIT_COMMITTER_NAME: config.identity.name,

@@ -450,8 +450,9 @@ test('a solver that throws ends the run as a solver failure and hands the check 
   const posted: { channelId: string; text: string }[] = [];
   const { answer, driving, spans } = await solveOn({
     // Every look at the tab finds the check; the tab itself is out of reach.
+    // A WebSocket endpoint is not waited for as a starting desktop's is.
     withPage: <Value>() => Promise.resolve(found as Value),
-    browser: 'http://127.0.0.1:1',
+    browser: 'ws://127.0.0.1:1',
     posted,
   });
   expect(answer).toEqual({
