@@ -20,6 +20,8 @@ pub struct MarkdownSnapshot {
 pub struct MarkdownInitializationOptions {
     /// Property definition IDs pinned on creation, if explicitly provided.
     pub initial_pins: Option<Vec<String>>,
+    /// Wait for durable content before acknowledging replay-safe creation.
+    pub await_persistence: bool,
 }
 
 /// Initializes markdown document content in the collaborative editor backend.

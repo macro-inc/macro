@@ -7151,6 +7151,7 @@ dependencies = [
  "channels",
  "chat",
  "chrono",
+ "chrono-tz",
  "cloudfront_sign",
  "collab_surface",
  "comms_db_client",
@@ -7246,6 +7247,7 @@ dependencies = [
  "opentelemetry_sdk",
  "password_events",
  "passwords",
+ "project_templates",
  "projects",
  "properties",
  "rate_limit",
@@ -16946,6 +16948,33 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
+]
+
+[[package]]
+name = "project_templates"
+version = "0.1.0"
+dependencies = [
+ "activity",
+ "chrono",
+ "chrono-tz",
+ "entity_access",
+ "initiative",
+ "macro_env_var",
+ "macro_user_id",
+ "macro_uuid",
+ "models_properties",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "system_properties",
+ "task_templates",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
 ]
 
 [[package]]

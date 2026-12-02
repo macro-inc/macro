@@ -116,6 +116,27 @@ impl DocumentCreationService for RecordingService {
         })
     }
 
+    async fn existing_task(
+        &self,
+        _: &CreationPrincipal,
+        _: &str,
+    ) -> Result<Option<CreateDocumentResponseData>, DocumentError> {
+        panic!("unexpected existing_task call")
+    }
+
+    async fn task_content_exists(&self, _: &str) -> Result<bool, DocumentError> {
+        panic!("unexpected task_content_exists call")
+    }
+
+    async fn apply_task_properties_strict(
+        &self,
+        _: &CreationPrincipal,
+        _: &str,
+        _: &CreateTaskRequest,
+    ) -> Result<(), DocumentError> {
+        panic!("unexpected apply_task_properties_strict call")
+    }
+
     async fn initialize_canvas(&self, _document_id: &str) -> Result<(), DocumentError> {
         panic!("unexpected Canvas initialization")
     }

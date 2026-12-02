@@ -50,7 +50,8 @@ pub struct TaskTemplateConfiguration {
 }
 
 impl TaskTemplateConfiguration {
-    fn validate(&mut self) -> Result<(), Error> {
+    /// Validate bounded property defaults, description, and date configuration.
+    pub fn validate(&mut self) -> Result<(), Error> {
         if self.property_ids.len() > MAX_PROPERTIES
             || self.defaults.len() > MAX_PROPERTIES
             || self.description_markdown.len() > MAX_DESCRIPTION_BYTES
