@@ -383,6 +383,7 @@ export function EmailList(props: EmailListProps) {
   const [collapseEntity, setCollapseEntity] =
     createSignal<(entityId: string) => Promise<void>>();
 
+  const restoreListFocus = () => grid()?.focus();
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => (row.kind === 'entity' ? row.entity : undefined),
@@ -406,6 +407,7 @@ export function EmailList(props: EmailListProps) {
       grid()?.focus();
     },
     openEntity: paneThread.openEntity,
+    restoreFocus: restoreListFocus,
   });
 
   const listInteractions = useListInteractions({
@@ -442,7 +444,7 @@ export function EmailList(props: EmailListProps) {
     list: actionState,
     selectedEntities,
     focusedEntity,
-    restoreFocus: () => grid()?.focus(),
+    restoreFocus: restoreListFocus,
     viewContext: entityActionViewContext,
     splitHandle: panel.handle,
     condition: listHasKeyboard,
