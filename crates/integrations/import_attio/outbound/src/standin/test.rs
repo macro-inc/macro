@@ -5,14 +5,14 @@ use connectors::fake::{FakeConnection, FakeConnectors};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;
-use crate::domain::AttioConnections;
-use crate::outbound::client::AttioApi;
+use crate::client::AttioApi;
+use import_attio_core::AttioConnections;
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("owner@example.com").unwrap()
 }
 
-async fn read(standin: AttioStandin) -> crate::domain::Inventory {
+async fn read(standin: AttioStandin) -> import_attio_core::Inventory {
     let fake = FakeConnectors::new()
         .with_catalog_app("attio")
         .with_connection(

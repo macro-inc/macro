@@ -1,11 +1,16 @@
-//! Read-only Attio CRM inventory for the reviewed importer in `crates/import`,
-//! read through Attio's REST v2 API on the user's connected Attio app.
 #![deny(missing_docs)]
+//! Facade over the split `import_attio` crates, kept so imports such as
+//! `import_attio::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `import_attio_core`: the domain: models, ports and services. No I/O.
+//! - `import_attio_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
 /// The workspace's typed records and the read port.
-pub mod domain;
+pub use import_attio_core as domain;
+
 /// The fixed REST reads through a user's connected Attio.
-pub mod outbound;
+pub use import_attio_outbound as outbound;
+
 /// A labelled stand-in workspace of synthetic records (feature `standin`).
-#[cfg(any(test, feature = "standin"))]
-pub mod standin;
+#[cfg(feature = "standin")]
+pub use import_attio_outbound::standin;

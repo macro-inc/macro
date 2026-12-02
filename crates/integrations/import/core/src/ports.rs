@@ -69,7 +69,7 @@ pub enum ImportError {
     NotRolledOut(crate::models::ImportSource),
     /// The connected Attio workspace could not be read.
     #[error(transparent)]
-    Attio(#[from] import_attio::domain::AttioError),
+    Attio(#[from] import_attio_core::AttioError),
     /// A CRM import needs a team whose CRM the user may use.
     #[error("importing into the CRM needs a team with CRM access")]
     CrmAccessRequired,

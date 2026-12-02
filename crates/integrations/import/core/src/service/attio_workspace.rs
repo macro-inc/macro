@@ -36,7 +36,7 @@ where
     pub(super) async fn check_attio_connected(&self, user: &MacroUserIdStr<'static>) -> Result<()> {
         let reader = self.attio.as_ref().ok_or(NOT_AVAILABLE)?;
         if !reader.connected(user).await? {
-            return Err(import_attio::domain::AttioError::NotConnected.into());
+            return Err(import_attio_core::AttioError::NotConnected.into());
         }
         Ok(())
     }
@@ -59,7 +59,7 @@ where
                 })
                 .await;
             drop(counts);
-            let import_attio::domain::Read {
+            let import_attio_core::Read {
                 inventory: found,
                 connection,
             } = found?;
@@ -93,7 +93,7 @@ pub(in crate::service) fn report<'a>(
 }
 
 /// The Attio read's connection check, as the CRM planner's staging check.
-struct AttioStillCurrent(Box<dyn import_attio::domain::ConnectionCheck>);
+struct AttioStillCurrent(Box<dyn import_attio_core::ConnectionCheck>);
 
 #[async_trait::async_trait]
 impl super::crm_workspace::StagingCheck for AttioStillCurrent {

@@ -1,3 +1,7 @@
+#![deny(missing_docs)]
+//! Read-only Attio CRM inventory for the reviewed importer in `crates/import`,
+//! read through Attio's REST v2 API on the user's connected Attio app.
+//!
 //! An Attio workspace's CRM records, read once for a reviewed import.
 
 use async_trait::async_trait;
@@ -294,7 +298,7 @@ pub enum AttioError {
     #[error("The Attio connection changed during the read; plan again")]
     ConnectionChanged,
     /// More records of one object were created at one moment than one
-    /// exact-moment query reads ([`crate::outbound::client::MOMENT_LIMIT`]),
+    /// exact-moment query can read,
     /// so the read cannot prove it has them all.
     #[error("Too many Attio {object} records were created at the same moment to read them all")]
     TooManyAtOneMoment {

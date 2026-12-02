@@ -27,7 +27,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use uuid::Uuid;
 
-use crate::domain::{
+use import_attio_core::{
     AttioError, Company, Deal, DealOwner, Member, MemberId, Money, Object, Person, RecordId, Stage,
     StageId, Workspace,
 };

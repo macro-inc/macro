@@ -20,7 +20,7 @@ use http::{Method, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::domain::{Object, RecordId};
+use import_attio_core::{Object, RecordId};
 
 #[cfg(test)]
 mod test;

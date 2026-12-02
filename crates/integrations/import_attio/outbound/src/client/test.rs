@@ -4,11 +4,11 @@
 //! page as `wire.rs` cites them; none is a capture.
 
 use super::*;
-use crate::domain::{AttioCode, DealOwner, MemberId, Money, StageId};
 use crate::standin::AttioStandin;
 use connectors::fake::{FakeConnection, FakeConnectors};
 use connectors::{ApiResponse, Connectors};
 use http::{HeaderMap, HeaderValue, StatusCode};
+use import_attio_core::{AttioCode, DealOwner, MemberId, Money, StageId};
 use std::sync::Mutex;
 use strum::IntoEnumIterator;
 use uuid::{Uuid, uuid};

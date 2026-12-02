@@ -73,24 +73,24 @@ impl<T: WorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromAttio {
             ImportError::NotRolledOut(source) => {
                 tool_error(super::not_rolled_out_message(source), error)
             }
-            ImportError::Attio(import_attio::domain::AttioError::NotConnected) => tool_error(
+            ImportError::Attio(import_attio_core::AttioError::NotConnected) => tool_error(
                 "Attio is not connected. Ask the user to connect Attio, then plan again."
                     .into(),
                 error,
             ),
-            ImportError::Attio(import_attio::domain::AttioError::NeedsReauth) => tool_error(
+            ImportError::Attio(import_attio_core::AttioError::NeedsReauth) => tool_error(
                 "The Attio connection must be signed in to again. Ask the user to reconnect Attio, then plan again."
                     .into(),
                 error,
             ),
-            ImportError::Attio(import_attio::domain::AttioError::UnverifiableConnection) => {
+            ImportError::Attio(import_attio_core::AttioError::UnverifiableConnection) => {
                 tool_error(
                     "This Attio connection can't be used for an import yet. Tell the user the Attio import isn't available for their connection; don't plan again."
                         .into(),
                     error,
                 )
             }
-            ImportError::Attio(import_attio::domain::AttioError::MissingScope(scope)) => {
+            ImportError::Attio(import_attio_core::AttioError::MissingScope(scope)) => {
                 tool_error(
                     format!(
                         "The Attio connection was not granted the {scope} scope. Ask the user to reconnect Attio and allow it, then plan again."

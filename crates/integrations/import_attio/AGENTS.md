@@ -9,11 +9,11 @@ workspace importer in `crates/integrations/import`.
 
 ## Start here
 
-- `src/domain.rs`: the typed inventory, `AttioError`, `Scope` and the
+- `core/src/lib.rs`: the typed inventory, `AttioError`, `Scope` and the
   `AttioConnections` read port.
-- `src/outbound/client.rs`: `AttioRead` (the closed set of requests),
+- `outbound/src/client.rs`: `AttioRead` (the closed set of requests),
   paging and the error mapping.
-- `src/outbound/client/wire.rs`: every Attio answer shape and its decoding,
+- `outbound/src/client/wire.rs`: every Attio answer shape and its decoding,
   each citing its reference page; `client/fixtures/` holds answers built from
   Attio's OpenAPI document (<https://api.attio.com/openapi/api>), not
   captures.
@@ -27,7 +27,7 @@ belong to `import`; credentials belong to `connectors`.
 
 ## Checks
 
-- `cargo test -p import_attio`
+- `cargo test -p import_attio -p import_attio_core -p import_attio_outbound --all-features`
 
 ## Gotchas
 

@@ -695,6 +695,8 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/integrations/import_attio/core",
+  "crates/integrations/import_attio/outbound",
 ]
 
 [workspace.dependencies]
@@ -1459,6 +1461,8 @@ image_proxy_service_url = { path = "crates/platform/service_urls/image_proxy_ser
 import = { path = "crates/integrations/import" }
 import_asana = { path = "crates/integrations/import_asana" }
 import_attio = { path = "crates/integrations/import_attio" }
+import_attio_core = { path = "crates/integrations/import_attio/core", default-features = false }
+import_attio_outbound = { path = "crates/integrations/import_attio/outbound", default-features = false }
 import_clickup = { path = "crates/integrations/import_clickup" }
 import_core = { path = "crates/integrations/import/core", default-features = false }
 import_hubspot = { path = "crates/integrations/import_hubspot" }

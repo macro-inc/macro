@@ -9,7 +9,7 @@ version = "0.1.0"
 test-utils = []
 
 [dependencies]
-import_attio = { workspace = true }
+import_attio_core = { workspace = true }
 test_visibility = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_loop = { workspace = true }

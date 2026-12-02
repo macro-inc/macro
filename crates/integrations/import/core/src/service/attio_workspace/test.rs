@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use import_attio::domain::{
+use import_attio_core::{
     Company, CustomAttributes, Deal, DealOwner, Inventory, Member, MemberId, Money, Object, Person,
     RecordId, Stage, StageId, Workspace,
 };

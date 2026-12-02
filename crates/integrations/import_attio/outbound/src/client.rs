@@ -16,7 +16,7 @@ use serde::de::DeserializeOwned;
 use tracing::Instrument;
 use uuid::Uuid;
 
-use crate::domain::{
+use import_attio_core::{
     AttioCode, AttioConnections, AttioError, Company, ConnectionCheck, CustomAttributes, Deal,
     Inventory, Member, Object, Person, Read as WorkspaceRead, ReadProgress, RecordId, Scope, Stage,
     Workspace,
