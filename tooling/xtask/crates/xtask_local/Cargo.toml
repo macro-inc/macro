@@ -21,6 +21,8 @@ aws-sdk-s3 = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 clap = { workspace = true }
 macro_aws_config = { path = "../../../../crates/macro_aws_config" }
+# The Docker image tags the harness's Docker fleet runs.
+computer_types = { path = "../../../../crates/computer_types" }
 macro_queues = { path = "../../../../crates/macro_queues" }
 serde = { workspace = true }
 # Content-address the init snapshots (`stack up` restore/save keys).
