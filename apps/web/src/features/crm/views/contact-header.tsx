@@ -113,6 +113,7 @@ export function ContactHeader(props: {
                 surface="header"
                 onOpenCompany={props.onOpenCompany}
               />
+              <ContactHeadingActions contact={contact()} />
               <AddToPipeline
                 record={{
                   type: 'contact',
@@ -121,7 +122,6 @@ export function ContactHeader(props: {
                   detail: contact().email ?? '',
                 }}
               />
-              <ContactHeadingActions contact={contact()} />
             </div>
             <Tooltip label={formatDateAndTime(contact().lastInteraction)}>
               <span class="inline-flex items-center gap-1 self-start text-xs text-ink-muted">

@@ -88,7 +88,7 @@ function LastInteracted(props: { at: string }) {
 
 /**
  * Company overview header laid out like a project: the name; its domains
- * beside the record's actions; its pre-generated description; then when the
+ * beside Email, Task and Add to pipeline; its pre-generated description; then when the
  * team last heard from it. Rows sit an even 16px apart.
  */
 export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
@@ -123,6 +123,7 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
                 <CompanyDomainField company={company()} surface="header" />
               )}
             </Show>
+            <CompanyHeadingActions company={company()} />
             <AddToPipeline
               record={{
                 type: 'company',
@@ -131,7 +132,6 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
                 detail: company().domains[0]?.domain ?? '',
               }}
             />
-            <CompanyHeadingActions company={company()} />
           </div>
         )}
       </Show>

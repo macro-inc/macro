@@ -490,8 +490,8 @@ breadcrumb header shows rounded view tabs for `Overview`, `Team`, `Emails`,
 Touch headers use the section drawer described above. Its top bar, on the
 record's page and in the Customers workspace, has **Ask Macro** and **Share**
 with Copy link, each its own island. Overview shows the name, then a row with
-the domain pills, **Add to pipeline**, **Email** and **Task** (icons alone on
-phones), then the generated description and `Last interacted`, each row 16px
+the domain pills, **Email**, **Task** and, last, the solid **Add to pipeline**
+(icons alone on phones), then the generated description and `Last interacted`, each row 16px
 apart, then a
 **Pipelines** section, **Recent emails**, and the Discussion. Email addresses
 the people on the company's first Team page that have an email, in a new
@@ -521,7 +521,8 @@ into view. Cells edit like the pipeline table's when you can edit that pipeline.
 `Open <pipeline>` button opens it. The `Pipelines` caret header collapses and expands the cards, like the Discussion
 header; both start expanded on each visit. The
 section is absent when the record is in no pipeline.
-When pipelines are enabled, **Add to pipeline** beside the title (a plus icon
+When pipelines are enabled, **Add to pipeline** at the end of the row under the
+title (a plus icon
 on phones) lists the team's pipelines of the record's type, by name; generic and
 trashed pipelines are never listed. A pipeline the record is in shows a check and
 `In <stage>`; one you can only view or comment on is greyed, with the reason in a
@@ -578,7 +579,7 @@ the Tasks section does; it is on companies too. Share, on both records, sends th
 channel or a direct message with an optional note; its dialog's lower card says
 the record is shared with everyone on the team who can use CRM and that sending
 attaches it without changing who can open it. Overview's row under the name holds the email and
-company (opens it) pills, then **Add to pipeline**, **Email** and **Task**;
+company (opens it) pills, then **Email**, **Task** and **Add to pipeline**;
 `Last interacted` sits under it, followed by the contact's Pipelines cards and up to five recent emails
 (collapsible; View all opens Emails) above the Discussion. Its Files, Tasks, Projects,
 Calls, and References show items associated with the contact itself (its `Contacts`

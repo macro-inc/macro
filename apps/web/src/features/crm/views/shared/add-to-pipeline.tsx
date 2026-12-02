@@ -16,12 +16,12 @@ import {
 } from '../../primitives/add-to-pipeline';
 import { AddPipelineRecordDialog } from '../add-pipeline-record';
 
-/** The header button, beside the record's visibility control. */
+/** The header's main action, last in the row under the record's name. */
 export function AddToPipelineTrigger() {
   return (
     <Dropdown.Trigger
+      variant="primary"
       size="xs"
-      finish="flat"
       class="shrink-0 gap-1 focus-visible:ring-2 focus-visible:ring-accent/20 touch:min-h-6 touch:min-w-11 touch:my-2.5 touch:before:absolute touch:before:-inset-x-px touch:before:top-1/2 touch:before:h-11 touch:before:-translate-y-1/2 touch:before:content-['']"
     >
       <PlusIcon class="size-3 mobile:size-4" />
