@@ -1,0 +1,251 @@
+# DO NOT EDIT — regenerate with `cargo x workflows` (from the repository root).
+# Source: tooling/xtask/crates/xtask_workflows/src/workflows/source_items.rs
+name: source_items backfill and audit
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Which MacroDB; prod runs only from main
+        required: true
+        type: choice
+        options:
+          - dev
+          - prod
+      command:
+        description: status reads the state; backfill fills the table; audit compares it with its inputs
+        required: true
+        type: choice
+        options:
+          - status
+          - backfill
+          - audit
+        default: status
+      database:
+        description: The primary or its read replica; backfill runs only on the primary
+        required: true
+        type: choice
+        options:
+          - primary
+          - replica
+        default: primary
+permissions:
+  contents: read
+jobs:
+  validate:
+    name: Validate the inputs
+    runs-on: namespace-profile-linux-small
+    timeout-minutes: 10
+    steps:
+      - name: Check the inputs
+        run: |
+          # Fail before the build unless the inputs name a run the runbook allows.
+          # Inputs arrive in the environment (never pasted into this script).
+          set -euo pipefail
+
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          [[ $ENVIRONMENT == dev || $ENVIRONMENT == prod ]] || fail "environment must be dev or prod, not '$ENVIRONMENT'"
+          [[ $COMMAND == status || $COMMAND == backfill || $COMMAND == audit ]] \
+            || fail "command must be status, backfill or audit, not '$COMMAND'"
+          [[ $DATABASE == primary || $DATABASE == replica ]] || fail "database must be primary or replica, not '$DATABASE'"
+          [[ $COMMAND != backfill || $DATABASE == primary ]] || fail "the backfill writes, so it runs only on the primary"
+          # Production runs only reviewed code.
+          [[ $ENVIRONMENT != prod || $GITHUB_REF == refs/heads/main ]] || fail "prod runs only from main, not $GITHUB_REF"
+
+          echo "$COMMAND on the $ENVIRONMENT $DATABASE"
+        shell: bash
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          COMMAND: ${{ inputs.command }}
+          DATABASE: ${{ inputs.database }}
+  build:
+    needs:
+      - validate
+    name: Build the source_items CLI
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=firecracker-image
+    outputs:
+      cli_sha256: ${{ steps.build-cli.outputs.sha256 }}
+    env:
+      CLI_DIR: target/source-items-cli
+    timeout-minutes: 60
+    steps:
+      - name: Checkout the workflow's commit
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Mount /nix cache volume
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          cache: nix
+        continue-on-error: true
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+        with:
+          nix-cache-url: ${{ vars.NIX_CACHE_URL }}
+          nix-cache-public-key: ${{ vars.NIX_CACHE_PUBLIC_KEY }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      - name: Setup Nix dev shell
+        uses: ./.github/actions/setup-nix-dev-shell
+        with:
+          shell: agent-daemon
+      - name: Configure Namespace remote sccache
+        if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository
+        run: |-
+          set -euo pipefail
+          env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
+          trap 'rm -f "$env_file"' EXIT
+          if nsc cache sccache setup --cache_name sccache-ci > "$env_file"; then
+            # Register credential values as masked BEFORE exporting: GitHub only
+            # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
+            # ~24h Namespace workspace token (registry + cache write) — printed
+            # verbatim in every subsequent step's env dump. Masking is selective by
+            # key name: masking non-secrets like the endpoint URL or key prefix
+            # would redact those strings everywhere in the logs.
+            while IFS= read -r line; do
+              k="${line%%=*}"
+              v="${line#*=}"
+              [ -n "$v" ] && [ "$k" != "$line" ] || continue
+              case "$k" in
+                *TOKEN*|*SECRET*|*PASSWORD*) echo "::add-mask::$v" ;;
+              esac
+            done < "$env_file"
+            cat "$env_file" >> "$GITHUB_ENV"
+            # The server checks the WebDAV backend before it reports ready, and the
+            # client's default 10s wait can run out. This limit has no env var.
+            sccache_conf="$RUNNER_TEMP/sccache.toml"
+            echo 'server_startup_timeout_ms = 60000' > "$sccache_conf"
+            echo "SCCACHE_CONF=$sccache_conf" >> "$GITHUB_ENV"
+            # Force the next compiler invocation to start a server with the new remote
+            # backend even if a setup hook happened to launch one already.
+            sccache --stop-server >/dev/null 2>&1 || true
+          else
+            echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
+          fi
+      - id: build-cli
+        name: Build the source_items CLI
+        run: |
+          set -euo pipefail
+          export SQLX_OFFLINE=true
+
+          # A static binary works on the migrator without the build runner's libraries.
+          target=x86_64-unknown-linux-musl
+          # Some CLIs (hosted_runtimes, through billing) link OpenSSL. Take the musl headers and archives
+          # from the same locked Nix input as the build tools.
+          openssl_dev=$(nix build --inputs-from . --no-link --print-out-paths 'nixpkgs#pkgsStatic.openssl^dev')
+          openssl_out=$(nix build --inputs-from . --no-link --print-out-paths 'nixpkgs#pkgsStatic.openssl^out')
+          export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_INCLUDE_DIR="$openssl_dev/include"
+          export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_LIB_DIR="$openssl_out/lib"
+          export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_STATIC=1
+          cargo zigbuild --release --locked --target "$target" -p "$CLI_PACKAGE" \
+            --features "$CLI_FEATURE" --bin "$CLI_BIN"
+
+          binary="${CARGO_TARGET_DIR:-target}/$target/release/$CLI_BIN"
+          headers=$(readelf -lW "$binary")
+          if grep -qE '^[[:space:]]*INTERP[[:space:]]' <<<"$headers"; then
+            echo '::error::the rollout CLI depends on shared libraries'
+            exit 1
+          fi
+          "$binary" --help
+          mkdir -p "$CLI_DIR"
+          install -m 0755 "$binary" "$CLI_DIR/$CLI_BIN"
+          digest=$(sha256sum "$CLI_DIR/$CLI_BIN" | cut -d ' ' -f1)
+          printf 'sha256=%s\n' "$digest" >>"$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          CLI_PACKAGE: source_items
+          CLI_BIN: source_items
+          CLI_FEATURE: cli
+      - name: Upload source-items-cli artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: target/source-items-cli
+          name: source-items-cli
+          if-no-files-found: error
+          retention-days: '30'
+      - name: Teardown Nix
+        if: always()
+        uses: ./.github/actions/teardown-nix
+  run:
+    needs:
+      - build
+    name: ${{ inputs.command }} on the ${{ inputs.environment }} ${{ inputs.database }}
+    runs-on: db-migrator
+    env:
+      CLI_DIR: target/source-items-cli
+    timeout-minutes: 180
+    steps:
+      - name: Download the source_items CLI
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: source-items-cli
+          path: target/source-items-cli
+      - name: Run source_items
+        run: |
+          # On the in-VPC migrator runner: verify the CLI the build job made, read the
+          # environment's database URL with the runner's own credentials, point it at the
+          # read replica when asked, and run the command. docs/runbooks/source-items.md
+          # says what each command does and prints.
+          set -euo pipefail
+
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          bin="$CLI_DIR/source_items"
+          [[ ${CLI_SHA256:-} =~ ^[0-9a-f]{64}$ ]] || fail "the CLI checksum is missing or invalid"
+          printf '%s  %s\n' "$CLI_SHA256" "$bin" | sha256sum --check --strict - \
+            || fail "the CLI checksum could not be verified"
+          # Artifact downloads discard executable permissions.
+          chmod +x "$bin"
+
+          case "$ENVIRONMENT" in
+            dev) secret=macro-db-dev ;;
+            prod) secret=macro-db-prod ;;
+            *) fail "environment must be dev or prod, not '$ENVIRONMENT'" ;;
+          esac
+          database_url=$(aws secretsmanager get-secret-value --secret-id "$secret" --query SecretString --output text)
+          echo "::add-mask::$database_url"
+          if [[ $database_url != *sslmode=* ]]; then
+            if [[ $database_url == *"?"* ]]; then database_url="$database_url&sslmode=require"; else database_url="$database_url?sslmode=require"; fi
+          fi
+
+          case "$DATABASE" in
+            primary) ;;
+            replica)
+              # The replica is a physical copy of the primary, so the same credentials
+              # work; only the instance endpoint differs: macro-db-<env>-read-replica
+              # beside macro-db-<env> (infra/stacks/macrodb). The CLI then checks that
+              # the server it reached is a standby.
+              primary="macro-db-$ENVIRONMENT"
+              pattern="^([a-z]+://[^@/]+@)$primary(\.[a-z0-9]+\.[a-z0-9-]+\.rds\.amazonaws\.com)([:/?].*)$"
+              [[ $database_url =~ $pattern ]] \
+                || fail "the $secret URL's host is not $primary.<id>.<region>.rds.amazonaws.com, so the replica's can't be derived from it"
+              database_url="${BASH_REMATCH[1]}$primary-read-replica${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
+              echo "::add-mask::$database_url"
+              ;;
+            *) fail "database must be primary or replica, not '$DATABASE'" ;;
+          esac
+
+          echo "running $COMMAND on the $ENVIRONMENT $DATABASE"
+          # exec: a cancelled job signals the CLI itself, which drops its connection; the
+          # server then rolls back the open batch.
+          DATABASE_URL=$database_url exec "$bin" --on "$DATABASE" "$COMMAND"
+        shell: bash
+        env:
+          CLI_SHA256: ${{ needs.build.outputs.cli_sha256 }}
+          RUST_LOG: info
+          ENVIRONMENT: ${{ inputs.environment }}
+          COMMAND: ${{ inputs.command }}
+          DATABASE: ${{ inputs.database }}
+concurrency:
+  group: source-items-${{ inputs.environment }}
+  cancel-in-progress: false

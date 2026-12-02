@@ -3,14 +3,14 @@ export SQLX_OFFLINE=true
 
 # A static binary works on the migrator without the build runner's libraries.
 target=x86_64-unknown-linux-musl
-# The billing dependency uses OpenSSL. Take the musl headers and archives
+# Some CLIs (hosted_runtimes, through billing) link OpenSSL. Take the musl headers and archives
 # from the same locked Nix input as the build tools.
 openssl_dev=$(nix build --inputs-from . --no-link --print-out-paths 'nixpkgs#pkgsStatic.openssl^dev')
 openssl_out=$(nix build --inputs-from . --no-link --print-out-paths 'nixpkgs#pkgsStatic.openssl^out')
 export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_INCLUDE_DIR="$openssl_dev/include"
 export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_LIB_DIR="$openssl_out/lib"
 export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_STATIC=1
-cargo zigbuild --release --locked --target "$target" -p hosted_runtimes \
+cargo zigbuild --release --locked --target "$target" -p "$CLI_PACKAGE" \
   --features "$CLI_FEATURE" --bin "$CLI_BIN"
 
 binary="${CARGO_TARGET_DIR:-target}/$target/release/$CLI_BIN"

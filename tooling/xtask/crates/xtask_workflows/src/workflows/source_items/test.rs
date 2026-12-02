@@ -1,0 +1,141 @@
+//! The run script against stand-ins: `aws` answers the secret with
+//! `STUB_URL`, and the CLI prints the URL and arguments it was given.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::{Command, Output};
+
+const SCRIPT: &str = "src/workflows/scripts/source_items_run.sh";
+const CREDENTIALS: &str = "macrouser:p%40ss";
+const PROD_HOST: &str = "macro-db-prod.abc123.us-east-1.rds.amazonaws.com";
+
+/// `postgres://<userinfo>@<host><rest>`.
+fn url(userinfo: &str, host: &str, rest: &str) -> String {
+    format!("postgres://{userinfo}@{host}{rest}")
+}
+
+fn prod() -> String {
+    url(CREDENTIALS, PROD_HOST, ":5432/macrodb")
+}
+
+fn executable(path: &Path, script: &str) {
+    std::fs::write(path, format!("#!/usr/bin/env bash\n{script}\n")).expect("write stub");
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("executable");
+}
+
+fn sha256(path: &Path) -> String {
+    let output = Command::new("sha256sum")
+        .arg(path)
+        .output()
+        .expect("sha256sum");
+    String::from_utf8_lossy(&output.stdout)
+        .split_whitespace()
+        .next()
+        .expect("digest")
+        .to_owned()
+}
+
+fn run(environment: &str, database: &str, url: &str) -> Output {
+    let temp = tempfile::tempdir().expect("fixture directory");
+    let bin = temp.path().join("bin");
+    let cli = temp.path().join("cli");
+    std::fs::create_dir_all(&bin).expect("bin");
+    std::fs::create_dir_all(&cli).expect("cli");
+    executable(
+        &bin.join("aws"),
+        r#"[ "$*" = "secretsmanager get-secret-value --secret-id $STUB_SECRET --query SecretString --output text" ] || exit 9
+printf '%s\n' "$STUB_URL""#,
+    );
+    executable(
+        &cli.join("source_items"),
+        r#"printf 'url=%s\nargs=%s\n' "$DATABASE_URL" "$*""#,
+    );
+    let digest = sha256(&cli.join("source_items"));
+    Command::new("bash")
+        .args([
+            "-c",
+            "export PATH=\"$STUB_BIN:$PATH\"\nexec bash \"$STUB_SCRIPT\"",
+        ])
+        .env("STUB_BIN", &bin)
+        .env(
+            "STUB_SCRIPT",
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(SCRIPT),
+        )
+        .env("STUB_SECRET", format!("macro-db-{environment}"))
+        .env("STUB_URL", url)
+        .env("CLI_DIR", &cli)
+        .env("CLI_SHA256", digest)
+        .env("ENVIRONMENT", environment)
+        .env("COMMAND", "audit")
+        .env("DATABASE", database)
+        .output()
+        .expect("run the script")
+}
+
+#[test]
+fn the_primary_gets_the_secrets_url_with_tls_required() {
+    let output = run("prod", "primary", &prod());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        stdout.contains(&format!("url={}?sslmode=require\n", prod())),
+        "{stdout}"
+    );
+    assert!(stdout.contains("args=--on primary audit\n"), "{stdout}");
+}
+
+#[test]
+fn the_replica_gets_the_replica_endpoint_with_the_same_credentials() {
+    let output = run(
+        "prod",
+        "replica",
+        &format!("{}?sslmode=verify-full", prod()),
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{output:?}");
+    let replica = url(
+        CREDENTIALS,
+        "macro-db-prod-read-replica.abc123.us-east-1.rds.amazonaws.com",
+        ":5432/macrodb?sslmode=verify-full",
+    );
+    assert!(stdout.contains(&format!("url={replica}\n")), "{stdout}");
+    assert!(stdout.contains("args=--on replica audit\n"), "{stdout}");
+}
+
+#[test]
+fn a_host_that_is_not_the_environments_instance_stops_a_replica_run() {
+    for host in [
+        // Another environment's instance.
+        "macro-db-dev.abc123.us-east-1.rds.amazonaws.com",
+        // A proxy or alias in front of the primary.
+        "macro-db-prod-proxy.proxy-abc123.us-east-1.rds.amazonaws.com",
+    ] {
+        let output = run("prod", "replica", &url(CREDENTIALS, host, "/macrodb"));
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(!output.status.success(), "{output:?}");
+        assert!(
+            stdout.contains("so the replica's can't be derived"),
+            "{stdout}"
+        );
+        assert!(!stdout.contains("url="), "the CLI must not run: {stdout}");
+    }
+}
+
+#[test]
+fn a_cli_that_does_not_match_its_checksum_never_runs() {
+    let temp = tempfile::tempdir().expect("fixture directory");
+    let cli = temp.path().join("source_items");
+    executable(&cli, "echo ran");
+    let output = Command::new("bash")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join(SCRIPT))
+        .env("CLI_DIR", temp.path())
+        .env("CLI_SHA256", "0".repeat(64))
+        .env("ENVIRONMENT", "prod")
+        .env("COMMAND", "status")
+        .env("DATABASE", "primary")
+        .output()
+        .expect("run the script");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(!stdout.contains("ran"), "{stdout}");
+}

@@ -18,8 +18,60 @@ first.
 | 4. Audit | nothing | one long read snapshot | none |
 | 5. Read flag | soup reads `source_items` | none on writes | `SOUP_SOURCE_ITEMS_ENABLED=false`, restart |
 
+## Running the CLI
+
+Steps 3 and 4 run `crates/source_items`' CLI. Nothing outside the VPC reaches
+the databases, so it runs from the **source_items backfill and audit**
+workflow (`.github/workflows/source-items.yml`): a Namespace job builds a
+static binary from the workflow's commit and the in-VPC `db-migrator` runner
+([runbook](db-migrator-runner.md)) runs it with the environment's database URL
+from Secrets Manager (`macro-db-dev` or `macro-db-prod`). Prod runs only from
+`main`.
+
+```sh
+gh workflow run source-items.yml --ref main \
+  -f environment=prod -f command=status -f database=primary
+gh run watch "$(gh run list --workflow source-items.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+```
+
+| Input | Values |
+| --- | --- |
+| `environment` | `dev`, `prod` |
+| `command` | `status` (default), `backfill`, `audit` |
+| `database` | `primary` (default), `replica`; `backfill` runs only on the primary |
+
+`replica` connects to `macro-db-<env>-read-replica`, the primary's endpoint
+with the same credentials; the run stops if the secret's host is not
+`macro-db-<env>.<id>.<region>.rds.amazonaws.com`. Before any command the CLI
+checks with `pg_is_in_recovery()` that it reached the server it was told to.
+One run per environment at a time; a second waits. The CLI's session is
+named `source_items` in `pg_stat_activity`, has a 1 h `statement_timeout`, and
+sets `client_connection_check_interval = 10s`.
+
+`status` reads only the catalog and the control row, and prints the
+maintenance state (triggers enabled, `maintained_since`, `backfilled_at`,
+`source_items_exact()`), missing or invalid read indexes, logical
+replication slots, estimated items and table size, the session's
+`statement_timeout`, and on a replica its replay lag, `hot_standby_feedback`
+and `max_standby_streaming_delay`. On the primary it ends with `Backfill
+preconditions: met.` or the steps still to do.
+
+To stop a run, cancel it (`gh run cancel <run id>`, or Cancel in the Actions
+UI). The CLI is killed, the server stops its statement within about 10 s and
+rolls back the open batch; batches already committed stay. Should a session
+outlive that, `SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE
+application_name = 'source_items'` ends it.
+
+From a machine that reaches the database, the same CLI runs with
+`DATABASE_URL` set:
+
+```sh
+cargo run --release -p source_items --features cli --bin source_items -- [--on replica] status|backfill|audit
+```
+
 ## Before you start
 
+- Run `status` on the primary: it checks the next two items.
 - Check `source_items_read` (from the base migration) has `pg_index.indisvalid`
   true.
 - Confirm no logical replication subscribes to MacroDB (RDS Blue/Green, DMS).
@@ -114,12 +166,7 @@ all five. Give such migrations a short `lock_timeout`.
 
 ## 3. Backfill
 
-Against the primary, with `DATABASE_URL` from the environment's normal secret
-handling:
-
-```sh
-cargo run --release -p source_items --features cli --bin source_items -- backfill
-```
+`command=backfill`, `database=primary` (see Running the CLI).
 
 When it finishes with the triggers on throughout, it records the table as
 backfilled, and only then do projected reads use it; otherwise it exits non-zero
@@ -140,22 +187,29 @@ while it ran.
 
 Watch: `ReplicaLag` (pause by stopping the process if it climbs past a few
 seconds; resume by rerunning), CPU and `WriteIOPS`, and the same write
-latencies as step 2. Each batch logs `backfilled source items` with its cursor.
+latencies as step 2. It logs `backfilled source items` with its kind (chats,
+then documents, then projects), cursor and running total every 10 s, and
+the running total as each kind finishes; `status` gives the estimated item
+count to compare with. It ends with `Backfilled N item keys in …` and `Reads may now
+trust the table`, or exits non-zero with the reason.
 
-Undo: stop the process. Rows written so far are correct; the rest stay missing,
-which only matters once reads are on.
+Undo: stop the run (see Running the CLI). Rows written so far are correct;
+the rest stay missing, which only matters once reads are on.
 
 ## 4. Audit
 
-```sh
-cargo run --release -p source_items --features cli --bin source_items -- audit
-```
-
-Run it on the primary and on every replica soup reads from. It compares the
+`command=audit`, once with `database=primary` and once with
+`database=replica` (each environment has one read replica, which soup reads
+from). It prints `missing_or_wrong=N extra_or_wrong=N` with the server and
+the time it took. It compares the
 whole table with its inputs in one read-only snapshot (63 s for 6.8M rows on
 the synthetic copy) and exits non-zero unless both mismatch counts are zero. The long
-snapshot holds back vacuum on the primary and can be cancelled by hot-standby
-conflicts on a replica; rerun it if so.
+snapshot holds back vacuum on the primary. On a replica it does too while
+`hot_standby_feedback` is on (the MacroDB parameter group sets it; `status`
+shows it and `max_standby_streaming_delay`); with it off, a hot-standby
+conflict can cancel the audit instead: rerun it if so. Its sorts spill to
+temporary files at the parameter group's 16 MB `work_mem`, which count against
+the instance's free storage while it runs.
 
 A non-zero count: rerun the backfill, then the audit. If it stays non-zero,
 something writes `source_items` outside the triggers or the triggers were

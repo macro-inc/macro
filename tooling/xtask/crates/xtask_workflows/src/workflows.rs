@@ -106,6 +106,7 @@ mod reusable_preview_service;
 mod runners;
 mod sdk_check;
 pub mod semantic_diff;
+mod source_items;
 mod steps;
 mod teammate_runtime_release;
 mod test_macrod_update;
@@ -597,6 +598,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "firecracker_image_rollout",
         file_name: "firecracker-image-rollout.yml",
         render_yaml: || render_gh_workflow(firecracker_image_rollout::firecracker_image_rollout)(),
+    },
+    WorkflowFile {
+        slug: "source_items",
+        file_name: "source-items.yml",
+        render_yaml: || render_gh_workflow(source_items::source_items)(),
     },
     WorkflowFile {
         slug: "migrate_macro_db",

@@ -236,6 +236,9 @@ check	reusable_deploy_service.yml	check-migrations	Check ${{ inputs.service-name
 check	reusable_deploy_service.yml	deploy	Deploy ${{ inputs.service-name }}
 check	reusable_preview_service.yml	preview	preview
 check	sdk-check.yml	check-package	SDK Package Check
+check	source-items.yml	validate	Validate the inputs
+check	source-items.yml	build	Build the source_items CLI
+check	source-items.yml	run	${{ inputs.command }} on the ${{ inputs.environment }} ${{ inputs.database }}
 check	teammate-runtime-release.yml	release	Publish the teammate runtime release
 check	test_macrod_update.yml	linux	macrod update (linux)
 check	test_macrod_update.yml	macos	macrod update (macos)

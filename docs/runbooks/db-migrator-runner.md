@@ -9,7 +9,10 @@ the only runner that reaches the databases, so it runs:
   `deploy_all_services.yml`;
 - `migrate-macro-db.yml`;
 - the roll-out jobs of `firecracker-image-rollout.yml` and
-  `agent-runtime-rollout.yml`.
+  `agent-runtime-rollout.yml`;
+- the run job of `source-items.yml` (the `source_items` backfill and audits,
+  [runbook](source-items.md)), which also connects to each environment's read
+  replica.
 
 While it is down, nothing deploys: every deploy's migration waits for it.
 
