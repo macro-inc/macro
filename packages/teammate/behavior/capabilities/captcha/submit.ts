@@ -8,7 +8,7 @@
  * a short error code from a JSON answer. Never the body, query or headers.
  */
 import WebSocket from 'ws';
-import type { Trace } from '../../agent/claude.ts';
+import type { Trace } from '../../agent/trace.ts';
 
 /** The solve whose tab is watched. */
 export type SubmitWatch = {
