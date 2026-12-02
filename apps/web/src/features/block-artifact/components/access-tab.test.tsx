@@ -1,12 +1,16 @@
 import type { RefreshesResponse } from '@service-storage/generated/schemas/refreshesResponse';
 import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
-import { render, screen } from '@solidjs/testing-library';
+import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArtifactAccessTab } from './access-tab';
 
 const mocks = vi.hoisted(() => ({
   reads: undefined as SharedReadsResponse | undefined,
   refreshes: undefined as RefreshesResponse | undefined,
+  /** The caller's team; `null` when they are on none. */
+  team: null as { id: string } | null,
+  listed: false,
+  setListing: vi.fn(),
 }));
 
 const settled = (data: () => unknown) => ({
@@ -42,6 +46,22 @@ vi.mock('../queries/consent', () => ({
     withdraw: async () => undefined,
   }),
 }));
+vi.mock('@queries/team/teams', () => ({
+  useCurrentTeamQuery: () => ({
+    isSuccess: true,
+    get data() {
+      return mocks.team;
+    },
+  }),
+}));
+vi.mock('../queries/gallery', () => ({
+  useGalleryListing: () => settled(() => mocks.listed),
+  useSetGalleryListing: () => ({
+    isPending: false,
+    variables: undefined,
+    mutate: mocks.setListing,
+  }),
+}));
 vi.mock('./approve-refresh-dialog', () => ({ openApproveRefresh: vi.fn() }));
 vi.mock('./approve-shared-read-dialog', () => ({
   openApproveSharedRead: vi.fn(),
@@ -74,6 +94,9 @@ describe('ArtifactAccessTab', () => {
   beforeEach(() => {
     mocks.reads = undefined;
     mocks.refreshes = undefined;
+    mocks.team = null;
+    mocks.listed = false;
+    mocks.setListing.mockClear();
   });
 
   it('tells the owner what a waiting read and refresh would do', () => {
@@ -135,5 +158,35 @@ describe('ArtifactAccessTab', () => {
       )
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Revoke' })).toBeTruthy();
+  });
+
+  it('lets the owner on a team list the artifact in its gallery', () => {
+    waiting(true);
+    mocks.team = { id: 'team-1' };
+    render(() => <ArtifactAccessTab documentId={DOCUMENT} />);
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'List in your team’s gallery' })
+    );
+
+    expect(mocks.setListing).toHaveBeenCalledWith({
+      documentId: DOCUMENT,
+      listed: true,
+    });
+  });
+
+  it('offers the gallery to nobody but an owner on a team', () => {
+    waiting(false);
+    mocks.team = { id: 'team-1' };
+    const { unmount } = render(() => (
+      <ArtifactAccessTab documentId={DOCUMENT} />
+    ));
+    expect(screen.queryByText('Team gallery')).toBeNull();
+    unmount();
+
+    waiting(true);
+    mocks.team = null;
+    render(() => <ArtifactAccessTab documentId={DOCUMENT} />);
+    expect(screen.queryByText('Team gallery')).toBeNull();
   });
 });
