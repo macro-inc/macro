@@ -940,7 +940,10 @@ async fn a_backfilled_message_gets_its_body_from_the_provider_on_first_open_and_
         injection_risk: InjectionRisk::Low,
         headers: BTreeMap::new(),
     };
-    service.backfill(&ada, &[listed.clone()]).await.unwrap();
+    service
+        .backfill(&ada, std::slice::from_ref(&listed))
+        .await
+        .unwrap();
     service.provider.lock().messages.push(MailMessage {
         text_body: Some("\nThe body, read on open\nMore".to_owned()),
         ..listed
