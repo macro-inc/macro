@@ -129,7 +129,8 @@ owner's approval once. No value reaches the model, logs, traces or disk. Each
 call carries the wake id as `X-Macro-Agent-Session-Id`.
 
 The `vaultCredentials` capability lets the agent's own code use an item as
-an API token without holding it.
+an API token without holding it. It needs `enable-agent-teammates` and
+`enable-passwords-v1` on the agent's creator (enforced by the vault).
 `httpRequest`, `socketConnect` and `socketListen` run in the agent's own process,
 which fetches the value with its key (`POST …/items/{item}/credential` with
 `X-Macro-Credential-Delivery: 1`, which the relay strips from scripts),
