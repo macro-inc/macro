@@ -31,6 +31,8 @@ export type Lane = {
   readonly computer: boolean;
   readonly role?: Role;
   readonly attempt: number;
+  /** How many of the job's runs before this one failed without a final word: 0, 1 or 2. */
+  readonly failedRuns: number;
 };
 
 /**

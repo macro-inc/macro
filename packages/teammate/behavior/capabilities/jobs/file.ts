@@ -74,6 +74,7 @@ export const JobHeader = z
     not_before: z.string().optional(),
     updated_at: z.string(),
     attempts: z.number().int().nonnegative(),
+    failed_runs: z.number().int().nonnegative(),
     ack: FileDelivery.optional(),
     /** The latest run. */
     run: z
@@ -186,6 +187,7 @@ export const toFile = (digest: Digest): string => {
     not_before: digest.notBefore,
     updated_at: digest.updatedAt,
     attempts: digest.attempts,
+    failed_runs: digest.failedRuns,
     ack: digest.ack === undefined ? undefined : toFileDelivery(digest.ack),
     run:
       digest.run === undefined
@@ -334,6 +336,7 @@ export const fromFile = (text: string, id: string): FromFile => {
     notBefore: header.not_before,
     updatedAt: header.updated_at,
     attempts: header.attempts,
+    failedRuns: header.failed_runs,
     ack: header.ack === undefined ? undefined : fromFileDelivery(header.ack),
     run:
       header.run === undefined

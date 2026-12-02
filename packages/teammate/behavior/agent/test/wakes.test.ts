@@ -14,10 +14,14 @@ test("a wake started in a job's lane is that job's; any other wake has none", as
     await Promise.resolve();
     registry.started(event({}), id);
   };
-  await inLane({ jobId: 'j1', computer: false, attempt: 1 }, () => wake('w1'));
+  await inLane(
+    { jobId: 'j1', computer: false, attempt: 1, failedRuns: 0 },
+    () => wake('w1')
+  );
   await Promise.all([
-    inLane({ jobId: 'j2', computer: true, role: 'deep', attempt: 2 }, () =>
-      wake('w2')
+    inLane(
+      { jobId: 'j2', computer: true, role: 'deep', attempt: 3, failedRuns: 2 },
+      () => wake('w2')
     ),
     wake('w3'),
   ]);
@@ -25,12 +29,14 @@ test("a wake started in a job's lane is that job's; any other wake has none", as
     jobId: 'j1',
     computer: false,
     attempt: 1,
+    failedRuns: 0,
   });
   expect(registry.lane('w2')).toEqual({
     jobId: 'j2',
     computer: true,
     role: 'deep',
-    attempt: 2,
+    attempt: 3,
+    failedRuns: 2,
   });
   expect(registry.lane('w3')).toBeUndefined();
 });

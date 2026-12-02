@@ -13,6 +13,7 @@ import type { Source } from '@macro-inc/muppet/core/event';
 import type { Started } from '@macro-inc/muppet/utilities/boot';
 import type { Fired, Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { isoText } from '@macro-inc/muppet/utilities/time';
+import { budgetRefused } from '../../agent/budget.ts';
 import type { Trace } from '../../agent/trace.ts';
 import { inLane } from '../../agent/wakes.ts';
 import type { Conversation, Incoming } from '../../capabilities/chat/entry.ts';
@@ -121,7 +122,11 @@ export const pool = (size: number): Pool => ({
 });
 
 /** How a run's wake ended, for the job. */
-export const wokeAs = (woke: Woke): 'done' | 'failed' | 'timed_out' => {
+export const wokeAs = (
+  woke: Woke
+): 'done' | 'failed' | 'timed_out' | 'refused' => {
+  // The budget refused the wake: the run never happened.
+  if (woke.kind === 'failed' && budgetRefused(woke.error)) return 'refused';
   const { outcome, category } = wakeOutcome(woke);
   if (outcome === 'done') return 'done';
   return category === 'timed_out' ? 'timed_out' : 'failed';
@@ -212,7 +217,7 @@ const lineFor = (
 export const settle = async (
   context: Runner,
   jobId: string,
-  woke: 'done' | 'failed' | 'timed_out'
+  woke: 'done' | 'failed' | 'timed_out' | 'refused'
 ): Promise<Digest | undefined> => {
   const { clock, schedules, boot } = context;
   await schedules.remove(quietName(jobId));
@@ -262,6 +267,7 @@ const runJob = async (
           computer: job.computer,
           ...(job.role === undefined ? {} : { role: job.role }),
           attempt: job.attempts,
+          failedRuns: job.failedRuns,
         },
         () => context.wake(asked)
       ).catch(

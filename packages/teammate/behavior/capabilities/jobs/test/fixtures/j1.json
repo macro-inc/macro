@@ -15,6 +15,7 @@
   "queuedAt": "2026-12-01T09:59:00Z",
   "updatedAt": "2026-12-01T10:09:00Z",
   "attempts": 1,
+  "failedRuns": 0,
   "ack": {
     "status": "posted",
     "messageId": "m1"
