@@ -94,9 +94,14 @@ channel message tools change a message as their bot only when
 - Posts and edits fill in the size of each `static/image` and `static/video`
   attachment sent without one (`MessageService::fill_media_sizes`), so every
   client can reserve its space. Every composition that posts or edits for
-  people or agents calls `with_media_sizes`; the default reads nothing. A
-  file that can't be measured (HEIC, WebM, a failed read, 5 s) keeps no size
-  and still posts, logged as a warning; clients draw a fallback box for it.
+  people or agents calls `with_media_sizes`; the default reads nothing and
+  logs each unsized upload as unreadable. A file already on the message keeps
+  its stored size and is never re-read: the repository matches attachments by
+  file and size, so a new size would replace the row. A file that can't be
+  measured (an unknown format, a failed read, 5 s) keeps no size and still
+  posts, logged as a warning; clients draw a fallback box for it. The local
+  stack's static file URL is the API service, which serves no `/file/{id}`,
+  so local posts stay unsized.
 
 - A new `ThreadAnchor` kind also needs a migration that admits its `type` in
   `comms_message_threads_anchor_check` (a `NOT VALID` add, then a `VALIDATE`),

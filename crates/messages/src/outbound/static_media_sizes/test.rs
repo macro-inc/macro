@@ -177,3 +177,72 @@ async fn a_missing_file_is_an_error() {
     let sizes = StaticFileMediaSizes::new(StaticFileServiceClient::new("key".into(), server.uri()));
     assert!(sizes.size(StaticMediaKind::Image, FILE_ID).await.is_err());
 }
+
+/// A Matroska element with an eight-byte size.
+fn ebml(id: u32, payload: &[u8]) -> Vec<u8> {
+    let mut bytes: Vec<u8> = id
+        .to_be_bytes()
+        .into_iter()
+        .skip_while(|b| *b == 0)
+        .collect();
+    bytes.push(0x01);
+    bytes.extend_from_slice(&(payload.len() as u64).to_be_bytes()[1..]);
+    bytes.extend_from_slice(payload);
+    bytes
+}
+
+/// A browser screen recording: header, one video track, then its media.
+fn webm(width: u16, height: u16) -> Vec<u8> {
+    let video = ebml(
+        0xE0,
+        &[
+            ebml(0xB0, &width.to_be_bytes()),
+            ebml(0xBA, &height.to_be_bytes()),
+        ]
+        .concat(),
+    );
+    let track = ebml(0xAE, &[ebml(0x83, &[1]), video].concat());
+    let segment = [
+        ebml(0x1654_AE6B, &track),
+        ebml(0x1F43_B675, &vec![0; 1024 * 1024]),
+    ]
+    .concat();
+    [
+        ebml(0x1A45_DFA3, &ebml(0x4282, b"webm")),
+        ebml(0x1853_8067, &segment),
+    ]
+    .concat()
+}
+
+#[tokio::test]
+async fn a_webm_video_is_measured_from_its_first_bytes() {
+    let (server, _ranges, sizes) = serve(webm(1280, 720)).await;
+    let size = sizes.size(StaticMediaKind::Video, FILE_ID).await.unwrap();
+    assert_eq!(
+        size,
+        Some(StaticMediaSize {
+            width: 1280,
+            height: 720
+        })
+    );
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_range_that_claims_a_shorter_file_than_its_header_is_unknown() {
+    let server = MockServer::start().await;
+    // A movie box running to the end of a file said to be 4 bytes long.
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(206)
+                .insert_header("content-range", "bytes 0-7/4")
+                .set_body_bytes(b"\0\0\0\0moov".as_slice()),
+        )
+        .mount(&server)
+        .await;
+    let sizes = StaticFileMediaSizes::new(StaticFileServiceClient::new("key".into(), server.uri()));
+    assert_eq!(
+        sizes.size(StaticMediaKind::Video, FILE_ID).await.unwrap(),
+        None
+    );
+}

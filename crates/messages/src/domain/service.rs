@@ -382,7 +382,7 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
         input.mentions = self
             .validate_references(&access, input.mentions, &input.attachments)
             .await?;
-        self.fill_media_sizes(&mut input.attachments).await;
+        self.fill_media_sizes(&mut input.attachments, &[]).await;
         let canonical_root_id = match parent {
             MessageParent::Call(call_id) => {
                 if input.thread_id.is_some_and(|root| root != call_id) {
@@ -593,7 +593,8 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
             )
             .await?;
         if let Some(attachments) = input.attachments.as_mut() {
-            self.fill_media_sizes(attachments).await;
+            self.fill_media_sizes(attachments, &current.attachments)
+                .await;
         }
         // Reconciliation may repeat a bot's final reply after a process died
         // between patching it and recording success. Identical content must
@@ -866,11 +867,28 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
     /// Sizes a sender gave are kept. A file that can't be measured keeps no
     /// size and the message still goes out: clients then draw a fallback box.
     #[tracing::instrument(skip_all, fields(media.unsized = tracing::field::Empty))]
-    async fn fill_media_sizes(&self, attachments: &mut [NewAttachment]) {
+    async fn fill_media_sizes(
+        &self,
+        attachments: &mut [NewAttachment],
+        existing: &[MessageAttachment],
+    ) {
         let missing: Vec<_> = attachments
             .iter_mut()
             .filter(|attachment| attachment.width.is_none() || attachment.height.is_none())
             .filter_map(|attachment| {
+                // A file already on the message keeps the size it was stored
+                // with, so an edit that resends it unsized neither reads it
+                // again nor changes its identity (the repository matches
+                // attachments by file and size).
+                if let Some(kept) = existing.iter().find(|kept| {
+                    kept.entity_id == attachment.entity_id
+                        && MessageReferenceKind::parse(&kept.entity_type)
+                            == MessageReferenceKind::parse(&attachment.entity_type)
+                }) {
+                    attachment.width = kept.width;
+                    attachment.height = kept.height;
+                    return None;
+                }
                 let kind = match MessageReferenceKind::parse(&attachment.entity_type)? {
                     MessageReferenceKind::StaticImage => StaticMediaKind::Image,
                     MessageReferenceKind::StaticVideo => StaticMediaKind::Video,
@@ -889,11 +907,13 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
             |(attachment, kind, file_id)| async move {
                 match media_sizes.size(kind, file_id).await {
                     Ok(Some(size)) => {
-                        if let (Ok(width), Ok(height)) =
-                            (i32::try_from(size.width), i32::try_from(size.height))
-                        {
-                            attachment.width = Some(width);
-                            attachment.height = Some(height);
+                        let side = |n: u32| i32::try_from(n).ok().filter(|n| *n > 0);
+                        match (side(size.width), side(size.height)) {
+                            (Some(width), Some(height)) => {
+                                attachment.width = Some(width);
+                                attachment.height = Some(height);
+                            }
+                            _ => tracing::warn!(%file_id, ?kind, "attachment size out of range"),
                         }
                     }
                     Ok(None) => {

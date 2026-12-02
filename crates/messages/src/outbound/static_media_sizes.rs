@@ -4,6 +4,7 @@
 
 use crate::domain::ports::{StaticMediaKind, StaticMediaSize, StaticMediaSizes};
 use media_shape::PixelSize;
+use media_shape::matroska;
 use media_shape::mp4::{self, BoxExtent};
 use rootcause::Report;
 use rootcause::compat::IntoRootcause as _;
@@ -17,10 +18,14 @@ mod test;
 
 /// An image's headers sit in its first bytes; EXIF blocks are at most 64 KiB.
 const IMAGE_PREFIX: u64 = 256 * 1024;
-/// The most bytes read to find an image's size when its prefix isn't enough.
-const IMAGE_MAX: u64 = 32 * 1024 * 1024;
+/// The most bytes read to find an image's size when its prefix isn't enough
+/// (a TIFF whose directory follows its pixels). Ten such images in one
+/// message stay under 100 MiB of reads.
+const IMAGE_MAX: u64 = 8 * 1024 * 1024;
 /// Bytes read at a time while walking a video's top-level boxes.
 const BOX_CHUNK: u64 = 64 * 1024;
+/// A Matroska or WebM file's tracks follow its short header elements.
+const MATROSKA_PREFIX: u64 = 1024 * 1024;
 /// Top-level boxes walked before giving up on finding the movie box.
 const MAX_BOXES: u8 = 32;
 /// The largest movie box read. Hours of video stay well under it.
@@ -64,9 +69,20 @@ impl StaticFileMediaSizes {
     }
 
     /// Walk the top-level boxes to the movie box, which a camera often
-    /// writes after the media data, and read only that box.
+    /// writes after the media data, and read only that box. Matroska and
+    /// WebM are measured from their first bytes.
     async fn video_size(&self, file_id: &str) -> Result<Option<PixelSize>, Report> {
         let mut chunk = self.read(file_id, 0, BOX_CHUNK).await?;
+        if matroska::is_matroska(&chunk.bytes) {
+            if let Some(size) = matroska::matroska_size(&chunk.bytes) {
+                return Ok(Some(size));
+            }
+            if (chunk.bytes.len() as u64) < BOX_CHUNK {
+                return Ok(None);
+            }
+            let prefix = self.read(file_id, 0, MATROSKA_PREFIX).await?;
+            return Ok(matroska::matroska_size(&prefix.bytes));
+        }
         let mut chunk_start = 0;
         let mut offset = 0;
         for _ in 0..MAX_BOXES {
@@ -93,11 +109,16 @@ impl StaticFileMediaSizes {
                 continue;
             }
             let header_len = u64::from(header.header_len);
-            let payload_len = box_len.map_or(MOOV_MAX, |len| len - header_len);
+            // A file that ends inside the movie box's header has no movie.
+            let Some(payload_len) =
+                box_len.map_or(Some(MOOV_MAX), |len| len.checked_sub(header_len))
+            else {
+                return Ok(None);
+            };
             if payload_len > MOOV_MAX {
                 return Ok(None);
             }
-            let payload_start = offset + header_len;
+            let payload_start = offset.saturating_add(header_len);
             let in_chunk = usize::try_from(payload_start - chunk_start)
                 .ok()
                 .zip(usize::try_from(payload_len).ok())

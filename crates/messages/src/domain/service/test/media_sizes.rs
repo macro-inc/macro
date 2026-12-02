@@ -200,3 +200,85 @@ async fn uploads_added_by_an_edit_are_measured() {
         [("static/video".into(), Some(1080), Some(1920))]
     );
 }
+
+#[tokio::test]
+async fn files_already_on_the_message_keep_their_stored_size_without_a_read() {
+    let mut repo = channel_repo();
+    let kept = |id: u128, file: u128, size: Option<(i32, i32)>| MessageAttachment {
+        id: Uuid::from_u128(id),
+        entity_type: "static/image".into(),
+        entity_id: Uuid::from_u128(file).to_string(),
+        width: size.map(|(width, _)| width),
+        height: size.map(|(_, height)| height),
+        created_at: Utc::now(),
+    };
+    // File 1 was stored before sizes were measured; reading it now would
+    // change its identity in the repository and announce a remove and add.
+    repo.message.attachments = vec![kept(601, 3, Some((640, 480))), kept(602, 1, None)];
+    let sizes = sizes();
+    let service = MessageService::new(repo.clone(), Events::default())
+        .with_references(ReferenceAccess {
+            allowed: true,
+            checked: Arc::default(),
+        })
+        .with_media_sizes(sizes.clone());
+
+    service
+        .patch(
+            channel_access(),
+            repo.message.id,
+            MessagePatch {
+                attachments: AttachmentChange::Replace(vec![
+                    attachment("static/image", 3, None),
+                    attachment("static/image", 1, None),
+                    attachment("static/video", 2, None),
+                ]),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let edits = repo.edits.lock().unwrap();
+    assert_eq!(
+        stored_sizes(edits[0].attachments.as_deref().unwrap()),
+        [
+            ("static/image".into(), Some(640), Some(480)),
+            ("static/image".into(), None, None),
+            ("static/video".into(), Some(1080), Some(1920)),
+        ]
+    );
+    assert_eq!(
+        *sizes.asked.lock().unwrap(),
+        [(StaticMediaKind::Video, Uuid::from_u128(2))]
+    );
+}
+
+#[tokio::test]
+async fn a_measured_side_of_zero_is_not_stored() {
+    let repo = channel_repo();
+    let mut sizes = sizes();
+    sizes.known.insert(
+        Uuid::from_u128(5),
+        StaticMediaSize {
+            width: 0,
+            height: 900,
+        },
+    );
+    let service = MessageService::new(repo.clone(), Events::default())
+        .with_references(ReferenceAccess {
+            allowed: true,
+            checked: Arc::default(),
+        })
+        .with_media_sizes(sizes);
+    let mut input = post_input();
+    input.attachments = vec![attachment("static/image", 5, None)];
+
+    service.post(channel_access(), input).await.unwrap();
+
+    let creates = repo.creates.lock().unwrap();
+    assert_eq!(
+        stored_sizes(&creates[0].input.attachments),
+        [("static/image".into(), None, None)]
+    );
+}

@@ -658,7 +658,8 @@ pub trait StaticMediaSizes: Send + Sync + 'static {
 }
 
 /// Compositions that never receive uploaded media, such as readers. A
-/// composition that posts or edits messages wires a real reader.
+/// composition that posts or edits messages wires a real reader; one that
+/// doesn't logs every unsized upload as unreadable, naming this cause.
 pub struct NoStaticMediaSizes;
 #[async_trait::async_trait]
 impl StaticMediaSizes for NoStaticMediaSizes {
@@ -667,7 +668,9 @@ impl StaticMediaSizes for NoStaticMediaSizes {
         _: StaticMediaKind,
         _: Uuid,
     ) -> Result<Option<StaticMediaSize>, rootcause::Report> {
-        Ok(None)
+        Err(rootcause::report!(
+            "this message service has no media size reader (with_media_sizes)"
+        ))
     }
 }
 
