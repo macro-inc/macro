@@ -3,7 +3,11 @@
 
 use crate::parse::{ParsedXmlText, TextSegment};
 use nom::{
-    IResult, Parser, bytes::complete::take_while1, character::complete::char, sequence::preceded,
+    IResult, Parser,
+    bytes::complete::{tag_no_case, take_until, take_while1},
+    character::complete::char,
+    combinator::recognize,
+    sequence::preceded,
 };
 
 #[cfg(test)]
@@ -21,40 +25,100 @@ fn handle(input: &str) -> IResult<&str, &str> {
 /// Every handle written as `@handle` in plain text, in order, as written.
 ///
 /// Only someone being addressed counts: not mention chips or other `<m-*>`
-/// tags, not code (between backticks) or quoted lines (`> ...`), where
-/// `@build` is shown or repeated rather than said. The `@` must start a word
-/// and the handle must end it, so an email address (`me@build.test`), a URL
-/// (`https://site.test/@build`) or a package scope (`@build/sdk`) names no
-/// handle.
+/// tags (broken ones included), not code (inline, or fenced with ``` or
+/// `~~~`) or quoted lines (`> ...`), where `@build` is shown or repeated
+/// rather than said. The `@` must start a word and the handle must end it,
+/// so an email address (`me@build.test`), a URL (`https://site.test/@build`)
+/// or a package scope (`@build/sdk`) names no handle.
 #[must_use]
 pub fn plain_text_handles(content: &str) -> Vec<String> {
-    // Lenient: a coding request often holds a `<` (`Option<T>`) that opens no tag.
-    let parsed = ParsedXmlText::parse_lenient(content);
-
-    // Code spans can run across tags, so the text is read as one run, with a
-    // tag between two pieces of text keeping them apart.
-    let mut pieces: Vec<&str> = Vec::new();
-    for segment in &parsed.0 {
+    // Lenient: a coding request often holds a `<` (`Option<T>`) that opens no
+    // tag. A tag between two pieces of text keeps them apart.
+    let mut text = String::new();
+    for segment in &ParsedXmlText::parse_lenient(content).0 {
         match segment {
-            TextSegment::Plain(text) => pieces.push(text),
-            TextSegment::Xml(_) => pieces.push(" "),
+            TextSegment::Plain(plain) => text.push_str(plain),
+            TextSegment::Xml(_) => text.push(' '),
         }
     }
-    let text = pieces.concat();
-    let unquoted = text
-        .lines()
-        .filter(|line| !line.trim_start().starts_with('>'))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let text = without_raw_tags(&text);
 
-    // Splitting on backticks leaves text outside code at even positions,
-    // for inline code and fenced blocks alike.
-    unquoted
-        .split('`')
-        .step_by(2)
-        .flat_map(handles_in_prose)
-        .map(str::to_owned)
-        .collect()
+    let mut handles = Vec::new();
+    let mut fence: Option<&str> = None;
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+
+        // A fenced block runs from its opening fence to the next fence of
+        // the same kind.
+        if let Some(marker) = fence {
+            if trimmed.starts_with(marker) {
+                fence = None;
+            }
+            continue;
+        }
+        if let Some(marker) = FENCES
+            .into_iter()
+            .find(|marker| trimmed.starts_with(marker))
+        {
+            // A fence closed on its own line (```x```) is one line of code.
+            if !trimmed[marker.len()..].contains(marker) {
+                fence = Some(marker);
+            }
+            continue;
+        }
+
+        // A quoted line repeats someone else's words.
+        if trimmed.starts_with('>') {
+            continue;
+        }
+
+        for prose in outside_inline_code(line) {
+            handles.extend(handles_in_prose(prose).map(str::to_owned));
+        }
+    }
+    handles
+}
+
+const FENCES: [&str; 2] = ["```", "~~~"];
+
+/// A `<m-*>` tag lenient parsing kept as text because it could not read it,
+/// from its start through its closing `</m-*>`, or to the end when it has none.
+fn raw_tag(input: &str) -> IResult<&str, &str> {
+    recognize((
+        tag_no_case("<m-"),
+        take_until("</m-"),
+        take_until(">"),
+        char('>'),
+    ))
+    .parse(input)
+}
+
+/// `text` without the tags lenient parsing left raw (a broken chip), whose
+/// JSON is not something anyone typed.
+fn without_raw_tags(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    // ASCII lowercasing keeps byte offsets, so the match indexes `rest`.
+    while let Some(start) = rest.to_ascii_lowercase().find("<m-") {
+        out.push_str(&rest[..start]);
+        out.push(' ');
+        rest = raw_tag(&rest[start..]).map_or("", |(after, _)| after);
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The parts of a line outside inline code. A backtick with nothing to
+/// close it is a literal backtick, so the text after it is still prose.
+fn outside_inline_code(line: &str) -> Vec<&str> {
+    let unpaired = line.matches('`').count() % 2 == 1;
+    let (paired, tail) = match line.rfind('`') {
+        Some(last) if unpaired => (&line[..last], &line[last + 1..]),
+        _ => (line, ""),
+    };
+
+    // Splitting on backticks leaves the text outside code at even positions.
+    paired.split('`').step_by(2).chain([tail]).collect()
 }
 
 /// What may sit right before the `@` of a handle: not part of a word, an

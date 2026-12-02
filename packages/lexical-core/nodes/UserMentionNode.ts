@@ -36,6 +36,14 @@ type UserMentionConstructorOptions = {
   mentionUuid?: string;
 };
 
+/**
+ * Grok Build's (formerly Cursor) bot, `bot_id::CURSOR_BOT_ID`. Its mentions
+ * read as its handle, whatever name they were written with (older ones say
+ * Cursor), as they do in the app and `mention_utils`.
+ */
+const GROK_BUILD_PRINCIPAL_ID = 'bot|00000000-0000-0000-0000-00000000c5c5';
+const GROK_BUILD_MENTION = '@build';
+
 function getEmailLocalPart(email: string): string {
   return email.split('@')[0] || email;
 }
@@ -207,6 +215,7 @@ export class UserMentionNode extends DecoratorNode<
   }
 
   getTextContent(): string {
+    if (this.__userId === GROK_BUILD_PRINCIPAL_ID) return GROK_BUILD_MENTION;
     return this.__displayName ? `@${this.__displayName}` : '';
   }
 
