@@ -1379,7 +1379,7 @@ is drafted again. A step whose code still creates a routine inline with
 **Once** / **Repeats**, its prompt) with a note to ask AI to define it as a
 sub-routine.
 Saving a routine that defines sub-routines needs the owner's
-`enable-routine-sub-routines` flag (on in development); without it the save
+`enable-routine-sub-routines` flag (on locally without it); without it the save
 is refused with a note to start follow-up routines with
 `macro.routines.create` instead.
 

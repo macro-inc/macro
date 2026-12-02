@@ -158,6 +158,9 @@ export function SubRoutineDefinition(props: {
     props.definition.appearance as EntityAppearance | undefined;
   let tile: HTMLButtonElement | undefined;
   let nameBox: HTMLDivElement | undefined;
+  // Tab focuses the field inside the trigger, whose own focus handling
+  // never hears it: open for that focus here, hover still opens as usual.
+  const [nameFocused, setNameFocused] = createSignal(false);
   // A picker left open would change a definition no longer on the page.
   let picker: SubRoutineIconPicker | undefined;
   onCleanup(() => picker?.close());
@@ -198,14 +201,17 @@ export function SubRoutineDefinition(props: {
               </Button>
             )}
           </Show>
-          {/* The whole name on hover, while the field cuts it short. */}
+          {/* The whole name on hover or focus, while the field cuts it short. */}
           <Tooltip.Root
             measureTarget={() => nameBox?.querySelector('input') ?? undefined}
+            open={nameFocused() ? true : undefined}
           >
             <Tooltip.Trigger
               as="div"
               ref={nameBox}
               class="flex min-w-0 max-w-full flex-1 basis-40"
+              onFocusIn={() => setNameFocused(true)}
+              onFocusOut={() => setNameFocused(false)}
             >
               <InlineTitleEditor
                 value={props.definition.name}
