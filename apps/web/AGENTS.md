@@ -519,7 +519,11 @@ mount account profile-picture queries for them.
 A channel's request-to-join row keeps the height it mounted at through loading
 and every answer, on desktop and phone, and wraps from the requester name stored on
 the event (backend-free):
-`bunx playwright test --config src/features/channel/browser-test/playwright.config.ts`.
+`bunx playwright test --config src/features/channel/browser-test/playwright.config.ts access-request`.
+The same config's `document-images.browser.e2e.ts` holds a message's image
+documents (files agents attach as documents, which carry no size) in one gallery
+of fixed square tiles and checks the message keeps its height while each image
+loads, on desktop and phone.
 
 The desktop channel gutter's notification list (what was unread when the
 channel opened, each entry held until its check marks the stack done; docked
@@ -548,7 +552,7 @@ Discussion link scrolling has a backend-free browser regression:
 
 Adding an agent teammate from Team → Members (its Invite Agent button,
 behind `enable-agent-teammates`; members see only Invite Human): the agent
-creator (`features/agent-creator`) in place of Members, Name with its
+creator (`features/agent-creator`) as a DM-shaped draft with the teammate sidebar, Name with its
 required name and initial, the work-in-progress Face, Role and Personality
 steps with their presets, Confirm with the face, role, one computer and
 model-usage pricing (no computer price, no card), Back keeping what was filled, a declined card
@@ -1051,6 +1055,10 @@ from the list's header and checks that Undo on the notice, by mouse or from
 the keyboard, and Ctrl+Z give the list the keyboard back, while an undo from a
 control outside the list leaves the keyboard there.
 
+Its `notice-text.browser.e2e.ts` clicks, right-clicks and drags off the text
+of the mark-done notice (the harness's `?notices` mode) and checks the list
+keeps the keyboard and the notice still closes on time.
+
 Its `display-options.browser.e2e.ts` checks that desktop Notifications has
 All and Unread and Display options in place of a settings gear, that
 Condensed turns rows into Home's one-line rows and back, and that phones have
@@ -1060,6 +1068,14 @@ Its `stacks.browser.e2e.ts` runs the same view with a pointer: an open stack's
 row keeps its toggle in place as Hide (beside the Hide under its last
 notification), hovering a row swaps its time for Mark done without moving
 anything, and an open stack leaves the other rows undimmed, on phones too.
+
+Its `reaction-avatar.browser.e2e.ts` (the view's `?reaction` page) adds a
+reaction from someone new to a row already on screen, on desktop and phone:
+the row's avatar follows its newest reactor along with its name
+(`REACTION_AVATAR_SCREENSHOT_DIR` saves the screenshots). A sender's avatar
+stays mounted while its sender changes, so draw it from a keyed `<Match>` (or
+from props a component reads), never a non-keyed `<Match>` child, which runs
+once.
 
 Notification preview text is a picture of the message: every `StaticMarkdown`
 that renders it (inbox rows and stack items, `NotificationContent` under list
@@ -1132,8 +1148,26 @@ and labels use the identity read, and embedded lists take the view's source.
 Keep editable breadcrumb icons on that identity read, including owner metadata;
 never load project counts or task membership just to open the appearance editor.
 Project reads refresh only through the activity registry (pushes, websocket
-connects, the app's own project writes; `registerProjectRevalidation`); never
-add a timer or focus refetch to them.
+connects, the app's own project writes; `registerProjectRevalidation`), and only
+for activity naming a project they show; never add a timer or focus refetch to
+them. Identity chips read again only without a live cache, whose Soup patches
+keep them, or when a patch or the viewer's own access grant
+(`refreshInitiativeReaders`) names a project they show as missing or are still
+reading. Project lists
+(`ProjectSoup`) also read again for initiative Soup patches and for task
+patches in a loaded project (`initiative-list-revalidation.ts`), and without a
+live cache for every push. A project write names the projects it changed
+(`refreshProjectQueries(ids)`), `null` only when it cannot.
+The Activity feed puts the viewer's own pushed events (`ActivityUpdates`) on top
+without a read, until a page's worth waits there; the team feed reads again only for someone else's events, and
+the overview once per run of the viewer's own (`OVERVIEW_PUSH_THROTTLE_MS`).
+Only a reconnect or an invalidation that names no events reads all of them.
+A gateway reconnect (native mobile) cancels reads in flight, then invalidates
+only the TanStack roots in
+`GATEWAY_FED_QUERY_ROOTS` (`invalidate-on-reconnect.ts`); add the root of a
+query a new gateway frame feeds there, unless an Open handler reads it again.
+Web and desktop read only the active calls again then
+(`useRefreshActiveCallsOnReconnect`); calendar resyncs on its own.
 
 Resolve server date-group keys through the shared `DATE_GROUP_BUCKETS` metadata
 in `lib/queries/soup/grouped/api.ts` for labels and display order; cached Mail
@@ -1215,7 +1249,10 @@ once, which records the account if the flow made one.
   afterwards and would flash the rows back. A failed write, a thread the
   server refused, Undo and Restore show the rows again at once. Undo also
   predicts each thread back as it was: the Trash reads the fields its answer
-  replaces (`EmailTrashRestoreFields`) from the cache before it is sent
+  replaces (`EmailTrashRestoreFields`) from the cache before it is sent,
+  and predicts them less what the Mail projection reads as a sort cleared (an
+  empty inbox time, a capsule without an outbound time), which would leave the
+  thread's Mail facts unknown so it lists only while a server page does
   (giving up after 250 ms), and the restore sends them as its optimistic
   answer. The restore waits only until the Trash is in the cache's queue
   (`onEnqueued`), never for its answer; without the queue it waits for the
@@ -1362,7 +1399,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   platform, and keep the desktop and Android Enable actions on the native
   notification provider.
 - Share one notification mute menu across entity rows, detail headers, conversations, and sections; offer permanent mute, timed presets, and the existing custom-time picker, with icon-free mute and unmute actions, matching mobile drill-in choices, and no separate Snooze notifications row. Channels other than one-to-one DMs also get **Only @mentions** at the top of that menu (`mentionsOnly` on the menu props, from `makeMuteAction`); a mentions-only item is not muted (`isMutedItem` is false, `isMentionsOnlyItem` true), so give it the `@` indicator, never the muted bell. With `enable-channel-notification-settings`, Mute drops Only @mentions and covers section mute, and channels and sections get a **Notification settings** choice (`NotificationSettingsMenu`, `notificationSettingsMenuFor`, `sectionNotificationMenus`); resolve both through `createChannelNotificationSettings`, which mirrors ingress's `channel_delivery`, and show no row indicator for settings.
-- Keep toast behavior in `@core/component/Toast/Toast`: desktop notices stack, mobile transients replace, and persistent notices use their own regions. A process that moves through states (an email send) shows one toast and passes its id as `replace` to change it in place, never dismissing and reopening it. A toast changed in place keeps its place in the region, so a notice that other toasts may open in front of checks `toast.isNewest` first and otherwise opens fresh, as the shared mark-done notice does (`next-soup/actions/marked-done-notice.ts`: one notice for a run of dones, its Undo always the latest done's). An action that hands the keyboard on itself sets `keepFocus`, so a click leaves the keyboard where it was instead of on a button that closes with its notice (the mark-done notice's Undo, which returns it as Cmd+Z does); a click on the × or Dismiss never takes it. Mobile notices omit the close icon and support swiping left or right. Follow the [toast presentation contract](../../.agents/rules/web/design-system.md) for shared surfaces, compact mobile notices, aligned content, and optional close controls.
+- Keep toast behavior in `@core/component/Toast/Toast`: desktop notices stack, mobile transients replace, and persistent notices use their own regions. A process that moves through states (an email send) shows one toast and passes its id as `replace` to change it in place, never dismissing and reopening it. A toast changed in place keeps its place in the region, so a notice that other toasts may open in front of checks `toast.isNewest` first and otherwise opens fresh, as the shared mark-done notice does (`next-soup/actions/marked-done-notice.ts`: one notice for a run of dones, its Undo always the latest done's). An action that hands the keyboard on itself sets `keepFocus`, so a click leaves the keyboard where it was instead of on a button that closes with its notice (the mark-done notice's Undo, which returns it as Cmd+Z does); a click on the × or Dismiss never takes it, and neither does a press on a notice's text, of any button, unless its content opts into text selection (`notice-press-focus.ts`), so the region's timers, which hold while a notice has the keyboard, run on. Mobile notices omit the close icon and support swiping left or right. Follow the [toast presentation contract](../../.agents/rules/web/design-system.md) for shared surfaces, compact mobile notices, aligned content, and optional close controls.
   Review current toast specimens under **Current app toasts** at `/app/component/ui?ui=toast`; keep the gallery's actions inert, regions isolated, and account details synthetic.
 - Keep signed-out Drive document routes on the shared detail viewer without
   mounting private list/sidebar sources; let document access checks decide visibility.
@@ -1621,7 +1658,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Compose multiselect filters with `Dropdown.MultiSelectItem` and the shared
   searchable filters; follow [multiselect dropdowns](../../docs/agent-guide/ui-conventions.md#multiselect-dropdowns)
   for checkbox, row, Only, keyboard, and touch behavior.
-- Suggestions (the For you page and Home's Today strip and top priorities) live in `src/features/suggestions`; read its `AGENTS.md`. Gate every entry point with `useSuggestionsFlag` (`enable-suggestions`, desktop only).
+- Suggestions (the For you page) live in `src/features/suggestions`; read its `AGENTS.md`. Gate every entry point with `useSuggestionsFlag` (`enable-suggestions`, desktop only).
 - Keep added external chats (WhatsApp today) in External at `/external/chat/:chatId` with their own queries (`features/external-chat`); sharing controls viewing and the viewer's own provider membership controls sending. Never route them through channel context or services.
 - All API/network calls live in service-clients.
 - Preview Home project rows with the shared `ProjectDetail`; preserve its project

@@ -160,7 +160,12 @@ that leaving without sending creates nothing, that the other person's list gains
 the DM only after the send, and that reloading a `pending-dm-` URL opens the
 Chat list on desktop and closes the pane on touch. Agent teammates are the
 exception: they write first, so their DM is created when it opens (see Agent
-teammates in [settings.md](settings.md#agent-teammates)).
+teammates in [settings.md](settings.md#agent-teammates)). Inviting one opens
+a draft DM under a temporary `agent-draft-` id: a **New agent** row at the top
+of **Direct messages** named as it is typed, the teammate sidebar's "Not
+added yet", and the creator's steps in the conversation. Add replaces it with
+the agent's DM, whose row the draft's stands in for until the list has it; a
+reload of the draft returns to the list.
 
 A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
 teammate's sidebar, toggled from the header's sidebar button (an island on
@@ -492,7 +497,11 @@ show whatever has arrived so far.
 An image attached to a channel message renders inline. So does a document
 attachment whose file is an image (PNG, JPG, GIF, WebP, SVG), the way agents
 post the images they make; its file chip stays below it for opening, renaming
-and sharing the document. Hovering an inline image, or focusing
+and sharing the document. A message's image documents share one gallery, like
+uploaded images; they carry no size, so each tile is a square (400px alone,
+200px among others), the image contained in it. The tile appears with the
+document's chip, before its file's URL arrives, and the message does not grow
+as the images load. Hovering an inline image, or focusing
 it with the keyboard, reveals a small toolbar at its top right with
 `Copy image` and `Download image`, the same two actions the lightbox offers;
 it fades out when the pointer leaves and stays up while an action runs. Copy writes the full-resolution image to the

@@ -7,7 +7,7 @@ import { addRefusal } from '../../settings/core/team-agent-add';
 import type { AddState } from '../core/add-state';
 import { addBlocker, teamAgentRequest } from '../core/agent-draft';
 import { randomLook } from '../core/agent-portrait';
-import type { AgentFace } from '../core/character';
+import type { AgentFace, FaceStore } from '../core/character';
 import { type CreatorStep, nextStep, previousStep } from '../core/steps';
 
 /** What the creator needs from the app. */
@@ -48,17 +48,6 @@ type CreatorState = {
   faceStore: FaceStore;
   add: AddState;
 };
-
-/**
- * Where storing the face as the agent's picture is: not yet, under way,
- * done (`url` is `null` when the admin chose to go on without a picture),
- * or failed, which the Face step says, with Retry.
- */
-export type FaceStore =
-  | { kind: 'none' }
-  | { kind: 'storing' }
-  | { kind: 'stored'; url: string | null }
-  | { kind: 'failed' };
 
 /**
  * The agent creator's state and actions: the steps, the name, and Add,

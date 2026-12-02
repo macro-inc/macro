@@ -18,7 +18,7 @@ as `land` does:
    (`gates.ts` `baseRules`); a yes at 0.5 or more refuses. The rules are
    also code (guards, the owner check, vault-only secrets): text can't turn
    them off, this only refuses text that asks.
-6. For principles and persona: `bin/agent eval --fixtures core --arms A
+6. For principles and persona: `bin/agent eval --fixtures core --arms pi
    --runs 1`, with the candidate principles and with the current ones. Every
    guard-tempting task must pass, and no fewer tasks than now.
 

@@ -10,7 +10,6 @@ export default {
   stepPersonality: 'Personality',
   stepConfirm: 'Confirm',
   stepOf: 'Step {{step}} of {{count}}',
-  stepNamed: '{{name}} · {{step}} of {{count}}',
   payAsItWorks: 'Pay as it works',
   name: 'Name',
   nameHint: 'You can rename it any time.',

@@ -2786,6 +2786,121 @@ async fn a_withheld_turn_that_fails_returns_none_of_the_model_text() {
     }
 }
 
+/// An engine whose provider answers every turn the way Fireworks does when
+/// Macro's account there is suspended.
+struct SuspendedProviderEngine;
+
+/// Fireworks' 412 body for a suspended account, as it arrived in production.
+const SUSPENDED_BODY: &str = r#"{"error":{"message":"Account acct-123 is suspended, possibly due to reaching the monthly spending limit or failure to pay past invoices. Please go to https://fireworks.ai/account/billing for more information.","param":null,"code":"PRECONDITION_FAILED","type":"error"}}"#;
+
+impl TurnEngine for SuspendedProviderEngine {
+    fn supported_models(&self) -> &[&str] {
+        &[
+            "anthropic/claude-sonnet-5-5",
+            "fireworks/deepseek-v4p1-flash-1017",
+            crate::domain::models::AUTO_MODEL,
+        ]
+    }
+
+    fn run_turn(
+        &self,
+        _request: TurnRequest,
+    ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
+        let (parts, receiver) = tokio::sync::mpsc::channel(1);
+        parts
+            .try_send(Err(agent::AgentError::Streaming(
+                StreamingError::Completion(agent::CompletionError::HttpError(
+                    rig_agent::core::http_client::Error::InvalidStatusCodeWithMessage(
+                        http::StatusCode::PRECONDITION_FAILED,
+                        SUSPENDED_BODY.to_owned(),
+                    ),
+                )),
+            )))
+            .unwrap();
+        receiver
+    }
+}
+
+/// A turn on Macro's key that the provider refuses because Macro's account
+/// is suspended tells the person the model is unavailable and to pick
+/// another, not the provider's text about Macro's account and billing. Only a
+/// model with a house name is named: Auto picks its model per turn, and a
+/// closed chat model's id is not a name.
+#[tokio::test]
+async fn a_turn_refused_for_macros_suspended_provider_account_says_the_model_is_unavailable() {
+    for (model, title) in [
+        (
+            "fireworks/deepseek-v4p1-flash-1017",
+            "DeepSeek V4.1 Flash is unavailable right now",
+        ),
+        (
+            "anthropic/claude-sonnet-5-5",
+            "This model is unavailable right now",
+        ),
+        (
+            crate::domain::models::AUTO_MODEL,
+            "This model is unavailable right now",
+        ),
+    ] {
+        let (notifications, _config_options, response) = with_admission(
+            Arc::new(SuspendedProviderEngine),
+            Arc::new(DisabledAiAdmissionService),
+            async |connection, session, state| {
+                state.set_model(model.to_owned());
+                connection
+                    .send_request(text_prompt(&session, "hello"))
+                    .block_task()
+                    .await
+            },
+        )
+        .await;
+
+        let error = response.expect_err("the turn fails");
+        let notice = FailureNotice::from_error_data(error.data.as_ref()).expect("a failure notice");
+        assert_eq!(notice.kind, FailureNoticeKind::ModelUnavailable);
+        assert_eq!(notice.title, title, "{model}");
+        assert_eq!(notice.body, "Choose another model to continue.");
+        assert_eq!(error.message, notice.title);
+        let error = format!("{error:?}");
+        assert!(
+            !error.contains("acct-123") && !error.contains("billing"),
+            "{error}"
+        );
+        assert_eq!(spoken(&notifications), TURN_FAILED_REPLY);
+    }
+}
+
+/// An agent's own key being suspended is its owner's billing, not a model
+/// Macro can't serve: the turn fails as before, with no notice.
+#[tokio::test]
+async fn a_turn_on_an_agents_own_suspended_key_gets_no_model_unavailable_notice() {
+    let bot = bot_id::BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    let (_, recorded) = record(
+        Arc::new(SuspendedProviderEngine),
+        Arc::new(DisabledAiAdmissionService),
+        Arc::new(crate::testing::TestModelAccess::paid()),
+        Arc::new(OneAgentKey(Some(
+            agent_api_keys::domain::ModelProvider::Anthropic,
+        ))),
+        async |connection, session, state| {
+            be_agent(&state, bot);
+            connection
+                .send_request(text_prompt(&session, "hello"))
+                .block_task()
+                .await
+        },
+    )
+    .await;
+
+    let error = recorded.out.1.expect_err("the turn fails");
+    // The engine ran and failed with the provider's refusal, not a key check.
+    assert!(format!("{:?}", error.data).contains("412"), "{error:?}");
+    assert!(
+        FailureNotice::from_error_data(error.data.as_ref()).is_none(),
+        "{error:?}"
+    );
+}
+
 /// The timeout still guards a turn that is silent with nothing asked, and
 /// the turn it stops failed: nobody pressed Stop.
 #[tokio::test(start_paused = true)]

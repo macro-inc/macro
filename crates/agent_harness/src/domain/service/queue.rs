@@ -1277,7 +1277,10 @@ where
         // posting a pending reply for the waiting follow-up.
         self.revalidate_queue(session_id).await?;
         // Front of the queue, so the next prompt turn is this one's.
-        let prompted_message_id = self.sessions.next_prompt_message_id(session_id).await?;
+        let prompted_message_id = self
+            .sessions
+            .next_prompt_message_id(session_id, Some(action_id))
+            .await?;
         let announcement = self
             .announcement(session_id, action, actor, announce, prompted_message_id)
             .await?;
@@ -1532,10 +1535,16 @@ where
                 }
             }
 
-            // The turn this action opens, read before delivery appends the
-            // prompt to the log. Unchanged across a failed attempt, so a retry
-            // reports the same turn.
-            let prompted_message_id = match self.sessions.next_prompt_message_id(session_id).await {
+            // The turn this action answers in, read before delivery appends
+            // the prompt to the log. Unchanged across a failed attempt, so a
+            // retry reports the same turn: a failed delivery may already have
+            // logged the prompt, and the fold reopens that send's turn for the
+            // resend rather than opening another.
+            let prompted_message_id = match self
+                .sessions
+                .next_prompt_message_id(session_id, Some(entry.action_id))
+                .await
+            {
                 Ok(message_id) => message_id,
                 Err(error) => {
                     self.requeue_claimed(session_id, entry).await?;

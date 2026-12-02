@@ -70,7 +70,7 @@ describe('team agent draft', () => {
         name: 'Ada',
         computerOnSale: true,
         purchaseKey: 'purchase-1',
-        avatarUrl: 'https://macro.com/agent-faces/sky.svg',
+        avatarUrl: 'https://static.macro.com/file/portrait-1',
         role: '  Triage support email \n',
         personality: ' Short and warm. ',
       })
@@ -78,7 +78,7 @@ describe('team agent draft', () => {
       name: 'Ada',
       jobDescription: 'Triage support email',
       personality: 'Short and warm.',
-      avatarUrl: 'https://macro.com/agent-faces/sky.svg',
+      avatarUrl: 'https://static.macro.com/file/portrait-1',
       purchaseKey: 'purchase-1',
     });
   });

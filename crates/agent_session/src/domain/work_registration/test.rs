@@ -80,14 +80,6 @@ impl WorkRegistrationRepo for FakeRepo {
         Ok(self.states.clone())
     }
 
-    async fn has_current_registrations(
-        &self,
-        _session: AgentSessionId,
-        _ended_after: DateTime<Utc>,
-    ) -> Result<bool> {
-        Ok(true)
-    }
-
     async fn end_for_finished_pull_requests(
         &self,
         _github_key: &str,
@@ -344,4 +336,40 @@ async fn a_finished_pull_request_tells_each_session_once() {
         .unwrap();
 
     assert_eq!(signal.signalled(), vec![session]);
+}
+
+/// Every session's list-field changes reach its viewers, registered or not, once per change; log
+/// frames reach no list.
+#[tokio::test]
+async fn list_field_changes_of_any_session_signal_once_and_log_frames_do_not() {
+    let session = AgentSessionId::new();
+    let signal = RecordingSignal::default();
+    let tasks = TaskTracker::new();
+    let realtime = SessionListRealtime::new(
+        crate::domain::ports::NoOpRealtime,
+        signal.clone(),
+        tasks.clone(),
+    );
+
+    realtime
+        .publish(LogAppended {
+            turn_state: None,
+            agent_session_id: session,
+            entries: Vec::new(),
+        })
+        .await
+        .unwrap();
+    realtime.publish_updated(session).await.unwrap();
+    realtime.publish_turn_updated(session).await.unwrap();
+    realtime
+        .publish_renamed(AgentSessionRenamed {
+            agent_session_id: session,
+            name: "Renamed".to_owned(),
+        })
+        .await
+        .unwrap();
+    tasks.close();
+    tasks.wait().await;
+
+    assert_eq!(signal.signalled(), vec![session, session, session]);
 }

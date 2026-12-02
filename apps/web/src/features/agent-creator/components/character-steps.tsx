@@ -14,11 +14,11 @@ import {
 } from '../core/agent-portrait';
 import {
   type AgentFace,
+  type FaceStore,
   MAX_PROFILE_CHARS,
   PERSONALITY_PRESETS,
   type PersonalityPreset,
 } from '../core/character';
-import type { FaceStore } from '../primitives/create-agent-creator';
 import { AgentFaceAvatar } from './agent-face-avatar';
 import { PortraitColourSwatches } from './portrait/colour-swatches';
 import { PortraitBanner } from './portrait/portrait-banner';

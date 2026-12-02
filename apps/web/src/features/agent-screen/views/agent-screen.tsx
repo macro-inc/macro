@@ -63,6 +63,7 @@ export function AgentScreen(props: { model: AgentScreenModel }) {
         <span class="min-w-0 truncate">
           {agentWhileDriven(
             session.store.server?.agentHeld ?? false,
+            session.drivingMe(),
             props.model.agentName()
           )}
         </span>
