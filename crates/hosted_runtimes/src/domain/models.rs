@@ -348,7 +348,6 @@ impl Reservation {
         ComputerStatus {
             id: self.id,
             name: self.name.as_str().to_owned(),
-            size: legacy_size(self.catalog_entry.as_str()),
             vcpus: i64::from(self.resources.vcpus.get()),
             memory_gib: i64::from(self.resources.memory_gib.get()),
             disk_gib: i64::from(self.resources.disk_gib.get()),
@@ -721,10 +720,6 @@ pub struct ComputerStatus {
     /// Display name.
     #[cfg_attr(feature = "inbound", schema(value_type = String))]
     pub name: String,
-    /// Deprecated: the label of `catalog_entry` (`standard`, `large` or
-    /// `xl`), kept for clients that still show a size. Removed once none do.
-    #[cfg_attr(feature = "inbound", schema(deprecated))]
-    pub size: String,
     /// Virtual CPU count.
     pub vcpus: i64,
     /// Memory limit saved at purchase.
@@ -869,7 +864,6 @@ impl Computer {
         ComputerStatus {
             id: self.id,
             name: self.name.as_str().to_owned(),
-            size: legacy_size(self.catalog_entry.as_str()),
             vcpus: i64::from(self.resources.vcpus.get()),
             memory_gib: i64::from(self.resources.memory_gib.get()),
             disk_gib: i64::from(self.resources.disk_gib.get()),
@@ -933,7 +927,6 @@ impl ComputerRecord {
                 id: *id,
                 status: ComputerStatusKind::NeedsAttention,
                 name: display.name.clone(),
-                size: legacy_size(&display.catalog_entry),
                 vcpus: display.vcpus,
                 memory_gib: display.memory_gib,
                 disk_gib: display.disk_gib,
@@ -1009,14 +1002,3 @@ impl<'de> Deserialize<'de> for ComputerName {
 
 #[cfg(test)]
 mod test;
-
-/// The size label old clients show for a computer: its catalog entry's
-/// label, or `standard` for any other entry.
-fn legacy_size(catalog_entry: &str) -> String {
-    match catalog_entry.split_once('@') {
-        Some(("large", _)) => "large",
-        Some(("xl", _)) => "xl",
-        _ => "standard",
-    }
-    .to_owned()
-}

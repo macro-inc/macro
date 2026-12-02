@@ -225,16 +225,11 @@ async fn registered_routes_reject_detached_fleet_without_side_effects() {
             (
                 Method::POST,
                 "/team/computers".to_owned(),
-                r#"{"size":"standard","purchaseKey":"buy-dialog-1"}"#.to_owned(),
+                r#"{"purchaseKey":"buy-dialog-1"}"#.to_owned(),
             ),
             (
                 Method::GET,
                 "/team/computers/offer".to_owned(),
-                String::new(),
-            ),
-            (
-                Method::GET,
-                "/team/computers/offers".to_owned(),
                 String::new(),
             ),
             (
@@ -311,10 +306,9 @@ async fn registered_routes_preserve_rollout_denials() {
         (
             Method::POST,
             "/team/computers",
-            r#"{"size":"standard","purchaseKey":"buy-dialog-1"}"#,
+            r#"{"purchaseKey":"buy-dialog-1"}"#,
         ),
         (Method::GET, "/team/computers/offer", ""),
-        (Method::GET, "/team/computers/offers", ""),
         (Method::GET, "/team/computers/purchase-offer", ""),
     ] {
         let response = router
@@ -659,10 +653,9 @@ async fn send(
     )
 }
 
-/// Clients built before there was one computer list sizes and pick one: the
-/// old route answers the one computer as the `standard` size.
+/// The offer is the one computer, with no size.
 #[tokio::test]
-async fn the_old_offers_route_lists_the_one_computer_as_the_standard_size() {
+async fn the_offer_is_the_one_computer() {
     let router = attached_router();
     let (status, offer) = send(&router, Method::GET, "/team/computers/offer", "").await;
     assert_eq!(status, StatusCode::OK);
@@ -675,35 +668,33 @@ async fn the_old_offers_route_lists_the_one_computer_as_the_standard_size() {
             &serde_json::json!(100)
         )
     );
-
-    let (status, offers) = send(&router, Method::GET, "/team/computers/offers", "").await;
-    assert_eq!(status, StatusCode::OK);
-    let mut legacy = offer;
-    legacy["size"] = serde_json::json!("standard");
-    assert_eq!(offers, serde_json::json!([legacy]));
 }
 
-/// A purchase names no size; one from an older client still sends one, which
-/// is accepted and ignored.
+/// A purchase names no size, and one that does is refused.
 #[tokio::test]
-async fn a_purchase_buys_the_one_computer_whatever_size_an_old_client_sends() {
+async fn a_purchase_buys_the_one_computer_and_takes_no_size() {
     let router = attached_router();
-    for (key, body) in [
-        ("buy-dialog-1", r#"{"purchaseKey":"buy-dialog-1"}"#),
-        (
-            "buy-dialog-2",
-            r#"{"purchaseKey":"buy-dialog-2","size":"xl"}"#,
-        ),
-    ] {
-        let (status, purchased) = send(&router, Method::POST, "/team/computers", body).await;
-        assert!(status.is_success(), "{key}: {status} {purchased}");
-    }
+    let (status, purchased) = send(
+        &router,
+        Method::POST,
+        "/team/computers",
+        r#"{"purchaseKey":"buy-dialog-1"}"#,
+    )
+    .await;
+    assert!(status.is_success(), "{status} {purchased}");
+    let (status, _) = send(
+        &router,
+        Method::POST,
+        "/team/computers",
+        r#"{"purchaseKey":"buy-dialog-2","size":"xl"}"#,
+    )
+    .await;
+    assert!(status.is_client_error(), "{status}");
+
     let (_, computers) = send(&router, Method::GET, "/team/computers", "").await;
     let computers = computers.as_array().unwrap();
-    assert_eq!(computers.len(), 2);
-    for computer in computers {
-        assert_eq!(computer["vcpus"], 4);
-        assert_eq!(computer["catalogEntry"], "standard@2026-11");
-        assert_eq!(computer["size"], "standard");
-    }
+    assert_eq!(computers.len(), 1);
+    assert_eq!(computers[0]["vcpus"], 4);
+    assert_eq!(computers[0]["catalogEntry"], "standard@2026-11");
+    assert!(computers[0].get("size").is_none());
 }

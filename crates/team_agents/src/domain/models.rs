@@ -103,11 +103,6 @@ pub struct CreateTeamAgent {
     /// How the agent behaves and talks. Seeds its workspace.
     #[serde(default)]
     pub personality: String,
-    /// Deprecated and ignored: every agent gets the same computer.
-    /// Accepted so clients built before there was one computer still work.
-    #[serde(default)]
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>, deprecated))]
-    pub size: Option<serde::de::IgnoredAny>,
     /// Profile picture URL (a static file the caller uploaded).
     pub avatar_url: Option<String>,
     /// The call voice picked in the invite; `None` keeps the starter
