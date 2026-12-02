@@ -1,6 +1,12 @@
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type Page, type TestInfo, test } from '@playwright/test';
+import {
+  expect,
+  type Locator,
+  type Page,
+  type TestInfo,
+  test,
+} from '@playwright/test';
 
 // Made-up mailboxes and records from removal-adapter.ts; nothing leaves the page.
 test.beforeEach(async ({ page }) => {
@@ -24,7 +30,15 @@ async function openSettings(page: Page, query: string) {
   });
 }
 
-async function shot(page: Page, testInfo: TestInfo, name: string) {
+async function shot(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  section?: Locator
+) {
+  await section?.evaluate((element) =>
+    element.scrollIntoView({ block: 'start' })
+  );
   const path = testInfo.outputPath(`${name}.png`);
   await page.screenshot({ path });
   const directory = process.env.CRM_REMOVAL_SCREENSHOT_DIR;
@@ -85,7 +99,12 @@ test('Remove moves the counted records to the Trash, where each comes back', asy
   await expect(
     page.getByText('From member@example.com', { exact: true })
   ).toBeVisible();
-  await shot(page, testInfo, 'member-trash');
+  await shot(
+    page,
+    testInfo,
+    'member-trash',
+    page.getByRole('heading', { name: 'Trash', exact: true })
+  );
 
   await page
     .getByRole('button', {
@@ -172,7 +191,12 @@ test('an admin removes what a teammate’s mailbox added, which stops it sharing
   await expect(
     page.getByText('Stopped sharing', { exact: true })
   ).toBeVisible();
-  await shot(page, testInfo, 'admin-shared-mailboxes');
+  await shot(
+    page,
+    testInfo,
+    'admin-shared-mailboxes',
+    page.getByRole('heading', { name: 'Shared mailboxes', exact: true })
+  );
 
   await page
     .getByRole('button', { name: 'Options for riley@example.com', exact: true })
@@ -200,7 +224,12 @@ test('an admin removes what a teammate’s mailbox added, which stops it sharing
   await expect(
     page.getByText('From riley@example.com', { exact: true })
   ).toBeVisible();
-  await shot(page, testInfo, 'admin-trash');
+  await shot(
+    page,
+    testInfo,
+    'admin-trash',
+    page.getByRole('heading', { name: 'Trash', exact: true })
+  );
 
   await page
     .getByRole('button', {
