@@ -695,3 +695,18 @@ test('when Macro fails the check after the wake, the try set before it stands, a
   expect(await box.schedules.list()).toEqual([]);
   await box.stop();
 });
+
+test('a wake that owes the owner a DM they already have is not run again, and its schedule leaves', async () => {
+  const box = setup();
+  await box.disk.write(hello.deliveredFile, '2026-11-09T14:59:00Z\n');
+  await box.schedules.set('introduce', { at: '2026-11-09T15:00:00Z' });
+  await box.fire('introduce', {
+    wake: 'say hello',
+    owesOwnerDm: { ...hello, attempt: 3 },
+  });
+  await box.settle();
+  expect(box.wakes).toEqual([]);
+  expect(box.sent.filter((line) => line.startsWith(owner))).toEqual([]);
+  expect(await box.schedules.list()).toEqual([]);
+  await box.stop();
+});

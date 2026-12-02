@@ -268,6 +268,15 @@ export const heartbeatHandlers = (
               `${context.clock.now().toString()}\n`
             );
         };
+        // The owner already has it (a stop between writing that and removing
+        // the schedule): never a second one.
+        if (
+          owed?.deliveredFile !== undefined &&
+          (await disk.exists(owed.deliveredFile))
+        ) {
+          await finish();
+          return;
+        }
         if (owed !== undefined && owed.attempt > owed.tries) {
           // Every try's wake ended without the DM: the fallback, with no
           // model. One that can't be sent fires again in a minute.
