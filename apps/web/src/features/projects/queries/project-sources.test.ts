@@ -34,6 +34,8 @@ vi.mock('./create-project', () => ({ createProjectMutation: () => ({}) }));
 vi.mock('./project-soup', () => ({}));
 vi.mock('./project-identity', () => ({}));
 
+import { revalidateActivityQueries } from '@queries/activity/push-registry';
+import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { soupKeys } from '@queries/soup/keys';
 import { createProjectSources } from './project-sources';
 
@@ -200,5 +202,44 @@ it('drops deleted projects from cached Search pages after the refetch', async ()
   expect(ids).toEqual(new Set(['a']));
   expect(matches({ type: 'project' })).toBe(true);
   expect(matches({ type: 'document' })).toBe(false);
+  dispose();
+});
+
+it('reads again only the projects a write names, and only unmaintained lists', async () => {
+  mock.saveProperty.mockResolvedValue({});
+  const client = {};
+  const cache = new QueryClient();
+  const { commands: project, dispose } = createRoot((dispose) => ({
+    commands: createProjectSources(
+      {
+        update: async () => ok(undefined),
+        delete: async () => ok(undefined),
+      } as never,
+      { client: () => client as never, cacheHost: () => undefined },
+      cache,
+      () => 'viewer'
+    ).createCommands(),
+    dispose,
+  }));
+  const named = () =>
+    vi.mocked(revalidateActivityQueries).mock.calls.map(([, ids]) => ids);
+
+  await project.rename('launch', 'Launch v2');
+  await project.deleteMany(['a', 'b']);
+  await project.assignTasks('launch', ['task']);
+  expect(named()).toEqual([
+    new Set(['launch']),
+    new Set(['a', 'b']),
+    new Set(['launch']),
+  ]);
+  for (const [options] of vi.mocked(refreshActiveGraphqlSoupQueries).mock
+    .calls) {
+    expect(options).toEqual({ unmaintainedOnly: true });
+  }
+
+  // Clearing tasks' project cannot name the projects they leave.
+  vi.mocked(revalidateActivityQueries).mockClear();
+  await project.assignTasks(undefined, ['task']);
+  expect(named()).toEqual([null]);
   dispose();
 });

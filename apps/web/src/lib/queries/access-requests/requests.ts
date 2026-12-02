@@ -4,6 +4,7 @@ import { accessRequestsClient } from '@service-storage/access-requests';
 import type { ShareEntity } from '@service-storage/generated/schemas/shareEntity';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { useQueries, useQuery } from '@tanstack/solid-query';
+import { ResultAsync } from 'neverthrow';
 import type { Accessor } from 'solid-js';
 import { revalidateActivityQueries } from '../activity/push-registry';
 import { agentSessionKeys } from '../agent-session/keys';
@@ -13,10 +14,13 @@ import { invalidateExternalChat } from '../external-chats';
 import { harnessKeys } from '../harnesses/keys';
 import { refreshActiveGraphqlPreviewQueries } from '../preview/active-queries';
 import { refreshActiveGraphqlSoupQueries } from '../soup/graphql/active-queries';
+import { refreshInitiativeReaders } from '../soup/graphql/initiative-list-revalidation';
 import { soupKeys } from '../soup/keys';
 import { invalidateAllSoup } from '../soup/normalized-cache';
 import { databasesKeys, entityKeys } from '../storage/keys';
 import { accessRequestKeys } from './keys';
+
+type AccessRequestState = Awaited<ReturnType<typeof fetchAccessRequestState>>;
 
 export function fetchAccessRequestState(entity: ShareEntity, offset = 0) {
   return throwOnErr(() => accessRequestsClient.state(entity, offset));
@@ -53,19 +57,41 @@ function accessRequestStateOptions(
     enabled: !!target && enabled,
     ...ACCESS_REQUEST_STATE_READS[read],
     refetchOnWindowFocus: 'always' as const,
+    // The access_requests_changed push keeps it current; nothing polls it.
     refetchOnReconnect: 'always' as const,
-    refetchInterval: 30_000,
     throwOnError: false,
   };
 }
-export function invalidateAccessRequests(entity: ShareEntity) {
-  return queryClient.invalidateQueries({
-    queryKey: accessRequestKeys.entity(entity.entityType, entity.entityId)
-      .queryKey,
-  });
+const requestStateKey = (entity: ShareEntity) =>
+  accessRequestKeys.entity(entity.entityType, entity.entityId).queryKey;
+
+/**
+ * A read of the state already running may have started before the change,
+ * and an invalidation joins a first read rather than replacing it, so it is
+ * cancelled first.
+ */
+function cancelRequestStateReads(entity: ShareEntity) {
+  return queryClient.cancelQueries({ queryKey: requestStateKey(entity) });
 }
-export function refreshSharedAccess(entity: ShareEntity) {
+
+/** Reads `entity`'s access-request state again. */
+export async function invalidateAccessRequests(entity: ShareEntity) {
+  await cancelRequestStateReads(entity);
+  return queryClient.invalidateQueries({ queryKey: requestStateKey(entity) });
+}
+/**
+ * Someone asked for, withdrew or was refused access to `entity`
+ * (`access_requests_changed`, or the viewer's own request): only the entity's
+ * access-request state changed. External chats and runtimes show their
+ * requests in their own queries.
+ */
+export function refreshAccessRequests(entity: ShareEntity) {
   fireAndForget(invalidateAccessRequests(entity), 'access-requests');
+  refreshRequestListings(entity);
+}
+
+/** External chats and runtimes list their requests in their own queries. */
+function refreshRequestListings(entity: ShareEntity) {
   if (entity.entityType === 'external_chat') {
     invalidateExternalChat(entity.entityId);
     return;
@@ -74,9 +100,29 @@ export function refreshSharedAccess(entity: ShareEntity) {
   if (entity.entityType === 'harness') {
     queryClient.invalidateQueries({ queryKey: harnessKeys.list.queryKey });
     queryClient.invalidateQueries({ queryKey: harnessKeys.directory.queryKey });
-    return;
   }
-  // Permissions change list membership even when the item was never cached.
+}
+
+/**
+ * Access to `entity` was granted or changed (the viewer's own grant, or a
+ * request the viewer approved). External chats and runtimes show access only
+ * in the queries `refreshAccessRequests` reads.
+ */
+export function refreshGrantedAccess(entity: ShareEntity) {
+  refreshAccessRequests(entity);
+  if (entity.entityType === 'external_chat' || entity.entityType === 'harness')
+    return;
+  refreshAccessDependentReads(entity);
+}
+
+/**
+ * The viewer's own access to `entity` changed. A grant or revocation made
+ * through access requests publishes no Soup patch, and a Drive folder changes
+ * access to everything under it, so every mounted list, search, the entity's
+ * preview and its activity read again. This runs only when the viewer's own
+ * access moved, never for a reviewer.
+ */
+function refreshAccessDependentReads(entity: ShareEntity) {
   invalidateAllSoup();
   queryClient.invalidateQueries({ queryKey: soupKeys.search._def });
   fireAndForget(refreshActiveGraphqlSoupQueries(), 'access-requests');
@@ -104,6 +150,16 @@ export function refreshSharedAccess(entity: ShareEntity) {
   }
   if (entity.entityType === 'call')
     queryClient.invalidateQueries({ queryKey: callKeys._def });
+  if (entity.entityType === 'initiative')
+    // A chip that showed the project as missing reads it again.
+    fireAndForget(
+      refreshInitiativeReaders({
+        updated: new Set([entity.entityId]),
+        deleted: false,
+        taskProjects: new Set(),
+      }),
+      'access-requests'
+    );
   if (entity.entityType === 'agent_session')
     queryClient.invalidateQueries({
       queryKey: agentSessionKeys.detail(entity.entityId).queryKey,
@@ -122,6 +178,47 @@ export function refreshSharedAccess(entity: ShareEntity) {
     });
   }
 }
+
+/** The viewer's request state for `entity` read again; undefined if the read fails. */
+async function readRequestStateAgain(
+  entity: ShareEntity
+): Promise<AccessRequestState | undefined> {
+  const read = await ResultAsync.fromPromise(
+    queryClient.fetchQuery(accessRequestStateOptions(entity, true, 0, 'mount')),
+    () => undefined
+  );
+  return read.isOk() ? read.value : undefined;
+}
+
+/**
+ * `access_requests_changed` reaches the entity's reviewers and the person a
+ * change is about, without saying what changed. The request state reads again
+ * for everyone; the reads that depend on access read again only when the
+ * viewer's own access changed: never for a reviewer, and for anyone else when
+ * the state's effective level moved, or when there was none to compare or the
+ * read failed. Access request notifications refresh nothing: this push comes
+ * with each of them.
+ */
+export async function refreshAfterAccessRequestsChanged(entity: ShareEntity) {
+  const queryKey = accessRequestStateOptions(entity, true, 0, 'mount').queryKey;
+  const before = queryClient.getQueryData<AccessRequestState>(queryKey);
+  await cancelRequestStateReads(entity);
+  // Mounted states start their read now, which the comparison below joins.
+  queryClient.invalidateQueries({ queryKey: requestStateKey(entity) });
+  refreshRequestListings(entity);
+  if (entity.entityType === 'external_chat' || entity.entityType === 'harness')
+    return;
+  // A request, withdrawal or answer about someone else leaves a reviewer's
+  // own access as it was.
+  if (before?.canReview) return;
+  // Joins the read the invalidation started for a mounted state; none read
+  // from before the push survives the cancel.
+  const after = await readRequestStateAgain(entity);
+  if (after?.canReview) return;
+  if (before && after && before.accessLevel === after.accessLevel) return;
+  refreshAccessDependentReads(entity);
+}
+
 export function useAccessRequestState(
   entity: Accessor<ShareEntity | undefined>,
   enabled: Accessor<boolean> = () => true,

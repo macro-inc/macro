@@ -4,7 +4,15 @@ import { createFileDownload } from '@core/util/createFileDownload';
 import ExpandIcon from '@icon/system/regular/arrows-out-simple.svg';
 import { constrainImageDimensions } from '@macro-inc/lexical-core/utils/media';
 import { Button, cn } from '@ui';
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import {
+  createMemo,
+  createSignal,
+  For,
+  Index,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js';
 import { mediaDownloadSource } from '../queries/static-media-download';
 import { MediaImage } from './MediaImage';
 import { MediaImageActions } from './MediaImageActions';
@@ -18,6 +26,32 @@ const SINGLE_IMAGE_MAX_HEIGHT = 400;
 const MESSAGE_GALLERY_IMAGE_MAX_WIDTH = 200;
 const MESSAGE_GALLERY_IMAGE_MAX_HEIGHT = 200;
 
+/**
+ * The box a message image takes from its first frame: its own shape when the
+ * item carries a size, otherwise a square of the largest size it can take.
+ * Without a box the tile would grow from the spinner's size as the file
+ * loads, moving everything below it (document images carry no size).
+ */
+function messageImageBox(item: MediaItem | undefined, large: boolean) {
+  const maxWidth = large
+    ? SINGLE_IMAGE_MAX_WIDTH
+    : MESSAGE_GALLERY_IMAGE_MAX_WIDTH;
+  const maxHeight = large
+    ? SINGLE_IMAGE_MAX_HEIGHT
+    : MESSAGE_GALLERY_IMAGE_MAX_HEIGHT;
+  return (
+    constrainImageDimensions(
+      item?.width ?? undefined,
+      item?.height ?? undefined,
+      maxWidth,
+      maxHeight
+    ) ?? {
+      width: Math.min(maxWidth, maxHeight),
+      height: Math.min(maxWidth, maxHeight),
+    }
+  );
+}
+
 function MessageImageTile(props: {
   item: MediaItem;
   large: boolean;
@@ -25,13 +59,7 @@ function MessageImageTile(props: {
   onError?: () => void;
   onLoad?: () => void;
 }) {
-  const dimensions = () =>
-    constrainImageDimensions(
-      props.item.width ?? undefined,
-      props.item.height ?? undefined,
-      props.large ? SINGLE_IMAGE_MAX_WIDTH : MESSAGE_GALLERY_IMAGE_MAX_WIDTH,
-      props.large ? SINGLE_IMAGE_MAX_HEIGHT : MESSAGE_GALLERY_IMAGE_MAX_HEIGHT
-    );
+  const box = () => messageImageBox(props.item, props.large);
 
   return (
     // The button keeps the tile's size and frame; this wrapper only positions
@@ -40,10 +68,7 @@ function MessageImageTile(props: {
       <button
         type="button"
         class="relative flex rounded-2xl border border-edge"
-        style={{
-          width: dimensions() ? `${dimensions()!.width}px` : undefined,
-          'max-width': '100%',
-        }}
+        style={{ width: `${box().width}px`, 'max-width': '100%' }}
         onClick={props.onOpen}
         aria-label="Open image viewer"
       >
@@ -51,26 +76,48 @@ function MessageImageTile(props: {
           src={props.item.src}
           previewSrc={props.item.previewSrc}
           class="max-h-[80vh] w-full select-none rounded-2xl object-contain"
-          width={dimensions()?.width ?? props.item.width ?? undefined}
-          height={dimensions()?.height ?? props.item.height ?? undefined}
-          fallback={<MediaImage.Fallback fill={!!dimensions()} />}
+          width={box().width}
+          height={box().height}
+          fallback={<MediaImage.Fallback fill />}
           onError={props.onError}
           onLoad={props.onLoad}
           style={{
-            ...(dimensions()
-              ? {
-                  'aspect-ratio': `${dimensions()!.width} / ${dimensions()!.height}`,
-                  'max-width': `${dimensions()!.width}px`,
-                }
-              : {
-                  'max-width': `${props.large ? SINGLE_IMAGE_MAX_WIDTH : MESSAGE_GALLERY_IMAGE_MAX_WIDTH}px`,
-                }),
+            'aspect-ratio': `${box().width} / ${box().height}`,
+            'max-width': `${box().width}px`,
           }}
         />
       </button>
       <Show when={!isTouchDevice()}>
         <MediaImageActions item={props.item} />
       </Show>
+    </div>
+  );
+}
+
+/**
+ * A message image still waiting for its file's URL. Same frame and image box
+ * as `MessageImageTile`, so the tile doesn't move when the URL arrives.
+ */
+function MessageImagePlaceholder(props: { large: boolean }) {
+  const box = () => messageImageBox(undefined, props.large);
+
+  return (
+    <div class="flex max-w-full" data-media-placeholder>
+      <div
+        class="relative flex rounded-2xl border border-edge"
+        style={{ width: `${box().width}px`, 'max-width': '100%' }}
+      >
+        <div
+          class="max-h-[80vh] w-full"
+          style={{
+            'aspect-ratio': `${box().width} / ${box().height}`,
+            'max-width': `${box().width}px`,
+          }}
+        />
+        <div class="absolute inset-0">
+          <MediaImage.Fallback fill />
+        </div>
+      </div>
     </div>
   );
 }
@@ -200,10 +247,16 @@ export function MediaGrid(props: {
   onError?: (id: string) => void;
   /** An image whose file loaded (message tiles only). */
   onLoad?: (id: string) => void;
+  /** Message images still waiting for a URL, drawn after the items. */
+  placeholders?: number;
   class?: string;
 }) {
+  const placeholders = () =>
+    props.variant === 'message' ? (props.placeholders ?? 0) : 0;
   const hasSingleLargeImage = createMemo(
-    () => props.items.length === 1 && props.items[0]?.kind === 'image'
+    () =>
+      props.items.length + placeholders() === 1 &&
+      (props.items[0]?.kind ?? 'image') === 'image'
   );
 
   return (
@@ -251,6 +304,9 @@ export function MediaGrid(props: {
           </Switch>
         )}
       </For>
+      <Index each={Array.from({ length: placeholders() })}>
+        {() => <MessageImagePlaceholder large={hasSingleLargeImage()} />}
+      </Index>
     </div>
   );
 }

@@ -15,7 +15,8 @@ before changing ingestion or delivery behavior.
 - `src/inbound/kafka_consumer.rs` / `kafka_stream_consumer.rs`: ingestion
   consumers for `macro.documents`, `macro.channels`, `macro.messages`,
   `macro.webhooks`, `macro.agent_sessions`, `macro.agent_session_lifecycle`,
-  `macro.users`, and `macro.call_notifications`.
+  `macro.users`, `macro.call_notifications`, `macro.passwords`, and
+  `macro.agent_mail`.
 - `src/domain/stream.rs` / `src/inbound/stream_router.rs`: the live SSE
   stream. `StreamFeed` keeps two minutes of events (shared `Arc`s) for
   clients that ask `resume=true` with a `Last-Event-ID` (`StreamCursor`);
@@ -58,9 +59,9 @@ before changing ingestion or delivery behavior.
 ## Boundaries
 
 - Depends on: `channels`, `documents`, `messages`, `agent_session`,
-  `agent_trigger`, `user_events`, `entity_access`, `macro_event_broker`, `kafka_util`,
-  `rdkafka`, `rate_limit`, `webhook_signature`, `cursor_api_key` (KMS, `kms`
-  feature).
+  `agent_trigger`, `user_events`, `password_events`, `agent_mail_events`,
+  `entity_access`, `macro_event_broker`, `kafka_util`, `rdkafka`, `rate_limit`,
+  `webhook_signature`, `cursor_api_key` (KMS, `kms` feature).
 - Used by: `services/document_storage_service`, `crates/coding_agent_worker`,
   `services/agent_harness_service` (MCP Events: domain types, catalog, KMS cipher).
 
@@ -69,8 +70,9 @@ before changing ingestion or delivery behavior.
 - Add a new ingestible event: `src/domain/ingestion.rs` (match rule) →
   `src/inbound/kafka_consumer.rs` and `kafka_stream_consumer.rs`
   (subscribe/decode) → README's event table → its sentence in
-  `src/domain/mcp/catalog.rs` (a test fails without one). Private call notifications
-  match only the named user's personal workspace and stream.
+  `src/domain/mcp/catalog.rs` (a test fails without one). Private call
+  notifications, password and agent mail events match only the addressed
+  user's personal workspace and stream.
 - Stream audiences: `StreamAudience` in `src/domain/stream.rs`. `ContactsOf`
   (the user plus everyone who has the user in their directory) is decided per
   subscriber by one exact `WebhookContactChecker::is_contact(subscriber, user)`

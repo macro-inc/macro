@@ -10,10 +10,24 @@ type MediaPreviewProps = {
   onError?: (id: string) => void;
   /** An image whose file loaded. */
   onLoad?: (id: string) => void;
+  /** Images still waiting for a URL, drawn as tiles after the items. */
+  placeholders?: number;
 };
 
 export function MediaPreview(props: MediaPreviewProps) {
-  const [selectedIndex, setSelectedIndex] = createSignal(0);
+  // The viewer follows the item it shows, not its place: an item that gets
+  // its URL later joins the list ahead of it (image documents).
+  const [selected, setSelected] = createSignal({ id: '', index: 0 });
+  const select = (index: number) =>
+    setSelected({ id: props.items[index]?.id ?? '', index });
+  const selectedIndex = () => {
+    const { id, index } = selected();
+    if (props.items[index]?.id === id) return index;
+    return Math.max(
+      0,
+      props.items.findIndex((item) => item.id === id)
+    );
+  };
   const [viewerOpen, setViewerOpen] = createSignal(false);
 
   return (
@@ -24,8 +38,9 @@ export function MediaPreview(props: MediaPreviewProps) {
         class={props.class}
         onError={props.onError}
         onLoad={props.onLoad}
+        placeholders={props.placeholders}
         onOpen={(index) => {
-          setSelectedIndex(index);
+          select(index);
           setViewerOpen(true);
         }}
       />
@@ -34,7 +49,7 @@ export function MediaPreview(props: MediaPreviewProps) {
         open={viewerOpen()}
         onOpenChange={setViewerOpen}
         currentIndex={selectedIndex}
-        onCurrentIndexChange={setSelectedIndex}
+        onCurrentIndexChange={select}
       />
     </>
   );
