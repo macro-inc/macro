@@ -180,7 +180,7 @@ async fn service_authorizes_actor_and_validates_future_time(
         sent_undo_delay_secs: 5,
     };
     let (link, message) = identity();
-    let stranger = MacroUserIdStr::parse_from_str("macro|stranger@test.com")?;
+    let stranger = MacroUserIdStr::parse_from_str("macro|stranger@example.com")?;
     assert!(matches!(
         service
             .change_schedule(stranger, link, message, future(), None, 0)

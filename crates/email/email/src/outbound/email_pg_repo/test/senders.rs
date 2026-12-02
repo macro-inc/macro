@@ -15,7 +15,7 @@ impl EmailSenderProvider for Provider {
                 return Ok(vec![]);
             }
             Ok(vec![SendAsAddress {
-                email_address: EmailStr::try_from("resident@test.com".to_owned()).unwrap(),
+                email_address: EmailStr::try_from("resident@example.com".to_owned()).unwrap(),
                 display_name: Some("Property manager".to_owned()),
                 verified: true,
             }])
@@ -34,7 +34,7 @@ fn draft() -> CreateDraftInput {
     CreateDraftInput {
         frozen_signature_html: None,
         draft_generation: 0,
-        sender_email: Some(EmailStr::try_from("resident@test.com".to_owned()).unwrap()),
+        sender_email: Some(EmailStr::try_from("resident@example.com".to_owned()).unwrap()),
         db_id: Some(macro_uuid::generate_uuid_v7()),
         provider_id: None,
         replying_to_id: None,
@@ -72,13 +72,13 @@ async fn sender_survives_save_reopen_and_delivery_and_cannot_leak_to_another_inb
     let saved = service
         .save_draft_for_user_impl(actor(), Some(inbox_id()), input.clone())
         .await?;
-    assert_eq!(saved.sender.email, "resident@test.com");
+    assert_eq!(saved.sender.email, "resident@example.com");
     assert_eq!(saved.sender.name.as_deref(), Some("Property manager"));
     // The worker reads this same persisted contact when constructing MIME From.
     let (_, sender) =
         email_db_client::messages::get::get_message_to_send(&pool, saved.draft.db_id, inbox_id())
             .await?;
-    assert_eq!(sender.email, "resident@test.com");
+    assert_eq!(sender.email, "resident@example.com");
 
     let second_inbox = Uuid::parse_str("cccccccc-cccc-cccc-cccc-cccccccccccc")?;
     assert!(matches!(
@@ -102,7 +102,7 @@ async fn sender_survives_save_reopen_and_delivery_and_cannot_leak_to_another_inb
     assert_eq!(sent.thread_db_id, saved.draft.thread_db_id);
     let (_, sender) =
         email_db_client::messages::get::get_message_to_send(&pool, sent.db_id, inbox_id()).await?;
-    assert_eq!(sender.email, "resident@test.com");
+    assert_eq!(sender.email, "resident@example.com");
     assert!(
         service
             .send_message_for_user_impl(actor(), Some(inbox_id()), input)
