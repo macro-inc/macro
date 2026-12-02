@@ -159,6 +159,9 @@ type DataSource<T> = {
   stoppedShort?: Accessor<boolean>;
   /** Reading on through pages that held no row. */
   readingOn?: Accessor<boolean>;
+  /** The request the read-on reads for: its text sent, bound tokens and
+   * filters. */
+  readScope?: Accessor<string>;
   fetchNextPage: () => Promise<void>;
   /**
    * Full refresh (e.g. mobile pull-to-refresh): starts invalidation of every
@@ -1925,6 +1928,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       },
       stoppedShort: searchStoppedShort,
       readingOn: () => readsOnEmptyPages() && searchPages.isFetching(),
+      readScope: searchPagesScope,
       fetchNextPage: async () => {
         if (!enabled()) return;
         if (readsOnEmptyPages()) {

@@ -1091,14 +1091,15 @@ const SoupViewListContent = (props: SoupViewListProps) => {
   // already lists); Search further then reads on.
   const listScrollerSize = createElementSize(listScrollerRef);
   const [shortListRead, setShortListRead] = createSignal<{
-    search: string;
+    request: string;
     rows: number;
   }>();
+  const readRequest = () => source.readScope?.() ?? searchText();
   const shortListStalled = () => {
     const read = shortListRead();
     return (
       read !== undefined &&
-      read.search === searchText() &&
+      read.request === readRequest() &&
       rows().length <= read.rows &&
       source.hasNextPage()
     );
@@ -1127,7 +1128,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
           )
             return;
           batch(() => {
-            setShortListRead({ search: searchText(), rows: shown.length });
+            setShortListRead({ request: readRequest(), rows: shown.length });
             fireAndForget(searchFurtherPages(), 'soup-view');
           });
         });
