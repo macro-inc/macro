@@ -195,6 +195,7 @@ cards widget (`features/dynamic-ui/widgets/Cards.tsx`, through
 artifact's own database and a routine card for one of its refreshes, or for
 a routine whose knobs, code or instructions name the artifact or its
 database, when the artifact's card is in the same widget. Those cards wait
-until the widget's documents are known, so none shows and then disappears.
+until the widget's documents are known, so none shows and then disappears;
+after three seconds (a failed or offline read) they show anyway.
 The database and routines stay in Drive, search and Routines, and open from
 the Access card.

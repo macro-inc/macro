@@ -60,6 +60,7 @@ import { Cards } from './Cards';
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   setArtifactLoaded(true);
 });
 
@@ -117,4 +118,21 @@ it('never shows a database card it would take back once the artifact loads', () 
 
   setArtifactLoaded(true);
   expect(shown(view)).toEqual([`document ${ARTIFACT}`]);
+});
+
+it('shows the cards it held back once a document never loads', () => {
+  vi.useFakeTimers();
+  setArtifactLoaded(false);
+  const view = render(() => (
+    <Cards
+      items={[
+        { type: 'document', id: 'doc-1' },
+        { type: 'routine', id: 'unrelated' },
+      ]}
+    />
+  ));
+  expect(shown(view)).toEqual(['document doc-1']);
+
+  vi.advanceTimersByTime(3500);
+  expect(shown(view)).toEqual(['document doc-1', 'routine unrelated']);
 });
