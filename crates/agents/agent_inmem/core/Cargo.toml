@@ -49,6 +49,7 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 agent_fold = { workspace = true, default-features = true }
+agent_fold_core = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
 futures = { workspace = true }
 jev_classifier = { workspace = true, features = ["outbound"] }
