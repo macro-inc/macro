@@ -1149,7 +1149,7 @@ export type SetEntityPropertyErrors = {
      */
     400: unknown;
     /**
-     * No edit access to the entity
+     * Insufficient access to the entity or changed task dependencies
      */
     403: unknown;
     /**

@@ -599,7 +599,7 @@
             "description": "Invalid request or entity type"
           },
           "403": {
-            "description": "No edit access to the entity"
+            "description": "Insufficient access to the entity or changed task dependencies"
           },
           "404": {
             "description": "Entity or property not found"
