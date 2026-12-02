@@ -4,14 +4,12 @@ self-hosted-runner:
   labels:
     - db-migrator
     - linux-rust-ci-image-generation-small
-    - namespace-profile-linux-large-build;overrides.cache-tag=main-tests
     - namespace-profile-linux-large-build;overrides.cache-tag=sccache-ci
     - namespace-profile-linux-mid
     - namespace-profile-linux-mid;overrides.cache-tag=desktop-linux;job.priority=10
     - namespace-profile-linux-mid;overrides.cache-tag=desktop-windows-frontend
     - namespace-profile-linux-mid;overrides.cache-tag=desktop-windows-frontend;job.priority=10
     - namespace-profile-linux-mid;overrides.cache-tag=firecracker-image
-    - namespace-profile-linux-mid;overrides.cache-tag=main-tests-web
     - namespace-profile-linux-mid;overrides.cache-tag=observability-image
     - namespace-profile-linux-mid;overrides.cache-tag=observability-image;job.priority=10
     - namespace-profile-linux-mid;overrides.cache-tag=web-ci
@@ -24,7 +22,6 @@ self-hosted-runner:
     - namespace-profile-linux-small
     - namespace-profile-linux-small;job.priority=10
     - namespace-profile-linux-small;job.priority=50
-    - namespace-profile-linux-small;overrides.cache-tag=main-tests
     - namespace-profile-linux-small;overrides.cache-tag=nix-checks
     - namespace-profile-linux-small;overrides.cache-tag=sccache-ci
     - namespace-profile-linux-small;overrides.cache-tag=web-ci

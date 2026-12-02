@@ -143,6 +143,8 @@ fn the_alert_reads_the_last_pass_the_base_job_found() {
     );
 }
 
+const UNAVAILABLE: &str = "unavailable";
+
 /// Runs `scripts/main_tests_base.sh` with `gh` faked by `runs` (the shas of
 /// passing runs, newest first) and `statuses` (the compare API's status for
 /// each sha; a missing sha fails, like an unknown commit). Returns what it
@@ -154,14 +156,17 @@ fn find_base(event: &str, runs: &[&str], statuses: &[(&str, &str)]) -> (String, 
         .iter()
         .map(|(sha, status)| format!("{sha} {status}\n"))
         .collect();
-    std::fs::write(dir.path().join("runs"), runs.join("\n") + "\n").expect("runs");
+    // `UNAVAILABLE` stands for a history the API does not return.
+    if runs != [UNAVAILABLE] {
+        std::fs::write(dir.path().join("runs"), runs.join("\n") + "\n").expect("runs");
+    }
     std::fs::write(dir.path().join("statuses"), statuses).expect("statuses");
     std::fs::write(
         &fake,
         r#"#!/usr/bin/env bash
 set -euo pipefail
 case "$2" in
-  */runs\?*) cat "$FAKE/runs" ;;
+  */runs\?*) [ -f "$FAKE/runs" ] || exit 22; cat "$FAKE/runs" ;;
   */compare/*)
     sha=${2##*/compare/}; sha=${sha%%...*}
     line=$(grep "^$sha " "$FAKE/statuses") || exit 1
@@ -243,5 +248,14 @@ fn the_sweep_and_a_run_by_hand_test_everything() {
     for event in ["schedule", "workflow_dispatch"] {
         let (output, _) = find_base(event, &["older"], &[("older", "ahead")]);
         assert_eq!(output, "last_green=older\nsha=\n", "{event}");
+    }
+}
+
+/// The history is context: without it every suite runs, for any event.
+#[test]
+fn without_the_history_every_suite_runs() {
+    for event in ["push", "schedule", "workflow_dispatch"] {
+        let (output, _) = find_base(event, &[UNAVAILABLE], &[]);
+        assert_eq!(output, "last_green=\nsha=\n", "{event}");
     }
 }

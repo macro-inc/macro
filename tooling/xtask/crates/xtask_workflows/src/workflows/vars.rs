@@ -136,13 +136,26 @@ pub const CI_SCCACHE_NAME: &str = "sccache-ci";
 /// volume.
 pub const WEB_CI_CACHE_TAG: &str = "web-ci";
 
-/// The runner volume of `Main Tests`' web suites, which no pull request job
-/// writes ([`super::web_app_check_main::main_web_runner`]).
+/// The runner volume and remote sccache of `Main Tests`' web suites on
+/// `main`, which no pull request job writes
+/// ([`super::web_app_check_main::main_web_runner`]).
 pub const MAIN_TESTS_WEB_CACHE_TAG: &str = "main-tests-web";
 
-/// The runner volume of `Main Tests`' workspace suite, which no pull request
-/// job writes.
+/// The runner volume and remote sccache of `Main Tests`' workspace suite on
+/// `main`, which no pull request job writes.
 pub const MAIN_TESTS_CACHE_TAG: &str = "main-tests";
+
+/// `main` when the workflow runs on `main`, else `branch`: the cache a `Main
+/// Tests` job uses. A run by hand on another branch tests that branch's code,
+/// so it uses the caches pull requests write, and only `main`'s code writes
+/// the caches `main`'s verdict reads.
+pub fn on_main_or(main: &str, branch: &str) -> String {
+    gh_workflow::expr::typed::github()
+        .git_ref()
+        .eq("refs/heads/main")
+        .then_else(main.to_owned(), branch.to_owned())
+        .to_string()
+}
 
 /// Nix-only PR checks. They read a Nix store back, so they stay off the small
 /// profile's default volume, where other jobs would overwrite that store.

@@ -16,7 +16,7 @@ fn path_check_compares_with_the_last_pass() {
     let path_check = &workflow["jobs"]["path-check"];
     assert_eq!(
         path_check["outputs"]["should_run"],
-        "${{ (inputs.base == '' || steps.filter.outputs.should_run == 'true') && 'true' || 'false' }}"
+        "${{ (inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true') && 'true' || 'false' }}"
     );
     let steps = path_check["steps"].as_sequence().expect("steps");
     // Every blob: the package selection checks the base out when a manifest
@@ -74,16 +74,94 @@ fn test_job_uploads_its_junit_reports_and_reads_no_secret() {
     assert!(!yaml.contains("${{ secrets."), "{yaml}");
 }
 
-/// No cache a pull request job writes reaches the suite: its own runner
-/// volume, and no Nix seed.
+/// On `main`, no cache a pull request job writes reaches the suite: its own
+/// runner volume and remote sccache, code-mode assets built on that volume,
+/// a selector built from the tested tree, and no Nix seed. A run by hand on
+/// another branch uses the pull requests' caches.
 #[test]
 fn test_job_reads_no_cache_a_pull_request_writes() {
+    use crate::workflows::vars;
     let workflow = workflow();
-    let tag = format!("cache-tag={}", crate::workflows::vars::MAIN_TESTS_CACHE_TAG);
+    let tag = format!(
+        "cache-tag={}",
+        vars::on_main_or(vars::MAIN_TESTS_CACHE_TAG, vars::CI_CACHE_TAG)
+    );
+    assert_eq!(
+        tag,
+        "cache-tag=${{ github.ref == 'refs/heads/main' && 'main-tests' || 'sccache-ci' }}"
+    );
     for id in ["path-check", "test"] {
         let job = serde_yaml::to_string(&workflow["jobs"][id]).expect("job");
         assert!(job.contains(&tag), "{id}: {job}");
         assert!(!job.contains("seed-cache"), "{id}: {job}");
+    }
+    let path_check = serde_yaml::to_string(&workflow["jobs"]["path-check"]).expect("job");
+    assert!(!path_check.contains("nsc cache sccache"), "{path_check}");
+    let test = &workflow["jobs"]["test"];
+    let step = |name: &str| {
+        test["steps"]
+            .as_sequence()
+            .expect("steps")
+            .iter()
+            .find(|step| step["name"] == name)
+            .unwrap_or_else(|| panic!("no step {name}"))
+            .clone()
+    };
+    assert_eq!(
+        step("Configure Namespace remote sccache")["env"]["NAMESPACE_SCCACHE_NAME"],
+        vars::on_main_or(vars::MAIN_TESTS_CACHE_TAG, vars::CI_SCCACHE_NAME).as_str()
+    );
+    assert_eq!(
+        step("Build code-mode assets")["env"]["CODE_MODE_ASSETS_LOCAL"],
+        vars::on_main_or("true", "").as_str()
+    );
+}
+
+/// A change to how `Main Tests` runs the suite runs all of it.
+#[test]
+fn a_change_to_the_suite_runs_all_of_it() {
+    let workflow = workflow();
+    let path_check = &workflow["jobs"]["path-check"];
+    let steps = path_check["steps"].as_sequence().expect("steps");
+    let filter = steps
+        .iter()
+        .find(|step| step["id"] == "filter")
+        .expect("filter step");
+    assert!(
+        filter["with"]["filters"].as_str().expect("filters").ends_with(
+            "suite_changed:\n  - '.github/workflows/main_tests.yml'\n  - '.github/workflows/cloud_storage_tests.yml'\n  - '.github/actions/**'\n  - 'tooling/xtask/crates/xtask_workflows/**'\n"
+        ),
+        "{filter:?}"
+    );
+    let selector = steps
+        .iter()
+        .find(|step| step["id"] == "nextest-filter")
+        .expect("selector step");
+    assert_eq!(
+        selector["env"]["SUITE_CHANGED"],
+        "${{ steps.filter.outputs.suite_changed }}"
+    );
+}
+
+/// Each report is kept only once the run that writes it ran, and a report
+/// an earlier job left is cleared before anything can fail.
+#[test]
+fn reports_are_kept_only_after_their_run() {
+    let workflow = workflow();
+    let steps = workflow["jobs"]["test"]["steps"].as_sequence().expect("steps").clone();
+    let at = |name: &str| {
+        steps
+            .iter()
+            .position(|step| step["name"] == name)
+            .unwrap_or_else(|| panic!("no step {name}"))
+    };
+    assert!(at("Clear the last JUnit report") < at("Setup Nix"));
+    for name in ["nextest", "deno", "opensearch"] {
+        let keep = &steps[at(&format!("Keep the {name} JUnit report"))];
+        assert_eq!(
+            keep["if"],
+            format!("always() && steps.{name}.outcome != 'skipped'")
+        );
     }
 }
 

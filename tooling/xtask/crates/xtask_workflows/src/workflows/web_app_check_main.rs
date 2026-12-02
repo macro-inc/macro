@@ -35,12 +35,25 @@ pub(crate) fn mid_web_runner() -> runners::RunnerLabel {
 }
 
 /// [`mid_web_runner`] for the suites `Main Tests` runs ([`test`],
-/// [`functional`], [`browser`]): a volume no pull request job writes, so a
-/// pull request cannot leave `node_modules`, wasm packages or Vitest's module
-/// cache there for `main`'s verdict. They also skip the HTTP caches pull
+/// [`functional`], [`browser`]): on `main`, a volume no pull request job
+/// writes, so a pull request cannot leave `node_modules`, wasm packages or
+/// Vitest's module cache there for `main`'s verdict. A run by hand on another
+/// branch uses the pull requests' volume ([`vars::on_main_or`]). They also skip the HTTP caches pull
 /// requests write (the Nix seed, the wasm package cache).
 pub(crate) fn main_web_runner() -> runners::RunnerLabel {
-    runners::Runner::Mid.with_cache_tag(vars::MAIN_TESTS_WEB_CACHE_TAG)
+    runners::Runner::Mid.with_cache_tag(&vars::on_main_or(
+        vars::MAIN_TESTS_WEB_CACHE_TAG,
+        vars::WEB_CI_CACHE_TAG,
+    ))
+}
+
+/// The remote sccache of the suites `Main Tests` runs: on `main`, one no
+/// pull request job writes.
+fn main_web_sccache() -> Step<Run> {
+    steps::configure_namespace_sccache_named(vars::on_main_or(
+        vars::MAIN_TESTS_WEB_CACHE_TAG,
+        vars::WEB_SCCACHE_NAME,
+    ))
 }
 
 pub(crate) struct PathCheckOutputs {
@@ -415,7 +428,7 @@ pub(crate) fn test() -> Job {
         .add_step(steps::mount_web_test_cache_volume())
         .add_step(steps::setup_nix())
         .add_step(steps::setup_reqs_web("Setup", false))
-        .add_step(steps::configure_namespace_sccache(vars::WEB_SCCACHE_NAME))
+        .add_step(main_web_sccache())
         .add_step(build_agent_fold_for_tests())
         .add_step(build_natural_time_for_tests())
         .add_step(run_tests())
@@ -441,7 +454,7 @@ pub(crate) fn functional() -> Job {
         .add_step(steps::mount_web_build_check_cache_volume(true))
         .add_step(steps::setup_nix())
         .add_step(steps::setup_reqs_web("Setup", true))
-        .add_step(steps::configure_namespace_sccache(vars::WEB_SCCACHE_NAME))
+        .add_step(main_web_sccache())
         .add_step(steps::start_sccache_server())
         .add_step(build_wasm_for_functional_tests())
         .add_step(run_functional_tests())
@@ -460,7 +473,7 @@ pub(crate) fn browser() -> Job {
         .add_step(steps::mount_web_test_cache_volume())
         .add_step(steps::setup_nix())
         .add_step(steps::setup_reqs_web("Setup", true))
-        .add_step(steps::configure_namespace_sccache(vars::WEB_SCCACHE_NAME))
+        .add_step(main_web_sccache())
         .add_step(build_agent_fold_for_tests())
         .add_step(run_signup_browser_tests())
         .add_step(run_i18n_browser_tests())

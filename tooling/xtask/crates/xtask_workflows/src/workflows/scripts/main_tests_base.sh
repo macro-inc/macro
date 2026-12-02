@@ -8,8 +8,12 @@ set -euo pipefail
 # again), and empty for the nightly sweep and a run by hand, which run every
 # suite. Both are empty when no pass is found, which runs every suite.
 last_green=""
-passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_FILE/runs?branch=main&status=success&per_page=50" \
-  --jq '.workflow_runs[].head_sha')
+# Without the history every suite runs and the alert names no range.
+if ! passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_FILE/runs?branch=main&status=success&per_page=50" \
+  --jq '.workflow_runs[].head_sha'); then
+  echo "::warning::Could not read this workflow's passing runs; running every suite"
+  passed=""
+fi
 for sha in $passed; do
   # `ahead`: the tested commit descends from it. A commit off `main`'s history
   # (a force push) is `diverged` and skipped.

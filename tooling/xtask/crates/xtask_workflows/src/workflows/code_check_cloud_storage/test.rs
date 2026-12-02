@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn inventory_only_changes_run_live_config_validation() {
-    let with = serde_json::to_value(&paths_filter().step().value.with).unwrap();
+    let with = serde_json::to_value(&paths_filter("").step().value.with).unwrap();
     let filters = with["filters"].as_str().unwrap().to_owned();
     let doppler_filter = filters
         .split("doppler_candidates:")
@@ -22,7 +22,7 @@ fn inventory_only_changes_run_live_config_validation() {
 /// change could skip live validation.
 #[test]
 fn doppler_gate_covers_the_bin_triggers() {
-    let filters = serde_json::to_string(&paths_filter().step().value.with).unwrap();
+    let filters = serde_json::to_string(&paths_filter("").step().value.with).unwrap();
     for glob in [
         "**/src/config.rs",
         "**/src/doppler_config.rs",
@@ -247,7 +247,7 @@ fn test_job_keeps_one_sccache_server_for_the_whole_run() {
 /// A schema change runs the compatibility check against the base branch tip.
 #[test]
 fn schema_changes_run_the_compatibility_check() {
-    let filters = serde_json::to_value(&paths_filter().step().value.with).unwrap()["filters"]
+    let filters = serde_json::to_value(&paths_filter("").step().value.with).unwrap()["filters"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -354,7 +354,7 @@ fn compiling_jobs_rebuild_everything_when_query_data_changes() {
         checks["jobs"]["path-check"]["outputs"]["query_data"].as_str(),
         Some("${{ steps.filter.outputs.query_data }}")
     );
-    let with = serde_json::to_value(&paths_filter().step().value.with).unwrap();
+    let with = serde_json::to_value(&paths_filter("").step().value.with).unwrap();
     let filters: serde_yaml::Value =
         serde_yaml::from_str(with["filters"].as_str().unwrap()).unwrap();
     assert_eq!(

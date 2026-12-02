@@ -260,6 +260,12 @@ jobs:
             emit all false
           fi
 
+          # `Main Tests` sets SUITE_CHANGED when how it runs this suite changed.
+          if [ "${SUITE_CHANGED:-}" = true ]; then
+            echo "The suite's workflow changed; running all tests"
+            emit all false
+          fi
+
           if grep -qE '^(rust-toolchain\.toml|\.cargo/.*|\.config/.*)$' /tmp/changed-files; then
             echo "Toolchain or cargo config change detected; running all tests"
             emit all false
@@ -709,8 +715,10 @@ jobs:
             exit 0
           fi
 
-          # Forks have no remote cache credentials.
-          if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ]; then
+          # Forks have no remote cache credentials. `Main Tests` on `main` sets
+          # CODE_MODE_ASSETS_LOCAL: its verdict takes nothing from a cache pull requests
+          # write, and its own volume keeps the store path.
+          if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ] || [ -n "${CODE_MODE_ASSETS_LOCAL:-}" ]; then
             nix build --no-link --print-build-logs .#code-mode-assets
             exit 0
           fi
@@ -1559,8 +1567,10 @@ jobs:
             exit 0
           fi
 
-          # Forks have no remote cache credentials.
-          if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ]; then
+          # Forks have no remote cache credentials. `Main Tests` on `main` sets
+          # CODE_MODE_ASSETS_LOCAL: its verdict takes nothing from a cache pull requests
+          # write, and its own volume keeps the store path.
+          if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ] || [ -n "${CODE_MODE_ASSETS_LOCAL:-}" ]; then
             nix build --no-link --print-build-logs .#code-mode-assets
             exit 0
           fi

@@ -155,7 +155,7 @@ jobs:
       - path-check
     if: needs.path-check.outputs.should_run == 'true'
     name: Test (${{ matrix.shard }}/3)
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=main-tests-web
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ github.ref == 'refs/heads/main' && 'main-tests-web' || 'web-ci' }}
     timeout-minutes: 30
     strategy:
       matrix:
@@ -193,7 +193,7 @@ jobs:
           set -euo pipefail
           env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
           trap 'rm -f "$env_file"' EXIT
-          if nsc cache sccache setup --cache_name web-ci > "$env_file"; then
+          if nsc cache sccache setup --cache_name "$NAMESPACE_SCCACHE_NAME" > "$env_file"; then
             # Register credential values as masked BEFORE exporting: GitHub only
             # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
             # ~24h Namespace workspace token (registry + cache write) — printed
@@ -220,6 +220,8 @@ jobs:
           else
             echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
           fi
+        env:
+          NAMESPACE_SCCACHE_NAME: ${{ github.ref == 'refs/heads/main' && 'main-tests-web' || 'web-ci' }}
       - name: Build agent-fold WASM for tests
         run: just build-agent-fold-wasm
         env:
@@ -256,7 +258,7 @@ jobs:
       - path-check
     if: needs.path-check.outputs.should_run == 'true'
     name: Functional Tests
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=main-tests-web
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ github.ref == 'refs/heads/main' && 'main-tests-web' || 'web-ci' }}
     timeout-minutes: 15
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
@@ -288,7 +290,7 @@ jobs:
           set -euo pipefail
           env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
           trap 'rm -f "$env_file"' EXIT
-          if nsc cache sccache setup --cache_name web-ci > "$env_file"; then
+          if nsc cache sccache setup --cache_name "$NAMESPACE_SCCACHE_NAME" > "$env_file"; then
             # Register credential values as masked BEFORE exporting: GitHub only
             # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
             # ~24h Namespace workspace token (registry + cache write) — printed
@@ -315,6 +317,8 @@ jobs:
           else
             echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
           fi
+        env:
+          NAMESPACE_SCCACHE_NAME: ${{ github.ref == 'refs/heads/main' && 'main-tests-web' || 'web-ci' }}
       - name: Start sccache server
         run: sccache --start-server
       - name: Build wasm packages
@@ -344,7 +348,7 @@ jobs:
       - path-check
     if: needs.path-check.outputs.should_run == 'true'
     name: Browser Tests
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=main-tests-web
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ github.ref == 'refs/heads/main' && 'main-tests-web' || 'web-ci' }}
     timeout-minutes: 20
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
@@ -377,7 +381,7 @@ jobs:
           set -euo pipefail
           env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
           trap 'rm -f "$env_file"' EXIT
-          if nsc cache sccache setup --cache_name web-ci > "$env_file"; then
+          if nsc cache sccache setup --cache_name "$NAMESPACE_SCCACHE_NAME" > "$env_file"; then
             # Register credential values as masked BEFORE exporting: GitHub only
             # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
             # ~24h Namespace workspace token (registry + cache write) — printed
@@ -404,6 +408,8 @@ jobs:
           else
             echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
           fi
+        env:
+          NAMESPACE_SCCACHE_NAME: ${{ github.ref == 'refs/heads/main' && 'main-tests-web' || 'web-ci' }}
       - name: Build agent-fold WASM for tests
         run: just build-agent-fold-wasm
         env:

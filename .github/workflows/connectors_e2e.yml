@@ -744,6 +744,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      pull-requests: read
     concurrency:
       group: email-e2e-alert-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: false

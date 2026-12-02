@@ -80,6 +80,12 @@ if [ ! -s /tmp/changed-files ]; then
   emit all false
 fi
 
+# `Main Tests` sets SUITE_CHANGED when how it runs this suite changed.
+if [ "${SUITE_CHANGED:-}" = true ]; then
+  echo "The suite's workflow changed; running all tests"
+  emit all false
+fi
+
 if grep -qE '^(rust-toolchain\.toml|\.cargo/.*|\.config/.*)$' /tmp/changed-files; then
   echo "Toolchain or cargo config change detected; running all tests"
   emit all false

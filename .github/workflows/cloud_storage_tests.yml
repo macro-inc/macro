@@ -18,9 +18,9 @@ on:
         default: ''
 jobs:
   path-check:
-    runs-on: namespace-profile-linux-small;overrides.cache-tag=main-tests
+    runs-on: namespace-profile-linux-small;overrides.cache-tag=${{ github.ref == 'refs/heads/main' && 'main-tests' || 'sccache-ci' }}
     outputs:
-      should_run: ${{ (inputs.base == '' || steps.filter.outputs.should_run == 'true') && 'true' || 'false' }}
+      should_run: ${{ (inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true') && 'true' || 'false' }}
       doppler_candidates: ${{ steps.filter.outputs.doppler_candidates }}
       query_data: ${{ steps.filter.outputs.query_data }}
       graphql_schema: ${{ steps.filter.outputs.graphql_schema }}
@@ -89,10 +89,15 @@ jobs:
               - .github/workflows/code_check_cloud_storage.yml
             query_data:
               - '**/.sqlx/**'
+            suite_changed:
+              - '.github/workflows/main_tests.yml'
+              - '.github/workflows/cloud_storage_tests.yml'
+              - '.github/actions/**'
+              - 'tooling/xtask/crates/xtask_workflows/**'
           base: ${{ inputs.base }}
           ref: ${{ github.sha }}
       - name: compute changed files
-        if: inputs.base == '' || steps.filter.outputs.should_run == 'true'
+        if: inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true'
         run: |
           set -euo pipefail
 
@@ -144,7 +149,7 @@ jobs:
         env:
           MAIN_TESTS_BASE: ${{ inputs.base }}
       - name: Mount nextest-filter and cargo registry cache
-        if: (inputs.base == '' || steps.filter.outputs.should_run == 'true') && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository)
+        if: (inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true') && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository)
         uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
         with:
           path: |-
@@ -152,42 +157,9 @@ jobs:
             /home/runner/.cargo/registry
             /home/runner/.cargo/git
         continue-on-error: true
-      - name: Configure Namespace remote sccache
-        if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository
-        run: |-
-          set -euo pipefail
-          env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
-          trap 'rm -f "$env_file"' EXIT
-          if nsc cache sccache setup --cache_name sccache-ci > "$env_file"; then
-            # Register credential values as masked BEFORE exporting: GitHub only
-            # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
-            # ~24h Namespace workspace token (registry + cache write) — printed
-            # verbatim in every subsequent step's env dump. Masking is selective by
-            # key name: masking non-secrets like the endpoint URL or key prefix
-            # would redact those strings everywhere in the logs.
-            while IFS= read -r line; do
-              k="${line%%=*}"
-              v="${line#*=}"
-              [ -n "$v" ] && [ "$k" != "$line" ] || continue
-              case "$k" in
-                *TOKEN*|*SECRET*|*PASSWORD*) echo "::add-mask::$v" ;;
-              esac
-            done < "$env_file"
-            cat "$env_file" >> "$GITHUB_ENV"
-            # The server checks the WebDAV backend before it reports ready, and the
-            # client's default 10s wait can run out. This limit has no env var.
-            sccache_conf="$RUNNER_TEMP/sccache.toml"
-            echo 'server_startup_timeout_ms = 60000' > "$sccache_conf"
-            echo "SCCACHE_CONF=$sccache_conf" >> "$GITHUB_ENV"
-            # Force the next compiler invocation to start a server with the new remote
-            # backend even if a setup hook happened to launch one already.
-            sccache --stop-server >/dev/null 2>&1 || true
-          else
-            echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
-          fi
       - id: nextest-filter
         name: compute nextest package filter
-        if: inputs.base == '' || steps.filter.outputs.should_run == 'true'
+        if: inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true'
         run: |
           set -euo pipefail
 
@@ -271,6 +243,12 @@ jobs:
             emit all false
           fi
 
+          # `Main Tests` sets SUITE_CHANGED when how it runs this suite changed.
+          if [ "${SUITE_CHANGED:-}" = true ]; then
+            echo "The suite's workflow changed; running all tests"
+            emit all false
+          fi
+
           if grep -qE '^(rust-toolchain\.toml|\.cargo/.*|\.config/.*)$' /tmp/changed-files; then
             echo "Toolchain or cargo config change detected; running all tests"
             emit all false
@@ -338,11 +316,12 @@ jobs:
         shell: bash
         env:
           FILTER_CACHE_DIR: /home/runner/.cache/macro-nextest-filter
+          SUITE_CHANGED: ${{ steps.filter.outputs.suite_changed }}
   test:
     needs:
       - path-check
     if: needs.path-check.outputs.should_run == 'true' && needs.path-check.outputs.rust_packages != 'none' && needs.path-check.outputs.skip_tests != 'true'
-    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=main-tests
+    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=${{ github.ref == 'refs/heads/main' && 'main-tests' || 'sccache-ci' }}
     env:
       CARGO_TARGET_REBUILD_ALL: ${{ needs.path-check.outputs.query_data == 'true' && 'the pull request changes query data' || '' }}
       RUST_PACKAGES: ${{ needs.path-check.outputs.rust_packages }}
@@ -708,6 +687,10 @@ jobs:
 
           await main();
           NODE_SCRIPT
+      - name: Clear the last JUnit report
+        run: rm -f "$NEXTEST_JUNIT"
+        env:
+          NEXTEST_JUNIT: target/nextest/ci/junit.xml
       - name: Setup Nix
         uses: ./.github/actions/setup-nix
       - name: Setup Nix dev shell
@@ -719,7 +702,7 @@ jobs:
           set -euo pipefail
           env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
           trap 'rm -f "$env_file"' EXIT
-          if nsc cache sccache setup --cache_name sccache-ci > "$env_file"; then
+          if nsc cache sccache setup --cache_name "$NAMESPACE_SCCACHE_NAME" > "$env_file"; then
             # Register credential values as masked BEFORE exporting: GitHub only
             # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
             # ~24h Namespace workspace token (registry + cache write) — printed
@@ -746,6 +729,8 @@ jobs:
           else
             echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
           fi
+        env:
+          NAMESPACE_SCCACHE_NAME: ${{ github.ref == 'refs/heads/main' && 'main-tests' || 'sccache-ci' }}
       - name: Start sccache server
         run: sccache --start-server
       - name: Build code-mode assets
@@ -763,8 +748,10 @@ jobs:
             exit 0
           fi
 
-          # Forks have no remote cache credentials.
-          if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ]; then
+          # Forks have no remote cache credentials. `Main Tests` on `main` sets
+          # CODE_MODE_ASSETS_LOCAL: its verdict takes nothing from a cache pull requests
+          # write, and its own volume keeps the store path.
+          if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ] || [ -n "${CODE_MODE_ASSETS_LOCAL:-}" ]; then
             nix build --no-link --print-build-logs .#code-mode-assets
             exit 0
           fi
@@ -811,6 +798,8 @@ jobs:
           else
             echo "::warning::Could not save code-mode assets to the remote cache"
           fi
+        env:
+          CODE_MODE_ASSETS_LOCAL: ${{ github.ref == 'refs/heads/main' && 'true' || '' }}
       - name: configure postgres for concurrent tests
         run: |
           postgres_container="$(docker ps --format '{{.ID}} {{.Image}}' | awk '$2 == "pgvector/pgvector:pg14" { print $1; exit }')"
@@ -848,11 +837,8 @@ jobs:
           [ "$dated" -gt 0 ]
           just initialize_dbs
           just setup_test_template
-      - name: Clear the last JUnit report
-        run: rm -f "$NEXTEST_JUNIT"
-        env:
-          NEXTEST_JUNIT: target/nextest/ci/junit.xml
-      - name: run tests
+      - id: nextest
+        name: run tests
         run: |
           set -euo pipefail
 
@@ -927,7 +913,7 @@ jobs:
 
           cargo nextest run "${common[@]}" "${pkg_args[@]}"
       - name: Keep the nextest JUnit report
-        if: always()
+        if: always() && steps.nextest.outcome != 'skipped'
         run: |
           if [ -f "$NEXTEST_JUNIT" ]; then
             mkdir -p "$NEXTEST_REPORTS"
@@ -942,7 +928,8 @@ jobs:
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:
           deno-version: '2.9.6'
-      - name: Test Deno sandbox and authenticated SDK execution
+      - id: deno
+        name: Test Deno sandbox and authenticated SDK execution
         if: env.RUST_PACKAGES == 'all' || contains(env.RUST_PACKAGES, 'code_execution') || contains(env.RUST_PACKAGES, 'agent_code_mode') || contains(env.RUST_PACKAGES, 'agent_harness_service')
         run: |
           set -euo pipefail
@@ -1020,7 +1007,7 @@ jobs:
         env:
           NEXTEST_RUN_DENO_TESTS: 'true'
       - name: Keep the deno JUnit report
-        if: always()
+        if: always() && steps.deno.outcome != 'skipped'
         run: |
           if [ -f "$NEXTEST_JUNIT" ]; then
             mkdir -p "$NEXTEST_REPORTS"
@@ -1055,7 +1042,8 @@ jobs:
             bun run scripts/create_indices.ts
         env:
           SEARCH_OPENSEARCH_URL: http://127.0.0.1:9200
-      - name: Test content search against OpenSearch
+      - id: opensearch
+        name: Test content search against OpenSearch
         if: env.RUST_PACKAGES == 'all' || contains(env.RUST_PACKAGES, 'opensearch_client')
         run: |
           set -euo pipefail
@@ -1134,7 +1122,7 @@ jobs:
           NEXTEST_RUN_OPENSEARCH_TESTS: 'true'
           SEARCH_TEST_OPENSEARCH_URL: http://127.0.0.1:9200
       - name: Keep the opensearch JUnit report
-        if: always()
+        if: always() && steps.opensearch.outcome != 'skipped'
         run: |
           if [ -f "$NEXTEST_JUNIT" ]; then
             mkdir -p "$NEXTEST_REPORTS"

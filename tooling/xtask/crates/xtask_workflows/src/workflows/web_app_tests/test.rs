@@ -23,10 +23,19 @@ fn every_step_that_reuses_wasm_packages_reads_only_its_volume() {
 #[test]
 fn test_jobs_read_no_cache_a_pull_request_writes_and_no_secret() {
     let yaml = web_app_tests().to_string().expect("workflow yaml");
-    let tag = format!("cache-tag={}", vars::MAIN_TESTS_WEB_CACHE_TAG);
+    let tag = format!(
+        "cache-tag={}",
+        vars::on_main_or(vars::MAIN_TESTS_WEB_CACHE_TAG, vars::WEB_CI_CACHE_TAG)
+    );
+    let sccache = format!(
+        "NAMESPACE_SCCACHE_NAME: {}",
+        vars::on_main_or(vars::MAIN_TESTS_WEB_CACHE_TAG, vars::WEB_SCCACHE_NAME)
+    );
     let browser = &yaml[yaml.find("\n  browser:\n").expect("browser job")..];
     assert!(!browser.contains("seed-cache"), "{browser}");
     assert!(browser.contains(&tag), "{browser}");
+    assert!(browser.contains(&sccache), "{browser}");
+    assert!(!yaml.contains("--cache_name web-ci"), "{yaml}");
     assert!(
         !yaml.contains(&format!("cache-tag={}", vars::WEB_CI_CACHE_TAG)),
         "no job uses the PR checks' volume: {yaml}"
@@ -35,6 +44,7 @@ fn test_jobs_read_no_cache_a_pull_request_writes_and_no_secret() {
         let job = job(&yaml, id, next);
         assert!(!job.contains("seed-cache"), "{id}: {job}");
         assert!(job.contains(&tag), "{id} keeps its own volume: {job}");
+        assert!(job.contains(&sccache), "{id} keeps its own sccache: {job}");
         assert!(
             job.contains("needs.path-check.outputs.should_run == 'true'"),
             "{id} runs when the suites' inputs changed: {job}"

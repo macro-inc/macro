@@ -164,9 +164,11 @@ fn job_with(
         .concurrency(Concurrency::new(one_at_a_time()).cancel_in_progress(false))
         .timeout_minutes(10u32)
         .runs_on(runners::Runner::Small.to_string())
+        // Pull requests read: the commit list links each commit's pull request.
         .permissions(Permissions {
             actions: Some(Level::Read),
             contents: Some(Level::Read),
+            pull_requests: Some(Level::Read),
             ..Default::default()
         })
         .add_step(download)

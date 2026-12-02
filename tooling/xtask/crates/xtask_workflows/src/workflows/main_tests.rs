@@ -48,6 +48,10 @@ pub(crate) const MAIN_PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!(".config/**"),
     xtask_paths::repo_glob!(".sqlx/**"),
     xtask_paths::repo_glob!(".github/actions/**"),
+    // How the suites run: a change to them alone still runs them.
+    xtask_paths::repo_glob!(".github/workflows/main_tests.yml"),
+    xtask_paths::repo_glob!(".github/workflows/web-app-tests.yml"),
+    xtask_paths::repo_glob!(".github/workflows/cloud_storage_tests.yml"),
     xtask_paths::repo_glob!(".github/services-config.json"),
     xtask_paths::repo_glob!("Cargo.toml"),
     xtask_paths::repo_glob!("Cargo.lock"),

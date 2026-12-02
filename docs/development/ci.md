@@ -58,17 +58,22 @@ A push tests the changes since the newest commit `Main Tests` passed at that
 the pushed commit: the path filters and the nextest package selection read
 that range, so the pushes it skipped or replaced, and the failing ones until
 a run passes, are covered. A range that changes the test workflows, their
-generator or a composite action runs every web suite. The nightly run, a run
-by hand, and a push with no pass to compare with run every suite.
+generator or a composite action runs every suite. The nightly run, a run by
+hand, a push with no pass to compare with, and a run that cannot read its
+own history run every suite.
 
-The suites keep runner volumes of their own (cache tags `main-tests` and
-`main-tests-web`) and skip the Nix seed and wasm package HTTP cache, which
-pull request jobs write, so a pull request cannot leave files there that
-`main`'s verdict reads. They share the CI sccache with release builds.
+On `main` the suites use caches no pull request job writes, so a pull
+request cannot leave files there that `main`'s verdict reads: runner volumes
+and remote sccaches of their own (`main-tests` and `main-tests-web`),
+code-mode assets built on that volume, and a nextest package selector built
+from the tested tree. They skip the Nix seed and wasm package HTTP cache.
+Namespace's cache token can write any cache in the workspace, so this keeps
+pull request builds out by name, not by permission.
 
 A run by hand on a branch (`gh workflow run main_tests.yml --ref <branch>`)
 tests everything on that branch and posts nothing; use it before merging a
-change you expect to break the suites, as you would run them locally.
+change you expect to break the suites, as you would run them locally. It
+uses the pull requests' caches (`sccache-ci`, `web-ci`), not `main`'s.
 
 ### When main tests fail
 
