@@ -17,7 +17,7 @@ import {
   type SearchStarter,
   searchStarterApplies,
   searchStarterLabel,
-  searchStarterValue,
+  searchStarterValues,
   startSearchOperator,
 } from './search-starters';
 
@@ -53,11 +53,11 @@ export function MobileSearchStarters(props: {
     SEARCH_STARTERS.filter((starter) =>
       searchStarterApplies(props.query(), starter, bindings())
     ).map((starter) => {
-      const set = searchStarterValue(props.query(), starter, bindings());
+      const set = searchStarterValues(props.query(), starter, bindings());
       return {
         value: starter,
         label: (
-          <span class={set ? 'text-accent-ink' : undefined}>
+          <span class={set.length > 0 ? 'text-accent-ink' : undefined}>
             {searchStarterLabel(starter, set)}
           </span>
         ),

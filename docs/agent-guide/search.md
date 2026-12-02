@@ -218,7 +218,9 @@ its operator at the end of the field (`from:`, `type:`, `tag:`, `newer_than:`)
 and lists its suggestions in place of the results; Date offers spans and a
 picked date, and Unread toggles `is:unread`. Once the text sets an operator, its
 pill shows the value (You, Tasks, a tag, Last 7 days) and tapping it again edits
-it. Each starter row reads and updates its own Search history entry, including
+it. Types the search joins as alternatives (`type:task OR type:meeting`) are
+each named on the Type pill (Tasks or Calendar), and tapping it keeps them and
+starts another `type:`, as the field keeps every type typed. Each starter row reads and updates its own Search history entry, including
 while another entry is in front. Name results follow `type:` alone; any other
 operator, Mail's among them, lists full text, which sends operators beside a
 word to the search service and lists operators alone through the feed. Typed
