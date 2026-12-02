@@ -22,11 +22,13 @@ captcha start/end, subgoals: context.status.signal ──────┘     │
   import specifiers against the catalog, never its arguments), a desktop tool's name, a CAPTCHA's
   host, a job's label, a subgoal's goal (already sanitized by its sender). A wake's end clears its
   own signals; with no wake running the line is idle.
+- **`subgoal` is sent by the browser's `runSubgoal`** (in flight, not yet on main), as
+  `context.status.signal({ kind: 'subgoal', goal })`; until it lands nothing sends it.
 - **One board, in the agent's process.** A script's process has no board: `signal` posts to the
   relay's `/local/status/signal` with the wake id it was started with (`MUPPET_WAKE_ID`), fire and
   forget, one after another so a solve's end never overtakes its start; with no wake id it sends
-  nothing. The route takes only a script's kinds (never `wake` or `job`, which only the agent
-  says) and requires the wake. A signal naming a wake that isn't running is dropped; one naming
+  nothing. The route takes only a script's kinds (never `job`, which only the agent says) and
+  requires the wake. A signal naming a wake that isn't running is dropped; one naming
   none (the agent's own process) goes to the newest wake; with no wake it is dropped.
 - **A model only when it pays.** Every round tells the harness the current line (or, when the line
   shown is of older signals, only asks who watches: `line: null`). Only when someone watches (the

@@ -9,56 +9,33 @@ import { match } from 'ts-pattern';
 import { z } from 'zod';
 
 /** One thing the agent is doing now (the contract between the status line's three parts). */
-export type StatusSignal =
-  /** A wake started; `request` is the wake's request text. */
-  | {
-      readonly kind: 'wake';
-      readonly event: string;
-      readonly request: string;
-    }
+export const StatusSignalSchema = z.discriminatedUnion('kind', [
   /** The running job's digest label. */
-  | { readonly kind: 'job'; readonly label: string }
+  z.object({ kind: z.literal('job'), label: z.string() }),
   /** A capability function a script calls (from its imports), e.g. `solveCaptcha`. */
-  | { readonly kind: 'capability'; readonly name: string }
+  z.object({ kind: z.literal('capability'), name: z.string() }),
   /** A desktop (computer use) tool call, e.g. `left_click`. */
-  | { readonly kind: 'desktop'; readonly action: string }
-  | {
-      readonly kind: 'captcha';
-      readonly phase: 'start' | 'end';
-      readonly host?: string;
-    }
+  z.object({ kind: z.literal('desktop'), action: z.string() }),
+  z.object({
+    kind: z.literal('captcha'),
+    phase: z.enum(['start', 'end']),
+    host: z.string().optional(),
+  }),
   /** A browser subgoal's goal text. */
-  | { readonly kind: 'subgoal'; readonly goal: string };
+  z.object({ kind: z.literal('subgoal'), goal: z.string() }),
+]);
 
-export const StatusSignalSchema: z.ZodType<StatusSignal> = z.discriminatedUnion(
-  'kind',
-  [
-    z.object({
-      kind: z.literal('wake'),
-      event: z.string(),
-      request: z.string(),
-    }),
-    z.object({ kind: z.literal('job'), label: z.string() }),
-    z.object({ kind: z.literal('capability'), name: z.string() }),
-    z.object({ kind: z.literal('desktop'), action: z.string() }),
-    z.object({
-      kind: z.literal('captcha'),
-      phase: z.enum(['start', 'end']),
-      host: z.string().optional(),
-    }),
-    z.object({ kind: z.literal('subgoal'), goal: z.string() }),
-  ]
-);
+export type StatusSignal = z.infer<typeof StatusSignalSchema>;
 
 /**
  * What a script's process sends the agent's: a signal of what its script
- * does, and the wake it runs in. A wake's start and the running job are
- * the agent's own to say, so a script can't send them.
+ * does, and the wake it runs in. The running job is the agent's own to
+ * say, so a script can't send it.
  */
 export const RelayedSignal = z.object({
   signal: StatusSignalSchema.refine(
-    (signal) => signal.kind !== 'wake' && signal.kind !== 'job',
-    'only the agent says which wake or job runs'
+    (signal) => signal.kind !== 'job',
+    'only the agent says which job runs'
   ),
   wake: z.string().min(1),
 });
@@ -179,8 +156,6 @@ export const board = ({
       const wake = id === undefined ? newest() : wakes.get(id);
       if (wake === undefined) return false;
       const next = match(signal)
-        // A wake is started by the agent, never by a script's signal.
-        .with({ kind: 'wake' }, () => wake)
         .with(
           { kind: 'capability' },
           ({ name }): WakeView => ({

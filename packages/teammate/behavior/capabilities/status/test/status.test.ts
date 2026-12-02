@@ -507,8 +507,8 @@ test('a script’s signal reaches the agent’s board over the relay, under its 
     { url: 'http://127.0.0.1:4000/local/status/signal', key: 'capability' },
   ]);
 
-  // Only a signal of what a script does, under its wake, is taken: a
-  // wake's start and the running job are the agent's own to say.
+  // Only a signal of what a script does, under its wake, is taken: the
+  // running job is the agent's own to say.
   const posted = (path: string, body: unknown, method = 'POST') =>
     route(
       new Request(`http://127.0.0.1:4000/local/status/${path}`, {
@@ -523,10 +523,6 @@ test('a script’s signal reaches the agent’s board over the relay, under its 
         wake: 'w7',
       }),
       posted('signal', { signal: { kind: 'job', label: 'Pay' }, wake: 'w7' }),
-      posted('signal', {
-        signal: { kind: 'wake', event: 'x', request: 'y' },
-        wake: 'w7',
-      }),
       posted('signal', { signal: { kind: 'desktop', action: 'type' } }),
       posted('signal', 'not json'),
       posted('other', {
@@ -535,7 +531,7 @@ test('a script’s signal reaches the agent’s board over the relay, under its 
       }),
       posted('signal', undefined, 'GET'),
     ])
-  ).toEqual([400, 400, 400, 400, 400, 404, 404]);
+  ).toEqual([400, 400, 400, 400, 404, 404]);
   expect(told.length).toBe(1);
 
   // A failure never reaches the script, and with no wake nothing is sent.
