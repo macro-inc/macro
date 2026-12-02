@@ -25,6 +25,8 @@ package's `AGENTS.md` and `PROMPTS.md` before changing what it does.
 4. Its memory is `state/memory/`: `shared/notes.md` first.
 5. `package.json`'s `teammate` is the package version this repository was
    made for.
+6. `.migrations/` holds the record of each brain migration the agent
+   answered (its runtime carries the migrations themselves); `MIGRATIONS.md` says how to answer one.
 
 ## Capabilities
 

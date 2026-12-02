@@ -360,8 +360,11 @@ keyboard shortcut sheet and command menu drop **Sort tasks** (S does nothing), a
 the mobile drawer omits its Sort section. The list's column headers stop sorting:
 Due date shows a plain label, and Updated keeps a static descending arrow whatever
 the stored sort is. Clearing search brings back the stored sort and every control
-unchanged. CRM task lists search by rerunning their own query, so their column
-headers keep sorting during a search.
+unchanged. CRM task lists search by rerunning their own query, so their Task and
+Updated headers keep sorting during a search. That query swaps a due or start
+date sort for Updated, newest first, so the Due date header shows a plain label
+while searching and Updated shows the descending arrow in place of a selected date
+sort.
 Boards group the loaded search results as before, without complete counts or grouped-search requests.
 
 **Filter → Due date** offers Overdue, Today, Tomorrow, Next 7 days, Later,
@@ -519,8 +522,10 @@ is timed each of them shows the live count and stops it. The running timer
 shows in the desktop rail (a card with Stop and log, Open task, Discard) and
 above the phone dock (`timer` float region; the name opens the task, the square
 stops it), on every screen, and its count shows beside the task on its row,
-board card and pill. Stopping saves an entry and toasts "Logged 42m on …" with
-Edit; starting on another task stops and saves the first and toasts what it
+board card and pill. Stopping saves an entry rounded to the nearest minute and
+toasts "Logged 42m on …" with Edit; a timer stopped under half a minute saves
+nothing (as a discard does) and toasts "Nothing logged on …: under 30
+seconds", and a switch away from one drops it without a toast; starting on another task stops and saves the first and toasts what it
 saved with Undo (discard the new timer, restart the first from its original
 start, then delete the entry it saved; if that delete fails, the restarted
 timer is discarded so the entry stays the one record). A timer past eight
@@ -533,6 +538,18 @@ the app says nothing (no failure, and no saved-entry toast or Undo, since the
 reply that held them is lost). Other sessions of the same person
 re-read on the gateway's `time_tracking_changed`, and every session re-reads
 when its live connection comes back.
+
+Every surface counts from the timer's stored start, from its first paint: on
+opening the task, after a reload, in a second tab or split, and when a hidden
+tab shows again. The count corrects for the device's clock only with the
+server's time in this page's own replies, timed from halfway through the
+request, never with a copy the cache hands out again later (another tab's
+reply, a re-read after the page was hidden), which would move the count back
+by that copy's age, nor with a reply slower than ten seconds (its request
+waited out a frozen page). Until the server has answered this page's read of
+the running timer, a task's Start is disabled and the phone title menu leaves
+its Start row out, since a cached copy can miss a timer started elsewhere;
+Stop stays available. Before any copy is read, no count shows.
 
 To test the over-limit dialog, start a timer through the API with `startedAt`
 nine hours back (the start accepts any time in the last 24 hours), then stop it

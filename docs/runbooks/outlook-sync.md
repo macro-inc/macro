@@ -73,6 +73,14 @@ long wait means the import-first claims are not reaching it. With
 the live pass on, the folder's new mail does not wait for its walk
 ([New mail during an import](#new-mail-during-an-import)).
 
+Messages are read new mail first, then the messages of any import that
+started in the last 15 minutes, then every other import's in the order they
+were queued. A mailbox whose import already has two messages being read is
+passed over until one finishes, as Microsoft's request gate would refuse a
+third. Reconcile spans name the line in `@outlook.claim` (`live`,
+`new_import`, `import`): a new inbox's first messages read as `new_import`
+within a minute of its import starting.
+
 A message whose own reads keep failing stops retrying: after 3 refusals Graph
 won't change (`permanent`, such as an undecodable response, or `forbidden`, a
 403 on that one message) or 50 failures of any other kind (about a day of

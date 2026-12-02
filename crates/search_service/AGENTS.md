@@ -185,11 +185,13 @@ per-entity-type search plus a unified search across them — mounted into
   caller's own inboxes, resolved in `simple/filter.rs` `email_search` and
   matched as whole addresses through `EmailSenderCondition`, never the word
   "me"), `to:` (To, Cc and Bcc), `cc:`, `bcc:`, `in:<view>` (the last one
-  wins; `in:focus` is the web app's and stays a word here), `in:<name>` and
+  wins; `in:focus` is the web app's and stays a word here; `in:trash` and
+  `in:spam` name folders the indexer keeps out of the index, so they match
+  nothing and leaving them out changes nothing), `in:<name>` and
   `label:` (a tag or inbox label of that name, matched with its phrase quotes
   left out through `as_typed`, so `label:"Q3 Plan"` finds a tag named
   Q3 "Plan"), `is:unread|read|starred|shared`,
-  `has:attachment`, `after:`/`before:` (a day, from its midnight in the
+  `has:attachment` (or `has:attachments`), `after:`/`before:` (a day, from its midnight in the
   request's `time_zone`) and `newer_than:`/`older_than:` (`3d`, `2w`, `1m`,
   `1y` back on that zone's calendar), each with a minus to leave matches out.
   Each becomes an `EmailFilters` field ANDed with the request's own, applied
@@ -212,7 +214,8 @@ per-entity-type search plus a unified search across them — mounted into
 - Typed search operators that choose kinds and narrow them are read out of
   the query before the email operators, for every caller of the unified
   search (`api/search/search_operators.rs`): `type:doc|task|email|channel|
-  call|folder|agent|calendar` (plurals and the Search view's names too,
+  call|folder|agent|calendar` (plurals, the Search view's names and
+  `event(s)`/`meeting(s)` for calendar too,
   `Kinds::named`) names the kinds (`doc` leaves tasks out through
   `excluded_sub_types`), and Drive's file types (`FileKind`: `pdf`, `md`,
   `docx`, `canvas`, `spreadsheet`, `code`, `image`, `video`, `snippet`,
@@ -240,8 +243,14 @@ per-entity-type search plus a unified search across them — mounted into
   `type:email`, `-from:`, `-in:`) both stay Mail's, which
   the email operators read. A sender makes channel and call names stop
   matching (a name says nothing of who posted or spoke). Alone, with no
-  word, a sender or an `in:` name searches the mail it reaches and channels
-  and calls drop out (`read_query`), as Mail's operators alone do. People
+  word, an `in:` name searches the mail it reaches and channels and calls
+  drop out (`read_query`), as Mail's operators alone do; a sender
+  (`SearchOperators::names_sender`) also keeps channels and calls, which list
+  what they sent or said with a filter-only query: the channel builder's
+  `lists_senders_alone` and the call builder's speaker-only `has_child`
+  (their segments as inner hits, at most `INNER_HITS_PER_RESULT`), both within
+  the caller's own channels and calls (`ids_only`), newest first, their text
+  from the start of the message or segment (`no_match_size`). People
   are `me`, an address, or a name (`Person::Named`: a letter or digit and
   no `@`), which names any of the people in the caller's directory it names
   by the contacts "named by" rule, up to `MAX_PEOPLE_NAMED` (20) per name:
@@ -301,12 +310,25 @@ per-entity-type search plus a unified search across them — mounted into
   no operators. The web Search field waits for a word while every word is a
   minus word, and leaves local name matches that hold one out
   (`apps/web/src/features/next-soup/core/search-operators.ts`).
+- `simple_unified.rs` merges its sources (chat and channel names, content,
+  CRM) into one page with `merge_unified_page`: a stable sort by time alone,
+  so results of one time keep the order their own search gave them (content by
+  entity id then message id ascending, the name searches by id descending),
+  cut at the first hit of the first entity past the page size. Each source
+  resumes after the last of its hits on the page, or where its own search left
+  off when the page kept them all (counted in hits). Keep both: a tiebreak of
+  the merge's own reorders a source's ties, so its cursor resumes after the
+  wrong one and a result repeats or is skipped; and keeping a later hit of an
+  entity already on the page (a channel's next message) past a cut result
+  moves its source's cursor past that result for good.
+  `simple_unified/test/paging.rs` pages through simulated sources that sort as
+  their searches do.
 - Find in a channel reads `from:` in the web app and sends its people as
   `/search/channel`'s `sender_ids`. With `sender_ids` the endpoint needs no
   query (`channel_search_terms`), and its builder opts in with
   `ChannelMessageQueryBuilder::lists_senders_alone` to a filter-only query
-  over the requested channel ids (`ids_only`). Unified search does not opt
-  in: a sender there still needs a word.
+  over the requested channel ids (`ids_only`). Unified search opts in too,
+  over the caller's channels, so a sender alone lists their messages there.
 - The typed conditions that are not thread states run in OpenSearch: text
   matches, labels and tags (`labels` terms or the nested tag filter, each name
   resolved for the caller in Postgres; a required name naming nothing matches

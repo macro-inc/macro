@@ -85,8 +85,9 @@ impl Kinds {
         self.0 & kinds.0 != 0
     }
 
-    /// The kind a lowercased `name` names: its name, its plural, or the
-    /// Search view's name for it (`documents`, `mail`).
+    /// The kind a lowercased `name` names: its name, its plural, the Search
+    /// view's name for it (`documents`, `mail`), or what people call its
+    /// items (calendar `events` and `meetings`).
     fn named(name: &str) -> Option<Self> {
         Some(match name {
             "doc" | "docs" | "document" | "documents" => Self::DOCUMENTS,
@@ -96,7 +97,9 @@ impl Kinds {
             "call" | "calls" => Self::CALLS,
             "folder" | "folders" => Self::FOLDERS,
             "agent" | "agents" => Self::AGENTS,
-            "calendar" | "calendars" => Self::CALENDAR,
+            "calendar" | "calendars" | "event" | "events" | "meeting" | "meetings" => {
+                Self::CALENDAR
+            }
             _ => return None,
         })
     }
@@ -675,6 +678,12 @@ impl SearchOperators {
         self.groups.iter().filter(move |group| group.name == name)
     }
 
+    /// Whether a `from:` names senders in channels or calls, which can list
+    /// what they sent or said with no word.
+    pub(in crate::api::search) fn names_sender(&self) -> bool {
+        self.groups.iter().any(|group| group.name == Name::From)
+    }
+
     /// Whether a `from:` or an `in:` without a `#` reaches email, which its
     /// conditions alone can search.
     pub(in crate::api::search) fn reaches_mail_alone(&self) -> bool {
@@ -1145,17 +1154,20 @@ pub(in crate::api::search) fn apply_names(
 }
 
 /// Whether `filters` still reach a kind whose search needs a word to
-/// match: every kind but email, which its operators can search alone.
+/// match: every kind but email, which its operators can search alone, and
+/// channels and calls when `lists_senders`, since a sender lists what they
+/// sent or said there.
 pub(in crate::api::search) fn reaches_beyond_email(
     filters: &SearchEntityFilters,
     include_crm: bool,
+    lists_senders: bool,
 ) -> bool {
     include_crm
         || filters.should_include_agent_sessions
         || filters.should_include_documents
         || filters.should_include_chats
-        || filters.should_include_channels
+        || (filters.should_include_channels && !lists_senders)
         || filters.should_include_projects
-        || filters.should_include_call_records
+        || (filters.should_include_call_records && !lists_senders)
         || filters.should_include_calendar_events
 }

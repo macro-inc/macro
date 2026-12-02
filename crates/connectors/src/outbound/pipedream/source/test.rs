@@ -22,6 +22,8 @@ struct FakePipedream {
     accounts: Vec<PipedreamAccount>,
     asked: Mutex<Vec<String>>,
     revoked: Mutex<Vec<String>>,
+    /// Whether revoking fails, as Pipedream being down would.
+    revoke_down: bool,
     /// The user and Pipedream slug of every upstream addressed.
     addressed: Mutex<Vec<(String, String)>>,
 }
@@ -33,6 +35,9 @@ impl RevokeGrant for FakePipedream {
         _user: &MacroUserIdStr<'static>,
         account_id: &str,
     ) -> Result<(), Report> {
+        if self.revoke_down {
+            return Err(rootcause::report!("Pipedream unavailable"));
+        }
         self.revoked.lock().unwrap().push(account_id.to_owned());
         Ok(())
     }
@@ -188,7 +193,7 @@ async fn supports_asks_pipedream_for_the_connectable_slug(pool: PgPool) {
 
     assert_eq!(
         pipedream.supports(&app("slack")).await.unwrap(),
-        Some(Surfaces::new(true, true))
+        Some(Surfaces::new(true, true).naming_account(true))
     );
     assert_eq!(pipedream.supports(&app("unknown_app")).await.unwrap(), None);
     assert_eq!(*vendor.asked.lock().unwrap(), ["slack_v2", "unknown_app"]);
@@ -321,4 +326,37 @@ async fn remove_revokes_and_deletes_only_pipedream_rows(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(left, ["notion"]);
+}
+
+/// A person's removal never strands the row when Pipedream won't revoke;
+/// closing the account keeps it, so a repeat can revoke the grant.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("users"))
+)]
+async fn closing_keeps_the_row_when_pipedream_wont_revoke(pool: PgPool) {
+    insert(&pool, "slack_v2", "apn_slack", "pipedream").await;
+    insert(&pool, "notion", "apn_notion", "pipedream").await;
+    let vendor = Arc::new(FakePipedream {
+        revoke_down: true,
+        ..FakePipedream::default()
+    });
+    let pipedream = source(pool.clone(), vendor, Arc::default());
+
+    assert!(
+        pipedream
+            .close(&user(), &ConnectorKey::App(app("slack")))
+            .await
+            .is_err()
+    );
+    pipedream
+        .remove(&user(), &ConnectorKey::App(app("notion")))
+        .await
+        .unwrap();
+
+    let left = sqlx::query_scalar!("SELECT app_slug FROM pipedream_mcp_connections")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, ["slack_v2"]);
 }

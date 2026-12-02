@@ -1,4 +1,3 @@
-import { TutorialPill } from '@app/features/video-tutorials';
 import { useCodexAgentsAccess } from '@core/codex/flag';
 import { toast } from '@core/component/Toast/Toast';
 import { MACRO_HARNESS_NAME } from '@core/constant/macroAgent';
@@ -30,7 +29,6 @@ import {
   MachineSection,
 } from './components/connected-runtimes-section';
 import { CursorDefaultModel } from './components/cursor-default-model';
-import { LocalRuntimeCard } from './components/local-runtime-card';
 import { PendingRequestsSection } from './components/pending-requests-section';
 import { SettingsSearchTarget } from './components/settings-search-target';
 import { TeammateRuntimesSection } from './components/teammate-runtimes-section';
@@ -194,9 +192,6 @@ export function Harness(
           <SettingsPage
             title="Machines"
             description="Providers and machines your agents can run on."
-            signpost={
-              <TutorialPill tutorial="macrod" class="mt-1 self-start" />
-            }
             onBack={props.onBack}
             backLabel={props.backLabel ?? 'Agents'}
             actions={
@@ -246,7 +241,6 @@ export function Harness(
               buying={buyingComputer()}
               onBuyingChange={setBuyingComputer}
             />
-            <LocalRuntimeCard />
             <div>
               <h2 class="mb-3 px-6 text-sm font-semibold text-ink">
                 Built-in machines
