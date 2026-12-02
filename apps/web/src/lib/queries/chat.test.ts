@@ -56,13 +56,14 @@ const rename = () =>
 const invalidated = () =>
   mocks.invalidate.mock.calls.map(([filters]) => filters.queryKey);
 
-it('with a live cache, reads again only the renamed chat and its preview', () => {
+it('with a live cache, reads again only the renamed chat, its preview and open searches', () => {
   mocks.host = { disabled: false };
   useChatRenameWebsocketSync();
   rename();
   expect(invalidated()).toEqual([
     ['chat', 'chat-1'],
     ['entity', 'chatData', 'chat-1'],
+    soupKeys.search._def,
   ]);
   expect(mocks.preview).toHaveBeenCalledExactlyOnceWith('chat-1');
 });
@@ -73,18 +74,35 @@ it('without a live cache, also reads the history and recently viewed lists', () 
   expect(invalidated()).toEqual([
     ['chat', 'chat-1'],
     ['entity', 'chatData', 'chat-1'],
+    soupKeys.search._def,
     historyKeys.list.queryKey,
     soupKeys.recentlyViewed._def,
   ]);
 });
 
-it('reads GraphQL lists the cache does not keep current after a chat rename', () => {
+it('reads only GraphQL lists that can hold a chat and the cache does not keep current', () => {
   useChatRenameWebsocketSync();
-  const rename = { type: 'chat_renamed', chat_id: 'chat-1', name: 'Plans' };
-  mocks.handler?.({ type: 'chat_renamed', data: JSON.stringify(rename) });
+  rename();
   expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith({
     unmaintainedOnly: true,
+    where: expect.any(Function),
   });
+  const [{ where }] = mocks.refresh.mock.calls[0] as unknown as [
+    { where: (input: unknown) => boolean },
+  ];
+  const list = (filters: Record<string, unknown>) => ({
+    initial: { filters },
+  });
+  const nilChat = {
+    literal: { chatId: '00000000-0000-0000-0000-000000000000' },
+  };
+  // Unread presence, channel reads and notifications register no list input.
+  expect(where(undefined)).toBe(false);
+  expect(where(list({ chatFilter: nilChat }))).toBe(false);
+  expect(where(list({}))).toBe(true);
+  expect(where(list({ chatFilter: { literal: { chatId: 'chat-1' } } }))).toBe(
+    true
+  );
 });
 
 it('reads nothing again for other messages', () => {
