@@ -132,10 +132,12 @@ test('a docked list aside collapses beside an open conversation and comes back',
   });
   const aside = page.locator('[data-view-shell-aside]');
   const header = aside.locator('[data-mobile-list-header]');
-  await expect(header.locator('[data-view-shell-left-pane-title]')).toHaveText(
-    'Chat'
+  // Chat names no view: its row holds only Hide side pane.
+  await expect(header).toBeVisible();
+  await expect(header.locator('[data-view-shell-left-pane-title]')).toHaveCount(
+    0
   );
-  // The feed starts below the title's row and scrolls beneath it.
+  // The feed starts below the row and scrolls beneath it.
   const headerBox = (await header.boundingBox())!;
   const headerBottom = headerBox.y + headerBox.height;
   const feed = page.getByTestId('channel-scroll');

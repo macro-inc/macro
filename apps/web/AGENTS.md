@@ -248,9 +248,9 @@ or a dialog chooses nothing.
 
 Wide-touch left panes have a backend-free regression,
 `left-pane.browser.e2e.ts` in the view-shell suite: a titled collection's list
-and a docked Chat aside name their view in their floating header row and
-scroll beneath it, collapse beside an open item and come back from the item's
-first island, the choice survives a reload, a list returns when nothing is
+names its view in its floating header row and scrolls beneath it, a docked
+Chat aside's feed scrolls beneath a row with no title, both collapse beside
+an open item and come back from the item's first island, the choice survives a reload, a list returns when nothing is
 open, folded layouts get no title, and folding with an item open in a hosted
 header (`?hosted`, as touch Mail's thread has) keeps Back. The suite's
 `touch-sidebar.browser.e2e.ts` also checks that a sheet row that applies on
