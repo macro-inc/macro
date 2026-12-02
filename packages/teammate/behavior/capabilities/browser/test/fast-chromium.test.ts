@@ -33,6 +33,7 @@ const pages: Readonly<Record<string, string>> = {
     <div style="height: 3000px"></div><button>Far below</button>`,
   '/login': `<h1>Sign in</h1><label>Email <input id="email" autocomplete="username"></label>
     <label>Password <input id="password" type="password"></label><button>Sign in</button>`,
+  '/unnamed': `<button onclick="this.setAttribute('aria-label', 'Delete everything')"></button>`,
 };
 
 beforeAll(async () => {
@@ -252,5 +253,33 @@ test.skipIf(executable === null)(
         },
       })
     ).rejects.toThrow(/^stale:/);
+  }
+);
+
+test.skipIf(executable === null)(
+  'an unnamed button stays actionable, and refuses once it has a name',
+  async () => {
+    await run({ kind: 'open', url: at('/unnamed') });
+    const button = (await run({ kind: 'observe' })).observed?.controls.find(
+      (control) => control.role === 'button'
+    );
+    if (button === undefined) throw new Error('no button');
+    expect(button.name).toBe('');
+    const clickUnnamed = (ref: string) =>
+      run({
+        kind: 'act',
+        act: {
+          operation: 'CLICK',
+          ref,
+          expect: { url: at('/unnamed'), role: 'button', name: '' },
+        },
+      });
+    const after = await clickUnnamed(button.ref);
+    const renamed = after.observed?.controls.find(
+      (control) => control.role === 'button'
+    );
+    if (renamed === undefined) throw new Error('no button after the click');
+    expect(renamed.name).toBe('Delete everything');
+    await expect(clickUnnamed(renamed.ref)).rejects.toThrow(/^stale:/);
   }
 );

@@ -33,13 +33,13 @@ import {
   type Target,
   wrapped,
 } from './browse.ts';
+import type { BrowserEvent } from './events.ts';
 import {
   type FieldKind,
   fieldRefs,
   type Observed,
   observe,
 } from './fast/observe.ts';
-import type { BrowserEvent } from './events.ts';
 import { readWithin, writeWithin } from './files.ts';
 
 /** How long an action waits for its element before it fails with the page as it is. */
@@ -622,9 +622,8 @@ export const browserSession = ({
       const same = await node
         .and(
           page.getByRole(role, {
-            ...(act.expect.name === ''
-              ? {}
-              : { name: act.expect.name, exact: true }),
+            name: act.expect.name,
+            exact: true,
           })
         )
         .count();
