@@ -17,7 +17,7 @@ use async_graphql::{
     registry::Registry,
 };
 use entity_kind::{Entity, EntityType};
-use entity_mutation::{
+use entity_mutation_core::{
     DuplicateEntityRequest, EntityMutationActor, EntityMutationEffect, EntityMutationErrorCode,
     EntityMutationService, EntityMutationSuccess, MoveEntityRequest, MutateEntitiesResult,
     RenameEntityRequest, UpdateEntitySharePolicyRequest,

@@ -207,7 +207,7 @@ async fn channel_admin_is_not_a_team_admin() {
 #[tokio::test]
 async fn permanent_delete_checks_team_authority_after_view_access() {
     use entity_access_core::models::{Entity, EntityPermission, ViewOnly};
-    use entity_mutation::DeleteEntityPermanently;
+    use entity_mutation_core::DeleteEntityPermanently;
 
     for allowed in [true, false] {
         let channel_id = Uuid::now_v7();

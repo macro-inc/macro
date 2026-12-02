@@ -229,7 +229,7 @@ fn insert_graphql_context_data(
         viewer_id,
     );
     data.insert(macro_user_id.clone());
-    data.insert(entity_mutation::EntityMutationActor {
+    data.insert(entity_mutation_core::EntityMutationActor {
         user_id: macro_user_id.clone(),
         organization_id,
     });

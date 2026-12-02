@@ -5,7 +5,7 @@ use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use entity_access::domain::ports::EntityAccessService;
 use entity_kind::{Entity, EntityType};
-use entity_mutation::{DuplicateEntity, MoveEntity, TrashEntity};
+use entity_mutation_core::{DuplicateEntity, MoveEntity, TrashEntity};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

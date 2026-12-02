@@ -7,7 +7,7 @@ use crate::drafts::{FormDraftRepository, FormDraftStore};
 use databases_core::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
 use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel};
 use entity_kind::Entity;
-use entity_mutation::{
+use entity_mutation_core::{
     DeleteEntityPermanently, EntityMutationEffect, EntityMutationErrorCode, MoveEntity,
     RenameEntity, RestoreEntity, TrashEntity, capability::MoveEntityRequest, project_refs,
 };

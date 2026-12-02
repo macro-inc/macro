@@ -74,7 +74,7 @@ docx_engine = { workspace = true, optional = true }
 entity_access_core = { workspace = true, default-features = false }
 entity_access_management_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
 entity_kind = { workspace = true }
-entity_mutation = { workspace = true }
+entity_mutation_core = { workspace = true }
 fig_engine = { workspace = true, default-features = true, optional = true }
 foreign_entity_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
 futures = { workspace = true }

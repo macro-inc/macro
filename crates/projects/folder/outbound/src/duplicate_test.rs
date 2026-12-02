@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use crate::PgProjectRepo;
 use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use entity_kind::{Entity, EntityType};
-use entity_mutation::{DuplicateEntity, EntityMutationEffect, EntityMutationErrorCode};
+use entity_mutation_core::{DuplicateEntity, EntityMutationEffect, EntityMutationErrorCode};
 use folder_core::duplicate::ProjectDuplicator;
 use folder_core::ports::ProjectContentCopier;
 use folder_core::ports::{

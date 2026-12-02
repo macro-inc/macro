@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use entity_kind::{Entity, EntityType};
-use entity_mutation::{DuplicateEntity, EntityMutationEffect, EntityMutationErrorCode};
+use entity_mutation_core::{DuplicateEntity, EntityMutationEffect, EntityMutationErrorCode};
 use futures::stream::{self, StreamExt};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::{CreationPrincipal, Owner};

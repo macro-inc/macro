@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use entity_access::domain::models::EditAccessLevel;
 use entity_access::domain::ports::EntityAccessService;
 use entity_kind::EntityType;
-use entity_mutation::{DuplicateEntity, MoveEntity};
+use entity_mutation_core::{DuplicateEntity, MoveEntity};
 use model_owner::CreationPrincipal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

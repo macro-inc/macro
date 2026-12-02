@@ -5,7 +5,7 @@ use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use entity_access::domain::models::EntityType;
 use entity_access::domain::ports::EntityAccessService;
-use entity_mutation::{DeleteEntityPermanently, EntityMutationErrorCode};
+use entity_mutation_core::{DeleteEntityPermanently, EntityMutationErrorCode};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

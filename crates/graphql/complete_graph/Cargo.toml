@@ -25,7 +25,7 @@ email = { workspace = true, features = [
 entity_access = { workspace = true, features = [
   "inbound",
 ] }
-entity_mutation = { workspace = true }
+entity_mutation_core = { workspace = true }
 favorites = { workspace = true, features = ["ports"] }
 graphql_activity = { workspace = true }
 graphql_calendar = { workspace = true }

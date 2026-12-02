@@ -15,9 +15,9 @@ list = [
   "dep:frecency_core",
   "frecency_core/ports",
 ]
-entity_mutation = [
+entity_mutation_core = [
   "dep:entity_access_core",
-  "dep:entity_mutation",
+  "dep:entity_mutation_core",
   "dep:entity_kind",
   "dep:rootcause",
   "entity_access_core/ports",
@@ -53,7 +53,7 @@ channel_types = { workspace = true }
 chrono = { workspace = true }
 entity_access_core = { workspace = true, optional = true }
 entity_kind = { workspace = true, optional = true }
-entity_mutation = { workspace = true, optional = true }
+entity_mutation_core = { workspace = true, optional = true }
 frecency_core = { workspace = true, optional = true }
 item_filters = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }

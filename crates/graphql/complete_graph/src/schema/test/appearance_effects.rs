@@ -1,7 +1,7 @@
 use super::{CountingSoupService, NoOpEmailService, NoOpEntityAccessService, VALID_USER_ID};
 use async_graphql::{EmptySubscription, Object, PathSegment, Schema, value};
 use entity_kind::{Entity, EntityAppearance};
-use entity_mutation::{
+use entity_mutation_core::{
     DuplicateEntityRequest, EntityMutationActor, EntityMutationEffect, EntityMutationService,
     EntityMutationSuccess, MoveEntityRequest, MutateEntitiesResult, RenameEntityRequest,
     UnavailableEntityMutationService, UpdateEntitySharePolicyRequest,

@@ -4,7 +4,7 @@ use ai_toolset::{RequestContext, ToolCallError};
 use entity_access::domain::models::{AccessError, EntityAccessReceipt, RequiredPermission};
 use entity_access::domain::ports::EntityAccessService;
 use entity_kind::{Entity, EntityType};
-use entity_mutation::{EntityMutationEffect, EntityMutationErrorCode};
+use entity_mutation_core::{EntityMutationEffect, EntityMutationErrorCode};
 
 /// Mint the requesting user's receipt for an entity.
 ///

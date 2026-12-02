@@ -18,7 +18,7 @@ chrono = { workspace = true }
 entity_access_core = { workspace = true, default-features = false }
 entity_access_management_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
 entity_kind = { workspace = true }
-entity_mutation = { workspace = true }
+entity_mutation_core = { workspace = true }
 futures = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }

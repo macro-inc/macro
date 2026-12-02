@@ -9,7 +9,7 @@ use entity_access::domain::models::{
 };
 use entity_access::domain::ports::EntityAccessService;
 use entity_kind::{Entity, EntityType};
-use entity_mutation::{
+use entity_mutation_core::{
     DuplicateEntity, EntityMutationErrorCode, MoveEntity, capability::MoveEntityRequest,
 };
 use macro_user_id::user_id::MacroUserIdStr;

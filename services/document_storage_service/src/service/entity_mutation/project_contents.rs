@@ -12,7 +12,7 @@ use entity_access::domain::{
     ports::EntityAccessService,
 };
 use entity_kind::{Entity, EntityType};
-use entity_mutation::{
+use entity_mutation_core::{
     DeleteEntityPermanently, DuplicateEntity, EntityMutationActor, EntityMutationEffect,
     EntityMutationErrorCode, MoveEntity, capability::MoveEntityRequest,
 };
