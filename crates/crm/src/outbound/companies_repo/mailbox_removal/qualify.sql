@@ -70,50 +70,53 @@ listed AS MATERIALIZED (
              THEN v.config->'companyIds' ELSE '[]'::jsonb END) AS e(id)
     WHERE v.config->>'teamId' = $1::text
 ),
-touched AS MATERIALIZED (
+-- Every company check is an AND NOT EXISTS, so each becomes an anti-join on
+-- its index. Written as an OR of EXISTS, the Companies property check ran as
+-- a filter subplan on the btree over property_definition_id and read every
+-- Companies property row once per company.
+untouched AS MATERIALIZED (
     SELECT c.id
     FROM candidates cc
     JOIN crm_companies c ON c.id = cc.id
-    WHERE c.manually_created
-       OR c.custom_name IS NOT NULL
-       OR c.id::text IN (SELECT id FROM listed)
-       OR EXISTS (SELECT 1 FROM entity_properties ep
-                  WHERE ep.entity_id = c.id::text AND ep.entity_type = 'COMPANY'
-                    AND ep."values" IS NOT NULL)
-       OR EXISTS (SELECT 1 FROM comms_messages m WHERE m.crm_company_message_parent_id = c.id)
-       OR EXISTS (SELECT 1 FROM crm_company_aliases a WHERE a.company_id = c.id)
-       OR EXISTS (SELECT 1 FROM favorite f
-                  WHERE f.entity_type = 'crm_company' AND f.entity_id = c.id::text)
-       OR EXISTS (SELECT 1 FROM reminder r
-                  WHERE r.entity_type = 'crm_company' AND r.entity_id = c.id)
-       OR EXISTS (SELECT 1 FROM crm_email_rule_companies rc
-                  JOIN crm_email_consent ec ON ec.team_id = rc.team_id
-                   AND ec.user_id = rc.user_id AND ec.active_rule_revision = rc.revision
-                  WHERE rc.company_id = c.id AND rc.team_id = $1)
-       OR EXISTS (SELECT 1 FROM entity_properties ep
-                  WHERE ep.property_definition_id = '00000001-0000-0000-0000-00000000000c'
-                    AND ep."values"->'value' @> jsonb_build_array(jsonb_build_object('entity_id', c.id::text)))
-       OR EXISTS (SELECT 1 FROM entity_properties ep
-                  WHERE ep.entity_type <> 'DATABASE_ROW'
-                    AND ep.property_definition_id <> '00000001-0000-0000-0000-00000000000c'
-                    AND ep.property_definition_id <> '00000001-0000-0000-0000-000000000013'
-                    AND (ep."values"->'value' @> '[{"entity_type": "COMPANY"}]'
-                         OR ep."values"->'value' @> '[{"entity_type": "CONTACT"}]')
-                    AND ep."values"->'value' @> jsonb_build_array(jsonb_build_object('entity_type', 'COMPANY', 'entity_id', c.id::text)))
-       OR EXISTS (SELECT 1 FROM entity_properties ep
-                  WHERE ep.entity_type = 'DATABASE_ROW'
-                    AND ep."values"->>'type' = 'EntityReference'
-                    AND ep."values"->'value' @> jsonb_build_array(jsonb_build_object('entity_id', c.id::text)))
+    WHERE NOT c.manually_created
+      AND c.custom_name IS NULL
+      AND NOT EXISTS (SELECT 1 FROM listed l WHERE l.id = c.id::text)
+      AND NOT EXISTS (SELECT 1 FROM entity_properties ep
+                      WHERE ep.entity_id = c.id::text AND ep.entity_type = 'COMPANY'
+                        AND ep."values" IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM comms_messages m WHERE m.crm_company_message_parent_id = c.id)
+      AND NOT EXISTS (SELECT 1 FROM crm_company_aliases a WHERE a.company_id = c.id)
+      AND NOT EXISTS (SELECT 1 FROM favorite f
+                      WHERE f.entity_type = 'crm_company' AND f.entity_id = c.id::text)
+      AND NOT EXISTS (SELECT 1 FROM reminder r
+                      WHERE r.entity_type = 'crm_company' AND r.entity_id = c.id)
+      AND NOT EXISTS (SELECT 1 FROM crm_email_rule_companies rc
+                      JOIN crm_email_consent ec ON ec.team_id = rc.team_id
+                       AND ec.user_id = rc.user_id AND ec.active_rule_revision = rc.revision
+                      WHERE rc.company_id = c.id AND rc.team_id = $1)
+      AND NOT EXISTS (SELECT 1 FROM entity_properties ep
+                      WHERE ep.property_definition_id = '00000001-0000-0000-0000-00000000000c'
+                        AND ep."values"->'value' @> jsonb_build_array(jsonb_build_object('entity_id', c.id::text)))
+      AND NOT EXISTS (SELECT 1 FROM entity_properties ep
+                      WHERE ep.entity_type <> 'DATABASE_ROW'
+                        AND ep.property_definition_id <> '00000001-0000-0000-0000-00000000000c'
+                        AND ep.property_definition_id <> '00000001-0000-0000-0000-000000000013'
+                        AND (ep."values"->'value' @> '[{"entity_type": "COMPANY"}]'
+                             OR ep."values"->'value' @> '[{"entity_type": "CONTACT"}]')
+                        AND ep."values"->'value' @> jsonb_build_array(jsonb_build_object('entity_type', 'COMPANY', 'entity_id', c.id::text)))
+      AND NOT EXISTS (SELECT 1 FROM entity_properties ep
+                      WHERE ep.entity_type = 'DATABASE_ROW'
+                        AND ep."values"->>'type' = 'EntityReference'
+                        AND ep."values"->'value' @> jsonb_build_array(jsonb_build_object('entity_id', c.id::text)))
 ),
 companies AS MATERIALIZED (
-    SELECT cc.id
-    FROM candidates cc
-    WHERE cc.id NOT IN (SELECT id FROM touched)
-      AND NOT EXISTS (SELECT 1 FROM crm_contacts o
-                      WHERE o.company_id = cc.id AND o.id NOT IN (SELECT id FROM people))
+    SELECT u.id
+    FROM untouched u
+    WHERE NOT EXISTS (SELECT 1 FROM crm_contacts o
+                      WHERE o.company_id = u.id AND o.id NOT IN (SELECT id FROM people))
 )
 SELECT 'company' AS "record_type!", id AS "id!" FROM companies
 UNION ALL
 SELECT 'contact', p.id
 FROM people p
-WHERE p.company_id IS NULL OR p.company_id NOT IN (SELECT id FROM touched)
+WHERE p.company_id IS NULL OR p.company_id IN (SELECT id FROM untouched)

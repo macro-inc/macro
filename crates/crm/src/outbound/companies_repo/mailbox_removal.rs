@@ -121,52 +121,53 @@ impl CompaniesRepositoryImpl {
         }))
     }
 
-    /// Copy the records into the removal and delete them: people first, so
-    /// each copy is taken before a company's delete would cascade to them.
+    /// Copy the records into the removal and delete them. Companies are copied
+    /// first so each person's copy can tell, by a key lookup that holds under
+    /// any plan, whether their company goes with them; people are deleted
+    /// before companies, whose delete would otherwise cascade to them uncopied.
     async fn snapshot_and_delete(
         conn: &mut PgConnection,
         removal_id: Uuid,
         records: &QualifiedRecords,
     ) -> Result<(), RemovalError> {
         sqlx::query!(
-            r#"WITH snap AS (
-                   SELECT ct.id, ct.company_id, jsonb_build_object(
-                       'contact', to_jsonb(ct.*),
-                       'emails', COALESCE((SELECT jsonb_agg(to_jsonb(e.*) ORDER BY e.created_at, e.email)
-                                           FROM crm_contact_emails e WHERE e.contact_id = ct.id), '[]'::jsonb),
-                       'sources', COALESCE((SELECT jsonb_agg(to_jsonb(s.*) ORDER BY s.created_at, s.id)
-                                            FROM crm_contact_sources s WHERE s.contact_id = ct.id), '[]'::jsonb)
-                   ) AS snapshot
-                   FROM crm_contacts ct WHERE ct.id = ANY($2)
-               ),
-               kept AS (
-                   INSERT INTO crm_removed_records (removal_id, record_type, record_id, company_id, snapshot)
-                   SELECT $1, 'contact', id, CASE WHEN company_id = ANY($3) THEN company_id END, snapshot
-                   FROM snap
-               )
-               DELETE FROM crm_contacts WHERE id IN (SELECT id FROM snap)"#,
+            r#"INSERT INTO crm_removed_records (removal_id, record_type, record_id, snapshot)
+               SELECT $1, 'company', c.id, jsonb_build_object(
+                   'company', to_jsonb(c.*),
+                   'domains', COALESCE((SELECT jsonb_agg(to_jsonb(d.*) ORDER BY d.created_at, d.id)
+                                        FROM crm_domains d WHERE d.company_id = c.id), '[]'::jsonb))
+               FROM crm_companies c WHERE c.id = ANY($2)"#,
             removal_id,
-            &records.contacts,
             &records.companies,
         )
         .execute(&mut *conn)
         .await
         .map_err(db)?;
         sqlx::query!(
-            r#"WITH snap AS (
-                   SELECT c.id, jsonb_build_object(
-                       'company', to_jsonb(c.*),
-                       'domains', COALESCE((SELECT jsonb_agg(to_jsonb(d.*) ORDER BY d.created_at, d.id)
-                                            FROM crm_domains d WHERE d.company_id = c.id), '[]'::jsonb)
-                   ) AS snapshot
-                   FROM crm_companies c WHERE c.id = ANY($2)
-               ),
-               kept AS (
-                   INSERT INTO crm_removed_records (removal_id, record_type, record_id, snapshot)
-                   SELECT $1, 'company', id, snapshot FROM snap
+            r#"WITH kept AS (
+                   INSERT INTO crm_removed_records (removal_id, record_type, record_id, company_id, snapshot)
+                   SELECT $1, 'contact', ct.id,
+                          CASE WHEN EXISTS (SELECT 1 FROM crm_removed_records r
+                                            WHERE r.removal_id = $1 AND r.record_type = 'company'
+                                              AND r.record_id = ct.company_id)
+                               THEN ct.company_id END,
+                          jsonb_build_object(
+                              'contact', to_jsonb(ct.*),
+                              'emails', COALESCE((SELECT jsonb_agg(to_jsonb(e.*) ORDER BY e.created_at, e.email)
+                                                  FROM crm_contact_emails e WHERE e.contact_id = ct.id), '[]'::jsonb),
+                              'sources', COALESCE((SELECT jsonb_agg(to_jsonb(s.*) ORDER BY s.created_at, s.id)
+                                                   FROM crm_contact_sources s WHERE s.contact_id = ct.id), '[]'::jsonb))
+                   FROM crm_contacts ct WHERE ct.id = ANY($2)
                )
-               DELETE FROM crm_companies WHERE id IN (SELECT id FROM snap)"#,
+               DELETE FROM crm_contacts WHERE id = ANY($2)"#,
             removal_id,
+            &records.contacts,
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(db)?;
+        sqlx::query!(
+            "DELETE FROM crm_companies WHERE id = ANY($1)",
             &records.companies,
         )
         .execute(&mut *conn)
