@@ -9,20 +9,30 @@ export function isUnreadMessage(message: OpenTargetMessage): boolean {
   return !message.is_read;
 }
 
+/** Index of the newest of `messages` the open thread opened with, or -1. */
+export function lastOpenedIndex(
+  messages: readonly { db_id?: string | null }[],
+  opened: readonly string[]
+): number {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const id = messages[index]?.db_id;
+    if (id && opened.includes(id)) return index;
+  }
+  return -1;
+}
+
 /**
  * How many messages, oldest first, the open thread was laid out with: up to
- * and including its newest message when it opened. Mail that arrives while it
- * is open, and replies sent from it, come after these and never fold what the
- * reader already sees.
+ * and including the newest message it opened with that is still there. Mail
+ * that arrives while it is open, and replies sent from it, come after these
+ * and never fold what the reader already sees.
  */
 export function openedThreadLength(
   messages: readonly { db_id?: string | null }[],
-  openedNewestId: string | undefined
+  opened: readonly string[] | undefined
 ): number {
-  if (!openedNewestId) return messages.length;
-  const index = messages.findIndex(
-    (message) => message.db_id === openedNewestId
-  );
+  if (!opened) return messages.length;
+  const index = lastOpenedIndex(messages, opened);
   return index < 0 ? messages.length : index + 1;
 }
 

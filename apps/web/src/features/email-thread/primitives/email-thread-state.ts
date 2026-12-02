@@ -15,6 +15,7 @@ import { selectThreadMessages } from '../core/thread-messages';
 import type { HoveredThreadStop } from '../core/thread-stops';
 import {
   isUnreadMessage,
+  lastOpenedIndex,
   type OpenTargetMessage,
   openedThreadLength,
 } from '../core/thread-window';
@@ -26,7 +27,7 @@ import { createThreadSnapshot } from './thread-snapshot';
 // How each message looked the first time the open thread showed it.
 type FirstShown = {
   threadId: string;
-  openedNewestId: string | undefined;
+  opened: readonly string[];
   seen: readonly string[];
   unread: readonly string[];
   expanded: readonly string[];
@@ -171,7 +172,9 @@ export function createEmailThreadState(
   // keeps the messages the thread opened with.
   const firstShown = createMemo<FirstShown | undefined>((previous) => {
     const thread = selected();
-    if (!thread) return previous;
+    // The snapshot keeps a thread through its own reloads, so none means
+    // another thread is loading: coming back is a new open.
+    if (!thread) return undefined;
     const same = previous?.threadId === thread.db_id;
     const seen = same ? previous.seen : [];
     const fresh = thread.filtered.filter(
@@ -179,16 +182,16 @@ export function createEmailThreadState(
     );
     if (same && fresh.length === 0) return previous;
     const newestId = thread.filtered.at(-1)?.db_id;
-    const openedNewestId = (same && previous.openedNewestId) || newestId;
-    const openedIndex = thread.filtered.findIndex(
-      (message) => message.db_id === openedNewestId
-    );
+    const opened = same
+      ? previous.opened
+      : fresh.map((message) => message.db_id);
+    const openedIndex = lastOpenedIndex(thread.filtered, opened);
     const expandedWhenShown = (message: EmailMessage) =>
       message.db_id === newestId ||
       (openedIndex >= 0 && thread.filtered.indexOf(message) > openedIndex);
     return {
       threadId: thread.db_id,
-      openedNewestId,
+      opened,
       seen: [...seen, ...fresh.map((message) => message.db_id)],
       unread: [
         ...(same ? previous.unread : []),
@@ -205,34 +208,44 @@ export function createEmailThreadState(
   const [hiddenChipFocused, setHiddenChipFocused] = createSignal(false);
   const [hoveredStop, setHoveredStop] = createSignal<HoveredThreadStop>();
   const [replyingToMessageId, setReplyingToMessageId] = createSignal<string>();
-  const [bottomReplies, setBottomReplies] = createSignal<
-    readonly { threadId: string; messageId: string }[]
-  >([]);
+  const [bottomReplies, setBottomReplies] = createSignal<{
+    threadId: string;
+    messageIds: readonly string[];
+  }>();
   // An open reply belongs to the message it was opened on, even when sending
   // or new mail adds a newer last message to the thread.
   const bottomReplyOpenOn = (messageId: string) => {
-    const threadId = selected()?.db_id;
-    return bottomReplies().some(
-      (reply) => reply.threadId === threadId && reply.messageId === messageId
+    const replies = bottomReplies();
+    return (
+      !!replies &&
+      replies.threadId === selected()?.db_id &&
+      replies.messageIds.includes(messageId)
     );
   };
   const bottomReplyOpen = () => {
     const messageId = selected()?.filtered.at(-1)?.db_id;
     return !!messageId && bottomReplyOpenOn(messageId);
   };
+  // Replies are kept for one thread: a write for another thread, or a close
+  // while none is shown, drops the rest.
   const setBottomReplyOn = (messageId: string, open: boolean) => {
     const threadId = selected()?.db_id;
-    if (!threadId) return;
-    setBottomReplies((replies) => [
-      ...replies.filter(
-        (reply) => reply.threadId === threadId && reply.messageId !== messageId
-      ),
-      ...(open ? [{ threadId, messageId }] : []),
-    ]);
+    if (!threadId) {
+      setBottomReplies(undefined);
+      return;
+    }
+    setBottomReplies((replies) => {
+      const kept =
+        replies?.threadId === threadId
+          ? replies.messageIds.filter((id) => id !== messageId)
+          : [];
+      return { threadId, messageIds: open ? [...kept, messageId] : kept };
+    });
   };
   const setBottomReplyOpen = (open: boolean) => {
     const messageId = selected()?.filtered.at(-1)?.db_id;
     if (messageId) setBottomReplyOn(messageId, open);
+    else if (!open) setBottomReplies(undefined);
   };
   const [mobileReplyComposerOpen, setMobileReplyComposerOpen] =
     createSignal(false);
@@ -382,10 +395,7 @@ export function createEmailThreadState(
       clearTargetMessage: () => setClearedTarget(navigationTarget()),
       list: createMemo(() => selected()?.filtered ?? []),
       openedLength: createMemo(() =>
-        openedThreadLength(
-          selected()?.filtered ?? [],
-          firstShown()?.openedNewestId
-        )
+        openedThreadLength(selected()?.filtered ?? [], firstShown()?.opened)
       ),
       shownUnread: (message) =>
         isUnreadMessage(message) ||

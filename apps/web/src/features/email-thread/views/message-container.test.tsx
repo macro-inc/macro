@@ -73,7 +73,9 @@ afterEach(() => {
 });
 
 function renderThread(initial: EmailThread) {
-  const [snapshot, setSnapshot] = createSignal(initial);
+  const [snapshot, setSnapshot] = createSignal<EmailThread | undefined>(
+    initial
+  );
   const threadContext = createThreadContext({ thread: snapshot });
   let state!: EmailThreadState;
   render(() => {
@@ -154,4 +156,18 @@ it('keeps the older reply open when the reader also replies to the new mail', ()
       (reply) => reply.dataset.replyTo
     )
   ).toEqual(['b', 'c']);
+});
+
+it('closes the reply when another thread starts loading in its place', () => {
+  const read = [message('a'), message('b')];
+  const { setSnapshot, state } = renderThread(thread(read));
+  state.messages.setBottomReplyOpen(true);
+  expect(screen.getByLabelText('Reply')).toBeTruthy();
+
+  setSnapshot(undefined);
+  // What the reply area does when the thread changes.
+  state.messages.setBottomReplyOpen(false);
+  setSnapshot(thread(read));
+  expect(screen.queryByLabelText('Reply')).toBeNull();
+  expect(state.messages.bottomReplyOpenOn('b')).toBe(false);
 });

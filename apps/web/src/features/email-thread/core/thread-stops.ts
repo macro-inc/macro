@@ -28,7 +28,8 @@ export function shownStops(args: {
   /** Messages the thread opened with; defaults to all of them. */
   openedLength?: number;
   showMiddle: boolean;
-  hasComposer?: boolean;
+  /** The card an open reply sits in; its composer stop follows that card. */
+  composerAfter?: number;
 }): ThreadStop[] {
   const stops: ThreadStop[] = [{ kind: 'title' }];
   const openedLength = args.openedLength ?? args.length;
@@ -37,8 +38,8 @@ export function shownStops(args: {
     if (hideMiddle && isTruncatedMiddleMessage(i, openedLength)) continue;
     stops.push({ kind: 'message', index: i });
     if (hideMiddle && i === 0) stops.push({ kind: 'hidden-chip' });
+    if (i === args.composerAfter) stops.push({ kind: 'composer' });
   }
-  if (args.hasComposer) stops.push({ kind: 'composer' });
   return stops;
 }
 

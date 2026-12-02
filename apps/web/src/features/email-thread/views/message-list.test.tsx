@@ -49,7 +49,9 @@ afterEach(() => {
 });
 
 function renderList(initial: EmailThread) {
-  const [snapshot, setSnapshot] = createSignal(initial);
+  const [snapshot, setSnapshot] = createSignal<EmailThread | undefined>(
+    initial
+  );
   const threadContext = createThreadContext({ thread: snapshot });
   render(() => {
     const state = createEmailThreadState(threadContext);
@@ -119,6 +121,28 @@ it('keeps an out-of-date cached copy in place and opens the mail it was missing'
   setSnapshot(thread([...READ, message('g'), message('h'), message('i')]));
   expect(shownCards()).toEqual(['a…', 'e…', 'f', 'g', 'h', 'i']);
   expect(screen.getByText('Show 3 hidden messages')).toBeTruthy();
+});
+
+it('keeps new mail out of the hidden run when a message the thread opened with is deleted', () => {
+  const setSnapshot = renderList(thread(READ));
+  const arrived = [message('g', { is_read: false }), message('h')];
+  setSnapshot(thread([...READ, ...arrived]));
+  expect(shownCards()).toEqual(['a…', 'e…', 'f', 'g', 'h']);
+
+  setSnapshot(thread([...READ.slice(0, 5), ...arrived]));
+  expect(shownCards()).toEqual(['a…', 'd…', 'e…', 'g', 'h']);
+  expect(screen.getByText('Show 2 hidden messages')).toBeTruthy();
+});
+
+it('opens a thread afresh after another thread started loading in its place', () => {
+  const setSnapshot = renderList(thread(READ));
+  setSnapshot(thread([...READ, message('g')]));
+  expect(shownCards()).toEqual(['a…', 'e…', 'f', 'g']);
+
+  setSnapshot(undefined);
+  setSnapshot(thread([...READ, message('g'), message('h')]));
+  expect(shownCards()).toEqual(['a…', 'g…', 'h']);
+  expect(screen.getByText('Show 5 hidden messages')).toBeTruthy();
 });
 
 it('folds the thread again after Mark unread and then Mark read', () => {

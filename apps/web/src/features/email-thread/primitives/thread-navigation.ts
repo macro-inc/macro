@@ -278,6 +278,26 @@ export function createThreadNavigation(
   });
 
   let markdownDomRef!: HTMLDivElement;
+  // The newest open bottom reply: an older card keeps its reply after new mail
+  // arrives. Without one, the last card's composer.
+  const composerIndex = (messages: EmailMessage[]) => {
+    for (let index = messages.length - 1; index >= 0; index--) {
+      const id = messages[index]?.db_id;
+      if (id && context.messages.bottomReplyOpenOn(id)) return index;
+    }
+    return markdownDomRef ? messages.length - 1 : undefined;
+  };
+  const composerEditor = () => {
+    const messages = context.messages.list();
+    const list = context.messagesListRef();
+    const index = composerIndex(messages);
+    const id = index === undefined ? undefined : messages[index]?.db_id;
+    const card = id && list ? messageElement(list, messages, id) : undefined;
+    return (
+      card?.querySelector<HTMLElement>('[contenteditable="true"]') ??
+      markdownDomRef
+    );
+  };
   const tryKeyboardListScroll = leadingThrottle(KEYBOARD_SCROLL_MS);
 
   const scrollListBy = (list: HTMLElement, top: number) => {
@@ -341,7 +361,7 @@ export function createThreadNavigation(
         setListAnchor('composer');
         leaveHiddenChip();
         context.messages.setFocused(undefined);
-        markdownDomRef.focus();
+        composerEditor()?.focus();
         return true;
       })
       .exhaustive();
@@ -364,7 +384,7 @@ export function createThreadNavigation(
       length: messages.length,
       openedLength: context.messages.openedLength(),
       showMiddle: showMiddleMessages(),
-      hasComposer: Boolean(markdownDomRef),
+      composerAfter: composerIndex(messages),
     });
 
     const keyboard = (() => {
