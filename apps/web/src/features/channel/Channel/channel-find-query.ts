@@ -48,8 +48,9 @@ const MAX_MEMBERS_OFFERED = 8;
 /**
  * The members `from:` offers for what is typed after it: those whose name has
  * a word starting with each typed word, or whose address starts with it, in
- * the members' order; every member before anything is typed. The viewer is
- * left out, as `me` offers them.
+ * the members' order; every member but the viewer before anything is typed,
+ * as `me` offers them then. A typed name offers the viewer like anyone else,
+ * as the Search view's people do.
  */
 export function channelMembersTyped(
   members: readonly { id: string; email: string; name: string }[],
@@ -57,16 +58,15 @@ export function channelMembersTyped(
   viewerId?: string
 ): SearchOperatorPerson[] {
   const text = typed.trim().toLowerCase();
-  const others = members.filter(
-    (member) => member.id.toLowerCase() !== viewerId?.toLowerCase()
-  );
   const offered = text
-    ? others.filter(
+    ? members.filter(
         (member) =>
           startsWordsOf(member.name, text) ||
           member.email.toLowerCase().startsWith(text)
       )
-    : others;
+    : members.filter(
+        (member) => member.id.toLowerCase() !== viewerId?.toLowerCase()
+      );
   return offered.slice(0, MAX_MEMBERS_OFFERED).map((member) => ({
     id: member.id,
     email: member.email,

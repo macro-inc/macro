@@ -198,8 +198,14 @@ describe('channelMembersTyped', () => {
     expect(emails('zed')).toEqual([]);
   });
 
-  it('leaves out the viewer, whom me offers', () => {
+  it('leaves out the viewer, whom me offers, until their name is typed', () => {
     expect(emails('', 'macro|BO@example.com')).toEqual([
+      'ana@example.com',
+      'lin@example.com',
+    ]);
+    expect(emails('b', 'macro|BO@example.com')).toEqual(['bo@example.com']);
+    expect(emails('chen', 'macro|BO@example.com')).toEqual(['bo@example.com']);
+    expect(emails('l', 'macro|BO@example.com')).toEqual([
       'ana@example.com',
       'lin@example.com',
     ]);
