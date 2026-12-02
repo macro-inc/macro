@@ -7,10 +7,13 @@ vi.mock('@app/lib/i18n', () => ({
 }));
 
 import {
+  dropSearchOperators,
+  replaceSearchOperator,
   searchStarterApplies,
   searchStarterLabel,
   searchStarterValues,
   startSearchOperator,
+  toggleSearchOperator,
 } from './search-starters';
 
 describe('startSearchOperator', () => {
@@ -188,4 +191,88 @@ it('reads a bound token as its operator however it is quoted, and for which star
   // A bound channel leaves channels and calls, which Date can't narrow.
   expect(searchStarterApplies('in:#🎉', 'date', [channel])).toBe(false);
   expect(searchStarterApplies('in:#🎉', 'from', [channel])).toBe(true);
+});
+
+describe('the ribbon’s starters', () => {
+  it('starts a task’s operators, joining people as alternatives', () => {
+    expect(startSearchOperator('launch', 'assignee')).toBe('launch assignee:');
+    expect(startSearchOperator('status:completed launch', 'status')).toBe(
+      'launch status:'
+    );
+    expect(
+      startSearchOperator('author:ana@example.com OR author:me', 'author')
+    ).toBe('author:ana@example.com OR author:me OR author:');
+  });
+
+  it('offers each only where the kinds left can meet it', () => {
+    expect(searchStarterApplies('type:task', 'assignee')).toBe(true);
+    expect(searchStarterApplies('type:email', 'assignee')).toBe(false);
+    expect(searchStarterApplies('type:doc', 'author')).toBe(true);
+    expect(searchStarterApplies('type:email', 'inbox')).toBe(true);
+    expect(searchStarterApplies('type:task', 'inbox')).toBe(false);
+    expect(searchStarterApplies('type:channel', 'in')).toBe(true);
+    expect(searchStarterApplies('type:call', 'status')).toBe(true);
+  });
+
+  it('labels a person as You and a status in words', () => {
+    const label = (text: string, starter: 'assignee' | 'status') =>
+      searchStarterLabel(starter, searchStarterValues(text, starter));
+    expect(label('assignee:me', 'assignee')).toBe('searchOperators.you');
+    expect(label('status:in_progress', 'status')).toBe('in progress');
+    expect(label('launch', 'status')).toBe('searchOperators.starterStatus');
+  });
+});
+
+describe('replaceSearchOperator', () => {
+  it('writes the token in place of the starter’s operators', () => {
+    expect(
+      replaceSearchOperator('newer_than:7d launch', 'date', 'newer_than:30d')
+    ).toBe('launch newer_than:30d ');
+    expect(replaceSearchOperator('launch', 'date', 'newer_than:7d')).toBe(
+      'launch newer_than:7d '
+    );
+  });
+
+  it('takes them out without a token, with an OR that joined them', () => {
+    expect(
+      replaceSearchOperator('newer_than:7d launch', 'date', undefined)
+    ).toBe('launch ');
+    expect(
+      replaceSearchOperator('type:task OR type:doc launch', 'type', undefined)
+    ).toBe('launch ');
+    expect(replaceSearchOperator('', 'type', undefined)).toBe('');
+  });
+});
+
+describe('toggleSearchOperator', () => {
+  it('writes the value, or takes it out where it is set', () => {
+    expect(toggleSearchOperator('launch', 'assignee', 'me')).toBe(
+      'launch assignee:me '
+    );
+    expect(toggleSearchOperator('assignee:ME launch', 'assignee', 'me')).toBe(
+      'launch '
+    );
+    // Another assignee stays.
+    expect(
+      toggleSearchOperator(
+        'assignee:me OR assignee:ana@example.com',
+        'assignee',
+        'me'
+      )
+    ).toBe('assignee:ana@example.com ');
+  });
+});
+
+describe('dropSearchOperators', () => {
+  it('takes out only the starters’ operators, keeping words', () => {
+    expect(
+      dropSearchOperators('launch is:unread newer_than:7d tag:a', [
+        'unread',
+        'date',
+      ])
+    ).toBe('launch tag:a ');
+    expect(dropSearchOperators('launch tag:a', ['unread'])).toBe(
+      'launch tag:a'
+    );
+  });
 });

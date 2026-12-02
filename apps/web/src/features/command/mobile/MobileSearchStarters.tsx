@@ -6,11 +6,6 @@ import {
   searchTokenAtEnd,
 } from '@app/features/next-soup/core/search-operator-completions';
 import type { SearchOperatorBinding } from '@app/features/next-soup/core/search-operators';
-import { SearchOperatorSuggestions } from '@app/features/next-soup/soup-view/filters-bar/search-operator-suggestions';
-import { createSearchOperatorValues } from '@app/features/next-soup/soup-view/filters-bar/search-operator-values';
-import { t } from '@app/lib/i18n';
-import { PillTabs } from '@components/app/mobile/PillTabs';
-import { type Accessor, createMemo, createUniqueId, For, Show } from 'solid-js';
 import {
   SEARCH_DATE_SPANS,
   SEARCH_STARTERS,
@@ -19,7 +14,12 @@ import {
   searchStarterLabel,
   searchStarterValues,
   startSearchOperator,
-} from './search-starters';
+} from '@app/features/next-soup/core/search-starters';
+import { SearchOperatorSuggestions } from '@app/features/next-soup/soup-view/filters-bar/search-operator-suggestions';
+import { createSearchOperatorValues } from '@app/features/next-soup/soup-view/filters-bar/search-operator-values';
+import { t } from '@app/lib/i18n';
+import { PillTabs } from '@components/app/mobile/PillTabs';
+import { type Accessor, createMemo, createUniqueId, For, Show } from 'solid-js';
 
 /** The phone Search's field, kept in app chrome by the dock. */
 const searchInput = () =>

@@ -35,8 +35,20 @@ cursor in it, and going Back to a search restores the field as it was, @mention
 pills included. In this field, find in a channel and Command K's **Search
 for**, `;` types a semicolon: the field offers people but no snippets menu.
 
-The field holds the whole search: there is no filter row. Filters are typed as
-operators, the search service's (`type:task`, `status:in_progress`,
+The field holds the whole search. On desktop a ribbon sits under the header
+(`filters-bar/search/search-ribbon.tsx`, rules in `core/search-ribbon.ts`):
+tabs for All, Email, Docs, Tasks, Channels, Calls and Folders (a menu in a
+split 720px or narrower), and the filters the picked kind is searched by: All
+has From, Date and Unread; Email From, Date, Inbox and Unread; Docs Created by
+and Tag; Tasks Assigned to me, Assignee, Status and Priority; Channels In
+channel and From; Calls From and Status; Folders Tag. Date and Unread are Mail's
+alone, as the service applies them. The ribbon keeps no state of its own: a tab
+writes `type:` (and drops the ribbon's operators that kind can't use), Unread
+and Assigned to me toggle `is:unread` and `assignee:me`, Date's menu writes
+`newer_than:`, and the other filters write their operator at the field's end
+and give it the keyboard, where the suggestions list its values. A filter the
+text sets shows its value in the accent ink; the header shows no `Search`
+title. Filters are typed as operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
 `in:<name>`, `from:me`, an address or a name) and Mail's (`subject:`, `is:unread`,
 `in:inbox`); `OR`, in any case, between two of the same operator joins them,
@@ -124,7 +136,7 @@ view a pick binds `in:#` to that one channel (a later pick for the same token
 replaces it), and the rows stay listed when the name is typed whole. Command
 K's **Search for** and phone Search write the name, which searches all of
 them, and close the rows once it is typed whole.
-Hovering the info button beside the `Search` title lists eight operators with
+Hovering the info button at the start of Search's header lists eight operators with
 what each finds, and pressing it (or `All search operators`) opens the docs'
 `#search-operators` section; on touch, the empty bottom field has an info
 button beside the X that opens the same list as a `Search tips` sheet. With words beside them the

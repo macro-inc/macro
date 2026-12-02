@@ -3,6 +3,8 @@ import {
   isUnfinishedEmailSearchOperator,
   readsAsEmailSearchOperator,
 } from '@app/features/email-view/search/email-search-operators';
+import { formatLocale, type TranslationKey, t } from '@app/lib/i18n';
+import type { SearchIndexId } from './search-filters';
 import {
   isUnfinishedSearchOperator,
   readSearchOperators,
@@ -14,23 +16,64 @@ import {
   searchOperatorSpans,
   searchOperatorTypeNamed,
   splitSearchTerms,
-} from '@app/features/next-soup/core/search-operators';
-import { formatLocale, type TranslationKey, t } from '@app/lib/i18n';
+} from './search-operators';
+
+/** The operators named by their own name, which a starter writes as typed. */
+const NAMED_STARTERS = [
+  'from',
+  'type',
+  'tag',
+  'author',
+  'assignee',
+  'status',
+  'priority',
+  'inbox',
+  'in',
+] as const;
+
+type NamedStarter = (typeof NAMED_STARTERS)[number];
+
+/**
+ * What a starter writes: an operator named by its own name, one of Mail's
+ * date operators, or `is:unread`.
+ */
+export type SearchStarter = NamedStarter | 'date' | 'unread';
 
 /**
  * The phone Search's starters: each writes its operator into the field and
  * opens its suggestions, and shows the operator's value once the text sets
- * one. The field stays the only source of the search.
+ * one. The field stays the only source of the search. The desktop Search
+ * view's ribbon offers others for each kind (`search-ribbon.ts`).
  */
-export const SEARCH_STARTERS = [
+export const SEARCH_STARTERS: readonly SearchStarter[] = [
   'from',
   'type',
   'tag',
   'date',
   'unread',
-] as const;
+];
 
-export type SearchStarter = (typeof SEARCH_STARTERS)[number];
+/**
+ * The starters whose values join with an `OR` as alternatives (two senders,
+ * two tags): the rest take one value, and a new one replaces it.
+ */
+const JOINED_STARTERS: readonly SearchStarter[] = [
+  'from',
+  'tag',
+  'author',
+  'assignee',
+  'in',
+];
+
+/** The starters that name a person, for whom `me` is the viewer. */
+const PERSON_STARTERS: readonly SearchStarter[] = [
+  'from',
+  'author',
+  'assignee',
+];
+
+const isNamedStarter = (name: string): name is NamedStarter =>
+  NAMED_STARTERS.some((starter) => starter === name);
 
 /** Mail's date operators, which the Date starter reads and writes. */
 const DATE_NAMES = ['newer_than', 'older_than', 'after', 'before'];
@@ -59,8 +102,7 @@ function starterOf(token: string): StarterToken | undefined {
   if (!parsed) return undefined;
   const name = (parsed[1] ?? '').toLowerCase();
   const value = parsed[2] ?? '';
-  if (name === 'from' || name === 'type' || name === 'tag')
-    return { starter: name, name, value };
+  if (isNamedStarter(name)) return { starter: name, name, value };
   if (DATE_NAMES.includes(name)) return { starter: 'date', name, value };
   if (name === 'is' && value.toLowerCase() === 'unread')
     return { starter: 'unread', name, value };
@@ -138,9 +180,9 @@ export function searchStarterValues(
   return values;
 }
 
-/** What a From or Tag pill names a value. */
+/** What a pill names a value: a person's `me` is You. */
 function valueLabel({ starter, value }: StarterToken): string {
-  return starter === 'from' && value.toLowerCase() === 'me'
+  return PERSON_STARTERS.includes(starter) && value.toLowerCase() === 'me'
     ? t('searchOperators.you')
     : value;
 }
@@ -177,6 +219,36 @@ function typeLabels(set: readonly StarterToken[]): string[] {
 }
 
 /**
+ * `tokens` without those `drops` picks, and an `OR` left without an operator
+ * on one side by them.
+ */
+function withoutTokens(
+  tokens: readonly string[],
+  drops: (token: string) => boolean
+): string[] {
+  const removed = tokens.map(drops);
+  return tokens.filter(
+    (token, index) =>
+      !removed[index] &&
+      (token !== 'OR' || (!removed[index - 1] && !removed[index + 1]))
+  );
+}
+
+/**
+ * Whether `token` is what the search reads as `starter`'s operator, or one
+ * still being typed: `type:banana` is a word and stays.
+ */
+const isStarterToken = (
+  token: string,
+  starter: SearchStarter,
+  bindings: readonly SearchOperatorBinding[]
+) => starterOf(token)?.starter === starter && isOperatorToken(token, bindings);
+
+/** What is left, with a space after it for the next word, as typing does. */
+const joinTokens = (tokens: readonly string[]) =>
+  tokens.length ? `${tokens.join(' ')} ` : '';
+
+/**
  * The text with `starter` started: its operators taken out and its name
  * written at the end, so the suggestions open for it; Unread is toggled. An
  * `OR` left without an operator on one side goes with them. Several values
@@ -198,30 +270,17 @@ export function startSearchOperator(
   // Several senders or tags move to the end, as they were joined, so the new
   // one joins them where its suggestions open.
   const moved =
-    (starter === 'from' || starter === 'tag') &&
+    JOINED_STARTERS.includes(starter) &&
     new Set(values.map(valueLabel)).size > 1
       ? values.flatMap(({ token, joined }, index) =>
           index > 0 && joined ? ['OR', token] : [token]
         )
       : [];
-  // Only what the search reads as the starter's operator, or one still being
-  // typed: `type:banana` is a word and stays.
-  const removed = tokens.map(
-    (token) =>
-      starterOf(token)?.starter === starter &&
-      isOperatorToken(token, bindings) &&
-      !keeps?.has(token)
-  );
-  // An `OR` that joined a removed operator goes with it.
-  const joined = tokens.filter(
-    (token, index) =>
-      !removed[index] &&
-      (token !== 'OR' || (!removed[index - 1] && !removed[index + 1]))
-  );
-  // What is left keeps a space after it for the next word, as typing does.
+  const drops = (token: string) =>
+    isStarterToken(token, starter, bindings) && !keeps?.has(token);
+  const joined = withoutTokens(tokens, drops);
   if (starter === 'unread') {
-    const rest = removed.some(Boolean) ? joined : [...joined, 'is:unread'];
-    return rest.length ? `${rest.join(' ')} ` : '';
+    return joinTokens(tokens.some(drops) ? joined : [...joined, 'is:unread']);
   }
   const name = starter === 'date' ? 'newer_than' : starter;
   const next = moved.length > 0 ? [...moved, 'OR', `${name}:`] : [`${name}:`];
@@ -229,24 +288,95 @@ export function startSearchOperator(
 }
 
 /**
+ * The text with `starter`'s operators taken out, and `token` written in
+ * their place at the end when there is one: a date span picked from a
+ * menu, which replaces the one the text set.
+ */
+export function replaceSearchOperator(
+  text: string,
+  starter: SearchStarter,
+  token: string | undefined,
+  bindings: readonly SearchOperatorBinding[] = []
+): string {
+  const rest = withoutTokens(tokensOf(text), (candidate) =>
+    isStarterToken(candidate, starter, bindings)
+  );
+  return joinTokens(token ? [...rest, token] : rest);
+}
+
+/**
+ * The text with `starter:value` toggled: taken out where the text sets it
+ * (in any case), else written at the end. Assigned to me is `assignee:me`.
+ */
+export function toggleSearchOperator(
+  text: string,
+  starter: NamedStarter,
+  value: string,
+  bindings: readonly SearchOperatorBinding[] = []
+): string {
+  const lowered = value.toLowerCase();
+  const set = new Set(
+    searchStarterValues(text, starter, bindings).flatMap((found) =>
+      found.value.toLowerCase() === lowered ? [found.token] : []
+    )
+  );
+  const tokens = tokensOf(text);
+  if (set.size === 0) return joinTokens([...tokens, `${starter}:${value}`]);
+  return joinTokens(withoutTokens(tokens, (token) => set.has(token)));
+}
+
+/**
+ * The text with the operators of `starters` taken out, its words and other
+ * operators kept: what a kind can't search goes when the kind is picked.
+ */
+export function dropSearchOperators(
+  text: string,
+  starters: readonly SearchStarter[],
+  bindings: readonly SearchOperatorBinding[] = []
+): string {
+  const tokens = tokensOf(text);
+  const drops = (token: string) =>
+    starters.some((starter) => isStarterToken(token, starter, bindings));
+  if (!tokens.some(drops)) return text;
+  return joinTokens(withoutTokens(tokens, drops));
+}
+
+/**
+ * The kinds each starter's operator can meet, as the search narrows them
+ * (`search-operators.ts`): Date and Unread are Mail's, and From names a
+ * sender of mail, messages or calls. Type and Tag meet every kind.
+ */
+const STARTER_INDEXES: Record<SearchStarter, readonly SearchIndexId[] | 'all'> =
+  {
+    type: 'all',
+    tag: 'all',
+    from: ['email', 'channels', 'calls'],
+    date: ['email'],
+    unread: ['email'],
+    author: ['document-or-file', 'task'],
+    assignee: ['task'],
+    status: ['task', 'calls'],
+    priority: ['task'],
+    inbox: ['email'],
+    in: ['email', 'channels', 'calls'],
+  };
+
+/**
  * Whether the kinds the text leaves to search can meet `starter`'s
- * operator: Date and Unread are Mail's, and From names a sender of mail,
- * messages or calls.
+ * operator, so a starter that can't (Date beside `type:task`) is left out
+ * rather than written as a word.
  */
 export function searchStarterApplies(
   text: string,
   starter: SearchStarter,
   bindings: readonly SearchOperatorBinding[] = []
 ): boolean {
-  if (starter === 'type' || starter === 'tag') return true;
+  const meets = STARTER_INDEXES[starter];
+  if (meets === 'all') return true;
   const indexes = searchOperatorIndexes(
     readSearchOperators(splitSearchTerms(text), true, bindings)
   );
-  if (indexes.includes('email')) return true;
-  return (
-    starter === 'from' &&
-    (indexes.includes('channels') || indexes.includes('calls'))
-  );
+  return meets.some((index) => indexes.includes(index));
 }
 
 /**
@@ -260,7 +390,7 @@ export function searchStarterLabel(
 ): string {
   const set = values.at(-1);
   if (!set || starter === 'unread') return t(STARTER_KEYS[starter]);
-  if (starter === 'from' || starter === 'tag') return valuesLabel(values);
+  if (JOINED_STARTERS.includes(starter)) return valuesLabel(values);
   if (starter === 'type')
     return new Intl.ListFormat(formatLocale(), {
       type: 'disjunction',
@@ -275,6 +405,8 @@ export function searchStarterLabel(
     return t('searchOperators.after', { date: set.value });
   if (set.name === 'before')
     return t('searchOperators.before', { date: set.value });
+  // A status or priority reads as words: `in_progress` is "in progress".
+  if (starter !== 'date') return set.value.replaceAll('_', ' ');
   return `${set.name}:${set.value}`;
 }
 
@@ -284,6 +416,12 @@ const STARTER_KEYS: Record<SearchStarter, TranslationKey> = {
   tag: 'searchOperators.starterTag',
   date: 'searchOperators.starterDate',
   unread: 'searchOperators.starterUnread',
+  author: 'searchOperators.starterAuthor',
+  assignee: 'searchOperators.starterAssignee',
+  status: 'searchOperators.starterStatus',
+  priority: 'searchOperators.starterPriority',
+  inbox: 'searchOperators.starterInbox',
+  in: 'searchOperators.starterIn',
 };
 
 const TYPE_KEYS: Record<SearchOperatorType, TranslationKey> = {

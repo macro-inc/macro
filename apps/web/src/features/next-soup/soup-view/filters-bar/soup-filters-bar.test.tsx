@@ -9,6 +9,10 @@ vi.mock(
   () => ({ SearchFiltersRow: () => <div>Search filter row</div> })
 );
 vi.mock(
+  '@app/features/next-soup/soup-view/filters-bar/search/search-ribbon',
+  () => ({ SearchRibbon: () => <div>Search ribbon</div> })
+);
+vi.mock(
   '@app/features/next-soup/soup-view/filters-bar/soup-active-filters-bar',
   () => ({ SoupActiveFiltersBar: () => <div>Active filters</div> })
 );
@@ -44,11 +48,13 @@ it('shows Search its filter row without typed search', () => {
   mocks.typedSearch = false;
   render(() => <SoupFiltersBar />);
   expect(screen.getByText('Search filter row')).toBeTruthy();
+  expect(screen.queryByText('Search ribbon')).toBeNull();
   expect(screen.queryByText('Active filters')).toBeNull();
 });
 
-it('shows Search no filter row with typed search, whose field holds them', () => {
+it('shows Search its ribbon with typed search, which writes to its field', () => {
   render(() => <SoupFiltersBar />);
+  expect(screen.getByText('Search ribbon')).toBeTruthy();
   expect(screen.queryByText('Search filter row')).toBeNull();
   expect(screen.queryByText('Active filters')).toBeNull();
 });
@@ -60,6 +66,7 @@ it('shows other views their active filters either way', () => {
     render(() => <SoupFiltersBar />);
     expect(screen.getByText('Active filters')).toBeTruthy();
     expect(screen.queryByText('Search filter row')).toBeNull();
+    expect(screen.queryByText('Search ribbon')).toBeNull();
     cleanup();
   }
 });

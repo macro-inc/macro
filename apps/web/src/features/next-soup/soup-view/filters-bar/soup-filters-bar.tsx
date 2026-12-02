@@ -1,4 +1,5 @@
 import { SearchFiltersRow } from '@app/features/next-soup/soup-view/filters-bar/search/search-filters-row';
+import { SearchRibbon } from '@app/features/next-soup/soup-view/filters-bar/search/search-ribbon';
 import { SoupActiveFiltersBar } from '@app/features/next-soup/soup-view/filters-bar/soup-active-filters-bar';
 import { useFilterRefinements } from '@app/features/next-soup/soup-view/filters-bar/use-filter-refinements';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
@@ -9,8 +10,9 @@ import { createMemo, Match, Show, Switch } from 'solid-js';
 
 /**
  * The row below a desktop soup header: the active filter chips, or Search's
- * facet row. With typed search, Search has neither: its field holds its
- * filters as operators. Filter, sort, and group live in the header's islands.
+ * facet row. With typed search, Search's field holds its filters as
+ * operators, and its ribbon writes them there. Filter, sort, and group live
+ * in the header's islands.
  */
 export function SoupFiltersBar(props: { variant?: 'default' | 'tag' }) {
   const { resetToTabDefaults, consolidatedFiltersList } =
@@ -31,6 +33,9 @@ export function SoupFiltersBar(props: { variant?: 'default' | 'tag' }) {
           <SplitToolbarLeft>
             <SearchFiltersRow />
           </SplitToolbarLeft>
+        </Match>
+        <Match when={isSearchView()}>
+          <SearchRibbon />
         </Match>
         <Match when={!isSearchView() && props.variant !== 'tag'}>
           <SoupActiveFiltersBar
