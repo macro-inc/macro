@@ -167,13 +167,13 @@ export function Header(props: {
       interaction.end();
     }
   };
+  const pageOptions = () => ({
+    weekStartsOn: calendarView.displaySettings.weekStartsOn,
+    showWeekends: calendarView.displaySettings.showWeekends,
+  });
   const chooseMonth = (date: Date) =>
     selectDate(
-      calendarMonthTarget(
-        date,
-        navigation.periodView(),
-        calendarView.displaySettings.showWeekends
-      )
+      calendarMonthTarget(date, navigation.periodView(), pageOptions())
     );
   useCalendarHotkeys({
     scopeId: panel.splitHotkeyScope,
@@ -188,10 +188,7 @@ export function Header(props: {
     calendarTitleDate(
       navigation.navigationDate() ?? initialDate,
       navigation.periodView(),
-      {
-        weekStartsOn: calendarView.displaySettings.weekStartsOn,
-        showWeekends: calendarView.displaySettings.showWeekends,
-      }
+      pageOptions()
     )
   );
   const periodLabel = createMemo(() => {
@@ -331,10 +328,7 @@ export function Header(props: {
         <TouchHeader>
           <TouchHeaderLeft>
             <HeaderIsland class="min-w-0 shrink px-1">
-              <MonthDrawer
-                month={currentDate()}
-                showWeekends={calendarView.displaySettings.showWeekends}
-              />
+              <MonthDrawer month={currentDate()} pageOptions={pageOptions()} />
             </HeaderIsland>
           </TouchHeaderLeft>
 

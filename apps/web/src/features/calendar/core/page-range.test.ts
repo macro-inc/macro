@@ -55,23 +55,45 @@ describe('calendar title date', () => {
 });
 
 describe('calendar month target', () => {
-  it('moves a chosen month off a hidden weekend onto a weekday of that month', () => {
-    expect(
-      calendarMonthTarget(new Date(2026, 7, 1), 'timeGridWeek', false)
-    ).toEqual(new Date(2026, 7, 3));
-    expect(
-      calendarMonthTarget(new Date(2026, 1, 28), 'timeGridWeek', false)
-    ).toEqual(new Date(2026, 1, 27));
+  const hidden = (weekStartsOn: CalendarWeekStart) => ({
+    weekStartsOn,
+    showWeekends: false,
   });
 
-  it('keeps the day when it is shown, in Month, and in Agenda', () => {
-    const saturday = new Date(2026, 7, 1);
-    expect(calendarMonthTarget(saturday, 'timeGridWeek', true)).toBe(saturday);
-    expect(calendarMonthTarget(saturday, 'dayGridMonth', false)).toBe(saturday);
-    expect(calendarMonthTarget(saturday, 'agenda', false)).toBe(saturday);
-    const wednesday = new Date(2026, 6, 1);
-    expect(calendarMonthTarget(wednesday, 'timeGridWeek', false)).toEqual(
-      wednesday
+  it('steps a chosen month off a hidden weekend whose week shows only the month next to it', () => {
+    expect(
+      calendarMonthTarget(new Date(2026, 7, 1), 'timeGridWeek', hidden(0))
+    ).toEqual(new Date(2026, 7, 3));
+    expect(
+      calendarMonthTarget(new Date(2026, 2, 1), 'timeGridWeek', hidden(1))
+    ).toEqual(new Date(2026, 2, 2));
+    expect(
+      calendarMonthTarget(new Date(2026, 4, 31), 'timeGridWeek', hidden(0))
+    ).toEqual(new Date(2026, 4, 29));
+  });
+
+  it('keeps a hidden weekend whose week still shows the chosen month', () => {
+    const saturday = new Date(2026, 7, 8);
+    expect(calendarMonthTarget(saturday, 'timeGridWeek', hidden(0))).toBe(
+      saturday
     );
+    const lastSaturday = new Date(2026, 1, 28);
+    expect(calendarMonthTarget(lastSaturday, 'timeGridWeek', hidden(0))).toBe(
+      lastSaturday
+    );
+  });
+
+  it('keeps the day when weekends are shown, in Month, and in Agenda', () => {
+    const saturday = new Date(2026, 7, 1);
+    expect(
+      calendarMonthTarget(saturday, 'timeGridWeek', {
+        weekStartsOn: 0,
+        showWeekends: true,
+      })
+    ).toBe(saturday);
+    expect(calendarMonthTarget(saturday, 'dayGridMonth', hidden(0))).toBe(
+      saturday
+    );
+    expect(calendarMonthTarget(saturday, 'agenda', hidden(0))).toBe(saturday);
   });
 });

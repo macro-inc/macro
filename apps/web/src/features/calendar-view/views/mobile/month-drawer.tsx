@@ -1,4 +1,7 @@
-import { calendarMonthTarget } from '@app/features/calendar/core/page-range';
+import {
+  type CalendarPageOptions,
+  calendarMonthTarget,
+} from '@app/features/calendar/core/page-range';
 import { calendarMonthLabel } from '@app/features/calendar/utils/calendar-label';
 import { formatLocale, t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
@@ -29,7 +32,7 @@ const YEAR_OPTIONS = Array.from(
 function MonthWheels(props: {
   month: Date;
   keepWeek: boolean;
-  showWeekends: boolean;
+  pageOptions: CalendarPageOptions;
 }) {
   const navigation = useCalendarNavigation();
   const months = createMemo(() => {
@@ -47,7 +50,7 @@ function MonthWheels(props: {
       const interaction = beginInteraction('calendar.date.jump');
       try {
         navigation.navigateToDate(
-          calendarMonthTarget(date, navigation.periodView(), props.showWeekends)
+          calendarMonthTarget(date, navigation.periodView(), props.pageOptions)
         );
       } finally {
         interaction.end();
@@ -96,7 +99,10 @@ function MonthWheels(props: {
 }
 
 /** Phone month island and sheet; desktop keeps its separate month popover. */
-export function MonthDrawer(props: { month: Date; showWeekends: boolean }) {
+export function MonthDrawer(props: {
+  month: Date;
+  pageOptions: CalendarPageOptions;
+}) {
   const navigation = useCalendarNavigation();
   const [open, setOpen] = createSignal(false);
   return (
@@ -129,7 +135,7 @@ export function MonthDrawer(props: { month: Date; showWeekends: boolean }) {
               <MonthWheels
                 month={props.month}
                 keepWeek={navigation.periodView() === 'timeGridWeek'}
-                showWeekends={props.showWeekends}
+                pageOptions={props.pageOptions}
               />
             </Show>
           </MobileDrawer.ScrollBody>

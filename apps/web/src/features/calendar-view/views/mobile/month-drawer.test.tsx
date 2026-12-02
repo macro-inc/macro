@@ -56,7 +56,10 @@ function renderDrawer(
   };
   render(() => (
     <CalendarNavigationProvider value={navigation}>
-      <MonthDrawer month={date()} showWeekends={showWeekends} />
+      <MonthDrawer
+        month={date()}
+        pageOptions={{ weekStartsOn: 0, showWeekends }}
+      />
     </CalendarNavigationProvider>
   ));
   return { navigation, date };

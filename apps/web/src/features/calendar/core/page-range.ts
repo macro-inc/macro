@@ -77,11 +77,17 @@ export function calendarPageRange(
   return { start, end };
 }
 
+/** Week settings that decide which days a time-grid page shows. */
+export interface CalendarPageOptions {
+  weekStartsOn: CalendarWeekStart;
+  showWeekends: boolean;
+}
+
 /** The day a period's title names: the shown date, or the nearest day its page shows when that date is a hidden weekend. */
 export function calendarTitleDate(
   date: Date,
   view: CalendarPeriodView,
-  options: { weekStartsOn: CalendarWeekStart; showWeekends: boolean }
+  options: CalendarPageOptions
 ) {
   if (view === 'dayGridMonth' || view === 'agenda') return date;
   const { start, end } = calendarPageRange(date, view, {
@@ -91,18 +97,17 @@ export function calendarTitleDate(
   return clamp(date, { start, end: addDays(end, -1) });
 }
 
-/** A chosen month's day moved off a hidden weekend onto a weekday of that month, so a time grid lands on a page that shows the month. */
+/** A chosen month's day, moved off a hidden weekend only when its page would show none of that month. */
 export function calendarMonthTarget(
   date: Date,
   view: CalendarPeriodView,
-  showWeekends: boolean
+  options: CalendarPageOptions
 ) {
-  if (showWeekends || view === 'dayGridMonth' || view === 'agenda') return date;
+  const shown = calendarTitleDate(date, view, options);
+  if (isSameMonth(shown, date)) return date;
+  const step = shown < date ? 1 : -1;
   let target = date;
-  while (isWeekend(target)) target = addDays(target, 1);
-  if (isSameMonth(target, date)) return target;
-  target = date;
-  while (isWeekend(target)) target = addDays(target, -1);
+  while (isWeekend(target)) target = addDays(target, step);
   return target;
 }
 
