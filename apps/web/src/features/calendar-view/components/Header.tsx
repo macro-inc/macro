@@ -17,7 +17,6 @@ import {
   calendarMonthLabel,
   calendarPeriodLabel,
 } from '@app/features/calendar/utils/calendar-label';
-import { CalendarSchedulingActions } from '@app/features/scheduling/calendar-actions';
 import { formatLocale, t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
 import { beginInteraction } from '@app/observability/flow';
@@ -393,15 +392,6 @@ export function Header(props: {
                   searchOverlaysControls() && searchExpanded(),
               }}
             >
-              <span
-                class="calendar-header-booking"
-                data-compact={!breakpoints.labeledActions()}
-              >
-                <CalendarSchedulingActions
-                  compact
-                  iconOnly={!breakpoints.labeledActions()}
-                />
-              </span>
               <Show
                 when={!isCompactHeader()}
                 fallback={

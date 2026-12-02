@@ -38,7 +38,6 @@ vi.mock('@app/features/calendar/hooks/use-calendar-ui-flag', () => ({
 
 vi.mock('@ui', async () => ({
   Button: (await import('@app/components/ui/components/Button')).Button,
-  Dropdown: (await import('@app/components/ui/components/Dropdown')).Dropdown,
   ButtonGroup: (await import('@app/components/ui/components/ButtonGroup'))
     .ButtonGroup,
   Layer: (await import('@app/components/ui/components/Layer')).Layer,
@@ -131,14 +130,9 @@ vi.mock('@app/features/calendar/components/CalendarSettingsDropdown', () => ({
 vi.mock('@app/features/calendar/availability/CopyAvailabilityButton', () => ({
   CopyAvailabilityButton: () => null,
 }));
-vi.mock('@app/features/scheduling/queries/source', () => ({
-  usePersonalBookingProfile: () => ({
-    profile: { isSuccess: false, isPending: false },
-    canTakeBookings: () => true,
-  }),
+vi.mock('@app/features/scheduling/calendar-actions', () => ({
+  CalendarSchedulingActions: () => <button>Booking links</button>,
 }));
-vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
-vi.mock('@core/email-link', () => ({ useAddInboxFlow: () => vi.fn() }));
 vi.mock('./CalendarSearch', () => ({
   CalendarSearch: (props: SearchProps) => (
     <button
@@ -234,8 +228,8 @@ describe('calendar headers', () => {
         screen.getByRole('button', { name: 'New event or call' })
       ).toBeTruthy();
       expect(
-        screen.getByRole('button', { name: 'Booking links' })
-      ).toBeTruthy();
+        screen.queryByRole('button', { name: 'Booking links' })
+      ).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
       fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
       fireEvent.click(screen.getByRole('button', { name: 'Go to today' }));
@@ -280,15 +274,6 @@ describe('calendar headers', () => {
       expect(
         screen.getByRole('button', { name: 'New event or call' })
       ).toBeTruthy();
-      const booking = screen.getByRole('button', { name: 'Booking links' });
-      expect(booking.parentElement?.dataset.compact).toBe(String(width < 600));
-      expect(booking.dataset.size).toBe(width < 600 ? 'icon-md' : 'md');
-      expect(
-        booking.parentElement?.nextElementSibling?.contains(
-          screen.queryByRole('button', { name: 'Choose calendar view' }) ??
-            screen.getByRole('radio', { name: 'Agenda' })
-        )
-      ).toBe(true);
     }
   );
 
