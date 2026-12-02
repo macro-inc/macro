@@ -19,6 +19,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`folder/inbound`](folder/inbound/AGENTS.md) (package `folder_inbound`) | Part of `folder`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`folder/outbound`](folder/outbound/AGENTS.md) (package `folder_outbound`) | Part of `folder`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`time_tracking`](time_tracking/AGENTS.md) | Task timers, logged time and reports. |
+| [`time_tracking/core`](time_tracking/core/AGENTS.md) (package `time_tracking_core`) | Part of `time_tracking`: the domain: models, ports and services. No I/O. |
+| [`time_tracking/inbound`](time_tracking/inbound/AGENTS.md) (package `time_tracking_inbound`) | Part of `time_tracking`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`time_tracking/outbound`](time_tracking/outbound/AGENTS.md) (package `time_tracking_outbound`) | Part of `time_tracking`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `initiative_description` |  |
 | [`project`](project/AGENTS.md) | Belongs to tasks/project management: initiatives are a named grouping of tasks. |
 | [`project/core`](project/core/AGENTS.md) (package `project_core`) | Part of `project`: the domain: models, ports and services. No I/O. |

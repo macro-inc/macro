@@ -553,6 +553,9 @@ members = [
   "crates/projects/task_dedup/outbound",
   "crates/projects/task_templates/core",
   "crates/projects/task_templates/outbound",
+  "crates/projects/time_tracking/core",
+  "crates/projects/time_tracking/inbound",
+  "crates/projects/time_tracking/outbound",
 ]
 
 [workspace.dependencies]
@@ -1473,6 +1476,9 @@ teams_outbound = { path = "crates/accounts/teams/outbound", default-features = f
 telemetry_intake_url = { path = "crates/platform/service_urls/telemetry_intake_url" }
 thread_id = { path = "crates/types/thread_id" }
 time_tracking = { path = "crates/projects/time_tracking" }
+time_tracking_core = { path = "crates/projects/time_tracking/core", default-features = false }
+time_tracking_inbound = { path = "crates/projects/time_tracking/inbound", default-features = false }
+time_tracking_outbound = { path = "crates/projects/time_tracking/outbound", default-features = false }
 trigger_context = { path = "crates/types/trigger_context" }
 turso-opfs = { path = "crates/client/turso-opfs" }
 typesafe_api_url = { path = "crates/platform/service_urls/typesafe_api_url" }

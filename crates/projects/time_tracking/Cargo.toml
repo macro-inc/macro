@@ -6,61 +6,20 @@ version = "0.1.0"
 
 [features]
 default = []
-inbound = [
-  "dep:axum",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "dep:serde_with",
-  "dep:utoipa",
+inbound = ["time_tracking_core/inbound", "dep:time_tracking_inbound"]
+outbound = ["time_tracking_core/outbound", "dep:time_tracking_outbound"]
+toolset = [
+  "inbound",
+  "time_tracking_core/toolset",
+  "time_tracking_inbound?/toolset",
+  "time_tracking_outbound?/toolset",
 ]
-outbound = [
-  "dep:connection_gateway_client",
-  "dep:feature_flags",
-  "dep:entity_kind",
-  "dep:serde_json",
-  "dep:sqlx",
-  "dep:system_properties",
-  "dep:tokio-util",
-]
-toolset = ["inbound", "dep:ai_toolset", "dep:schemars"]
 
 [dependencies]
-activity = { workspace = true }
-ai_toolset = { workspace = true, optional = true }
-async-trait = { workspace = true }
-axum = { workspace = true, optional = true }
-chrono = { workspace = true, features = ["serde"] }
-chrono-tz = { workspace = true }
-connection_gateway_client = { workspace = true, optional = true }
-csv = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
-feature_flags = { workspace = true, optional = true }
-macro_authorization = { workspace = true, optional = true, features = ["axum"] }
-macro_event_broker = { workspace = true }
-macro_event_topics = { workspace = true }
-macro_user_id = { workspace = true }
-entity_kind = { workspace = true, optional = true }
-model_error_response = { workspace = true, optional = true }
-rootcause = { workspace = true }
-schemars = { workspace = true, optional = true }
-serde = { workspace = true }
-serde_json = { workspace = true, optional = true }
-serde_with = { workspace = true, optional = true }
-sqlx = { workspace = true, optional = true }
-system_properties = { workspace = true, optional = true }
-thiserror = { workspace = true }
-tokio-util = { workspace = true, features = ["rt"], optional = true }
-tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
-uuid = { workspace = true, features = ["serde", "v7"] }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-
-[dev-dependencies]
-anyhow = { workspace = true }
-http-body-util = { workspace = true }
-macro_db_migrator = { workspace = true }
-model_user = { workspace = true }
-serde_json = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
-tower = { workspace = true }
-wiremock = { workspace = true }
+activity = { workspace = true }
+entity_access = { workspace = true, features = ["ports"] }
+macro_event_broker = { workspace = true }
+time_tracking_core = { workspace = true, default-features = false }
+time_tracking_inbound = { workspace = true, default-features = false, optional = true }
+time_tracking_outbound = { workspace = true, default-features = false, optional = true }
