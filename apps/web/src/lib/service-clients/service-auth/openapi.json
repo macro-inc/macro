@@ -4245,11 +4245,16 @@
             }
           },
           "422": {
-            "description": "The team's subscription can't bill a computer; a body naming a field the route doesn't take, such as a size, gets a plain-text 422",
+            "description": "The team's subscription can't bill a computer (JSON), or the body names a field the route doesn't take, such as a size (plain text)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -5897,7 +5902,14 @@
             }
           },
           "422": {
-            "description": "The body names a field the route doesn't take, such as a size (plain text)"
+            "description": "The body names a field the route doesn't take, such as a size",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "500": {
             "description": "",
