@@ -285,3 +285,39 @@ test("the gate's span joins the script's call, and a name it can't get is record
   expect(attributes.get('mcp.server_name.error')).toBe('TypeError');
   expect(failed).toBe('server_name_unknown');
 });
+
+test("a call the ledger couldn't record gives its place back", async () => {
+  const disk = memoryDisk();
+  let failing = true;
+  const ledger = heldCallLedger({
+    disk: {
+      read: disk.read,
+      append: async (path, text) => {
+        if (failing) throw new Error('disk full');
+        await disk.append(path, text);
+      },
+    },
+    join,
+    directory: 'state/run/mcp/calls',
+  });
+  const check = gate({
+    guards,
+    cwd: '/work/agent',
+    ledger,
+    caps: { perWake: 1, perDay: 3 },
+    timeZone: 'Europe/Berlin',
+    clock: fixedClock('2026-12-01T15:00:00Z'),
+    wakeKey: (wake) => wake ?? outsideWake,
+    serverName: async () => 'Linear',
+    trace: passthrough,
+  });
+  const send = () => {
+    const request = callRequest(calls, { tool: 'x' }, 'wake-1');
+    return check(request, segments(request));
+  };
+
+  expect((await send())?.status).toBe(503);
+  failing = false;
+  expect(await send()).toBeUndefined();
+  expect((await send())?.status).toBe(403);
+});

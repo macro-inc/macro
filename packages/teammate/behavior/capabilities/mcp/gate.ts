@@ -131,8 +131,11 @@ export const gateCall = async (
       );
       span.set('mcp.outcome', admitted.kind);
       if (admitted.kind === 'refused') return refused(403, admitted.reason);
-      if (admitted.kind === 'unknown')
+      if (admitted.kind === 'unknown') {
+        span.set('mcp.ledger.error', errorKind(admitted.error));
+        span.fail?.('ledger_unknown');
         return refused(503, "the agent couldn't read its call ledger");
+      }
       return undefined;
     },
     // The script's call span, so the gate's is in the same trace.

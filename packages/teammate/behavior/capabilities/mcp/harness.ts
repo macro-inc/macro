@@ -10,6 +10,7 @@ import { match, P } from 'ts-pattern';
 import { z } from 'zod';
 import { keyHeader, relayRefusalHeader } from '../../context/relay.ts';
 import { defaultRetryAfterMs } from './config.ts';
+import { serverKinds } from './guarded.ts';
 
 /** Where the harness is (the relay's `agent-harness` address, or the real one), and the key to present. */
 export type Endpoint = { readonly origin: string; readonly key: string };
@@ -18,7 +19,7 @@ export type Endpoint = { readonly origin: string; readonly key: string };
 export const wakeHeader = 'x-muppet-wake-id';
 
 export const ConnectedApp = z.object({
-  kind: z.enum(['app', 'custom']),
+  kind: z.enum(serverKinds),
   key: z.string().min(1),
   name: z.string(),
 });

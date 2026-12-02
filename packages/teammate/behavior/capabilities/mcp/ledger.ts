@@ -125,7 +125,13 @@ export const heldCallLedger = ({
       const reason = refuse(counts(today, yesterday, call.wake));
       if (reason !== undefined) return reason;
       today.push(call);
-      await disk.append(join(directory, dayFile(day)), jsonLine(call));
+      try {
+        await disk.append(join(directory, dayFile(day)), jsonLine(call));
+      } catch (error) {
+        // The call is refused, so it gives its place back.
+        today.splice(today.indexOf(call), 1);
+        throw error;
+      }
       return undefined;
     },
   };

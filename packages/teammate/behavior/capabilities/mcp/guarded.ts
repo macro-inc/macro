@@ -78,7 +78,7 @@ export const admit = async (
 ): Promise<
   | { readonly kind: 'admitted' }
   | { readonly kind: 'refused'; readonly reason: string }
-  | { readonly kind: 'unknown' }
+  | { readonly kind: 'unknown'; readonly error: unknown }
 > => {
   const guarded = refusal(check.guards, {
     tool: guardedTool(call.server, call.tool),
@@ -95,8 +95,8 @@ export const admit = async (
       ? await check.ledger.take(day, counted(check.now, call.wake), refuse)
       : refuse(await check.ledger.count(day, call.wake));
     if (capped !== undefined) return { kind: 'refused', reason: capped };
-  } catch {
-    return { kind: 'unknown' };
+  } catch (error) {
+    return { kind: 'unknown', error };
   }
   return { kind: 'admitted' };
 };

@@ -241,7 +241,7 @@ export const search = (
  * Calls one tool of a connected server with `arguments` (an object that
  * matches the tool's `inputSchema`), and gives back what it answered.
  * `isError` is the tool's own failure, worth reading. A refusal is a value:
- * `refused` (a guard, or your call caps: 200 a wake, 2000 a day),
+ * `refused` (a guard, or your call caps, by default 200 a wake and 2000 a day),
  * `rate_limited` (it didn't run; wait `retryAfterMs`), `not_found`, or
  * `upstream_failed`, after which whether it ran is unknown: check before
  * repeating anything that changes something. A call takes at most 60

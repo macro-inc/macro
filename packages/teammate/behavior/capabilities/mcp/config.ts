@@ -1,6 +1,6 @@
 /**
- * The mcp area's names, routes and limits, in one place. Nothing else in
- * the area holds one.
+ * The mcp area's shared names, routes and limits. A constant only one file
+ * uses stays beside its use.
  */
 import type { ServerKind } from './guarded.ts';
 
