@@ -1,5 +1,12 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type Accessor, createMemo, createSignal, onCleanup } from 'solid-js';
+import {
+  type Accessor,
+  createComputed,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+} from 'solid-js';
 import type { ListDataSource } from './list-data-source';
 
 export type ListDetailNavigationTarget = {
@@ -79,6 +86,21 @@ export function useListDetailNavigation<
     };
   });
 
+  // The last step that opened something. When the open entity hasn't
+  // changed since (the open was refused: another split shows that item), the
+  // next step the same way passes over that item instead of reaching it
+  // again, wherever it now sits.
+  let lastStep: { fromId: string; toId: string; direction: -1 | 1 } | undefined;
+  createComputed(
+    on(
+      options.currentId,
+      () => {
+        lastStep = undefined;
+      },
+      { defer: true }
+    )
+  );
+
   const startIndex = (items: readonly TItem[], direction: -1 | 1) => {
     const indexById = new Map<string, number>();
     items.forEach((item, index) => {
@@ -112,6 +134,11 @@ export function useListDetailNavigation<
     const items = options.source.items();
     const start = startIndex(items, direction);
     if (start === undefined) return;
+    const passed =
+      lastStep?.fromId === options.currentId() &&
+      lastStep.direction === direction
+        ? lastStep.toId
+        : undefined;
 
     for (
       let index = start;
@@ -124,6 +151,7 @@ export function useListDetailNavigation<
       const entity = options.getEntity(item);
       // The open entity itself may have moved into the path.
       if (entity?.id === options.currentId()) continue;
+      if (entity && entity.id === passed) continue;
       if (entity) return { kind: 'entity', entity };
 
       const load =
@@ -167,17 +195,26 @@ export function useListDetailNavigation<
     const current = currentEntity();
 
     try {
+      let stepDirection = direction;
       let next = await resolve(direction, currentId);
       if (
         !next &&
         navigationOptions.fallbackDirection !== undefined &&
         isCurrent(currentId)
       ) {
-        next = await resolve(navigationOptions.fallbackDirection, currentId);
+        stepDirection = navigationOptions.fallbackDirection;
+        next = await resolve(stepDirection, currentId);
       }
       if (!isCurrent(currentId)) return;
       if (navigationOptions.beforeOpen?.(next, current) === false) return;
-      if (next) open(next);
+      if (next) {
+        lastStep = {
+          fromId: currentId,
+          toId: next.id,
+          direction: stepDirection,
+        };
+        open(next);
+      }
     } catch (error) {
       if (isCurrent(currentId)) options.onError?.(error);
     } finally {
