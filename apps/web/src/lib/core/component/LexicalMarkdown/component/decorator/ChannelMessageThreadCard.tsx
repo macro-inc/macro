@@ -1,7 +1,7 @@
 import { navigateToChannelMessage } from '@block-channel/utils/link';
 import { ReadonlyThread } from '@channel/StandaloneThread';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
-import { Telemetry } from '@macro-inc/observability';
+import { fireAndForget } from '@core/util/fireAndForget';
 
 type ChannelMessageThreadCardProps = {
   channelId: string;
@@ -11,22 +11,26 @@ type ChannelMessageThreadCardProps = {
 export function ChannelMessageThreadCard(props: ChannelMessageThreadCardProps) {
   const orchestrator = useGlobalBlockOrchestrator();
 
+  const openMessage = (clickedMessageId: string, e: MouseEvent) => {
+    e.stopPropagation();
+    const isReply = clickedMessageId !== props.messageId;
+    fireAndForget(
+      navigateToChannelMessage(
+        orchestrator,
+        props.channelId,
+        clickedMessageId,
+        isReply ? props.messageId : undefined
+      ),
+      'channel-message-thread-card'
+    );
+  };
+
   return (
     <ReadonlyThread
       channelId={props.channelId}
       messageId={props.messageId}
-      onClickMessage={(clickedMessageId, e) => {
-        e.stopPropagation();
-        const isReply = clickedMessageId !== props.messageId;
-        navigateToChannelMessage(
-          orchestrator,
-          props.channelId,
-          clickedMessageId,
-          isReply ? props.messageId : undefined
-        ).catch((error) =>
-          Telemetry.error(error, { surface: 'channel-message-thread-card' })
-        );
-      }}
+      onClickMessage={openMessage}
+      onOpenMessage={openMessage}
     />
   );
 }

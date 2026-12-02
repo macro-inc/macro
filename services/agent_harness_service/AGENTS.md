@@ -21,7 +21,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   hands its `Connectors` to every consumer: chat tool loading, code mode,
   routines' required apps, the egress proxy and sandbox listing, imports,
   Granola sync, onboarding, agent app pins and the connector tools.
-  `cognition/api.rs` mounts the `/connectors` routes and the public
+  `cognition/api.rs` mounts the `/connectors` routes (with the internal-only
+  `DELETE /internal/connectors/user/{id}`, which authentication_service calls
+  to revoke a removed agent teammate's connections) and the public
   callbacks (MCP OAuth, Connect consent, Pipedream webhook). Nothing here
   reads the `macro-connect` flag or picks a source.
 - `src/api.rs`: the full agent-session HTTP API (durable metadata/log reads
@@ -163,6 +165,21 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   run, kept as `unknown` with the sent kind (letters, digits, `_`, at most
   64) as its evidence; another agent's run changes nothing. `track` delivers `ai_usage` tracking
   observations (begin + finalize, three tries) under the run id.
+- `src/teammates.rs` + `src/teammates/`: agent teammates' wakes
+  (`crates/teammate_billing`) and their work log (`crates/teammate_work_log`).
+  The Anthropic gateway stamps each `/brain/anthropic` message on the wake its
+  `x-macro-agent-session-id` names (`wakes.rs` `named_wake`, at its start and
+  its answer's end, the end on `brain_tasks`); a message naming none is on no
+  wake, and a header naming no wake is a 400. The runtime calls `POST
+  /brain/teammate/wakes/{id}/finish` and `/brain/teammate/work-log` with its
+  key (`work_log.rs`; a row's `detail` must be its kind's), and polls `GET
+  /brain/teammate/work-log/revert-requests` (pages, `nextCursor`). People on
+  the team read `GET /teammates/{agent}/work-log` and ask for a self
+  change's revert with `POST /teammates/{agent}/work-log/{log_id}/revert`
+  (202; a teammate asking is a 403). Teams and roles come from
+  their owners (`teams.rs`: `team_agents`, entity access), never raw SQL
+  here. One worker on `computer_tasks` (`take_overs.rs`), every minute, logs
+  take-overs of agents' computers from the screen audit.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
   teammates' `captcha` MCP. Same brain key, `enable-agent-teammates` check and
@@ -216,6 +233,22 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`capsolver-recaptcha-classification` / `-vision-engine` /
   `-image-to-text`). Span `captcha_gateway.recognize` (`captcha.kind`,
   `captcha.image_bytes`, never the image or question).
+- `src/brain_status.rs` + `src/brain_status/`: `POST /brain/status` on the
+  egress listener, an agent teammate's live status line
+  (`team_agents::domain::activity`). The brain key through its own
+  `PgBrainAuthenticator`, never the shared `HeldBrains`: a report goes
+  through while a person drives. `enable-agent-teammates` for the creator
+  is checked (`BrainRollout`, 403); admission is not, since a report spends
+  nothing. `{line: string | null, kind: working | idle}` (a trimmed line of
+  1-80 characters without control characters, else 400; `null` writes
+  nothing) answers `{watched, screen, dm}`. An unchanged report within 3 s
+  of one that looked reuses its answer, and an agent's 1:1 DMs are read at
+  most once a minute. `audience.rs` reads `screen` from the agent's
+  computer's fresh sockets or drive (`computers_in_use`), and `dm` from the
+  connection gateway's trackers of its 1:1 DMs (channels' `OneToOneDms`,
+  at most 64, the agent left out), and pushes a changed line to all of them
+  in one `batch_send_unique` as `team_agent_activity`. Span
+  `brain_status.report`: ids, counts and outcomes, never the line.
 - `src/fireworks_gateway.rs` + `src/fireworks_gateway/`:
   `POST /brain/fireworks/v1/chat/completions` (any other path is a 404), the
   OpenAI-compatible passthrough the CAPTCHA run's Kimi K3 calls, on
@@ -371,6 +404,13 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `handBack` may name its `leaseId`: a tab that missed a newer drive of the
   same person's gets `staleHandBack` and a fresh `state`, and nothing is
   handed back (an idle socket's hand-back names its own drive too).
+  `state.activity` is the agent's status line (`{line, kind, at}` or null),
+  sent again whenever `team_agent_activity_changed` says it changed; a
+  lagging socket, or one told to resync after the listener reconnected,
+  reads it again (keeping the shown line if that read fails), and a change
+  older than the shown line is ignored. Each re-send runs in span
+  `team_agent_activity.show`, under the relay of the report that changed
+  the line.
   `state.driver` is `{name, isYou}`, never a user id; `state.leaseId` is an
   opaque id per drive. A socket with no `visibility` `visible: true` (the
   viewer repeats it) and no input for 10 minutes, or 2 minutes after
@@ -496,7 +536,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `src/cognition/service/integration_analytics.rs` sends PostHog
   `integration_connected` / `integration_disconnected` (`connection_type`
   `app` or `mcp_server`) from the `/connectors` routes' and callbacks' hooks
-  wired in `src/cognition/server.rs`.
+  wired in `src/cognition/server.rs`; removing an agent's connections sends
+  one `integration_disconnected` per connection removed, also when another
+  one fails to go.
   `src/cognition/api/confirmed_actions.rs` runs a confirmed tool as the
   caller: `POST /cognition/email/send-confirmed` (`SendConfirmedEmail`, the
   SDK's `email.sendConfirmed` and `EmailMessage.forwardConfirmed`) and
@@ -655,9 +697,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 ## Tool contracts
 
 - Internal session tools require explicit `acting_as`, resolved by the shared gate, plus existing owner/edit authorization. SDK executions choose one account for the whole program; review decisions use the saved acting account. Keep their restricted prompt/stop route separate from human approval controls.
-- An import review's draft is `{source, excluded, shared, personal}` (`source` is `notion`, `linear`, `jira`, `hubspot`, or `asana`): the rows the owner left out and the rows whose sharing they flipped, passed to `start_workspace_write` as `NotionWriteChoices`.
+- An import review's draft is `{source, excluded, shared, personal}` (`source` is `notion`, `linear`, `jira`, `hubspot`, `attio`, or `asana`): the rows the owner left out and the rows whose sharing they flipped, passed to `start_workspace_write` as `NotionWriteChoices`.
 - One `ai_tools::ImportJobs` serves the whole process: session tools, public MCP, and `cognition::build` (the `/import/*` routes and the only stalled workspace-import sweeper, which adopts Notion, Linear, Jira and Asana runs) share it, and `run()` in `lib.rs` hands running imports over on shutdown (`ImportJobs::hand_over`).
-- The import service registers read-only Notion, Linear, Jira, Asana and HubSpot readers over the connectors' API connections, and HubSpot's CRM writer, wherever it is built (`cognition/server.rs` and `ai_tools::build_context`, which public MCP reuses). Authenticated `/import/workspaces/{source}` report and `/cancel` routes serve the shared review card; `/import/notion` remains for existing clients. Workspace tools stage reviewed plans; they never write upstream.
+- The import service registers read-only Notion, Linear, Jira, Asana, HubSpot and Attio readers over the connectors' API connections, and the CRM writer both CRM imports share, wherever it is built (`cognition/server.rs` and `ai_tools::build_context`, which public MCP reuses). Authenticated `/import/workspaces/{source}` report and `/cancel` routes serve the shared review card; `/import/notion` remains for existing clients. Workspace tools stage reviewed plans; they never write upstream.
 - The agent approves a presented review after its account holder says yes in chat by submitting it with `DecideReview`: `Actions::session` reports the turn's prompter from `agent_session.turn_prompter`, and `approvable` refuses an import whose plan is not `ready` for that review.
 - Presenting an import review ties its plan to the review and the session (`attach_workspace_review`); the import then produces `import.planned` and `review.settled` for that session itself, in the run's transaction (`crates/import`). A run that is not planning or ready is refused before the review is saved (`ReviewActions::presentable`, from the run's report) and again when it is attached (`ImportError::RunNotReviewable`, answered as `CodeModeError::Unpresentable`, which dismisses the saved review); the agent is told why instead of an empty card being shown. `start_import` maps the write fence's refusal (`start_reviewed_write`) and a start that failed before anything changed (`ImportError::NotStarted`) to `CodeModeError::NotApprovable`; any later failure may have started the write, so it stays an unknown outcome.
 - The owner connecting an app a session asked for produces an `app.connected` event (`agent_harness::domain::app_connections`).

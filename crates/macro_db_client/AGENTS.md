@@ -78,6 +78,11 @@ columns fill on sync, without a backfill; indexed reviewer ids remain separate.
 written by its `release-channel` CLI; migrations never seed them. Deleting
 a channel returns its computers to the default channel.
 
+`teammate_repo_migration` belongs to `agent_git`: an index of each agent
+repo's `.migrations/<NN>/MIGRATION.md` frontmatter (its answers to brain
+migrations), rewritten from the repo after every push. No row means not
+answered. Rows cascade with their `agent_repos` row; nothing else writes them.
+
 ## Boundaries
 
 - Depends on: `entity_access_db_utils`, `entity_registry_db_utils`,

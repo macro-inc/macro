@@ -1,6 +1,6 @@
 # How the agent is built
 
-The agent is Claude, woken by events, built on the muppet library
+The agent is a model on Pi, woken by events, built on the muppet library
 (`@macro-inc/muppet`). What it does is this package, `@macro-inc/teammate`;
 both are in its repository's `node_modules`. Its charter is
 `behavior/prompt/charter.ts` around the owner's `AGENT.md`; this file is how
@@ -19,14 +19,16 @@ This package:
 
 ```
 index.ts                       builds the real context, the agent and the behavior
+.migrations/<NN>/              brain migrations this release carries, read from here (docs/design/brain-migrations.md); checked by capabilities/migrations/test
 cli.ts                         run the agent, or call any function from a shell (the repository's bin/agent)
 behavior/
   index.ts                     the whole behavior, composed from the areas
   context/                     the one place IO happens: disk, clock, shell, credentials, Macro, the relay
-  agent/                       the agent as Claude Code (Agent SDK), its limits per event, its guards
+  agent/                       the brain (pi/: Pi in this process; wake.ts: what every brain shares), its limits per event, its guards
   events/sources/<area>.ts     where events come from
   events/handlers/<area>.ts    what happens when one fires
   prompt/                      the charter (`charter.ts`, `charter/*.md`) and `fill`
+  redaction/                   secrets masked out of what the agent sees and records
   capabilities/<area>/         what the agent can do, its prompts (`*.md`), and all of the area's logic
 ```
 
@@ -36,9 +38,9 @@ An agent's repository (rendered from `packages/starter-agent`):
 cli.ts, bin/agent              this package's cli.ts
 agent.json                     who it is in Macro, who owns it, the name it commits under
 AGENT.md                       the owner's standing instructions, part of the charter
-config/                        data it reads: screen.json (tuned by the agent), persona.json (from the invite)
+config/                        data it reads: screen.json (tuned by the agent), persona.json (from the invite), skills.json (skills the owner turned off)
 capabilities/<name>/index.ts   its own capabilities, exporting `capability`, in its catalog beside these
-secrets.enc.json, .sops.yaml   a self-hosted agent's credentials (SOPS, age); hosted ones come from enrollment
+MIGRATIONS.md, .migrations/    brain migrations it answered: .migrations/<NN>/{MIGRATION.md,main.ts}, the record, written by applyMigration or declineMigration
 state/
   memory/<owner>/              committed: what the agent knows, and its durable records
   private/<owner>/             committed: people, their messages, screenshots
@@ -170,6 +172,11 @@ keep the same rules as this package's code.
   environment (`behavior/context/children.ts`), never this process's. Only
   the agent's own process can read one; in a script's process `get` refuses.
   A hosted agent's credentials are its enrollment's and can't be `set`.
+- **What the agent sees or records is masked** (`behavior/redaction`:
+  known token shapes and long random strings): browser snapshots, script
+  results, other tools' output (not a file's content, which may be written
+  back), `log.event` entries and span attributes. It is best effort, not a
+  reason to print a secret.
 - **State by bucket.** Choose the bucket by what the data is; anything about
   a person or from a person is `private`. One writer per file. Whole-file
   writes go through `disk.write` (atomic).
