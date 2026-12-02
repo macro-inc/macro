@@ -14,7 +14,8 @@ authentication — one of the most widely depended-on crates in the backend.
   across documents/folders/projects.
 - `src/chat.rs`, `src/thread.rs`, `src/project.rs`: chat, thread, and project
   models.
-- `src/authentication/`: user, permission, and Google token models.
+- `src/authentication/`: user, permission, Google token, and artifact
+  credential (internal issuing request) models.
 - `src/annotations.rs`: PDF/document annotation create/edit/delete payloads.
 
 ## Scope
@@ -28,7 +29,8 @@ authentication — one of the most widely depended-on crates in the backend.
 ## Boundaries
 
 - Depends on: `model-entity`, `model_owner`, `model_file_type`, `model_user`,
-  `models_permissions`, `models_pagination`, `models_bulk_upload`.
+  `models_permissions`, `models_pagination`, `models_bulk_upload`,
+  `agent_correlation` (default features only, for `ArtifactScope`).
 - Used by: dozens of services and crates — `agent_harness`, `ai_tools`,
   `authentication_service(_client)`, `chat`, `collab_surface`,
   `document_storage_service(_client)`, `documents`, `email_service(_client)`,

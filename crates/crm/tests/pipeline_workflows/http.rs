@@ -40,6 +40,7 @@ impl JwtValidator for OwnerToken {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 user_id: OWNER.into(),
                 fusion_user_id: "test-fusion-user".into(),
                 organization_id: None,

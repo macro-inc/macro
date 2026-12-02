@@ -750,6 +750,7 @@ impl JwtValidator for FakeJwtValidator {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 user_id: TEST_USER_ID.to_string(),
                 fusion_user_id: "test-fusion-user".to_string(),
                 organization_id,

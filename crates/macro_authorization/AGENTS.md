@@ -59,8 +59,10 @@ production `MacroAuthJwtValidator` derives origin from the verified token enum i
 one decode.
 Personal-session-only capabilities match `origin == Session` (and no agent
 attribution) instead of sniffing request headers. A Macro API token's signed
-`agent_id` and `routine_id` reach `MacroUserAuthentication`;
-`attribution()` reads them as `CredentialAttribution`. Routes where only a
+`agent_id`, `routine_id` and `artifact_id` reach `MacroUserAuthentication`;
+`attribution()` reads them as `CredentialAttribution` (`Artifact` first: an
+artifact's page runs its editor's code as the person viewing it, and both
+`is_program_run` and `is_agent_run` count it). Routes where only a
 person may decide, answer or approve (review decisions, elicitation and
 permission answers, held tool-call approvals, the email sign-in, call tokens, Google and GitHub
 link starts) refuse anything but `Person` through `is_program_run(attribution, headers)`;
@@ -79,7 +81,8 @@ An account manager's credential arrives as a normal `x-macro-user-api-key` and
 authenticates as the managed account, with `CredentialOrigin::AccountManager`
 naming the grant and the agent holding it. `AccountHolderOrInternal` is
 `UserOrInternal` minus that credential and `ScopedMacroApiJwt` (a Macro API token
-that signs `agent_scope`, held by a scoped code-mode run or a routine dry run):
+that signs `agent_scope` or `artifact_id`, held by a scoped code-mode run, a
+routine dry run or an artifact's page):
 use it on anything that mints credentials, changes who can sign in, deletes
 the account, or changes its managers.
 

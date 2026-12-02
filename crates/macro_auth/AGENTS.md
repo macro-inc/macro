@@ -61,4 +61,6 @@ key-holders signing for a verified context set them, never from request input.
   A code-mode credential whose session runs in a narrower scope, and a
   routine dry run's credential (`dry_run`), also sign `agent_scope` (the
   scope's stored name), so services with no database can enforce it; it only
-  narrows what the credential may do.
+  narrows what the credential may do. An artifact page's credential, signed
+  only by `authentication_service`'s internal issuing route, signs
+  `artifact_id` beside an artifact scope (`artifact_view`, `artifact_use`).

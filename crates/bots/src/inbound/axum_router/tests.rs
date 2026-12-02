@@ -459,6 +459,7 @@ impl JwtValidator for FakeJwtValidator {
                 agent_id: agent.map(|_| bot_id::MACRO_AI_BOT_ID),
                 agent_via: None,
                 routine_id: routine.map(|_| Uuid::nil()),
+                artifact_id: None,
                 user_id: user_id.to_string(),
                 fusion_user_id: "fusion-user".to_string(),
                 organization_id: None,
