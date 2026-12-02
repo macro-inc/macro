@@ -59,8 +59,12 @@ which wait while a name's answer is coming. In the universal input a name
 typed into **Search for** searches the same way, while a person the extraction
 names that the directory matches to no one or to several holds the search.
 `from:` names who sent it on every kind with a sender (channel messages, call
-segments, and mail from that address, or from a sender of that name;
-`from:me` is mail from any of the person's own inboxes), and `in:<name>`
+segments, the organizer of a calendar event, and mail from that address, or
+from a sender of that name; `from:me` is mail from any of the person's own
+inboxes, and events organized from any of them). Beside a calendar type
+(`type:meeting from:me`, `author:me type:event`) `author:` means the
+organizer too, so the field draws both as operators there; with no type
+`author:` still means a task's creator. `in:<name>`
 without a `#` the channel called that and the Mail label, each kind by its
 own filter; `-from:`, Mail's views and the Mail field's own search keep
 Mail's meaning. Find in a channel reads people by
@@ -154,8 +158,9 @@ list doesn't have yet reads every joined channel's name from the server
 (`channelKeys.joinedNames`, which login resets) and per stretch of loading,
 and once that answers a name it lacks is missing. An `in:` name alone
 goes to the service, which searches the mail it reaches (`in:travel`), and
-so does a sender alone, which also lists their channel messages and the
-call segments they spoke, newest first (`from:me`, `type:channel from:me`,
+so does a sender alone, which also lists their channel messages, the
+call segments they spoke and the events they organized, newest first
+(`from:me`, `type:channel from:me`, `type:calendar from:me`,
 `in:#launch from:me`, with minus words or not); an `in:` name alone that is one of the person's
 channels lists through the feed as `in:#` alone does, without its Mail label
 (`searchServiceText`). A name that is one of Mail's views is that view first:
