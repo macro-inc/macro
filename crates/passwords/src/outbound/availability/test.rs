@@ -81,31 +81,30 @@ fn provider_readiness_never_loads_rollout_flags() {
 }
 
 #[tokio::test]
-async fn agent_vault_requires_both_keys_of_the_given_user_and_fails_closed() {
-    let both = |passwords: bool, vault: bool| {
+async fn agent_vault_requires_all_three_keys_of_the_given_user_and_fails_closed() {
+    let keys = |teammates: bool, passwords: bool, vault: bool| {
         Ok(FlagSnapshot::new([
+            (AGENT_TEAMMATES_FLAG.into(), FlagValue::Boolean(teammates)),
             (PASSWORDS_FLAG.into(), FlagValue::Boolean(passwords)),
             (AGENT_VAULT_FLAG.into(), FlagValue::Boolean(vault)),
         ]))
     };
+    let only = |key: &str| Ok(FlagSnapshot::new([(key.into(), FlagValue::Boolean(true))]));
     for (result, expected) in [
-        (both(true, true), true),
-        (both(false, true), false),
-        (both(true, false), false),
+        (keys(true, true, true), true),
+        (keys(false, true, true), false),
+        (keys(true, false, true), false),
+        (keys(true, true, false), false),
         (
-            Ok(FlagSnapshot::new([(
-                PASSWORDS_FLAG.into(),
-                FlagValue::Boolean(true),
-            )])),
+            Ok(FlagSnapshot::new([
+                (PASSWORDS_FLAG.into(), FlagValue::Boolean(true)),
+                (AGENT_VAULT_FLAG.into(), FlagValue::Boolean(true)),
+            ])),
             false,
         ),
-        (
-            Ok(FlagSnapshot::new([(
-                AGENT_VAULT_FLAG.into(),
-                FlagValue::Boolean(true),
-            )])),
-            false,
-        ),
+        (only(PASSWORDS_FLAG), false),
+        (only(AGENT_VAULT_FLAG), false),
+        (only(AGENT_TEAMMATES_FLAG), false),
         (Ok(FlagSnapshot::default()), false),
         (Err("remote evaluation failed".to_owned()), false),
     ] {

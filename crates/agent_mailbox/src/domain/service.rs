@@ -19,7 +19,9 @@ use crate::domain::models::{
     MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox,
     ReplyMessage, SendReservation, SentMessage, VendorMode,
 };
-use crate::domain::ports::{AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError};
+use crate::domain::ports::{
+    AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError, TeammatesRollout,
+};
 
 /// Most sends a mailbox makes in an hour, enforced by the provider.
 pub const SENDS_PER_HOUR: u32 = 10;
@@ -62,10 +64,11 @@ const RESERVED_DISPLAY_WORDS: &[&str] = &[
 const DISPLAY_NAME_PUNCTUATION: [char; 6] = ['.', '-', '\'', '(', ')', '&'];
 
 /// The agent mailbox service.
-pub struct AgentMailboxService<Repository, Provider, Directory> {
+pub struct AgentMailboxService<Repository, Provider, Directory, Rollout> {
     repository: Repository,
     provider: Provider,
     directory: Directory,
+    rollout: Rollout,
     vendor_mode: VendorMode,
 }
 
@@ -102,23 +105,27 @@ fn provider_key(mailbox: &AgentMailbox, operation: &[u8]) -> Uuid {
     Uuid::new_v5(&mailbox.create_key, operation)
 }
 
-impl<Repository, Provider, Directory> AgentMailboxService<Repository, Provider, Directory>
+impl<Repository, Provider, Directory, Rollout>
+    AgentMailboxService<Repository, Provider, Directory, Rollout>
 where
     Repository: AgentMailboxRepository,
     Provider: MailProvider,
     Directory: AgentDirectory,
+    Rollout: TeammatesRollout,
 {
     /// Compose the service.
     pub fn new(
         repository: Repository,
         provider: Provider,
         directory: Directory,
+        rollout: Rollout,
         vendor_mode: VendorMode,
     ) -> Self {
         Self {
             repository,
             provider,
             directory,
+            rollout,
             vendor_mode,
         }
     }
@@ -145,6 +152,12 @@ where
             .await
             .map_err(internal)?
             .ok_or(AgentMailboxError::NotAnAgent)?;
+        // With agent teammates off for its creator, the agent has no mailbox,
+        // as it has no brain or repository: answered like any non-agent.
+        if !self.rollout.enabled(agent).await {
+            tracing::warn!("agent teammates are off for this agent (its creator's rollout)");
+            return Err(AgentMailboxError::NotAnAgent);
+        }
 
         if let Some(mailbox) = self.repository.mailbox(agent).await.map_err(internal)?
             && mailbox.ready
@@ -534,12 +547,13 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send;
 }
 
-impl<Repository, Provider, Directory> AgentMailboxUseCases
-    for AgentMailboxService<Repository, Provider, Directory>
+impl<Repository, Provider, Directory, Rollout> AgentMailboxUseCases
+    for AgentMailboxService<Repository, Provider, Directory, Rollout>
 where
     Repository: AgentMailboxRepository,
     Provider: MailProvider,
     Directory: AgentDirectory,
+    Rollout: TeammatesRollout,
 {
     fn address(
         &self,

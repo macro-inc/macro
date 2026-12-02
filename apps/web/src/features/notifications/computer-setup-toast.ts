@@ -9,6 +9,10 @@ import { retryTeamAgentComputer } from '@app/features/settings/primitives/team-a
 import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { toast } from '@core/component/Toast/Toast';
+import {
+  enableAgentTeammates,
+  isFeatureEnabled,
+} from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-message';
 import {
@@ -120,6 +124,9 @@ async function showAgentSetupToast(
 export function showComputerSetupToast(notice: ComputerSetupNotice) {
   const agent = notice.agent;
   if (agent) {
+    // An agent teammate's notice says nothing with agent teammates off (or
+    // not yet loaded): its computer's own setup is not the person's to finish.
+    if (!isFeatureEnabled(enableAgentTeammates)) return;
     fireAndForget(showAgentSetupToast(notice, agent), 'notifications');
     return;
   }

@@ -929,11 +929,13 @@ dependencies = [
 name = "agent_mailbox"
 version = "0.1.0"
 dependencies = [
+ "agent_credentials",
  "agent_mailbox",
  "agent_mailbox_fake_vendor",
  "axum",
  "chrono",
  "email_validator",
+ "feature_flags",
  "http 1.4.0",
  "lazy-regex",
  "macro_authorization",
@@ -8178,6 +8180,7 @@ name = "email_service"
 version = "0.1.0"
 dependencies = [
  "agent_correlation",
+ "agent_credentials",
  "agent_mailbox",
  "anyhow",
  "authentication_service_client",
@@ -16092,6 +16095,7 @@ dependencies = [
 name = "passwords"
 version = "0.1.0"
 dependencies = [
+ "agent_credentials",
  "async-trait",
  "axum",
  "chrono",
