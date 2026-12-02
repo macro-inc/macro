@@ -1,0 +1,21 @@
+apps/web/src/features/meetings/incoming-channel-calls.ts
+  s_ab181d5ffd8234::t_8966ef594f1970 13-17,28,31,37,62,79-81
+apps/web/src/features/meetings/incoming-channel-calls.test.ts
+  s_ab181d5ffd8234::t_8966ef594f1970 38-51,53-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0838fcc52a6992a3fa53b5b9daa710dc03cbb608",
+  "prompts": {},
+  "sessions": {
+    "s_ab181d5ffd8234": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "243997c1-4aea-450c-a9a8-14c52d10a4b8",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
