@@ -175,8 +175,10 @@ does (`advanceEmptyPages` from `email-view/queries`, wired in
 `soup-view-context.tsx` for the service search and for operators the feed lists
 alone): up to five pages a load, after the first page and after each Load More,
 while the view shows loading. A load that ends without a row while more pages
-remain shows `No matches in the next pages. Search further`, in place of the
-empty state or at the list's end; pressing it reads up to five more. `No
+remain, or whose page fails on the way, shows `No matches in the next pages.
+Search further`, in place of the empty state or at the list's end; pressing it
+reads up to five more. A list too short to scroll reads on by itself while its
+rows fit, since it never reaches the scroll end that loads the next page. `No
 results for "…"` shows only once the last page is read.
 
 A result with content hits folds them behind `Show N matches` under its name

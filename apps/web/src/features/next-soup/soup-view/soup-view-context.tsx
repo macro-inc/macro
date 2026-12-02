@@ -154,8 +154,11 @@ type DataSource<T> = {
   isPlaceholderData: Accessor<boolean>;
   isFetchingNextPage: Accessor<boolean>;
   hasNextPage: Accessor<boolean>;
-  /** A load read its pages without finding a row, and more pages remain. */
+  /** A load read its pages without finding a row, or failed on the way, and
+   * more pages remain. */
   stoppedShort?: Accessor<boolean>;
+  /** Reading on through pages that held no row. */
+  readingOn?: Accessor<boolean>;
   fetchNextPage: () => Promise<void>;
   /**
    * Full refresh (e.g. mobile pull-to-refresh): starts invalidation of every
@@ -1153,13 +1156,12 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
   // The Soup query facade owns GraphQL eligibility and its error state. Its
   // urql implementation keeps loaded pages subscribed to the normalized cache.
-  const itemsInput = createMemo(() =>
+  const itemsInput = () =>
     soupViewSoupInput({
       ...soupFilters(),
       ...soupSort(),
       groupBy: serverGroupByField(),
-    })
-  );
+    });
   const itemsQuery = useSoupItemsQuery(
     () => itemsInput(),
     () => {
@@ -1819,9 +1821,22 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // a page of candidates and may keep none (`has:attachment` alone, when
   // recent mail has no attachment). Search reads on through such pages, a
   // few a load as Mail does, so it says it found nothing only at the end.
-  const searchPagesScope = createMemo(() =>
-    JSON.stringify([search.searchText(), itemsInput()])
-  );
+  // Each request reads on afresh: the text the service gets, the tokens bound
+  // to ids, and the filters both lists go by.
+  const searchPagesScope = createMemo(() => {
+    const bound = boundFilters();
+    let listInput: unknown = null;
+    try {
+      listInput = itemsInput();
+    } catch {
+      // The list reports a filter it can't read, and has no pages to read on.
+    }
+    return JSON.stringify([
+      serviceText().trim(),
+      bound ? searchOperatorQuery(bound) : null,
+      listInput,
+    ]);
+  });
   const searchPages = advanceEmptyPages({
     scope: searchPagesScope,
     enabled: () =>
@@ -1843,16 +1858,28 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         ? search.serviceSearchResults()
         : (itemsQueryData()?.entities ?? [])
       ).map((entity) => entity.id),
-    hasNextPage: () =>
-      search.isSearching()
-        ? searchQuery.isEnabled && searchQuery.hasNextPage
-        : itemsQuery.isEnabled && itemsQuery.hasNextPage,
+    hasNextPage: () => searchPagesLeft(),
     loadMore: () =>
       search.isSearching()
         ? searchQuery.fetchNextPage()
         : itemsQuery.fetchNextPage(),
   });
+  function searchPagesLeft() {
+    return search.isSearching()
+      ? searchQuery.isEnabled && searchQuery.hasNextPage
+      : itemsQuery.isEnabled && itemsQuery.hasNextPage;
+  }
   const readsOnEmptyPages = () => enabled() && activeListView() === 'search';
+  // A page that fails on the way leaves pages to read: Search further
+  // retries it rather than the list ending at nothing found.
+  const searchPageFailed = () =>
+    !!searchPages.error() ||
+    (search.isSearching()
+      ? searchQuery.isFetchNextPageError
+      : itemsQuery.isFetchNextPageError);
+  const searchStoppedShort = () =>
+    readsOnEmptyPages() &&
+    (searchPages.stoppedShort() || (searchPageFailed() && searchPagesLeft()));
 
   const context = {
     extensions: props.extensions,
@@ -1896,7 +1923,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           (searchQuery.isEnabled && searchQuery.hasNextPage)
         );
       },
-      stoppedShort: () => readsOnEmptyPages() && searchPages.stoppedShort(),
+      stoppedShort: searchStoppedShort,
+      readingOn: () => readsOnEmptyPages() && searchPages.isFetching(),
       fetchNextPage: async () => {
         if (!enabled()) return;
         if (readsOnEmptyPages()) {

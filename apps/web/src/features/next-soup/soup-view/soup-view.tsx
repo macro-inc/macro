@@ -88,6 +88,7 @@ import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { DateValue } from '@core/util/date';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import { useIsKeyPressActive } from '@core/util/useIsKeyPressActive';
 import {
@@ -679,6 +680,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
   usePending('list.items', source.isLoading);
   usePending('list.search.remote', isSearchServiceLoading);
   usePending('list.search.local', isLocalSearchSettling);
+  usePending('list.search.pages', () => source.readingOn?.() ?? false);
   const { hasActiveRefinements, hasHiddenItems, resetToTabDefaults } =
     useFilterRefinements();
 
@@ -924,14 +926,6 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     source.fetchNextPage().catch(reportSoupViewError);
   }, 15);
 
-  const searchFurther = async () => {
-    try {
-      await source.fetchNextPage();
-    } catch (error) {
-      reportSoupViewError(error);
-    }
-  };
-
   type EntityClickArgs = {
     type: 'entity' | 'project';
     entity: EntityData;
@@ -1082,6 +1076,86 @@ const SoupViewListContent = (props: SoupViewListProps) => {
   const [listScrollerRef, setListScrollerRef] = createSignal<
     HTMLDivElement | undefined
   >();
+
+  const searchFurtherPages = async () => {
+    try {
+      await source.fetchNextPage();
+    } catch (error) {
+      reportSoupViewError(error);
+    }
+  };
+
+  // A list too short to scroll never reaches the end that loads its next
+  // page, so Search reads on while its rows fit. It stops when the pages run
+  // out, a load stops short, or a load adds no row (rows the view drops or
+  // already lists); Search further then reads on.
+  const listScrollerSize = createElementSize(listScrollerRef);
+  const [shortListRead, setShortListRead] = createSignal<{
+    search: string;
+    rows: number;
+  }>();
+  const shortListStalled = () => {
+    const read = shortListRead();
+    return (
+      read !== undefined &&
+      read.search === searchText() &&
+      rows().length <= read.rows &&
+      source.hasNextPage()
+    );
+  };
+  createEffect(
+    on(
+      [
+        rows,
+        source.isFetching,
+        source.isFetchingNextPage,
+        () => listScrollerSize.height,
+      ],
+      ([shown, fetching, fetchingNext]) => {
+        if (currentView() !== 'search' || shown.length === 0) return;
+        if (fetching || fetchingNext || source.stoppedShort?.()) return;
+        if (shortListStalled()) return;
+        // After the rows lay out; a timer, unlike a frame, runs in a hidden tab.
+        const timer = setTimeout(() => {
+          const scroller = listScrollerRef();
+          if (!scroller || scroller.clientHeight === 0) return;
+          if (scroller.scrollHeight > scroller.clientHeight) return;
+          if (
+            source.isFetching() ||
+            source.isFetchingNextPage() ||
+            !source.hasNextPage()
+          )
+            return;
+          batch(() => {
+            setShortListRead({ search: searchText(), rows: shown.length });
+            fireAndForget(searchFurtherPages(), 'soup-view');
+          });
+        });
+        onCleanup(() => clearTimeout(timer));
+      }
+    )
+  );
+
+  const searchFurther = async () => {
+    setShortListRead(undefined);
+    // The row goes as the next pages load, so keys move on to the rows they
+    // bring; text entry keeps its focus (a click there doesn't take it).
+    const active = document.activeElement;
+    if (
+      !(
+        active instanceof HTMLElement &&
+        (active.isContentEditable || active.matches('input, textarea'))
+      )
+    ) {
+      panel.panelRef()?.focus({ preventScroll: true });
+    }
+    await searchFurtherPages();
+  };
+
+  const endsWithSearchFurther = (index: number) =>
+    index === rows().length - 1 &&
+    !source.isFetchingNextPage() &&
+    (!!source.stoppedShort?.() || shortListStalled());
 
   // The empty-state wrapper, so pull-to-refresh still works with no rows.
   const [emptyStateRef, setEmptyStateRef] = createSignal<
@@ -1291,7 +1365,12 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                   </div>
                 </Match>
                 <Match when={!rows().length && source.stoppedShort?.()}>
-                  <SearchFurther onSearchFurther={searchFurther} />
+                  <div
+                    ref={setEmptyStateRef}
+                    class="flex-1 min-h-0 flex flex-col touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)"
+                  >
+                    <SearchFurther onSearchFurther={searchFurther} />
+                  </div>
                 </Match>
                 <Match when={showEmptyState()}>
                   <div
@@ -1616,13 +1695,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                                       : t('searchResults.searching')}
                                   </div>
                                 </Show>
-                                <Show
-                                  when={
-                                    i() === rows().length - 1 &&
-                                    !source.isFetchingNextPage() &&
-                                    source.stoppedShort?.()
-                                  }
-                                >
+                                <Show when={endsWithSearchFurther(i())}>
                                   <SearchFurther
                                     onSearchFurther={searchFurther}
                                   />

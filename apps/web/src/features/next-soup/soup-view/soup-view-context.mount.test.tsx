@@ -36,6 +36,8 @@ const mocks = vi.hoisted(() => {
     feedPages: undefined as unknown[][] | undefined,
     servicePages: undefined as unknown[][] | undefined,
     pageReads: 0,
+    // The next-page read, counted from 1, that fails once.
+    failRead: undefined as number | undefined,
   };
 });
 
@@ -117,11 +119,20 @@ vi.mock('@queries/soup/search', async () => {
       const pages = mocks.servicePages;
       if (pages) {
         const [loaded, setLoaded] = createSignal(1);
+        const [failed, setFailed] = createSignal(false);
         return {
           get data() {
             return pages.slice(0, loaded()).flat();
           },
-          isSuccess: true,
+          get isSuccess() {
+            return !failed();
+          },
+          get isError() {
+            return failed();
+          },
+          get isFetchNextPageError() {
+            return failed();
+          },
           isPlaceholderData: false,
           error: null,
           isLoading: false,
@@ -133,7 +144,9 @@ vi.mock('@queries/soup/search', async () => {
           },
           fetchNextPage: async () => {
             mocks.pageReads++;
-            setLoaded((count) => count + 1);
+            const fails = mocks.pageReads === mocks.failRead;
+            setFailed(fails);
+            if (!fails) setLoaded((count) => count + 1);
           },
         };
       }
@@ -213,6 +226,7 @@ afterEach(() => {
   mocks.feedPages = undefined;
   mocks.servicePages = undefined;
   mocks.pageReads = 0;
+  mocks.failRead = undefined;
   vi.useRealTimers();
 });
 
@@ -601,6 +615,33 @@ describe('Search reading on through pages without a row', () => {
     expect(view.source.hasNextPage()).toBe(false);
     expect(view.source.isFetching()).toBe(false);
     expect(view.source.stoppedShort?.()).toBe(false);
+  });
+
+  it('offers Search further to retry a page that failed', async () => {
+    mocks.servicePages = [[], [], [doc('found')]];
+    mocks.failRead = 1;
+    const view = searchFor('has:attachment');
+
+    await vi.waitFor(() => expect(view.source.stoppedShort?.()).toBe(true));
+    expect(mocks.pageReads).toBe(1);
+    expect(view.source.isFetching(), 'not loading forever').toBe(false);
+
+    await view.source.fetchNextPage();
+    await vi.waitFor(() => expect(ids(view)).toContain('found'));
+    expect(view.source.stoppedShort?.()).toBe(false);
+  });
+
+  it('reads no more pages when only the spacing changes', async () => {
+    mocks.servicePages = Array.from({ length: 8 }, () => []);
+    const view = searchFor('has:attachment');
+    await vi.waitFor(() => expect(view.source.stoppedShort?.()).toBe(true));
+
+    view.setSearchText('has:attachment ');
+    vi.advanceTimersByTime(400);
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(mocks.pageReads).toBe(MAX_PAGES_PER_LOAD - 1);
+    expect(view.source.stoppedShort?.()).toBe(true);
   });
 
   it('reads past empty pages of operators the list shows alone', async () => {
