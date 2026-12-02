@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use axum::http::{HeaderMap, HeaderValue, header};
 
+use crate::domain::STREAM_IDLE_TIMEOUT;
 use crate::domain::models::{BrainModel, Provider};
 use crate::domain::ports::{ProviderCall, ProviderWire, WireError, WireResponse};
 use crate::domain::request::Operation;
@@ -46,8 +47,11 @@ impl OpenaiWire {
         authorization.set_sensitive(true);
         Ok(Self {
             // No total timeout: a stream lasts as long as the model writes.
+            // Each read, the wait for the head among them, gets as long as
+            // a stream may stay quiet.
             client: reqwest::Client::builder()
                 .connect_timeout(CONNECT_TIMEOUT)
+                .read_timeout(STREAM_IDLE_TIMEOUT)
                 .redirect(reqwest::redirect::Policy::none())
                 .build()?,
             base_url: base_url.trim_end_matches('/').to_owned(),

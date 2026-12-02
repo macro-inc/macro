@@ -1,3 +1,4 @@
+import { usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
 import {
@@ -31,6 +32,7 @@ import {
   getCalendarSupportedRange,
   isCalendarRangeSupported,
 } from '../utils/calendar-supported-range';
+import { useCalendarPreferences } from '../utils/preferences';
 import { useCalendarTeamOooFlag } from './use-calendar-ui-flag';
 
 /** Prefix of every per-teammate visibility-source id. */
@@ -42,6 +44,84 @@ const TEAM_OOO_FALLBACK_TITLE = 'Out of office';
 /** Visibility-source id for one teammate's out-of-office overlay. */
 export function teamOooSourceId(ownerId: string) {
   return `${TEAM_OOO_SOURCE_PREFIX}${ownerId}`;
+}
+
+export function teamOooSourceOwnerId(sourceId: string) {
+  return sourceId.startsWith(TEAM_OOO_SOURCE_PREFIX)
+    ? sourceId.slice(TEAM_OOO_SOURCE_PREFIX.length)
+    : undefined;
+}
+
+/** Member choices are separate from the master switch and scoped to viewer/team. */
+export function useTeamOooMemberSelection() {
+  const viewer = useUserId();
+  const enabled = useCalendarTeamOooFlag();
+  const teamQuery = useCurrentTeamQuery(enabled);
+  const [preferences, setPreferences] = useCalendarPreferences();
+  usePending('calendar.team_members', () => teamQuery.isLoading);
+  const team = () => (teamQuery.isSuccess ? teamQuery.data : undefined);
+  const members = createMemo(() =>
+    (team()?.members ?? [])
+      .filter((member) => member.user_id !== viewer())
+      .sort((left, right) => {
+        const leftName =
+          getDisplayName(tryMacroId(left.user_id)) || left.user_id;
+        const rightName =
+          getDisplayName(tryMacroId(right.user_id)) || right.user_id;
+        return (
+          leftName.localeCompare(rightName, undefined, {
+            sensitivity: 'base',
+          }) || left.user_id.localeCompare(right.user_id)
+        );
+      })
+  );
+  const scope = () => {
+    const user = viewer();
+    const id = team()?.team.id;
+    return user && id ? JSON.stringify([user, id]) : undefined;
+  };
+  const selectedMemberIds = createMemo<ReadonlySet<string>>(() => {
+    const key = scope();
+    if (!key) return new Set<string>();
+    const saved = preferences.teamOooMemberSelections?.[key];
+    if (Array.isArray(saved)) {
+      return new Set(
+        members()
+          .filter((member) => saved.includes(member.user_id))
+          .map((member) => member.user_id)
+      );
+    }
+    return new Set(
+      members()
+        .slice(0, 5)
+        .map((member) => member.user_id)
+    );
+  });
+  const setMembersVisible = (ownerIds: readonly string[], visible: boolean) => {
+    const key = scope();
+    if (!key || ownerIds.length === 0) return false;
+    const known = new Set(members().map((member) => member.user_id));
+    const valid = ownerIds.filter((id) => known.has(id));
+    if (valid.length === 0) return false;
+    const next = new Set(selectedMemberIds());
+    let changed = false;
+    for (const id of valid) {
+      if (visible && !next.has(id)) {
+        next.add(id);
+        changed = true;
+      } else if (!visible) changed = next.delete(id) || changed;
+    }
+    if (!changed && preferences.teamOooMemberSelections?.[key] !== undefined)
+      return false;
+    setPreferences('teamOooMemberSelections', key, [...next]);
+    return true;
+  };
+  return {
+    members,
+    selectedMemberIds,
+    isMemberVisible: (id: string) => selectedMemberIds().has(id),
+    setMembersVisible,
+  };
 }
 
 /** Whether the current user's team has other members. */
@@ -262,7 +342,13 @@ export function useTeamOooEvents(
   }));
   const events = createMemo(() => {
     if (!isOverlayVisible() || !isRangeSupported()) return [];
-    return teamOoo.items().map(mapTeamOooItem);
+    return teamOoo
+      .items()
+      .filter(
+        (item) =>
+          options.isSourceVisible?.(teamOooSourceId(item.ownerId)) !== false
+      )
+      .map(mapTeamOooItem);
   });
   const eventsById = createMemo(
     () => new Map(events().map((event) => [event.id, event]))

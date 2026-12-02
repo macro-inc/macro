@@ -378,13 +378,12 @@ const recordingTrace = () => {
   return { trace, spans };
 };
 
-test('a task, or a check on one, is left to the later area', async () => {
+test('the job scan, or a check on a job, is left to the later area', async () => {
   const box = setup();
-  await box.schedules.set('later-1', { at: '2026-11-09T15:00:00Z' });
-  await box.schedules.set('quiet-later-1', { at: '2026-11-09T15:00:00Z' });
+  await box.schedules.set('quiet-job-1', { at: '2026-11-09T15:00:00Z' });
 
-  await box.fire('later-1', { wake: 'do the task' });
-  await box.fire('quiet-later-1', undefined);
+  await box.fire('jobs-scan', undefined);
+  await box.fire('quiet-job-1', undefined);
   await box.settle();
   expect(box.wakes).toEqual([]);
   await box.stop();
