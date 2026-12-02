@@ -160,8 +160,6 @@ impl fmt::Debug for ProxyUpstream {
         formatter
             .debug_struct("ProxyUpstream")
             .field("scheme", &self.scheme)
-            .field("host", &self.host)
-            .field("port", &self.port)
             .finish_non_exhaustive()
     }
 }

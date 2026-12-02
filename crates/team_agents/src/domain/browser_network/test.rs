@@ -48,6 +48,7 @@ fn debug_never_shows_a_proxys_credentials() {
 
     assert!(!printed.contains("s3cret"));
     assert!(!printed.contains("pool-user"));
+    assert!(!printed.contains("gate.example"));
 }
 
 #[test]
