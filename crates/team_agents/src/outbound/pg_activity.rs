@@ -1,8 +1,6 @@
 //! Agents' status lines in `team_agent_activity`, and their changes from
 //! every replica over one `LISTEN` connection per process.
 
-use std::str::FromStr as _;
-
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
@@ -53,10 +51,14 @@ impl PgActivityStore {
     }
 }
 
-fn activity(line: String, kind: &str, at: DateTime<Utc>) -> Result<Activity, PgActivityError> {
+fn activity(
+    line: String,
+    kind: ActivityKind,
+    at: DateTime<Utc>,
+) -> Result<Activity, PgActivityError> {
     Ok(Activity {
         line: ActivityLine::try_new(&line).map_err(|_| PgActivityError::Malformed)?,
-        kind: ActivityKind::from_str(kind).map_err(|_| PgActivityError::Malformed)?,
+        kind,
         at,
     })
 }
@@ -86,7 +88,7 @@ impl ActivityStore for PgActivityStore {
                 WHERE (stored.line, stored.kind) IS DISTINCT FROM (EXCLUDED.line, EXCLUDED.kind)
                 RETURNING user_id, line, kind, updated_at
             )
-            SELECT written.line, written.kind, written.updated_at
+            SELECT written.line, written.kind AS "kind: ActivityKind", written.updated_at
             FROM written
             CROSS JOIN LATERAL pg_notify(
                 $4,
@@ -110,7 +112,7 @@ impl ActivityStore for PgActivityStore {
         .fetch_optional(&self.pool)
         .await?;
 
-        row.map(|row| activity(row.line, &row.kind, row.updated_at))
+        row.map(|row| activity(row.line, row.kind, row.updated_at))
             .transpose()
     }
 
@@ -118,7 +120,7 @@ impl ActivityStore for PgActivityStore {
     async fn read(&self, agent: &MacroUserIdStr<'_>) -> Result<Option<Activity>, Self::Err> {
         let row = sqlx::query!(
             r#"
-            SELECT line, kind, updated_at
+            SELECT line, kind AS "kind: ActivityKind", updated_at
             FROM team_agent_activity
             WHERE user_id = $1
             "#,
@@ -127,7 +129,7 @@ impl ActivityStore for PgActivityStore {
         .fetch_optional(&self.pool)
         .await?;
 
-        row.map(|row| activity(row.line, &row.kind, row.updated_at))
+        row.map(|row| activity(row.line, row.kind, row.updated_at))
             .transpose()
     }
 }

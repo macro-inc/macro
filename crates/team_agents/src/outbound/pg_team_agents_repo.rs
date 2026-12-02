@@ -6,8 +6,6 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use std::str::FromStr as _;
-
 use crate::domain::activity::{Activity, ActivityKind, ActivityLine};
 use crate::domain::admission::AgentAccountFacts;
 use crate::domain::models::{CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord};
@@ -28,6 +26,9 @@ pub enum PgTeamAgentsError {
     /// A stored user id is malformed; the value is not repeated.
     #[error("a stored user id is malformed")]
     MalformedUserId,
+    /// A stored status line is malformed; the line is not repeated.
+    #[error("a stored agent status line is malformed")]
+    MalformedActivity,
     /// The invite with this purchase key was taken back while this one
     /// waited on it; a retry starts afresh.
     #[error("the invite with this purchase key was taken back")]
@@ -61,22 +62,26 @@ struct AgentRow {
     created_at: DateTime<Utc>,
     first_online_at: Option<DateTime<Utc>>,
     activity_line: Option<String>,
-    activity_kind: Option<String>,
+    activity_kind: Option<ActivityKind>,
     activity_at: Option<DateTime<Utc>>,
 }
 
-/// A stored status line, or none with a warning when it doesn't parse: a
-/// bad line never fails the agent's listing.
-fn stored_activity(line: &str, kind: &str, at: DateTime<Utc>) -> Option<Activity> {
-    let parsed = ActivityLine::try_new(line)
-        .ok()
-        .zip(ActivityKind::from_str(kind).ok());
-    let Some((line, kind)) = parsed else {
-        // The line itself is not logged.
-        tracing::warn!("a stored agent status line is malformed; showing none");
-        return None;
-    };
-    Some(Activity { line, kind, at })
+/// The agent's stored status line, from the columns of its left-joined
+/// row: all of them or none.
+fn stored_activity(
+    line: Option<String>,
+    kind: Option<ActivityKind>,
+    at: Option<DateTime<Utc>>,
+) -> Result<Option<Activity>, PgTeamAgentsError> {
+    match (line, kind, at) {
+        (None, None, None) => Ok(None),
+        (Some(line), Some(kind), Some(at)) => Ok(Some(Activity {
+            line: ActivityLine::try_new(&line).map_err(|_| PgTeamAgentsError::MalformedActivity)?,
+            kind,
+            at,
+        })),
+        _ => Err(PgTeamAgentsError::MalformedActivity),
+    }
 }
 
 impl TryFrom<AgentRow> for TeamAgentRecord {
@@ -90,10 +95,7 @@ impl TryFrom<AgentRow> for TeamAgentRecord {
             persona_seed: row.persona_seed.0,
             created_at: row.created_at,
             first_online_at: row.first_online_at,
-            activity: match (row.activity_line, row.activity_kind, row.activity_at) {
-                (Some(line), Some(kind), Some(at)) => stored_activity(&line, &kind, at),
-                _ => None,
-            },
+            activity: stored_activity(row.activity_line, row.activity_kind, row.activity_at)?,
         })
     }
 }
@@ -152,7 +154,7 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
                    agent.persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
                    agent.created_at, agent.first_online_at,
                    activity.line AS "activity_line?",
-                   activity.kind AS "activity_kind?",
+                   activity.kind AS "activity_kind?: ActivityKind",
                    activity.updated_at AS "activity_at?"
             FROM team_agents agent
             LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id
@@ -175,7 +177,7 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
                    agent.persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
                    agent.created_at, agent.first_online_at,
                    activity.line AS "activity_line?",
-                   activity.kind AS "activity_kind?",
+                   activity.kind AS "activity_kind?: ActivityKind",
                    activity.updated_at AS "activity_at?"
             FROM team_agents agent
             LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id
@@ -346,7 +348,7 @@ impl PgTeamAgentsRepo {
                        agent.persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
                        agent.created_at, agent.first_online_at,
                        activity.line AS "activity_line?",
-                       activity.kind AS "activity_kind?",
+                       activity.kind AS "activity_kind?: ActivityKind",
                        activity.updated_at AS "activity_at?"
                 FROM team_agents agent
                 LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id
