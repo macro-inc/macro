@@ -1,11 +1,12 @@
 //! Kafka consumer for entity events that change realtime Soup items.
 //!
-//! Delivery is best effort with bounded retries: offsets are committed after
-//! successful domain processing or a logged terminal failure. Exhausted publication
+//! Delivery is best effort with bounded retries: records are marked handled
+//! after successful domain processing or a logged terminal failure, and the
+//! client commits the marks about once a second. Exhausted publication
 //! retries discard the rest of that event so it cannot wedge a partition. Failed
 //! linked-session lookups still allow direct PR record updates. Malformed and
-//! recognized-but-irrelevant events are also committed. Cancellation leaves the
-//! in-flight event uncommitted; partial delivery and replay can produce duplicates.
+//! recognized-but-irrelevant events are also marked. Cancellation leaves the
+//! in-flight event unmarked; partial delivery and replay can produce duplicates.
 
 mod task_dependencies;
 
@@ -906,15 +907,15 @@ async fn process_event<S: SoupRealtimeService, L: PullRequestSessions>(
 /// resolves.
 ///
 /// The consumer subscribes to every existing entity topic with events that
-/// can change a Soup item under the `soup-realtime` group. It commits malformed
-/// and recognized-but-ignored events immediately. An affecting event's patches
-/// are published in batches of up to 500, each with one recipient lookup, and
-/// the event is committed after every batch succeeds or a batch exhausts its
-/// five publication attempts.
-/// Exhaustion logs an error and discards the remaining event before committing,
+/// can change a Soup item under the `soup-realtime` group. It marks malformed
+/// and recognized-but-ignored events handled immediately. An affecting event's
+/// patches are published in batches of up to 500, each with one recipient
+/// lookup, and the event is marked after every batch succeeds or a batch
+/// exhausts its five publication attempts.
+/// Exhaustion logs an error and discards the remaining event before marking,
 /// intentionally preferring consumer progress over delivery during persistent
 /// failures. Shutdown during processing or retry backoff leaves the event
-/// uncommitted for replay.
+/// unmarked for replay.
 #[tracing::instrument(skip(service, sessions, neighbors, shutdown), fields(brokers), err)]
 pub async fn run_entity_update_consumer(
     service: &SoupRealtimeServiceImpl,

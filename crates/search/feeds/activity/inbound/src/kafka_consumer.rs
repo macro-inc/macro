@@ -7,11 +7,12 @@
 //! each decoded event to the owning domain's ingest function.
 //!
 //! Delivery is at least once. Malformed messages and recognized-but-inert
-//! events are committed so they cannot wedge a partition. A storage failure
-//! aborts the run **without committing** — committing any later record on
-//! the partition would cumulatively commit past the failed one — and the
-//! host supervisor restarts the consumer from the last committed offset;
-//! deterministic activity ids make the replayed inserts idempotent.
+//! events are marked handled so they cannot wedge a partition. A storage
+//! failure aborts the run **without marking** — marking any later record on
+//! the partition would mark past the failed one — and the host supervisor
+//! restarts the consumer from the last committed offset (the client commits
+//! marks about once a second); deterministic activity ids make the replayed
+//! inserts idempotent.
 
 use std::future::Future;
 use std::marker::PhantomData;
@@ -130,19 +131,18 @@ where
                     let event = match decoded {
                         Ok(event) => event,
                         Err(_) => {
-                            // Poison record: commit so it cannot wedge the
-                            // partition.
+                            // Poison record: mark it handled so it cannot
+                            // wedge the partition.
                             consumer.inner().mark_handled(kafka_message);
                             continue;
                         }
                     };
 
                     // A storage failure must abort the run: continuing and
-                    // committing a later record on this partition would
-                    // cumulatively commit past the failed one, losing it
-                    // forever. Returning Err restarts the consumer from the
-                    // last committed offset; deterministic activity ids make
-                    // the replay idempotent.
+                    // marking a later record on this partition would mark
+                    // past the failed one, losing it forever. Returning Err
+                    // restarts the consumer from the last committed offset;
+                    // deterministic activity ids make the replay idempotent.
                     tokio::select! {
                         _ = &mut shutdown => break,
                         result = self.apply(event).instrument(span) => {

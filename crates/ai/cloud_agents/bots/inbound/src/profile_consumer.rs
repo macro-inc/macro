@@ -130,7 +130,7 @@ impl<R: BotRepo, P: BotProfilePublisher> BotProfileConsumer<R, P> {
                         message.decode_payload()
                     };
                     let Ok(BotSourceEvent::BotMacroEvent(event)) = decoded else {
-                        // Poison record: commit so it cannot wedge the partition.
+                        // Poison record: mark it handled so it cannot wedge the partition.
                         consumer.inner().mark_handled(kafka_message);
                         continue;
                     };

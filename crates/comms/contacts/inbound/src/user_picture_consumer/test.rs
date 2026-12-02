@@ -74,6 +74,19 @@ fn record(partition: i32, offset: i64) -> rdkafka::message::OwnedMessage {
     )
 }
 
+/// Marks what `records_to_mark` picks from `batch`, storing every mark.
+fn mark_all(batch: &[rdkafka::message::OwnedMessage], marked: &mut Marked) -> Vec<(i32, i64)> {
+    let mut marks: Vec<_> = records_to_mark(batch, marked)
+        .into_iter()
+        .map(|message| {
+            record_mark(message, true, marked);
+            (message.partition(), message.offset())
+        })
+        .collect();
+    marks.sort_unstable();
+    marks
+}
+
 #[test]
 fn a_batch_marks_each_partition_at_its_furthest_record() {
     // A rebalance inside the batch window delivered partition 0 again from 4.
@@ -84,30 +97,35 @@ fn a_batch_marks_each_partition_at_its_furthest_record() {
         record(0, 4),
         record(0, 5),
     ];
-    let mut marked = HashMap::new();
 
-    let mut marks: Vec<_> = records_to_mark(&batch, &mut marked)
-        .into_iter()
-        .map(|message| (message.partition(), message.offset()))
-        .collect();
-    marks.sort_unstable();
-
-    assert_eq!(marks, [(0, 8), (1, 2)]);
+    assert_eq!(mark_all(&batch, &mut Marked::new()), [(0, 8), (1, 2)]);
 }
 
 #[test]
 fn a_redelivery_running_into_the_next_batch_marks_nothing_lower() {
-    let mut marked = HashMap::new();
-    let first = [record(0, 273), record(0, 4), record(0, 33)];
-    assert_eq!(records_to_mark(&first, &mut marked).len(), 1);
+    let mut marked = Marked::new();
+    assert_eq!(
+        mark_all(&[record(0, 273), record(0, 4), record(0, 33)], &mut marked),
+        [(0, 273)]
+    );
+    assert!(mark_all(&[record(0, 34), record(0, 133)], &mut marked).is_empty());
+    assert_eq!(
+        mark_all(&[record(0, 273), record(0, 274)], &mut marked),
+        [(0, 274)]
+    );
+}
 
-    let second = [record(0, 34), record(0, 133)];
-    assert!(records_to_mark(&second, &mut marked).is_empty());
+#[test]
+fn a_refused_mark_forgets_the_partition() {
+    let mut marked = Marked::new();
+    assert_eq!(mark_all(&[record(0, 9)], &mut marked), [(0, 9)]);
 
-    let third = [record(0, 273), record(0, 274)];
-    let marks: Vec<_> = records_to_mark(&third, &mut marked)
-        .into_iter()
-        .map(|message| message.offset())
-        .collect();
-    assert_eq!(marks, [274]);
+    // The partition moved away and the client refused the next mark.
+    let later = [record(0, 12)];
+    for message in records_to_mark(&later, &marked) {
+        record_mark(message, false, &mut marked);
+    }
+
+    // Back on this member, it is read again from its committed offset.
+    assert_eq!(mark_all(&[record(0, 7)], &mut marked), [(0, 7)]);
 }

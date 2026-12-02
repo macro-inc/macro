@@ -297,7 +297,7 @@ where
                     ),
                 }
 
-                // Commit only after the event was ingested or permanently
+                // Mark only after the event was ingested or permanently
                 // rejected: at-least-once, retried across restarts.
                 consumer.inner().mark_handled(kafka_message);
             }

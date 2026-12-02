@@ -150,7 +150,7 @@ impl<Q: CallRecordQueryService, L: CallRecordLinkStore> CallArchivedConsumer<Q, 
                         message.decode_payload()
                     };
                     let Ok(CallSourceEvent::CallMacroEvent(event)) = decoded else {
-                        // Poison record: commit so it cannot wedge the partition.
+                        // Poison record: mark it handled so it cannot wedge the partition.
                         consumer.inner().mark_handled(kafka_message);
                         continue;
                     };

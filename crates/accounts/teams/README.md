@@ -117,8 +117,9 @@ successful request. There is no transaction, outbox, or retry coupling database
 persistence to publication. Delivery is therefore at-most-once relative to team
 mutations: a committed mutation can have no corresponding event.
 
-Teammate-DM consumption is at-least-once. The consumer commits an offset only
-after a successful or permanent result and retries transient failures. A missed
+Teammate-DM consumption is at-least-once. The consumer marks an event handled
+only after a successful or permanent result (the client commits marks about
+once a second) and retries transient failures. A missed
 publish can leave a team without DMs until `backfill_teammate_dms` runs.
 
 ```bash

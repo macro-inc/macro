@@ -85,14 +85,17 @@ async fn fan_out_with_retries<R, N>(
     }
 }
 
+/// The furthest record this consumer stored a mark for on each partition.
+type Marked = HashMap<(String, i32), i64>;
+
 /// The records of `messages` to mark: each partition's furthest one, when
-/// it is past every mark this consumer made there (`marked`, updated). A
+/// it is past the furthest mark this consumer stored there (`marked`). A
 /// rebalance inside the batch window can deliver a partition's earlier
 /// records again after later ones, within this batch or into the next, and
 /// marking those would move its mark back.
 fn records_to_mark<'a, K: Message + 'a>(
     messages: impl IntoIterator<Item = &'a K>,
-    marked: &mut HashMap<(String, i32), i64>,
+    marked: &Marked,
 ) -> Vec<&'a K> {
     let mut last: HashMap<(&str, i32), &K> = HashMap::new();
     for message in messages {
@@ -106,16 +109,24 @@ fn records_to_mark<'a, K: Message + 'a>(
     }
     last.into_values()
         .filter(|message| {
-            let mark = marked
-                .entry((message.topic().to_owned(), message.partition()))
-                .or_insert(-1);
-            let past = message.offset() > *mark;
-            if past {
-                *mark = message.offset();
-            }
-            past
+            marked
+                .get(&(message.topic().to_owned(), message.partition()))
+                .is_none_or(|mark| message.offset() > *mark)
         })
         .collect()
+}
+
+/// Records whether the mark of `message` was stored. The client refuses a
+/// mark on a partition this member no longer owns and forgets the marks it
+/// stored there, so a refusal forgets this consumer's too: if the partition
+/// comes back, its redelivered records can be marked again.
+fn record_mark<K: Message>(message: &K, stored: bool, marked: &mut Marked) {
+    let key = (message.topic().to_owned(), message.partition());
+    if stored {
+        marked.insert(key, message.offset());
+    } else {
+        marked.remove(&key);
+    }
 }
 
 /// Run the picture fan-out consumer until `shutdown` resolves.
@@ -210,9 +221,9 @@ where
             }
             () = work => {}
         }
-        for message in records_to_mark(messages.iter().map(|message| &**message.inner()), &mut marked)
-        {
-            consumer.inner().mark_handled(message);
+        for message in records_to_mark(messages.iter().map(|message| &**message.inner()), &marked) {
+            let stored = consumer.inner().mark_handled(message);
+            record_mark(message, stored, &mut marked);
         }
     }
 

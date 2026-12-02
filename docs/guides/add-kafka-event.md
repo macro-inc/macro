@@ -16,8 +16,8 @@ section below is one place, in order; past misses are called out inline.
 | --- | --- | --- |
 | A topic | The `macro.messages` registration: `crates/platform/events/macro_event_topics/src/lib.rs`, its `test.rs`, `.github/kafka-cluster-topics.json` | Three files, shipped as its own PR ahead of the producer |
 | Events on a topic | `crates/integrations/github_pull_requests/core/src/broker.rs` and `core/src/events.rs` (one variant), `crates/comms/messages/core/src/events.rs` and `outbound/src/broker.rs` (several) | Topic enum, its access in `events.rs`, keyed envelope, broker-backed adapter for a domain port |
-| A durable consumer | `crates/databases/crm/inbound/src/call_archived.rs` | Smallest grouped consumer: poison commit, bounded retry, commit after work, cancel-safe |
-| An at-least-once consumer that must not skip | `crates/integrations/webhook/inbound/src/kafka_consumer.rs` | Transient vs permanent errors; exits uncommitted so a restart redelivers |
+| A durable consumer | `crates/databases/crm/inbound/src/call_archived.rs` | Smallest grouped consumer: poison records marked, bounded retry, mark after work, cancel-safe |
+| An at-least-once consumer that must not skip | `crates/integrations/webhook/inbound/src/kafka_consumer.rs` | Transient vs permanent errors; exits without marking so a restart redelivers |
 | A per-process fan-out (GraphQL subscription) | `crates/ai/sessions/agent_session_realtime/outbound/src/log_topic_consumer.rs` | Ungrouped, starts at `Latest`, commits nothing |
 | Public events to API clients (SSE, webhooks) | Nothing to copy: declare access (section 8) | `crates/platform/events/event_stream` delivers every public event |
 
@@ -162,7 +162,10 @@ handled. No SQL in it ([CS-53](../../.agents/rules/rust/architecture.md)).
   cancellation, and a member that dies without closing replays what it handled
   since the last commit, about a second unless the group is rebalancing or
   its coordinator isn't answering.
-  Make handlers insert-if-absent or full-state, or dedupe on `event_id`.
+  Make handlers insert-if-absent or full-state, or dedupe on `event_id`. A group
+  that starts new partitions at `Latest` has no committed offset until its first
+  commit, so a member that dies before then resumes at the newest record and
+  skips what it had received.
 - **Cancellation.** Select on the shutdown future around both `recv` and the
   work; leave an interrupted event unmarked.
 - **Tracing.** Wrap decode, handling, and marking in
@@ -175,7 +178,10 @@ handled. No SQL in it ([CS-53](../../.agents/rules/rust/architecture.md)).
   restarts, and the shared cancellation token; copy the CRM call-link block in
   `services/document_storage_service/src/server.rs`. A brand-new consumer
   service follows [new-service.md](new-service.md), using
-  `services/email_focus_worker` as the model.
+  `services/email_focus_worker` as the model for its shape. That worker's
+  classification is best effort, so it marks a record once its classifier
+  accepts it, before the work finishes; a consumer whose work must not be
+  lost marks after the work, as above.
 
 ## 7. Change an existing payload safely
 

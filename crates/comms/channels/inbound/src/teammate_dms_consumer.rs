@@ -23,7 +23,7 @@ use macro_event_broker_core::{
     Event, MacroEvent, MacroEventCollection as _, MacroEventConsumerService,
 };
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
-use rdkafka::message::{BorrowedMessage, Message};
+use rdkafka::message::Message;
 use std::future::Future;
 use std::time::Duration;
 use tokio_retry::{RetryIf, strategy::ExponentialBackoff};
