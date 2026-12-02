@@ -1,7 +1,8 @@
 //! The last job of the three email end-to-end workflows (`email_e2e.rs`,
 //! `email_e2e_browser.rs`, `email_e2e_full_stack.rs`), of the channels
-//! end-to-end workflow (`channels_e2e.rs`) and of the connectors end-to-end
-//! workflow (`connectors_e2e.rs`): after every other job of a push to `main`
+//! end-to-end workflow (`channels_e2e.rs`), of the connectors end-to-end
+//! workflow (`connectors_e2e.rs`) and of `main_tests.rs`: after every other
+//! job of a push to `main`
 //! or of the daily sweep, it tells a Macro channel (Macro Alerts, or the
 //! [`Channel`] the workflow names) when the workflow turns red, and when it
 //! turns green again. Not on a run by hand. `scripts/email_e2e_alert.ts` decides whether a run posts,
@@ -80,15 +81,15 @@ fn message() -> String {
     format!("{}/email-e2e-alert.md", runner().temp())
 }
 
-struct DecideOutputs {
+pub(crate) struct DecideOutputs {
     /// Whether there is a message to post.
-    post: StepOutput<Flag>,
+    pub post: StepOutput<Flag>,
     /// What the channel shows once the job is done: `failing` or `passing`.
-    shows: StepOutput<Str>,
+    pub shows: StepOutput<Str>,
 }
 
 /// The step that decides.
-const DECIDE: StepHandle<DecideOutputs> = StepHandle::new(
+pub(crate) const DECIDE: StepHandle<DecideOutputs> = StepHandle::new(
     "decide",
     DecideOutputs {
         post: StepOutput::new("decide", "post"),
@@ -109,25 +110,69 @@ pub(crate) fn job(needs: &[&JobHandle<()>], report: &str) -> Job {
 
 /// [`job`], telling `channel`.
 pub(crate) fn job_to(channel: &Channel, needs: &[&JobHandle<()>], report: &str) -> Job {
+    job_with(
+        channel,
+        needs.iter().map(|need| need.to_string()).collect(),
+        download(report),
+        None,
+        None,
+    )
+}
+
+/// [`job`], reading every artifact whose name matches `pattern`, each in a
+/// directory of its own, and linking `what_to_do` (a path in the repository)
+/// from a failure. `last_green` names the commit the workflow last passed at
+/// (empty for none), in place of the one the alert would find in the runs.
+pub(crate) fn job_reading(
+    needs: &[String],
+    pattern: &str,
+    what_to_do: &'static str,
+    last_green: Expr<Str>,
+) -> Job {
+    job_with(
+        &MACRO_ALERTS,
+        needs.to_vec(),
+        ActionsDownloadArtifact::new("download the test reports")
+            .pattern(pattern)
+            .path(reports())
+            .step()
+            .continue_on_error(true),
+        Some(what_to_do),
+        Some(last_green),
+    )
+}
+
+fn job_with(
+    channel: &Channel,
+    needs: Vec<String>,
+    download: Step<Use>,
+    what_to_do: Option<&'static str>,
+    last_green: Option<Expr<Str>>,
+) -> Job {
+    let decide = match what_to_do {
+        Some(path) => decide(channel).add_env(("EMAIL_E2E_ALERT_WHAT_TO_DO", path)),
+        None => decide(channel),
+    };
+    let decide = match last_green {
+        Some(sha) => decide.add_env(("EMAIL_E2E_ALERT_LAST_GREEN", sha)),
+        None => decide,
+    };
     Job::default()
         .name(channel.job)
-        .needs(
-            needs
-                .iter()
-                .map(|need| need.to_string())
-                .collect::<Vec<_>>(),
-        )
+        .needs(needs)
         .cond(posts())
         .concurrency(Concurrency::new(one_at_a_time()).cancel_in_progress(false))
         .timeout_minutes(10u32)
         .runs_on(runners::Runner::Small.to_string())
+        // Pull requests read: the commit list links each commit's pull request.
         .permissions(Permissions {
             actions: Some(Level::Read),
             contents: Some(Level::Read),
+            pull_requests: Some(Level::Read),
             ..Default::default()
         })
-        .add_step(download(report))
-        .add_step(decide(channel))
+        .add_step(download)
+        .add_step(decide)
         .add_step(post(channel))
         .add_step(record(channel, SHOWS_FAILING, "failing"))
         .add_step(record(channel, SHOWS_PASSING, "passing"))

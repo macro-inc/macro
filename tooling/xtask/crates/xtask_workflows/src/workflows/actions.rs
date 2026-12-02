@@ -564,6 +564,125 @@ impl From<ActionsSetupNode> for Step<Use> {
     }
 }
 
+/// `actions/setup-python` v7.1.0: Set up a specific version of Python and add the command-line tools to the PATH.
+#[must_use]
+pub struct ActionsSetupPython(Step<Use>);
+
+impl ActionsSetupPython {
+    /// A step named `name` that runs `actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0`.
+    pub fn new(name: &str) -> Self {
+        let step = Step::new(name).uses("actions", "setup-python", "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0");
+        Self(step)
+    }
+
+    /// Version range or exact version of Python or PyPy to use, using SemVer's version range syntax. Reads from .python-version if unset.
+    pub fn python_version(self, value: impl ToString) -> Self {
+        self.with("python-version", value)
+    }
+
+    /// File containing the Python version to use. Example: .python-version
+    pub fn python_version_file(self, value: impl ToString) -> Self {
+        self.with("python-version-file", value)
+    }
+
+    /// Used to specify a package manager for caching in the default directory. Supported values: pip, pipenv, poetry.
+    pub fn cache(self, value: impl ToString) -> Self {
+        self.with("cache", value)
+    }
+
+    /// The target architecture (x86, x64, arm64) of the Python or PyPy interpreter.
+    pub fn architecture(self, value: impl ToString) -> Self {
+        self.with("architecture", value)
+    }
+
+    /// Set this option if you want the action to check for the latest available version that satisfies the version spec.
+    ///
+    /// Default: `false`.
+    pub fn check_latest(self, value: impl ToString) -> Self {
+        self.with("check-latest", value)
+    }
+
+    /// The token used to authenticate when fetching Python distributions from https://github.com/actions/python-versions. When running this action on github.com, the default value is sufficient. When running on GHES, you can pass a personal access token for github.com if you are experiencing rate limiting. This token is only sent to GitHub-owned hosts, never to a custom 'mirror'.
+    ///
+    /// Default: `${{ github.server_url == 'https://github.com' && github.token || '' }}`.
+    pub fn token(self, value: impl ToString) -> Self {
+        self.with("token", value)
+    }
+
+    /// Base URL for downloading Python distributions (only applies to CPython; PyPy and GraalPy are unaffected). Defaults to https://raw.githubusercontent.com/actions/python-versions/main. See docs/advanced-usage.md for details.
+    ///
+    /// Default: `https://raw.githubusercontent.com/actions/python-versions/main`.
+    pub fn mirror(self, value: impl ToString) -> Self {
+        self.with("mirror", value)
+    }
+
+    /// Token used to authenticate requests to the host named in 'mirror'. Sent verbatim as the Authorization header, so include a scheme if your mirror needs one (e.g. 'Bearer <token>').
+    pub fn mirror_token(self, value: impl ToString) -> Self {
+        self.with("mirror-token", value)
+    }
+
+    /// Used to specify the path to dependency files. Supports wildcards or a list of file names for caching multiple dependencies.
+    pub fn cache_dependency_path(self, value: impl ToString) -> Self {
+        self.with("cache-dependency-path", value)
+    }
+
+    /// Set this option if you want the action to update environment variables.
+    ///
+    /// Default: `true`.
+    pub fn update_environment(self, value: impl ToString) -> Self {
+        self.with("update-environment", value)
+    }
+
+    /// When 'true', a version range passed to 'python-version' input will match prerelease versions if no GA versions are found. Only 'x.y' version range is supported for CPython.
+    ///
+    /// Default: `false`.
+    pub fn allow_prereleases(self, value: impl ToString) -> Self {
+        self.with("allow-prereleases", value)
+    }
+
+    /// When 'true', use the freethreaded version of Python.
+    ///
+    /// Default: `false`.
+    pub fn freethreaded(self, value: impl ToString) -> Self {
+        self.with("freethreaded", value)
+    }
+
+    /// Used to specify the version of pip to install with the Python. Supported format: major[.minor][.patch].
+    pub fn pip_version(self, value: impl ToString) -> Self {
+        self.with("pip-version", value)
+    }
+
+    /// Output `python-version` of the step with id `step`: The installed Python or PyPy version. Useful when given a version range as input.
+    pub const fn python_version_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "python-version")
+    }
+
+    /// Output `cache-hit` of the step with id `step`: A boolean value to indicate a cache entry was found
+    pub const fn cache_hit_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "cache-hit")
+    }
+
+    /// Output `python-path` of the step with id `step`: The absolute path to the Python or PyPy executable.
+    pub const fn python_path_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "python-path")
+    }
+
+    /// The step, to set its id, condition or env.
+    pub fn step(self) -> Step<Use> {
+        self.0
+    }
+
+    fn with(self, name: &str, value: impl ToString) -> Self {
+        Self(self.0.add_with(Input::default().add(name, value.to_string())))
+    }
+}
+
+impl From<ActionsSetupPython> for Step<Use> {
+    fn from(action: ActionsSetupPython) -> Self {
+        action.step()
+    }
+}
+
 /// `actions/upload-artifact` v4.6.2: Upload a build artifact that can be used by subsequent workflow steps
 #[must_use]
 pub struct ActionsUploadArtifact(Step<Use>);
@@ -3893,6 +4012,33 @@ impl From<CallCodeCheckAnalyticsProxy> for CallJob {
     }
 }
 
+/// Calls `./.github/workflows/code_check_transcription.yml` (transcription agent code check), defined in `workflows/code_check_transcription.rs`.
+#[must_use]
+pub struct CallCodeCheckTranscription(CallJob);
+
+impl CallCodeCheckTranscription {
+    /// A job calling the workflow, with its required inputs set.
+    pub fn new() -> Self {
+        Self(CallJob::new("./.github/workflows/code_check_transcription.yml"))
+    }
+
+    /// Passes every secret the caller can read (`secrets: inherit`).
+    pub fn inherit_secrets(self) -> Self {
+        Self(self.0.inherit_secrets())
+    }
+
+    /// The job, to set its name, `needs`, condition or permissions.
+    pub fn job(self) -> CallJob {
+        self.0
+    }
+}
+
+impl From<CallCodeCheckTranscription> for CallJob {
+    fn from(call: CallCodeCheckTranscription) -> Self {
+        call.0
+    }
+}
+
 /// Calls `./.github/workflows/code_check_infra.yml` (infra code check), defined in `workflows/code_check_infra.rs`.
 #[must_use]
 pub struct CallCodeCheckInfra(CallJob);
@@ -4043,6 +4189,51 @@ impl From<CallCodeCheckCloudStorage> for CallJob {
     }
 }
 
+/// Calls `./.github/workflows/cloud_storage_tests.yml` (Cloud Storage Tests), defined in `workflows/cloud_storage_tests.rs`.
+#[must_use]
+pub struct CallCloudStorageTests(CallJob);
+
+impl CallCloudStorageTests {
+    /// A job calling the workflow, with its required inputs set.
+    pub fn new() -> Self {
+        Self(CallJob::new("./.github/workflows/cloud_storage_tests.yml"))
+    }
+
+    /// The commit main last passed at; empty runs every test
+    ///
+    /// Default: ``.
+    pub fn base(self, value: impl Into<Value>) -> Self {
+        self.with("base", value)
+    }
+
+    /// true when the caller runs on main itself: use main's caches
+    ///
+    /// Default: `false`.
+    pub fn main_caches(self, value: impl Into<Value>) -> Self {
+        self.with("main_caches", value)
+    }
+
+    /// Passes every secret the caller can read (`secrets: inherit`).
+    pub fn inherit_secrets(self) -> Self {
+        Self(self.0.inherit_secrets())
+    }
+
+    /// The job, to set its name, `needs`, condition or permissions.
+    pub fn job(self) -> CallJob {
+        self.0
+    }
+
+    fn with(self, name: &str, value: impl Into<Value>) -> Self {
+        Self(self.0.add_with(name, value))
+    }
+}
+
+impl From<CallCloudStorageTests> for CallJob {
+    fn from(call: CallCloudStorageTests) -> Self {
+        call.0
+    }
+}
+
 /// Calls `./.github/workflows/code_check_conventions.yml` (conventions code check), defined in `workflows/code_check_conventions.rs`.
 #[must_use]
 pub struct CallCodeCheckConventions(CallJob);
@@ -4103,6 +4294,48 @@ impl CallDeployAiEditingWorker {
 
 impl From<CallDeployAiEditingWorker> for CallJob {
     fn from(call: CallDeployAiEditingWorker) -> Self {
+        call.0
+    }
+}
+
+/// Calls `./.github/workflows/deploy_transcription_agent.yml` (Deploy Transcription Agent), defined in `workflows/deploy_transcription_agent.rs`.
+#[must_use]
+pub struct CallDeployTranscriptionAgent(CallJob);
+
+impl CallDeployTranscriptionAgent {
+    /// A job calling the workflow, with its required inputs set.
+    pub fn new(environment: impl Into<Value>) -> Self {
+        Self(CallJob::new("./.github/workflows/deploy_transcription_agent.yml"))
+            .with("environment", environment)
+    }
+
+    /// Passes the secret `AWS_ACCESS_KEY`.
+    pub fn secret_aws_access_key(self, value: impl ToString) -> Self {
+        Self(self.0.add_secret("AWS_ACCESS_KEY", value))
+    }
+
+    /// Passes the secret `AWS_SECRET_ACCESS_KEY`.
+    pub fn secret_aws_secret_access_key(self, value: impl ToString) -> Self {
+        Self(self.0.add_secret("AWS_SECRET_ACCESS_KEY", value))
+    }
+
+    /// Passes every secret the caller can read (`secrets: inherit`).
+    pub fn inherit_secrets(self) -> Self {
+        Self(self.0.inherit_secrets())
+    }
+
+    /// The job, to set its name, `needs`, condition or permissions.
+    pub fn job(self) -> CallJob {
+        self.0
+    }
+
+    fn with(self, name: &str, value: impl Into<Value>) -> Self {
+        Self(self.0.add_with(name, value))
+    }
+}
+
+impl From<CallDeployTranscriptionAgent> for CallJob {
+    fn from(call: CallDeployTranscriptionAgent) -> Self {
         call.0
     }
 }
@@ -4722,6 +4955,51 @@ impl CallWebAppCheckMain {
 
 impl From<CallWebAppCheckMain> for CallJob {
     fn from(call: CallWebAppCheckMain) -> Self {
+        call.0
+    }
+}
+
+/// Calls `./.github/workflows/web-app-tests.yml` (Web App Tests), defined in `workflows/web_app_tests.rs`.
+#[must_use]
+pub struct CallWebAppTests(CallJob);
+
+impl CallWebAppTests {
+    /// A job calling the workflow, with its required inputs set.
+    pub fn new() -> Self {
+        Self(CallJob::new("./.github/workflows/web-app-tests.yml"))
+    }
+
+    /// The commit main last passed at; empty runs every suite
+    ///
+    /// Default: ``.
+    pub fn base(self, value: impl Into<Value>) -> Self {
+        self.with("base", value)
+    }
+
+    /// true when the caller runs on main itself: use main's caches
+    ///
+    /// Default: `false`.
+    pub fn main_caches(self, value: impl Into<Value>) -> Self {
+        self.with("main_caches", value)
+    }
+
+    /// Passes every secret the caller can read (`secrets: inherit`).
+    pub fn inherit_secrets(self) -> Self {
+        Self(self.0.inherit_secrets())
+    }
+
+    /// The job, to set its name, `needs`, condition or permissions.
+    pub fn job(self) -> CallJob {
+        self.0
+    }
+
+    fn with(self, name: &str, value: impl Into<Value>) -> Self {
+        Self(self.0.add_with(name, value))
+    }
+}
+
+impl From<CallWebAppTests> for CallJob {
+    fn from(call: CallWebAppTests) -> Self {
         call.0
     }
 }
