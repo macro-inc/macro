@@ -18,23 +18,41 @@ pub use upsert_history::{
 pub async fn get_user_history(db: &Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec<Item>> {
     let status_property_id = SystemPropertyKey::STATUS_UUID;
 
+    // Read each listed item's task facts once; lateral fences prevent stale estimates
+    // from turning these keyed lookups into global subtype/property scans.
     let result: Vec<Item> = sqlx::query!(
         r#"
     WITH UserHistories AS (
         SELECT
             h."itemId" as item_id,
-            h."itemType" as item_type
+            h."itemType" as item_type,
+            status_value.values AS status_value,
+            dt_snapshot.sub_type AS sub_type
         FROM "UserHistory" h
+        LEFT JOIN LATERAL (
+            SELECT sub_type FROM document_sub_type
+            WHERE document_id = CASE WHEN h."itemType" = 'document' THEN h."itemId" END
+            OFFSET 0
+        ) dt_snapshot ON true
+        LEFT JOIN LATERAL (
+            SELECT values FROM entity_properties
+            WHERE entity_id = CASE WHEN dt_snapshot.sub_type = 'task' THEN h."itemId" END
+                AND entity_type = 'TASK' AND property_definition_id = $2
+            OFFSET 0
+        ) status_value ON true
         WHERE h."userId" = $1
+    ), DistinctStatusValues AS MATERIALIZED (
+        SELECT DISTINCT status_value FROM UserHistories WHERE status_value IS NOT NULL
     ), StatusOptionIds AS MATERIALIZED (
-        SELECT DISTINCT task_status_option_id(ep.values) AS option_id
-        FROM UserHistories uh
-        JOIN entity_properties ep ON ep.entity_id = uh.item_id
-            AND ep.entity_type = 'TASK' AND ep.property_definition_id = $2
-        WHERE uh.item_type = 'document'
-    ), StatusCategories AS MATERIALIZED (
+        SELECT DISTINCT task_status_option_id(status_value) AS option_id FROM DistinctStatusValues
+    ), StatusMetadata AS MATERIALIZED (
         SELECT option_id, task_status_category(option_id) AS category
         FROM StatusOptionIds WHERE option_id IS NOT NULL
+    ), StatusCategories AS MATERIALIZED (
+        SELECT jsonb_object_agg(value.status_value::text, metadata.category) AS categories
+        FROM DistinctStatusValues value
+        LEFT JOIN StatusMetadata metadata
+            ON metadata.option_id = task_status_option_id(value.status_value)
     ), Combined AS (
         SELECT
             'document' as "item_type!",
@@ -52,25 +70,18 @@ pub async fn get_user_history(db: &Pool<Postgres>, user_id: &str) -> anyhow::Res
             d."deletedAt"::timestamptz as "deleted_at",
             NULL as "is_persistent",
             di.sha as "sha",
-            dt.sub_type as "sub_type?: DocumentSubType",
+            uh.sub_type as "sub_type?: DocumentSubType",
             CASE 
-                WHEN dt.sub_type = 'task' 
-                    AND status_category.category = 'completed'
+                WHEN uh.sub_type = 'task'
+                    AND status_categories.categories->>(uh.status_value::text) = 'completed'
                 THEN true 
-                WHEN dt.sub_type = 'task'
+                WHEN uh.sub_type = 'task'
                 THEN false
                 ELSE NULL 
             END as "is_completed"
         FROM "Document" d
-        LEFT JOIN document_sub_type dt ON dt.document_id = d.id
-        LEFT JOIN entity_properties ep_status 
-            ON dt.sub_type = 'task'
-            AND ep_status.entity_id = d.id 
-            AND ep_status.entity_type = 'TASK'
-            AND ep_status.property_definition_id = $2
         INNER JOIN UserHistories uh ON uh.item_id = d.id AND uh.item_type = 'document'
-        LEFT JOIN StatusCategories status_category
-            ON status_category.option_id = task_status_option_id(ep_status.values)
+        CROSS JOIN StatusCategories status_categories
         LEFT JOIN LATERAL (
             SELECT
                 b.id

@@ -58,24 +58,42 @@ pub async fn get_pins(db: Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec<P
 
     let status_property_id = SystemPropertyKey::STATUS_UUID;
 
+    // Read each listed item's task facts once; lateral fences prevent stale estimates
+    // from turning these keyed lookups into global subtype/property scans.
     let result: Vec<PinnedItem> = sqlx::query!(
         r#"
     WITH PinnedItems AS (
         SELECT
             p."pinnedItemId" as pin_item_id,
             p."pinnedItemType" as pin_item_type,
-            p."pinIndex" as pin_index
+            p."pinIndex" as pin_index,
+            status_value.values AS status_value,
+            dt_snapshot.sub_type AS sub_type
         FROM "Pin" p
+        LEFT JOIN LATERAL (
+            SELECT sub_type FROM document_sub_type
+            WHERE document_id = CASE WHEN p."pinnedItemType" = 'document' THEN p."pinnedItemId" END
+            OFFSET 0
+        ) dt_snapshot ON true
+        LEFT JOIN LATERAL (
+            SELECT values FROM entity_properties
+            WHERE entity_id = CASE WHEN dt_snapshot.sub_type = 'task' THEN p."pinnedItemId" END
+                AND entity_type = 'TASK' AND property_definition_id = $2
+            OFFSET 0
+        ) status_value ON true
         WHERE p."userId" = $1
+    ), DistinctStatusValues AS MATERIALIZED (
+        SELECT DISTINCT status_value FROM PinnedItems WHERE status_value IS NOT NULL
     ), StatusOptionIds AS MATERIALIZED (
-        SELECT DISTINCT task_status_option_id(ep.values) AS option_id
-        FROM PinnedItems pi
-        JOIN entity_properties ep ON ep.entity_id = pi.pin_item_id
-            AND ep.entity_type = 'TASK' AND ep.property_definition_id = $2
-        WHERE pi.pin_item_type = 'document'
-    ), StatusCategories AS MATERIALIZED (
+        SELECT DISTINCT task_status_option_id(status_value) AS option_id FROM DistinctStatusValues
+    ), StatusMetadata AS MATERIALIZED (
         SELECT option_id, task_status_category(option_id) AS category
         FROM StatusOptionIds WHERE option_id IS NOT NULL
+    ), StatusCategories AS MATERIALIZED (
+        SELECT jsonb_object_agg(value.status_value::text, metadata.category) AS categories
+        FROM DistinctStatusValues value
+        LEFT JOIN StatusMetadata metadata
+            ON metadata.option_id = task_status_option_id(value.status_value)
     ), Combined AS (
         SELECT
             'document' as "item_type!",
@@ -92,26 +110,19 @@ pub async fn get_pins(db: Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec<P
             d."projectId" as "project_id",
             di.sha as "sha",
             NULL as "is_persistent",
-            dt.sub_type as "sub_type?: DocumentSubType",
+            pi.sub_type as "sub_type?: DocumentSubType",
             pi.pin_index as "pin_index",
             CASE 
-                WHEN dt.sub_type = 'task' 
-                    AND status_category.category = 'completed'
+                WHEN pi.sub_type = 'task'
+                    AND status_categories.categories->>(pi.status_value::text) = 'completed'
                 THEN true 
-                WHEN dt.sub_type = 'task'
+                WHEN pi.sub_type = 'task'
                 THEN false
                 ELSE NULL 
             END as "is_completed"
         FROM "Document" d
-        LEFT JOIN document_sub_type dt ON dt.document_id = d.id
-        LEFT JOIN entity_properties ep_status 
-            ON dt.sub_type = 'task'
-            AND ep_status.entity_id = d.id 
-            AND ep_status.entity_type = 'TASK'
-            AND ep_status.property_definition_id = $2
         INNER JOIN PinnedItems pi ON pi.pin_item_id = d.id AND pi.pin_item_type = 'document'
-        LEFT JOIN StatusCategories status_category
-            ON status_category.option_id = task_status_option_id(ep_status.values)
+        CROSS JOIN StatusCategories status_categories
         LEFT JOIN LATERAL (
             SELECT
                 b.id

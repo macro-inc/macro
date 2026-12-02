@@ -25,6 +25,8 @@ queries used across Rust services.
 
 `property_options.task_status_category` is nullable metadata owned by `properties`; five builtin rows initialize it without changing task selections. `task_status_option_id` immutably decodes only one valid string UUID in a SelectOption JSONB value; `task_status_category` resolves that ID through the primary key. `task_status_category_from_value` retains unknown/null semantics for existing readers. Category constraint validation runs separately from column addition.
 
+Read history/pin task facts once in their membership CTE; keep subtype/property lookups behind lateral `OFFSET 0` fences and resolve categories only for distinct status values and IDs.
+
 `agent_session_notification` is an additive leased outbox owned by
 `agent_session`. Review adapters use its transaction-aware producer port;
 notification frames have their own log direction. Session deletion cascades
