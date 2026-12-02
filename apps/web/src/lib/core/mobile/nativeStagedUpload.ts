@@ -139,8 +139,13 @@ export async function uploadNativeStagedFileToPresignedUrl(
     span.setAttr('file_upload.source', file.source);
     span.setAttr('file_upload.bytes', file.size);
     const uploadId = crypto.randomUUID();
+    // Channel messages and the command's result travel separately, so the
+    // last report can land after the upload settled and its caller moved on.
+    let settled = false;
     const progress = new Channel<NativeUploadProgress>();
-    progress.onmessage = (message) => onProgress?.(message.sent);
+    progress.onmessage = (message) => {
+      if (!settled) onProgress?.(message.sent);
+    };
     const cancel = () =>
       fireAndForget(cancelNativeUpload(uploadId), 'file-upload');
     signal?.addEventListener('abort', cancel, { once: true });
@@ -156,6 +161,7 @@ export async function uploadNativeStagedFileToPresignedUrl(
       }),
       (error) => error
     );
+    settled = true;
     signal?.removeEventListener('abort', cancel);
     if (result.isOk()) {
       span.setAttr('file_upload.outcome', 'uploaded');

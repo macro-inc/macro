@@ -23,9 +23,10 @@ const WEBVIEW_FETCH_HOSTS = new Set([
  * sends a body over IPC as a JSON array with one number per byte, so the
  * renderer holds about 25 times the body and the native side parses all of
  * it: a 100 MB upload crashed the desktop app, and from about 134 MB the array
- * can't be built. Large uploads go from Rust instead
- * (`uploadNativeStagedFileToPresignedUrl`); a native build too old for that
- * gets this error rather than a crash.
+ * can't be built. Large desktop uploads go from Rust instead
+ * (`uploadNativeStagedFileToPresignedUrl`). Anything else this large (native
+ * builds too old for that, folder zips, files the app can't hand to Rust) gets
+ * this error rather than a crash.
  */
 export const NATIVE_HTTP_MAX_BODY_BYTES = 64 * 1024 * 1024;
 
@@ -33,7 +34,7 @@ export const NATIVE_HTTP_MAX_BODY_BYTES = 64 * 1024 * 1024;
 export class NativeRequestTooLargeError extends Error {
   constructor(readonly bytes: number) {
     super(
-      'This file is too large to upload in this version of Macro. Update Macro and try again.'
+      'This file is too large to upload from the app. Update Macro, or upload it from your browser.'
     );
     this.name = 'NativeRequestTooLargeError';
   }

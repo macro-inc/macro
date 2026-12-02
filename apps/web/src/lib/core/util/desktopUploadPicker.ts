@@ -1,11 +1,13 @@
 import {
   createNativeStagedUploadFile,
+  NATIVE_UPLOAD_MIN_BYTES,
   type NativeStagedUploadData,
 } from '@core/mobile/nativeStagedUpload';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isDesktopPlatform, isTauri } from '@core/util/platform';
+import { webviewFetch } from '@core/util/platformFetch';
 import { Telemetry } from '@macro-inc/observability';
-import { invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { ResultAsync } from 'neverthrow';
 
 /**
@@ -15,10 +17,19 @@ import { ResultAsync } from 'neverthrow';
  * uploading it from there copies every byte into the renderer and across IPC.
  * The native picker gives Rust the file's path instead: each pick comes back
  * as a placeholder `File` (`createNativeStagedUploadFile`, as iOS photo picks
- * do) that uploads from disk and previews through the asset protocol. Only
- * pickers whose files go through the upload pipeline use it; a picker whose
- * caller reads the file's bytes keeps the file input.
+ * do) that uploads from disk and previews through the asset protocol. A
+ * small file is read into a real `File` instead, so it takes the browser
+ * path as before (HEIC conversion, blob previews). Only pickers whose files
+ * go through the upload pipeline use it; a picker whose caller reads the
+ * file's bytes keeps the file input.
  */
+
+/**
+ * A native failure this soon after the click still leaves the click's user
+ * activation, which the file input needs to open. A later one followed the
+ * user working the dialog.
+ */
+const INPUT_FALLBACK_WINDOW_MS = 1000;
 
 type DesktopUploadSupport = { picker: boolean };
 
@@ -73,9 +84,39 @@ async function pickDesktopUploadFiles(
     Telemetry.error(picked.error, { surface: 'desktop-upload-picker' });
     return null;
   }
-  return picked.value
-    .map((item) => createNativeStagedUploadFile('desktop-file', item))
-    .filter((file): file is File => file !== null);
+  const files = await Promise.all(picked.value.map(pickedFile));
+  return files.filter((file): file is File => file !== null);
+}
+
+/** A picked file as the upload pipeline takes it; see the module comment. */
+async function pickedFile(item: NativeStagedUploadData): Promise<File | null> {
+  const path = item.previewPath;
+  if (path && item.size !== null && item.size < NATIVE_UPLOAD_MIN_BYTES) {
+    const read = await readLocalFile(path, item);
+    if (read) return read;
+  }
+  return createNativeStagedUploadFile('desktop-file', item);
+}
+
+/** Reads a picked file through the asset protocol, which streams it. */
+async function readLocalFile(
+  path: string,
+  item: NativeStagedUploadData
+): Promise<File | null> {
+  const response = await ResultAsync.fromPromise(
+    webviewFetch(convertFileSrc(path)),
+    (error) => error
+  );
+  if (response.isErr() || !response.value.ok) return null;
+  const blob = await ResultAsync.fromPromise(
+    response.value.blob(),
+    (error) => error
+  );
+  if (blob.isErr()) return null;
+  return new File([blob.value], item.name ?? '', {
+    type: item.mimeType ?? blob.value.type,
+    lastModified: item.lastModified ?? undefined,
+  });
 }
 
 /**
@@ -94,9 +135,9 @@ export async function pickUploadFilesOrOpenInput(
     openFileInput();
     return [];
   }
+  const startedAt = performance.now();
   const files = await pickDesktopUploadFiles(options);
   if (files !== null) return files;
-  // Chromium keeps the click's activation for seconds, long enough for this.
-  openFileInput();
+  if (performance.now() - startedAt < INPUT_FALLBACK_WINDOW_MS) openFileInput();
   return [];
 }
