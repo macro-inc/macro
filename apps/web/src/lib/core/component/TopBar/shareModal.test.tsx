@@ -59,6 +59,7 @@ vi.mock('@app/features/calendar/hooks/use-calendar-color', () => ({
 }));
 vi.mock('@app/lib/queries/invalidate-on-reconnect', () => ({
   useInvalidateQueriesOnReconnect: () => {},
+  useRefreshActiveCallsOnReconnect: () => {},
 }));
 vi.mock('@app/lib/queries/soup/backfill', () => ({
   useSoupBackfills: () => {},

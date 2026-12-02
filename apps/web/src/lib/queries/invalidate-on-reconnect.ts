@@ -1,13 +1,14 @@
 import { createReconnectEffect } from '@macro-inc/collaboration/websocket';
 import { ws } from '@service-connection/websocket';
+import { callKeys } from './call/keys';
 import { queryClient } from './client';
 
 /**
  * The query-key roots that connection-gateway frames keep current, and so may
  * have missed frames while the socket was down. Roots the socket's Open
  * handlers or tracked-entity replay already read again on every reconnect are
- * left out: `bot-owner-profiles`, `pullRequestMention`, the `agentSession`
- * preview and `messages`. Every other root is fed by its own reads, pushes on
+ * left out: `bot-owner-profiles`, `pullRequestMention`, `systemStatus`, the
+ * `agentSession` preview and `messages`. Every other root is fed by its own reads, pushes on
  * other sockets or polling, which a gateway reconnect does not change.
  */
 export const GATEWAY_FED_QUERY_ROOTS: ReadonlySet<string> = new Set([
@@ -34,7 +35,6 @@ export const GATEWAY_FED_QUERY_ROOTS: ReadonlySet<string> = new Set([
   'scheduledAction',
   'slack-import',
   'soup',
-  'systemStatus',
   'whatsapp-linked',
 ]);
 
@@ -48,4 +48,16 @@ export function invalidateGatewayFedQueries(): void {
 
 export function useInvalidateQueriesOnReconnect(): void {
   createReconnectEffect(ws, invalidateGatewayFedQueries);
+}
+
+/**
+ * Web and desktop read only the active calls again on a gateway reconnect:
+ * their start and end frames have no other recovery, and the call sidebar
+ * would keep a call that ended while the socket was down. Native mobile reads
+ * them with the rest (`useInvalidateQueriesOnReconnect`).
+ */
+export function useRefreshActiveCallsOnReconnect(): void {
+  createReconnectEffect(ws, () => {
+    queryClient.invalidateQueries({ queryKey: callKeys.allActive.queryKey });
+  });
 }

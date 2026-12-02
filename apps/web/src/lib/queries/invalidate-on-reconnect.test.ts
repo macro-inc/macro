@@ -20,7 +20,6 @@ import { previewKeys } from '@queries/preview/keys';
 import { slackImportKeys } from '@queries/slack-import/keys';
 import { soupKeys } from '@queries/soup/keys';
 import { databasesKeys, entityKeys, formsKeys } from '@queries/storage/keys';
-import { systemStatusKeys } from '@queries/system-status/keys';
 import { whatsappLinkedKeys } from '@queries/whatsapp-linked/keys';
 import type { QueryClient } from '@tanstack/solid-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -41,8 +40,11 @@ vi.mock('@macro-inc/collaboration/websocket', () => ({
   },
 }));
 
-const { GATEWAY_FED_QUERY_ROOTS, useInvalidateQueriesOnReconnect } =
-  await import('./invalidate-on-reconnect');
+const {
+  GATEWAY_FED_QUERY_ROOTS,
+  useInvalidateQueriesOnReconnect,
+  useRefreshActiveCallsOnReconnect,
+} = await import('./invalidate-on-reconnect');
 
 afterEach(() => mocks.client.clear());
 
@@ -67,6 +69,7 @@ describe('gateway reconnect', () => {
       // The Open handler and tracked-entity replay read these again.
       seed(['messages', 'channel-1']),
       seed(['bot-owner-profiles', 'bot-1']),
+      seed(['systemStatus', 'current']),
     ];
 
     mocks.onReconnect?.();
@@ -77,6 +80,23 @@ describe('gateway reconnect', () => {
     expect(chat()).toBe(true);
     expect(unrelated.map((invalidated) => invalidated())).toEqual(
       unrelated.map(() => false)
+    );
+  });
+
+  it('on web and desktop reads only the active calls again', () => {
+    useRefreshActiveCallsOnReconnect();
+    const allActiveCalls = seed(callKeys.allActive.queryKey);
+    const others = [
+      seed(callKeys.active('channel-1').queryKey),
+      seed(['chat', 'chat-1']),
+      seed([...soupKeys.recentlyViewed._def, 'x']),
+    ];
+
+    mocks.onReconnect?.();
+
+    expect(allActiveCalls()).toBe(true);
+    expect(others.map((invalidated) => invalidated())).toEqual(
+      others.map(() => false)
     );
   });
 
@@ -104,7 +124,6 @@ describe('gateway reconnect', () => {
       scheduledActionKeys,
       slackImportKeys,
       soupKeys,
-      systemStatusKeys,
       whatsappLinkedKeys,
     ];
     // `chat` is keyed inline in `chatQueryOptions`.
