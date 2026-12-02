@@ -24,6 +24,8 @@ const state = vi.hoisted(() => ({
   changeView: vi.fn(),
   width: (): number => 1200,
   navigate: vi.fn(() => Promise.resolve()),
+  canTakeBookings: true,
+  connectCalendar: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('@app/lib/split-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@app/lib/split-router')>()),
@@ -134,11 +136,13 @@ vi.mock('@app/features/calendar/availability/CopyAvailabilityButton', () => ({
 vi.mock('@app/features/scheduling/queries/source', () => ({
   usePersonalBookingProfile: () => ({
     profile: { isSuccess: false, isPending: false },
-    canTakeBookings: () => true,
+    canTakeBookings: () => state.canTakeBookings,
   }),
 }));
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
-vi.mock('@core/email-link', () => ({ useAddInboxFlow: () => vi.fn() }));
+vi.mock('@app/features/calendar/hooks/use-connect-calendar', () => ({
+  useConnectCalendar: () => state.connectCalendar,
+}));
 vi.mock('./CalendarSearch', () => ({
   CalendarSearch: (props: SearchProps) => (
     <button
@@ -171,6 +175,7 @@ afterEach(() => {
   state.touch = false;
   state.sidebarHidden = false;
   state.searchEnabled = true;
+  state.canTakeBookings = true;
   state.width = () => 1200;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -178,6 +183,19 @@ afterEach(() => {
 });
 
 describe('calendar headers', () => {
+  it("connects a calendar from Booking links the way the person's own accounts need", async () => {
+    state.canTakeBookings = false;
+    render(() => <Header presentation="workspace" />);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Booking links' }), {
+      key: 'Enter',
+    });
+    const item = await screen.findByRole('menuitem', {
+      name: 'Connect calendar',
+    });
+    fireEvent.keyDown(item, { key: 'Enter' });
+    fireEvent.click(item);
+    expect(state.connectCalendar).toHaveBeenCalledOnce();
+  });
   it('does not allocate a desktop search lane when its feature flag is off', () => {
     state.searchEnabled = false;
     const { container } = render(() => <Header presentation="workspace" />);

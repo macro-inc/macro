@@ -52,6 +52,7 @@ const state = vi.hoisted(() => ({
   sources: [] as CalendarSource[],
   canTakeBookings: true as boolean | undefined,
   connect: vi.fn<(options: { scopes: string }) => Promise<void>>(),
+  connectCalendar: vi.fn(() => Promise.resolve()),
 }));
 const { passThrough } = vi.hoisted(() => ({
   passThrough: (props: { children?: JSX.Element }) => (
@@ -142,6 +143,9 @@ vi.mock('@core/directive/touchHandler', () => ({ touchHandler: () => {} }));
 vi.mock('@core/email-link', () => ({
   useAddInboxFlow: () => state.connect,
 }));
+vi.mock('@app/features/calendar/hooks/use-connect-calendar', () => ({
+  useConnectCalendar: () => state.connectCalendar,
+}));
 
 beforeEach(() => {
   state.sources = SOURCES;
@@ -152,6 +156,7 @@ afterEach(() => {
   state.setSourceVisibility.mockClear();
   state.setCalendarColor.mockClear();
   state.connect.mockClear();
+  state.connectCalendar.mockClear();
   state.canTakeBookings = true;
 });
 
@@ -218,9 +223,8 @@ describe('booking links on the phone', () => {
     state.canTakeBookings = false;
     render(() => <MobileCalendarSidebar />);
     fireEvent.click(screen.getByText('Connect calendar'));
-    expect(state.connect).toHaveBeenCalledWith({
-      scopes: 'gmail_and_calendar',
-    });
+    expect(state.connectCalendar).toHaveBeenCalledOnce();
+    expect(state.connect).not.toHaveBeenCalled();
   });
 
   it('leaves the prompt out once a calendar can take bookings', () => {

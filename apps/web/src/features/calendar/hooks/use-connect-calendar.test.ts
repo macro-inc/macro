@@ -1,0 +1,96 @@
+import type { Link } from '@service-email/generated/schemas';
+import { expect, it } from 'vitest';
+import { toCalendarAccounts } from './use-calendar-accounts';
+import { connectCalendarOptions } from './use-connect-calendar';
+
+const VIEWER = 'macro|viewer@example.com';
+
+function link(overrides: Partial<Link>): Link {
+  return {
+    id: 'link-1',
+    macro_id: VIEWER,
+    email_address: 'viewer@example.com',
+    provider: 'GMAIL',
+    is_primary: true,
+    is_sync_active: true,
+    needs_reauth: false,
+    needs_calendar_permission: false,
+    calendar_disabled: false,
+    has_calendar_data: false,
+    ...overrides,
+  } as Link;
+}
+
+const optionsFor = (links: Link[]) =>
+  connectCalendarOptions(toCalendarAccounts(links, VIEWER));
+
+it('grants calendar access to an inbox connected without it, as Grant access does', () => {
+  expect(
+    optionsFor([
+      link({
+        id: 'outlook-1',
+        provider: 'OUTLOOK',
+        email_address: 'work@example.com',
+        needs_calendar_permission: true,
+      }),
+    ])
+  ).toEqual({
+    scopes: 'calendar',
+    provider: 'OUTLOOK',
+    reconnectLinkId: 'outlook-1',
+    emailAddress: 'work@example.com',
+  });
+});
+
+it('reconnects an inbox whose calendar stopped syncing, as Reconnect does', () => {
+  expect(
+    optionsFor([
+      link({ needs_calendar_permission: true, has_calendar_data: true }),
+    ])
+  ).toEqual({
+    scopes: 'calendar',
+    provider: 'GMAIL',
+    reconnectLinkId: 'link-1',
+    emailAddress: 'viewer@example.com',
+  });
+});
+
+it('asks an expired inbox for its mailbox and calendar together', () => {
+  expect(optionsFor([link({ needs_reauth: true })])).toMatchObject({
+    scopes: 'gmail_and_calendar',
+    reconnectLinkId: 'link-1',
+  });
+});
+
+it('fixes the primary inbox first', () => {
+  expect(
+    optionsFor([
+      link({
+        id: 'other',
+        is_primary: false,
+        email_address: 'other@example.com',
+        needs_calendar_permission: true,
+      }),
+      link({ id: 'primary', needs_calendar_permission: true }),
+    ])
+  ).toMatchObject({ reconnectLinkId: 'primary' });
+});
+
+it("connects a new account when the person's inboxes all have calendar access", () => {
+  expect(optionsFor([link({})])).toEqual({ scopes: 'gmail_and_calendar' });
+});
+
+it('connects a new account rather than one delegated by someone else', () => {
+  expect(
+    optionsFor([
+      link({
+        macro_id: 'macro|owner@example.com',
+        needs_calendar_permission: true,
+      }),
+    ])
+  ).toEqual({ scopes: 'gmail_and_calendar' });
+});
+
+it('connects a new account when the person has no inbox', () => {
+  expect(optionsFor([])).toEqual({ scopes: 'gmail_and_calendar' });
+});

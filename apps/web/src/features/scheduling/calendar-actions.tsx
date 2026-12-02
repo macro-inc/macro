@@ -1,9 +1,9 @@
 import { ViewSidebar } from '@app/components/view-shell';
+import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
 import { t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
 import { bookingLinksRoute } from '@app/routes/routes';
 import { useUserId } from '@core/context/user';
-import { useAddInboxFlow } from '@core/email-link';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
@@ -22,7 +22,7 @@ function Actions(props: {
 }) {
   const user = useUserId();
   const navigate = useNavigate();
-  const startAddInbox = useAddInboxFlow();
+  const connectCalendar = useConnectCalendar();
   const personal = usePersonalBookingProfile(() => user() ?? '');
   const source = personal.profile;
   const [open, setOpen] = createSignal(false);
@@ -112,12 +112,7 @@ function Actions(props: {
           >
             <Match when={personal.canTakeBookings() === false}>
               <Dropdown.Item
-                onSelect={() =>
-                  fireAndForget(
-                    startAddInbox({ scopes: 'gmail_and_calendar' }),
-                    'scheduling'
-                  )
-                }
+                onSelect={() => fireAndForget(connectCalendar(), 'scheduling')}
               >
                 <PlusIcon class="size-4 shrink-0" />
                 {t('calendar.connectCalendar')}

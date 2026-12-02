@@ -430,7 +430,8 @@ export function useAddInboxFlow() {
 
   return async (options?: AddInboxOptions) => {
     const scopes = options?.scopes ?? 'gmail';
-    const provider = options?.provider ?? (await selectEmailProvider(owner));
+    const provider =
+      options?.provider ?? (await selectEmailProvider(owner, scopes));
     if (!provider) return;
     const addition = await plainAddition(provider, scopes, options);
     if (isNativeMobilePlatform()) {

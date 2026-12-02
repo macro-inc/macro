@@ -1,4 +1,5 @@
 import { fetchEmailConnectionProviders } from '@queries/auth/outlook-link';
+import type { ConsentScopes } from '@service-auth/client';
 import {
   Button,
   Dialog,
@@ -13,13 +14,17 @@ export type EmailProvider = 'GMAIL' | 'OUTLOOK';
 
 /**
  * Shared provider choice for onboarding, empty states and additional inboxes.
- * Outlook appears only when the server offers it to this user.
+ * Outlook appears only when the server offers it to this user. A choice that
+ * asks for calendar access is titled for the calendar the person came to
+ * connect; the body still says the email comes with it.
  */
 export function EmailProviderDialog(
   props: ManagedDialogProps & {
     onSelect: (provider: EmailProvider) => void;
     disabled?: boolean;
     outlookAvailable: boolean;
+    /** The permissions the consent asks for; the mailbox alone when omitted. */
+    scopes?: ConsentScopes;
   }
 ) {
   return (
@@ -32,7 +37,12 @@ export function EmailProviderDialog(
       <Panel depth={2} class="rounded-xl">
         <Panel.Header class="px-6">
           <Dialog.Title class="text-ink text-sm font-semibold">
-            Connect email
+            <Show
+              when={props.scopes && props.scopes !== 'gmail'}
+              fallback="Connect email"
+            >
+              Connect calendar
+            </Show>
           </Dialog.Title>
         </Panel.Header>
         <Panel.Body class="p-6 font-sans flex flex-col gap-3">
@@ -84,7 +94,8 @@ export function EmailProviderDialog(
  * With Gmail the only provider on offer, there is nothing to choose.
  */
 export async function selectEmailProvider(
-  owner: Owner | null
+  owner: Owner | null,
+  scopes?: ConsentScopes
 ): Promise<EmailProvider | undefined> {
   // Registered before the read: a caller gone by the time it answers must not
   // be sent to a consent screen.
@@ -108,6 +119,7 @@ export async function selectEmailProvider(
     EmailProviderDialog,
     {
       outlookAvailable: true,
+      scopes,
       onSelect: (provider) => {
         selected = provider;
         handle.close();

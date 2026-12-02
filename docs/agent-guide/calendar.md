@@ -610,7 +610,11 @@ primary writable calendar connects sets up the default personal booking link
 `Connect calendar` instead of links, the workspace's personal Booking links tab
 shows `Connect your calendar` with no New or Create with agent, and the scheduling
 service refuses to save a first personal profile. A profile saved earlier keeps
-its links and keeps saving. Public
+its links and keeps saving. Each of those `Connect calendar` actions
+(`useConnectCalendar`) first asks the viewer's own inbox that lacks working
+calendar access for it, primary first, at its provider with its address
+preselected, as the Enable calendar prompt's Grant access (or Reconnect) does;
+only with no such inbox does it connect a new account. Public
 `/app/book/:profile/:slug?` pages accept bookings without Macro sign-in. Guests
 choose an event on the profile landing page, then choose their timezone, date,
 and time before entering attendee details. Date & time and Your details steps
@@ -899,11 +903,12 @@ section listing each connected account with a per-account `Enable` (grant calend
 `Reconnect` (expired Google authorization, with or without calendar access, as
 the calendar view says), or `Turn off` action, plus
 `Connect another account` to connect a new Google account
-(email + calendar; the item and the `Connect email` dialog both say the email
-and calendar connect together). A Google consent that leaves the email
+(email + calendar; the item and the account chooser both say the email
+and calendar connect together). The chooser is titled `Connect calendar` when its
+consent asks for calendar access, and `Connect email` otherwise. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar
 with a persistent `Email access required` prompt whose `Try again` reopens
-`Connect email` asking for the same permissions. The auth service also tries
+the chooser asking for the same permissions. The auth service also tries
 to revoke the partial grant at Google, unless an inbox for that address still
 works on it; when the revocation succeeds, Google lists every permission again
 on the retry instead of folding the earlier calendar grant into an "already
