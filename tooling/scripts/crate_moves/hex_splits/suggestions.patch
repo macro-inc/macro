@@ -30,7 +30,7 @@ index 800ae0d2f14..da50248d036 100644
 +model_user = { workspace = true }
 +tower = { workspace = true, features = ["util"] }
 diff --git a/crates/agents/suggestions/core/Cargo.toml b/crates/agents/suggestions/core/Cargo.toml
-index 9919bcd7535..fe447ac3d4d 100644
+index 9919bcd7535..b1dc2b84c61 100644
 --- a/crates/agents/suggestions/core/Cargo.toml
 +++ b/crates/agents/suggestions/core/Cargo.toml
 @@ -4,6 +4,10 @@ version = "0.1.0"
@@ -44,7 +44,14 @@ index 9919bcd7535..fe447ac3d4d 100644
  [dependencies]
  workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
  async-trait = { workspace = true }
-@@ -27,6 +31,4 @@ tracing = { workspace = true }
+@@ -20,13 +24,10 @@ serde = { workspace = true }
+ serde_json = { workspace = true }
+ shown_text = { workspace = true }
+ strum = { workspace = true }
+-suggestions_db_utils = { workspace = true }
+ thiserror = { workspace = true }
+ tokio = { workspace = true }
+ tracing = { workspace = true }
  utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
  
  [dev-dependencies]
@@ -85,7 +92,7 @@ index 909a8bc840e..fe472d536c3 100644
  pub const SUGGESTIONS_FLAG: &str = "enable-suggestions";
  /// Most open suggestions a person may have.
 diff --git a/crates/agents/suggestions/inbound/Cargo.toml b/crates/agents/suggestions/inbound/Cargo.toml
-index 89597715d35..4375fe406c5 100644
+index 89597715d35..5c39a47e402 100644
 --- a/crates/agents/suggestions/inbound/Cargo.toml
 +++ b/crates/agents/suggestions/inbound/Cargo.toml
 @@ -31,6 +31,11 @@ tracing = { workspace = true }
@@ -100,6 +107,15 @@ index 89597715d35..4375fe406c5 100644
  bot_id = { workspace = true }
  macro_db_migrator = { workspace = true }
  macro_user_id = { workspace = true }
+@@ -42,3 +47,8 @@ suggestions_outbound = { workspace = true, default-features = false }
+ tokio = { workspace = true, features = ["test-util"] }
+ tokio-util = { workspace = true }
+ tower = { workspace = true }
++
++# Used by the shared Postgres harness in ../tests/support, which the tests
++# include by path and cargo shear does not follow.
++[package.metadata.cargo-shear]
++ignored = ["async-trait", "feature_flags", "futures", "suggestions_db_utils", "thiserror"]
 diff --git a/crates/agents/suggestions/inbound/src/lib.rs b/crates/agents/suggestions/inbound/src/lib.rs
 index 5e46b78daeb..5776d054cc8 100644
 --- a/crates/agents/suggestions/inbound/src/lib.rs
@@ -1198,17 +1214,13 @@ index 9f99b06337a..077e44847fa 100644
  
  const VENUE: &str = "event:offsite";
  
-diff --git a/crates/agents/suggestions/tests/support/mod.rs b/crates/agents/suggestions/tests/support/mod.rs
+diff --git a/crates/agents/suggestions/tests/support/harness.rs b/crates/agents/suggestions/tests/support/harness.rs
 new file mode 100644
-index 00000000000..761357f3aca
+index 00000000000..c0a3302fdd2
 --- /dev/null
-+++ b/crates/agents/suggestions/tests/support/mod.rs
-@@ -0,0 +1,501 @@
-+//! The suggestion service over Postgres, with fakes for everything else: the
-+//! harness the service, resolution and adapter tests share.
-+#![allow(dead_code, unused_imports)]
-+
-+pub mod runs;
++++ b/crates/agents/suggestions/tests/support/harness.rs
+@@ -0,0 +1,497 @@
++//! The harness: the service over Postgres and fakes for its other ports.
 +
 +pub use std::collections::{HashMap, HashSet};
 +pub use std::sync::{Arc, Mutex};
@@ -1705,6 +1717,20 @@ index 00000000000..761357f3aca
 +        .collect()
 +    }
 +}
+diff --git a/crates/agents/suggestions/tests/support/mod.rs b/crates/agents/suggestions/tests/support/mod.rs
+new file mode 100644
+index 00000000000..4e7c843283e
+--- /dev/null
++++ b/crates/agents/suggestions/tests/support/mod.rs
+@@ -0,0 +1,8 @@
++//! The suggestion service over Postgres, with fakes for everything else: the
++//! harness the service, resolution and adapter tests share.
++#![allow(dead_code, unused_imports)]
++
++pub mod harness;
++pub mod runs;
++
++pub use harness::*;
 diff --git a/crates/agents/suggestions/tests/support/runs.rs b/crates/agents/suggestions/tests/support/runs.rs
 new file mode 100644
 index 00000000000..a2b88040eb6

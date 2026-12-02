@@ -47,3 +47,8 @@ suggestions_outbound = { workspace = true, default-features = false }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-util = { workspace = true }
 tower = { workspace = true }
+
+# Used by the shared Postgres harness in ../tests/support, which the tests
+# include by path and cargo shear does not follow.
+[package.metadata.cargo-shear]
+ignored = ["async-trait", "feature_flags", "futures", "suggestions_db_utils", "thiserror"]
