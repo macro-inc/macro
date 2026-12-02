@@ -148,6 +148,59 @@ for (const theme of ['light', 'dark'] as const) {
       await shot(page, `desktop-600-watch-${theme}`);
     });
 
+    test('watching: a click on the picture asks before taking control, Esc keeps watching', async ({
+      page,
+    }) => {
+      const errors = await open(page, `state=watch&width=600&theme=${theme}`);
+      await expect(page.getByRole('status')).toHaveText('Live');
+      const picture = page.getByRole('img', { name: 'Eve’s desktop' });
+      await picture.click({ position: { x: 120, y: 120 } });
+      const prompt = page.getByRole('dialog', { name: 'Take control?' });
+      await expect(prompt).toBeVisible();
+      await expect(prompt).toContainText(
+        'This stops Eve from using the computer.'
+      );
+      const takeControl = prompt.getByRole('button', { name: 'Take control' });
+      await expect(takeControl).toBeFocused();
+      // Inside the picture, not under the controls.
+      const box = (await prompt.boundingBox())!;
+      const stage = (await picture.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(stage.y);
+      expect(box.y + box.height).toBeLessThanOrEqual(stage.y + stage.height);
+      await shot(page, `desktop-600-take-control-prompt-${theme}`);
+
+      await page.keyboard.press('Escape');
+      await expect(prompt).not.toBeVisible();
+      await expect(page.getByRole('status')).toHaveText('Live');
+
+      // Typing at the picture asks too.
+      await page
+        .getByRole('textbox', { name: 'Keyboard for Eve’s desktop' })
+        .focus();
+      await page.keyboard.press('h');
+      await expect(prompt).toBeVisible();
+      await takeControl.press('Enter');
+      await expect(prompt).not.toBeVisible();
+      await expect(page.getByRole('status')).toHaveText('You’re driving');
+      await expect(
+        page.getByRole('textbox', { name: 'Keyboard for Eve’s desktop' })
+      ).toBeFocused();
+      await shot(page, `desktop-600-take-control-after-${theme}`);
+      expect(errors).toEqual([]);
+    });
+
+    test('someone else driving: a click on the picture asks nothing', async ({
+      page,
+    }) => {
+      await open(page, `state=other&width=600&theme=${theme}`);
+      await expect(page.getByRole('status')).toHaveText('Sam is driving');
+      await page
+        .getByRole('img', { name: 'Eve’s desktop' })
+        .click({ position: { x: 120, y: 120 } });
+      await page.waitForTimeout(400);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    });
+
     test('someone else driving: the pill says only what the agent does', async ({
       page,
     }) => {
@@ -389,6 +442,44 @@ for (const theme of ['light', 'dark'] as const) {
       await confirmation.getByRole('button', { name: 'Hand back' }).tap();
       await expect(confirmation).not.toBeVisible();
       await expect(page.getByRole('status')).toHaveText('Live');
+    });
+
+    test('watching: a tap on the picture asks before taking control; a double tap only zooms', async ({
+      page,
+    }) => {
+      const errors = await open(page, `view=phone&state=watch&theme=${theme}`);
+      await expect(page.getByRole('status')).toHaveText('Live');
+      const picture = page.getByRole('img', { name: 'Eve’s desktop' });
+      const box = (await picture.boundingBox())!;
+      const at = { x: box.x + box.width / 2, y: box.y + box.height / 3 };
+
+      // A double tap zooms and asks nothing.
+      await page.touchscreen.tap(at.x, at.y);
+      await page.touchscreen.tap(at.x, at.y);
+      await page.waitForTimeout(500);
+      const prompt = page.getByRole('dialog', { name: 'Take control?' });
+      await expect(prompt).toHaveCount(0);
+      await page.touchscreen.tap(at.x, at.y);
+      await page.touchscreen.tap(at.x, at.y);
+      await page.waitForTimeout(500);
+
+      await page.touchscreen.tap(at.x, at.y);
+      await expect(prompt).toBeVisible();
+      await expect(prompt).toContainText(
+        'This stops Eve from using the computer.'
+      );
+      await shot(page, `phone-take-control-prompt-${theme}`);
+
+      await prompt.getByRole('button', { name: 'Cancel' }).tap();
+      await expect(prompt).not.toBeVisible();
+      await expect(page.getByRole('status')).toHaveText('Live');
+
+      await page.touchscreen.tap(at.x, at.y);
+      await prompt.getByRole('button', { name: 'Take control' }).tap();
+      await expect(prompt).not.toBeVisible();
+      await expect(page.getByRole('status')).toHaveText('You’re driving');
+      await shot(page, `phone-take-control-after-${theme}`);
+      expect(errors).toEqual([]);
     });
 
     for (const state of ['watch', 'drive'] as const) {

@@ -716,3 +716,49 @@ async fn a_touch_says_whether_the_socket_is_still_open(pool: PgPool) {
         .unwrap();
     assert!(!repo.touch_session(watching).await.unwrap());
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agents_take_overs_are_read_back_with_how_they_ended(pool: PgPool) {
+    let repo = PgScreenRepo::new(pool.clone());
+    let alice = grant("alice", Mode::Drive);
+    let alice_session = session(&repo, &alice).await;
+    let since = Utc::now() - chrono::TimeDelta::minutes(1);
+    assert!(matches!(
+        repo.take_over(&alice, alice_session, None, TWO_MINUTES)
+            .await
+            .unwrap(),
+        TakeOver::Taken(_)
+    ));
+    repo.release(
+        COMPUTER,
+        Release::HandBack {
+            user_id: alice.user_id.clone(),
+            note: None,
+            drive: None,
+        },
+    )
+    .await
+    .unwrap();
+    // A computer no agent runs is not an agent's take-over.
+    let unowned = ScreenGrant {
+        computer_id: ComputerId::new_from_uuid(Uuid::from_u128(0xC1)),
+        agent_user_id: None,
+        ..grant("bob", Mode::Drive)
+    };
+    let unowned_session = session(&repo, &unowned).await;
+    assert!(matches!(
+        repo.take_over(&unowned, unowned_session, None, TWO_MINUTES)
+            .await
+            .unwrap(),
+        TakeOver::Taken(_)
+    ));
+
+    let drives = repo.agent_drives_since(since, 10).await.unwrap();
+    assert_eq!(drives.len(), 1);
+    assert_eq!(Some(&drives[0].agent), alice.agent_user_id.as_ref());
+    assert_eq!(drives[0].driver, alice.user_id);
+    assert_eq!(
+        drives[0].end,
+        Some(crate::domain::models::DriveEnd::HandBack)
+    );
+}
