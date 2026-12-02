@@ -181,6 +181,55 @@ it('observes direct cache writes and releases the row subscription on disposal',
   expect(active).toBe(0);
 });
 
+it('keeps existing inactive lookups refetchable while a Soup row is mounted', async () => {
+  const fetch = vi.fn(async () => ({
+    ...entity,
+    updatedAt: '2026-09-14T00:01:00Z',
+    metadata: { ...record.sourceMetadata, status: 'merged' },
+  }));
+  await queryClient.fetchQuery({ queryKey: byId, queryFn: fetch });
+  let dispose!: () => void;
+  const projected = createRoot((stop) => {
+    dispose = stop;
+    return createMemo(() => graphqlSoupEntity(record));
+  });
+  try {
+    const query = queryClient.getQueryCache().find({ queryKey: byId });
+    expect(query?.getObserversCount()).toBe(0);
+    expect(query?.isDisabled()).toBe(false);
+    expect(query?.options.queryFn).toBe(fetch);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await queryClient.refetchQueries({ queryKey: byId, exact: true });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(projected()).toMatchObject({ metadata: { status: 'merged' } });
+  } finally {
+    dispose();
+  }
+});
+
+it('does not cancel a pending lookup when its Soup row unmounts', async () => {
+  let finish!: (value: ForeignEntity) => void;
+  let signal!: AbortSignal;
+  const request = queryClient.fetchQuery({
+    queryKey: byId,
+    queryFn: (context) => {
+      signal = context.signal;
+      return new Promise<ForeignEntity>((resolve) => {
+        finish = resolve;
+      });
+    },
+  });
+  let dispose!: () => void;
+  createRoot((stop) => {
+    dispose = stop;
+    createMemo(() => graphqlSoupEntity(record));
+  });
+  dispose();
+  expect(signal.aborted).toBe(false);
+  finish(entity);
+  await expect(request).resolves.toEqual(entity);
+});
+
 it('does not restore cleared closing details from an older GraphQL page', async () => {
   const closed = {
     ...record,
@@ -666,6 +715,24 @@ it.each([100, 200])(
     }));
     const calls = new Map<string, number>();
     const reads = vi.spyOn(queryClient, 'getQueryData');
+    const cache = queryClient.getQueryCache();
+    const originalSubscribe = cache.subscribe.bind(cache);
+    let callbackCount = 0;
+    let callbackMilliseconds = 0;
+    let cacheEvents = 0;
+    const stopCountingEvents = originalSubscribe(() => {
+      cacheEvents += 1;
+    });
+    const subscribe = vi
+      .spyOn(cache, 'subscribe')
+      .mockImplementation((listener) =>
+        originalSubscribe((event) => {
+          callbackCount += 1;
+          const startedAt = performance.now();
+          listener(event);
+          callbackMilliseconds += performance.now() - startedAt;
+        })
+      );
     let dispose!: () => void;
     const projected = createRoot((stop) => {
       dispose = stop;
@@ -682,13 +749,37 @@ it.each([100, 200])(
       expect(projected()).toHaveLength(size);
       const initialProjections = [...calls.values()].reduce((a, b) => a + b, 0);
       expect(initialProjections).toBe(size);
+      expect(
+        cache.getAll().every((query) => query.getObserversCount() === 0)
+      ).toBe(true);
+      callbackCount = 0;
+      callbackMilliseconds = 0;
+      cacheEvents = 0;
       calls.clear();
       reads.mockClear();
-      await handlePullRequestUpdated({ ...entity, id: 'not-loaded' });
+      await handlePullRequestUpdated({
+        ...entity,
+        id: '019f0000-0000-7000-8000-000000000099',
+      });
       const unrelatedWrite = [...calls.values()].reduce((a, b) => a + b, 0);
       const unrelatedReads = reads.mock.calls.filter(
-        ([key]) => key[0] === 'pullRequestMention' && key[1] === 'foreignEntity'
+        ([key]) =>
+          key[0] === 'pullRequestMention' &&
+          key[1] === 'foreignEntity' &&
+          key[2] !== '019f0000-0000-7000-8000-000000000099'
       ).length;
+      const unrelatedSnapshotReads = reads.mock.calls.filter(
+        ([key]) =>
+          key[0] === 'pullRequestMention' &&
+          key[1] === 'foreignEntity' &&
+          key[2] === '019f0000-0000-7000-8000-000000000099'
+      ).length;
+      const unrelatedCallbacks = callbackCount;
+      const unrelatedCallbackMilliseconds = callbackMilliseconds;
+      const unrelatedCacheEvents = cacheEvents;
+      callbackCount = 0;
+      callbackMilliseconds = 0;
+      cacheEvents = 0;
       reads.mockClear();
       calls.clear();
       await handlePullRequestUpdated({
@@ -703,24 +794,48 @@ it.each([100, 200])(
       const updatedRowReads = reads.mock.calls.filter(
         ([key]) => key[0] === 'pullRequestMention' && key[1] === 'foreignEntity'
       ).length;
+      const updatedRowCallbacks = callbackCount;
+      const updatedRowCallbackMilliseconds = callbackMilliseconds;
+      const updatedRowCacheEvents = cacheEvents;
       console.info('PR projection cost', {
         loadedRows: size,
         initialProjections,
         unrelatedWrite,
         unrelatedReads,
+        unrelatedSnapshotReads,
         updatedRowReads,
+        unrelatedCallbacks,
+        unrelatedCallbackMilliseconds,
+        unrelatedCacheEvents,
+        updatedRowCallbacks,
+        updatedRowCallbackMilliseconds,
+        updatedRowCacheEvents,
         affectedRow,
         unrelatedRows,
       });
       expect(unrelatedWrite).toBe(0);
       expect(unrelatedReads).toBe(0);
+      expect(unrelatedSnapshotReads).toBe(2);
       expect(updatedRowReads).toBe(6);
+      // Cache dispatch scales with mounted rows, not stored rows. No callback
+      // reads unrelated data, creates an observer, or issues a request.
+      expect(unrelatedCacheEvents).toBeGreaterThan(0);
+      expect(updatedRowCacheEvents).toBeGreaterThan(0);
+      expect(unrelatedCallbacks).toBe(unrelatedCacheEvents * size);
+      expect(updatedRowCallbacks).toBeLessThanOrEqual(
+        updatedRowCacheEvents * (size + 1)
+      );
+      expect(
+        cache.getAll().every((query) => query.getObserversCount() === 0)
+      ).toBe(true);
       expect(affectedRow).toBe(1);
       expect(unrelatedRows).toBe(0);
       expect(projected()[0]).toMatchObject({ metadata: { status: 'merged' } });
     } finally {
       dispose();
       reads.mockRestore();
+      subscribe.mockRestore();
+      stopCountingEvents();
     }
   }
 );
