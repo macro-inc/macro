@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod test;
+
 use std::{collections::HashSet, future::Future, marker::PhantomData, pin::Pin, sync::Arc};
 
 use async_graphql::Context;
@@ -16,7 +19,7 @@ use graphql_common::{extract_part, require_authorized_user};
 use graphql_email::EmailThreadMutationOutput;
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::EntityType;
+use model_entity::{Entity, EntityType};
 use models_pagination::TypeEraseCursor;
 use soup::domain::{
     models::{SoupPropertiesField, grouping::build_grouped_response},
@@ -33,6 +36,35 @@ use crate::{
         SoupEntityEdges, SoupPage, SoupPagePrefetch, SoupPatch,
     },
 };
+
+fn drain_soup_patches(
+    buffer: &mut Vec<Patch<Entity<'static>>>,
+    count: usize,
+) -> Vec<Patch<Entity<'static>>> {
+    // Metadata updates can arrive after a hard deletion. A deleted session ID
+    // is terminal, so keep its tombstone when both signals arrive in one batch.
+    let deleted_sessions: HashSet<_> = buffer
+        .iter()
+        .take(count)
+        .filter_map(|patch| match patch {
+            Patch::Deleted(entity) if entity.entity_type == EntityType::AgentSession => {
+                Some(entity.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    let mut seen = HashSet::with_capacity(count);
+    let mut patches = buffer
+        .drain(..count)
+        .rev()
+        .filter(
+            |patch| !matches!(patch, Patch::Updated(entity) if deleted_sessions.contains(entity)),
+        )
+        .filter(|patch| seen.insert(patch.value().clone()))
+        .collect::<Vec<_>>();
+    patches.reverse();
+    patches
+}
 
 /// Subscribe to realtime Soup updates for the authenticated user.
 pub async fn resolve_soup_updates<R, Auth, St, Edges>(
@@ -58,11 +90,7 @@ where
 
     Ok(async_stream::stream! {
         while let x @ 1.. = receiver.recv_many(&mut buf, BUFFER_SIZE).await {
-            let mut seen = HashSet::with_capacity(x);
-            let mut patches = buf.drain(..x).rev()
-                .filter(|patch| seen.insert(patch.value().clone()))
-                .collect::<Vec<_>>();
-            patches.reverse();
+            let patches = drain_soup_patches(&mut buf, x);
             let hydrated = futures::future::try_join_all(patches.into_iter().map(|patch| {
                 let user_id = macro_user_id.clone();
                 let loader = loader.as_ref();

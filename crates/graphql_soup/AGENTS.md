@@ -87,3 +87,5 @@ viewer pattern), which apply to every type defined here.
   when the request's loaders cache (stream pages), or the entities load twice.
 - On `soupUpdates`, a successful primary lookup with no visible call produces
   a tombstone. A share edit can reach an old viewer whose access just ended.
+- Keep hard-deleted agent session tombstones when their batch also contains
+  delayed metadata updates for the same session.
