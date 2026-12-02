@@ -1,12 +1,12 @@
 //! Agent teammates' email mailboxes through email_service's internal routes:
 //! deleted when an agent is removed or its account deleted, and read (never
-//! made) for the agent's team admins.
+//! made) for the agent's team admins, their mail from the stored index.
 
 use std::time::Duration;
 
-use agent_mailbox::domain::models::MessageList;
+use agent_mailbox::domain::models::{IndexedMessage, MessageDirection};
 use agent_mailbox::wire::{
-    AgentMailboxErrorBody, AgentMailboxErrorCode, ExistingAgentMailboxResponse,
+    AgentMailboxErrorBody, AgentMailboxErrorCode, ExistingAgentMailboxResponse, IndexedMessageList,
 };
 use macro_authorization::INTERNAL_API_KEY_HEADER;
 use macro_service_urls::EmailServiceUrl;
@@ -15,8 +15,8 @@ use rootcause::{Report, prelude::ResultExt};
 use team_agents::domain::{
     models::TeamAgentError,
     oversight::{
-        AgentMailboxReader, MailList, MailPageRequest, TeamAgentMail, TeamAgentMailDirection,
-        TeamAgentMailbox,
+        AgentMailboxReader, MailPageRequest, TeamAgentMail, TeamAgentMailDirection,
+        TeamAgentMailPage, TeamAgentMailSummary, TeamAgentMailbox,
     },
     ports::AgentMailboxes,
 };
@@ -133,21 +133,38 @@ impl EmailServiceAgentMailboxes {
     }
 }
 
-fn mail(message: agent_mailbox::domain::models::MailMessage) -> TeamAgentMail {
-    use agent_mailbox::domain::models::MessageDirection;
-    TeamAgentMail {
-        id: message.id.0,
+fn direction(direction: MessageDirection) -> TeamAgentMailDirection {
+    match direction {
+        MessageDirection::Inbound => TeamAgentMailDirection::Inbound,
+        MessageDirection::Outbound => TeamAgentMailDirection::Outbound,
+    }
+}
+
+fn summary(message: IndexedMessage) -> TeamAgentMailSummary {
+    TeamAgentMailSummary {
+        id: message.message_id.0,
         thread_id: message.thread_id,
-        direction: match message.direction {
-            MessageDirection::Inbound => TeamAgentMailDirection::Inbound,
-            MessageDirection::Outbound => TeamAgentMailDirection::Outbound,
-        },
+        direction: direction(message.direction),
+        from: message.from,
+        to: message.to,
+        cc: message.cc,
+        subject: message.subject,
+        preview: (!message.preview.is_empty()).then_some(message.preview),
+        created_at: Some(message.at),
+    }
+}
+
+fn mail(message: IndexedMessage) -> TeamAgentMail {
+    TeamAgentMail {
+        id: message.message_id.0,
+        thread_id: message.thread_id,
+        direction: direction(message.direction),
         from: message.from,
         to: message.to,
         cc: message.cc,
         subject: message.subject,
         text_body: message.text_body,
-        created_at: message.created_at,
+        created_at: Some(message.at),
     }
 }
 
@@ -187,13 +204,10 @@ impl AgentMailboxReader for EmailServiceAgentMailboxes {
         &self,
         agent: &MacroUserIdStr<'_>,
         page: &MailPageRequest,
-    ) -> Result<MailList, TeamAgentError> {
+    ) -> Result<TeamAgentMailPage, TeamAgentError> {
         let mut query = Vec::new();
         if let Some(cursor) = &page.cursor {
             query.push(("cursor", cursor.clone()));
-        }
-        if let Some(limit) = page.limit {
-            query.push(("limit", limit.to_string()));
         }
         let response = self
             .read(agent, "/messages", &query)
@@ -203,7 +217,7 @@ impl AgentMailboxReader for EmailServiceAgentMailboxes {
             let code = Self::refusal(response)
                 .await
                 .map_err(TeamAgentError::MailUnavailable)?;
-            // The host refuses a bad limit or cursor as `invalid`.
+            // The host refuses a cursor it never made as `invalid`.
             return Err(match code {
                 AgentMailboxErrorCode::Invalid => TeamAgentError::InvalidMailPage,
                 other => TeamAgentError::MailUnavailable(rootcause::report!(
@@ -211,11 +225,11 @@ impl AgentMailboxReader for EmailServiceAgentMailboxes {
                 )),
             });
         }
-        let list: MessageList = Self::json(response)
+        let list: IndexedMessageList = Self::json(response)
             .await
             .map_err(TeamAgentError::MailUnavailable)?;
-        Ok(MailList {
-            messages: list.messages.into_iter().map(mail).collect(),
+        Ok(TeamAgentMailPage {
+            messages: list.messages.into_iter().map(summary).collect(),
             next_cursor: list.next_cursor,
         })
     }
@@ -240,7 +254,7 @@ impl AgentMailboxReader for EmailServiceAgentMailboxes {
             let code = Self::refusal(response)
                 .await
                 .map_err(TeamAgentError::MailUnavailable)?;
-            // `not_found`: not in the agent's mailbox, or it has none.
+            // `not_found`: not in the agent's index, or it has no mailbox.
             // `invalid`: not an id the provider would issue, so in no
             // mailbox either.
             return match code {

@@ -97,11 +97,14 @@ agent runtime reports the same way.
 beside its DM, all read only, behind the same flag, for admins and owners of
 the agent's team (anyone else's agent is a 404):
 `GET /team_agents/{agent_user_id}/mailbox`, `/mailbox/messages`
-(`cursor`, `limit`), `/mailbox/messages/{message_id}` read the agent's own
+(`cursor`; 50 a page), `/mailbox/messages/{message_id}` read the agent's own
 mailbox through email_service's internal routes (the `AgentMailboxReader`
 port, implemented next to `AgentMailboxes` in authentication_service's
-`outbound/agent_mailboxes.rs`); reading never makes a mailbox, so `address`
-is `null` until the agent first uses email. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
+`outbound/agent_mailboxes.rs`). The mail comes from agent_mailbox's stored
+index, never a provider call on the read path; listing refreshes the index
+from the provider in the background at most once a minute, so a first open
+of an agent's older mail shows it on the next poll. Reading never makes a
+mailbox, so `address` is `null` until the agent first uses email. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
 (current UTC month by default) gives every UTC day's model cost in cost
 cents, from ai_billing's `DailyUsageCostReader` (the `AgentModelCosts` port),
 priced as billing prices usage: the days and total are everything the agent

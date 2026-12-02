@@ -449,7 +449,7 @@ fn oversight_router(service: Arc<OversightReached>, role: TeamRole) -> axum::Rou
 
 const OVERSIGHT_PATHS: [&str; 4] = [
     "/macro%7Cada%40agents.macro.invalid/mailbox",
-    "/macro%7Cada%40agents.macro.invalid/mailbox/messages?limit=10",
+    "/macro%7Cada%40agents.macro.invalid/mailbox/messages?cursor=next",
     "/macro%7Cada%40agents.macro.invalid/mailbox/messages/msg-1",
     "/macro%7Cada%40agents.macro.invalid/costs?month=2026-11",
 ];

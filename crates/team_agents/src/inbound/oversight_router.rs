@@ -148,12 +148,11 @@ where
 pub struct MailPageQuery {
     /// The previous page's `nextCursor`.
     pub cursor: Option<String>,
-    /// 1 to 50; 20 when absent.
-    pub limit: Option<u8>,
 }
 
-/// A page of the agent's mail, newest first, with one-line previews; empty
-/// until the agent first uses email. Requires a team admin or owner.
+/// A page of the agent's mail, newest first, 50 at most, with one-line
+/// previews; empty until the agent first uses email. Requires a team admin
+/// or owner.
 #[utoipa::path(
     get,
     tag = "team-agents",
@@ -185,7 +184,6 @@ where
     let agent = agent(&path.agent_user_id)?;
     let page = MailPageRequest {
         cursor: query.cursor,
-        limit: query.limit,
     };
     Ok(Json(
         state

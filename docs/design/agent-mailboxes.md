@@ -32,7 +32,7 @@ flowchart LR
 | Routes and wire bodies | `crates/agent_mailbox/src/inbound`, `src/wire.rs` |
 | Host | `services/email_service` (`composition/agent_mailboxes.rs`) |
 | Release callers | `services/authentication_service` (`outbound/agent_mailboxes.rs`): `team_agents` removal and account deletion |
-| Read-only callers | the same adapter, for `team_agents`' `/team_agents/{agent}/mailbox` routes (admins of the agent's team); never makes a mailbox |
+| Read-only callers | the same adapter, for `team_agents`' `/team_agents/{agent}/mailbox` routes (admins of the agent's team); reads the index, never makes a mailbox |
 | Fake provider | `crates/agent_mailbox_fake_vendor`, run by `xtask_local` on keyless stacks |
 
 ## Decisions
@@ -140,6 +140,15 @@ provider webhook (message.received, signed)
   listing (which never wakes anyone and never changes a row's wake). Rows live
   until the mailbox is released. Their content is untrusted mail, stored for
   display only and kept out of events, spans and wake text.
+- **Team admins read the index.** The read-only view team_agents serves
+  lists and opens mail from the index alone, keyset-paged on `(at,
+  message_id)` behind an opaque cursor, and fails if the index can't be
+  read. Each list starts a backfill on its own task, in a trace linked to
+  the request: claimed with one conditional update of
+  `agent_mailboxes.index_refreshed_at`, so it runs at most once a minute per
+  agent across replicas (a failed one too, so an outage is asked once a
+  minute). The first walks every provider page, up to 20, and sets
+  `index_walked`; later ones read the newest page.
 - **Catch-up is exact.** An agent whose stream was down (dropped, restarted,
   hibernated) reads the arrivals that woke it after its last cursor
   (`GET /email/agent-mailbox/arrivals`): exactly the messages `mail.received`

@@ -101,6 +101,21 @@ fn ada_mail() -> TeamAgentMail {
     }
 }
 
+fn ada_summary() -> TeamAgentMailSummary {
+    let mail = ada_mail();
+    TeamAgentMailSummary {
+        id: mail.id,
+        thread_id: mail.thread_id,
+        direction: mail.direction,
+        from: mail.from,
+        to: mail.to,
+        cc: mail.cc,
+        subject: mail.subject,
+        preview: Some("Hello Ada,".to_owned()),
+        created_at: mail.created_at,
+    }
+}
+
 impl AgentMailboxReader for Mailbox {
     async fn mailbox(
         &self,
@@ -115,11 +130,14 @@ impl AgentMailboxReader for Mailbox {
     async fn messages(
         &self,
         agent: &MacroUserIdStr<'_>,
-        _: &MailPageRequest,
-    ) -> Result<MailList, TeamAgentError> {
-        self.reads.lock().unwrap().push(format!("messages {agent}"));
-        Ok(MailList {
-            messages: vec![ada_mail()],
+        page: &MailPageRequest,
+    ) -> Result<TeamAgentMailPage, TeamAgentError> {
+        self.reads
+            .lock()
+            .unwrap()
+            .push(format!("messages {agent} {:?}", page.cursor));
+        Ok(TeamAgentMailPage {
+            messages: vec![ada_summary()],
             next_cursor: Some("next".to_owned()),
         })
     }
@@ -180,13 +198,19 @@ fn oversight(enabled: bool) -> Oversight {
 }
 
 #[tokio::test]
-async fn an_admin_reads_their_agents_mail_with_one_line_previews() {
+async fn an_admin_reads_their_agents_mail_as_the_mailbox_host_lists_it() {
     let oversight = oversight(true);
     let agent = user(AGENT);
 
     let mailbox = oversight.mailbox(receipt(TEAM), &agent).await.unwrap();
     let page = oversight
-        .mail(receipt(TEAM), &agent, MailPageRequest::default())
+        .mail(
+            receipt(TEAM),
+            &agent,
+            MailPageRequest {
+                cursor: Some("after".to_owned()),
+            },
+        )
         .await
         .unwrap();
     let message = oversight
@@ -196,12 +220,22 @@ async fn an_admin_reads_their_agents_mail_with_one_line_previews() {
     let missing = oversight.mail_message(receipt(TEAM), &agent, "msg-2").await;
 
     assert_eq!(mailbox.address.as_deref(), Some("ada@example.net"));
-    assert_eq!(page.next_cursor.as_deref(), Some("next"));
     assert_eq!(
-        page.messages[0].preview.as_deref(),
-        Some("Hello Ada, the invoice is attached.")
+        page,
+        TeamAgentMailPage {
+            messages: vec![ada_summary()],
+            next_cursor: Some("next".to_owned()),
+        }
     );
     assert_eq!(message, ada_mail());
+    assert!(
+        oversight
+            .mailboxes
+            .reads
+            .lock()
+            .unwrap()
+            .contains(&format!("messages {AGENT} Some(\"after\")"))
+    );
     assert!(matches!(missing, Err(TeamAgentError::MessageNotFound)));
 }
 
@@ -320,16 +354,4 @@ fn a_month_is_four_digit_year_and_two_digit_month() {
         CostMonth::containing(DateTime::<Utc>::MAX_UTC),
         Err(TeamAgentError::InvalidMonth)
     ));
-}
-
-#[test]
-fn a_long_body_previews_as_its_first_characters() {
-    let long = "word ".repeat(100);
-
-    let preview = preview(Some(&long)).unwrap();
-
-    assert_eq!(preview.chars().count(), PREVIEW_CHARS);
-    assert!(preview.ends_with('…'));
-    assert_eq!(super::preview(Some(" \n\t ")), None);
-    assert_eq!(super::preview(None), None);
 }

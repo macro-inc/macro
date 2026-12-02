@@ -20,9 +20,6 @@ use super::service::{acting_user, ensure_enabled, team_id};
 #[cfg(test)]
 mod test;
 
-/// Longest message preview, in characters.
-pub const PREVIEW_CHARS: usize = 160;
-
 /// The agent's mailbox, if it has made one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
@@ -90,7 +87,7 @@ pub struct TeamAgentMailSummary {
     pub cc: Vec<String>,
     /// Subject line.
     pub subject: String,
-    /// The body's start on one line, at most [`PREVIEW_CHARS`] characters.
+    /// The body's first line, at most 160 characters; `null` without one.
     pub preview: Option<String>,
     /// When the provider received or sent it.
     pub created_at: Option<DateTime<Utc>>,
@@ -107,22 +104,11 @@ pub struct TeamAgentMailPage {
     pub next_cursor: Option<String>,
 }
 
-/// Which page of messages to read.
+/// Which page of messages to read; the mailbox host sets the page size.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MailPageRequest {
     /// The previous page's `nextCursor`.
     pub cursor: Option<String>,
-    /// 1 to 50; 20 when absent.
-    pub limit: Option<u8>,
-}
-
-/// Messages as the mailbox host returns them, bodies included.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MailList {
-    /// Newest first.
-    pub messages: Vec<TeamAgentMail>,
-    /// The cursor for the next page.
-    pub next_cursor: Option<String>,
 }
 
 /// A calendar month, UTC.
@@ -278,36 +264,6 @@ impl TeamAgentCosts {
     }
 }
 
-/// The body's start on one line, at most [`PREVIEW_CHARS`] characters.
-fn preview(body: Option<&str>) -> Option<String> {
-    let line = body?.split_whitespace().collect::<Vec<_>>().join(" ");
-    if line.is_empty() {
-        return None;
-    }
-    if line.chars().count() <= PREVIEW_CHARS {
-        return Some(line);
-    }
-    let mut cut: String = line.chars().take(PREVIEW_CHARS - 1).collect();
-    cut.push('…');
-    Some(cut)
-}
-
-impl From<TeamAgentMail> for TeamAgentMailSummary {
-    fn from(mail: TeamAgentMail) -> Self {
-        Self {
-            preview: preview(mail.text_body.as_deref()),
-            id: mail.id,
-            thread_id: mail.thread_id,
-            direction: mail.direction,
-            from: mail.from,
-            to: mail.to,
-            cc: mail.cc,
-            subject: mail.subject,
-            created_at: mail.created_at,
-        }
-    }
-}
-
 /// An agent's mailbox, read only, through the service that hosts it.
 pub trait AgentMailboxReader: Send + Sync + 'static {
     /// The agent's mailbox; never makes one.
@@ -316,12 +272,13 @@ pub trait AgentMailboxReader: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<TeamAgentMailbox, TeamAgentError>> + Send;
 
-    /// A page of its messages, newest first; empty without a mailbox.
+    /// A page of its messages, newest first, with previews; empty without a
+    /// mailbox.
     fn messages(
         &self,
         agent: &MacroUserIdStr<'_>,
         page: &MailPageRequest,
-    ) -> impl Future<Output = Result<MailList, TeamAgentError>> + Send;
+    ) -> impl Future<Output = Result<TeamAgentMailPage, TeamAgentError>> + Send;
 
     /// One message, or `None` when it is not in the agent's mailbox.
     fn message(
@@ -462,12 +419,9 @@ where
         page: MailPageRequest,
     ) -> Result<TeamAgentMailPage, TeamAgentError> {
         let record = self.team_agent(&receipt, agent).await?;
-        let list = self.mailboxes.messages(&record.user_id, &page).await?;
-        tracing::Span::current().record("message_count", list.messages.len());
-        Ok(TeamAgentMailPage {
-            messages: list.messages.into_iter().map(Into::into).collect(),
-            next_cursor: list.next_cursor,
-        })
+        let page = self.mailboxes.messages(&record.user_id, &page).await?;
+        tracing::Span::current().record("message_count", page.messages.len());
+        Ok(page)
     }
 
     #[tracing::instrument(
