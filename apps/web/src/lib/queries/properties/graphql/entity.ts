@@ -138,17 +138,21 @@ export function createGraphqlEntityPropertiesQuery(
   };
 }
 
-/** Re-read the native property relation, including newly attached values. */
+/**
+ * Re-read the native property relation, including newly attached values.
+ * Resolves with the read's error, if it failed.
+ */
 export async function refetchGraphqlInitiativeProperties(
   initiativeId: string
-): Promise<void> {
-  await getGraphqlSoupClient()
+): Promise<CombinedError | undefined> {
+  const result = await getGraphqlSoupClient()
     .query(
       EntityPropertiesDocument,
       { input: buildEntityPropertiesInput('INITIATIVE', initiativeId)! },
       { requestPolicy: 'network-only' }
     )
     .toPromise();
+  return result.error;
 }
 
 export type GraphqlEntityPropertyMutationInput =

@@ -273,7 +273,8 @@ function createAuthorizedProjectQuery<
 function refreshProjectTags(projectId: string) {
   return Telemetry.span('project.tags.refresh', async (span) => {
     span.setAttr('project.id', projectId);
-    return refetchGraphqlInitiativeProperties(projectId);
+    const error = await refetchGraphqlInitiativeProperties(projectId);
+    if (error) span.error(error);
   });
 }
 
