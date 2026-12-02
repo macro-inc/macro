@@ -56,10 +56,14 @@ export const JobHeader = z
     status: Status,
     /** Why it is due and still waiting, while it is. */
     waiting: Waiting.optional(),
-    /** How soon it should run, kept in step with its Macro task's priority. */
-    priority: Priority,
-    /** Whether it needs the computer: one such job runs at a time. */
-    computer: z.boolean(),
+    /** How soon it should run, kept in step with its Macro task's priority. Normal in a file written before the pool. */
+    priority: Priority.default('normal'),
+    /**
+     * Whether it needs the computer: one such job runs at a time. Yes in a
+     * file written before the pool, whose jobs each ran alone, with the
+     * computer.
+     */
+    computer: z.boolean().default(true),
     /** Who asked, if a person did. */
     requested_by: z.string().optional(),
     /** The conversation it was asked in, and the thread it reports in. */
