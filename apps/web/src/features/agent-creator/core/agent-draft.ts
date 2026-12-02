@@ -4,12 +4,16 @@ import type { CreateTeamAgent } from '@service-auth/team-agents';
 export const MAX_AGENT_NAME_CHARS = 64;
 
 /**
- * What an admin has filled in to add an agent: its name, and whether its
- * computer is on sale. Picture, voice and role come later; the agent asks
- * what to take on.
+ * What an admin has filled in to add an agent: its name, face, role and
+ * personality, and whether its computer is on sale. A role and personality
+ * left empty, the agent asks what to take on.
  */
 export type TeamAgentDraft = {
   name: string;
+  /** A picture for the agent; `null` draws its initial. */
+  avatarUrl: string | null;
+  role: string;
+  personality: string;
   /** The computer has loaded and is not sold out. */
   computerOnSale: boolean;
   /** Minted once per purchase and reused on retry, so a retry buys nothing twice. */
@@ -37,9 +41,9 @@ export function teamAgentRequest(
   return {
     name: draft.name.trim(),
     // Left empty, the agent asks what to take on once it is online.
-    jobDescription: '',
-    personality: '',
-    avatarUrl: null,
+    jobDescription: draft.role.trim(),
+    personality: draft.personality.trim(),
+    avatarUrl: draft.avatarUrl,
     purchaseKey: draft.purchaseKey,
   };
 }

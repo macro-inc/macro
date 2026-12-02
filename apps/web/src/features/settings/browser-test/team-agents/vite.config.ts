@@ -15,6 +15,8 @@ const workspace = fileURLToPath(
 export default defineConfig({
   root: directory,
   cacheDir: `${directory}/.vite`,
+  // The app's static files, such as the preset agent faces.
+  publicDir: `${web}/public`,
   plugins: [
     solid(),
     solidSvg({ defaultAsComponent: true }),

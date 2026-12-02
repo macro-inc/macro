@@ -1,6 +1,7 @@
 import accountManager from './en/account-manager';
 import agentAutoArchive from './en/agent-auto-archive';
 import agentControls from './en/agent-controls';
+import agentCreator from './en/agent-creator';
 import agentNavigation from './en/agent-navigation';
 import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
@@ -66,6 +67,7 @@ import viewMenus from './en/view-menus';
  * `./en`; translations in `./<language>.ts` mirror these keys.
  */
 export default {
+  agentCreator,
   agentAutoArchive,
   appearance,
   agentControls,

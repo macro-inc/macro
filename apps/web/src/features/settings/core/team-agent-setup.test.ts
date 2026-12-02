@@ -2,6 +2,7 @@ import type { ComputerStatus } from '@service-auth/computers';
 import { afterEach, describe, expect, it } from 'vitest';
 import { forgetSetupTiming } from '../computers/core/setup-progress';
 import {
+  agentSetupStages,
   teamAgentComputer,
   teamAgentRunState,
   teamAgentSetupStep,
@@ -80,5 +81,36 @@ describe('teamAgentComputer', () => {
       computer
     );
     expect(teamAgentComputer({ computerId: null }, [computer])).toBeUndefined();
+  });
+});
+
+describe('agentSetupStages', () => {
+  const hello = (stages: ReturnType<typeof agentSetupStages>) =>
+    stages.find((stage) => stage.id === 'hello')?.state;
+
+  it("lists the computer's stages, without a Claude sign-in, then the hello", () => {
+    const stages = agentSetupStages({ status: 'provisioning' }, computer);
+    expect(stages.map((stage) => stage.id)).toEqual([
+      'billing',
+      'creating',
+      'booting',
+      'connecting',
+      'hello',
+    ]);
+    expect(hello(stages)).toBe('upcoming');
+  });
+
+  it('is on the hello once the computer is up, and done when the agent runs', () => {
+    const up = { ...computer, status: 'ready' as const, setup: undefined };
+    expect(hello(agentSetupStages({ status: 'starting' }, up))).toBe('current');
+    expect(hello(agentSetupStages({ status: 'running' }, up))).toBe('done');
+    expect(hello(agentSetupStages({ status: 'failed' }, up))).toBe('failed');
+  });
+
+  it('starts at the purchase before the computer is known', () => {
+    expect(agentSetupStages({ status: 'provisioning' }, undefined)).toEqual([
+      { id: 'billing', label: 'Updating billing…', state: 'current' },
+      { id: 'hello', label: 'Says hello', state: 'upcoming' },
+    ]);
   });
 });
