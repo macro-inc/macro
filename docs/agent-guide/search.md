@@ -170,7 +170,12 @@ shared search state); other views drop them as before. The kept rows stay
 filtered by the operators they were found with, so changing `type:` keeps them
 until the new search's rows arrive, while name matches for the new text go by
 the new operators. With no rows to keep, the Search view shows `Searching…`
-until rows arrive, not the generic loading block.
+until rows arrive, not the generic loading block. Enter and Shift+Enter never
+open a kept row (`isKeptSearchRow`, the hotkeys' `isKeptRow`): a click still
+does, and the new text's own name matches are the new search's. When the new
+rows land, the focus the search change put on the last search's first row (or
+lost with a row that left) moves to the new first row even with the keyboard in
+the list (`first-row-focus.ts`); only a row the person arrowed to keeps it.
 
 A result with content hits folds them behind `Show N matches` under its name
 (`Show N more matches` where a host shows the first). A row click or Enter

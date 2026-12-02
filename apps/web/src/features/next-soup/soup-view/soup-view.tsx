@@ -669,6 +669,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     showMoreChats,
     isSearchServiceLoading,
     isLocalSearchSettling,
+    isKeptSearchRow,
     activeTab,
     clientSort,
     fetchNextGroupPage,
@@ -881,6 +882,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     fetchNextGroupPage,
     onOpenProject: props.onOpenProject,
     onOpenEntity: props.onOpenEntity,
+    isKeptRow: isKeptSearchRow,
   });
 
   // Create markDone action for swipe/click handlers

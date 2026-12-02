@@ -30,6 +30,8 @@ const mocks = vi.hoisted(() => {
     typedSearch: true,
     typedSearchAccessor: undefined as (() => boolean) | undefined,
     serviceRows: undefined as unknown[] | undefined,
+    // What the view lists itself by name, as the local entity pool.
+    localPool: [] as { data: unknown }[],
     // The service query's state: showing the last search's rows as a
     // placeholder, and fetching.
     setServiceState: undefined as
@@ -114,7 +116,7 @@ vi.mock('@queries/soup/search', async () => {
 vi.mock('@app/features/soup/search', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useSearchContext: () => ({
-    entityPool: () => () => [],
+    entityPool: () => () => mocks.localPool,
     routinePool: () => [],
   }),
   useOptionalSearchContext: () => ({
@@ -166,6 +168,7 @@ afterEach(() => {
   mocks.typedSearch = true;
   mocks.typedSearchAccessor = undefined;
   mocks.serviceRows = undefined;
+  mocks.localPool = [];
   mocks.setServiceState?.({ placeholder: false, fetching: false });
   vi.useRealTimers();
 });
@@ -577,6 +580,45 @@ describe('Search keeping the last results through a new type:', () => {
     mocks.serviceRows = [task];
     vi.advanceTimersByTime(400);
     expect(ids(view)).toEqual(['task-1']);
+  });
+
+  it('marks the last search’s rows as kept only while the next one loads', () => {
+    vi.useFakeTimers();
+    mocks.serviceRows = [task];
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+    view.setSearchText('type:task birds');
+    vi.advanceTimersByTime(400);
+    expect(view.isKeptSearchRow('task-1')).toBe(false);
+
+    mocks.setServiceState?.({ placeholder: true, fetching: true });
+    view.setSearchText('type:doc birds');
+    vi.advanceTimersByTime(400);
+    expect(view.isKeptSearchRow('task-1')).toBe(true);
+
+    mocks.serviceRows = [doc];
+    mocks.setServiceState?.({ placeholder: false, fetching: false });
+    expect(view.isKeptSearchRow('task-1')).toBe(false);
+    expect(view.isKeptSearchRow('doc-1')).toBe(false);
+  });
+
+  it('counts the new text’s own name matches as the new search’s, not kept', () => {
+    vi.useFakeTimers();
+    const plan = { ...task, id: 'task-plan', name: 'birds plan' };
+    mocks.serviceRows = [plan, task];
+    mocks.localPool = [{ data: plan }];
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+    view.setSearchText('birds');
+    vi.advanceTimersByTime(400);
+
+    mocks.setServiceState?.({ placeholder: true, fetching: true });
+    view.setSearchText('birds plan');
+    vi.advanceTimersByTime(100);
+    expect(view.isKeptSearchRow('task-plan'), 'a name match').toBe(false);
+    expect(view.isKeptSearchRow('task-1'), 'the last search’s').toBe(true);
   });
 
   it('lists only what the typed type allows once a search has settled', () => {

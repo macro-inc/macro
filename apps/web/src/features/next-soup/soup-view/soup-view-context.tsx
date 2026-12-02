@@ -199,6 +199,8 @@ export interface SoupViewContextValues {
   extensions?: CollectionExtensions;
   soup: SoupState;
   initialize: (options?: SoupViewInitializeOptions) => void;
+  /** A row the last search left on screen while Search's next one loads. */
+  isKeptSearchRow: (id: string) => boolean;
   source: DataSource<EntityData>;
   searchText: Accessor<string>;
   /** The Search view's field reads search operators (`type:`, `from:`). */
@@ -1355,6 +1357,24 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   createEffect(() => {
     if (searchResultsCurrent()) setFoundWith(() => searchParts());
   });
+  // The rows the last search left on screen while the next one loads.
+  const keptRowIds = createMemo(() => {
+    if (
+      activeListView() !== 'search' ||
+      !search.isSearching() ||
+      searchResultsCurrent()
+    )
+      return undefined;
+    const kept = new Set(
+      search.serviceSearchResults().map((entity) => entity.id)
+    );
+    // The new text's own name matches are the new search's.
+    if (!search.isLocalSearchSettling()) {
+      for (const entity of search.localFuzzyResults()) kept.delete(entity.id);
+    }
+    return kept;
+  });
+  const isKeptSearchRow = (id: string) => keptRowIds()?.has(id) ?? false;
   const keptSearchRows = () => {
     // The current search's rows go by its own operators at once, before the
     // effect records them.
@@ -1848,6 +1868,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     extensions: props.extensions,
     soup,
     initialize,
+    isKeptSearchRow,
     source: {
       data: entities,
       deferRowInteractions: () => !search.isSearching(),

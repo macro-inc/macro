@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   enter: undefined as ((event?: KeyboardEvent) => boolean) | undefined,
+  shiftEnter: undefined as (() => boolean) | undefined,
   goToFirst: undefined as (() => boolean) | undefined,
   open: vi.fn(),
 }));
@@ -41,6 +42,9 @@ vi.mock('@core/hotkey/hotkeys', () => ({
   }) => {
     if (Array.isArray(options.hotkey) && options.hotkey[0] === 'enter') {
       mocks.enter = options.keyDownHandler;
+    }
+    if (Array.isArray(options.hotkey) && options.hotkey[0] === 'shift+enter') {
+      mocks.shiftEnter = options.keyDownHandler;
     }
     if (Array.isArray(options.hotkey) && options.hotkey[0] === 'home') {
       mocks.goToFirst = options.keyDownHandler;
@@ -101,7 +105,8 @@ afterEach(() => {
 
 function mountHotkeys(
   firstRow?: { index: number },
-  item: object = { type: 'email', id: 'thread' }
+  item: object = { type: 'email', id: 'thread' },
+  more: Partial<Parameters<typeof useSoupViewHotkeys>[0]> = {}
 ) {
   createRoot((cleanup) => {
     dispose = cleanup;
@@ -120,6 +125,7 @@ function mountHotkeys(
       splitHandle: {},
       virtualizerHandle: () => undefined,
       currentView: () => 'mail',
+      ...more,
     } as unknown as Parameters<typeof useSoupViewHotkeys>[0]);
   });
 }
@@ -182,6 +188,38 @@ describe('Enter on a result with one hit', () => {
       expect.objectContaining({ type: 'email' }),
       expect.objectContaining({ location: { type: 'md', nodeId: 'n1' } })
     );
+  });
+});
+
+describe('Enter on a row the last search left on screen', () => {
+  it('opens nothing while the next search loads', () => {
+    mountHotkeys(
+      undefined,
+      { type: 'document', id: 'kept-1' },
+      { isKeptRow: (id) => id === 'kept-1' }
+    );
+    expect(mocks.enter?.()).toBe(true);
+    expect(mocks.open).not.toHaveBeenCalled();
+  });
+
+  it('opens nothing in a new split either', () => {
+    mountHotkeys(
+      undefined,
+      { type: 'document', id: 'kept-1' },
+      { isKeptRow: (id) => id === 'kept-1' }
+    );
+    expect(mocks.shiftEnter?.()).toBe(true);
+    expect(mocks.open).not.toHaveBeenCalled();
+  });
+
+  it('opens a row of the new search', () => {
+    mountHotkeys(
+      undefined,
+      { type: 'document', id: 'new-1' },
+      { isKeptRow: (id) => id === 'kept-1' }
+    );
+    expect(mocks.enter?.()).toBe(true);
+    expect(mocks.open).toHaveBeenCalledOnce();
   });
 });
 
