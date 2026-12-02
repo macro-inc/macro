@@ -90,8 +90,25 @@ function DriveComposition(props: { route: DriveRouteState }) {
   const notificationSource = useGlobalNotificationSource();
   const tagSets = useTagSets();
   const tagSetsReady = useTagSetsReady();
+  const redesignFlag = useFeatureFlag(enableDriveRedesign);
+  const isRedesignEnabled = () =>
+    !redesignFlag().loading && redesignFlag().enabled;
   const view = createDriveViewState(props.route, () => list.reset());
-  const viewState = view.value;
+  const isDedicatedRedesignTab = (
+    location: ReturnType<typeof view.value>['location']
+  ) =>
+    location.kind === 'tab' &&
+    (location.tab === 'starred' || location.tab === 'trash');
+  const viewState = () => {
+    const current = view.value();
+    if (!isRedesignEnabled() && isDedicatedRedesignTab(current.location)) {
+      return {
+        ...current,
+        location: { kind: 'tab' as const, tab: 'owned' as const },
+      };
+    }
+    return current;
+  };
   const selectedTags = createMemo(() => viewState().facets.tags ?? [], [], {
     equals: (previous, next) =>
       previous.length === next.length &&
@@ -104,16 +121,16 @@ function DriveComposition(props: { route: DriveRouteState }) {
     remove: (deleted) =>
       view.update(
         {
-          ...viewState(),
+          ...view.value(),
           facets: {
-            ...viewState().facets,
+            ...view.value().facets,
             tags: selectedTags().filter((id) => !deleted.includes(id)),
           },
         },
         { replace: true }
       ),
   });
-  const searchText = () => view.value().search;
+  const searchText = () => viewState().search;
   const selection = () => ({ ...viewState(), search: searchText() });
   const sidebar = createDriveSidebarSource();
   // Rows show their folder's path from the folders the sidebar already holds.
@@ -248,7 +265,16 @@ function DriveComposition(props: { route: DriveRouteState }) {
   });
   onMount(() => panel.handle.setDisplayName('Drive'));
 
-  const redesignFlag = useFeatureFlag(enableDriveRedesign);
+  // If the redesign flag is explicitly off (e.g. rollback or shared bookmark),
+  // rewrite dedicated /drive/starred or /drive/trash URLs to My Files while
+  // preserving any open file detail, trail state, and search parameters.
+  createEffect(() => {
+    const flag = redesignFlag();
+    if (flag.loading || flag.enabled) return;
+    const current = view.value();
+    if (!isDedicatedRedesignTab(current.location)) return;
+    props.route.replaceLocationPreservingDetail({ kind: 'tab', tab: 'owned' });
+  });
 
   function DriveRedesignBoundary() {
     const preferences = createDriveViewPreferences();
@@ -265,6 +291,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
       userId,
       projectId: () => state.projectId(),
       folders: sidebar.folders,
+      items: source.items,
       baseActions: actions,
     });
     const [inspectedEntity, setInspectedEntity] = createSignal<
@@ -338,9 +365,15 @@ function DriveComposition(props: { route: DriveRouteState }) {
       }}
     >
       <KnownFoldersProvider value={knownFolders}>
-        <Show when={!redesignFlag().loading} fallback={<DriveLoading />}>
+        <Show
+          when={
+            !redesignFlag().loading ||
+            !isDedicatedRedesignTab(view.value().location)
+          }
+          fallback={<DriveLoading />}
+        >
           <Show
-            when={redesignFlag().enabled}
+            when={isRedesignEnabled()}
             fallback={
               <DriveWorkspace tour={<ViewTour tour={documentsTour} />} />
             }
