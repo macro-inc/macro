@@ -5,7 +5,7 @@
 //! review, when the agent stores the item or on its first fetch.
 use super::{AgentCall, AgentVaultService};
 use crate::domain::agent::{
-    AdmittedAgent, AgentAction, AgentError, AgentKind, CredentialAttribution, Slot,
+    AdmittedAgent, AgentAction, AgentError, AgentKind, Attribution, Slot,
     credential::{CredentialFetch, FetchedCredential},
     ports::{AgentAudit, FetchAdmission, FetchLimits},
 };
@@ -37,10 +37,7 @@ impl AgentVaultService {
         Self::bounded(async {
             let agent = self.admit_credential(&call).await?;
             let body = body?;
-            let supplied = body
-                .credential_use
-                .map(super::super::credential::CredentialUse::validated)
-                .transpose()?;
+            let supplied = body.credential_use;
             let team = agent.team;
             let _lock = self.vault.repository.lock(team, item).await?;
             self.load(&agent, item).await?.1.require_use()?;
@@ -69,15 +66,14 @@ impl AgentVaultService {
                     record = self.load(&agent, item).await?.0;
                     supplied
                 }
-                (None, None) => return Err(AgentError::CredentialUseRequired),
+                (None, None) => {
+                    tracing::Span::current().record("outcome", "use_required");
+                    return Err(AgentError::CredentialUseRequired);
+                }
             };
             let version = record.metadata.version;
             tracing::Span::current().record("version", version);
 
-            let (wake, run) = match agent.attribution {
-                CredentialAttribution::Wake(wake) => (Some(wake), None),
-                CredentialAttribution::Run(run) => (None, Some(run)),
-            };
             let admission = self
                 .agents
                 .record_credential_fetch(
@@ -86,8 +82,7 @@ impl AgentVaultService {
                         item,
                         actor: agent.agent_user_id.clone(),
                         agent: agent.agent_user_id.clone(),
-                        wake,
-                        run,
+                        attribution: Some(agent.attribution),
                         action: AgentAction::AgentCredentialFetch,
                         permission_revision: Some(policy.permission_revision),
                         item_version: Some(version),
@@ -116,6 +111,7 @@ impl AgentVaultService {
                 Slot::Password => values.password.clone(),
             };
             if value.0.is_empty() {
+                tracing::Span::current().record("outcome", "field_not_set");
                 return Err(AgentError::FieldNotSet);
             }
             tracing::Span::current().record("outcome", "fetched");
@@ -133,18 +129,18 @@ impl AgentVaultService {
     async fn admit_credential(
         &self,
         call: &AgentCall,
-    ) -> Result<AdmittedAgent<CredentialAttribution>, AgentError> {
+    ) -> Result<AdmittedAgent<Attribution>, AgentError> {
         self.admit_principal(call).await?;
         let attribution = match (call.wake.as_deref(), call.run.as_deref()) {
-            (Some(wake), None) => CredentialAttribution::Wake(self.wake(Some(wake))?),
-            (None, Some(run)) => CredentialAttribution::Run(self.run(Some(run))?),
+            (Some(wake), None) => Attribution::Wake(self.wake(Some(wake))?),
+            (None, Some(run)) => Attribution::Run(self.run(Some(run))?),
             _ => return Err(AgentError::InvalidSessionAttribution),
         };
         tracing::Span::current().record(
             "attribution",
             match attribution {
-                CredentialAttribution::Wake(_) => "wake",
-                CredentialAttribution::Run(_) => "run",
+                Attribution::Wake(_) => "wake",
+                Attribution::Run(_) => "run",
             },
         );
         if !self.availability.provider_configured() {
