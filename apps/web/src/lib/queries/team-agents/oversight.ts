@@ -7,6 +7,7 @@ import {
   useQuery,
 } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import { queryClient } from '../client';
 import { teamAgentKeys } from './keys';
 
 /** New mail and the day's costs are read again this often while shown. */
@@ -72,4 +73,14 @@ export function useTeamAgentCostsQuery(
   month: Accessor<string>
 ) {
   return useQuery(() => costsQueryOptions(agentUserId(), month()));
+}
+
+/**
+ * Starts the owner-only reads of a teammate's sidebar (mailbox, first page
+ * of mail, this month's costs) as its DM opens, so each pane opens on data.
+ */
+export function prefetchTeammateOversight(agentUserId: string, month: string) {
+  queryClient.prefetchQuery(mailboxQueryOptions(agentUserId));
+  queryClient.prefetchInfiniteQuery(mailQueryOptions(agentUserId));
+  queryClient.prefetchQuery(costsQueryOptions(agentUserId, month));
 }

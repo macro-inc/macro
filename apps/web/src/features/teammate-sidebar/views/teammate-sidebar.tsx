@@ -9,12 +9,16 @@ import { HeaderActionButton } from '@components/app/HeaderActionButton';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { lazy } from '@core/util/lazy';
 import SidebarIcon from '@icon/system/regular/sidebar-simple.svg';
+import { useIsTeamAdmin } from '@queries/team/teams';
+import { prefetchTeammateOversight } from '@queries/team-agents/oversight';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { cn } from '@ui';
 import {
+  createEffect,
   createSignal,
   type JSX,
+  on,
   type ParentProps,
   Show,
   Suspense,
@@ -23,6 +27,7 @@ import {
   TeammateSidebarStateProvider,
   useTeammateSidebar,
 } from '../context/teammate-sidebar';
+import { currentCostMonth } from '../core/costs';
 import { parseTeammatePane, type TeammatePane } from '../core/panes';
 
 const TeammateSidebarPanel = lazy(async () => ({
@@ -53,6 +58,17 @@ export function TeammateSidebarProvider(
   }>
 ) {
   const harnessId = useAgentScreenHarnessId(() => props.teammate?.userId);
+  const isTeamAdmin = useIsTeamAdmin();
+  // Each pane opens on data: its owner-only reads start as the DM opens.
+  createEffect(
+    on(
+      () => (isTeamAdmin() ? props.teammate?.userId : undefined),
+      (agentUserId) => {
+        if (agentUserId)
+          prefetchTeammateOversight(agentUserId, currentCostMonth(new Date()));
+      }
+    )
+  );
   // Desktop remembers the choice; the phone sheet always starts closed.
   const [wideOpen, setWideOpen] = usePreference(
     'macro:pref:teammate-sidebar:open',
