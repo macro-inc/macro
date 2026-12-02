@@ -135,6 +135,28 @@ it('waits offline and refreshes server sends on reconnect', async () => {
   expect(serverEmailSends()).toEqual(pending.pendingEmailSends.attempts);
 });
 
+it('restores the idle fallback when the browser goes online with the same gateway', async () => {
+  const online = vi.spyOn(navigator, 'onLine', 'get');
+  vi.mocked(readPendingEmailSends).mockResolvedValue(nothingPending);
+  setServerSendSession('owner');
+  await vi.advanceTimersByTimeAsync(0);
+
+  window.dispatchEvent(new Event('online'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reads()).toBe(1);
+
+  online.mockReturnValue(false);
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(reads()).toBe(1);
+
+  online.mockReturnValue(true);
+  vi.mocked(readPendingEmailSends).mockResolvedValue(pending);
+  window.dispatchEvent(new Event('online'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reads()).toBe(2);
+  expect(serverEmailSends()).toEqual(pending.pendingEmailSends.attempts);
+});
+
 it('answers a refresh made during a read with a read that started after it', async () => {
   const first = Promise.withResolvers<PendingEmailSendsQuery['user']>();
   vi.mocked(readPendingEmailSends)

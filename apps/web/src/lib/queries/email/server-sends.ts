@@ -194,7 +194,7 @@ function createServerSendObserver(accountId: string) {
       scheduleRefresh();
     }, PUSH_REFRESH_WINDOW_MS);
   };
-  const visible = () => {
+  const availabilityChanged = () => {
     if (document.visibilityState === 'visible' && needsRefresh) {
       scheduleRefresh();
     } else {
@@ -222,7 +222,8 @@ function createServerSendObserver(accountId: string) {
   const stopWatchingJournal = watchEmailSends(journalChanged);
   ws.addEventListener(WebsocketEvent.Message, onGatewayMessage);
   ws.addEventListener(WebsocketEvent.Open, scheduleRefresh);
-  document.addEventListener('visibilitychange', visible);
+  document.addEventListener('visibilitychange', availabilityChanged);
+  window.addEventListener('online', availabilityChanged);
   journalChanged();
   scheduleRefresh();
   return {
@@ -239,7 +240,8 @@ function createServerSendObserver(accountId: string) {
       stopWatchingJournal();
       ws.removeEventListener(WebsocketEvent.Message, onGatewayMessage);
       ws.removeEventListener(WebsocketEvent.Open, scheduleRefresh);
-      document.removeEventListener('visibilitychange', visible);
+      document.removeEventListener('visibilitychange', availabilityChanged);
+      window.removeEventListener('online', availabilityChanged);
     },
   };
 }
