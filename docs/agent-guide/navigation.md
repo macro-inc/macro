@@ -430,7 +430,16 @@ Cmd+K includes a Projects category, projects matching a typed All query, and
 `New project`. Projects come from Quick Access like documents and channels:
 the GraphQL cache backfills them in its `initiatives` lane and indexes them for
 local search, so typing never waits on a request and rows stay in place. Cmd+K
-finds only projects the cache or the Quick Access feed has loaded. Selecting a
+finds only projects the cache or the Quick Access feed has loaded. When the
+cache has not answered a typed Cmd+K search within two seconds, or has failed
+it (a cache that is starting, busy, or changing owner across tabs), Cmd+K and
+phone Search's name list also ask the search service for names matching the
+text (`useCommandServiceSearch`, `search_on: name`), once typing pauses for
+`SERVICE_SEARCH_DEBOUNCE_MS` as Search does, and list them among the rows
+until the query is cleared; a late cache answer still joins them. A picked
+category narrows the request with its `type:` names before the service's page
+limit (All asks for every kind; People and Projects don't ask), and nothing is
+asked with the search service off or for text it doesn't search (quotes alone). Selecting a
 project opens its overview; Shift-selection opens a new split. The global Create menu also offers `Project` (C, then P), including
 the full mobile Create sheet. Project opens the same popover host as task creation: a dialog
 on desktop and a bottom drawer on touch. It keeps focus in the project-name
@@ -1854,7 +1863,9 @@ restores that palette (including unsaved edits); Enter commits the highlighted
 theme. Browser and notification icons change only when a theme is committed.
 
 With the local GraphQL cache enabled, Cmd+K and document/channel `@` mentions
-search cached entities without waiting for a server search. Background hydration
+search cached entities without waiting for a server search. A typed Cmd+K
+search the cache leaves unanswered for two seconds, or fails, also asks the
+search service for names (see Projects above). Background hydration
 updates an already-open menu only when a bucket it uses changes. Email/body/tag-only
 hydration must not reread History or the cached channel list; a newly hydrated note
 refreshes History and matching menus, and a channel/DM refreshes channel consumers.
@@ -2024,7 +2035,9 @@ from an earlier query must disappear unless they still match), scrolling or Down
 past the last row to load more, and that Files/Tasks/Channels/Agents never show
 contacts.
 
-Cmd+K merges cached and locally available items before applying recency order.
+Cmd+K merges cached and locally available items, then the search service's rows
+for a late cache that they don't already list (by ID), before applying recency
+order.
 An empty query prefers when an item was last viewed, falling back to its update
 time; equal timestamps have a stable entity-type and ID order. Typed searches give
 channels (including DMs) the same 3x boost as the main search view, with the menu's

@@ -75,6 +75,7 @@ import {
   createMobileCategoryFullTextSearch,
   createMobileFullTextSearch,
 } from '../queries/mobile-full-text-search';
+import { useCommandServiceSearch } from '../queries/service-search';
 import { createMobileSearchEntry } from './create-mobile-search-entry';
 import { createSearchPagination } from './create-search-pagination';
 import { createSearchResultWindow } from './create-search-result-window';
@@ -146,6 +147,7 @@ function MobileNameResults(props: {
   const source = useEntitySearch(props.query, category, {
     enabled: () => true,
     contactDiscovery: useCrmContactDiscovery,
+    serviceSearch: useCommandServiceSearch,
   });
   usePending('search.names', source.isLoadingEntities);
   const searchingShown = createSteadyFlag(source.isSearchingEntities);

@@ -300,6 +300,30 @@ test('the arrows and Enter in Search for take its suggestion rows before the res
   await expect(query).toBeFocused();
 });
 
+test('Cmd+K lists names from the search service while the cache is not answering', async ({
+  page,
+}) => {
+  await page.goto('/?command-menu&eligible&stalled-cache');
+  await page
+    .getByRole('button', { name: 'Open Command K', exact: true })
+    .click();
+  await page.getByPlaceholder('Search...', { exact: true }).fill('Scope');
+  const dialog = page.getByRole('dialog');
+  // The cache never answers; past its budget the service's names list.
+  await expect(
+    dialog.getByRole('option', { name: /Scope guide/ })
+  ).toBeVisible();
+  await expect(dialog.getByText('Searching…', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('global-search-requests')).toContainText(
+    '"search_on":"name"'
+  );
+  const dir = process.env.GLOBAL_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/stalled-cache-names-${test.info().project.name}.png`,
+    });
+});
+
 test('ArrowDown past the last suggestion in Search for goes on to the results', async ({
   page,
 }) => {
