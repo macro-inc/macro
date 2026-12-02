@@ -519,7 +519,11 @@ mount account profile-picture queries for them.
 A channel's request-to-join row keeps the height it mounted at through loading
 and every answer, on desktop and phone, and wraps from the requester name stored on
 the event (backend-free):
-`bunx playwright test --config src/features/channel/browser-test/playwright.config.ts`.
+`bunx playwright test --config src/features/channel/browser-test/playwright.config.ts access-request`.
+The same config's `document-images.browser.e2e.ts` holds a message's image
+documents (files agents attach as documents, which carry no size) in one gallery
+of fixed square tiles and checks the message keeps its height while each image
+loads, on desktop and phone.
 
 The desktop channel gutter's notification list (what was unread when the
 channel opened, each entry held until its check marks the stack done; docked
