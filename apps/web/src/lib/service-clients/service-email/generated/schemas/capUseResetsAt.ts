@@ -6,6 +6,6 @@
  */
 
 /**
- * For `send_limit`: when a send fits again.
+ * When the oldest counted send leaves the window; none when none is counted.
  */
-export type AgentMailboxErrorBodyRetryAt = string | null;
+export type CapUseResetsAt = string | null;

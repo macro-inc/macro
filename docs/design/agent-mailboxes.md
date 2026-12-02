@@ -21,7 +21,7 @@ flowchart LR
   O[authentication_service team_agents: team admin reads, after its admin check] -- internal key, GET only --> I
   R --> S[AgentMailboxService]
   I --> S
-  S --> P[(agent_mailboxes, agent_mailbox_sends)]
+  S --> P[(agent_mailboxes, agent_mailbox_sends, agent_mailbox_messages)]
   S -- one server key --> V[provider REST API]
 ```
 
@@ -59,9 +59,11 @@ flowchart LR
 - **Provider REST, not its MCP server.** The provider's MCP server takes an inbox
   id as a tool argument and also exposes forwarding and calendar invitations
   that would bypass Macro's send policy.
-- **Sends go out at once.** An agent teammate sends and replies on its own,
-  with no one's approval. The provider caps each mailbox at 10 sends an hour
-  (its guardrail, set at create); Macro counts 40 a day per mailbox. A send's
+- **Sends go out at once, or queue.** An agent teammate sends and replies on
+  its own, with no one's approval. Macro counts 10 sends an hour and 40 a day
+  per mailbox; the provider holds the hourly cap too (its guardrail, set at
+  create). A send within both caps goes out at once; one past either is
+  queued and goes out later (see **Queued sends**), never refused. A send's
   provider key is derived from the mailbox's create key, the kind of send and
   the caller's key; Macro counts that key once, so a retry is free and the
   provider sends it once. A key first counted over a day ago (past the
@@ -81,6 +83,43 @@ flowchart LR
   any provider event never grant access or trigger an action.
 - **No payment.** The provider offers per-call payment when a key is missing; the
   adapter treats `402` as not configured and never sends payment headers.
+
+## Queued sends
+
+- `POST /messages` and `POST /messages/{id}/reply` answer `200 {"status":
+  "sent", "id", "threadId"}` when the provider took the send, and `202
+  {"status": "queued", "id", "sendAt"}` when a cap is full. `sendAt` is the
+  earliest time both caps fit: when enough sends counted in the last hour and
+  the last 24 hours (`agent_mailbox_sends`) have left their windows. A `429`
+  from the provider's own hourly cap queues the send too, until the oldest
+  send Macro counted in the hour leaves it.
+- A queued send is a row in `agent_mailbox_messages` with `send_state
+  'queued'`, its `send_at`, the provider key it goes out under (`send_key`)
+  and, for a reply, the provider message it answers (`reply_to`). Its id is
+  `queued-<send_key>` until it is sent; then it takes the provider's id, `at`
+  becomes the send time and `send_state` becomes `'sent'`. Sent mail carries
+  its key too, so a retry with the same idempotency key answers the queued
+  or sent send as it stands (a failed one answers `502 provider_rejected`).
+- A mailbox holds at most 100 queued sends; past that a send is refused with
+  `429 send_queue_full`: cancel one or wait for the queue to drain.
+- The relay in email_service (`composition/agent_mailboxes.rs`, every two
+  seconds, every replica) claims due rows with `FOR UPDATE SKIP LOCKED`,
+  marking each `'sending'` with a five-minute lease on `send_at`, counts each
+  again under its stored key (a retry counts once), and sends it under that
+  key. A `'sending'` row whose lease ran out (its relay stopped) is claimed
+  again and goes out under the same key, so the provider sends it once. Still limited, it waits until both caps
+  fit, back in `'queued'`; a provider that could not take it goes back to
+  `'queued'` and retries after `2^attempts` seconds (at most an hour); a provider that refused it, or a reply whose message is
+  gone, marks it `'failed'` with a code in `send_error` (never content). Each
+  send is its own `agent_mailbox.queued_send` span (`outcome`, `attempts`); a
+  round with nothing due opens none. Mail goes out only for a seated agent
+  with teammates on, as a send made now would.
+- `DELETE /queued/{id}` cancels a queued send (`204`): it deletes only a
+  `'queued'` row, so a send the relay is sending answers `409
+  send_in_progress` and goes out; one no longer queued is `404`. `GET /caps` answers each cap's use (`used`, `limit`, `resetsAt`:
+  when the oldest counted send leaves the window) and the queue's (`count`,
+  `limit`), for the agent and the Mail pane. The index lists queued and
+  failed sends with their `sendState` and `sendAt`.
 
 ## Release
 
@@ -208,6 +247,10 @@ webhook in the provider and registering again.
 | `DEADSIMPLE_WEBHOOK_SECRET` | Doppler `email-service` (required, `dev` and `prd`) | The webhook's signing secret, from the registration script. Local stacks use the fake vendor's, which signs their deliveries; a real secret there would refuse them. |
 | `OVERRIDE_DEAD_SIMPLE_API_URL` | process env | Points the adapter at the fake provider locally. |
 
+Send caps are constants in `crates/agent_mailbox/src/domain/service.rs`:
+`SENDS_PER_HOUR` (10, also the provider's guardrail), `SENDS_PER_DAY` (40)
+and `MAX_QUEUED_SENDS` (100).
+
 A deployment whose provider URL is not the provider's real API reports
 `vendorMode: "fake"` and the notice "fake vendor, not live" on every mailbox.
 
@@ -231,6 +274,12 @@ A deployment whose provider URL is not the provider's real API reports
   changes; it is idempotent and only ever the agent's own.
 - Account deletion waits on email_service: with a recorded mailbox and a
   provider that refuses the key, it fails until the key works again.
+- A queued send reaches the provider only under the key it was queued with;
+  one waiting more than a day after its key was first counted (a send the
+  provider's own cap refused, then held up longer) fails as `key_expired`
+  rather than risk a second send.
+- Outbound mail a pod from before queued sends indexed during the rollout has
+  no `send_state`.
 - One server key can reach every agent's mailbox, so a bug in the service's
   confinement is not backstopped by the provider.
 
