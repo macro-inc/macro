@@ -6,7 +6,7 @@
 //! [`ConnectStep`](crate::domain::models::ConnectStep) to take.
 
 use crate::domain::discovery::ConnectorCatalogService;
-use crate::domain::models::{AddedBy, ConnectorKey, ConnectorsError, ServerUrl};
+use crate::domain::models::{AddedBy, AgentAccount, ConnectorKey, ConnectorsError, ServerUrl};
 use crate::domain::service::ConnectionManagementService;
 use crate::inbound::dto::{
     AddServerRequest, CatalogPageResponse, CatalogParams, ConnectStepResponse, ConnectorPath,
@@ -21,8 +21,11 @@ use axum::{
     routing::{get, post},
 };
 use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
+    InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
+    UserOrInternal,
 };
+use macro_user_id::cowlike::CowLike as _;
+use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use std::sync::Arc;
 
@@ -131,6 +134,10 @@ where
             "/connectors/{kind}/{id}/complete",
             post(complete_connect::<S, C, Auth>),
         )
+        .route(
+            "/internal/connectors/user/{user}",
+            axum::routing::delete(remove_account_connectors::<S, C, Auth>),
+        )
         .with_state(state)
 }
 
@@ -143,6 +150,9 @@ pub enum ConnectorsHttpError {
     /// The request is malformed.
     #[error("{0}")]
     InvalidRequest(String),
+    /// The account is not an agent teammate's, so it is not closed this way.
+    #[error("not an agent teammate's account")]
+    NotAnAgent,
     /// The service refused or failed.
     #[error(transparent)]
     Service(#[from] ConnectorsError),
@@ -152,6 +162,7 @@ impl IntoResponse for ConnectorsHttpError {
     fn into_response(self) -> axum::response::Response {
         let status = match &self {
             Self::InvalidKey(_) | Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
+            Self::NotAnAgent => StatusCode::NOT_FOUND,
             Self::Service(error) => match error {
                 ConnectorsError::UnknownApp(_) | ConnectorsError::NotFound(_) => {
                     StatusCode::NOT_FOUND
@@ -465,4 +476,33 @@ where
     fire(state.on_removed.as_ref(), user, std::slice::from_ref(&key)).await;
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Remove every connection an agent teammate's account holds, revoking each
+/// where its provider can; the account holding none is answered the same.
+/// For the service removing the teammate: internal callers only, and a
+/// person's account is not found. Each connection that went is announced as
+/// removed; one that would not go then fails the call, so calling again
+/// finishes the job.
+#[tracing::instrument(skip_all, err)]
+pub async fn remove_account_connectors<S, C, Auth>(
+    State(state): State<ConnectorsRouterState<S, C, Auth>>,
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    Path(user): Path<String>,
+) -> Result<StatusCode, ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+    C: ConnectorCatalogService,
+    Auth: MacroAuthorizationService,
+{
+    let user = MacroUserIdStr::parse_from_str(&user)
+        .map_err(|_| ConnectorsHttpError::InvalidRequest("not a user id".to_owned()))?
+        .into_owned();
+    let account = AgentAccount::new(user).ok_or(ConnectorsHttpError::NotAnAgent)?;
+    let closed = state.connectors.remove_all(&account).await;
+    fire(state.on_removed.as_ref(), account.user(), &closed.removed).await;
+
+    closed
+        .failure
+        .map_or(Ok(StatusCode::NO_CONTENT), |error| Err(error.into()))
 }

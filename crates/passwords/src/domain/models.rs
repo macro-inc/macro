@@ -135,6 +135,10 @@ pub struct ItemView {
     pub can_edit: bool,
     /// Whether the team has an explicit grant, independent of direct recipients.
     pub shared_with_team: bool,
+    /// Where and how agents may send the value as a credential, pinned by an
+    /// agent; read-only here, cleared through `DELETE items/{item}/credential-use`.
+    #[serde(rename = "credentialUse")]
+    pub credential_use: Option<super::agent::credential::CredentialUse>,
 }
 impl std::ops::Deref for ItemView {
     type Target = ItemMetadata;
@@ -245,6 +249,9 @@ pub struct Record {
     pub revision: i64,
     /// Active generation of the TOTP enrollment; never a seed.
     pub totp_key_id: Option<TotpKeyId>,
+    /// Pinned agent credential use. Absent in intents written before it existed.
+    #[serde(default)]
+    pub credential_use: Option<super::agent::credential::CredentialUse>,
 }
 /// Folder names are metadata only.
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]

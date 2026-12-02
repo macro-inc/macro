@@ -51,7 +51,9 @@ export const sandbox = async () => {
 
   /** The live checkout as the code under test sees it. */
   const repository = (over: Partial<Repository> = {}): Repository => ({
-    git: (args, { cwd } = {}) => raw(cwd ?? live, args),
+    // TypeScript 7.1.0-beta drops this contextual type; see heartbeat/live.ts.
+    git: (args, { cwd }: Parameters<Repository['git']>[1] = {}) =>
+      raw(cwd ?? live, args),
     remote: 'origin',
     main: 'main',
     hasRemote: async () =>

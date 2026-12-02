@@ -157,3 +157,10 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<SendReservation, Self::Err>> + Send;
 }
+
+/// Whether agent teammates are on for an agent: `enable-agent-teammates` as
+/// the person who invited it sees it. Fails closed.
+pub trait TeammatesRollout: Send + Sync + 'static {
+    /// Whether `agent` may use its mailbox now.
+    fn enabled(&self, agent: &MacroUserIdStr<'_>) -> impl Future<Output = bool> + Send;
+}

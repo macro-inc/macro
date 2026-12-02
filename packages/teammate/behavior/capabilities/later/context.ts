@@ -60,7 +60,7 @@ export const laterContext = (
     state,
     macro,
   }: Pick<Base, 'clock' | 'trace' | 'disk' | 'join' | 'macro'> & {
-    readonly state: Pick<Base['state'], 'run' | 'jobs'>;
+    readonly state: Pick<Base['state'], 'run' | 'jobs' | 'jobFiles'>;
   },
   chat: Pick<Chat, 'send' | 'reply'>,
   receipts: Pick<Receipts, 'record'>,
@@ -71,7 +71,7 @@ export const laterContext = (
   const jobs = jobStore({
     disk,
     join,
-    directory: state.jobs,
+    directory: state.jobFiles,
     locks: state.run(locksOwner),
     lock,
   });
@@ -131,7 +131,7 @@ export const laterContext = (
       // never watches anything.
       .source({
         digests: maintenanceSource(
-          source(directoryChanges(state.jobs)),
+          source(directoryChanges(state.jobFiles)),
           'dependent'
         ),
       })

@@ -20,9 +20,6 @@ export type Config = {
   /** The tsconfig scripts are type-checked with, and the file that exports the `Script` type they are held to (the teammate package's). */
   readonly tsconfig: string;
   readonly scriptType: string;
-  /** The encrypted credentials file of a self-hosted agent, and the program that reads it. */
-  readonly secrets: string;
-  readonly sops: string;
   /** The agent's own settings file, `agent.json`. */
   readonly settings: string;
   /** The home directory of the user the agent runs as. */
@@ -52,7 +49,6 @@ const cliFile = 'cli.ts';
 const minute = 60_000;
 const tsconfigFile = 'tsconfig.json';
 const behaviorFile = 'index.ts';
-const secretsFile = 'secrets.enc.json';
 /** The agent's settings file, beside its code. */
 export const settingsFile = 'agent.json';
 
@@ -80,8 +76,6 @@ export const config = ({
   scriptTimeoutMs: 10 * minute,
   tsconfig: join(root, tsconfigFile),
   scriptType: join(behavior, behaviorFile),
-  secrets: join(root, secretsFile),
-  sops: 'sops',
   settings: join(root, settingsFile),
   home,
   model: settings.model,
