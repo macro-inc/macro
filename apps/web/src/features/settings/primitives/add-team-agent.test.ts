@@ -244,3 +244,39 @@ it('keeps the declined agent when Try again finds no room, so the next Add buys 
   expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
   expect(mocks.buyAsync).toHaveBeenCalledTimes(2);
 });
+
+it('says a Try again that finds the last purchase still settling, and keeps the declined agent for the next', async () => {
+  mocks.mutateAsync.mockResolvedValue(AGENT);
+  mocks.fetchTeamAgents.mockResolvedValue({
+    agents: [{ ...AGENT, status: 'payment_declined' }],
+  });
+  mocks.buyAsync.mockRejectedValueOnce(
+    new ThrownResultError([
+      { code: 'PURCHASE_CONFIRMING', message: 'purchase_confirming' },
+    ])
+  );
+  mocks.buyAsync.mockResolvedValueOnce(AGENT);
+
+  const settling = await createRoot(async (dispose) => {
+    const hook = useAddTeamAgent({ teamId: () => 'team-1', onAdded: vi.fn() });
+    await hook.add(
+      { name: 'Sam Rivera', purchaseKey: hook.purchaseKey(), size: 'standard' },
+      'standard'
+    );
+    await hook.add(
+      { name: 'Sam Rivera', purchaseKey: hook.purchaseKey(), size: 'standard' },
+      'standard'
+    );
+    const state = hook.state();
+    await hook.add(
+      { name: 'Sam Rivera', purchaseKey: hook.purchaseKey(), size: 'standard' },
+      'standard'
+    );
+    dispose();
+    return state;
+  });
+
+  expect(settling).toEqual({ kind: 'refused', reason: 'confirming' });
+  expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
+  expect(mocks.buyAsync).toHaveBeenCalledTimes(2);
+});

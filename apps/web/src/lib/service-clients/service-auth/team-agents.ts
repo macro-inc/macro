@@ -31,9 +31,6 @@ export type CreateTeamAgentErrorCode =
   | 'COMPUTER_UNAVAILABLE'
   | 'REPOSITORY_FAILED';
 
-/** The agent has a computer, or one being bought: nothing to buy again. */
-export type BuyAgentComputerErrorCode = 'HAS_COMPUTER';
-
 export type SetAgentVoiceErrorCode =
   | 'INVALID_VOICE'
   | 'AGENTS_NOT_ENABLED'
@@ -75,17 +72,17 @@ async function createError(
   return { code, message: await serverMessage(response) };
 }
 
+/**
+ * Buying again is refused with a shared purchase refusal code: the agent
+ * already has a computer (`HAS_COMPUTER`), its purchase is still confirming
+ * (`PURCHASE_CONFIRMING`), no room, or a declined card.
+ */
 async function buyComputerError(
   response: Response
-): Promise<
-  ResultError<
-    BaseFetchErrorCode | BuyAgentComputerErrorCode | PurchaseRefusalErrorCode
-  >
-> {
+): Promise<ResultError<BaseFetchErrorCode | PurchaseRefusalErrorCode>> {
   const refused = await readPurchaseRefusal(response);
   if (refused) return refused;
-  if (response.status !== 409) return statusError(response.status);
-  return { code: 'HAS_COMPUTER', message: await serverMessage(response) };
+  return statusError(response.status);
 }
 
 async function setVoiceError(
@@ -126,14 +123,14 @@ export const teamAgentsClient = {
    * charged after the answer, so a decline shows in the agent's status.
    */
   buyComputer: (agentUserId: string, request: BuyAgentComputer) =>
-    fetchWithToken<
-      TeamAgent,
-      BuyAgentComputerErrorCode | PurchaseRefusalErrorCode
-    >(`${base}/${encodeURIComponent(agentUserId)}/computer`, {
-      method: 'POST',
-      body: JSON.stringify(request),
-      errorResponseHandler: buyComputerError,
-    }),
+    fetchWithToken<TeamAgent, PurchaseRefusalErrorCode>(
+      `${base}/${encodeURIComponent(agentUserId)}/computer`,
+      {
+        method: 'POST',
+        body: JSON.stringify(request),
+        errorResponseHandler: buyComputerError,
+      }
+    ),
   /** The agent's call voice; `null` when none is set and calls use the default. */
   voice: async (agentUserId: string) => {
     const result = await fetchWithToken<AgentVoice>(voiceUrl(agentUserId));

@@ -11,6 +11,8 @@ describe('purchaseRefusalOf', () => {
     expect(refused('NO_ROOM')).toBe('NO_ROOM');
     expect(refused('TEAM_ON_TRIAL')).toBe('TEAM_ON_TRIAL');
     expect(refused('INVITE_IN_PROGRESS')).toBe('INVITE_IN_PROGRESS');
+    expect(refused('HAS_COMPUTER')).toBe('HAS_COMPUTER');
+    expect(refused('PURCHASE_CONFIRMING')).toBe('PURCHASE_CONFIRMING');
   });
 
   it('leaves every other failure to the caller', () => {

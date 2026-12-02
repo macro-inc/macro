@@ -65,6 +65,8 @@ function chipText(state: NotRunning): string {
 function buyAgainProblemText(problem: BuyAgainProblem, name: string) {
   return match(problem)
     .with('no_room', () => t('teamAgents.buyAgainNoRoom', { name }))
+    .with('confirming', () => t('teamAgents.buyAgainConfirming', { name }))
+    .with('has_computer', () => t('teamAgents.buyAgainHasComputer', { name }))
     .with('failed', () => t('teamAgents.buyAgainFailed', { name }))
     .exhaustive();
 }

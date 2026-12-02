@@ -18,6 +18,8 @@ export function purchaseRefusalOf(
       'PAYMENT_DECLINED',
       'NO_ROOM',
       'INVITE_IN_PROGRESS',
+      'HAS_COMPUTER',
+      'PURCHASE_CONFIRMING',
       (code) => code
     )
     .otherwise(() => undefined);

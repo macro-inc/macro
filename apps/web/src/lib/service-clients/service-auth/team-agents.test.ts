@@ -78,6 +78,31 @@ describe('teamAgentsClient', () => {
     });
   });
 
+  it('reads why buying again was refused from its code, not its status', async () => {
+    const buyFailure = async (status: number, body: unknown) => {
+      fetchWithToken.mockClear();
+      await teamAgentsClient.buyComputer('macro|ada@agents.macro.invalid', {
+        purchaseKey: 'purchase-2',
+      });
+      const init = fetchWithToken.mock.calls[0]?.[1] as {
+        errorResponseHandler: ErrorHandler;
+      };
+      return init.errorResponseHandler(
+        new Response(JSON.stringify(body), { status })
+      );
+    };
+
+    await expect(
+      buyFailure(409, { message: 'settling', code: 'purchase_confirming' })
+    ).resolves.toEqual({ code: 'PURCHASE_CONFIRMING', message: 'settling' });
+    await expect(
+      buyFailure(409, { message: 'has one', code: 'has_computer' })
+    ).resolves.toEqual({ code: 'HAS_COMPUTER', message: 'has one' });
+    await expect(
+      buyFailure(409, { message: 'conflict' })
+    ).resolves.toMatchObject({ code: 'CONFLICT' });
+  });
+
   it('removes an agent by its encoded user id', async () => {
     fetchWithToken.mockClear();
     await teamAgentsClient.remove('macro|ada@agents.macro.invalid');

@@ -87,10 +87,15 @@ export function useRetryTeamAgentSetup() {
 
 /**
  * Why buying a declined agent a computer again didn't start: no room for
- * its size, or anything else. A card declined again shows in the agent's
- * status, not here.
+ * its size, its last purchase still settling, a computer it already has, or
+ * anything else. A card declined again shows in the agent's status, not
+ * here.
  */
-export type BuyAgainProblem = 'no_room' | 'failed';
+export type BuyAgainProblem =
+  | 'no_room'
+  | 'confirming'
+  | 'has_computer'
+  | 'failed';
 
 /**
  * Try again for an agent whose card was declined: buys that agent a
@@ -119,6 +124,11 @@ export function useBuyTeamAgentComputerAgain() {
           .returnType<BuyAgainProblem | undefined>()
           .with({ kind: 'declined' }, () => undefined)
           .with({ kind: 'no_room' }, () => 'no_room')
+          .with({ kind: 'refused', reason: 'confirming' }, () => 'confirming')
+          .with(
+            { kind: 'refused', reason: 'has_computer' },
+            () => 'has_computer'
+          )
           .with({ kind: 'refused' }, () => 'failed')
           .exhaustive()
       );

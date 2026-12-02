@@ -47,6 +47,9 @@ export default {
   refunded:
     "{{name}} didn't start again. The charge was undone and the computer released. Use Add agent to start a fresh one. You aren't charged twice.",
   inviteInProgress: 'This agent is still being added. Wait a moment.',
+  purchaseConfirming:
+    "This agent's last purchase is still settling. Try again in a moment.",
+  hasComputer: 'This agent already has a computer. Nothing was charged.',
   invalid: 'Check the name, job description, and personality.',
   notEnabled: "Agent teammates aren't available for this team yet.",
   computerUnavailable: "Couldn't buy a computer for this agent.",
@@ -81,6 +84,9 @@ export default {
   buyAgainNoRoom:
     "No room for {{name}}'s computer right now. Nothing was charged. Try again later.",
   buyAgainFailed: "Couldn't buy {{name}} a computer. Try again.",
+  buyAgainConfirming:
+    "{{name}}'s last purchase is still settling. Try again in a moment.",
+  buyAgainHasComputer: '{{name}} already has a computer. Nothing was charged.',
   remove: 'Remove agent',
   removeTitle: 'Remove {{name}}?',
   removeBody: "Its computer and files are deleted. This can't be undone.",

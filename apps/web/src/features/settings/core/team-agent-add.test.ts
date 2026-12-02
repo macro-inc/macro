@@ -63,6 +63,14 @@ describe('addRefusal', () => {
       kind: 'refused',
       reason: 'in_progress',
     });
+    expect(refused('PURCHASE_CONFIRMING')).toEqual({
+      kind: 'refused',
+      reason: 'confirming',
+    });
+    expect(refused('HAS_COMPUTER')).toEqual({
+      kind: 'refused',
+      reason: 'has_computer',
+    });
     expect(refused('SOMETHING_NEW')).toEqual({
       kind: 'refused',
       reason: 'unknown',

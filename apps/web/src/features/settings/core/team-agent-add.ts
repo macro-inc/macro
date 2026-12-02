@@ -95,6 +95,8 @@ export type AddRefusal =
   | 'on_trial'
   | 'unavailable'
   | 'in_progress'
+  | 'confirming'
+  | 'has_computer'
   | 'repository'
   | 'unknown';
 
@@ -120,6 +122,11 @@ export function addRefusal(error: unknown): Refusal {
         kind: 'refused',
         reason: 'in_progress',
       }))
+      .with('PURCHASE_CONFIRMING', () => ({
+        kind: 'refused',
+        reason: 'confirming',
+      }))
+      .with('HAS_COMPUTER', () => ({ kind: 'refused', reason: 'has_computer' }))
       .exhaustive();
   if (!(error instanceof ThrownResultError))
     return { kind: 'refused', reason: 'unknown' };

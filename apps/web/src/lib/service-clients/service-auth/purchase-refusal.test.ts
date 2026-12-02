@@ -29,6 +29,16 @@ describe('readPurchaseRefusal', () => {
         respond(409, { message: 'Busy', code: 'invite_in_progress' })
       )
     ).toEqual({ code: 'INVITE_IN_PROGRESS', message: 'Busy' });
+    expect(
+      await readPurchaseRefusal(
+        respond(409, { message: 'Has one', code: 'has_computer' })
+      )
+    ).toEqual({ code: 'HAS_COMPUTER', message: 'Has one' });
+    expect(
+      await readPurchaseRefusal(
+        respond(409, { message: 'Settling', code: 'purchase_confirming' })
+      )
+    ).toEqual({ code: 'PURCHASE_CONFIRMING', message: 'Settling' });
   });
 
   it('leaves bodies without a shared code, and the response body, to the caller', async () => {
