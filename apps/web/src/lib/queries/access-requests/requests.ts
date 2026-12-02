@@ -14,6 +14,7 @@ import { invalidateExternalChat } from '../external-chats';
 import { harnessKeys } from '../harnesses/keys';
 import { refreshActiveGraphqlPreviewQueries } from '../preview/active-queries';
 import { refreshActiveGraphqlSoupQueries } from '../soup/graphql/active-queries';
+import { refreshInitiativeReaders } from '../soup/graphql/initiative-list-revalidation';
 import { soupKeys } from '../soup/keys';
 import { invalidateAllSoup } from '../soup/normalized-cache';
 import { databasesKeys, entityKeys } from '../storage/keys';
@@ -149,6 +150,16 @@ function refreshAccessDependentReads(entity: ShareEntity) {
   }
   if (entity.entityType === 'call')
     queryClient.invalidateQueries({ queryKey: callKeys._def });
+  if (entity.entityType === 'initiative')
+    // A chip that showed the project as missing reads it again.
+    fireAndForget(
+      refreshInitiativeReaders({
+        updated: new Set([entity.entityId]),
+        deleted: false,
+        taskProjects: new Set(),
+      }),
+      'access-requests'
+    );
   if (entity.entityType === 'agent_session')
     queryClient.invalidateQueries({
       queryKey: agentSessionKeys.detail(entity.entityId).queryKey,

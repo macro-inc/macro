@@ -80,6 +80,16 @@ export async function revalidateInitiativeListsForSoupUpdates(
     change.taskProjects.size === 0
   )
     return;
+  await refreshInitiativeReaders(change);
+}
+
+/**
+ * Tells every mounted reader about a project change that arrives without a
+ * Soup patch, such as the viewer gaining access to it through a request.
+ */
+export async function refreshInitiativeReaders(
+  change: InitiativePatches
+): Promise<void> {
   await Promise.all(
     [...readers].map(async (refresh) => {
       try {

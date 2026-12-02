@@ -4,6 +4,7 @@ import { registerActivityRevalidator } from '../activity/push-registry';
 import { harnessKeys } from '../harnesses/keys';
 import { registerActiveGraphqlPreviewQuery } from '../preview/active-queries';
 import { registerActiveGraphqlSoupQuery } from '../soup/graphql/active-queries';
+import { registerInitiativeListReader } from '../soup/graphql/initiative-list-revalidation';
 import { soupKeys } from '../soup/keys';
 import { databasesKeys } from '../storage/keys';
 import { accessRequestKeys } from './keys';
@@ -120,6 +121,23 @@ it('refreshes folder descendants and the database discovery list after sharing c
   expect(mocks.invalidate).toHaveBeenCalledWith({
     queryKey: databasesKeys.detail('database').queryKey,
   });
+});
+
+it('tells project readers about a project the viewer gained, which no Soup patch reports', async () => {
+  const reader = vi.fn(async () => {});
+  disposers.push(registerInitiativeListReader(reader));
+  refreshGrantedAccess({ entityType: 'document', entityId: 'document' });
+  await Promise.resolve();
+  expect(reader).not.toHaveBeenCalled();
+
+  refreshGrantedAccess({ entityType: 'initiative', entityId: 'project-a' });
+  await vi.waitFor(() =>
+    expect(reader).toHaveBeenCalledExactlyOnceWith({
+      updated: new Set(['project-a']),
+      deleted: false,
+      taskProjects: new Set(),
+    })
+  );
 });
 
 it('drops cached search answers, which only a new search filters by current access', () => {
