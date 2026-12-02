@@ -3,7 +3,6 @@ import {
   isCurrentQueryAccount,
 } from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
-import { notifyPullRequestSoupUpdated } from '@queries/soup/graphql/pr-update';
 import type {
   ForeignEntity,
   StoredGithubPullRequest,
@@ -87,7 +86,6 @@ export async function handlePullRequestUpdated(
         : entity
     );
   }
-  notifyPullRequestSoupUpdated();
   const refreshedHashes = new Set(refreshedKeys.map(hashKey));
   queryClient.invalidateQueries({
     predicate: (query) => refreshedHashes.has(query.queryHash),

@@ -659,33 +659,15 @@ function foreignEntity(
       authorId: metadata.authorId ?? undefined,
       description: metadata.description ?? undefined,
       headBranch: metadata.head?.name ?? undefined,
-      ...(Object.hasOwn(metadata, 'draft')
-        ? { draft: metadata.draft ?? undefined }
-        : {}),
-      ...(Object.hasOwn(metadata, 'requestedReviewerGithubUserIds')
-        ? {
-            requestedReviewerGithubUserIds:
-              metadata.requestedReviewerGithubUserIds ?? [],
-          }
-        : {}),
-      ...(Object.hasOwn(metadata, 'reviews')
-        ? { reviews: metadata.reviews ?? [] }
-        : {}),
-      ...(Object.hasOwn(metadata, 'reviewDecision')
-        ? { reviewDecision: metadata.reviewDecision ?? undefined }
-        : {}),
-      ...(Object.hasOwn(metadata, 'mergedBy')
-        ? { mergedBy: metadata.mergedBy }
-        : {}),
-      ...(Object.hasOwn(metadata, 'closedBy')
-        ? { closedBy: metadata.closedBy }
-        : {}),
-      ...(Object.hasOwn(metadata, 'mergedAt')
-        ? { mergedAt: metadata.mergedAt }
-        : {}),
-      ...(Object.hasOwn(metadata, 'closedAt')
-        ? { closedAt: metadata.closedAt }
-        : {}),
+      draft: metadata.draft ?? undefined,
+      requestedReviewerGithubUserIds:
+        metadata.requestedReviewerGithubUserIds ?? undefined,
+      reviews: metadata.reviews ?? undefined,
+      reviewDecision: metadata.reviewDecision ?? undefined,
+      mergedBy: metadata.mergedBy ?? undefined,
+      closedBy: metadata.closedBy ?? undefined,
+      mergedAt: metadata.mergedAt ?? undefined,
+      closedAt: metadata.closedAt ?? undefined,
     },
   };
 }
