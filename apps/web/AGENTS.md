@@ -1051,9 +1051,10 @@ anything, and an open stack leaves the other rows undimmed, on phones too.
 Its `feed.browser.e2e.ts` opens the fixture's `?feed` page, the view with
 `enable-notifications-feed` on: a card per row beside the list with only the
 cards near view mounted, nothing read by mounting, a chosen row's card in view
-with the keyboard in its reply box, a card's X marking its row done, a project
-embedded in its card, and no feed in a narrow split, on a phone, or with the
-flag off (`NOTIFICATIONS_FEED_SCREENSHOT_DIR` saves its screenshots).
+with the keyboard in its reply box, a card's X marking its row done, `e` after
+pressing a card marking that card's row done, a project embedded in its card,
+and no feed in a narrow split, on a phone, or with the flag off
+(`NOTIFICATIONS_FEED_SCREENSHOT_DIR` saves its screenshots).
 
 Notification preview text is a picture of the message: every `StaticMarkdown`
 that renders it (inbox rows and stack items, `NotificationContent` under list
