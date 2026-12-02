@@ -56,7 +56,7 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
    an @mention to answer, is pushed to `unanswered`, and the later area hands a run of its own
    the task of answering it.
 5. **Tasks** (`capabilities/later`, `capabilities/jobs`). A task is a job digest in the agent's
-   repository (`state/jobs/<id>.json`, committed and pushed in batches by the heartbeat's
+   repository (`.jobs/<id>.md`, committed and pushed in batches by the heartbeat's
    committer, indexed by agent_git for the dashboard): what was asked, the acknowledgement, the
    run's state and its reports. One job runs at a time, oldest first; the runner starts the
    next the moment a digest changes (the directory is watched), when a run ends, at boot, and on
