@@ -3,8 +3,8 @@
 //! about its task, so routines match it as they match any other event.
 
 use rootcause::Report;
-use task_date_firings::domain::models::TaskDateFiring;
-use task_date_firings::domain::ports::FiringHandler;
+use task_date_firings_core::models::TaskDateFiring;
+use task_date_firings_core::ports::FiringHandler;
 
 use scheduled_action_core::event_runs::{EventIngestion, EventIngestionResult};
 use scheduled_action_core::event_trigger::{EventPayload, IncomingEvent, TaskDateArrived};

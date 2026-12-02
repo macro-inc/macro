@@ -1072,8 +1072,8 @@ fn hubspot_failure_kind(error: &import_hubspot_core::HubspotError) -> RunErrorKi
 }
 
 /// The kind of an Attio failure.
-fn attio_failure_kind(error: &import_attio::domain::AttioError) -> RunErrorKind {
-    use import_attio::domain::AttioError;
+fn attio_failure_kind(error: &import_attio_core::AttioError) -> RunErrorKind {
+    use import_attio_core::AttioError;
     match error {
         AttioError::NotConnected => RunErrorKind::NotConnected,
         AttioError::NeedsReauth => RunErrorKind::AccessLost,

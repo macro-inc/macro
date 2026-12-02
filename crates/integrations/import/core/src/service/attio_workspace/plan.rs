@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use import_attio::domain::{DealOwner, Inventory, Object, RecordId, Stage, StageId};
+use import_attio_core::{DealOwner, Inventory, Object, RecordId, Stage, StageId};
 
 use crate::models::CrmLoss;
 use crate::ports::DealOutcome;

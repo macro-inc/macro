@@ -39,7 +39,7 @@ scheduled_action_core = { workspace = true, default-features = false }
 serde = { workspace = true }
 shared_types = { workspace = true, default-features = true }
 suggestions = { workspace = true }
-task_date_firings = { workspace = true }
+task_date_firings_core = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }

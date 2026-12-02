@@ -4,8 +4,8 @@ use chrono::{DateTime, Utc};
 use macro_uuid::{Uuid, generate_uuid_v7};
 use model_owner::Owner;
 use rootcause::Report;
-use task_date_firings::domain::models::{TaskDateFiring, TaskDateKind};
-use task_date_firings::domain::ports::FiringHandler;
+use task_date_firings_core::models::{TaskDateFiring, TaskDateKind};
+use task_date_firings_core::ports::FiringHandler;
 
 use super::RoutineTaskDates;
 use scheduled_action_core::event_runs::{EventIngestion, EventIngestionResult};

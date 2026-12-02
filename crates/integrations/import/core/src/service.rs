@@ -352,7 +352,7 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
         Arc<dyn import_tracker_core::model::TrackerConnections>,
     >,
     hubspot: Option<Arc<dyn import_hubspot_core::HubspotConnections>>,
-    attio: Option<Arc<dyn import_attio::domain::AttioConnections>>,
+    attio: Option<Arc<dyn import_attio_core::AttioConnections>>,
     crm_writer: Option<Arc<dyn crate::ports::CrmImportWriter>>,
     rollout: Arc<dyn crate::ports::ImportRollout>,
     slack_source: Arc<W>,
@@ -539,7 +539,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
 
     /// Read Attio workspaces through `reader`. Hosts without it report
     /// Attio as unavailable; its rollout is the host's `ImportRollout`.
-    pub fn with_attio(mut self, reader: Arc<dyn import_attio::domain::AttioConnections>) -> Self {
+    pub fn with_attio(mut self, reader: Arc<dyn import_attio_core::AttioConnections>) -> Self {
         self.attio = Some(reader);
         self
     }

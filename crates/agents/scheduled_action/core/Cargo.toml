@@ -54,7 +54,7 @@ shown_text = { workspace = true }
 strum = { workspace = true }
 suggestions_core = { workspace = true }
 system_properties_core = { workspace = true }
-task_date_firings = { workspace = true }
+task_date_firings_core = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }

@@ -30,6 +30,10 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`task_dedup`](task_dedup/AGENTS.md) | Part of the Projects/Tasks feature — detects duplicate tasks by embedding a task, searching a pgvector corpus, and judging candidate duplicates with an LLM. |
 | [`task_dedup/core`](task_dedup/core/AGENTS.md) (package `task_dedup_core`) | Part of `task_dedup`: the domain: models, ports and services. No I/O. |
 | [`task_dedup/outbound`](task_dedup/outbound/AGENTS.md) (package `task_dedup_outbound`) | Part of `task_dedup`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`task_date_firings`](task_date_firings/AGENTS.md) | Schedules due and start date firings for tasks. |
+| [`task_date_firings/core`](task_date_firings/core/AGENTS.md) (package `task_date_firings_core`) | Models, ports and services. |
+| [`task_date_firings/inbound`](task_date_firings/inbound/AGENTS.md) (package `task_date_firings_inbound`) | Adapters that drive the core. |
+| [`task_date_firings/outbound`](task_date_firings/outbound/AGENTS.md) (package `task_date_firings_outbound`) | Adapters that implement the core ports. |
 
 ## Recipes
 

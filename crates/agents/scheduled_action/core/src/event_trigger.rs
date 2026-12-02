@@ -32,7 +32,7 @@ use properties_types::service::property_change_source::PropertyChangeSource;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use system_properties_core::model::SystemPropertyKey;
-use task_date_firings::domain::models::TaskDateKind;
+use task_date_firings_core::models::TaskDateKind;
 use utoipa::ToSchema;
 
 use super::models::Schedule;

@@ -1,12 +1,16 @@
-//! The timer that fires when a task's due or start date arrives.
-//!
-//! Property events keep a table of the task dates still ahead
-//! ([`domain::schedule`]); a sweep claims each one as it comes due, checks it
-//! against the task as it stands, and hands it to the [`domain::ports::FiringHandler`]
-//! the host composes ([`domain::sweep`]): today routines' "Task is due" and
-//! "Task starts" triggers.
 #![deny(missing_docs)]
+//! Facade over the split `task_date_firings` crates, kept so imports such as
+//! `task_date_firings::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `task_date_firings_core`: the domain: models, ports and services. No I/O.
+//! - `task_date_firings_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `task_date_firings_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
-pub mod inbound;
-pub mod outbound;
+/// The domain: models, ports and services. No I/O (`task_date_firings_core`).
+pub use task_date_firings_core as domain;
+
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`task_date_firings_inbound`).
+pub use task_date_firings_inbound as inbound;
+
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`task_date_firings_outbound`).
+pub use task_date_firings_outbound as outbound;
