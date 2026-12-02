@@ -125,45 +125,60 @@ nextest run; not the Deno or OpenSearch runs), up to three jobs:
 2. **Find** checks that they pass at the last green commit, then runs
    `git bisect` over the first-parent commits between the two, running only
    those tests at each, to the first commit that fails them. Each run starts
-   from a clean tree (and, for the workspace suite, an empty Postgres); a
-   commit the suite cannot be set up or built at is skipped.
-3. **Find** never lets a culprit be reverted that changes a migration,
-   `infra/`, `.github/workflows/`, `.github/services-config.json` or a
-   Worker's `wrangler` config: a revert cannot undo a migration already run
-   or a stack already applied. It comments on the culprit's pull request,
-   whose author fixes forward.
+   from a clean tree (and, for the workspace suite, an empty Postgres and
+   Redis); a commit the suite cannot be set up, built or select the tests
+   at is skipped.
+3. **Find** never lets a culprit be reverted that changes a path naming a
+   migration (any file or directory with `migrat` in its name, such as
+   `migrations/` or a Durable Object's `surface_migration.rs`), `infra/`,
+   `.github/workflows/`, `.github/services-config.json` or a Worker's
+   `wrangler` config: a revert cannot undo a migration already run or a
+   stack already applied. It comments on the culprit's pull request, whose
+   author fixes forward.
 4. **Agent**, only when one is configured, gives it 20 minutes to fix
    forward and keeps what it changed as a patch.
 5. **Propose** sets the suite up again on `main`. If the failed tests pass
    there now, it proposes nothing. It keeps the agent's fix only if it
-   edits only files the culprit changed, no test or test config, adds no
-   skip, removes no assertion, and the failed tests pass with exactly that
-   tree. Otherwise it reverts the culprit on `main-guard/revert-<sha>` off
+   edits only files the culprit changed, no test file, test setup or test
+   config and no file with a test in it, adds no skip, removes no
+   assertion, and the failed tests pass with exactly that tree. Otherwise it reverts the culprit on `main-guard/revert-<sha>` off
    `main` and keeps the revert only if the failed tests pass with it. A
    revert that conflicts is abandoned and the author fixes forward.
 
-The report job then checks the proposed commit again (its branch name, that
-it is one commit on `main`, no protected path), pushes the branch without
+The report job trusts nothing the test jobs wrote but their text, since
+those jobs ran the code under test. It publishes only a proposal whose
+propose job succeeded, and checks it against `main`'s own history: the
+culprit is a first-parent commit of `main` that touches no protected path,
+the commit applies as one commit onto a commit of `main`, and its tree is
+exactly the culprit's revert rebuilt there, or, for a fix, changes only
+files the culprit changed and no test. Then it pushes the branch without
 forcing, opens a pull request labelled `run-ci`, comments on the culprit's
-pull request, and tells Macro Alerts. Nothing merges or pushes to `main`
+pull request (found from the commit when its title names none), and tells
+Macro Alerts. A publication that fails fails the job after the message is
+sent, so re-running it retries; a branch already holding the same change
+is not pushed again. Nothing merges or pushes to `main`
 without review: the pull request goes through `CI gate`, review and branch
 protection like any other. A failure no report names (the functional or
 browser suites, the Deno or OpenSearch runs, a job that failed before its
 tests) is not bisected; the message says so.
 
-It needs, set by a repository admin:
+It needs, set by a repository admin: an environment named `main-guard`
+whose deployment branches are limited to `main`, holding the two secrets
+below as environment secrets (not repository secrets, which a run of a
+branch's copy of the workflow could read).
 
 | Setting | Kind | What for |
 | --- | --- | --- |
-| `MAIN_GUARD_TOKEN` | secret | Pushes the branch, opens and labels the pull request, and comments on the culprit's. A GitHub App or bot account token with contents and pull requests write on this repository, no workflows scope, and no bypass of branch protection; rotate it like any bot token. Not `GITHUB_TOKEN`: events it causes start no workflow (other than `workflow_dispatch` and `repository_dispatch`), so its pull requests would get no `PR CI`. Unset, the guard reports the branch it would have pushed. |
+| `MAIN_GUARD_TOKEN` | secret | Pushes the branch, opens and labels the pull request, and comments on the culprit's. A GitHub App or bot account token with contents and pull requests write on this repository, no workflows scope, and no bypass of branch protection. A GitHub App's installation token expires within an hour, so generate it in the job from the App's key, or store a fine-grained bot token and rotate it on a schedule. Not `GITHUB_TOKEN`: events it causes start no workflow (other than `workflow_dispatch` and `repository_dispatch`), so neither its pull requests nor the `run-ci` label it adds would start `PR CI`. Unset, the guard reports the branch it would have pushed. |
 | `MAIN_GUARD_AGENT` | variable, optional | The fix-forward agent's command, run in a checkout of `main` on a plain runner. It reads its task from `MAIN_GUARD_TASK`, edits files and exits. Unset, the guard reverts. |
-| `MAIN_GUARD_AGENT_KEY` | secret, optional | The agent's API key, which its command reads. Only the agent job has it; no job that runs the tests does. |
+| `MAIN_GUARD_AGENT_KEY` | secret, optional | The agent's API key, which its command reads. Only the agent job has it; no job that runs the tests does. The agent runs `main`'s reviewed code, which can read the key, as deploy jobs already read theirs; use a key scoped to this use with a spend limit. |
 | `MACRO_BUILD_ALERT_WEBHOOK_URL`, `MACRO_BUILD_ALERT_BOT_TOKEN` | existing | Macro Alerts. |
 
 The find and propose jobs check out `main` without credentials, hold no
 secret, and mount no volume pull request jobs write: their runners have the
-`main-guard` cache tag, and the workspace suite's jobs a remote sccache of
-the same name and code-mode assets built on that volume.
+`main-guard` cache tag. The workspace suite's jobs use no remote cache, so
+no Namespace token reaches the tests; sccache and code-mode assets stay on
+that volume.
 The agent job holds only the agent's key. Only the report job holds
 `MAIN_GUARD_TOKEN`, and it runs no code from the repository. `Start the
 main guard` needs `actions: write` to dispatch.
@@ -173,7 +188,26 @@ branch, so `Main Guard` can only start once `main_guard.yml` is on `main`.
 `Main Tests` dispatches it with `--ref main`, so a change to it takes effect
 when it merges. Run it by hand on a past failure with `gh workflow run
 main_guard.yml --ref main -f red_sha=<sha> -f green_sha=<sha> -f
-run_id=<run id>`. One run per red commit runs at a time.
+run_id=<run id>`. One run per red commit runs at a time. A run of any other
+branch's copy of the workflow skips every job.
+
+What it does not prove:
+
+- Each probe resets the tree, Postgres and Redis, but reuses the job's
+  toolchain, `node_modules` and code-mode assets; a culprit that only
+  breaks with a fresh dependency install can bisect to the wrong commit,
+  which the propose job's rerun on `main` then rejects.
+- A probe passes when the selected tests exit zero; a test that skips
+  itself at a commit counts as passing there.
+- The propose job tests on the `main` it checked out. If `main` goes green
+  before the report job runs, the pull request is still opened; its own
+  `PR CI` run and review decide it.
+- Bisect assumes one break in the range. If the failed tests broke and
+  recovered earlier in the range, it can name that earlier commit; the
+  propose job then finds the revert does not make `main` green and
+  proposes nothing.
+- It starts only when `Main Tests` turns red from green. A run that stays
+  red (a second break on top of the first) starts nothing; run it by hand.
 
 ## Email end-to-end suites
 

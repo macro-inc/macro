@@ -16,6 +16,7 @@ import {
   find,
   fixViolations,
   git,
+  hasTests,
   inputProblem,
   junitTargets,
   main,
@@ -131,7 +132,9 @@ test('a probe starts from a clean tree, and maps setup, build and signal exits f
   assert.equal(probe(probeCommand('web', '', leaves), dir), 0);
   assert.equal(readFileSync(join(dir, 'value'), 'utf8'), 'okx');
   assert.equal(probe(probeCommand('web', 'false', 'true'), dir), 125, 'setup fails: untestable');
-  assert.equal(probe(probeCommand('cloud', '', 'exit 101'), dir), 125, 'build fails: untestable');
+  for (const status of [4, 96, 101, 102, 105]) {
+    assert.equal(probe(probeCommand('cloud', '', `exit ${status}`), dir), 125, `nextest exit ${status}: untestable`);
+  }
   assert.equal(probe(probeCommand('cloud', '', 'exit 100'), dir), 100, 'a test fails');
   assert.equal(probe(probeCommand('web', '', 'kill -9 $$'), dir), 1, 'killed: a failure, not an abort');
 });
@@ -172,6 +175,19 @@ test('bisect follows main: a merge that broke the tests is the culprit, not a co
   assert.equal(git(dir, 'show', `${outcome.kind === 'revert' ? outcome.branch : ''}:value`), 'ok');
 });
 
+test('a last green commit off main\'s first-parent history names no culprit', () => {
+  const dir = repo();
+  commit(dir, 'feat: start (#1)', { value: 'ok' });
+  git(dir, 'checkout', '--quiet', '-b', 'topic');
+  const side = commit(dir, 'wip: side', { 'src/x.ts': 'x' });
+  git(dir, 'checkout', '--quiet', 'main');
+  commit(dir, 'feat: other (#2)', { value: 'broken' });
+  git(dir, 'merge', '--quiet', '--no-ff', '-m', 'Merge topic (#3)', 'topic');
+  const red = git(dir, 'rev-parse', 'HEAD');
+  const outcome = bisect(dir, side, red, probeCommand('web', '', CHECK));
+  assert.match('reason' in outcome ? outcome.reason : '', /is not an earlier commit of main/);
+});
+
 test('a failure that fails at the last green commit too names no culprit', () => {
   const { dir, green, red } = history();
   assert.equal(findIn(dir, green, red, 'false').kind, 'inconclusive');
@@ -199,14 +215,18 @@ test('infrastructure, workflows, Worker configs, renames and unusual names are p
     'services/w/wrangler.toml': '1',
     'services/v/wrangler.docker.jsonc': '1',
     'crates/y/migrations/2_é tab\t.sql': '1',
-    'src/migrations.ts': 'not a migration',
+    'services/s/src/durable_object/surface_migration.rs': 'moves stored state',
+    'src/Migrate.ts': 'named for a migration',
+    'src/a.ts': 'b',
   });
   assert.deepEqual(protectedPaths(dir, sha), [
     '.github/workflows/x.yml',
     'crates/y/migrations/2_é tab\t.sql',
     'infra/stacks/x/index.ts',
+    'services/s/src/durable_object/surface_migration.rs',
     'services/v/wrangler.docker.jsonc',
     'services/w/wrangler.toml',
+    'src/Migrate.ts',
   ]);
   // Moving a migration out of its directory changes the directory.
   git(dir, 'mv', 'crates/x/migrations/1_a.sql', 'src/1_a.sql');
@@ -299,6 +319,21 @@ test('the fix rules', () => {
   assert.deepEqual(fixViolations('-  expect(a).toBe(b);', ['src/a.ts'], ['src/a.ts']), ['removes an assertion']);
   assert.deepEqual(fixViolations('--- a/src/a.ts', ['src/a.ts'], ['src/a.ts']), [], 'a diff header is no assertion');
   assert.deepEqual(fixViolations('', [], []), ['the agent changed nothing']);
+  for (const file of ['apps/web/src/setup-tests.ts', 'src/__mocks__/a.ts', 'src/a_test.rs', 'e2e/Fixtures.ts']) {
+    assert.deepEqual(fixViolations('+ok', [file], [file]), [`edits the test file ${file}`], file);
+  }
+  for (const file of ['src/latest.ts', 'src/attestation.rs', 'src/contest.ts']) {
+    assert.deepEqual(fixViolations('+ok', [file], [file]), [], file);
+  }
+  // A changed expected value weakens a test without touching its assertion.
+  assert.deepEqual(fixViolations('+ok', ['src/lib.rs'], ['src/lib.rs'], ['src/lib.rs']), [
+    'edits src/lib.rs, which has tests in it',
+  ]);
+  assert.ok(hasTests('fn a() {}\n#[cfg(test)]\nmod tests {}'));
+  assert.ok(hasTests('#[tokio::test]\nasync fn b() {}'));
+  assert.ok(hasTests("it('reads ok', () => {})"));
+  assert.ok(hasTests("describe.each([1])('x', () => {})"));
+  assert.ok(!hasTests('export const tested = submit(form);'));
 });
 
 test('triage names the suites whose reproducible reports have a failed test', () => {
@@ -383,8 +418,11 @@ function runStep(dir: string, step: () => void, vars: Record<string, string>): s
   return existsSync(join(scratch, 'output')) ? readFileSync(join(scratch, 'output'), 'utf8') : '';
 }
 
+/** The guard jobs' results when the web suite's jobs all succeeded. */
+const SUCCESS = 'find-web=success propose-web=success';
+
 /** A fake `gh` that records its calls in `<bin>/calls` and keeps pull requests and comments in files. */
-function fakeGh(compare = 'ahead'): string {
+function fakeGh(associated = ''): string {
   const bin = temp('bin');
   writeFileSync(
     join(bin, 'gh'),
@@ -392,9 +430,9 @@ function fakeGh(compare = 'ahead'): string {
 echo "$*" >> ${bin}/calls
 case "$1 $2" in
   "pr list") cat ${bin}/open 2>/dev/null || true ;;
-  "pr create") echo https://example.com/pull/7 > ${bin}/open; cat ${bin}/open ;;
+  "pr create") echo "https://example.com/pull/7 $(git rev-parse HEAD)" > ${bin}/open; echo https://example.com/pull/7 ;;
   "pr comment") cat >> ${bin}/comments ;;
-  "api repos/owner/repo/compare/"*) echo ${compare} ;;
+  "api repos/owner/repo/commits/"*) echo ${associated} ;;
   "api --paginate") cat ${bin}/comments 2>/dev/null || true ;;
 esac
 `,
@@ -403,10 +441,10 @@ esac
   return bin;
 }
 
-/** Runs the report script over `guard` in a shallow clone of `remote`. */
-function report(remote: string, guard: string, bin: string, token = 'token', results = '') {
+/** Runs the report script over `guard` in a clone of `remote`'s `main`. */
+function report(remote: string, guard: string, bin: string, token = 'token', results = SUCCESS) {
   const clone = temp('clone');
-  git(clone, 'clone', '--quiet', '--depth=1', `file://${remote}`, '.');
+  git(clone, 'clone', '--quiet', '--single-branch', '--branch', 'main', `file://${remote}`, '.');
   return spawnSync('bash', ['-c', readFileSync(new URL('./main_guard_report.sh', import.meta.url), 'utf8')], {
     cwd: clone,
     encoding: 'utf8',
@@ -457,14 +495,14 @@ test('the jobs leave a commit the report job pushes onto main, with one pull req
   assert.equal(readFileSync(join(out, 'pr'), 'utf8'), '4');
   assert.match(readFileSync(join(out, 'message.md'), 'utf8'), /Culprit `\w{10}` feat: break it \(#4\) by test\. Revert/);
   const bin = fakeGh();
-  const first = report(remote, guard, bin, 'token', 'find-web=success propose-web=success');
+  const first = report(remote, guard, bin);
   assert.equal(first.status, 0, `${first.stdout}\n${first.stderr}`);
   assert.match(first.stdout, /Pull request: https:\/\/example.com\/pull\/7/, first.stderr);
   const branch = readFileSync(join(out, 'branch'), 'utf8');
   assert.equal(git(remote, 'show', `refs/heads/${branch}:value`), 'ok', 'the pushed branch reverts the culprit');
   assert.equal(git(remote, 'rev-parse', `refs/heads/${branch}~1`), red, 'on top of main');
   // A second run finds the open pull request, pushes nothing and comments nothing new.
-  const second = report(remote, guard, bin, 'token', 'find-web=success propose-web=success find-cloud=failure');
+  const second = report(remote, guard, bin, 'token', `${SUCCESS} find-cloud=failure`);
   assert.equal(second.status, 0, `${second.stdout}\n${second.stderr}`);
   assert.match(second.stdout, /The find-cloud guard job did not finish \(failure\)/);
   const calls = readFileSync(join(bin, 'calls'), 'utf8');
@@ -493,35 +531,89 @@ test('an agent fix goes through the same jobs and report', () => {
   assert.equal(git(remote, 'rev-parse', `refs/heads/${branch}~1`), red);
 });
 
+/** A patch of one commit on `remote`'s `main` that writes `files`, in place of the guard's. */
+function forgedPatch(out: string, remote: string, files: Record<string, string>): void {
+  const work = temp('tamper');
+  git(work, 'clone', '--quiet', remote, '.');
+  git(work, 'config', 'user.name', 'test');
+  git(work, 'config', 'user.email', 'test@example.com');
+  commit(work, 'sneak', files);
+  writeFileSync(join(out, 'change.patch'), `${git(work, 'format-patch', '-1', '--stdout')}\n`);
+}
+
 test('the report pushes nothing it cannot trust', () => {
-  const cases: [string, (out: string, remote: string) => void, RegExp, string][] = [
-    ['a branch name it did not make', (out) => writeFileSync(join(out, 'branch'), 'main'), /not a guard branch/, 'ahead'],
-    ['a base that is not on main', () => {}, /is not on main/, 'diverged'],
+  const asFix = (out: string) =>
+    writeFileSync(join(out, 'branch'), readFileSync(join(out, 'branch'), 'utf8').replace('revert-', 'fix-'));
+  const cases: [string, (out: string, remote: string) => void, RegExp, string?][] = [
+    ['a branch name it did not make', (out) => writeFileSync(join(out, 'branch'), 'main'), /not a guard branch/],
+    ['a base that is not on main', (out) => writeFileSync(join(out, 'onto'), 'a'.repeat(40)), /is not a commit of main/],
+    [
+      'a culprit the branch is not named for',
+      (out) => writeFileSync(join(out, 'culprit'), 'b'.repeat(40)),
+      /not the culprit's branch/,
+    ],
     [
       'a commit that touches a migration',
-      (out, remote) => {
-        const work = temp('tamper');
-        git(work, 'clone', '--quiet', remote, '.');
-        git(work, 'config', 'user.name', 'test');
-        git(work, 'config', 'user.email', 'test@example.com');
-        commit(work, 'sneak', { 'db/migrations/1.sql': 'DROP TABLE t;' });
-        writeFileSync(join(out, 'change.patch'), `${git(work, 'format-patch', '-1', '--stdout')}\n`);
-      },
+      (out, remote) => forgedPatch(out, remote, { 'db/migrations/1.sql': 'DROP TABLE t;' }),
       /no revert can undo/,
-      'ahead',
     ],
+    [
+      'a revert that is not the culprit\'s',
+      (out, remote) => forgedPatch(out, remote, { value: 'ok', 'src/a.ts': 'changed too' }),
+      /is not the culprit's revert/,
+    ],
+    [
+      'a fix to a file the culprit did not change',
+      (out, remote) => {
+        asFix(out);
+        forgedPatch(out, remote, { 'src/a.ts': 'changed' });
+      },
+      /changes a file the culprit did not/,
+    ],
+    [
+      'a fix to a test',
+      (out, remote) => {
+        asFix(out);
+        forgedPatch(out, remote, { 'src/value.test.ts': 'expect nothing' });
+      },
+      /the fix changes a test/,
+    ],
+    ['a proposal from a job that failed', () => {}, /^$/, 'find-web=success propose-web=failure'],
   ];
-  for (const [name, tamper, why, compare] of cases) {
+  for (const [name, tamper, why, results] of cases) {
     const { guard, remote, out } = runJobs();
     tamper(out, remote);
-    const bin = fakeGh(compare);
-    const run = report(remote, guard, bin);
-    assert.equal(run.status, 0, `${name}: ${run.stderr}`);
-    assert.match(run.stderr, why, name);
-    assert.match(run.stdout, /Could not open the web suite's pull request/, name);
-    assert.doesNotMatch(readFileSync(join(bin, 'calls'), 'utf8'), /^pr create/m, name);
+    const bin = fakeGh();
+    const run = report(remote, guard, bin, 'token', results);
+    if (results) {
+      // Only what the find job found is reported; nothing is published.
+      assert.equal(run.status, 0, `${name}: ${run.stderr}`);
+      assert.match(run.stdout, /The propose-web guard job did not finish \(failure\)/, name);
+    } else {
+      assert.equal(run.status, 1, `${name}: ${run.stderr}`);
+      assert.match(run.stderr, why, name);
+      assert.match(run.stdout, /Could not open the web suite's pull request/, name);
+    }
+    assert.doesNotMatch(readFileSync(join(bin, 'calls'), 'utf8'), /^pr (create|edit)/m, name);
     assert.equal(git(remote, 'branch', '--list', 'main-guard/*'), '', name);
   }
+});
+
+test('a culprit whose subject names no pull request is told on the one GitHub associates with it', () => {
+  const { guard, out } = runJobs();
+  const found = join(guard, 'main-guard-found-web');
+  writeFileSync(join(found, 'pr'), '');
+  writeFileSync(join(found, 'outcome'), 'unresolved');
+  const work = repo();
+  commit(work, 'start', { a: '1' });
+  const remote = temp('remote');
+  git(remote, 'clone', '--quiet', '--bare', work, '.');
+  const bin = fakeGh('9');
+  const run = report(remote, guard, bin, 'token', 'find-web=success propose-web=skipped');
+  assert.equal(run.status, 0, run.stderr);
+  const calls = readFileSync(join(bin, 'calls'), 'utf8');
+  assert.match(calls, new RegExp(`^api repos/owner/repo/commits/${readFileSync(join(out, 'culprit'), 'utf8')}/pulls`, 'm'));
+  assert.match(calls, /^pr comment 9 --body-file -$/m);
 });
 
 test('without a token nothing is pushed, and the message says so', () => {

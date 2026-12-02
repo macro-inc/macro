@@ -46,7 +46,7 @@ use gh_workflow::expr::typed::{
     input,
 };
 use gh_workflow::{
-    Concurrency, Event, Job, Level, Permissions, Run, Step, Use, Workflow, WorkflowDispatch,
+    Concurrency, Environment, Event, Job, Level, Permissions, Run, Step, Use, Workflow, WorkflowDispatch,
     WorkflowInput, ZizmorRule,
 };
 use xtask_paths::RuntimePath;
@@ -73,6 +73,15 @@ pub(crate) const RUN_INPUT: &str = "run_id";
 /// The cache tag of the find and propose jobs' runners, and the name of
 /// their remote sccache: caches only they write.
 const CACHE_TAG: &str = "main-guard";
+
+/// Whether this run is of `main`'s copy of the workflow.
+fn on_main() -> Expr<gh_workflow::expr::typed::Bool> {
+    github().git_ref().eq("refs/heads/main")
+}
+
+/// The environment that holds `MAIN_GUARD_TOKEN` and `MAIN_GUARD_AGENT_KEY`,
+/// limited to `main`, so a run of a branch's copy of this file gets neither.
+const ENVIRONMENT: &str = "main-guard";
 
 /// Who the guard's commits are by.
 const BOT_NAME: &str = "main-guard";
@@ -182,7 +191,7 @@ fn cloud_suite() -> Suite {
     Suite {
         id: "cloud",
         reports: "main-tests-report-cloud-storage",
-        // An empty Postgres first, so no commit sees another's databases.
+        // An empty Postgres and Redis first, so no commit sees another's state.
         prepare: format!(
             "{}\njust setup_test_envs\n{DATE_LIVE_QUERY_CRATES}\njust initialize_dbs\njust setup_test_template",
             include_str!("scripts/main_guard_reset_databases.sh")
@@ -266,6 +275,8 @@ fn reads_contents() -> Permissions {
 fn triage() -> Job {
     Job::default()
         .name("Find the suites to bisect")
+        // Only `main`'s copy of this file runs; every other job needs this one.
+        .cond(on_main())
         .timeout_minutes(5u32)
         .runs_on(runners::Runner::TinyNoCache.to_string())
         .permissions(reads_runs())
@@ -307,6 +318,8 @@ fn suite_job(suite: &Suite, name: String) -> Job {
         _ => job
             .runs_on(runners::Runner::Large.with_cache_tag(CACHE_TAG))
             .add_env(("REDIS_URI", "redis://127.0.0.1:6379"))
+            // The profile `Main Tests` runs it with (`.config/nextest.toml`).
+            .add_env(("NEXTEST_PROFILE", "ci"))
             .add_env(("NEXTEST_TEST_THREADS", vars::NEXTEST_TEST_THREADS))
             .map(with_test_compile_env)
             .add_env(("SCCACHE_IDLE_TIMEOUT", "0"))
@@ -316,9 +329,9 @@ fn suite_job(suite: &Suite, name: String) -> Job {
             .add_step(steps::mount_cache_volume())
             .add_step(steps::setup_nix())
             .add_step(steps::setup_dev_shell().timeout_minutes(vars::DEV_SHELL_TIMEOUT_MINUTES))
-            // Its own remote sccache, and code-mode assets built on its own
-            // volume: nothing a pull request job writes.
-            .add_step(steps::configure_namespace_sccache(CACHE_TAG))
+            // No remote cache: compiled objects and code-mode assets stay on
+            // the job's own volume, and no test sees the Namespace workspace
+            // token a remote cache needs.
             .add_step(steps::start_sccache_server())
             .add_step(steps::code_mode_assets().add_env(("CODE_MODE_ASSETS_LOCAL", "true")))
             .add_step(configure_postgres()),
@@ -386,6 +399,11 @@ fn agent(suite: &Suite) -> Job {
         .timeout_minutes(30u32)
         .runs_on(runners::Runner::Mid.to_string())
         .permissions(reads_contents())
+        // The key is the environment's secret, which only `main` can use.
+        .environment(Environment {
+            name: ENVIRONMENT.to_string(),
+            url: None,
+        })
         .add_step(checkout())
         .add_step(download(
             format!("main-guard-found-{}", suite.id),
@@ -500,13 +518,21 @@ fn report() -> Job {
     Job::default()
         .name("Open the pull request")
         .needs(needs)
-        .cond(always())
+        .cond((!cancelled()).and(on_main()))
+        // The token is the environment's secret, which only `main` can use.
+        .environment(Environment {
+            name: ENVIRONMENT.to_string(),
+            url: None,
+        })
         .timeout_minutes(10u32)
         .runs_on(runners::Runner::Small.to_string())
         .permissions(reads_contents())
         .add_step(
-            steps::checkout_action(false, false)
+            // Every commit and tree of `main`, to check the culprit and
+            // rebuild a revert; blobs as needed.
+            steps::checkout_action(true, false)
                 .r#ref("main")
+                .filter("blob:none")
                 .step()
                 .zizmor_ignore(
                     ZizmorRule::Artipacked,

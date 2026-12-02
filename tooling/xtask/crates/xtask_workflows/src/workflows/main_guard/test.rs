@@ -153,18 +153,23 @@ fn each_suite_is_bisected_from_its_own_reports() {
         cloud.contains("postgres") && cloud.contains("redis"),
         "{cloud}"
     );
-    // Its own remote sccache, and no code-mode assets from a remote cache.
-    assert!(cloud.contains("--cache_name main-guard"), "{cloud}");
-    assert!(!cloud.contains("--cache_name sccache-ci"), "{cloud}");
+    // No remote cache, so no Namespace token reaches the tests, and
+    // code-mode assets built on the job's own volume.
+    assert!(!cloud.contains("nsc cache sccache"), "{cloud}");
     assert!(cloud.contains("CODE_MODE_ASSETS_LOCAL: 'true'"), "{cloud}");
-    // Each probe starts on an empty Postgres.
+    // The profile Main Tests runs nextest with.
+    assert!(cloud.contains("NEXTEST_PROFILE: ci"), "{cloud}");
+    // Each probe starts on an empty Postgres and Redis.
     assert!(cloud.contains("DROP DATABASE"), "{cloud}");
+    assert!(cloud.contains("FLUSHALL"), "{cloud}");
 }
 
 /// Triage checks the inputs against the red run before anything runs.
 #[test]
 fn triage_checks_the_inputs() {
     let workflow = workflow();
+    // Only `main`'s copy of the workflow runs, and every other job waits on triage.
+    assert_eq!(workflow["jobs"]["triage"]["if"], "github.ref == 'refs/heads/main'");
     let read = step(&workflow["jobs"]["triage"], "Check the inputs and read the reports");
     assert_eq!(read["env"]["MAIN_GUARD_RUN_ID"], "${{ inputs.run_id }}");
     assert_eq!(read["env"]["GH_TOKEN"], "${{ github.token }}");
@@ -180,7 +185,19 @@ fn triage_checks_the_inputs() {
 fn the_report_job_opens_the_pull_request() {
     let workflow = workflow();
     let report = &workflow["jobs"]["report"];
-    assert_eq!(report["if"], "always()");
+    assert_eq!(
+        report["if"],
+        "!cancelled() && github.ref == 'refs/heads/main'"
+    );
+    // Its token, and the agent's key, are secrets of an environment only
+    // `main` can use.
+    for id in ["report", "agent_web", "agent_cloud"] {
+        assert_eq!(workflow["jobs"][id]["environment"]["name"], ENVIRONMENT, "{id}");
+    }
+    // Main's whole history, to check the culprit and rebuild its revert.
+    let checkout = &report["steps"][0]["with"];
+    assert_eq!(checkout["fetch-depth"], "0");
+    assert_eq!(checkout["filter"], "blob:none");
     let needs: Vec<&str> = report["needs"]
         .as_sequence()
         .expect("needs")

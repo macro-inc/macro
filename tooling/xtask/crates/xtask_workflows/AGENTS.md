@@ -40,7 +40,9 @@ to YAML, plus the files derived from them (`checks.lock`,
   opens its pull request. Its dry runs in throwaway repositories are
   `scripts/main_guard.test.ts`. Keep every secret out of the jobs that run
   the tests (the agent's key stays in the agent job, the write token in the
-  report job), and keep those jobs off PR-written caches.
+  report job, both as `main-guard` environment secrets), keep those jobs
+  off PR-written and remote caches, and have the report job re-check
+  everything it publishes against `main`'s history.
 - `teammate_runtime_release.rs` publishes the teammate runtime release catalog
   from `main`, numbering patches itself; it embeds
   `scripts/agent_runtime_bundle.sh`, which the rollout shares, ahead of its

@@ -76,25 +76,38 @@ export type Outcome =
 
 /**
  * Paths whose change a revert cannot undo: a migration has already run on
- * dev, a stack has already been applied, a Worker's Durable Object
- * migrations have run, and a workflow change needs a token with the
- * workflows scope. A culprit touching one is fixed forward. The report job
- * checks the same list (`main_guard_report.sh`).
+ * dev (a database's, or code that moves stored state forward, such as a
+ * Durable Object's: any path naming a migration), a stack has already been
+ * applied, a Worker's Durable Object migrations have run, and a workflow
+ * change needs a token with the workflows scope. A culprit touching one is
+ * fixed forward. The report job checks the same list
+ * (`main_guard_report.sh`).
  */
 export const PROTECTED: RegExp[] = [
-  /(^|\/)migrations\//,
+  /(^|\/)[^/]*migrat[^/]*(\/|$)/i,
   /^infra\//,
   /^\.github\/workflows\//,
   /^\.github\/services-config\.json$/,
   /(^|\/)wrangler(\.[\w-]+)?\.(toml|jsonc?)$/,
 ];
 
-/** Changes an agent's fix may never make: test files, skips, removed assertions. */
+/**
+ * Changes an agent's fix may never make: test files and their setup, skips,
+ * removed assertions. A file with tests in it is off limits too
+ * (`TEST_CODE`): a changed expected value weakens a test without touching
+ * its assertion.
+ */
 const TEST_FILE =
-  /(\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(tests?|__tests__|fixtures?|snapshots?|__snapshots__)\/|(^|\/)test\.rs$|_test\.rs$|(^|\/)(vitest|playwright|jest)\.[\w.]*config\.[cm]?[jt]s$|(^|\/)\.config\/nextest\.toml$)/;
+  /((^|\/)([^/]*[._-])?(tests?|specs?|fixtures?|setup|mocks?)([._-][^/]*)?$|(^|\/)(tests?|__tests__|fixtures?|snapshots?|__snapshots__|__mocks__)\/|(^|\/)(vitest|playwright|jest)\.[\w.]*config\.[cm]?[jt]s$|(^|\/)\.config\/nextest\.toml$)/i;
 const WEAKENING =
   /^\+.*(\.(skip|only|todo|fails)\(|\.skipIf\(|\.runIf\(|\bxit\(|\bxdescribe\(|#\[ignore\b|#\[should_panic\b|expect\.soft\b|\bcfg\(not\(test\)\))/m;
 const REMOVED_ASSERTION = /^-(?!--).*(\bassert\w*!?\s*\(|\bexpect\s*\(|\.should\b|\bdebug_assert\w*!)/m;
+const TEST_CODE = /#\[(\w+::)?test\b|#\[cfg\(test\)\]|\b(describe|it|test|bench)(\.\w+)?\s*\(/;
+
+/** Whether `text`, a file's contents, has a test in it: Rust or Vitest. */
+export function hasTests(text: string): boolean {
+  return TEST_CODE.test(text);
+}
 
 function unescapeXml(text: string): string {
   return text
@@ -169,14 +182,19 @@ export function testCommand(suite: Suite, targets: Target[]): string {
   ].join(' ');
 }
 
-/** Resets the checkout to its commit: tracked edits, staged ones, new files. */
-const RESTORE = 'git reset --quiet --hard && git clean -fdq';
+/**
+ * Resets the checkout to its commit: tracked edits, staged ones, new and
+ * ignored files outside the compile caches. A reset that fails makes the
+ * commit untestable rather than tested on a dirty tree.
+ */
+const RESTORE = "{ git reset --quiet --hard && git clean -fdqx -e target -e node_modules; } || exit 125";
 
 /**
  * The command each probe runs: a clean tree, the suite's `prepare`
- * (untestable, 125, when it fails), then `run`. nextest's build and setup
- * failures (101, 96) are untestable too, and an exit above 127 (a signal)
- * counts as a failure rather than aborting `git bisect run`.
+ * (untestable, 125, when it fails), then `run`. nextest's exits other than
+ * a failed test (100) are untestable too: no test matched (4), setup (96,
+ * 105), metadata (102) and build (101) failures. An exit above 127 (a
+ * signal) counts as a failure rather than aborting `git bisect run`.
  */
 export function probeCommand(suite: Suite, prepare: string, run: string): string {
   return [
@@ -184,7 +202,7 @@ export function probeCommand(suite: Suite, prepare: string, run: string): string
     prepare && `bash -euo pipefail -c ${shellQuote(prepare)} || exit 125`,
     `(${run})`,
     'status=$?',
-    suite === 'cloud' ? 'case "$status" in 96 | 101) status=125 ;; esac' : '',
+    suite === 'cloud' ? 'case "$status" in 0 | 100) ;; *) [ "$status" -gt 127 ] || status=125 ;; esac' : '',
     'if [ "$status" -gt 127 ]; then status=1; fi',
     'exit "$status"',
   ]
@@ -210,6 +228,12 @@ export function git(cwd: string, ...args: string[]): string {
     throw new Error(`git ${args.join(' ')}: ${run.stderr}`);
   }
   return run.stdout.trim();
+}
+
+/** A file's contents at `spec` (`<rev>:<path>`), or empty when it has none. */
+function gitShow(cwd: string, spec: string): string {
+  const run = spawnSync('git', ['show', spec], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return run.status === 0 ? run.stdout : '';
 }
 
 /** Runs git in `cwd`; true when it succeeded. */
@@ -241,8 +265,8 @@ export function bisect(
   bad: string,
   command: string,
 ): { culprit: string } | { reason: string } {
-  if (!tryGit(cwd, 'merge-base', '--is-ancestor', good, bad)) {
-    return { reason: `the last green commit ${good.slice(0, 10)} is not an ancestor of ${bad.slice(0, 10)}` };
+  if (good === bad || !git(cwd, 'rev-list', '--first-parent', bad).split('\n').includes(good)) {
+    return { reason: `the last green commit ${good.slice(0, 10)} is not an earlier commit of main before ${bad.slice(0, 10)}` };
   }
   checkout(cwd, good);
   const atGood = probe(command, cwd);
@@ -300,10 +324,10 @@ export function protectedPaths(cwd: string, sha: string): string[] {
 /**
  * Why a fix's `diff` (against its base, with `files` changed) is not allowed,
  * or an empty list: it may change only files the culprit changed, never a
- * test file or a test's configuration, may add no skip, and may remove no
- * assertion.
+ * test file, a test's configuration or setup, or a file `withTests` names
+ * (one with tests in it), may add no skip, and may remove no assertion.
  */
-export function fixViolations(diff: string, files: string[], allowed: string[]): string[] {
+export function fixViolations(diff: string, files: string[], allowed: string[], withTests: string[] = []): string[] {
   const violations: string[] = [];
   if (files.length === 0) {
     violations.push('the agent changed nothing');
@@ -311,6 +335,8 @@ export function fixViolations(diff: string, files: string[], allowed: string[]):
   for (const file of files) {
     if (TEST_FILE.test(file)) {
       violations.push(`edits the test file ${file}`);
+    } else if (withTests.includes(file)) {
+      violations.push(`edits ${file}, which has tests in it`);
     } else if (!allowed.includes(file)) {
       violations.push(`edits ${file}, which the culprit did not change`);
     } else if (PROTECTED.some((pattern) => pattern.test(file))) {
@@ -421,7 +447,11 @@ function candidateFix(cwd: string, culprit: string, onto: string, patch: string)
   }
   const tree = git(cwd, 'write-tree');
   const diff = git(cwd, 'diff', onto, tree);
-  const violations = fixViolations(diff, changedBetween(cwd, onto, tree), changedFiles(cwd, culprit));
+  const files = changedBetween(cwd, onto, tree);
+  const withTests = files.filter((file) =>
+    [onto, tree].some((rev) => hasTests(gitShow(cwd, `${rev}:${file}`))),
+  );
+  const violations = fixViolations(diff, files, changedFiles(cwd, culprit), withTests);
   if (violations.length > 0) {
     checkout(cwd, onto);
     return { reason: `the agent's fix ${violations.join('; ')}` };
