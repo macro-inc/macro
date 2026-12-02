@@ -200,6 +200,9 @@ try {
       // does with the flag off.
       VITE_ENABLE_STREAMED_CACHE_SYNC: 'false',
       VITE_ENABLE_AUTO_UPDATE_UI: 'false',
+      // Home keeps the Chat / Code switch production has with the flag off;
+      // development alone would mount the composer without it.
+      VITE_ENABLE_COMPOSER_AUTO_MODE: 'false',
     }
   );
   await ready('http://localhost:3009/app/component/mail', vite);
@@ -473,7 +476,7 @@ try {
     .$('[aria-label="Search email"]')
     .waitForDisplayed({ timeout: 30_000 });
 
-  // Home's Auto/Chat/Code switch shrinks with the composer in a narrow window;
+  // Home's Chat/Code switch shrinks with the composer in a narrow window;
   // each option must still show its whole name so Chat and Code stay apart.
   await browser.$('[data-sidebar-next-item="home"]').click();
   await browser
@@ -490,7 +493,7 @@ try {
   await browser.setWindowSize(windowSize.width, windowSize.height);
   assert.deepEqual(cutModes, [], 'Home mode switch cut off');
   console.log(
-    `PASS: Home mode switch shows Auto, Chat and Code in full at ${HOME_MODE_WIDTHS.join(', ')}px`
+    `PASS: Home mode switch shows Chat and Code in full at ${HOME_MODE_WIDTHS.join(', ')}px`
   );
 
   // Calendar's header shows Search events as a field in a wide pane and as a

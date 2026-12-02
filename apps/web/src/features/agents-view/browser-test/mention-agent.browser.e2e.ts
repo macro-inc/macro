@@ -33,14 +33,15 @@ test('an @mentioned agent becomes the active agent and gets the prompt', async (
 }) => {
   await mockServices(page);
   await page.goto('/');
-  await page.getByText('Chat', { exact: true }).click();
-  const chat = page.getByRole('radio', { name: 'Chat' });
-  const code = page.getByRole('radio', { name: 'Code' });
-  await expect(chat).toHaveAttribute('data-checked');
+  // Its toggle is on while a coding agent is the active one.
+  const repository = page.getByRole('button', {
+    name: 'Work in a repository',
+  });
+  await expect(repository).toHaveAttribute('aria-pressed', 'false');
 
   await page.getByRole('textbox').first().click();
   await mention(page, 'Cur', 'Cursor');
-  await expect(code).toHaveAttribute('data-checked');
+  await expect(repository).toHaveAttribute('aria-pressed', 'true');
   await expect(
     page.getByRole('heading', { name: 'What should we build?' })
   ).toBeVisible();
@@ -55,7 +56,7 @@ test('an @mentioned agent becomes the active agent and gets the prompt', async (
 
   await page.getByRole('textbox').first().click();
   await mention(page, 'Mac', 'Macro');
-  await expect(chat).toHaveAttribute('data-checked');
+  await expect(repository).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.type('summarize my week', { delay: 30 });
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(

@@ -47,9 +47,10 @@ restore the size and expect Filter and Sort back.
 They then open Companies, narrow the window from 520px to 320px and expect every
 Companies list header control, Create CRM record and Search included, inside the
 header, then restore the size and expect Display options and the filter back.
-They then open Home and expect its composer's Auto, Chat and Code switch to
+They then open Home and expect its composer's Chat and Code switch to
 show each name in full, inside the switch, at 420px, 400px, 360px and 320px
-and at the restored size.
+and at the restored size. The suites turn `enable-composer-auto-mode` off for
+this: with it on, the composer has no switch.
 They then open Calendar and expect its header controls, Search events included
 (a field at the default size, a button in a narrow pane), inside the header and
 uncovered at the default size, at 440px, 400px, 360px and 320px (where Search
