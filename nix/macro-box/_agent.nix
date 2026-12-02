@@ -672,7 +672,9 @@ in
         ExecStart = lib.escapeShellArgs [
           (lib.getExe pkgs.python3)
           "-I"
-          ./files/macro-agent-xgate.py
+          # Its own store path, in the image's closure (a bare path would
+          # name the whole flake source, which the image doesn't carry).
+          "${./files/macro-agent-xgate.py}"
           "--listen"
           "/tmp/.X11-unix/X${toString displayNumber}"
           "--upstream"
