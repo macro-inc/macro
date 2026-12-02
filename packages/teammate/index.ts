@@ -16,6 +16,7 @@ import {
   checker,
   loader,
 } from '@macro-inc/muppet/utilities/scripts';
+import { isoText } from '@macro-inc/muppet/utilities/time';
 import { authorized } from './behavior/agent/authority.ts';
 import {
   budgeted,
@@ -31,7 +32,12 @@ import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { conversationsSource } from './behavior/capabilities/chat/entry.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
-import { childEnvironment, claude } from './behavior/context/children.ts';
+import { steerPorts } from './behavior/capabilities/steer/context.ts';
+import {
+  childEnvironment,
+  claude,
+  wakeVariable,
+} from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
 import { timedOut } from './behavior/context/shell.ts';
@@ -51,8 +57,6 @@ import { type Assistant, assistant as makeAgent } from './behavior/index.ts';
 
 const wakesLog = 'wakes';
 const budgetOwner = 'budget';
-/** Where a script's process finds the wake it runs in (the secrets capability's session id). */
-const wakeVariable = 'MUPPET_WAKE_ID';
 const restartVariable = 'MUPPET_RESTART_FILE';
 /** The flag that makes `cli.ts exec` print its result for `inSubprocess` to read. */
 export const resultFlag = '--result-line';
@@ -254,6 +258,9 @@ setInterval(stops.tick, 1_000).unref();
 /** Which wake ran for which event, so a handler can read back its own wake's receipts. */
 const wakeIds = wakes();
 
+/** Notes for running wakes, and which wakes are running: the steer area's, on the same disk. */
+export const steer = steerPorts(base);
+
 const claudeAgent = agentClaude({
   query,
   claude,
@@ -273,6 +280,21 @@ const claudeAgent = agentClaude({
   // A reply's request lists its conversation's messages already.
   shownInRequest: [conversationsSource],
   processStopped: stops.stopped,
+  notes: async (wakeId) => (await steer.deliver(wakeId, 'hook'))?.text,
+  running: {
+    started: async ({ event, request }, wakeId) => {
+      // A job's run: the runner filed the job under the request it asks.
+      const job = await steer.running.expected(request);
+      await steer.running.started({
+        wakeId,
+        event: event.name,
+        startedAt: isoText(base.clock.now()),
+        ...(job === undefined ? {} : { job }),
+      });
+    },
+    // A job's notes outlive its wake: the job's next run reads them, or its end answers them.
+    ended: (wakeId) => steer.running.ended(wakeId),
+  },
   sandbox: claudeSandbox,
   record: async (entry) => {
     await base.log.event(wakesLog, entry);
@@ -319,7 +341,8 @@ export const assistant = (): Promise<Assistant> => {
         load: (path) => import(path),
       }),
       restart,
-      wakeIds
+      wakeIds,
+      steer
     ))();
   return assembled;
 };
