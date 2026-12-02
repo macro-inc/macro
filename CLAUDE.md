@@ -102,6 +102,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Never deploy (`pulumi up`, `wrangler deploy`, workflow dispatch) without
   explicit permission for that deploy.
 - Never reset databases or wipe stack volumes without approval.
+- Use the repository's normal Cargo target and shared kache/sccache caches; never create private target directories or large caches under `~/.cache`, and remove large temporary artifacts you create before handing off.
 - Never paste or commit secrets, or put customer PII (emails, phones,
   addresses) in commits, PR titles, or PR descriptions.
 - PR titles and bodies, commits, review replies, comments, and docs describe
