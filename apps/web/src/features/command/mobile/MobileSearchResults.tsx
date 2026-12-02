@@ -89,6 +89,11 @@ import {
 import type { MobileSearchSession } from './mobileSearchState';
 import { useTypedSearch } from './use-typed-search';
 
+/** The name a channel result shows, which names the channel it opens until
+ * the channel list loads, as an inbox row's name does. */
+const channelFallbackName = (entity: EntityData) =>
+  entity.type === 'channel' && entity.name ? entity.name : undefined;
+
 /** What the name results search for: the words and the category, and what of
  * the category the typed `type:` leaves out. */
 type NameSearch = {
@@ -264,6 +269,7 @@ function MobileNameResults(props: {
       } else {
         await openEntityInSplitFromUnifiedList(item.data, {
           splitHandle: panel.handle,
+          channelFallbackName: channelFallbackName(item.data),
         });
       }
     });
@@ -469,6 +475,7 @@ function MobileFullTextResults(props: {
         await openEntityInSplitFromUnifiedList(entity, {
           splitHandle: panel.handle,
           location,
+          channelFallbackName: channelFallbackName(entity),
         });
       });
     } catch {

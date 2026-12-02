@@ -486,6 +486,49 @@ it('opens the selected full-text message and hides the search chrome', () => {
   expect(SearchState.query()).toBe('teo');
 });
 
+const salesChannel: EntityData = {
+  id: 'sales-channel',
+  type: 'channel',
+  channelType: 'public',
+  name: 'sales',
+  ownerId: 'owner',
+};
+
+it('names a channel it opens from a name row until the channel list loads', () => {
+  const [items, setItems] = createSignal<QuickAccessItem[]>([]);
+  mocks.items = items;
+  render(() => <MobileSearchResults />);
+  SearchState.setQuery('sal');
+  setItems([
+    {
+      id: salesChannel.id,
+      kind: 'entity',
+      bucket: 'channel',
+      data: salesChannel,
+      searchText: 'sales',
+      sortTimestamp: 0,
+      timestamps: {},
+    },
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'sales' }));
+  expect(mocks.open).toHaveBeenCalledWith(
+    salesChannel,
+    expect.objectContaining({ channelFallbackName: 'sales' })
+  );
+});
+
+it('names a channel it opens from a full-text match until the channel list loads', () => {
+  mocks.fullTextItems = [salesChannel];
+  SearchState.setQuery('sal');
+  SearchState.searchFullText('all');
+  render(() => <MobileSearchResults />);
+  fireEvent.click(screen.getByRole('button', { name: 'sales snippet' }));
+  expect(mocks.open).toHaveBeenCalledWith(
+    salesChannel,
+    expect.objectContaining({ channelFallbackName: 'sales' })
+  );
+});
+
 it('bounds mounted recent rows while keeping the first result usable', () => {
   mocks.items = () =>
     Array.from({ length: 2000 }, (_, index) => ({
