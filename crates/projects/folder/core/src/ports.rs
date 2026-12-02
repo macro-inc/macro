@@ -13,7 +13,7 @@ use entity_access_core::models::{
     EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
 };
 use entity_kind::Entity;
-use entity_mutation::EntityMutationErrorCode;
+use entity_mutation_core::EntityMutationErrorCode;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::{CreationPrincipal, Owner};
 use permissions_types::share_permission::access_level::AccessLevel;

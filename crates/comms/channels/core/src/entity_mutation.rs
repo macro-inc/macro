@@ -5,7 +5,7 @@ use entity_access_core::models::{
     EntityAccessReceipt, MemberParticipantRole, RequiredPermission, ViewOnly,
 };
 use entity_kind::Entity;
-use entity_mutation::{
+use entity_mutation_core::{
     DeleteEntityPermanently, EntityMutationEffect, EntityMutationErrorCode, RenameEntity,
 };
 use uuid::Uuid;

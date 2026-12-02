@@ -46,7 +46,7 @@ uuid = { workspace = true }
 [dev-dependencies]
 entity_access_management_core = { workspace = true, default-features = false, features = ["ports"] }
 entity_access_core = { workspace = true, default-features = false }
-entity_mutation = { workspace = true }
+entity_mutation_core = { workspace = true }
 agent_correlation = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }

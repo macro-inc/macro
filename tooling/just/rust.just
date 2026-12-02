@@ -115,7 +115,7 @@ build_lambdas compiler="":
 
 # Copies over necessary .env files for sqlx tests
 setup_test_envs:
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/contacts_outbound/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/contacts/outbound/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/delete_chat_handler/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_sfs_delete_handler/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/agents/scheduled_action/.env
@@ -132,7 +132,7 @@ setup_test_envs:
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/sha_cleanup_worker/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/roles_and_permissions/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/accounts/teams/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/frecency_outbound/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/frecency/outbound/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/favorites/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/email/reminders/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/slack_integration/.env

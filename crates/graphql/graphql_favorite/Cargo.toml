@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 async-graphql = { workspace = true, features = ["dataloader"] }
-entity_mutation = { workspace = true }
+entity_mutation_core = { workspace = true }
 favorites = { workspace = true, features = [
   "ports",
 ] }

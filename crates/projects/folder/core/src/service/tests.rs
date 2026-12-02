@@ -13,7 +13,7 @@ use entity_access_core::models::{
 };
 use entity_access_management_core::models::EntityAccessManagementError;
 use entity_access_management_core::ports::EntityAccessManagementService;
-use entity_mutation::{EntityMutationEffect, RestoreEntity};
+use entity_mutation_core::{EntityMutationEffect, RestoreEntity};
 use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::{CreationPrincipal, Owner};

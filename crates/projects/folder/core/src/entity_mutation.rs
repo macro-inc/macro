@@ -7,7 +7,7 @@ use entity_access_core::models::{
 };
 use entity_access_management_core::ports::EntityAccessManagementService;
 use entity_kind::{Entity, EntityType};
-use entity_mutation::{
+use entity_mutation_core::{
     DeleteEntityPermanently, EntityMutationEffect, EntityMutationErrorCode, MoveEntity,
     RenameEntity, RestoreEntity, TrashEntity, UpdateEntitySharePolicy,
     capability::MoveEntityRequest, project_refs,

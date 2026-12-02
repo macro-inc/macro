@@ -1,7 +1,7 @@
 //! Unified entity-mutation capability impls for email threads.
 
 use entity_access_core::models::EditAccessLevel;
-use entity_mutation::{
+use entity_mutation_core::{
     EntityMutationEffect, EntityMutationErrorCode, MoveEntity, capability::MoveEntityRequest,
     project_refs,
 };

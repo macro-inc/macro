@@ -24,6 +24,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`entity_access_management/core`](entity_access_management/core/AGENTS.md) (package `entity_access_management_core`) | Part of `entity_access_management`: the domain: models, ports and services. No I/O. |
 | [`entity_access_management/outbound`](entity_access_management/outbound/AGENTS.md) (package `entity_access_management_outbound`) | Part of `entity_access_management`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`entity_mutation`](entity_mutation/AGENTS.md) | Shared infrastructure used across every entity-owning feature: the canonical mutation vocabulary (`rename`, `move`, `trash`, `restore`, `duplicate`, `permanently … |
+| [`entity_mutation/core`](entity_mutation/core/AGENTS.md) (package `entity_mutation_core`) | Part of `entity_mutation`: the domain: models, ports and services. No I/O. |
 | [`entity_registry`](entity_registry/AGENTS.md) | Shared infrastructure used across every owned-entity feature: the owning crate for the `entity` table, recording one owner per in-scope resource, plus the owner-grant … |
 | [`entity_registry/core`](entity_registry/core/AGENTS.md) (package `entity_registry_core`) | Part of `entity_registry`: the domain: models, ports and services. No I/O. |
 | [`entity_registry/inbound`](entity_registry/inbound/AGENTS.md) (package `entity_registry_inbound`) | Part of `entity_registry`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
@@ -38,9 +39,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`foreign_entity/inbound`](foreign_entity/inbound/AGENTS.md) (package `foreign_entity_inbound`) | Part of `foreign_entity`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`foreign_entity/outbound`](foreign_entity/outbound/AGENTS.md) (package `foreign_entity_outbound`) | Part of `foreign_entity`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`frecency`](frecency/AGENTS.md) | A facade that re-exports the split frecency crates under their old module paths (`frecency::domain` = `frecency_core`, `frecency::outbound` = `frecency_outbound` … |
-| [`frecency_core`](frecency_core/AGENTS.md) | Shared infrastructure for Search/Soup ranking and other item lists: frecency (frequency + recency) scoring. |
-| [`frecency_inbound`](frecency_inbound/AGENTS.md) | Part of frecency scoring: the polling worker that periodically drives `frecency_core`'s event aggregator and persists aggregate scores. |
-| [`frecency_outbound`](frecency_outbound/AGENTS.md) | Part of frecency scoring: the adapters behind `frecency_core`'s ports. |
+| [`frecency/core`](frecency/core/AGENTS.md) (package `frecency_core`) | Shared infrastructure for Search/Soup ranking and other item lists: frecency (frequency + recency) scoring. |
+| [`frecency/inbound`](frecency/inbound/AGENTS.md) (package `frecency_inbound`) | Part of frecency scoring: the polling worker that periodically drives `frecency_core`'s event aggregator and persists aggregate scores. |
+| [`frecency/outbound`](frecency/outbound/AGENTS.md) (package `frecency_outbound`) | Part of frecency scoring: the adapters behind `frecency_core`'s ports. |
 | [`roles_and_permissions`](roles_and_permissions/AGENTS.md) | Part of shared infrastructure. |
 | [`roles_and_permissions/core`](roles_and_permissions/core/AGENTS.md) (package `roles_and_permissions_core`) | Part of `roles_and_permissions`: the domain: models, ports and services. No I/O. |
 | [`roles_and_permissions/outbound`](roles_and_permissions/outbound/AGENTS.md) (package `roles_and_permissions_outbound`) | Part of `roles_and_permissions`: the outbound adapters behind the core's ports: storage, queues and external clients. |

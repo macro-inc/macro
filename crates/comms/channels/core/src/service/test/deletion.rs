@@ -376,7 +376,7 @@ async fn workspace_admin_cannot_delete_direct_agent_conversation() {
 #[tokio::test]
 async fn permanent_delete_checks_team_authority_after_view_access() {
     use entity_access_core::models::{Entity, EntityPermission, ViewOnly};
-    use entity_mutation::DeleteEntityPermanently;
+    use entity_mutation_core::DeleteEntityPermanently;
 
     for allowed in [true, false] {
         let channel_id = Uuid::now_v7();

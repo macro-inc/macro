@@ -17,7 +17,7 @@ use std::sync::Arc;
 use ai_toolset::AsyncToolCollection;
 use bot_id::BotId;
 use entity_access::domain::ports::EntityAccessService;
-use entity_mutation::{
+use entity_mutation_core::{
     DuplicateEntity, MoveEntity, RenameEntity, TrashEntity, UpdateEntitySharePolicy,
 };
 

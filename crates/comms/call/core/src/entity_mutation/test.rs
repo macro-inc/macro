@@ -1,4 +1,4 @@
-use entity_mutation::EntityMutationErrorCode;
+use entity_mutation_core::EntityMutationErrorCode;
 
 use crate::models::CallError;
 

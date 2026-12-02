@@ -1,7 +1,7 @@
 //! Document-storage router for the unified entity mutation domain port.
 //!
 //! This service is deliberately thin: each domain crate implements the
-//! capability traits in [`entity_mutation::capability`] and owns its own
+//! capability traits in [`entity_mutation_core::capability`] and owns its own
 //! mapping onto its service methods, preconditions, and errors. The router
 //! resolves access receipts (typed per capability by each impl's associated
 //! `Receipt`), enforces the batch contract (ordering, bounded concurrency,
@@ -32,7 +32,7 @@ use entity_access::domain::{
     ports::EntityAccessService,
 };
 use entity_kind::{Entity, EntityAppearance, EntityType};
-use entity_mutation::{
+use entity_mutation_core::{
     DeleteEntityPermanently, DuplicateEntity, DuplicateEntityRequest, EntityMutationActor,
     EntityMutationEffect, EntityMutationErrorCode, EntityMutationService, EntityMutationSuccess,
     MoveEntity, MoveEntityRequest, MutateEntitiesResult, RenameEntity, RenameEntityRequest,

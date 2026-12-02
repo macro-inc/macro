@@ -38,7 +38,7 @@ chrono = { workspace = true }
 connection_core = { workspace = true, default-features = false, features = ["ports"] }
 entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
 entity_kind = { workspace = true }
-entity_mutation = { workspace = true }
+entity_mutation_core = { workspace = true }
 filter_ast = { workspace = true }
 futures = { workspace = true, optional = true }
 invite_email = { workspace = true }

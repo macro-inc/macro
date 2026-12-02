@@ -7,7 +7,7 @@ version = "0.1.0"
 [features]
 scheduling = ["outbound"]
 ai_tools = ["ports"]
-entity_mutation = ["dep:entity_mutation", "ports"]
+entity_mutation = ["dep:entity_mutation_core", "ports"]
 inbound = ["ports"]
 gateway = ["dep:serde_json", "outbound"]
 outbound = ["ports"]
@@ -33,7 +33,7 @@ databases_core = { workspace = true, default-features = false }
 databases_types = { workspace = true }
 entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
 entity_kind = { workspace = true }
-entity_mutation = { workspace = true, optional = true }
+entity_mutation_core = { workspace = true, optional = true }
 forms_types = { workspace = true }
 loro = { workspace = true, optional = true }
 macro_event_broker_core = { workspace = true, default-features = false }

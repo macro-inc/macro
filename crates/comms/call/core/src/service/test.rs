@@ -10,7 +10,7 @@ use entity_access_core::models::{
     EditAccessLevel, EntityAccessReceipt, EntityType, ViewAccessLevel,
 };
 use entity_access_core::ports::NoOpEntityAccessService;
-use entity_mutation::{DeleteEntityPermanently, UpdateEntitySharePolicy};
+use entity_mutation_core::{DeleteEntityPermanently, UpdateEntitySharePolicy};
 use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -2630,7 +2630,7 @@ async fn standalone_call_team_memory_enable_is_forbidden_through_generic_share_p
                 team_share_request(Some(AccessLevel::View)),
             )
             .await,
-        Err(entity_mutation::EntityMutationErrorCode::Forbidden(_))
+        Err(entity_mutation_core::EntityMutationErrorCode::Forbidden(_))
     ));
     assert!(events.events().is_empty());
 }
@@ -2750,7 +2750,7 @@ async fn graphql_team_sharing_still_rejects_active_calls() {
 
     assert!(matches!(
         error,
-        entity_mutation::EntityMutationErrorCode::Conflict(_)
+        entity_mutation_core::EntityMutationErrorCode::Conflict(_)
     ));
     assert!(event_broker.events().is_empty());
 }

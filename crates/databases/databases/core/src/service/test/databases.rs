@@ -646,7 +646,7 @@ async fn appearance_validates_and_emits_only_changed_metadata() {
 #[cfg(feature = "entity_mutation")]
 #[tokio::test]
 async fn moving_a_database_files_it_and_names_both_folders() {
-    use entity_mutation::{EntityMutationEffect, MoveEntity, capability::MoveEntityRequest};
+    use entity_mutation_core::{EntityMutationEffect, MoveEntity, capability::MoveEntityRequest};
 
     let seeded = seeded().await;
     let (svc, database_id) = (seeded.service, seeded.database_id);
@@ -699,7 +699,7 @@ async fn moving_a_database_files_it_and_names_both_folders() {
 #[cfg(feature = "entity_mutation")]
 #[tokio::test]
 async fn a_trashed_database_cannot_be_moved() {
-    use entity_mutation::{MoveEntity, capability::MoveEntityRequest};
+    use entity_mutation_core::{MoveEntity, capability::MoveEntityRequest};
 
     let seeded = seeded().await;
     let (svc, database_id) = (seeded.service, seeded.database_id);
@@ -720,7 +720,7 @@ async fn a_trashed_database_cannot_be_moved() {
         .unwrap_err();
     assert!(matches!(
         error,
-        entity_mutation::EntityMutationErrorCode::NotFound(_)
+        entity_mutation_core::EntityMutationErrorCode::NotFound(_)
     ));
 }
 

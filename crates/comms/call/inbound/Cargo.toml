@@ -43,7 +43,7 @@ axum = { workspace = true, optional = true }
 call_core = { workspace = true, default-features = false, features = ["ports"] }
 chrono = { workspace = true }
 entity_access = { workspace = true, features = ["ports"] }
-entity_mutation = { workspace = true }
+entity_mutation_core = { workspace = true }
 ip_extractor = { workspace = true, optional = true }
 item_filters = { workspace = true, default-features = true }
 macro_authorization = { workspace = true, optional = true, features = ["axum"] }

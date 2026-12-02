@@ -4,7 +4,7 @@ use async_graphql::{
     Context, EmptySubscription, MaybeUndefined, Object, Request, Schema, SimpleObject, value,
 };
 use entity_kind::{Entity, EntityType};
-use entity_mutation::{
+use entity_mutation_core::{
     EntityMutationActor, EntityMutationEffect, UnavailableEntityMutationService,
 };
 use graphql_permission::GraphqlEntityAccessLevel;

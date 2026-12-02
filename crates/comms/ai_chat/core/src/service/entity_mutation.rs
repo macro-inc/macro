@@ -4,7 +4,7 @@ use entity_access_core::models::{
     AccessError, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
 };
 use entity_kind::{Entity, EntityType};
-use entity_mutation::{
+use entity_mutation_core::{
     DeleteEntityPermanently, DuplicateEntity, EntityMutationEffect, EntityMutationErrorCode,
     MoveEntity, RenameEntity, RestoreEntity, TrashEntity, UpdateEntitySharePolicy,
     capability::MoveEntityRequest, project_refs,

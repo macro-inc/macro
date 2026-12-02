@@ -36,9 +36,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`connection/core`](connection/core/AGENTS.md) (package `connection_core`) | Part of `connection`: the domain: models, ports and services. No direct adapter I/O. |
 | [`connection/outbound`](connection/outbound/AGENTS.md) (package `connection_outbound`) | Part of `connection`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`contacts`](contacts/AGENTS.md) | A facade that re-exports the split contacts crates under their old module paths (`contacts::domain` = `contacts_core`, `contacts::inbound` = `contacts_inbound` … |
-| [`contacts_core`](contacts_core/AGENTS.md) | Part of Contacts: the contact graph, meaning who each user knows, built from message and call activity and explicit relationships. |
-| [`contacts_inbound`](contacts_inbound/AGENTS.md) | Part of Contacts: the HTTP handlers, router, DTOs and swagger (feature `axum`) and the SQS worker that ingests contact-affecting events (feature `worker`), both driving … |
-| [`contacts_outbound`](contacts_outbound/AGENTS.md) | Part of Contacts: the adapters behind `contacts_core`'s ports. |
+| [`contacts/core`](contacts/core/AGENTS.md) (package `contacts_core`) | Part of Contacts: the contact graph, meaning who each user knows, built from message and call activity and explicit relationships. |
+| [`contacts/inbound`](contacts/inbound/AGENTS.md) (package `contacts_inbound`) | Part of Contacts: the HTTP handlers, router, DTOs and swagger (feature `axum`) and the SQS worker that ingests contact-affecting events (feature `worker`), both driving … |
+| [`contacts/outbound`](contacts/outbound/AGENTS.md) (package `contacts_outbound`) | Part of Contacts: the adapters behind `contacts_core`'s ports. |
 | [`external_chat`](external_chat/AGENTS.md) | External chats: a chat from another messaging service (WhatsApp is the one provider) added to Macro as an independently shared `ExternalChat` entity. |
 | [`external_chat/core`](external_chat/core/AGENTS.md) (package `external_chat_core`) | Part of `external_chat`: the domain: models, ports and services. No I/O. |
 | [`external_chat/inbound`](external_chat/inbound/AGENTS.md) (package `external_chat_inbound`) | Part of `external_chat`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

@@ -31,7 +31,7 @@ bulk_upload_types = { workspace = true }
 chrono = { workspace = true }
 entity_access = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
-entity_mutation = { workspace = true }
+entity_mutation_core = { workspace = true }
 entity_registry = { workspace = true, optional = true }
 folder_core = { workspace = true, default-features = false, features = ["ports"] }
 macro_authorization = { workspace = true, optional = true, features = ["axum"] }
