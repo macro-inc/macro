@@ -23,6 +23,8 @@ import stoppedText from './listener-stopped.md' with { type: 'text' };
 import wakeText from './listener-wake.md' with { type: 'text' };
 import { target } from './pin.ts';
 import {
+  type CredentialsLogEntry,
+  type ListenerOutcome,
   type OpenSocket,
   parsedJson,
   queue,
@@ -54,7 +56,7 @@ export type ListenerPorts = {
   readonly clock: Clock;
   /** A number in [0, 1), for spreading reconnects. */
   readonly jitter: () => number;
-  readonly log: (entry: Readonly<Record<string, string | number>>) => void;
+  readonly log: (entry: CredentialsLogEntry) => void;
   /** Calls `changed` with an item's id whenever the vault says it changed. */
   readonly follow: (changed: (itemId: string) => void) => void;
   readonly trace: Trace;
@@ -130,18 +132,6 @@ export const invalidListener = (
     return 'open.url: a listener socket must be wss (or give urlFrom with an https call)';
   return undefined;
 };
-
-/** What can happen to a listener, as its log lines say. */
-type ListenerOutcome =
-  | 'declared'
-  | 'removed'
-  | 'open'
-  | 'closed'
-  | 'retry'
-  | 'stopped'
-  | 'failed'
-  | 'capped'
-  | 'uncounted';
 
 export const listeners = (ports: ListenerPorts) => {
   /** One line in the credentials log about a listener: its name and what happened. */
@@ -321,7 +311,8 @@ export const listeners = (ports: ListenerPorts) => {
         span.set('credentials.team_id', spec.open.credential.item.teamId);
         const opened = await open(spec);
         if (opened.kind === 'refused') {
-          span.set('credentials.outcome', opened.lasting ? 'stopped' : 'retry');
+          const ended: ListenerOutcome = opened.lasting ? 'stopped' : 'retry';
+          span.set('credentials.outcome', ended);
           if (stopped) return { next: 'stop' };
           if (opened.lasting) {
             span.fail?.('credential_listener_refused');
@@ -337,7 +328,8 @@ export const listeners = (ports: ListenerPorts) => {
         }
         if (stopped) {
           opened.socket.close();
-          span.set('credentials.outcome', 'stopped');
+          const ended: ListenerOutcome = 'stopped';
+          span.set('credentials.outcome', ended);
           return { next: 'stop' };
         }
         socket = opened.socket;
@@ -353,7 +345,8 @@ export const listeners = (ports: ListenerPorts) => {
         }
         socket = undefined;
         span.set('credentials.messages', messages);
-        span.set('credentials.outcome', 'closed');
+        const ended: ListenerOutcome = 'closed';
+        span.set('credentials.outcome', ended);
         if (stopped) return { next: 'stop' };
         noted(spec.name, 'closed');
         const healthy =

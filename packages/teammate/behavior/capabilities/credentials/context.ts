@@ -23,6 +23,7 @@ import {
 } from './config.ts';
 import { listeners } from './listeners.ts';
 import {
+  type CredentialsLogEntry,
   type FetchCredential,
   type OpenSocket,
   queue,
@@ -94,7 +95,9 @@ const makePorts = (
     };
   }
 
-  const log = (entry: Readonly<Record<string, string | number>>) => {
+  // A log line that can't be written has nowhere else to go, and must not
+  // fail the credential call it records.
+  const log = (entry: CredentialsLogEntry) => {
     base.log.event(logStream, entry).catch(() => undefined);
   };
 

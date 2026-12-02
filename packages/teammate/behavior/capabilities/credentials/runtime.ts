@@ -103,8 +103,52 @@ export type RuntimePorts = {
   readonly clock: Pick<Clock, 'now'>;
   readonly trace: Trace;
   /** One line in the credentials log: ids and outcomes only. */
-  readonly log: (entry: Readonly<Record<string, string | number>>) => void;
+  readonly log: (entry: CredentialsLogEntry) => void;
 };
+
+/** What can happen to a listener, as its log lines and spans say. */
+export type ListenerOutcome =
+  | 'declared'
+  | 'removed'
+  | 'open'
+  | 'closed'
+  | 'retry'
+  | 'stopped'
+  | 'failed'
+  | 'capped'
+  | 'uncounted'
+  | 'restart_failed';
+
+/** One line in the credentials log: what was done, the opaque ids it concerns, how it ended, and an error's class. Never a value, URL or name. */
+export type CredentialsLogEntry =
+  | {
+      readonly op: 'request';
+      readonly item: string;
+      readonly outcome: RequestOutcome;
+    }
+  | {
+      readonly op: 'socket';
+      readonly item: string;
+      readonly outcome: SocketOutcome;
+    }
+  | {
+      readonly op: 'listener';
+      /** The listener's name, or for a failed restart the item whose listeners it was. */
+      readonly listener?: string;
+      readonly item?: string;
+      readonly outcome: ListenerOutcome;
+      readonly error?: string;
+    }
+  | {
+      readonly op: 'fetch';
+      readonly outcome: 'unexpected';
+      readonly error: string;
+    }
+  | {
+      readonly op: 'changes';
+      readonly outcome: 'unavailable';
+      readonly error: string;
+    };
 
 /** A request a script makes with a credential. */
 export type HttpRequest = {
@@ -243,7 +287,7 @@ export const refusalText = (
 
 /** The vault's selector for a field of an item of `kind`, or undefined if it has none. */
 export const selectorOf = (
-  kind: string,
+  kind: ItemKind,
   field: CredentialField
 ): Selector | undefined =>
   match({ kind, field })
@@ -341,6 +385,9 @@ type RequestOutcome =
   | 'unreachable'
   | 'redirected'
   | 'sent';
+
+/** How opening a script's or a listener's socket ended. */
+type SocketOutcome = 'refused' | 'open' | 'closed';
 
 export const runtime = (ports: RuntimePorts) => {
   const cache = new Map<string, Cached>();
@@ -532,7 +579,14 @@ export const runtime = (ports: RuntimePorts) => {
               signal: AbortSignal.timeout(limits.timeoutMs),
             })
           )
-          .catch(() => undefined);
+          // Its error class goes on the span: the message could quote the URL.
+          .catch((error: unknown) => {
+            span.set(
+              'credentials.error',
+              error instanceof Error ? error.name : typeof error
+            );
+            return undefined;
+          });
         if (response === undefined) {
           outcome('unreachable');
           span.fail?.('credential_host_unreachable');
@@ -627,12 +681,9 @@ export const runtime = (ports: RuntimePorts) => {
           withCredential(input.headers ?? {}, held.use.scheme, held.value)
         );
         const opened = await opening(socket);
-        span.set('credentials.outcome', opened ? 'open' : 'closed');
-        ports.log({
-          op: 'socket',
-          item: item.itemId,
-          outcome: opened ? 'open' : 'closed',
-        });
+        const ended: SocketOutcome = opened ? 'open' : 'closed';
+        span.set('credentials.outcome', ended);
+        ports.log({ op: 'socket', item: item.itemId, outcome: ended });
         if (!opened)
           return refused(
             item,
