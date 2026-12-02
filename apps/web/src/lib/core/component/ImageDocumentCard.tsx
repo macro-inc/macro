@@ -41,8 +41,8 @@ export function ImageDocumentPreviewStatus(props: {
 
 /**
  * The card's preview area. It keeps one height whether it shows the pending
- * status or the image, and the image is contained in it, so loading never
- * changes the card's height. The card's width is its own, not its image's,
+ * status or the image, and the image fits inside it (a small one keeps its
+ * own size), so loading never changes the card's height. The card's width is its own, not its image's,
  * so a row of cards never rewraps either.
  */
 function ImageDocumentPreviewFrame(props: ParentProps) {
@@ -52,6 +52,22 @@ function ImageDocumentPreviewFrame(props: ParentProps) {
       data-image-document-preview
     >
       {props.children}
+    </div>
+  );
+}
+
+/**
+ * An image document's card before its preview says it is a readable image:
+ * the same size as the card, fetching nothing and opening nothing, so the
+ * real card replaces it without moving anything.
+ */
+export function ImageDocumentCardPlaceholder(props: { fileName: string }) {
+  return (
+    <div class="w-112 max-w-full overflow-hidden rounded-xl border border-edge-muted">
+      <ImageDocumentCardHeader fileName={props.fileName} />
+      <ImageDocumentPreviewFrame>
+        <ImageDocumentPreviewStatus />
+      </ImageDocumentPreviewFrame>
     </div>
   );
 }
@@ -99,7 +115,7 @@ export function ImageDocumentCard(props: {
             <img
               src={url()}
               alt={props.fileName}
-              class="block size-full object-contain"
+              class="block max-h-full max-w-full object-contain"
               onError={() => setFailedUrl(url())}
             />
           </Show>
