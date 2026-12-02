@@ -77,6 +77,21 @@ test('Auto sends a coding prompt to the coding agent and any other to Macro', as
   ).toBeVisible();
 });
 
+test('Auto sends to Macro when the choice gets no answer', async ({ page }) => {
+  await mockServices(page);
+  // Never answered: the app gives the request up after 3s and sends as Chat.
+  await page.route('**/agent-mode-choice', () => {});
+  await page.goto('/');
+  await page.getByRole('textbox').first().click();
+  await page.keyboard.type('fix the flaky build', { delay: 30 });
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(
+    page
+      .getByRole('region', { name: 'Started' })
+      .getByText('Started Macro: fix the flaky build')
+  ).toBeVisible({ timeout: 10_000 });
+});
+
 test('the repository toggle starts a coding agent and turns off again', async ({
   page,
 }) => {
