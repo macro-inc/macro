@@ -11,6 +11,7 @@ mod test;
 
 mod agent_conversation;
 mod auto_archive;
+mod lineage;
 mod pull_request;
 mod queue;
 mod recovery;

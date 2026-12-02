@@ -171,3 +171,97 @@ async fn an_agent_and_its_lineage_read_back_as_stored(pool: PgPool) {
 
     assert_eq!(session.origin, origin);
 }
+
+async fn stored_depth(pool: &PgPool, session: AgentSessionId) -> i16 {
+    sqlx::query_scalar!(
+        r#"
+        SELECT source.depth
+        FROM agent_session session
+        JOIN agent_session_source source ON source.id = session.source_id
+        WHERE session.id = $1
+        "#,
+        session.as_uuid(),
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_session_an_agent_opens_is_one_deeper_than_the_session_it_acted_from(pool: PgPool) {
+    let repo = test_repo(&pool);
+    let bot = create_test_bot(&pool).await;
+    let root = Root::Person { user: user() };
+
+    let asked = AgentSessionRepo::create(
+        &repo,
+        CreateAgentSessionParams {
+            origin: TriggerOrigin::Requested { by: user() },
+            ..new_session(bot, None, None)
+        },
+    )
+    .await
+    .unwrap();
+    let assigned_by_agent = |acting: AgentSessionId, task: &str| TriggerOrigin::TaskAssigned {
+        by: Caller::Agent(AgentActor {
+            bot,
+            on_behalf_of: user(),
+            lineage: Lineage::Session {
+                session: acting.as_uuid(),
+                root: root.clone(),
+            },
+        }),
+        task: task.to_owned(),
+    };
+    let child = AgentSessionRepo::create(
+        &repo,
+        CreateAgentSessionParams {
+            origin: assigned_by_agent(asked.id, "task-1"),
+            ..new_session(bot, None, None)
+        },
+    )
+    .await
+    .unwrap();
+    let grandchild = AgentSessionRepo::create(
+        &repo,
+        CreateAgentSessionParams {
+            origin: assigned_by_agent(child.id, "task-2"),
+            ..new_session(bot, None, None)
+        },
+    )
+    .await
+    .unwrap();
+    let unattributed = AgentSessionRepo::create(
+        &repo,
+        CreateAgentSessionParams {
+            origin: TriggerOrigin::TaskAssigned {
+                by: Caller::Agent(AgentActor {
+                    bot,
+                    on_behalf_of: user(),
+                    lineage: Lineage::Unattributed,
+                }),
+                task: "task-3".to_owned(),
+            },
+            ..new_session(bot, None, None)
+        },
+    )
+    .await
+    .unwrap();
+    let dispatched = AgentSessionRepo::create(
+        &repo,
+        CreateAgentSessionParams {
+            origin: TriggerOrigin::Dispatched {
+                on_behalf_of: user(),
+            },
+            ..new_session(bot, None, None)
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(stored_depth(&pool, asked.id).await, 0);
+    assert_eq!(stored_depth(&pool, child.id).await, 1);
+    assert_eq!(stored_depth(&pool, grandchild.id).await, 2);
+    assert_eq!(stored_depth(&pool, unattributed.id).await, 1);
+    assert_eq!(stored_depth(&pool, dispatched.id).await, 1);
+}

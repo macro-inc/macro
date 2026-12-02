@@ -81,6 +81,92 @@ impl TriggerOrigin {
     pub fn is_unknown(&self) -> bool {
         matches!(self, Self::Unknown)
     }
+
+    /// The first non-agent cause of the session's work: the person who
+    /// acted, the root of the acting agent's chain, the person an
+    /// unattributed agent or a tool acted for, or the routine that fired.
+    /// `None` when the origin is not known.
+    #[must_use]
+    pub fn chain_root(&self) -> Option<Root> {
+        match self {
+            Self::Mentioned { by, .. }
+            | Self::TaskAssigned { by, .. }
+            | Self::ProjectInherited { by, .. } => Some(match by {
+                Caller::Person { user } => Root::Person { user: user.clone() },
+                Caller::Agent(AgentActor {
+                    on_behalf_of,
+                    lineage,
+                    ..
+                }) => match lineage {
+                    Lineage::Session { root, .. } => root.clone(),
+                    Lineage::Unattributed => Root::Person {
+                        user: on_behalf_of.clone(),
+                    },
+                },
+            }),
+            Self::Conversation { by, .. } | Self::Requested { by } => {
+                Some(Root::Person { user: by.clone() })
+            }
+            Self::Dispatched { on_behalf_of } => Some(Root::Person {
+                user: on_behalf_of.clone(),
+            }),
+            Self::Routine { routine, .. } => Some(Root::Routine { routine: *routine }),
+            Self::Unknown => None,
+        }
+    }
+
+    /// Whether the session was caused by another's action rather than asked
+    /// for: a mention, a task assignment, a project's inherited assignment,
+    /// or work a tool handed an agent. A conversation, a direct request and
+    /// a routine are asked for by the person or routine itself.
+    #[must_use]
+    pub fn caused_by_action(&self) -> bool {
+        match self {
+            Self::Mentioned { .. }
+            | Self::TaskAssigned { .. }
+            | Self::ProjectInherited { .. }
+            | Self::Dispatched { .. } => true,
+            Self::Conversation { .. }
+            | Self::Requested { .. }
+            | Self::Routine { .. }
+            | Self::Unknown => false,
+        }
+    }
+
+    /// The agent whose action opened the session, when an agent's did.
+    #[must_use]
+    pub fn acting_agent(&self) -> Option<&AgentActor> {
+        match self {
+            Self::Mentioned { by, .. }
+            | Self::TaskAssigned { by, .. }
+            | Self::ProjectInherited { by, .. } => match by {
+                Caller::Agent(agent) => Some(agent),
+                Caller::Person { .. } => None,
+            },
+            Self::Conversation { .. }
+            | Self::Requested { .. }
+            | Self::Dispatched { .. }
+            | Self::Routine { .. }
+            | Self::Unknown => None,
+        }
+    }
+
+    /// The agent whose action opened the session, when an agent's did.
+    pub fn acting_agent_mut(&mut self) -> Option<&mut AgentActor> {
+        match self {
+            Self::Mentioned { by, .. }
+            | Self::TaskAssigned { by, .. }
+            | Self::ProjectInherited { by, .. } => match by {
+                Caller::Agent(agent) => Some(agent),
+                Caller::Person { .. } => None,
+            },
+            Self::Conversation { .. }
+            | Self::Requested { .. }
+            | Self::Dispatched { .. }
+            | Self::Routine { .. }
+            | Self::Unknown => None,
+        }
+    }
 }
 
 /// Who did something that opened a session.

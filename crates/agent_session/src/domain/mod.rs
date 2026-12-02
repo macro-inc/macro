@@ -16,6 +16,8 @@ pub mod events;
 pub mod lifecycle;
 /// Lifecycle events as their owner's activity.
 pub mod lifecycle_activity;
+/// The session an agent acted from.
+pub mod lineage;
 pub mod model;
 #[cfg(feature = "admission")]
 pub mod name_generation;
