@@ -9,10 +9,8 @@ use feature_flags::{FeatureFlags, FlagSnapshot, FlagValue};
 
 /// Per-user rollout key shared with the web registry.
 pub const PASSWORDS_FLAG: &str = "enable-passwords-v1";
-/// Agent vault rollout key; agent routes require it with `PASSWORDS_FLAG`
-/// and [`AGENT_TEAMMATES_FLAG`].
-pub const AGENT_VAULT_FLAG: &str = "enable-agent-vault";
-/// The agent teammates product flag: no agent vault without it.
+/// The agent teammates product flag: agent routes require it with
+/// `PASSWORDS_FLAG`. There is no separate agent vault flag.
 pub use agent_credentials::AGENT_TEAMMATES_FLAG;
 
 /// Human admission backed by the shared strict feature-flag transport.
@@ -45,9 +43,7 @@ impl<F: FeatureFlags> Availability for PasswordAvailability<F> {
 }
 
 fn agent_vault(flags: &FlagSnapshot) -> bool {
-    flags.is_enabled(AGENT_TEAMMATES_FLAG)
-        && flags.is_enabled(PASSWORDS_FLAG)
-        && flags.is_enabled(AGENT_VAULT_FLAG)
+    flags.is_enabled(AGENT_TEAMMATES_FLAG) && flags.is_enabled(PASSWORDS_FLAG)
 }
 
 #[async_trait]
@@ -75,7 +71,6 @@ impl FeatureFlags for LocalPasswordsFlags {
     ) -> Result<FlagSnapshot, rootcause::Report> {
         Ok(FlagSnapshot::new([
             (PASSWORDS_FLAG.into(), FlagValue::Boolean(true)),
-            (AGENT_VAULT_FLAG.into(), FlagValue::Boolean(true)),
             (AGENT_TEAMMATES_FLAG.into(), FlagValue::Boolean(true)),
         ]))
     }

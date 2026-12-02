@@ -113,7 +113,7 @@ The agent changes its code in a worktree under `.worktrees/` and lands it:
 
 The `secrets` capability uses the team vault's agent API (document storage
 service) with the agent's key, behind `enable-agent-teammates` and
-`enable-agent-vault`, enforced by the
+`enable-passwords-v1`, enforced by the
 vault and checked by the capability. It searches items (never values),
 copies a field or a TOTP code to the X clipboard (one paste or 20 s),
 creates and updates items, and requests access, learning the owner's answer
@@ -214,5 +214,7 @@ The agent's account appears only as a hash.
   left the team still decides; once the creator's account is deleted, the
   team's owner decides. A missing row, an unreachable flag service, or the
   flag off all mean off.
-- `enable-agent-vault`: the secrets capability, with `enable-passwords-v1`.
-  The vault reads both on the agent's creator (or team owner), like the rest.
+- `enable-passwords-v1`: the Passwords product, which the secrets capability
+  also needs while it gates people. The vault reads it with
+  `enable-agent-teammates` on the agent's creator (or team owner), like the
+  rest. There is no separate agent vault flag.

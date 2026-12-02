@@ -40,7 +40,7 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `people`    | Remember the people it talks with, in its private state                 | nothing                             |
 | `heartbeat` | Schedules, its own clock, and changing its own code (`commit`, `land`)  | nothing                             |
 | `tools`     | Its credentials, by name                                                | nothing                             |
-| `secrets`   | The team's vault: search, copy a field or TOTP code to the clipboard, create and update, request access; never a value | `enable-passwords-v1` and `enable-agent-vault` for the agent's creator; `xclip` and `timeout` on the computer |
+| `secrets`   | The team's vault: search, copy a field or TOTP code to the clipboard, create and update, request access; never a value | `enable-agent-teammates` and `enable-passwords-v1` for the agent's creator; `xclip` and `timeout` on the computer |
 | `calls`     | Join, place and leave Macro calls with a voice; post in a call's chat   | nothing (speech is Macro's gateway) |
 | `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, screenshot | `chromium` on the computer, `DISPLAY` |
 | `mailbox`   | Its own email address: read its mailbox, send and reply from it | nothing (Macro makes the mailbox on first use) |
