@@ -3,6 +3,7 @@ import { config as makeConfig } from '../behavior/context/config.ts';
 import { memoryCredentials } from '../behavior/context/credentials.ts';
 import type { Base } from '../behavior/context/index.ts';
 import { log as makeLog } from '../behavior/context/log.ts';
+import type { WorkLogRow } from '../behavior/context/work-log.ts';
 import type { Settings } from '../behavior/context/settings.ts';
 import { state as makeState } from '../behavior/context/state.ts';
 import { type FixedClock, fixedClock } from './clock.ts';
@@ -31,6 +32,8 @@ export type FakeContext = Base & {
   readonly files: MemoryDisk;
   readonly clock: FixedClock;
   readonly shell: FakeShell;
+  /** The work log rows written, in order. */
+  readonly workLogged: WorkLogRow[];
 };
 
 /**
@@ -50,6 +53,7 @@ export const fakeContext = (
   const clock = fixedClock(start);
   const disk = memoryDisk({}, clock);
   const shell = fakeShell();
+  const workLogged: WorkLogRow[] = [];
   const configuration = makeConfig({
     root,
     behavior: join(root, 'behavior'),
@@ -75,12 +79,17 @@ export const fakeContext = (
     environment: async () => ({}),
     relay: unexpected('relay'),
     relayed: async () => ({}),
+    workLog: async (row) => {
+      workLogged.push(row);
+      return 'written';
+    },
     trace: passthrough,
     sandbox: [],
     browserEndpoint: 'http://127.0.0.1:9222',
     disk,
     clock,
     shell,
+    workLogged,
     ...parts,
   };
 };

@@ -7,6 +7,11 @@
  */
 import { z } from 'zod';
 import { type Disk, jsonLine } from '../../context/disk.ts';
+import {
+  idOf,
+  maxDetailBytes,
+  type WorkLogRow,
+} from '../../context/work-log.ts';
 
 export const TestLine = z.object({
   /** The commit that was checked. */
@@ -37,3 +42,43 @@ export const recordTests = async (
   file: string,
   line: TestLine
 ): Promise<void> => disk.append(file, jsonLine(TestLine.parse(line)));
+
+const bytes = (value: unknown): number =>
+  new TextEncoder().encode(JSON.stringify(value)).length;
+
+/** The most of a failing name or a reason kept, in characters. */
+const keptName = 200;
+const keptReason = 500;
+
+/**
+ * The line as the work log's Activity row: a summary a person reads, and the
+ * detail the harness takes (`sha`, `outcome`, counts, failing names, `reason`).
+ * The harness refuses a detail past `maxDetailBytes`, so failing names are
+ * dropped from the end until it fits. The id is the commit and outcome's, so a
+ * check repeated on the same commit writes one row.
+ */
+export const workLogRow = (line: TestLine): WorkLogRow => {
+  const reason = line.reason?.slice(0, keptReason);
+  const failing = line.failing.map((name) => name.slice(0, keptName));
+  const detail = (names: readonly string[]) => ({
+    sha: line.sha,
+    outcome: line.outcome,
+    pass: line.pass,
+    fail: line.fail,
+    skip: line.skip,
+    failing: names,
+    ...(reason === undefined ? {} : { reason }),
+  });
+  let kept = failing.length;
+  while (kept > 0 && bytes(detail(failing.slice(0, kept))) > maxDetailBytes)
+    kept -= 1;
+  return {
+    id: idOf(`tests:${line.sha}:${line.outcome}`),
+    kind: 'tests',
+    summary:
+      line.outcome === 'untested'
+        ? `untested: ${reason ?? 'no test beside new code'}`.slice(0, 200)
+        : `${line.pass} passed, ${line.fail} failed`,
+    detail: detail(failing.slice(0, kept)),
+  };
+};

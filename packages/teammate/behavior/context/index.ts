@@ -57,6 +57,7 @@ import {
 import { agentEnvironment } from './identity.ts';
 import { failuresLog, type Log, log as makeLog } from './log.ts';
 import { startRelay } from './relay.ts';
+import { type WorkLogRow, type Written, writeWorkLog } from './work-log.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
 import { timedOut } from './shell.ts';
@@ -96,6 +97,8 @@ export type Base = {
   readonly relay: () => Promise<Relayed>;
   /** The environment a child needs to call back into this agent: see `Wiring.relayed`. */
   readonly relayed: () => Promise<Readonly<Record<string, string>>>;
+  /** Writes a row in the teammate's work log, which its Activity tab shows. */
+  readonly workLog: (row: WorkLogRow) => Promise<Written>;
   /** Spans around an area's operations. */
   readonly trace: Trace;
   /** This process's own recent spans (`startTelemetry` fills it): the agent reads its process's through `telemetry`. */
@@ -513,6 +516,12 @@ export const base = (
       environment: () => agentEnvironment({ config, credentials }),
       relay: async () => given ?? (await ownRelay()),
       relayed,
+      workLog: (row) =>
+        writeWorkLog(
+          async () => given ?? (await ownRelay()),
+          (request) => fetch(request),
+          row
+        ),
       trace,
       ring: watchedRing(spanRing({ clock }), (error) => {
         // `Log.event` never throws.

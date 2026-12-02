@@ -101,6 +101,7 @@ const setup = (trace: Trace = passthrough) => {
       throw new Error('no relay');
     },
     relayed: async () => ({}),
+    workLog: async () => 'written',
     trace,
     effects: unrecorded,
     sandbox: [],

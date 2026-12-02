@@ -13,7 +13,7 @@ import { output } from '../../context/shell.ts';
 import type { People } from '../../contracts.ts';
 import type { Chat } from '../chat/macro.ts';
 import type { JobStore } from '../jobs/store.ts';
-import { recordTests, testsFile } from '../jobs/tests.ts';
+import { recordTests, testsFile, workLogRow } from '../jobs/tests.ts';
 import {
   type RepositoryState,
   repositoryHeading,
@@ -266,6 +266,9 @@ export const landDepsOf = async (
         line
       );
       await log.event('tests', line);
+      const written = await context.workLog(workLogRow(line));
+      if (written === 'refused')
+        await log.event('tests', { op: 'work-log', outcome: 'refused' });
     },
   });
   return {
