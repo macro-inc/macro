@@ -309,3 +309,14 @@ pub enum AgentMailboxError {
     #[error("internal error")]
     Internal(rootcause::Report),
 }
+
+/// A provider call billed as the agent's usage, one unit per call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MailCall {
+    /// The agent's mailbox was made.
+    CreateInbox,
+    /// A message sent or replied to.
+    Send,
+    /// A page of messages listed, or a message read.
+    Read,
+}

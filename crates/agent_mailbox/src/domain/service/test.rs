@@ -270,10 +270,18 @@ fn user(id: &str) -> MacroUserIdStr<'static> {
 }
 
 fn service() -> Service {
-    service_with(FakeRollout(true))
+    service_of(FakeRollout(true), std::sync::Arc::new(Billed::default()))
 }
 
 fn service_with(rollout: FakeRollout) -> Service {
+    service_of(rollout, std::sync::Arc::new(Billed::default()))
+}
+
+fn service_billed(usage: std::sync::Arc<dyn MailUsage>) -> Service {
+    service_of(FakeRollout(true), usage)
+}
+
+fn service_of(rollout: FakeRollout, usage: std::sync::Arc<dyn MailUsage>) -> Service {
     AgentMailboxService::new(
         FakeRepository::default(),
         FakeProvider::default(),
@@ -293,6 +301,7 @@ fn service_with(rollout: FakeRollout) -> Service {
         ])),
         rollout,
         VendorMode::Fake,
+        usage,
     )
 }
 
@@ -537,4 +546,148 @@ fn a_display_name_is_shown_only_when_it_is_safe() {
     );
     assert_eq!(display_name("ＡＤＭＩＮ"), None);
     assert_eq!(display_name("Ada <ada@example.com>"), None);
+}
+
+/// The calls billed, keyed as a ledger keys them: a repeated key is one call.
+#[derive(Default)]
+struct Billed(Mutex<Vec<(String, MailCall, String)>>);
+
+impl Billed {
+    fn calls(&self) -> Vec<MailCall> {
+        let billed = self.0.lock().unwrap();
+        let mut seen = std::collections::HashSet::new();
+        billed
+            .iter()
+            .filter(|(_, _, key)| seen.insert(key.clone()))
+            .map(|(_, call, _)| *call)
+            .collect()
+    }
+}
+
+impl MailUsage for Billed {
+    fn record<'a>(
+        &'a self,
+        agent: &'a MacroUserIdStr<'_>,
+        call: MailCall,
+        key: String,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), rootcause::Report>> + Send + 'a>> {
+        self.0
+            .lock()
+            .unwrap()
+            .push((agent.as_ref().to_owned(), call, key));
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// Fails every record.
+struct Broken;
+
+impl MailUsage for Broken {
+    fn record<'a>(
+        &'a self,
+        _agent: &'a MacroUserIdStr<'_>,
+        _call: MailCall,
+        _key: String,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), rootcause::Report>> + Send + 'a>> {
+        Box::pin(async { Err(rootcause::report!("the ledger is down")) })
+    }
+}
+
+#[tokio::test]
+async fn the_agent_is_billed_once_per_mailbox_and_send_and_per_read() {
+    let billed = std::sync::Arc::new(Billed::default());
+    let service = service_billed(billed.clone());
+    let ada = user("macro|ada@agents.macro.invalid");
+    let address = service.address(&ada).await.unwrap();
+    service.address(&ada).await.unwrap();
+    let inbox = service
+        .provider
+        .lock()
+        .created
+        .values()
+        .next()
+        .unwrap()
+        .id
+        .clone();
+    service.provider.lock().messages.push(MailMessage {
+        id: ProviderMessageId("msg-1".to_owned()),
+        mailbox: inbox,
+        thread_id: None,
+        direction: MessageDirection::Inbound,
+        from: "x@example.com".to_owned(),
+        to: vec![address.address],
+        cc: vec![],
+        subject: "Hi".to_owned(),
+        text_body: Some("Hi".to_owned()),
+        created_at: None,
+    });
+
+    // A retried send under its key is billed once; a reply's check of the
+    // message it answers is not a read.
+    service
+        .send(&ada, Uuid::from_u128(1), message())
+        .await
+        .unwrap();
+    service
+        .send(&ada, Uuid::from_u128(1), message())
+        .await
+        .unwrap();
+    service
+        .list_messages(&ada, MessagePage::default())
+        .await
+        .unwrap();
+    service
+        .read_message(&ada, &ProviderMessageId("msg-1".to_owned()))
+        .await
+        .unwrap();
+    service
+        .reply(
+            &ada,
+            &ProviderMessageId("msg-1".to_owned()),
+            Uuid::from_u128(2),
+            ReplyMessage {
+                text_body: "Hello".to_owned(),
+            },
+        )
+        .await
+        .unwrap();
+    // A human is never billed: nothing is made for them.
+    let _ = service.address(&user("macro|person@example.com")).await;
+
+    assert_eq!(
+        billed.calls(),
+        vec![
+            MailCall::CreateInbox,
+            MailCall::Send,
+            MailCall::Read,
+            MailCall::Read,
+            MailCall::Send,
+        ]
+    );
+    assert!(
+        billed
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(agent, _, _)| agent == ada.as_ref())
+    );
+}
+
+#[tokio::test]
+async fn a_call_whose_record_fails_is_unavailable_and_retried() {
+    let service = service_billed(std::sync::Arc::new(Broken));
+    let ada = user("macro|ada@agents.macro.invalid");
+
+    assert!(matches!(
+        service.address(&ada).await,
+        Err(AgentMailboxError::Unavailable)
+    ));
+    // Not recorded as made: the next call creates under the same key and
+    // bills it again (the same key, so once).
+    assert!(
+        service.repository.state.lock().unwrap().mailboxes[ada.as_ref()]
+            .provider
+            .is_none()
+    );
 }

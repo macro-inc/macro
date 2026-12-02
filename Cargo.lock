@@ -8300,6 +8300,7 @@ dependencies = [
  "unicode-segmentation",
  "url",
  "urlencoding",
+ "usage_ledger",
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",

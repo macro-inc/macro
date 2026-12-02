@@ -40,6 +40,8 @@ the gateway `/email` prefix.
   required; local stacks get the fake vendor's key and URL. A mailbox follows
   its agent creator's `enable-agent-teammates` (`agent_credentials`), so
   without `POSTHOG_API_KEY` every agent mailbox call answers `not_an_agent`.
+  The agent's billed calls go to the usage ledger (`LedgerMailUsage`), paid
+  by its creator (`agent_credentials::AgentCreators`) and kept per agent.
 
 - `src/pubsub/`: SQS pubsub workers, one module per concern — `inbox_sync`,
   `link_manager` (Gmail re-subscribe, health checks, inbox deletion),
