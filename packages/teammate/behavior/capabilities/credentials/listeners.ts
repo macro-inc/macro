@@ -131,7 +131,32 @@ export const invalidListener = (
   return undefined;
 };
 
+/** What can happen to a listener, as its log lines say. */
+type ListenerOutcome =
+  | 'declared'
+  | 'removed'
+  | 'open'
+  | 'closed'
+  | 'retry'
+  | 'stopped'
+  | 'failed'
+  | 'capped'
+  | 'uncounted';
+
 export const listeners = (ports: ListenerPorts) => {
+  /** One line in the credentials log about a listener: its name and what happened. */
+  const noted = (
+    listener: string,
+    outcome: ListenerOutcome,
+    error?: string
+  ): void =>
+    ports.log({
+      op: 'listener',
+      listener,
+      outcome,
+      ...(error === undefined ? {} : { error }),
+    });
+
   const running = new Map<string, { readonly stop: () => void }>();
   // One count update at a time: listeners share the file.
   let counting: Promise<unknown> = Promise.resolve();
@@ -192,7 +217,7 @@ export const listeners = (ports: ListenerPorts) => {
       return;
     }
     if (count === limits.wakesPerDay) {
-      ports.log({ op: 'listener', listener: name, outcome: 'capped' });
+      noted(name, 'capped');
       wakes.push(fill(cappedText, { name, most: String(limits.wakesPerDay) }));
     }
   };
@@ -214,7 +239,7 @@ export const listeners = (ports: ListenerPorts) => {
     const masked = ports.runtime.maskedMessage(text, value);
     // Counted in order behind the other wakes; the next message's ack doesn't wait on it.
     wakeFor(spec.name, summary(masked, spec.wake?.summaryFrom)).catch(() => {
-      ports.log({ op: 'listener', listener: spec.name, outcome: 'uncounted' });
+      noted(spec.name, 'uncounted');
     });
   };
 
@@ -264,7 +289,7 @@ export const listeners = (ports: ListenerPorts) => {
   const end = async (name: string, why: string): Promise<void> => {
     running.delete(name);
     await write((await read()).filter((spec) => spec.name !== name));
-    ports.log({ op: 'listener', listener: name, outcome: 'stopped' });
+    noted(name, 'stopped');
     wakes.push(fill(stoppedText, { name, why }));
   };
 
@@ -303,7 +328,7 @@ export const listeners = (ports: ListenerPorts) => {
             await end(spec.name, opened.why);
             return { next: 'stop' };
           }
-          ports.log({ op: 'listener', listener: spec.name, outcome: 'retry' });
+          noted(spec.name, 'retry');
           return {
             next: 'wait',
             ms: wait(failures, opened.retryAfterMs),
@@ -316,7 +341,7 @@ export const listeners = (ports: ListenerPorts) => {
           return { next: 'stop' };
         }
         socket = opened.socket;
-        ports.log({ op: 'listener', listener: spec.name, outcome: 'open' });
+        noted(spec.name, 'open');
         const since = ports.clock.now();
         let messages = 0;
         for await (const event of opened.socket.events) {
@@ -330,7 +355,7 @@ export const listeners = (ports: ListenerPorts) => {
         span.set('credentials.messages', messages);
         span.set('credentials.outcome', 'closed');
         if (stopped) return { next: 'stop' };
-        ports.log({ op: 'listener', listener: spec.name, outcome: 'closed' });
+        noted(spec.name, 'closed');
         const healthy =
           ports.clock.now().since(since).total('milliseconds') >= healthyMs;
         return { next: 'wait', ms: wait(healthy ? 0 : failures), healthy };
@@ -346,12 +371,11 @@ export const listeners = (ports: ListenerPorts) => {
       }
     };
     keep().catch((error: unknown) => {
-      ports.log({
-        op: 'listener',
-        listener: spec.name,
-        outcome: 'failed',
-        error: error instanceof Error ? error.name : 'unknown',
-      });
+      noted(
+        spec.name,
+        'failed',
+        error instanceof Error ? error.name : 'unknown'
+      );
     });
     return {
       stop: () => {
@@ -378,7 +402,15 @@ export const listeners = (ports: ListenerPorts) => {
     if (started) return;
     started = true;
     ports.follow((itemId) => {
-      changed(itemId).catch(() => undefined);
+      // The listeners file couldn't be read: say so; the cache was dropped already.
+      changed(itemId).catch((error: unknown) => {
+        ports.log({
+          op: 'listener',
+          item: itemId,
+          outcome: 'restart_failed',
+          error: error instanceof Error ? error.name : 'unknown',
+        });
+      });
     });
     for (const spec of await read()) restart(spec);
   };
@@ -399,7 +431,7 @@ export const listeners = (ports: ListenerPorts) => {
       if (invalid !== undefined) throw new Error(invalid);
       await write([...declared.filter(({ name }) => name !== spec.name), spec]);
       if (started) restart(spec);
-      ports.log({ op: 'listener', listener: spec.name, outcome: 'declared' });
+      noted(spec.name, 'declared');
       return list();
     },
     /** Stops and forgets a listener; false if there was none by that name. */
@@ -409,7 +441,7 @@ export const listeners = (ports: ListenerPorts) => {
       running.get(name)?.stop();
       running.delete(name);
       await write(declared.filter((spec) => spec.name !== name));
-      ports.log({ op: 'listener', listener: name, outcome: 'removed' });
+      noted(name, 'removed');
       return true;
     },
     list: () => list(),

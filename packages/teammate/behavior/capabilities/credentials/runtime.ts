@@ -334,6 +334,14 @@ type Held = {
   readonly firstBind: boolean;
 };
 
+/** How a request with a credential ended, as its span and log line say. */
+type RequestOutcome =
+  | 'bad_url'
+  | 'refused'
+  | 'unreachable'
+  | 'redirected'
+  | 'sent';
+
 export const runtime = (ports: RuntimePorts) => {
   const cache = new Map<string, Cached>();
 
@@ -478,7 +486,7 @@ export const runtime = (ports: RuntimePorts) => {
         const { item } = input.credential;
         span.set('credentials.team_id', item.teamId);
         span.set('credentials.item_id', item.itemId);
-        const outcome = (name: string) => {
+        const outcome = (name: RequestOutcome) => {
           span.set('credentials.outcome', name);
           ports.log({ op: 'request', item: item.itemId, outcome: name });
         };
