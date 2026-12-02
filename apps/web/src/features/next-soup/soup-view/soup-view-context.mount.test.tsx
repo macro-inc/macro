@@ -767,28 +767,37 @@ describe('Search keeping the last results through a new type:', () => {
     expect(view.isKeptSearchRow('task-1'), 'the last search’s').toBe(true);
   });
 
-  it('keeps them under Searching… while a new search reads on through empty pages', async () => {
-    vi.useFakeTimers();
-    mocks.pagesByQuery = { birds: [[task]], kites: [[], [], [doc]] };
-    const view = mountSearchView();
-    view.initialize();
-    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
-    view.setSearchText('birds');
-    vi.advanceTimersByTime(400);
-    expect(ids(view)).toEqual(['task-1']);
+  it.each([
+    ['operators on', true],
+    ['operators off', false],
+  ])(
+    'keeps them under Searching… while a new search reads on through empty pages (%s)',
+    async (_, operators) => {
+      vi.useFakeTimers();
+      mocks.typedSearch = operators;
+      mocks.pagesByQuery = { birds: [[task]], kites: [[], [], [doc]] };
+      const view = mountSearchView();
+      view.initialize();
+      view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+      view.setSearchText('birds');
+      vi.advanceTimersByTime(400);
+      expect(ids(view)).toEqual(['task-1']);
 
-    view.setSearchText('kites');
-    vi.advanceTimersByTime(400);
-    // Its first page held nothing; it reads on.
-    expect(ids(view), 'kept while it reads on').toEqual(['task-1']);
-    expect(view.isSearchServiceLoading(), 'shown as searching').toBe(true);
-    expect(view.isKeptSearchRow('task-1'), 'Enter leaves it').toBe(true);
-    expect(view.source.isFetchingNextPage(), 'not more of a list').toBe(false);
+      view.setSearchText('kites');
+      vi.advanceTimersByTime(400);
+      // Its first page held nothing; it reads on.
+      expect(ids(view), 'kept while it reads on').toEqual(['task-1']);
+      expect(view.isSearchServiceLoading(), 'shown as searching').toBe(true);
+      expect(view.isKeptSearchRow('task-1'), 'Enter leaves it').toBe(true);
+      expect(view.source.isFetchingNextPage(), 'not more of a list').toBe(
+        false
+      );
 
-    await vi.waitFor(() => expect(ids(view)).toEqual(['doc-1']));
-    expect(view.isKeptSearchRow('doc-1')).toBe(false);
-    expect(view.isSearchServiceLoading()).toBe(false);
-  });
+      await vi.waitFor(() => expect(ids(view)).toEqual(['doc-1']));
+      expect(view.isKeptSearchRow('doc-1')).toBe(false);
+      expect(view.isSearchServiceLoading()).toBe(false);
+    }
+  );
 
   it('keeps nothing when the same search reads on again', async () => {
     vi.useFakeTimers();

@@ -1313,13 +1313,14 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     search.isSearching() &&
     searchPages.isFetching() &&
     search.serviceSearchResults().length === 0;
-  // The operators of the search whose rows are on screen, set below once a
-  // search's rows are current.
+  // The operators and the request of the search whose rows are on screen,
+  // set below once a search's rows are current.
   const [foundWith, setFoundWith] = createSignal(untrack(searchParts));
+  const [foundScope, setFoundScope] = createSignal(untrack(searchPagesScope));
   // Only another search's rows stay: the same search reading on again (its
   // last row deleted) shows none.
   const readsOnForNewSearch = () =>
-    readsOnWithoutRows() && foundWith() !== searchParts();
+    readsOnWithoutRows() && foundScope() !== searchPagesScope();
   const shownServiceRows = createMemo<EntityData[]>((shown) => {
     const rows = search.serviceSearchResults();
     return rows.length === 0 && readsOnForNewSearch() ? shown : rows;
@@ -1451,7 +1452,9 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     !search.searchQuery.isPlaceholderData &&
     !readsOnForNewSearch();
   createEffect(() => {
-    if (searchResultsCurrent()) setFoundWith(() => searchParts());
+    if (!searchResultsCurrent()) return;
+    setFoundWith(() => searchParts());
+    setFoundScope(searchPagesScope());
   });
   // The rows the last search left on screen while the next one loads.
   const keptRowIds = createMemo(() => {
