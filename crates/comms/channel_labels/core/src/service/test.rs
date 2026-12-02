@@ -483,7 +483,7 @@ fn cannot_use_another_users_team_receipt() {
     let actor = MacroUserIdStr::try_from(USER_ID.to_owned()).unwrap();
     let other = MacroUserIdStr::try_from("macro|other@macro.com".to_owned()).unwrap();
     let access =
-        entity_access::domain::models::EntityAccessReceipt::dangerously_assert_authenticated_user(
+        entity_access_core::models::EntityAccessReceipt::dangerously_assert_authenticated_user(
             other,
             &Uuid::now_v7().to_string(),
             entity_kind::EntityType::Team,
@@ -603,7 +603,7 @@ fn explicit_scope_requires_verified_team_membership() {
     .unwrap();
     assert!(matches!(personal.scope(), ChannelLabelsScope::User(id) if id == &actor));
     let access =
-        entity_access::domain::models::EntityAccessReceipt::dangerously_assert_authenticated_user(
+        entity_access_core::models::EntityAccessReceipt::dangerously_assert_authenticated_user(
             actor.clone(),
             &Uuid::now_v7().to_string(),
             entity_kind::EntityType::Team,

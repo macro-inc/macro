@@ -230,7 +230,7 @@ pub async fn list_channel_labels_handler<S, Eas, Auth>(
     access: OptionalMacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
     user: MacroAuthorizationExtractor<Auth, UserOnly>,
     Query(scope): Query<ChannelLabelScopeQuery>,
-) -> Result<Json<ChannelLabelsList>, ChannelLabelsError>
+) -> Result<Json<ChannelLabelsList>, ChannelLabelsApiError>
 where
     S: ChannelLabelsService,
     Eas: EntityAccessService,
@@ -274,7 +274,7 @@ pub async fn create_channel_label_handler<S, Eas, Auth>(
     user: MacroAuthorizationExtractor<Auth, UserOnly>,
     Query(scope): Query<ChannelLabelScopeQuery>,
     Json(req): Json<CreateChannelLabelRequest>,
-) -> Result<Json<ChannelLabel>, ChannelLabelsError>
+) -> Result<Json<ChannelLabel>, ChannelLabelsApiError>
 where
     S: ChannelLabelsService,
     Eas: EntityAccessService,
@@ -325,7 +325,7 @@ pub async fn rename_channel_label_handler<S, Eas, Auth>(
     Query(scope): Query<ChannelLabelScopeQuery>,
     Path(params): Path<ChannelLabelPathParams>,
     Json(req): Json<RenameChannelLabelRequest>,
-) -> Result<Json<ChannelLabel>, ChannelLabelsError>
+) -> Result<Json<ChannelLabel>, ChannelLabelsApiError>
 where
     S: ChannelLabelsService,
     Eas: EntityAccessService,
@@ -379,7 +379,7 @@ pub async fn delete_channel_label_handler<S, Eas, Auth>(
     user: MacroAuthorizationExtractor<Auth, UserOnly>,
     Query(scope): Query<ChannelLabelScopeQuery>,
     Path(params): Path<ChannelLabelPathParams>,
-) -> Result<StatusCode, ChannelLabelsError>
+) -> Result<StatusCode, ChannelLabelsApiError>
 where
     S: ChannelLabelsService,
     Eas: EntityAccessService,
@@ -422,7 +422,7 @@ pub async fn set_channel_label_handler<S, Eas, Auth>(
     Query(scope): Query<ChannelLabelScopeQuery>,
     Path(params): Path<ChannelLabelChannelPathParams>,
     Json(req): Json<SetChannelLabelRequest>,
-) -> Result<StatusCode, ChannelLabelsError>
+) -> Result<StatusCode, ChannelLabelsApiError>
 where
     S: ChannelLabelsService,
     Eas: EntityAccessService,
@@ -463,7 +463,7 @@ pub async fn preview_smart_tag_handler<S, Eas, Auth>(
     user: MacroAuthorizationExtractor<Auth, UserOnly>,
     Query(scope): Query<ChannelLabelScopeQuery>,
     Json(rule): Json<ChannelLabelRule>,
-) -> Result<Json<SmartTagPreview>, ChannelLabelsError>
+) -> Result<Json<SmartTagPreview>, ChannelLabelsApiError>
 where
     S: ChannelLabelsService,
     Eas: EntityAccessService,
@@ -497,7 +497,7 @@ pub async fn list_channel_sections_handler<S, Eas, Auth>(
     access: OptionalMacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
     user: MacroAuthorizationExtractor<Auth, UserOnly>,
     Query(scope): Query<ChannelLabelScopeQuery>,
-) -> Result<Json<ChannelLabelsList>, ChannelLabelsError>
+) -> Result<Json<ChannelLabelsList>, ChannelLabelsApiError>
 where
     S: ChannelLabelsService,
     Eas: EntityAccessService,
@@ -531,7 +531,7 @@ pub async fn create_channel_section_handler<S, Eas, Auth>(
     user: MacroAuthorizationExtractor<Auth, UserOnly>,
     Query(scope): Query<ChannelLabelScopeQuery>,
     Json(req): Json<CreateChannelLabelRequest>,
-) -> Result<Json<ChannelLabel>, ChannelLabelsError>
+) -> Result<Json<ChannelLabel>, ChannelLabelsApiError>
 where
     S: ChannelLabelsService,
     Eas: EntityAccessService,
@@ -566,7 +566,7 @@ pub async fn update_channel_section_handler<S, Eas, Auth>(
     Query(scope): Query<ChannelLabelScopeQuery>,
     Path(params): Path<ChannelLabelPathParams>,
     Json(req): Json<RenameChannelLabelRequest>,
-) -> Result<Json<ChannelLabel>, ChannelLabelsError>
+) -> Result<Json<ChannelLabel>, ChannelLabelsApiError>
 where
     S: ChannelLabelsService,
     Eas: EntityAccessService,
@@ -605,7 +605,7 @@ pub async fn delete_channel_section_handler<S, Eas, Auth>(
     user: MacroAuthorizationExtractor<Auth, UserOnly>,
     Query(scope): Query<ChannelLabelScopeQuery>,
     Path(params): Path<ChannelLabelPathParams>,
-) -> Result<StatusCode, ChannelLabelsError>
+) -> Result<StatusCode, ChannelLabelsApiError>
 where
     S: ChannelLabelsService,
     Eas: EntityAccessService,
@@ -639,7 +639,7 @@ pub async fn set_channel_section_handler<S, Eas, Auth>(
     Query(scope): Query<ChannelLabelScopeQuery>,
     Path(params): Path<ChannelLabelChannelPathParams>,
     Json(req): Json<SetChannelLabelRequest>,
-) -> Result<StatusCode, ChannelLabelsError>
+) -> Result<StatusCode, ChannelLabelsApiError>
 where
     S: ChannelLabelsService,
     Eas: EntityAccessService,
@@ -679,7 +679,7 @@ pub async fn preview_channel_section_handler<S, Eas, Auth>(
     user: MacroAuthorizationExtractor<Auth, UserOnly>,
     Query(scope): Query<ChannelLabelScopeQuery>,
     Json(rule): Json<ChannelLabelRule>,
-) -> Result<Json<SmartTagPreview>, ChannelLabelsError>
+) -> Result<Json<SmartTagPreview>, ChannelLabelsApiError>
 where
     S: ChannelLabelsService,
     Eas: EntityAccessService,
@@ -688,9 +688,26 @@ where
     preview_smart_tag_handler(State(state), access, user, Query(scope), Json(rule)).await
 }
 
-impl IntoResponse for ChannelLabelsError {
+/// A channel labels domain error on its way out of an HTTP handler.
+#[derive(Debug)]
+pub struct ChannelLabelsApiError(pub ChannelLabelsError);
+
+impl std::fmt::Display for ChannelLabelsApiError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+impl From<ChannelLabelsError> for ChannelLabelsApiError {
+    fn from(error: ChannelLabelsError) -> Self {
+        Self(error)
+    }
+}
+
+impl IntoResponse for ChannelLabelsApiError {
     fn into_response(self) -> axum::response::Response {
-        let status_code = match &self {
+        let ChannelLabelsApiError(error) = self;
+        let status_code = match &error {
             ChannelLabelsError::NotFound(_) => StatusCode::NOT_FOUND,
             ChannelLabelsError::NameTaken(_) => StatusCode::CONFLICT,
             ChannelLabelsError::BadRequest(_) => StatusCode::BAD_REQUEST,
@@ -698,9 +715,9 @@ impl IntoResponse for ChannelLabelsError {
             ChannelLabelsError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 
-        let message = match &self {
+        let message = match &error {
             ChannelLabelsError::Internal(_) => {
-                tracing::error!(error=?self, "channel labels internal server error");
+                tracing::error!(error=?error, "channel labels internal server error");
                 "internal server error".to_string()
             }
             error => error.to_string(),
