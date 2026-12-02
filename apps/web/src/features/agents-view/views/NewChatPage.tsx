@@ -517,6 +517,10 @@ export function NewChatPage(props: {
     start(prompt, attachments, chosen === 'code' ? coder : undefined);
   };
 
+  /** The release channel a sent model was picked through, for the create's trace. */
+  const modelChannel = (model: string | undefined) =>
+    model ? selectionChannel(composerSelection()) : undefined;
+
   /**
    * Starts the selected agent with the composer's model, effort, speed, and
    * repository, or Auto's `coder` with its own defaults.
@@ -532,6 +536,7 @@ export function NewChatPage(props: {
     const repo = !coder && canSelectRepository() ? repoUrl() : undefined;
     if (repo) repositories.remember(repo);
     const model = coder ? undefined : composerModelOverride();
+    const channel = modelChannel(model);
     const inMemory =
       persona.harness === 'macro-inmem' || persona.harness === 'in-memory';
     const submittedTracker = attachmentTracker();
@@ -559,9 +564,7 @@ export function NewChatPage(props: {
       repoUrl: repo,
       ...(repo ? { repoBranch: repoBranch() } : {}),
       ...(model ? { modelOverride: model } : {}),
-      ...(model && !coder && selectionChannel(composerSelection())
-        ? { modelChannel: selectionChannel(composerSelection()) }
-        : {}),
+      ...(channel ? { modelChannel: channel } : {}),
       ...(inMemory && !model && (coder || selectedCatalog.pending())
         ? { modelFallback: true }
         : {}),
