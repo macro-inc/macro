@@ -104,10 +104,11 @@ it runs again; silence it.
   the consumer has stopped reading or committing. The worker's
   `email_focus.queue` spans (one per new or sent message it hands to the
   classifier) stopping means it stopped reading; spans that go on while the
-  lag climbs point at commits ("kafka commit error" in its logs). On Nov 30
-  the consumer stopped at about 22:27 UTC without an error or a restart, MSK
-  showed the lag rising about 10,000 events a minute from 23:32, and nothing
-  noticed until the worker ran out of memory draining it hours later.
+  lag climbs point at commits ("Kafka refused a commit of marked records" in
+  its logs). On Nov 30 the consumer stopped at about 22:27 UTC without an
+  error or a restart, MSK showed the lag rising about 10,000 events a minute
+  from 23:32, and nothing noticed until the worker ran out of memory draining
+  it hours later.
 - A stopped consumer: restart the worker (a new ECS deployment of
   `email-focus-worker`). It resumes from the group's committed position, or
   from the newest event if the offsets expired (`Latest`), and, from the

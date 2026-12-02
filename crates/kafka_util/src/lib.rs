@@ -132,7 +132,7 @@ pub fn record_trace_context<M: Message>(message: &M) -> Option<opentelemetry::Co
 
 /// Creates a Kafka processing span parented to the message's propagated W3C context.
 ///
-/// The caller should instrument the complete decode, handling, and commit future
+/// The caller should instrument the complete decode, handling, and marking future
 /// with this span so the consumer operation represents all record processing.
 pub fn consumer_span<M: Message>(message: &M, consumer_group: &'static str) -> tracing::Span {
     let span = tracing::info_span!(
@@ -337,12 +337,12 @@ fn grouped_config<T: GroupName>(brokers: &str) -> ClientConfig {
         .set("auto.commit.interval.ms", COMMIT_INTERVAL_MS)
         .set("enable.auto.offset.store", "false")
         .set(
-        "auto.offset.reset",
-        match T::INITIAL_OFFSET {
-            InitialOffset::Earliest => "earliest",
-            InitialOffset::Latest => "latest",
-        },
-    );
+            "auto.offset.reset",
+            match T::INITIAL_OFFSET {
+                InitialOffset::Earliest => "earliest",
+                InitialOffset::Latest => "latest",
+            },
+        );
     if let Prefetch::Bounded {
         records,
         partition_bytes,
@@ -646,11 +646,11 @@ impl<T: GroupName> KafkaEventConsumer<T> {
     /// one: a mark that moves back is committed only if nothing higher was,
     /// and closing the consumer hung after one in tests. A partition this
     /// member no longer owns cannot be marked: its new owner reads the record
-    /// again, so the failure is only logged.
-    pub fn mark_handled(&self, message: &BorrowedMessage<'_>) {
-        if let Err(error) =
-            either::for_both!(&self.consumer.0, consumer => consumer.store_offset_from_message(message))
-        {
+    /// again, so the failure is only logged. Returns whether the mark was
+    /// stored, for a consumer that keeps its own record of what it marked.
+    pub fn mark_handled(&self, message: &BorrowedMessage<'_>) -> bool {
+        let stored = either::for_both!(&self.consumer.0, consumer => consumer.store_offset_from_message(message));
+        if let Err(error) = &stored {
             tracing::warn!(
                 error = ?error,
                 topic = message.topic(),
@@ -659,6 +659,7 @@ impl<T: GroupName> KafkaEventConsumer<T> {
                 "could not mark a Kafka record handled"
             );
         }
+        stored.is_ok()
     }
 
     /// Commits a message using the caller-selected commit mode.
