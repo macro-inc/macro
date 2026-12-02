@@ -33,6 +33,14 @@ secret!(MACOS_DEVELOPER_ID_CERTIFICATE_PASSWORD);
 secret!(MACOS_DEVELOPER_ID_PROVISIONING_PROFILE_BASE64);
 secret!(MACOS_RELEASE_DOPPLER_TOKEN);
 secret!(MACRO_BUILD_ALERT_BOT_TOKEN);
+// The Main Guard's key for its optional fix-forward agent
+// ([`MAIN_GUARD_AGENT`]); the agent's command reads it, the tests never do.
+secret!(MAIN_GUARD_AGENT_KEY);
+// A token that can push a branch and open a pull request (contents and pull
+// requests write, never workflows), for the Main Guard's report job. A
+// GitHub App or bot account token, not `GITHUB_TOKEN`, whose pull requests
+// start no workflow.
+secret!(MAIN_GUARD_TOKEN);
 secret!(NIX_CACHE_SIGNING_KEY);
 secret!(POSTHOG_API_KEY);
 secret!(PULUMI_ACCESS_TOKEN);
@@ -43,6 +51,11 @@ secret!(SEGMENT_WRITE_KEY_PRODUCTION);
 /// [`MACRO_BUILD_ALERT_BOT_TOKEN`] in an `x-macro-channel-bot-token` header.
 /// [`super::alert_native_build_failures`] posts there too.
 pub const MACRO_BUILD_ALERT_WEBHOOK_URL: Var = Var("MACRO_BUILD_ALERT_WEBHOOK_URL");
+
+/// The Main Guard's fix-forward agent: a command, run in the checkout with its
+/// task in `MAIN_GUARD_TASK` and its key in `MAIN_GUARD_AGENT_KEY`, that edits
+/// files and exits. Unset, the guard reverts without trying a fix.
+pub const MAIN_GUARD_AGENT: Var = Var("MAIN_GUARD_AGENT");
 
 /// Webhook of the Macro channel the connectors end-to-end suite reports its
 /// failures to, a repo *variable*; it takes [`CONNECTORS_E2E_ALERT_BOT_TOKEN`]

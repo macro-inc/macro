@@ -96,17 +96,72 @@ including the Deno and OpenSearch ones). The functional and browser suites
 write no JUnit report, and a job that failed before its tests ran has none:
 the message then names only the job and step.
 
-1. Open the run and the failed job's log.
-2. Run the failing test locally: `bun run test <file>` in `apps/web`,
+1. Read what `Main Guard` (below) found: it posts to Macro Alerts when it
+   finishes, naming a flake or the culprit, with the pull request that
+   reverts or fixes it. Review and merge that pull request as any other.
+2. Otherwise open the run and the failed job's log.
+3. Run the failing test locally: `bun run test <file>` in `apps/web`,
    `bun run test:functional`, the browser suite's `just test-*-browser`
    recipe, or `cargo nextest run -p <package> <test>`.
-3. Find the change among the commits the alert lists; its author fixes it
+4. Find the change among the commits the alert lists; its author fixes it
    forward, or reverts it, with a pull request as usual. Never revert a
    migration: fix forward.
-4. It passes on a re-run: it is flaky. Re-run the failed jobs to clear the
+5. It passes on a re-run: it is flaky. Re-run the failed jobs to clear the
    alert, and fix or delete the flaky test.
 
 `CI gate`, and so merging, does not wait for `Main Tests`.
+
+### Main guard
+
+When `Main Tests` turns red, its `Start the main guard` job dispatches
+`Main Guard` (`main_guard.yml`) with the red commit, the commit it last
+passed at, and the red run. For each suite whose JUnit report names a
+failed test, a guard job:
+
+1. Runs only the failed tests twice at the red commit. If either run passes,
+   it reports a flake and changes nothing.
+2. Checks that they pass at the last green commit, then runs `git bisect`
+   over the first-parent commits between the two, running only those tests
+   at each, to the first commit that fails them. A commit the suite cannot
+   be set up at is skipped.
+3. Never reverts a culprit that changes a migration, `infra/`,
+   `.github/workflows/` or `.github/services-config.json`: a revert cannot
+   undo a migration already run or a stack already applied. It tells
+   Macro Alerts, naming the author, who fixes forward.
+4. Otherwise, when an agent is configured, gives it 20 minutes to fix
+   forward: it may edit only files the culprit changed, never a test, and
+   may add no skip; a fix that breaks these rules or leaves the tests
+   failing is thrown away.
+5. Without a fix, reverts the culprit on `main-guard/revert-<sha>` off
+   `main`. A revert that conflicts is abandoned and the author fixes
+   forward.
+
+The report job then pushes the branch, opens a pull request labelled
+`run-ci`, and tells Macro Alerts. Nothing merges or pushes to `main`
+without review: the pull request goes through `CI gate`, review and branch
+protection like any other. A failure no report names (the functional or
+browser suites, a job that failed before its tests) is not bisected; the
+message says so.
+
+It needs, set by a repository admin:
+
+| Setting | Kind | What for |
+| --- | --- | --- |
+| `MAIN_GUARD_TOKEN` | secret | Pushes the branch and opens the pull request. A GitHub App or bot account token with contents and pull requests write on this repository, and no workflows scope. Not `GITHUB_TOKEN`: its pull requests start no workflow. Unset, the guard reports the branch it would have pushed. |
+| `MAIN_GUARD_AGENT` | variable, optional | The fix-forward agent's command, run in the checkout. It reads its task from `MAIN_GUARD_TASK`, edits files and exits. Unset, the guard reverts. |
+| `MAIN_GUARD_AGENT_KEY` | secret, optional | The agent's API key, which its command reads. The tests run without it. |
+| `MACRO_BUILD_ALERT_WEBHOOK_URL`, `MACRO_BUILD_ALERT_BOT_TOKEN` | existing | Macro Alerts. |
+
+The guard jobs check out `main` without credentials, read the red run's
+artifacts with `actions: read`, and mount no cache pull request jobs write.
+Only the report job holds `MAIN_GUARD_TOKEN`, and it runs no code from the
+repository. `Start the main guard` needs `actions: write` to dispatch.
+
+`workflow_dispatch` runs the workflow file on `main`, so `Main Guard` can
+only start once `main_guard.yml` is on `main`, and a change to it takes
+effect when it merges. Run it by hand on a past failure with `gh workflow
+run main_guard.yml --ref main -f red_sha=<sha> -f green_sha=<sha> -f
+run_id=<run id>`.
 
 ## Email end-to-end suites
 

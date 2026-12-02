@@ -137,6 +137,9 @@ jobs:
     concurrency:
       group: email-e2e-alert-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: false
+    outputs:
+      turned_red: ${{ steps.decide.outputs.turned_red }}
+      last_green: ${{ steps.decide.outputs.last_green }}
     timeout-minutes: 10
     steps:
       - name: download the test reports
@@ -948,6 +951,24 @@ jobs:
       - name: the channel shows it passing
         if: steps.decide.outputs.shows == 'passing'
         run: echo 'Macro Alerts now shows this workflow passing on this branch.'
+  guard:
+    needs:
+      - email-e2e-alert
+    if: needs.email-e2e-alert.outputs.turned_red == 'true' && needs.email-e2e-alert.outputs.last_green != ''
+    name: Start the main guard
+    runs-on: namespace-profile-linux-tiny-no-cache
+    permissions:
+      actions: write
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch Main Guard
+        run: gh workflow run main_guard.yml --repo "$GITHUB_REPOSITORY" --ref main -f red_sha="$RED" -f green_sha="$GREEN" -f run_id="$RUN"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RED: ${{ github.sha }}
+          GREEN: ${{ needs.email-e2e-alert.outputs.last_green }}
+          RUN: ${{ github.run_id }}
 concurrency:
   group: main-tests-${{ (github.event_name == 'workflow_dispatch' || github.run_attempt != '1') && github.run_id || format('{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: false

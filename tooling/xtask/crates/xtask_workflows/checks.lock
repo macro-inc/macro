@@ -152,6 +152,10 @@ check	ios-release-drift.yml	drift	iOS Release Drift
 check	ios-release-watch.yml	watch	Re-run the iOS Native Check once Apple approves the App Store release
 check	ios_preview.yml	preview	Build iOS simulator app and publish to Appetize
 check	ios_preview.yml	cleanup	Delete the PR's Appetize app
+check	main_guard.yml	triage	Find the suites to bisect
+check	main_guard.yml	web	Bisect the web suite
+check	main_guard.yml	cloud	Bisect the cloud suite
+check	main_guard.yml	report	Open the pull request
 check	main_tests.yml	base	Find the last pass
 check	main_tests.yml	web-app/path-check	Web App / path-check
 check	main_tests.yml	web-app/test	Web App / Test (${{ matrix.shard }}/3)
@@ -160,6 +164,7 @@ check	main_tests.yml	web-app/browser	Web App / Browser Tests
 check	main_tests.yml	cloud-storage/path-check	Cloud Storage / path-check
 check	main_tests.yml	cloud-storage/test	Cloud Storage / test
 check	main_tests.yml	email-e2e-alert	Tell Macro Alerts
+check	main_tests.yml	guard	Start the main guard
 check	migrate-macro-db.yml	migrate-db	Run Database Migrations (${{ inputs.environment }})
 check	native-check-label.yml	rerun	Re-run the native check
 check	observability_aws.yml	validate	Render and validate

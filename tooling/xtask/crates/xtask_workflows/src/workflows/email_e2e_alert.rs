@@ -10,8 +10,8 @@
 //! which the next run's job reads.
 
 use gh_workflow::expr::typed::{
-    Bool, Expr, Flag, JobHandle, Secret, StepHandle, StepOutput, Str, Var, cancelled, github,
-    runner,
+    Bool, Expr, Flag, JobHandle, JobOutput, Secret, StepHandle, StepOutput, Str, Var, cancelled,
+    github, runner,
 };
 use gh_workflow::{Concurrency, Job, Level, Permissions, Run, Step, Use};
 
@@ -86,6 +86,10 @@ pub(crate) struct DecideOutputs {
     pub post: StepOutput<Flag>,
     /// What the channel shows once the job is done: `failing` or `passing`.
     pub shows: StepOutput<Str>,
+    /// Whether this run turned the workflow red.
+    pub turned_red: StepOutput<Flag>,
+    /// On a turn to red, the commit of the last run that passed.
+    pub last_green: StepOutput<Str>,
 }
 
 /// The step that decides.
@@ -94,8 +98,39 @@ pub(crate) const DECIDE: StepHandle<DecideOutputs> = StepHandle::new(
     DecideOutputs {
         post: StepOutput::new("decide", "post"),
         shows: StepOutput::new("decide", "shows"),
+        turned_red: StepOutput::new("decide", "turned_red"),
+        last_green: StepOutput::new("decide", "last_green"),
     },
 );
+
+pub(crate) struct TurnOutputs {
+    /// [`DecideOutputs::turned_red`].
+    pub turned_red: JobOutput<Flag>,
+    /// [`DecideOutputs::last_green`].
+    pub last_green: JobOutput<Str>,
+}
+
+/// [`JOB`], for a workflow that acts on a turn to red: the job made by
+/// [`with_turn_outputs`].
+pub(crate) const TURN: JobHandle<TurnOutputs> = JobHandle::new(
+    "email-e2e-alert",
+    TurnOutputs {
+        turned_red: JobOutput::new("email-e2e-alert", "turned_red"),
+        last_green: JobOutput::new("email-e2e-alert", "last_green"),
+    },
+);
+
+/// An alert job that also hands on whether the run turned red, and from what.
+pub(crate) fn with_turn_outputs(job: Job) -> Job {
+    job.add_output(
+        TURN.outputs.turned_red.name(),
+        DECIDE.outputs.turned_red.read(),
+    )
+    .add_output(
+        TURN.outputs.last_green.name(),
+        DECIDE.outputs.last_green.read(),
+    )
+}
 
 /// The steps that record what the channel shows once the job is done, by name.
 const SHOWS_FAILING: &str = "the channel shows it failing";

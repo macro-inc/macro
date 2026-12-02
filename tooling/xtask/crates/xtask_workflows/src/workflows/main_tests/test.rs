@@ -298,3 +298,39 @@ fn only_main_itself_uses_mains_caches() {
         );
     }
 }
+
+/// A turn from green to red starts the guard on the red commit, the last
+/// green one and this run; nothing else can.
+#[test]
+fn a_turn_to_red_starts_the_guard() {
+    let workflow = workflow();
+    let jobs = &workflow["jobs"];
+    let alert = &jobs["email-e2e-alert"];
+    assert_eq!(
+        alert["outputs"]["turned_red"],
+        "${{ steps.decide.outputs.turned_red }}"
+    );
+    assert_eq!(
+        alert["outputs"]["last_green"],
+        "${{ steps.decide.outputs.last_green }}"
+    );
+    let guard = &jobs["guard"];
+    assert_eq!(guard["needs"][0], "email-e2e-alert");
+    assert_eq!(
+        guard["if"],
+        "needs.email-e2e-alert.outputs.turned_red == 'true' && needs.email-e2e-alert.outputs.last_green != ''"
+    );
+    assert_eq!(guard["permissions"]["actions"], "write");
+    assert!(guard["permissions"]["contents"].is_null(), "{guard:?}");
+    let step = &guard["steps"][0];
+    assert_eq!(
+        step["run"],
+        r#"gh workflow run main_guard.yml --repo "$GITHUB_REPOSITORY" --ref main -f red_sha="$RED" -f green_sha="$GREEN" -f run_id="$RUN""#
+    );
+    assert_eq!(step["env"]["RED"], "${{ github.sha }}");
+    assert_eq!(
+        step["env"]["GREEN"],
+        "${{ needs.email-e2e-alert.outputs.last_green }}"
+    );
+    assert_eq!(step["env"]["RUN"], "${{ github.run_id }}");
+}

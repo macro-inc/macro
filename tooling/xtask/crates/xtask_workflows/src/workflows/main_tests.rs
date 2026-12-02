@@ -15,8 +15,9 @@
 //! Its last job tells Macro Alerts when the pushes or the sweep turn red, with
 //! the last passing commit, the commits since with their pull requests and
 //! authors, and the jobs and tests that failed, and when they pass again
-//! ([`email_e2e_alert`]). A failure on `main` reverts nothing by itself; see
-//! `docs/development/ci.md`.
+//! ([`email_e2e_alert`]). On a turn to red, [`GUARD`] starts `Main Guard`
+//! ([`main_guard`](super::main_guard)), which bisects to the culprit and opens
+//! a pull request that reverts or fixes it; see `docs/development/ci.md`.
 
 use gh_workflow::expr::typed::{JobHandle, JobOutput, StepHandle, StepOutput, Str, github};
 use gh_workflow::{
@@ -25,7 +26,7 @@ use gh_workflow::{
 use xtask_paths::RepoGlob;
 
 use crate::workflows::actions::{CallCloudStorageTests, CallWebAppTests};
-use crate::workflows::{email_e2e, email_e2e_alert, runners};
+use crate::workflows::{email_e2e, email_e2e_alert, main_guard, runners};
 
 #[cfg(test)]
 mod test;
@@ -153,13 +154,54 @@ pub fn main_tests() -> Workflow {
                 .add_needs(BASE),
         )
         .add_job(
-            email_e2e_alert::JOB,
-            email_e2e_alert::job_reading(
+            email_e2e_alert::TURN,
+            email_e2e_alert::with_turn_outputs(email_e2e_alert::job_reading(
                 &[BASE.to_string(), WEB.to_string(), CLOUD.to_string()],
                 REPORTS,
                 WHAT_TO_DO,
                 BASE.outputs.last_green.read(),
-            ),
+            )),
+        )
+        .add_job(GUARD, guard())
+}
+
+/// The job that starts [`main_guard`](super::main_guard).
+pub(crate) const GUARD: JobHandle<()> = JobHandle::new("guard", ());
+
+/// On a turn from green to red, starts `Main Guard` on the red commit, the
+/// last green one and this run. A dispatch runs the workflow file on `main`,
+/// so it only works once `main_guard.yml` is there.
+fn guard() -> Job {
+    let turned = email_e2e_alert::TURN
+        .outputs
+        .turned_red
+        .read()
+        .is_set()
+        .and(email_e2e_alert::TURN.outputs.last_green.read().ne(""));
+    Job::default()
+        .name("Start the main guard")
+        .add_needs(email_e2e_alert::TURN)
+        .cond(turned)
+        .timeout_minutes(5u32)
+        .runs_on(runners::Runner::TinyNoCache.to_string())
+        .permissions(Permissions {
+            actions: Some(Level::Write),
+            ..Default::default()
+        })
+        .add_step(
+            Step::new("Dispatch Main Guard")
+                .run(format!(
+                    r#"gh workflow run {} --repo "$GITHUB_REPOSITORY" --ref main -f {}="$RED" -f {}="$GREEN" -f {}="$RUN""#,
+                    main_guard::FILE,
+                    main_guard::RED_INPUT,
+                    main_guard::GREEN_INPUT,
+                    main_guard::RUN_INPUT,
+                ))
+                .shell("bash")
+                .add_env(("GH_TOKEN", github().token()))
+                .add_env(("RED", github().sha()))
+                .add_env(("GREEN", email_e2e_alert::TURN.outputs.last_green.read()))
+                .add_env(("RUN", github().run_id())),
         )
 }
 

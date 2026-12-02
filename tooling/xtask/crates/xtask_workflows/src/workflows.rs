@@ -87,6 +87,7 @@ mod ios_app_store_release;
 mod ios_preview;
 mod ios_release_drift;
 mod ios_release_watch;
+mod main_guard;
 mod main_tests;
 mod migrate_macro_db;
 mod native_check_label;
@@ -543,6 +544,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "check_generated",
         file_name: "check_generated.yml",
         render_yaml: || render_gh_workflow(check_generated::check_generated_workflows)(),
+    },
+    WorkflowFile {
+        slug: "main_guard",
+        file_name: "main_guard.yml",
+        render_yaml: || render_gh_workflow(main_guard::main_guard)(),
     },
     WorkflowFile {
         slug: "main_tests",
