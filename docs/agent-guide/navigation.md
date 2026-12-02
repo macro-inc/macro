@@ -927,7 +927,7 @@ show the other participant's avatar instead of a glyph.
 
 ### Universal Input in Command K and mobile Search
 
-Home keeps its usual agent or classic chat composer and suggestions.
+Home keeps its usual agent or classic chat composer.
 PostHog **enable-universal-input** is the only control for Universal Input in
 Command K and mobile Search. When enabled, the composer is available immediately;
 there is no Settings page, account-domain restriction, or saved opt-out.
