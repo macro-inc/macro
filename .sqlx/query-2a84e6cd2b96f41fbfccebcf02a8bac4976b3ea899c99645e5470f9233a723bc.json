@@ -9,7 +9,7 @@
         "Uuid",
         "Text",
         "Uuid",
-        "Int4"
+        "Uuid"
       ]
     },
     "nullable": []

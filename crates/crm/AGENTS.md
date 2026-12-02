@@ -138,6 +138,7 @@ tools/HTTP/GraphQL surfaces over them.
   Company hide/unhide cascades contact visibility but records only the company
   action, not one activity per cascaded contact.
 - `src/domain/enrichment_activity.rs` owns directory-resolution fan-out; `src/outbound/enrichment_activity.rs` atomically advances activity and keyset cursors. Positive first-write-wins metadata queues work; raw-only/negative/no-op results do not. Separate 30-second retry leases prevent one failed domain from starving others; each data transaction emits at most 251 rows.
+- Timestamp enrichment activity when the bounded projection runs; live recipient cursors can visit records created after the directory resolution, so never backdate their history to the queued resolution.
 - `SALES_BACKFILL.md`: how the legacy-CRM-to-Sales migration behaves.
 
 ## Scope
@@ -365,7 +366,9 @@ tools/HTTP/GraphQL surfaces over them.
   Compose `SharedCalendarMeetingSource` on the primary; keep source membership,
   sharing, provider and delegation locks in the activity transaction. First-sync
   readiness stays durable in `crm_calendar_activity_pending`. Match one attendee
-  at a time with at most 126 raw email IDs before ownership filtering; advance raw
+  at a time with at most 126 raw email IDs before ownership filtering; page
+  attendees by opaque UUIDv5 keys of normalized addresses, not filtered-list
+  positions; reuse the contact cursor only for that attendee identity. Advance raw
   cursors even across hidden/foreign matches and emit at most 251 content-free rows.
   The ordered `(email, contact_id)` and `(event_id, id)` indexes prevent pre-limit
   scans/sorts. Never store canonical attendees, titles, addresses or private counts.

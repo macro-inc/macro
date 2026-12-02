@@ -12,6 +12,14 @@ pub fn meeting_record_source(meeting_uid: &str, team: Uuid, kind: &str, record: 
     )
 }
 
+/// Opaque key for an already normalized attendee address; no address is persisted.
+pub(crate) fn attendee_source(email: &str) -> Uuid {
+    Uuid::new_v5(
+        &Uuid::NAMESPACE_OID,
+        format!("crm-calendar-attendee:{email}").as_bytes(),
+    )
+}
+
 /// Durable calendar delivery and bounded, authorized CRM projection work.
 pub trait CalendarActivityStore: Send + Sync {
     /// Commit a source receipt before acknowledging its topic offset.

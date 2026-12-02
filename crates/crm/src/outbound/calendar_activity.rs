@@ -5,7 +5,9 @@ use sqlx::{PgPool, Postgres, Transaction};
 use tracing::Instrument;
 use uuid::Uuid;
 
-use crate::domain::calendar_activity::{CalendarActivityStore, MeetingRecord, meeting_activity};
+use crate::domain::calendar_activity::{
+    CalendarActivityStore, MeetingRecord, attendee_source, meeting_activity,
+};
 
 /// Primary database store and calendar-owned source authorization.
 #[derive(Clone)]
@@ -34,7 +36,7 @@ impl<S: SharedCalendarMeetingSource<Transaction = Transaction<'static, Postgres>
                 traceparent = COALESCE(EXCLUDED.traceparent, crm_calendar_activity_pending.traceparent),
                 ready_at = now(), attempts = 0,
                 team_cursor = '00000000-0000-0000-0000-000000000000',
-                kind_cursor = '', record_cursor = '00000000-0000-0000-0000-000000000000', attendee_cursor = 0
+                kind_cursor = '', record_cursor = '00000000-0000-0000-0000-000000000000', attendee_cursor = '00000000-0000-0000-0000-000000000000'
         "#,
             event_id,
             owner_id,
@@ -203,19 +205,23 @@ impl<S: SharedCalendarMeetingSource<Transaction = Transaction<'static, Postgres>
             .await?
             .into_iter()
             .collect();
-            let attendees: Vec<_> = attendees
+            // Sort by opaque address identity before selecting a page. Filtering
+            // members cannot shift another attendee's durable cursor.
+            let mut attendees: Vec<_> = attendees
                 .into_iter()
                 .filter(|email| !members.contains(&format!("macro|{email}")))
+                .map(|email| (attendee_source(&email), email))
                 .collect();
-            let attendee = if team == cursor.team {
-                usize::try_from(cursor.attendee)?
-            } else {
-                0
-            };
-            let Some(email) = attendees.get(attendee) else {
+            attendees.sort_unstable_by_key(|(id, _)| *id);
+            let Some((attendee_id, email)) = attendees.iter().find(|(id, _)| {
+                team != cursor.team
+                    || *id > cursor.attendee
+                    || (*id == cursor.attendee && cursor.record != Uuid::nil())
+            }) else {
                 continue;
             };
-            let last_record = if team == cursor.team {
+            // A contact keyset belongs only to the attendee that produced it.
+            let last_record = if team == cursor.team && *attendee_id == cursor.attendee {
                 cursor.record
             } else {
                 Uuid::nil()
@@ -286,12 +292,12 @@ impl<S: SharedCalendarMeetingSource<Transaction = Transaction<'static, Postgres>
                     }
                 }
             }
-            let (next_attendee, next_record, kind) = if has_more {
-                (attendee, scanned, "contact")
-            } else if attendee + 1 < attendees.len() {
-                (attendee + 1, Uuid::nil(), "contact")
+            let (next_record, kind) = if has_more {
+                (scanned, "contact")
+            } else if attendees.iter().any(|(id, _)| id > attendee_id) {
+                (Uuid::nil(), "contact")
             } else {
-                (0, Uuid::nil(), "z")
+                (Uuid::nil(), "z")
             };
             let at = chrono::Utc::now();
             return Ok(Ready::Page {
@@ -303,7 +309,7 @@ impl<S: SharedCalendarMeetingSource<Transaction = Transaction<'static, Postgres>
                     team,
                     kind: kind.to_owned(),
                     record: next_record,
-                    attendee: i32::try_from(next_attendee)?,
+                    attendee: *attendee_id,
                 },
             });
         }
@@ -315,7 +321,7 @@ struct Cursor {
     team: Uuid,
     kind: String,
     record: Uuid,
-    attendee: i32,
+    attendee: Uuid,
 }
 
 enum Ready {

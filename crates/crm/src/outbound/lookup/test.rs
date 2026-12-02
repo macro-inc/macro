@@ -418,6 +418,13 @@ async fn calendar_activity_retries_first_sync_and_replay_without_private_metadat
         .await
         .unwrap();
     assert_eq!(count, 2, "private source adds no activity");
+    let private_pending: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM crm_calendar_activity_pending WHERE event_id=$1")
+            .bind(second)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(private_pending, 0, "private receipt finishes");
 
     // A full raw page can be invisible; later visible matches must still be reached.
     sqlx::query("WITH hidden AS (INSERT INTO crm_companies(id,team_id,hidden,first_interaction,last_interaction) SELECT ('00000000-0000-0000-0000-' || lpad(n::text,12,'0'))::uuid,$1,true,now(),now() FROM generate_series(1,130) n RETURNING id) INSERT INTO crm_contacts(id,company_id,team_id,email,first_interaction,last_interaction) SELECT id,id,$1,'person@buyer.test',now(),now() FROM hidden")
@@ -426,6 +433,22 @@ async fn calendar_activity_retries_first_sync_and_replay_without_private_metadat
     // continue across bounded pages instead of dropping the overflow.
     sqlx::query("WITH companies AS (INSERT INTO crm_companies(team_id,first_interaction,last_interaction) SELECT $1,now(),now() FROM generate_series(1,300) RETURNING id) INSERT INTO crm_contacts(company_id,team_id,email,first_interaction,last_interaction) SELECT id,$1,'person@buyer.test',now(),now() FROM companies")
         .bind(team).execute(&pool).await.unwrap();
+    // Make an earlier attendee disappear between pages. The next page must
+    // still visit the original second attendee, not a shifted list index.
+    let person_key = crate::domain::calendar_activity::attendee_source("person@buyer.test");
+    let early_email = (0..100)
+        .map(|n| format!("early{n}@early.test"))
+        .find(|email| crate::domain::calendar_activity::attendee_source(email) < person_key)
+        .unwrap();
+    let early_company = seed_company(&pool, team, None, &["early.test"]).await;
+    let early_contact = seed_contact(&pool, early_company, &early_email, None).await;
+    second_snapshot["event"]["attendees"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "email":early_email,"responseStatus":"accepted","isOrganizer":false,
+            "isOptional":false,"isSelf":false
+        }));
     second_snapshot["event"]["visibility"] = serde_json::json!("default");
     sqlx::query("UPDATE calendar_event_sources SET normalized_payload=$2 WHERE id=$1")
         .bind(second_source)
@@ -434,6 +457,64 @@ async fn calendar_activity_retries_first_sync_and_replay_without_private_metadat
         .await
         .unwrap();
     store.enqueue(second, OWNER).await.unwrap();
+    assert!(store.process_next().await.unwrap());
+    let (attendee_cursor, record_cursor): (Uuid, Uuid) = sqlx::query_as(
+        "SELECT attendee_cursor, record_cursor FROM crm_calendar_activity_pending WHERE event_id=$1",
+    )
+    .bind(second)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        attendee_cursor,
+        crate::domain::calendar_activity::attendee_source(&early_email)
+    );
+    assert_eq!(record_cursor, Uuid::nil());
+    let pending_json: String = sqlx::query_scalar(
+        "SELECT row_to_json(crm_calendar_activity_pending)::text FROM crm_calendar_activity_pending WHERE event_id=$1",
+    )
+    .bind(second)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!pending_json.contains(&early_email));
+    assert!(store.process_next().await.unwrap());
+    let (attendee_cursor, record_cursor): (Uuid, Uuid) = sqlx::query_as(
+        "SELECT attendee_cursor, record_cursor FROM crm_calendar_activity_pending WHERE event_id=$1",
+    )
+    .bind(second)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(attendee_cursor, person_key);
+    assert_ne!(
+        record_cursor,
+        Uuid::nil(),
+        "a partial contact page retains its keyset"
+    );
+    let member_id = format!("macro|{early_email}");
+    let macro_member_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO macro_user(id,username,email,stripe_customer_id) VALUES ($1,$2,$2,$3)",
+    )
+    .bind(macro_member_id)
+    .bind(&member_id)
+    .bind(format!("stripe_{macro_member_id}"))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(r#"INSERT INTO "User"(id,email,macro_user_id) VALUES ($1,$1,$2)"#)
+        .bind(&member_id)
+        .bind(macro_member_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO team_user(user_id,team_id,team_role) VALUES ($1,$2,'member')")
+        .bind(&member_id)
+        .bind(team)
+        .execute(&pool)
+        .await
+        .unwrap();
     for _ in 0..5 {
         if !store.process_next().await.unwrap() {
             break;
@@ -451,9 +532,17 @@ async fn calendar_activity_retries_first_sync_and_replay_without_private_metadat
         .await
         .unwrap();
     assert_eq!(
-        count, 604,
+        count, 606,
         "one company and one contact event per match and meeting"
     );
+    let early_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM activity_events WHERE entity_type='crm_contact' AND entity_id=$1",
+    )
+    .bind(early_contact.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(early_count, 1, "membership change does not retract history");
 
     let busy_event = Uuid::now_v7();
     let busy_source = Uuid::now_v7();
@@ -478,4 +567,11 @@ async fn calendar_activity_retries_first_sync_and_replay_without_private_metadat
         .await
         .unwrap();
     assert_eq!(after_busy, count, "busy-only sharing adds no activity");
+    let busy_pending: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM crm_calendar_activity_pending WHERE event_id=$1")
+            .bind(busy_event)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(busy_pending, 0, "busy receipt finishes");
 }

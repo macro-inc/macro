@@ -41,7 +41,7 @@
       {
         "ordinal": 7,
         "name": "attendee_cursor",
-        "type_info": "Int4"
+        "type_info": "Uuid"
       },
       {
         "ordinal": 8,
