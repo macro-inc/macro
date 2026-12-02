@@ -251,3 +251,40 @@ fn an_unreadable_services_config_fails_detection() {
     assert!(!output.status.success());
     assert_eq!(std::fs::read_to_string(output_path).unwrap(), "");
 }
+
+/// A re-run leaves the label alone: its first attempt took the request, and a
+/// label on the PR now asks for a newer preview.
+#[test]
+fn only_the_first_attempt_takes_the_label() {
+    let step = serde_json::to_value(take_the_request()).unwrap();
+    assert_eq!(step["if"], "github.run_attempt == '1'");
+}
+
+/// Runs the status job's summary with the given needs results.
+fn status(detect: &str, has_changes: &str, previews: &str) -> (bool, String) {
+    let output = std::process::Command::new("bash")
+        .args(["-euo", "pipefail", "-c", &summary().value.run.unwrap()])
+        .env("DETECT_RESULT", detect)
+        .env("HAS_CHANGES", has_changes)
+        .env("PREVIEW_SERVICES_RESULT", previews)
+        .output()
+        .unwrap();
+    (
+        output.status.success(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+    )
+}
+
+/// A failed detection fails the status instead of reporting no changes.
+#[test]
+fn status_fails_when_detection_failed() {
+    let (passed, log) = status("failure", "", "skipped");
+    assert!(!passed, "{log}");
+    assert!(
+        log.contains("Detecting the changed services failed"),
+        "{log}"
+    );
+    assert!(status("success", "false", "skipped").0);
+    assert!(status("success", "true", "success").0);
+    assert!(!status("success", "true", "failure").0);
+}

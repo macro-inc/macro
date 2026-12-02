@@ -10,7 +10,9 @@
 //!
 //! Not a required status: a PR stays mergeable whatever its preview did, and
 //! store releases skip it (`release_wait_for_checks.sh`). A failed deploy
-//! fails the run, so a green run means the preview is the PR's head.
+//! fails the run. A run whose commit is no longer the PR's head, such as a
+//! re-run of an older one, deploys nothing. A fork's PR has no credentials to
+//! deploy with, so it gets no run.
 
 use gh_workflow::expr::typed::{Bool, Expr, Json, Str, github};
 use gh_workflow::{
@@ -57,9 +59,9 @@ pub fn web_preview() -> Workflow {
         .add_job("build", build())
 }
 
-/// The label is on the PR, and this run was not started by adding another
-/// label. `labeled` fires for every label and `synchronize` for every push, so
-/// both read the PR's labels from the event.
+/// The label is on a PR from a branch of this repository, and this run was
+/// not started by adding another label. `labeled` fires for every label and
+/// `synchronize` for every push, so both read the PR's labels from the event.
 fn wanted() -> Expr<Bool> {
     let labelled = github()
         .event::<Json>("pull_request.labels.*.name")
@@ -68,13 +70,16 @@ fn wanted() -> Expr<Bool> {
         .event::<Str>("action")
         .eq("labeled")
         .and(github().event::<Str>("label.name").ne(LABEL));
-    labelled.and(!other_label)
+    let same_repo = github()
+        .event::<Str>("pull_request.head.repo.full_name")
+        .eq(github().repository());
+    labelled.and(!other_label).and(same_repo)
 }
 
 /// The one web job without the Nix seed: it holds the preview deploy's AWS
 /// credentials, and PR jobs write the seed.
 fn build() -> Job {
-    let (preview_credentials, preview_steps) = preview::steps();
+    let (head, preview_credentials, preview_steps) = preview::steps();
     let job = Job::default()
         .name(JOB_NAME)
         .cond(wanted())
@@ -94,6 +99,7 @@ fn build() -> Job {
         .add_step(steps::start_sccache_server())
         .add_step(run_build())
         .add_step(steps::show_sccache_stats())
+        .add_step(head)
         .add_step(preview_credentials);
     preview_steps
         .into_iter()

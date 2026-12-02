@@ -26,6 +26,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Take the request
+        if: github.run_attempt == '1'
         run: |
           gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels/$RUN_LABEL" > /dev/null \
             || echo "::warning::Could not remove the $RUN_LABEL label"
@@ -194,7 +195,10 @@ jobs:
     steps:
       - name: Summary
         run: |
-          if [[ "$HAS_CHANGES" == "false" ]]; then
+          if [[ "$DETECT_RESULT" != "success" ]]; then
+            echo "❌ Detecting the changed services failed"
+            exit 1
+          elif [[ "$HAS_CHANGES" == "false" ]]; then
             echo "ℹ️ No services were affected by the changes in this PR"
           elif [[ "$PREVIEW_SERVICES_RESULT" == "failure" ]]; then
             echo "❌ One or more Pulumi previews failed"
@@ -205,6 +209,7 @@ jobs:
             echo "ℹ️ No services were affected by the changes in this PR"
           fi
         env:
+          DETECT_RESULT: ${{ needs.detect-changes.result }}
           HAS_CHANGES: ${{ needs.detect-changes.outputs.has-changes }}
           PREVIEW_SERVICES_RESULT: ${{ needs.preview-services.result }}
 concurrency:

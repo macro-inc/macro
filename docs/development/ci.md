@@ -23,7 +23,8 @@ neither gates a merge or a store release:
 
 - `web-preview` builds the app and deploys it to
   `<branch>-<id>-preview.macro.com`, and comments the link. While the label
-  stays on, each push redeploys (`web_preview.yml`).
+  stays on, each push redeploys (`web_preview.yml`). A fork's PR gets no
+  preview.
 - `pulumi-preview` previews the Pulumi stacks the PR changes against dev and
   comments the diff, then removes the label (`pulumi_preview_pr.yml`). Every
   push to `main` applies the same stacks to dev, so ask for one before merging

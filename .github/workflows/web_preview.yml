@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: contains(github.event.pull_request.labels.*.name, 'web-preview') && !(github.event.action == 'labeled' && github.event.label.name != 'web-preview')
+    if: contains(github.event.pull_request.labels.*.name, 'web-preview') && !(github.event.action == 'labeled' && github.event.label.name != 'web-preview') && github.event.pull_request.head.repo.full_name == github.repository
     name: Web Preview
     runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci
     permissions:
@@ -91,8 +91,22 @@ jobs:
       - name: show sccache stats
         if: always()
         run: sccache --show-stats || true
+      - id: head
+        name: Check the PR still has this commit
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
+          if [[ "$head" == "$HEAD_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The PR moved on to ${head:0:10}, whose own run deploys it; not deploying ${HEAD_SHA:0:10}"
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       - name: Configure AWS Credentials
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: steps.head.outputs.current == 'true'
         uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
         with:
           aws-region: us-east-1
@@ -100,7 +114,7 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       - id: preview-id
         name: Get or create preview ID
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: steps.head.outputs.current == 'true'
         run: |
           PREVIEW_ID=$(bun scripts/preview/get-or-create-id.ts \
             --pr "$PR_NUMBER" \
@@ -117,7 +131,7 @@ jobs:
           PREVIEW_BUCKET: macro-preview-assets-dev
         working-directory: apps/web
       - name: Validate bucket name
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: steps.head.outputs.current == 'true'
         run: |
           if [[ "$PREVIEW_BUCKET" != "macro-preview-assets-dev" ]]; then
             echo "ERROR: PREVIEW_BUCKET must be 'macro-preview-assets-dev'"
@@ -126,7 +140,7 @@ jobs:
         env:
           PREVIEW_BUCKET: macro-preview-assets-dev
       - name: Deploy to S3
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: steps.head.outputs.current == 'true'
         run: |
           bun scripts/preview/deploy.ts \
             --preview-id "$PREVIEW_ID" \
@@ -136,7 +150,7 @@ jobs:
           PREVIEW_BUCKET: macro-preview-assets-dev
         working-directory: apps/web
       - name: Comment on PR
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: steps.head.outputs.current == 'true'
         run: |
           bun scripts/preview/post-comment.ts \
             --pr "$PR_NUMBER" \
@@ -156,5 +170,5 @@ jobs:
         if: always()
         uses: ./.github/actions/teardown-nix
 concurrency:
-  group: web-preview-${{ github.event.pull_request.number }}-${{ contains(github.event.pull_request.labels.*.name, 'web-preview') && !(github.event.action == 'labeled' && github.event.label.name != 'web-preview') && github.run_attempt == '1' && 'build' || github.run_id }}
+  group: web-preview-${{ github.event.pull_request.number }}-${{ contains(github.event.pull_request.labels.*.name, 'web-preview') && !(github.event.action == 'labeled' && github.event.label.name != 'web-preview') && github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt == '1' && 'build' || github.run_id }}
   cancel-in-progress: true

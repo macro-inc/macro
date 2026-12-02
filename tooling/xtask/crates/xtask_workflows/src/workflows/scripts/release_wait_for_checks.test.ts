@@ -117,17 +117,24 @@ test("a release starts while the other store's release is in flight", () => {
 	}
 });
 
-test("a release starts whatever the optional web preview did", () => {
-	for (const bucket of ["fail", "pending", "cancel"]) {
-		const run = release("ios-update", [
-			gateJob,
-			...nativeChecks,
-			typecheck,
-			{ name: "Web Preview", bucket },
-			gateFailedOnNativeChecks,
-		]);
+test("a release starts whatever the optional previews did", () => {
+	for (const name of [
+		"Web Preview",
+		"Detect Changed Services",
+		"Preview email-service / preview",
+		"Preview Status",
+	]) {
+		for (const bucket of ["fail", "pending", "cancel"]) {
+			const run = release("ios-update", [
+				gateJob,
+				...nativeChecks,
+				typecheck,
+				{ name, bucket },
+				gateFailedOnNativeChecks,
+			]);
 
-		assert.equal(run.status, 0, `Web Preview ${bucket}: ${run.output}`);
+			assert.equal(run.status, 0, `${name} ${bucket}: ${run.output}`);
+		}
 	}
 });
 
@@ -139,6 +146,7 @@ test("a release is refused while any other check fails", () => {
 		"Re-run the Android Native Check once the Play release is live",
 		"CI gate for forks",
 		"Web Preview of the docs",
+		"Preview Status of the docs",
 	]) {
 		const run = release("android-update", [
 			gateJob,

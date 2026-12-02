@@ -36,8 +36,8 @@ fn build_job_uses_remote_sccache_and_wasm_cache() {
     assert!(build.contains("WASM_PKG_HTTP_CACHE: '1'"), "{build}");
 }
 
-/// The run exists to deploy, so a failed deploy fails it; a fork, which has
-/// no credentials, skips the deploy.
+/// The run exists to deploy, so a failed deploy fails it; a run whose commit
+/// is no longer the PR's head deploys nothing.
 #[test]
 fn preview_steps_follow_the_build_and_fail_the_run() {
     let build = yaml();
@@ -64,7 +64,10 @@ fn preview_steps_follow_the_build_and_fail_the_run() {
             .and_then(|rest| rest.split("\n      - ").next())
             .unwrap_or_else(|| panic!("{name} step: {build}"));
         assert!(!step.contains("continue-on-error"), "{name}: {step}");
-        assert!(step.contains("head.repo.full_name"), "{name}: {step}");
+        assert!(
+            step.contains("if: steps.head.outputs.current == 'true'"),
+            "{name}: {step}"
+        );
     }
 }
 
@@ -88,7 +91,7 @@ fn builds_only_with_the_label() {
         &serde_yaml::from_str::<serde_yaml::Value>("[labeled, synchronize, reopened]").unwrap()
     );
     let wanted = format!(
-        "contains(github.event.pull_request.labels.*.name, '{LABEL}') && !(github.event.action == 'labeled' && github.event.label.name != '{LABEL}')"
+        "contains(github.event.pull_request.labels.*.name, '{LABEL}') && !(github.event.action == 'labeled' && github.event.label.name != '{LABEL}') && github.event.pull_request.head.repo.full_name == github.repository"
     );
     assert_eq!(
         workflow["jobs"]["build"]["if"].as_str(),

@@ -160,7 +160,8 @@ fn detect_changes() -> Job {
         .add_step(detect_affected_services())
 }
 
-/// Remove the label, so adding it again previews again.
+/// Remove the label, so adding it again previews again. A re-run's first
+/// attempt already did, and the label on the PR now is a newer request.
 fn take_the_request() -> Step<Run> {
     Step::new("Take the request")
         .run(indoc::indoc! {r#"
@@ -170,6 +171,7 @@ fn take_the_request() -> Step<Run> {
         .add_env(("GH_TOKEN", github().token()))
         .add_env(("PR_NUMBER", github().event::<Num>("pull_request.number")))
         .add_env(("RUN_LABEL", RUN_LABEL))
+        .if_condition(github().run_attempt().eq("1"))
 }
 
 /// `.github/services-config.json` as the base branch has it, so a change to
@@ -354,7 +356,10 @@ fn detect_affected_services() -> Step<Run> {
 fn summary() -> Step<Run> {
     Step::new("Summary")
         .run(indoc::indoc! {r#"
-            if [[ "$HAS_CHANGES" == "false" ]]; then
+            if [[ "$DETECT_RESULT" != "success" ]]; then
+              echo "❌ Detecting the changed services failed"
+              exit 1
+            elif [[ "$HAS_CHANGES" == "false" ]]; then
               echo "ℹ️ No services were affected by the changes in this PR"
             elif [[ "$PREVIEW_SERVICES_RESULT" == "failure" ]]; then
               echo "❌ One or more Pulumi previews failed"
@@ -365,6 +370,7 @@ fn summary() -> Step<Run> {
               echo "ℹ️ No services were affected by the changes in this PR"
             fi
         "#})
+        .add_env(("DETECT_RESULT", DETECT_CHANGES.result()))
         .add_env(("HAS_CHANGES", DETECT_CHANGES.outputs.has_changes.read()))
         .add_env(("PREVIEW_SERVICES_RESULT", PREVIEW_SERVICES.result()))
 }
