@@ -119,6 +119,8 @@ export function StepList(props: {
   onChange(steps: StepDraft[]): void;
   /** What shows under a step: the sub-routines it spawns. */
   after?: Component<{ step: StepDraft }>;
+  /** Whether `after` shows anything under `step`. */
+  hasAfter?(step: StepDraft): boolean;
   /** Whether steps can be added here; a sub-routine's can't. */
   addable?: boolean;
 }) {
@@ -134,6 +136,11 @@ export function StepList(props: {
     props.onChange(steps);
   };
   const ids = () => props.steps.map((step) => step.id);
+  // The tray tucks under the last card, unless something shows beneath it.
+  const attached = () => {
+    const last = props.steps.at(-1);
+    return last !== undefined && !props.hasAfter?.(last);
+  };
   return (
     <div class="grid min-w-0 gap-2">
       <For each={ids()}>
@@ -177,9 +184,9 @@ export function StepList(props: {
       {/* Steps are added from a tray under the last card. */}
       <Show when={props.addable ?? true}>
         <RoutineTray
-          attached={props.steps.length > 0}
+          attached={attached()}
           // Into the list's gap, and behind the last card's corners.
-          class={props.steps.length > 0 ? '-mt-5' : undefined}
+          class={attached() ? '-mt-5' : undefined}
         >
           <AddStep steps={props.steps} onChange={props.onChange} />
         </RoutineTray>

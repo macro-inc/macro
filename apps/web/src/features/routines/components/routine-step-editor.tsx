@@ -106,13 +106,12 @@ export function RoutineSteps(
       )}
     </Show>
   );
+  // Code that creates routines inline, as before definitions: read only.
+  const inlineOf = (step: StepDraft) =>
+    step.kind === 'code' ? inlineSubRoutines(step.source) : [];
   const Spawned = (spawned: { step: StepDraft }) => {
     const ids = () => placement().byStep.get(spawned.step.id) ?? [];
-    // Code that creates routines inline, as before definitions: read only.
-    const inline = () =>
-      spawned.step.kind === 'code'
-        ? inlineSubRoutines(spawned.step.source)
-        : [];
+    const inline = () => inlineOf(spawned.step);
     return (
       <>
         <For each={ids()}>{(id) => <Definition id={id} />}</For>
@@ -124,7 +123,14 @@ export function RoutineSteps(
   };
   return (
     <StepsProvider {...props}>
-      <StepList steps={props.steps} onChange={props.onChange} after={Spawned} />
+      <StepList
+        steps={props.steps}
+        onChange={props.onChange}
+        after={Spawned}
+        hasAfter={(step) =>
+          placement().byStep.has(step.id) || inlineOf(step).length > 0
+        }
+      />
       {/* Definitions no step spawns yet still save with the routine. */}
       <Show when={placement().unplaced.length > 0}>
         <div class="mt-3 grid min-w-0 gap-2">
