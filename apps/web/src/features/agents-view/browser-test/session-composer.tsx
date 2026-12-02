@@ -16,6 +16,7 @@ import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { render } from 'solid-js/web';
 import { ChatSessionInput } from '../components/ChatComposer';
+import { buildAgentRoster } from '../core/roster';
 import { UnifiedModelSelector } from '../model-selector';
 import '../agents-view.css';
 
@@ -40,10 +41,20 @@ const QUICK_ACCESS: QuickAccessContextValue = {
 
 const params = new URLSearchParams(location.search);
 // `?block` mounts the composer of a session opened as a split block; otherwise
-// the Agents view's session composer. `?busy` starts with an empty draft while
+// the Agents view's session composer. `?agent` runs the session on a custom
+// agent, whose trigger names the agent and then the model. `?busy` starts with an empty draft while
 // the agent works, so Stop shows in place of Send.
 const BLOCK = params.has('block');
 const BUSY = params.has('busy');
+const AGENT = params.has('agent')
+  ? buildAgentRoster({
+      agents: [],
+      runtimes: [],
+      cursorConnected: true,
+      cursorNeedsConnection: false,
+      cursorDefaultModel: 'cursor-default',
+    }).find((agent) => agent.harness === 'cursor')
+  : undefined;
 const DRAFT = BUSY ? '' : 'Hello';
 const MODEL = 'openrouter/anthropic/claude-opus-5-5-extended-thinking-preview';
 const MODEL_NAME =
@@ -55,6 +66,7 @@ function Fixture() {
     <UnifiedModelSelector
       state={{
         model: MODEL,
+        agent: AGENT,
         models: [{ id: MODEL, label: MODEL_NAME }],
         suggestedModels: [{ id: MODEL, label: MODEL_NAME }],
         effort: {
