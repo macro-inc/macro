@@ -44,6 +44,9 @@ type UseSoupViewHotkeysOptions = {
   virtualizerHandle: Accessor<VirtualizerHandle | undefined>;
   currentView: Accessor<ListView | undefined>;
   fetchNextGroupPage: (groupKey: string) => Promise<void>;
+  /** A row the last search left on screen while the next one loads, which
+   * Enter doesn't open. */
+  isKeptRow?: (id: string) => boolean;
 };
 
 // Escape belongs to the split, not the mounted list. Do not capture view
@@ -249,6 +252,11 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
         return true;
       }
 
+      // A new search's Enter never opens the last search's rows, kept on
+      // screen until its own arrive.
+      const kept = soup.focus.item();
+      if (kept && options.isKeptRow?.(kept.id)) return true;
+
       if (tryOpenChannelNotification(false)) return true;
 
       const entity = soup.focus.item();
@@ -353,6 +361,9 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     condition: () => soup.focus.id() !== undefined,
     keyDownHandler: (event) => {
       if (nativeControlOwnsEnter(event)) return false;
+
+      const kept = soup.focus.item();
+      if (kept && options.isKeptRow?.(kept.id)) return true;
 
       if (tryOpenChannelNotification(true)) return true;
 

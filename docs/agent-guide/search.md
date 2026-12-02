@@ -192,7 +192,18 @@ word (`type:channel from:ana@example.com`), or an operator still being typed alo
 wait for. While the next search waits out its debounce
 and loads, the Search view keeps the last search's service results under a
 `Searching…` row at the top of the list (`keepRowsWhileSearching` on the
-shared search state); other views drop them as before.
+shared search state); other views drop them as before. The kept rows stay
+filtered by the operators they were found with, so changing `type:` keeps them
+until the new search's rows arrive, while name matches for the new text go by
+the new operators. With no rows to keep, the Search view shows `Searching…`
+until rows arrive, not the generic loading block. While a new search reads on
+through pages that held none of its rows, the last search's rows stay under
+`Searching…` the same way, kept, until the read-on finds a row or stops short. Enter and Shift+Enter never
+open a kept row (`isKeptSearchRow`, the hotkeys' `isKeptRow`): a click still
+does, and the new text's own name matches are the new search's. When the new
+rows land, the focus the search change put on the last search's first row (or
+lost with a row that left) moves to the new first row even with the keyboard in
+the list (`first-row-focus.ts`); only a row the person arrowed to keeps it.
 
 A page can come back without a row but with a cursor (the service checked a
 page of candidates and kept none, as `has:attachment` alone does when recent
