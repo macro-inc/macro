@@ -115,7 +115,9 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   loads, built with the agent's Bun (`_agent-bun.nix`) by loading the start,
   which must stop at exit 78 without a workspace. `start-agent` points
   `BUN_RUNTIME_TRANSPILER_CACHE_PATH` at the selected runtime's, so a first
-  start doesn't transpile them, and exits 78 if the runtime has none.
+  start doesn't transpile them, and exits 78 if the runtime has none. The
+  agent passes it to its children, so each capability script's process
+  loads the runtime from it too.
 - `nix build .#macro-box-computer-use-linux` → the computer-use MCP server.
 - `nix build .#nixosConfigurations.macro-box.config.system.build.toplevel` →
   the system closure, without packing the image.
