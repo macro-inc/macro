@@ -9,7 +9,6 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 suggestions_core = { workspace = true, default-features = false }
 suggestions_inbound = { workspace = true, default-features = false }
 suggestions_outbound = { workspace = true, default-features = false }
-utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 
 [dev-dependencies]
 thiserror = { workspace = true }

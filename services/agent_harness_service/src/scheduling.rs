@@ -1270,8 +1270,8 @@ fn mount_router(routes: Router) -> Router {
 /// `scheduling_openapi` prints it.
 fn openapi() -> utoipa::openapi::OpenApi {
     let mut openapi = ApiDoc::openapi();
-    openapi.merge(suggestions::swagger::SuggestionsApiDoc::openapi());
-    openapi.merge(suggestion_generation::swagger::GenerationApiDoc::openapi());
+    openapi.merge(suggestions::inbound::swagger::SuggestionsApiDoc::openapi());
+    openapi.merge(suggestion_generation::inbound::swagger::GenerationApiDoc::openapi());
     openapi
 }
 

@@ -14,5 +14,3 @@ pub use suggestion_generation_inbound as inbound;
 
 /// The outbound adapters behind the core's ports: storage, queues and external clients (`suggestion_generation_outbound`).
 pub use suggestion_generation_outbound as outbound;
-
-pub mod swagger;

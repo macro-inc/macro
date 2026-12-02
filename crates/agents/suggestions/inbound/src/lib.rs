@@ -7,6 +7,8 @@
 pub mod kafka_consumer;
 pub mod router;
 pub mod run_consumer;
+/// The routes' OpenAPI, merged into the spec of the service that serves them.
+pub mod swagger;
 
 // The Postgres-backed harness the family's tests share; see `tests/support`.
 #[cfg(test)]
