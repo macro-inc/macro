@@ -4898,7 +4898,7 @@ export type purchaseTeamComputerResponse409 = {
 };
 
 export type purchaseTeamComputerResponse422 = {
-  data: void;
+  data: ErrorResponse;
   status: 422;
 };
 
@@ -4961,6 +4961,26 @@ export type getTeamComputerOfferResponse200 = {
   status: 200;
 };
 
+export type getTeamComputerOfferResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getTeamComputerOfferResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getTeamComputerOfferResponse422 = {
+  data: ErrorResponse;
+  status: 422;
+};
+
+export type getTeamComputerOfferResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
 export type getTeamComputerOfferResponse503 = {
   data: ErrorResponse;
   status: 503;
@@ -4970,10 +4990,15 @@ export type getTeamComputerOfferResponseSuccess =
   getTeamComputerOfferResponse200 & {
     headers: Headers;
   };
-export type getTeamComputerOfferResponseError =
-  getTeamComputerOfferResponse503 & {
-    headers: Headers;
-  };
+export type getTeamComputerOfferResponseError = (
+  | getTeamComputerOfferResponse401
+  | getTeamComputerOfferResponse403
+  | getTeamComputerOfferResponse422
+  | getTeamComputerOfferResponse502
+  | getTeamComputerOfferResponse503
+) & {
+  headers: Headers;
+};
 
 export type getTeamComputerOfferResponse =
   | getTeamComputerOfferResponseSuccess

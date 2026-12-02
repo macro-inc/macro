@@ -4245,7 +4245,14 @@
             }
           },
           "422": {
-            "description": "The team's subscription can't bill a computer, or the body is malformed or names a field the route doesn't take, such as a size"
+            "description": "The team's subscription can't bill a computer; a body naming a field the route doesn't take, such as a size, gets a plain-text 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "503": {
             "description": "",
@@ -4272,6 +4279,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ComputerOffer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -5850,7 +5897,7 @@
             }
           },
           "422": {
-            "description": "The body is malformed or names a field the route doesn't take, such as a size"
+            "description": "The body names a field the route doesn't take, such as a size (plain text)"
           },
           "500": {
             "description": "",
