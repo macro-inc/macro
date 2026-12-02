@@ -13,6 +13,7 @@ use axum::{
     routing::get,
 };
 use axum_extra::extract::Cached;
+use document_sync_router::outbound::do_downstream::DoDialer;
 use document_sync_router::session::{
     CLIENT_QUEUE_CAPACITY, MAX_FRAME_BYTES, SyncSession, SyncSessionFactory,
 };
@@ -56,7 +57,7 @@ async fn upgrade(
 
 fn upgrade_session(
     upgrade: WebSocketUpgrade,
-    factory: &SyncSessionFactory,
+    factory: &SyncSessionFactory<DoDialer>,
     traceparent: Option<&str>,
 ) -> Response {
     let connection_id = uuid::Uuid::now_v7().to_string();

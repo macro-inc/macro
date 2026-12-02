@@ -2837,8 +2837,10 @@ async fn run_server() -> anyhow::Result<()> {
     consumer_tracker.spawn(graphql_notification_inbox_context.clone().recover_clears());
 
     let sync_sessions = document_sync_router::session::SyncSessionFactory::new(
-        SyncServiceUrl::new()?.as_ref().parse()?,
-    )?;
+        document_sync_router::outbound::do_downstream::DoDialer::new(
+            SyncServiceUrl::new()?.as_ref().parse()?,
+        )?,
+    );
     // GraphQL and REST share one saved-view service; each committed write
     // pushes a change to the pages that show those views.
     let saved_views = Arc::new(crate::service::saved_views::service(

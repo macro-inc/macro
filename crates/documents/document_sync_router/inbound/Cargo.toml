@@ -8,13 +8,13 @@ version = "0.1.0"
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
 document_sync_router_core = { workspace = true, default-features = false }
-document_sync_router_outbound = { workspace = true, default-features = false }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
-url = { workspace = true }
 
 [dev-dependencies]
+document_sync_router_outbound = { workspace = true, default-features = false }
+url = { workspace = true }
 tokio = { workspace = true, features = ["net", "io-util"] }
 bebop = { workspace = true }
 futures = { workspace = true }

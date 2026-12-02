@@ -3,10 +3,9 @@
 use anyhow::{Context, Result};
 use document_sync_router_core::{
     models::{ConnectionId, EdgeEvent, Event},
-    ports::EdgeSink,
+    ports::{DownstreamDialer, EdgeSink},
     router::Router,
 };
-use document_sync_router_outbound::do_downstream::DoDownstreamFactory;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio_util::{
@@ -14,7 +13,6 @@ use tokio_util::{
     task::{TaskTracker, task_tracker::TaskTrackerToken},
 };
 use tracing::Instrument;
-use url::Url;
 
 #[cfg(test)]
 mod test;
@@ -33,11 +31,10 @@ pub struct SyncSession {
 
 impl SyncSession {
     /// Start a router that can deliver only to this socket's bounded queue.
-    fn new(
+    fn new<Dialer: DownstreamDialer>(
         connection_id: String,
-        base_url: Url,
         sender: mpsc::Sender<Vec<u8>>,
-        parent: &SyncSessionFactory,
+        parent: &SyncSessionFactory<Dialer>,
     ) -> Self {
         let connection = ConnectionId(connection_id);
         let cancel = parent.cancel.child_token();
@@ -48,8 +45,7 @@ impl SyncSession {
             sender,
             cancel: cancel.clone(),
         });
-        let downstreams = DoDownstreamFactory::new(
-            base_url,
+        let downstreams = parent.dialer.factory(
             Arc::clone(&sink),
             events.clone(),
             cancel.clone(),
@@ -130,35 +126,25 @@ pub const CLIENT_QUEUE_CAPACITY: usize = 8;
 
 /// Composition root shared by the host's sockets, including process shutdown.
 #[derive(Clone)]
-pub struct SyncSessionFactory {
-    base_url: Url,
+pub struct SyncSessionFactory<Dialer> {
+    dialer: Dialer,
     cancel: CancellationToken,
     active: TaskTracker,
 }
 
-impl SyncSessionFactory {
-    /// Validate the upstream origin once at service startup.
-    pub fn new(base_url: Url) -> Result<Self> {
-        anyhow::ensure!(
-            matches!(base_url.scheme(), "http" | "https")
-                && base_url.has_host()
-                && base_url.path() == "/"
-                && base_url.query().is_none()
-                && base_url.fragment().is_none()
-                && base_url.username().is_empty()
-                && base_url.password().is_none(),
-            "sync service URL must be an HTTP(S) origin",
-        );
-        Ok(Self {
-            base_url,
+impl<Dialer: DownstreamDialer> SyncSessionFactory<Dialer> {
+    /// Sockets opened here dial their documents through `dialer`.
+    pub fn new(dialer: Dialer) -> Self {
+        Self {
+            dialer,
             cancel: CancellationToken::new(),
             active: TaskTracker::new(),
-        })
+        }
     }
 
     /// Each socket gets independent routes, cancellation, and bounded queues.
     pub fn open(&self, connection_id: String, sender: mpsc::Sender<Vec<u8>>) -> SyncSession {
-        SyncSession::new(connection_id, self.base_url.clone(), sender, self)
+        SyncSession::new(connection_id, sender, self)
     }
 
     /// Begin draining while the HTTP host stops accepting new connections.

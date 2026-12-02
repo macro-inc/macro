@@ -1,9 +1,10 @@
 //! Ports the router core depends on.
 
-use crate::models::{ConnectionId, DocId};
+use crate::models::{ConnectionId, DocId, Event};
 use std::{fmt::Debug, sync::Arc};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio_util::sync::{CancellationToken, DropGuard};
+use tokio_util::task::TaskTracker;
 
 /// Delivers an already-serialized `FromRouter` envelope to a client
 /// connection. The socket host implements this with the owning socket's queue.
@@ -36,6 +37,23 @@ pub trait DownstreamFactory: Send + Sync + 'static {
     /// incarnation and must be echoed in the resulting
     /// [`crate::models::Event::DownstreamClosed`].
     fn open(&self, conn: ConnectionId, doc: DocId, token: String, epoch: u64) -> Downstream;
+}
+
+/// Builds the [`DownstreamFactory`] of each client connection: where that
+/// connection's documents are dialed.
+pub trait DownstreamDialer: Send + Sync + 'static {
+    /// The factory one connection's router opens its downstreams with.
+    type Factory<Sink: EdgeSink>: DownstreamFactory;
+
+    /// A factory that delivers to `sink`, reports route events to `events`,
+    /// and runs its work on `tasks` until `cancel` fires.
+    fn factory<Sink: EdgeSink>(
+        &self,
+        sink: Arc<Sink>,
+        events: mpsc::Sender<Event>,
+        cancel: CancellationToken,
+        tasks: TaskTracker,
+    ) -> Self::Factory<Sink>;
 }
 
 /// A downstream route whose work is cancelled as soon as the route is removed.
