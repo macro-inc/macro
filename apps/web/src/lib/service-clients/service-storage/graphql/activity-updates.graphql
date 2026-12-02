@@ -1,4 +1,5 @@
-# Recorded rows or a signal to refresh mounted activity queries after a purge.
+# Recorded rows, or a signal to refresh mounted activity queries after a purge
+# (scoped to entityIds when the server knows them).
 subscription ActivityUpdates {
   activityUpdates {
     __typename
@@ -7,6 +8,7 @@ subscription ActivityUpdates {
     }
     ... on GraphqlActivityInvalidation {
       refresh
+      entityIds
     }
   }
 }

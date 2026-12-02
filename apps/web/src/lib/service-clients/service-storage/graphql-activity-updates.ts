@@ -22,6 +22,27 @@ export function isActivityUpdatesSubscription(operation: Operation): boolean {
   );
 }
 
+type ActivityPatch = NonNullable<
+  ActivityUpdatesSubscription['activityUpdates']
+>;
+
+/**
+ * Adds a push to the pending refresh. A recorded row names its entity. A
+ * purge names the entities the viewer knew (possibly none, which refreshes
+ * only feeds); one without ids refreshes every activity query.
+ */
+function mergeInvalidation(
+  pending: ActivityInvalidation,
+  patch: ActivityPatch
+): ActivityInvalidation {
+  if (pending === null) return null;
+  if (patch.__typename === 'GraphqlActivityEvent') {
+    return new Set([...pending, patch.entityId]);
+  }
+  if (patch.entityIds == null) return null;
+  return new Set([...pending, ...patch.entityIds]);
+}
+
 /** Coalesces pushes and reconnect recovery for this connection's mounted queries. */
 export function createActivityUpdatesHandler(
   client: Pick<Client, 'query' | 'subscription'>
@@ -61,11 +82,7 @@ export function createActivityUpdatesHandler(
       if (disposed || result.error) return;
       const patch = result.data?.activityUpdates;
       if (!patch) return;
-      if (patch.__typename === 'GraphqlActivityEvent' && pending !== null) {
-        pending = new Set([...pending, patch.entityId]);
-      } else {
-        pending = null;
-      }
+      pending = mergeInvalidation(pending, patch);
       dirty = true;
       schedule();
     },
