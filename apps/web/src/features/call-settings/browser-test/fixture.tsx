@@ -19,8 +19,10 @@ import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import { themeCssVars } from '../../theme/utils/themeCssVars';
 import { CallSettings } from '../call-settings';
+import { answerCallServiceInPage } from './preview-service';
 
-// `?dark` renders in the dark theme; `?view=join` is a participant joining.
+// `?dark` renders in the dark theme; `?view=join` is a participant joining;
+// `?preview` answers the call service in the page (see preview-service.ts).
 const params = new URLSearchParams(window.location.search);
 const dark = params.has('dark');
 for (const [key, token] of Object.entries(
@@ -38,6 +40,7 @@ queryClient.setQueryData(authKeys.userInfo.queryKey, {
 });
 
 const CALL_ID = '0198a1b2-c3d4-7e5f-8061-728394a5b6c7';
+if (params.has('preview')) answerCallServiceInPage(CALL_ID);
 
 /**
  * A participant joining a call over the real join request, with the real
