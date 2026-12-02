@@ -110,8 +110,8 @@ impl<F> FlaggedEventRoutines<F> {
         self
     }
 
-    /// Whether sub-routines are on while PostHog has no such flag: in
-    /// development, before the production rollout is set up.
+    /// Whether sub-routines are on while PostHog has no such flag: only on
+    /// a local stack, whose replicas all run the same code.
     pub fn with_sub_routines_without_flag(mut self, enabled: bool) -> Self {
         self.sub_routines_without_flag = enabled;
         self

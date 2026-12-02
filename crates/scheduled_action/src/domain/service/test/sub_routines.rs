@@ -967,6 +967,56 @@ async fn a_respawn_records_its_run_in_the_write_that_changes_the_child() {
     assert!(repo.before_spawning_run.lock().unwrap().is_some());
 }
 
+/// A run that spawns its child again with a change writes itself as the
+/// spawner with that change, even when another run recorded itself on the
+/// child since this one read it: the firing written is this run's.
+#[tokio::test]
+async fn a_respawn_owns_the_firing_it_writes_after_another_runs_record() {
+    let checker = Arc::new(crate::domain::code_check::test::Checker::default());
+    let (service, repo) = checking_service(checker);
+    let parent = service
+        .create_action(&user_principal(), defining(json!([check_replies()])))
+        .await
+        .unwrap();
+    let spawn = |thread: &str| {
+        spawn_request(
+            json!({ "subRoutine": "check_replies", "inputs": { "threadId": thread }, "key": "t1" }),
+        )
+    };
+    start_run_in(&repo, &parent, PARENT_RUN);
+    let SavedAction::Created(child) = service
+        .spawn_sub_routine(&user_principal(), spawn("t1"), from_code(&parent))
+        .await
+        .unwrap()
+    else {
+        panic!("the first spawn creates");
+    };
+    let child_id = child.id;
+    *repo.before_update.lock().unwrap() = Some(Box::new(move |actions| {
+        let stored = actions.iter_mut().find(|a| a.id == child_id).unwrap();
+        stored.sub_routine.as_mut().unwrap().created_by_run_id = id(LATER_RUN);
+    }));
+    let SavedAction::Updated(answer) = service
+        .spawn_sub_routine(&user_principal(), spawn("t2"), from_code(&parent))
+        .await
+        .unwrap()
+    else {
+        panic!("a repeated key updates");
+    };
+
+    let spawned_by =
+        |action: &ScheduledAction| action.sub_routine.as_ref().unwrap().created_by_run_id;
+    assert_eq!(
+        answer.configuration_revision,
+        child.configuration_revision.next().unwrap()
+    );
+    assert_eq!(spawned_by(&answer), id(PARENT_RUN));
+    assert_eq!(
+        spawned_by(&stored_in(&repo, child.id.unwrap())),
+        id(PARENT_RUN)
+    );
+}
+
 /// Until the owner has the sub-routines rollout, nothing writes a task
 /// that replicas older than sub-routines would refuse; a routine that
 /// already holds them is still edited, and one without them saves as before.
@@ -1061,6 +1111,33 @@ async fn sub_routines_are_written_only_once_their_rollout_reaches_the_owner() {
     off.update_action(edit_receipt(parent.id.unwrap()), renamed, Requester::Person)
         .await
         .unwrap();
+
+    // A single agent task an older replica stored with an `inputs` field it
+    // didn't read holds no sub-routines, so it doesn't open the gate.
+    let legacy = off
+        .create_action(&user_principal(), defining(json!([])))
+        .await
+        .unwrap();
+    for action in repo.actions.lock().unwrap().iter_mut() {
+        if action.id == legacy.id {
+            action.task = json!({
+                "model": "model",
+                "prompt": "",
+                "user_prompt": "check the threads",
+                "inputs": [{ "name": "threadId", "value": "t" }],
+            });
+        }
+    }
+    let mut converting = update(defining(json!([check_replies()])));
+    converting.enabled = None;
+    refused(
+        off.update_action(
+            edit_receipt(legacy.id.unwrap()),
+            converting,
+            Requester::Person,
+        )
+        .await,
+    );
 }
 
 #[tokio::test]

@@ -365,15 +365,18 @@ each run.
   the sub-routine through the same path: its name, description and look are
   the definition's, its trigger the definition's (`definition_trigger`: a
   `once` at the spawn's `at`, else `after_minutes` from now; a spawn
-  records its run in the child's `created_by_run_id` (`record_spawning_run`,
-  its own write, so a spawn that changes nothing else still records it, and
-  run history lists the child under that run), so a keyed spawn from
+  records its run in the child's `created_by_run_id`: in the update that
+  writes the child's new configuration (`update_action`'s `spawned_by`, so
+  a retry never reads a new firing under another run), or, when the spawn
+  changes nothing else, alone with `record_spawning_run`, which writes no
+  revision; run history lists the child under that run), so a keyed spawn from
   the run that last spawned it, a retried step, keeps its once firing,
   `retried_firing`, also when it lost the key to a racing create; a keyed
   inline create leaves the column alone)
   unless the spawn gives one, and its task the definition's steps carrying the parent's
   `sdk`, which `checked_task` takes as already checked when it is the
-  current version, so a spawn that creates never type-checks; a keyed
+  current version, so a spawn that creates type-checks only when the
+  parent's code was checked against an older version; a keyed
   spawn replacing a child whose code differs (its parent was edited since)
   is checked again by `replace_one`, as any edit is. It never inherits
   `dangerously_operate_as_user`. Saving checks each definition's code with
@@ -392,9 +395,10 @@ each run.
   holding `sub_routines` or `inputs` (`deny_unknown_fields`), so writing
   either waits for the owner's `enable-routine-sub-routines` flag
   (`SUB_ROUTINES_FLAG`, `check_sub_routines`, 400 `SubRoutinesDisabled`; on
-  in development while PostHog has no such flag): a save, check or keyed
-  replace that brings them to a task without them is refused, an edit of a
-  routine that already holds them is not, and `named_steps` drops empty
+  without the flag only on a local stack): a save, check or keyed replace
+  that brings them to a task without them is refused, an edit of a routine
+  whose stored task decodes to a program holding them is not (an unread
+  field on a single agent task doesn't count), and `named_steps` drops empty
   lists so a routine without them is stored as before. Turn the flag on only
   once every replica runs this code.
 - `src/domain/code_upgrade.rs`: before a run uses code checked against an

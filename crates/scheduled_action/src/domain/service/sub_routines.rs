@@ -71,15 +71,38 @@ where
         routine.creating_routine_id = tracing::field::Empty,
         routine.keyed = request.key.is_some(),
         routine.spawn.outcome = tracing::field::Empty,
-    ), err)]
+        otel.status_code = tracing::field::Empty,
+    ))]
     pub(super) async fn spawn_from_definition(
         &self,
         principal: &CreationPrincipal,
         request: SpawnSubRoutine,
         caller: RunCaller,
     ) -> Result<SavedAction> {
+        let result = self.spawn_definition(principal, request, caller).await;
+        // Marked failed without the error's text: a refusal quotes the ids
+        // and input names the caller sent, which may be anything. The
+        // outcome field says which refusal it was.
+        if result.is_err() {
+            tracing::Span::current().record("otel.status_code", "ERROR");
+        }
+        result
+    }
+
+    async fn spawn_definition(
+        &self,
+        principal: &CreationPrincipal,
+        request: SpawnSubRoutine,
+        caller: RunCaller,
+    ) -> Result<SavedAction> {
         let span = tracing::Span::current();
-        let key = request.key.as_deref().map(SubRoutineKey::new).transpose()?;
+        let key = match request.key.as_deref().map(SubRoutineKey::new).transpose() {
+            Ok(key) => key,
+            Err(error) => {
+                span.record("routine.spawn.outcome", "refused_key");
+                return Err(error.into());
+            }
+        };
         let Some(run) = self.creating_run(principal, caller).await? else {
             span.record("routine.spawn.outcome", "refused_outside_run");
             return Err(ActionPolicyError::SpawnOutsideRun.into());
@@ -254,22 +277,19 @@ where
             input.trigger = trigger;
         }
         // A spawn records its run, so that run's retry is known as one: with
-        // the configuration it wrote, in the same write, so a retry never
-        // reads the new firing under the old run. A spawn that changes
-        // nothing else records it alone, writing no revision.
-        let spawned_before = respawn.is_some()
+        // the configuration it writes, in the same write, so a retry never
+        // reads the new firing under another run, even one that recorded
+        // itself since this one read the child. A spawn that changes nothing
+        // else records it alone, writing no revision.
+        let spawning = respawn.is_some().then_some(run.run_id);
+        let spawned_before = spawning.is_some()
             && existing
                 .sub_routine
                 .as_ref()
                 .is_some_and(|link| link.created_by_run_id != run.run_id);
         let revision = existing.configuration_revision;
         let mut updated = self
-            .replace_one(
-                existing,
-                input,
-                paused_by_parent,
-                spawned_before.then_some(run.run_id),
-            )
+            .replace_one(existing, input, paused_by_parent, spawning)
             .await?;
         if spawned_before
             && updated.configuration_revision == revision
@@ -501,6 +521,14 @@ pub(super) fn uses_sub_routines(task: &Value) -> bool {
             .and_then(Value::as_array)
             .is_some_and(|items| !items.is_empty())
     })
+}
+
+/// Whether a stored `task` already holds sub-routines or inputs, read as the
+/// program it decodes to: a field some other task carries along unread (an
+/// older replica keeps unknown fields of a single agent task) doesn't count.
+pub(super) fn holds_sub_routines(task: &Value) -> bool {
+    RoutineProgram::from_task(task)
+        .is_ok_and(|program| !program.sub_routines.is_empty() || !program.inputs.is_empty())
 }
 
 /// What saving checks of each sub-routine `task` defines beyond the

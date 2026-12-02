@@ -58,6 +58,9 @@ pub(crate) struct FakeRepo {
     /// A change another request commits between a spawn's replace and the
     /// write that records its run.
     before_spawning_run: Mutex<Option<SpawnRace>>,
+    /// A change another request commits between a read and the update
+    /// written from it.
+    before_update: Mutex<Option<SpawnRace>>,
 }
 
 type SpawnRace = Box<dyn FnOnce(&mut Vec<ScheduledAction>) + Send>;
@@ -282,6 +285,9 @@ impl ScheduledActionRepo for FakeRepo {
         spawned_by: Option<Uuid>,
     ) -> Result<ScheduledAction> {
         let mut actions = self.actions.lock().unwrap();
+        if let Some(race) = self.before_update.lock().unwrap().take() {
+            race(&mut actions);
+        }
         check_active_limit(&actions, &action, activation)?;
         let stored = actions.iter_mut().find(|a| a.id == action.id).unwrap();
         if stored.configuration_revision.next()? != action.configuration_revision {

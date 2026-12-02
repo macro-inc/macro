@@ -438,7 +438,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         Rollout: EventRoutineRollout,
     {
         if !sub_routines::uses_sub_routines(task)
-            || previous.is_some_and(sub_routines::uses_sub_routines)
+            || previous.is_some_and(sub_routines::holds_sub_routines)
         {
             return Ok(());
         }
