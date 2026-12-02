@@ -55,18 +55,36 @@ describe('activity connection revalidation', () => {
     await flush();
     expect(refresh).toHaveBeenCalledExactlyOnceWith(null);
   });
-  it('recovers purge invalidations through fresh authorized reads', async () => {
-    const { handler, refresh } = setup();
-    handler.onResult({
+  const invalidation = (entityIds: string[] | null) =>
+    ({
       data: {
         activityUpdates: {
           __typename: 'GraphqlActivityInvalidation',
           refresh: true,
+          entityIds,
         },
       },
-    } as never);
+    }) as never;
+  it('recovers unscoped invalidations through fresh authorized reads', async () => {
+    const { handler, refresh } = setup();
+    handler.onResult(invalidation(null));
     await flush();
     expect(refresh).toHaveBeenCalledExactlyOnceWith(null);
+  });
+  it('scopes purge invalidations to the entities they name', async () => {
+    const { handler, refresh } = setup();
+    handler.onResult(push('edited'));
+    handler.onResult(invalidation(['purged']));
+    await flush();
+    expect(refresh).toHaveBeenCalledExactlyOnceWith(
+      new Set(['edited', 'purged'])
+    );
+  });
+  it('refreshes only feeds for a purge that names no entity', async () => {
+    const { handler, refresh } = setup();
+    handler.onResult(invalidation([]));
+    await flush();
+    expect(refresh).toHaveBeenCalledExactlyOnceWith(new Set());
   });
   it('holds hidden-tab updates until visible', async () => {
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
