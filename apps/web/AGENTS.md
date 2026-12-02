@@ -1038,6 +1038,11 @@ Its `keyboard-done.browser.e2e.ts` presses `e` again and again on rows and on
 an unfolded notification, with and without a preview, and checks each press
 completes the next one and the arrows go on from it, not from the top.
 
+Its `clear-undo.browser.e2e.ts` (the harness's `?notices` mode) clears by kind
+from the list's header and checks that Undo on the notice, by mouse or from
+the keyboard, and Ctrl+Z give the list the keyboard back, while an undo from a
+control outside the list leaves the keyboard there.
+
 Its `display-options.browser.e2e.ts` checks that desktop Notifications has
 All and Unread and Display options in place of a settings gear, that
 Condensed turns rows into Home's one-line rows and back, and that phones have
