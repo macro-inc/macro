@@ -132,7 +132,6 @@ function Row(props: {
         <AgentSessionListItem
           domId={props.id}
           entity={session()}
-          surface="agents"
           unread={unreadFilterFn(session())}
           mode={props.mode}
           active={props.active}

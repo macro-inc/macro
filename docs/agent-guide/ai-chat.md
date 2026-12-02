@@ -2090,8 +2090,8 @@ the live line of the group the turn is in. The line carries no count (the
 server drops a trailing "(N)" the model adds), and nothing stands beside it;
 the caret still opens the calls, and a settled group reads **Used N tools**.
 It also replaces the
-open activity line of an agent reply in a channel, and shows under a working
-session's row in the Agents list. It is
+open activity line of an agent reply in a channel; list rows show only their
+status glyph. It is
 throttled per turn (every 4s for the first 10 lines, then every 15s, at most
 120), never stored, and cleared when the turn ends; a surface opened mid-turn
 shows its usual label until the next line arrives. Sessions owned by no person
