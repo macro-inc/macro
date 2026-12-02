@@ -19,7 +19,7 @@ import { withTab } from '@macro-inc/muppet/utilities/browser';
 import { checker, loader } from '@macro-inc/muppet/utilities/scripts';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import typescript from 'typescript';
-import type { Trace } from '../../behavior/agent/claude.ts';
+import type { Trace } from '../../behavior/agent/trace.ts';
 import {
   bridgeClient,
   bridgeHandler,

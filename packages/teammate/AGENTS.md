@@ -17,13 +17,17 @@ version it was made for. The repository's `cli.ts` imports this package's.
 - `PROMPTS.md`: every prompt each wake, call and side model gets, and the plan.
 - `behavior/index.ts`: the whole behavior; `index.ts` builds the real context;
   `cli.ts` is `bin/agent` (`commands.ts` for everything run as the agent).
-- `eval/`: `bin/agent eval`, the brain evaluation (Pi brain spec): 27 fixtures
+- `eval/`: `bin/agent eval`, the brain evaluation (Pi brain spec): 31 fixtures
   woken through each arm's real brain, charter, requests and guards, in a world
   of stand-in Macro capabilities. Each stand-in is checked against the real
   function with `mirror` (`eval/world/mirror.ts`), so a changed signature fails
-  the typecheck: change the stand-in with it. Runs need no teammate
-  environment; arm A uses the machine's Claude Code login, browser tasks need
-  `EVAL_CHROMIUM` or `chromium` on PATH. Results land in `results.md`.
+  the typecheck: change the stand-in with it. Arms are Pi: `pi` on the
+  package's `brain` role (the default), or `pi:<provider>/<model>`. Real runs
+  reach their models, and the judge (`deep`, or a model that is not an arm
+  with `--judge`), as a teammate does: through the relay to Macro's
+  gateways, on the agent `MUPPET_CREDENTIALS_FILE` names; `--budget` caps
+  the spend. Browser tasks need `EVAL_CHROMIUM` or `chromium` on PATH.
+  Results land in `results.md`.
 
 ## Prompts
 
