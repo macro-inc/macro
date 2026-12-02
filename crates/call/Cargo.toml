@@ -18,6 +18,7 @@ inbound = [
   "entity_access/inbound",
   "item_filters/schema",
   "ports",
+  "upstream_error/axum",
 ]
 outbound = [
   "dep:agent",
@@ -96,6 +97,7 @@ strum = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros"], optional = true }
 tracing = { workspace = true }
+upstream_error = { path = "../upstream_error", default-features = false }
 utoipa = { workspace = true, optional = true }
 urlencoding = { workspace = true, optional = true }
 uuid = { workspace = true }

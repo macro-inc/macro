@@ -43,6 +43,7 @@ use macro_authorization::{
 };
 use model_error_response::ErrorResponse;
 use rate_limit::{RateLimitConfig, RateLimitKey, RateLimitService};
+use upstream_error::UpstreamErrorResponse;
 use uuid::Uuid;
 
 use crate::domain::models::{
@@ -142,6 +143,7 @@ impl<S, Svc, Auth> FromRef<CallRouterState<S, Svc, Auth>> for MacroAuthorization
 /// - `PATCH /record/{call_id}/transcript` — set per-diarized-speaker custom_speaker overrides
 /// - `DELETE /record/{call_id}` — delete a call record
 /// - `POST /record/{call_id}/share-with-team/toggle` — flip the live call's share-with-team toggle
+/// - `POST /record/{call_id}/recording/stop` — stop the live call's recording for everyone
 /// - `POST /record/preview` — batch-fetch lightweight previews for many call ids
 pub fn call_router<S, Svc, Auth, T>(state: CallRouterState<S, Svc, Auth>) -> Router<T>
 where
@@ -246,6 +248,10 @@ where
         .route(
             "/record/{call_id}/share-with-team/toggle",
             post(toggle_share_with_team_handler::<S, Svc, Auth>),
+        )
+        .route(
+            "/record/{call_id}/recording/stop",
+            post(stop_call_recording_handler::<S, Svc, Auth>),
         )
         .with_state(state)
 }
@@ -1028,6 +1034,47 @@ pub async fn toggle_share_with_team_handler<
     Ok(Json(new_value))
 }
 
+/// Handler for `POST /call/record/{call_id}/recording/stop`.
+///
+/// Stops the live call's recording and transcript for everyone. Everything
+/// recorded up to the stop is kept; nothing after it is recorded or
+/// transcribed, and the call cannot record again. Stopping an already stopped
+/// call succeeds and retries whatever an earlier failure left running; 502 and
+/// 503 say the recording may still be running, so try again. Archived calls
+/// answer 409.
+#[utoipa::path(
+    post,
+    operation_id = "stop_call_recording",
+    path = "/call/record/{call_id}/recording/stop",
+    params(
+        ("call_id" = Uuid, Path, description = "Call ID"),
+    ),
+    responses(
+        (status = 204, description = "The call's recording is stopped"),
+        (status = 401, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 409, description = "The call is no longer active", body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+        (status = 502, description = "The recording may still be running; try again", body = UpstreamErrorResponse),
+        (status = 503, description = "The recording may still be running; try again", body = UpstreamErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn stop_call_recording_handler<
+    S: CallService,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    State(state): State<CallRouterState<S, Svc, Auth>>,
+    access: CallAccessLevelExtractor<EditAccessLevel, Svc, Auth>,
+) -> Result<StatusCode, CallError> {
+    state
+        .service
+        .stop_call_recording(access.entity_access_receipt)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Handler for `POST /call/record/preview`.
 ///
 /// Batch-fetches lightweight previews for a list of call ids. Mirrors the
@@ -1314,6 +1361,10 @@ impl IntoResponse for CallError {
             CallError::InvalidRequest(_) => StatusCode::BAD_REQUEST,
             CallError::Forbidden(_) => StatusCode::FORBIDDEN,
             CallError::Conflict(_) => StatusCode::CONFLICT,
+            CallError::Upstream(error) => {
+                tracing::warn!(error=?error, "upstream service failed");
+                return error.into_response();
+            }
             CallError::Internal(_) => {
                 tracing::error!(error=?self, "internal server error");
                 StatusCode::INTERNAL_SERVER_ERROR

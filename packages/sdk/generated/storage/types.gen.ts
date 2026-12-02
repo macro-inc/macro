@@ -2754,6 +2754,12 @@ export type CallRecord = {
      */
     recordingStartedAt?: string | null;
     /**
+     * Whether a participant stopped the live call's recording. Only an active
+     * call's own record reports it; call lists and archived records leave it
+     * false.
+     */
+    recordingStopped?: boolean;
+    /**
      * Presigned URL for the call recording, if available.
      */
     recordingUrl?: string | null;
@@ -25166,6 +25172,26 @@ export type UpsertUserDocumentViewLocationRequest = {
 };
 
 /**
+ * What kind of upstream failure a 502 or 503 reports, for clients that
+ * branch on it.
+ */
+export type UpstreamErrorCode = 'upstream_unavailable' | 'upstream_rate_limited' | 'upstream_invalid_response';
+
+/**
+ * The body of a 502 or 503 caused by a third-party service.
+ */
+export type UpstreamErrorResponse = {
+    /**
+     * The kind of failure.
+     */
+    code: UpstreamErrorCode;
+    /**
+     * What failed and what to do about it, written for the user.
+     */
+    message: string;
+};
+
+/**
  * Opaque identifier for a stored user API key.
  */
 export type UserApiKeyId = string;
@@ -27924,6 +27950,47 @@ export type GetCallRecordingResponses = {
 };
 
 export type GetCallRecordingResponse = GetCallRecordingResponses[keyof GetCallRecordingResponses];
+
+export type StopCallRecordingData = {
+    body?: never;
+    path: {
+        /**
+         * Call ID
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/recording/stop';
+};
+
+export type StopCallRecordingErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    /**
+     * The call is no longer active
+     */
+    409: ErrorResponse;
+    500: ErrorResponse;
+    /**
+     * The recording may still be running; try again
+     */
+    502: UpstreamErrorResponse;
+    /**
+     * The recording may still be running; try again
+     */
+    503: UpstreamErrorResponse;
+};
+
+export type StopCallRecordingError = StopCallRecordingErrors[keyof StopCallRecordingErrors];
+
+export type StopCallRecordingResponses = {
+    /**
+     * The call's recording is stopped
+     */
+    204: void;
+};
+
+export type StopCallRecordingResponse = StopCallRecordingResponses[keyof StopCallRecordingResponses];
 
 export type GetCallRingStateData = {
     body?: never;

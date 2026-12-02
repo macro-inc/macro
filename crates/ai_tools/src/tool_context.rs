@@ -1140,7 +1140,7 @@ impl CallRtcClient for NoOpCallRtcClient {
         anyhow::bail!("call RTC client not configured")
     }
 
-    async fn stop_egress(&self, _egress_id: &str) -> anyhow::Result<()> {
+    async fn stop_egress(&self, _egress_id: &str) -> Result<(), CallError> {
         Ok(())
     }
 
@@ -1160,6 +1160,10 @@ impl CallRtcClient for NoOpCallRtcClient {
     }
 
     async fn dispatch_transcription_agent(&self, _room_name: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn stop_transcription_agent(&self, _room_name: &str) -> Result<(), CallError> {
         Ok(())
     }
 }

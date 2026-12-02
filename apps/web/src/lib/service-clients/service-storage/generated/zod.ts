@@ -4784,6 +4784,12 @@ export const getCallRecordResponse = zod
       .describe(
         'When the egress recording actually began. `None` until the\n`egress_started` webhook arrives (typically a few seconds after\n`started_at`). Frontend should anchor transcript-to-audio sync to\nthis value when present, falling back to `started_at` otherwise.'
       ),
+    recordingStopped: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether a participant stopped the live call's recording. Only an active\ncall's own record reports it; call lists and archived records leave it\nfalse."
+      ),
     recordingUrl: zod
       .string()
       .nullish()
@@ -5162,6 +5168,19 @@ export const getCallParticipantsResponse = zod
  * @summary Stream the recording bytes for a call record the caller may view.
  */
 export const getCallRecordingParams = zod.object({
+  call_id: zod.uuid().describe('Call ID'),
+});
+
+/**
+ * Stops the live call's recording and transcript for everyone. Everything
+recorded up to the stop is kept; nothing after it is recorded or
+transcribed, and the call cannot record again. Stopping an already stopped
+call succeeds and retries whatever an earlier failure left running; 502 and
+503 say the recording may still be running, so try again. Archived calls
+answer 409.
+ * @summary Handler for `POST /call/record/{call_id}/recording/stop`.
+ */
+export const stopCallRecordingParams = zod.object({
   call_id: zod.uuid().describe('Call ID'),
 });
 

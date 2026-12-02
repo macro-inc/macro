@@ -22,6 +22,7 @@ use livekit_protocol::{
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use notification::domain::models::apple::VoipPushPayload;
+use upstream_error::{UpstreamError, UpstreamFailure};
 
 use crate::domain::meetings::GuestId;
 use crate::domain::models::{
@@ -498,10 +499,16 @@ impl CallRtcClient for LivekitRtcClient {
         Ok(info.egress_id)
     }
 
-    #[tracing::instrument(err, skip(self))]
-    async fn stop_egress(&self, egress_id: &str) -> anyhow::Result<()> {
-        self.egress_client.stop_egress(egress_id).await?;
-        Ok(())
+    #[tracing::instrument(err, skip(self), fields(already_ended = tracing::field::Empty))]
+    async fn stop_egress(&self, egress_id: &str) -> Result<(), CallError> {
+        match self.egress_client.stop_egress(egress_id).await {
+            Ok(_) => Ok(()),
+            Err(error) if egress_already_ended(&error) => {
+                tracing::Span::current().record("already_ended", true);
+                Ok(())
+            }
+            Err(error) => Err(recording_error(error)),
+        }
     }
 
     #[tracing::instrument(err, skip(self))]
@@ -519,6 +526,37 @@ impl CallRtcClient for LivekitRtcClient {
             .await?;
 
         tracing::info!(room_name, agent_name, "dispatched transcription agent");
+        Ok(())
+    }
+
+    /// Deleting a dispatch ends the agent's job in the room, and keeps LiveKit
+    /// from dispatching it again.
+    #[tracing::instrument(err, skip(self), fields(removed = tracing::field::Empty))]
+    async fn stop_transcription_agent(&self, room_name: &str) -> Result<(), CallError> {
+        let Some(agent_name) = &self.transcription_agent_name else {
+            return Ok(());
+        };
+        let dispatches = match self.agent_dispatch_client.list_dispatch(room_name).await {
+            Ok(dispatches) => dispatches,
+            Err(error) if is_not_found(&error) => Vec::new(),
+            Err(error) => return Err(recording_error(error)),
+        };
+        let mut removed = 0_usize;
+        for dispatch in dispatches
+            .iter()
+            .filter(|dispatch| &dispatch.agent_name == agent_name)
+        {
+            match self
+                .agent_dispatch_client
+                .delete_dispatch(&dispatch.id, room_name)
+                .await
+            {
+                Ok(_) => removed += 1,
+                Err(error) if is_not_found(&error) => {}
+                Err(error) => return Err(recording_error(error)),
+            }
+        }
+        tracing::Span::current().record("removed", removed);
         Ok(())
     }
 
@@ -607,10 +645,61 @@ fn ignore_not_found(result: Result<(), ServiceError>) -> anyhow::Result<()> {
 }
 
 fn is_not_found(error: &ServiceError) -> bool {
+    has_twirp_code(error, TwirpErrorCode::NOT_FOUND)
+}
+
+/// LiveKit refuses to stop an egress that is already ending or ended, and
+/// forgets one after a while.
+fn egress_already_ended(error: &ServiceError) -> bool {
+    is_not_found(error) || has_twirp_code(error, TwirpErrorCode::FAILED_PRECONDITION)
+}
+
+fn has_twirp_code(error: &ServiceError, expected: &str) -> bool {
     matches!(
         error,
-        ServiceError::Twirp(TwirpError::Twirp(code)) if code.code == TwirpErrorCode::NOT_FOUND
+        ServiceError::Twirp(TwirpError::Twirp(code)) if code.code == expected
     )
+}
+
+/// How users know what fails when LiveKit cannot stop a call's recording.
+const RECORDING_SERVICE: &str = "Call recording";
+
+/// A failed request to stop a call's recording or transcription. LiveKit's
+/// outage, throttling or unusable answer is an upstream failure; anything
+/// else (our credentials or request) is ours.
+fn recording_error(error: ServiceError) -> CallError {
+    match livekit_failure(&error) {
+        Some(failure) => CallError::Upstream(UpstreamError {
+            service: RECORDING_SERVICE,
+            failure,
+        }),
+        None => CallError::Internal(error.into()),
+    }
+}
+
+fn livekit_failure(error: &ServiceError) -> Option<UpstreamFailure> {
+    let ServiceError::Twirp(error) = error else {
+        return None;
+    };
+    match error {
+        // `UpstreamFailure::from_transport`, as written out here: LiveKit's
+        // client uses an older reqwest than the workspace's.
+        TwirpError::Request(error) if error.is_decode() => Some(UpstreamFailure::InvalidResponse),
+        TwirpError::Request(_) => Some(UpstreamFailure::Unavailable),
+        TwirpError::Prost(_) => Some(UpstreamFailure::InvalidResponse),
+        TwirpError::Twirp(code) => match code.code.as_str() {
+            TwirpErrorCode::RESOURCE_EXHAUSTED => {
+                Some(UpstreamFailure::RateLimited { retry_after: None })
+            }
+            TwirpErrorCode::UNAVAILABLE
+            | TwirpErrorCode::INTERNAL
+            | TwirpErrorCode::UNKNOWN
+            | TwirpErrorCode::DEADLINE_EXCEEDED
+            | TwirpErrorCode::DATA_LOSS => Some(UpstreamFailure::Unavailable),
+            _ => None,
+        },
+        TwirpError::Url(_) => None,
+    }
 }
 
 const EGRESS_ENDED_EVENT: &str = "egress_ended";

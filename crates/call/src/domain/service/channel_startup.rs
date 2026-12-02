@@ -34,10 +34,7 @@ impl<
     ) -> tokio::task::JoinHandle<()> {
         let span = tracing::info_span!("start_channel_call", call_id = %call.id, %channel_id);
         tokio::spawn(async move {
-            let transcription = async {
-                self.rtc_client.dispatch_transcription_agent(&call.room_name).await
-                    .inspect_err(|error| tracing::error!(error=?error, "failed to dispatch transcription agent")).ok();
-            };
+            let transcription = meetings::start_meeting_transcription(&self.repo, self.rtc_client.as_ref(), call.id, &call.room_name);
             let recording = meetings::start_meeting_recording(&self.repo, self.rtc_client.as_ref(), call.id, &call.room_name, self.egress_s3_config.as_ref());
             let notifications = async {
                 self.notify(&call, &channel_id, user_id).await

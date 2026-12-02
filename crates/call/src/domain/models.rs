@@ -13,6 +13,7 @@ use models_permissions::share_permission::access_level::AccessLevel;
 use models_permissions::share_permission::team_share::{
     AuthorizedTeamShareCommand, TeamSharePolicyError,
 };
+use upstream_error::UpstreamError;
 use uuid::Uuid;
 
 /// Represents an active call in a channel.
@@ -30,6 +31,10 @@ pub struct Call {
     pub created_at: DateTime<Utc>,
     /// Egress (recording) ID, if recording is active.
     pub egress_id: Option<String>,
+    /// When a participant stopped the recording. A stopped call keeps what was
+    /// recorded before this instant, stores no later transcript, and cannot
+    /// start recording again.
+    pub recording_stopped_at: Option<DateTime<Utc>>,
 }
 
 /// Where a call's discussion lives, decided once when the call is created.
@@ -64,6 +69,19 @@ impl CallDiscussion {
             _ => Self::CallChat { call_id },
         }
     }
+}
+
+/// A live call whose recording is stopped, and what is left to stop in its room.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoppedCallRecording {
+    /// The channel the call belongs to.
+    pub channel_id: Option<Uuid>,
+    /// The RTC room the transcription agent listens in.
+    pub room_name: String,
+    /// The recorder to stop, if one was attached.
+    pub egress_id: Option<String>,
+    /// `false` when an earlier request had already stopped it.
+    pub newly_stopped: bool,
 }
 
 /// Facts committed when an active call is archived.
@@ -719,6 +737,11 @@ pub struct CallRecord {
     /// live this is the pending toggle applied at archive; afterwards it
     /// mirrors `team_share_access_level`.
     pub share_with_team: bool,
+    /// Whether a participant stopped the live call's recording. Only an active
+    /// call's own record reports it; call lists and archived records leave it
+    /// false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recording_stopped: bool,
     /// Whether the call is currently active (from `calls` table).
     pub is_active: bool,
     /// Viewer-relative call status when fetched in the context of a specific user.
@@ -927,6 +950,11 @@ pub enum CallError {
     /// stale team-share revision); the caller should reload and retry.
     #[error("conflict: {0}")]
     Conflict(String),
+    /// The RTC provider was down, throttling, or answered with something we
+    /// could not use. Not the caller's fault and not ours; retrying later can
+    /// help.
+    #[error(transparent)]
+    Upstream(#[from] UpstreamError),
     /// An internal error occurred.
     #[error(transparent)]
     Internal(#[from] anyhow::Error),

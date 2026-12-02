@@ -349,4 +349,19 @@ export const callServiceClient = {
     );
     return result.map((r) => r as unknown as boolean);
   },
+
+  /**
+   * `POST /call/record/{callId}/recording/stop`: stops the live call's
+   * recording and transcript for everyone. Everything recorded up to the stop
+   * is kept, and the call cannot record again. Stopping twice succeeds;
+   * archived calls answer 409.
+   */
+  async stopCallRecording(callId: string) {
+    return (
+      await fetchWithToken<Record<string, never>>(
+        `${host}/call/record/${callId}/recording/stop`,
+        { method: 'POST' }
+      )
+    ).map(() => undefined);
+  },
 };

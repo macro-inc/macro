@@ -87,6 +87,13 @@ export default {
   afterCallEnds: 'After the call ends',
   sharingLabel: 'Call sharing: {{mode}}',
   recordingSharingLabel: 'Recording: {{mode}}',
+  recordingStoppedSharingLabel: 'Recording stopped: {{mode}}',
+  stopRecording: 'Stop recording',
+  stopRecordingDescription:
+    'Stops recording for everyone until the call ends. What’s recorded so far is kept.',
+  recordingStopped: 'Recording stopped',
+  recordingStoppedDescription: 'Everything up to the stop is still saved.',
+  stopRecordingFailed: 'Couldn’t stop the recording. Try again.',
   panel: 'Call sidebar',
   chat: 'Chat',
   someone: 'Someone',

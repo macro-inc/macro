@@ -135,6 +135,58 @@ fn remove_participant_unavailable_still_fails() {
 }
 
 #[test]
+fn an_egress_that_already_ended_counts_as_stopped() {
+    assert!(egress_already_ended(&twirp(
+        TwirpErrorCode::FAILED_PRECONDITION,
+        "egress with status EGRESS_COMPLETE cannot be stopped",
+    )));
+    assert!(egress_already_ended(&twirp(
+        TwirpErrorCode::NOT_FOUND,
+        "egress does not exist",
+    )));
+    assert!(!egress_already_ended(&twirp(
+        TwirpErrorCode::UNAVAILABLE,
+        "overloaded",
+    )));
+}
+
+#[test]
+fn livekit_outages_stopping_a_recording_are_upstream_failures() {
+    let upstream = |code| match recording_error(twirp(code, "failed")) {
+        CallError::Upstream(error) => {
+            assert_eq!(error.service, "Call recording");
+            Some(error.failure)
+        }
+        CallError::Internal(_) => None,
+        other => panic!("unexpected error {other:?}"),
+    };
+    assert_eq!(
+        upstream(TwirpErrorCode::UNAVAILABLE),
+        Some(UpstreamFailure::Unavailable)
+    );
+    assert_eq!(
+        upstream(TwirpErrorCode::INTERNAL),
+        Some(UpstreamFailure::Unavailable)
+    );
+    assert_eq!(
+        upstream(TwirpErrorCode::RESOURCE_EXHAUSTED),
+        Some(UpstreamFailure::RateLimited { retry_after: None })
+    );
+    // Our credentials or request are our bug, not LiveKit's.
+    assert_eq!(upstream(TwirpErrorCode::UNAUTHENTICATED), None);
+    assert_eq!(upstream(TwirpErrorCode::PERMISSION_DENIED), None);
+    assert_eq!(upstream(TwirpErrorCode::INVALID_ARGUMENT), None);
+}
+
+#[tokio::test]
+async fn without_a_transcription_agent_there_is_none_to_stop() {
+    client()
+        .stop_transcription_agent("room-1")
+        .await
+        .expect("no agent is configured, so none can be in the room");
+}
+
+#[test]
 fn receive_webhook_accepts_livekit_agent_participant_identity() {
     let event = receive_participant_joined(
         &client_with_transcription_agent("macro-transcriber"),

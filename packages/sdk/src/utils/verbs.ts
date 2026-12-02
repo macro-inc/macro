@@ -380,7 +380,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     labeled: 'setChannelLabel',
     marked: 'setEmailFollowup externalChatRead',
     ran: 'claimAccountManagerToken startTimer',
-    stopped: 'stopTimer',
+    stopped: 'stopTimer stopCallRecording',
   },
 };
 

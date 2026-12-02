@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, channel_id, room_name, created_by, created_at, egress_id\n            FROM calls\n            WHERE channel_id = $1\n            ",
+  "query": "\n            SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_stopped_at\n            FROM calls\n            WHERE room_name = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -32,11 +32,16 @@
         "ordinal": 5,
         "name": "egress_id",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "recording_stopped_at",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text"
       ]
     },
     "nullable": [
@@ -45,8 +50,9 @@
       false,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "414c3ac70d95caaaf4c7fdb0556c287e3755f19187f07ec05d4ce0c60a5df751"
+  "hash": "e2f3a9700bbb75bcce8f570dd2bbfac3d27f397bcec30b16ef7f3d360397814e"
 }

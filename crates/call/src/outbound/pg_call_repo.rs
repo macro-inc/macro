@@ -37,7 +37,7 @@ use crate::domain::models::{
     CallPeople, CallRecord, CallRecordGuest, CallRecordPage, CallRecordParticipant,
     CallRecordPreview, CallRecordPreviewData, CallRecordTranscriptSegment, CustomSpeakerAssignment,
     DeletedCallRecordStorageKeys, EditCallRecordRepoArgs, EnrichedCallTranscript,
-    TranscriptSegmentRequest, WithCallId,
+    StoppedCallRecording, TranscriptSegmentRequest, WithCallId,
 };
 use crate::domain::ports::CallRepository;
 
@@ -287,7 +287,8 @@ impl CallRepository for PgCallRepo {
         sqlx::query_as!(
             Call,
             r#"
-            SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id
+            SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id,
+                   c.recording_stopped_at
             FROM calls c
             WHERE EXISTS (
                 SELECT 1 FROM comms_channel_participants p
@@ -549,12 +550,13 @@ impl CallRepository for PgCallRepo {
             created_by: r.created_by,
             created_at: r.created_at,
             egress_id: r.egress_id,
+            recording_stopped_at: None,
         }))
     }
 
     async fn get_call_by_id(&self, call_id: &Uuid) -> Result<Option<Call>, Self::Err> {
         let row = sqlx::query!(
-            "SELECT id, channel_id, room_name, created_by, created_at, egress_id FROM calls WHERE id = $1",
+            "SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_stopped_at FROM calls WHERE id = $1",
             call_id,
         ).fetch_optional(&self.pool).await?;
         Ok(row.map(|call| Call {
@@ -564,6 +566,7 @@ impl CallRepository for PgCallRepo {
             created_by: call.created_by,
             created_at: call.created_at,
             egress_id: call.egress_id,
+            recording_stopped_at: call.recording_stopped_at,
         }))
     }
 
@@ -571,7 +574,7 @@ impl CallRepository for PgCallRepo {
     async fn get_call_by_channel_id(&self, channel_id: &Uuid) -> Result<Option<Call>, Self::Err> {
         sqlx::query!(
             r#"
-            SELECT id, channel_id, room_name, created_by, created_at, egress_id
+            SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_stopped_at
             FROM calls
             WHERE channel_id = $1
             "#,
@@ -587,6 +590,7 @@ impl CallRepository for PgCallRepo {
                 created_by: row.created_by,
                 created_at: row.created_at,
                 egress_id: row.egress_id,
+                recording_stopped_at: row.recording_stopped_at,
             })
         })
     }
@@ -598,7 +602,7 @@ impl CallRepository for PgCallRepo {
     ) -> Result<Option<Call>, Self::Err> {
         sqlx::query!(
             r#"
-            SELECT id, channel_id, room_name, created_by, created_at, egress_id
+            SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_stopped_at
             FROM calls
             WHERE channel_id = $1
             "#,
@@ -614,6 +618,7 @@ impl CallRepository for PgCallRepo {
                 created_by: row.created_by,
                 created_at: row.created_at,
                 egress_id: row.egress_id,
+                recording_stopped_at: row.recording_stopped_at,
             })
         })
     }
@@ -669,7 +674,7 @@ impl CallRepository for PgCallRepo {
     async fn get_call_by_room_name(&self, room_name: &str) -> Result<Option<Call>, Self::Err> {
         sqlx::query!(
             r#"
-            SELECT id, channel_id, room_name, created_by, created_at, egress_id
+            SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_stopped_at
             FROM calls
             WHERE room_name = $1
             "#,
@@ -685,6 +690,7 @@ impl CallRepository for PgCallRepo {
                 created_by: row.created_by,
                 created_at: row.created_at,
                 egress_id: row.egress_id,
+                recording_stopped_at: row.recording_stopped_at,
             })
         })
     }
@@ -802,7 +808,7 @@ impl CallRepository for PgCallRepo {
     async fn list_active_calls(&self) -> Result<Vec<Call>, Self::Err> {
         sqlx::query_as!(
             Call,
-            "SELECT id, channel_id, room_name, created_by, created_at, egress_id FROM calls",
+            "SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_stopped_at FROM calls",
         )
         .fetch_all(&self.pool)
         .await
@@ -1135,6 +1141,48 @@ impl CallRepository for PgCallRepo {
         Ok((row.share_with_team, row.channel_id))
     }
 
+    #[tracing::instrument(err, skip(self))]
+    async fn stop_call_recording(&self, call_id: &Uuid) -> Result<StoppedCallRecording, CallError> {
+        // The row lock orders this against archival: the stop lands on the
+        // active call, or the call has already moved to `call_records`.
+        if let Some(row) = sqlx::query!(
+            r#"
+            UPDATE calls
+               SET recording_stopped_at = now()
+             WHERE id = $1 AND recording_stopped_at IS NULL
+            RETURNING channel_id, room_name, egress_id
+            "#,
+            call_id,
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        {
+            return Ok(StoppedCallRecording {
+                channel_id: row.channel_id,
+                room_name: row.room_name,
+                egress_id: row.egress_id,
+                newly_stopped: true,
+            });
+        }
+        let row = sqlx::query!(
+            "SELECT channel_id, room_name, egress_id FROM calls WHERE id = $1",
+            call_id,
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| {
+            CallError::Conflict(format!(
+                "call {call_id} is no longer active; its recording has ended"
+            ))
+        })?;
+        Ok(StoppedCallRecording {
+            channel_id: row.channel_id,
+            room_name: row.room_name,
+            egress_id: row.egress_id,
+            newly_stopped: false,
+        })
+    }
+
     async fn archive_call(&self, call_id: &Uuid) -> Result<ArchivedCall, CallError> {
         self.archive_session(call_id, false, None)
             .await?
@@ -1374,6 +1422,7 @@ impl CallRepository for PgCallRepo {
             SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at,
                    (SELECT title FROM call_meetings WHERE id = c.meeting_id) AS custom_name,
                    c.share_with_team,
+                   c.recording_stopped_at IS NOT NULL AS "recording_stopped!",
                    ce.discussion,
                    sp.team_share_access_level AS "team_share_access_level?: AccessLevel"
             FROM calls c
@@ -1476,6 +1525,7 @@ impl CallRepository for PgCallRepo {
                 // Live calls report the pending toggle; canonical state is
                 // written when the call is archived.
                 share_with_team: active.share_with_team,
+                recording_stopped: active.recording_stopped,
                 team_share_access_level: active.team_share_access_level,
                 is_active: true,
                 status: None,
@@ -1597,6 +1647,7 @@ impl CallRepository for PgCallRepo {
             custom_name: archived.custom_name,
             summary: archived.summary,
             share_with_team: archived.team_share_access_level.is_some(),
+            recording_stopped: false,
             team_share_access_level: archived.team_share_access_level,
             is_active: false,
             status: None,

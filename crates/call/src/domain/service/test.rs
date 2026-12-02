@@ -22,6 +22,7 @@ use models_permissions::share_permission::team_share::{
 use notification::domain::models::apple::VoipPushPayload;
 use notification::domain::service::NotificationIngress;
 use serde_json::json;
+use upstream_error::{UpstreamError, UpstreamFailure};
 use uuid::Uuid;
 
 mod access;
@@ -39,8 +40,8 @@ use crate::domain::meetings::GuestId;
 use crate::domain::models::{
     ActiveCallSummary, AddParticipantError, ArchivedCall, Call, CallError, CallParticipant,
     CallRecord, CallRecordTranscriptSegment, CallWebhookEvent, DeletedCallRecordStorageKeys,
-    EditCallRecordRequest, EgressS3Config, RingStatus, RtcRoom, VerifiedRingToken,
-    VoipPushPayloadRequest,
+    EditCallRecordRequest, EgressS3Config, RingStatus, RtcRoom, StoppedCallRecording,
+    TranscriptSegmentRequest, VerifiedRingToken, VoipPushPayloadRequest,
 };
 use crate::domain::ports::{
     CallRtcClient, CallService, CallSummarizer, MockCallRepository, MockCallRtcClient,
@@ -67,6 +68,12 @@ struct MockRtcClient {
     removed: Arc<Mutex<Vec<(String, String)>>>,
     /// Identities connected per room; a room missing here does not exist.
     rooms: Mutex<HashMap<String, Vec<String>>>,
+    /// Each egress id the service stopped.
+    stopped_egress: Arc<Mutex<Vec<String>>>,
+    /// Each room the transcription agent was taken out of.
+    stopped_transcription: Arc<Mutex<Vec<String>>>,
+    /// Fail every egress stop with this error.
+    egress_stop_failure: Option<UpstreamError>,
 }
 
 impl MockRtcClient {
@@ -76,6 +83,9 @@ impl MockRtcClient {
             generate_calls: Mutex::new(Vec::new()),
             removed: Arc::default(),
             rooms: Mutex::default(),
+            stopped_egress: Arc::default(),
+            stopped_transcription: Arc::default(),
+            egress_stop_failure: None,
         }
     }
 
@@ -250,8 +260,15 @@ impl CallRtcClient for MockRtcClient {
         Ok("egress-id".to_string())
     }
 
-    async fn stop_egress(&self, _egress_id: &str) -> anyhow::Result<()> {
-        unreachable!("stop_egress not exercised by these tests")
+    async fn stop_egress(&self, egress_id: &str) -> Result<(), CallError> {
+        if let Some(failure) = self.egress_stop_failure {
+            return Err(CallError::Upstream(failure));
+        }
+        self.stopped_egress
+            .lock()
+            .unwrap()
+            .push(egress_id.to_string());
+        Ok(())
     }
 
     fn receive_webhook(
@@ -267,6 +284,14 @@ impl CallRtcClient for MockRtcClient {
     }
 
     async fn dispatch_transcription_agent(&self, _room_name: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn stop_transcription_agent(&self, room_name: &str) -> Result<(), CallError> {
+        self.stopped_transcription
+            .lock()
+            .unwrap()
+            .push(room_name.to_string());
         Ok(())
     }
 }
@@ -509,6 +534,7 @@ fn started_event_call(created_by: &str) -> Call {
         created_by: created_by.to_string(),
         created_at: started_event_timestamp(),
         egress_id: None,
+        recording_stopped_at: None,
     }
 }
 
@@ -964,6 +990,7 @@ fn switching_repo(remaining: i64) -> MockCallRepository {
             created_by: STARTED_EVENT_CREATOR.to_string(),
             created_at: started_event_timestamp(),
             egress_id: None,
+            recording_stopped_at: None,
         };
         Box::pin(async move { Ok(Some(other)) })
     });
@@ -1067,6 +1094,7 @@ fn reconcile_repo(joined: DateTime<Utc>) -> MockCallRepository {
             created_by: STARTED_EVENT_CREATOR.to_string(),
             created_at: minutes_ago(30),
             egress_id: None,
+            recording_stopped_at: None,
         };
         Box::pin(async move { Ok(vec![call]) })
     });
@@ -1200,6 +1228,7 @@ fn active_call_for_archived_event(created_by: &str, egress_id: Option<&str>) -> 
         created_by: created_by.to_string(),
         created_at: archived_event_started_at(),
         egress_id: egress_id.map(str::to_string),
+        recording_stopped_at: None,
     }
 }
 
@@ -1818,6 +1847,7 @@ fn call_record_for_mutation() -> CallRecord {
         summary: None,
         team_share_access_level: None,
         share_with_team: false,
+        recording_stopped: false,
         is_active: false,
         status: None,
         user_access_level: None,
@@ -2583,6 +2613,243 @@ async fn toggle_share_with_team_on_archived_call_conflicts_without_events() {
     assert!(event_broker.events().is_empty());
 }
 
+type StopRecordingCallService = CallServiceImpl<
+    MockCallRepository,
+    MockRtcClient,
+    RecordingConnectionService,
+    NoOpEntityAccessService,
+    StubNotificationIngress,
+    StubRecordingStorage,
+    NoopCallSummarizer,
+>;
+
+fn build_stop_recording_service(
+    repo: MockCallRepository,
+    rtc_client: MockRtcClient,
+    connections: RecordingConnectionService,
+) -> StopRecordingCallService {
+    CallServiceImpl::new(
+        repo,
+        rtc_client,
+        connections,
+        NoOpEntityAccessService,
+        StubNotificationIngress,
+        StubRecordingStorage,
+        "wss://livekit.example.com",
+    )
+}
+
+fn expect_stop_call_recording(repo: &mut MockCallRepository, newly_stopped: bool) {
+    repo.expect_stop_call_recording()
+        .times(1)
+        .returning(move |call_id| {
+            assert_eq!(*call_id, MUTATED_EVENT_CALL_ID);
+            Box::pin(async move {
+                Ok(StoppedCallRecording {
+                    channel_id: Some(MUTATED_EVENT_CHANNEL_ID),
+                    room_name: "room-1".to_string(),
+                    egress_id: Some("egress-1".to_string()),
+                    newly_stopped,
+                })
+            })
+        });
+}
+
+fn expect_one_participant(repo: &mut MockCallRepository) {
+    repo.expect_get_participants()
+        .times(1)
+        .returning(|call_id| {
+            let participant = CallParticipant {
+                call_id: *call_id,
+                user_id: user("member@example.com").as_ref().to_string(),
+                joined_at: started_event_timestamp(),
+            };
+            Box::pin(async move { Ok(vec![participant]) })
+        });
+}
+
+#[tokio::test]
+async fn stop_call_recording_stops_the_recorder_and_transcriber_and_tells_participants() {
+    let mut repo = MockCallRepository::new();
+    expect_stop_call_recording(&mut repo, true);
+    expect_one_participant(&mut repo);
+    let rtc_client = MockRtcClient::new();
+    let stopped_egress = rtc_client.stopped_egress.clone();
+    let stopped_transcription = rtc_client.stopped_transcription.clone();
+    let connections = RecordingConnectionService::default();
+    let service = build_stop_recording_service(repo, rtc_client, connections.clone());
+
+    service
+        .stop_call_recording(authenticated_mutation_receipt())
+        .await
+        .expect("stopping the recording succeeds");
+
+    assert_eq!(
+        *stopped_egress.lock().unwrap(),
+        vec!["egress-1".to_string()]
+    );
+    assert_eq!(
+        *stopped_transcription.lock().unwrap(),
+        vec!["room-1".to_string()]
+    );
+    let messages = connections.messages();
+    let [message] = messages.as_slice() else {
+        panic!("expected exactly one participant event")
+    };
+    assert_eq!(message.message_type, "call_recording_stopped");
+    assert_eq!(
+        message.users,
+        vec![user("member@example.com").as_ref().to_string()]
+    );
+    assert_eq!(
+        message.message,
+        json!({
+            "call_id": MUTATED_EVENT_CALL_ID,
+            "channel_id": MUTATED_EVENT_CHANNEL_ID,
+            "stopped_by": user("editor@example.com").as_ref(),
+        })
+    );
+}
+
+/// An earlier request may have stamped the call and then failed to stop the
+/// recorder; stopping again must finish the job.
+#[tokio::test]
+async fn stopping_a_stopped_recording_stops_the_recorder_and_transcriber_again() {
+    let mut repo = MockCallRepository::new();
+    expect_stop_call_recording(&mut repo, false);
+    expect_one_participant(&mut repo);
+    let rtc_client = MockRtcClient::new();
+    let stopped_egress = rtc_client.stopped_egress.clone();
+    let stopped_transcription = rtc_client.stopped_transcription.clone();
+    let connections = RecordingConnectionService::default();
+    let service = build_stop_recording_service(repo, rtc_client, connections.clone());
+
+    service
+        .stop_call_recording(authenticated_mutation_receipt())
+        .await
+        .expect("stopping again succeeds");
+
+    assert_eq!(
+        *stopped_egress.lock().unwrap(),
+        vec!["egress-1".to_string()]
+    );
+    assert_eq!(
+        *stopped_transcription.lock().unwrap(),
+        vec!["room-1".to_string()]
+    );
+    assert_eq!(connections.messages().len(), 1);
+}
+
+#[tokio::test]
+async fn a_recorder_that_will_not_stop_fails_the_request_without_telling_participants() {
+    let mut repo = MockCallRepository::new();
+    expect_stop_call_recording(&mut repo, true);
+    let mut rtc_client = MockRtcClient::new();
+    let unavailable = UpstreamError {
+        service: "Call recording",
+        failure: UpstreamFailure::Unavailable,
+    };
+    rtc_client.egress_stop_failure = Some(unavailable);
+    let stopped_transcription = rtc_client.stopped_transcription.clone();
+    let connections = RecordingConnectionService::default();
+    let service = build_stop_recording_service(repo, rtc_client, connections.clone());
+
+    let result = service
+        .stop_call_recording(authenticated_mutation_receipt())
+        .await;
+
+    assert!(matches!(result, Err(CallError::Upstream(error)) if error == unavailable));
+    // The transcriber still leaves, so less keeps running until the retry.
+    assert_eq!(
+        *stopped_transcription.lock().unwrap(),
+        vec!["room-1".to_string()]
+    );
+    assert!(connections.messages().is_empty());
+}
+
+#[tokio::test]
+async fn stopping_an_archived_calls_recording_conflicts() {
+    let mut repo = MockCallRepository::new();
+    repo.expect_stop_call_recording()
+        .times(1)
+        .returning(|_| Box::pin(async { Err(CallError::Conflict("archived".to_string())) }));
+    let rtc_client = MockRtcClient::new();
+    let stopped_egress = rtc_client.stopped_egress.clone();
+    let stopped_transcription = rtc_client.stopped_transcription.clone();
+    let connections = RecordingConnectionService::default();
+    let service = build_stop_recording_service(repo, rtc_client, connections.clone());
+
+    assert!(matches!(
+        service
+            .stop_call_recording(authenticated_mutation_receipt())
+            .await,
+        Err(CallError::Conflict(_))
+    ));
+    assert!(stopped_egress.lock().unwrap().is_empty());
+    assert!(stopped_transcription.lock().unwrap().is_empty());
+    assert!(connections.messages().is_empty());
+}
+
+fn transcript_segment(segment_id: &str, started_at: DateTime<Utc>) -> TranscriptSegmentRequest {
+    TranscriptSegmentRequest {
+        segment_id: segment_id.to_string(),
+        speaker_id: user("member@example.com").as_ref().to_string(),
+        diarized_speaker_id: None,
+        content: "hello".to_string(),
+        started_at,
+        ended_at: None,
+        is_final: true,
+        stream_started_at: None,
+        embedding: None,
+    }
+}
+
+/// Segment times come from the transcriber's clock, and a segment that started
+/// before the stop may run past it, so none is kept once the call is stamped.
+#[tokio::test]
+async fn a_stopped_recording_takes_no_more_transcript() {
+    let stopped_at = started_event_timestamp();
+    let mut repo = MockCallRepository::new();
+    let mut stopped = false;
+    repo.expect_get_call_by_room_name()
+        .times(3)
+        .returning(move |_| {
+            let mut call = active_call(MUTATED_EVENT_CALL_ID);
+            call.recording_stopped_at = stopped.then_some(stopped_at);
+            stopped = true;
+            Box::pin(async move { Ok(Some(call)) })
+        });
+    repo.expect_create_transcript_segment()
+        .times(1)
+        .withf(|_, segment, _| segment.segment_id == "before")
+        .returning(|_, _, _| Box::pin(async { Ok(()) }));
+    let service = build_stop_recording_service(
+        repo,
+        MockRtcClient::new(),
+        RecordingConnectionService::default(),
+    );
+
+    let earlier = stopped_at - chrono::Duration::seconds(5);
+    service
+        .ingest_transcript_segment(
+            &MUTATED_EVENT_CALL_ID,
+            transcript_segment("before", earlier),
+        )
+        .await
+        .expect("a segment that arrives before the stop is kept");
+    service
+        .ingest_transcript_segment(&MUTATED_EVENT_CALL_ID, transcript_segment("late", earlier))
+        .await
+        .expect("a segment that started earlier but arrives after the stop is dropped");
+    service
+        .ingest_transcript_segment(
+            &MUTATED_EVENT_CALL_ID,
+            transcript_segment("after", stopped_at),
+        )
+        .await
+        .expect("a segment from after the stop is dropped without error");
+}
+
 /// Standalone records retain individual access, but cannot enter team memory.
 fn standalone_record(is_active: bool) -> CallRecord {
     let mut record = call_record_for_mutation();
@@ -2965,6 +3232,7 @@ fn summarized_call_record(custom_name: Option<&str>) -> CallRecord {
         summary: None,
         team_share_access_level: None,
         share_with_team: false,
+        recording_stopped: false,
         is_active: false,
         status: None,
         user_access_level: None,
@@ -3625,6 +3893,7 @@ fn active_call(call_id: Uuid) -> Call {
         created_by: "macro|carla@example.com".to_string(),
         created_at: chrono::Utc::now(),
         egress_id: None,
+        recording_stopped_at: None,
     }
 }
 
@@ -3701,6 +3970,7 @@ fn declinable_call() -> Call {
         created_by: STARTED_EVENT_CREATOR.to_string(),
         created_at: started_event_timestamp(),
         egress_id: None,
+        recording_stopped_at: None,
     }
 }
 

@@ -33,6 +33,14 @@ in-call chat.
 - `src/outbound/ai_call_summarizer.rs`, `src/outbound/s3_recording_storage.rs`:
   call recording/summarization.
 - Recording downloads use the call record's view-access receipt and stream S3 chunks through `RecordingStorage`.
+- `POST /call/record/{id}/recording/stop` (edit access) stamps `calls.recording_stopped_at`
+  once, then on every request stops the egress (its id stays on the call so
+  `egress_ended` still attaches what was recorded) and deletes the transcription
+  agent's dispatch, so a retry finishes a stop that failed. LiveKit failures answer
+  502/503 (`CallError::Upstream`) and announce nothing. Once stamped, ingestion drops
+  every transcript segment, a recorder or transcriber that starts late is stopped as it
+  starts, and archival stops the egress again. A stopped call cannot record again;
+  participants get `call_recording_stopped` after each successful stop.
 
 ## Scope
 

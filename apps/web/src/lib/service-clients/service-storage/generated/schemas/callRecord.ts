@@ -63,6 +63,10 @@ on standalone meeting calls, never on channel calls. */
 `started_at`). Frontend should anchor transcript-to-audio sync to
 this value when present, falling back to `started_at` otherwise. */
   recordingStartedAt?: CallRecordRecordingStartedAt;
+  /** Whether a participant stopped the live call's recording. Only an active
+call's own record reports it; call lists and archived records leave it
+false. */
+  recordingStopped?: boolean;
   /** Presigned URL for the call recording, if available. */
   recordingUrl?: CallRecordRecordingUrl;
   /** The RTC room name. `None` for imported calls, which never had a room. */

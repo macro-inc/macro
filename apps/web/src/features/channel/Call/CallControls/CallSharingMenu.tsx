@@ -1,11 +1,13 @@
 import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import RecordingDot from '@icon/system/fill/circle-fill.svg';
+import StopSquare from '@icon/system/fill/stop-fill.svg';
 import CaretUp from '@icon/system/regular/caret-up.svg';
 import Hash from '@icon/system/regular/hash.svg';
 import Lock from '@icon/system/regular/lock-simple.svg';
+import RecordingStopped from '@icon/system/regular/record.svg';
 import Users from '@icon/system/regular/users-three.svg';
-import { Button, type ButtonProps, Dropdown, SingleSelectCheck } from '@ui';
+import { Button, type ButtonProps, cn, Dropdown, SingleSelectCheck } from '@ui';
 import {
   type Accessor,
   type Component,
@@ -35,6 +37,10 @@ type SharingMenuProps = {
   onOpenChange: (open: boolean) => void;
   /** Present only when the discussion is authorized through this channel. */
   channelName?: string;
+  /** A participant stopped the recording; the call cannot record again. */
+  recordingStopped: boolean;
+  /** Stops the recording for everyone. */
+  onStopRecording: () => void;
 };
 
 function sharingMode(props: SharingMenuProps): SharingMode {
@@ -42,27 +48,66 @@ function sharingMode(props: SharingMenuProps): SharingMode {
   return props.channelName ? 'channel' : 'private';
 }
 
-function SharingOptionContent(props: {
-  option: SharingOption;
+function MenuRowContent(props: {
+  icon: Component<JSX.SvgSVGAttributes<SVGSVGElement>>;
+  label: string;
+  description: string;
   descriptionId: string;
-  selected: boolean;
+  /** Present on choices: draws the check column. */
+  selected?: boolean;
+  danger?: boolean;
 }) {
   return (
     <>
       <Dynamic
-        component={props.option.icon}
-        class="mt-0.5 size-4 shrink-0 self-start"
+        component={props.icon}
+        class={cn(
+          'mt-0.5 size-4 shrink-0 self-start',
+          props.danger && 'text-failure'
+        )}
       />
       <div class="min-w-0 flex-1">
-        <span class="block">{props.option.label}</span>
+        <span class={cn('block', props.danger && 'text-failure')}>
+          {props.label}
+        </span>
         <span id={props.descriptionId} class="block text-xs text-ink-muted">
-          {props.option.description}
+          {props.description}
         </span>
       </div>
-      <span class="mt-1 size-3 shrink-0 self-start" aria-hidden="true">
-        <SingleSelectCheck active={props.selected} />
-      </span>
+      <Show when={props.selected !== undefined}>
+        <span class="mt-1 size-3 shrink-0 self-start" aria-hidden="true">
+          <SingleSelectCheck active={!!props.selected} />
+        </span>
+      </Show>
     </>
+  );
+}
+
+/** Stop recording, or the stopped state in its place. */
+function RecordingRowContent(props: {
+  stopped: boolean;
+  descriptionId: string;
+}) {
+  return (
+    <Show
+      when={props.stopped}
+      fallback={
+        <MenuRowContent
+          icon={StopSquare}
+          label={t('calls.stopRecording')}
+          description={t('calls.stopRecordingDescription')}
+          descriptionId={props.descriptionId}
+          danger
+        />
+      }
+    >
+      <MenuRowContent
+        icon={RecordingStopped}
+        label={t('calls.recordingStopped')}
+        description={t('calls.recordingStoppedDescription')}
+        descriptionId={props.descriptionId}
+      />
+    </Show>
   );
 }
 
@@ -105,6 +150,15 @@ function SharingMenu(
     if (value !== selected()) props.onToggle();
     setMenuOpen(false);
   };
+  const stopRecording = () => {
+    if (props.disabled || props.recordingStopped) return;
+    props.onStopRecording();
+    setMenuOpen(false);
+  };
+  const recordingLabel = () =>
+    props.recordingStopped
+      ? t('calls.recordingStopped')
+      : t('calls.stopRecording');
 
   return (
     <CallSettingsMenu
@@ -113,29 +167,46 @@ function SharingMenu(
       onOpenChange={setMenuOpen}
       trigger={(triggerProps) => props.trigger(triggerProps, open)}
       mobileContent={
-        <MobileDrawer.Section
-          role="radiogroup"
-          aria-label={t('calls.afterCallEnds')}
-        >
-          <For each={options()}>
-            {(option) => (
-              <MobileDrawer.Item
-                role="radio"
-                aria-label={option.label}
-                aria-describedby={`${id}-${option.value}`}
-                aria-checked={selected() === option.value}
-                disabled={props.disabled}
-                onClick={() => select(option.value)}
-              >
-                <SharingOptionContent
-                  option={option}
-                  descriptionId={`${id}-${option.value}`}
-                  selected={selected() === option.value}
-                />
-              </MobileDrawer.Item>
-            )}
-          </For>
-        </MobileDrawer.Section>
+        <>
+          <MobileDrawer.Section
+            role="radiogroup"
+            aria-label={t('calls.afterCallEnds')}
+          >
+            <For each={options()}>
+              {(option) => (
+                <MobileDrawer.Item
+                  role="radio"
+                  aria-label={option.label}
+                  aria-describedby={`${id}-${option.value}`}
+                  aria-checked={selected() === option.value}
+                  disabled={props.disabled}
+                  onClick={() => select(option.value)}
+                >
+                  <MenuRowContent
+                    icon={option.icon}
+                    label={option.label}
+                    description={option.description}
+                    descriptionId={`${id}-${option.value}`}
+                    selected={selected() === option.value}
+                  />
+                </MobileDrawer.Item>
+              )}
+            </For>
+          </MobileDrawer.Section>
+          <MobileDrawer.Section>
+            <MobileDrawer.Item
+              aria-label={recordingLabel()}
+              aria-describedby={`${id}-recording`}
+              disabled={props.disabled || props.recordingStopped}
+              onClick={stopRecording}
+            >
+              <RecordingRowContent
+                stopped={props.recordingStopped}
+                descriptionId={`${id}-recording`}
+              />
+            </MobileDrawer.Item>
+          </MobileDrawer.Section>
+        </>
       }
     >
       <Dropdown.Group>
@@ -150,8 +221,10 @@ function SharingMenu(
                 aria-describedby={`${id}-${option.value}`}
                 disabled={props.disabled}
               >
-                <SharingOptionContent
-                  option={option}
+                <MenuRowContent
+                  icon={option.icon}
+                  label={option.label}
+                  description={option.description}
                   descriptionId={`${id}-${option.value}`}
                   selected={selected() === option.value}
                 />
@@ -159,6 +232,21 @@ function SharingMenu(
             )}
           </For>
         </Dropdown.RadioGroup>
+      </Dropdown.Group>
+      <Dropdown.Separator />
+      <Dropdown.Group>
+        <Dropdown.Item
+          textValue={recordingLabel()}
+          aria-label={recordingLabel()}
+          aria-describedby={`${id}-recording`}
+          disabled={props.disabled || props.recordingStopped}
+          onSelect={stopRecording}
+        >
+          <RecordingRowContent
+            stopped={props.recordingStopped}
+            descriptionId={`${id}-recording`}
+          />
+        </Dropdown.Item>
       </Dropdown.Group>
     </CallSettingsMenu>
   );
@@ -188,6 +276,8 @@ export function CallSharingMenu(
       onToggle={props.onToggle}
       onOpenChange={props.onOpenChange}
       channelName={props.channelName}
+      recordingStopped={props.recordingStopped}
+      onStopRecording={props.onStopRecording}
       trigger={(triggerProps, open) => (
         <Button
           {...triggerProps}
@@ -227,7 +317,10 @@ export function CallRecordingSharingMenu(
       .with('channel', () => t('calls.shareWithChannel'))
       .with('private', () => t('calls.keepPrivate'))
       .exhaustive();
-  const name = () => t('calls.recordingSharingLabel', { mode: label() });
+  const name = () =>
+    props.recordingStopped
+      ? t('calls.recordingStoppedSharingLabel', { mode: label() })
+      : t('calls.recordingSharingLabel', { mode: label() });
 
   return (
     <SharingMenu
@@ -236,6 +329,8 @@ export function CallRecordingSharingMenu(
       onToggle={props.onToggle}
       onOpenChange={props.onOpenChange}
       channelName={props.channelName}
+      recordingStopped={props.recordingStopped}
+      onStopRecording={props.onStopRecording}
       trigger={(triggerProps, open) => (
         <Button
           {...triggerProps}
@@ -245,9 +340,16 @@ export function CallRecordingSharingMenu(
           disabled={props.disabled}
           tooltip={{ content: name(), placement: 'top', disabled: open() }}
         >
-          <RecordingDot class="size-3 text-failure" />
+          <Show
+            when={props.recordingStopped}
+            fallback={<RecordingDot class="size-3 text-failure" />}
+          >
+            <RecordingStopped class="size-3 text-ink-muted" />
+          </Show>
           <Show when={!props.iconOnly}>
-            <span>{label()}</span>
+            <span>
+              {props.recordingStopped ? t('calls.recordingStopped') : label()}
+            </span>
           </Show>
           <Show when={!props.compact}>
             <CaretUp

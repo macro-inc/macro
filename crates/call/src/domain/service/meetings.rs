@@ -357,14 +357,21 @@ impl<
             let config = self.egress_s3_config.clone();
             let room_name = call.room_name.clone();
             let call_id = call.id;
-            tokio::spawn(async move {
-                let transcription = async {
-                    rtc.dispatch_transcription_agent(&room_name).await
-                        .inspect_err(|error| tracing::error!(error=?error, "failed to dispatch meeting transcription agent")).ok();
-                };
-                let recording = start_meeting_recording(&repo, rtc.as_ref(), call_id, &room_name, config.as_ref());
-                tokio::join!(transcription, recording);
-            }.instrument(tracing::info_span!("start_meeting_media", call_id = %call_id)));
+            tokio::spawn(
+                async move {
+                    let transcription =
+                        start_meeting_transcription(&repo, rtc.as_ref(), call_id, &room_name);
+                    let recording = start_meeting_recording(
+                        &repo,
+                        rtc.as_ref(),
+                        call_id,
+                        &room_name,
+                        config.as_ref(),
+                    );
+                    tokio::join!(transcription, recording);
+                }
+                .instrument(tracing::info_span!("start_meeting_media", call_id = %call_id)),
+            );
         }
         Ok((call, created))
     }
@@ -615,6 +622,8 @@ impl<
         self.spawn_process_voices_for_call(archived.call_id);
         let rtc = self.rtc_client.clone();
         let room_name = call.room_name.clone();
+        // A stopped recording's recorder has usually ended already; stopping
+        // it again is harmless, and ends one whose stop failed.
         let egress_id = call.egress_id.clone();
         tokio::spawn(
             async move {
@@ -712,6 +721,37 @@ impl<
     }
 }
 
+/// Dispatch the transcription agent. A participant who stops the recording
+/// while the agent is being dispatched finds no agent to take out of the room,
+/// so it is taken out here.
+#[tracing::instrument(skip_all, fields(%call_id))]
+pub(super) async fn start_meeting_transcription<R: CallRepository, C: CallRtcClient>(
+    repo: &R,
+    rtc: &C,
+    call_id: Uuid,
+    room_name: &str,
+) {
+    if let Err(error) = rtc.dispatch_transcription_agent(room_name).await {
+        tracing::error!(error=?error, "failed to dispatch transcription agent");
+        return;
+    }
+    match repo.get_call_by_id(&call_id).await {
+        Ok(Some(call)) if call.recording_stopped_at.is_some() => {
+            rtc.stop_transcription_agent(room_name)
+                .await
+                .inspect_err(
+                    |error| tracing::error!(error=?error, "failed to stop late transcription agent"),
+                )
+                .ok();
+        }
+        // An ended call's room is deleted, and the agent leaves with it.
+        Ok(_) => {}
+        Err(error) => {
+            tracing::error!(error=?error, "failed to confirm the recording is still running");
+        }
+    }
+}
+
 /// A late recorder must be attached before stopping so its completion webhook
 /// can find the archived record. Any failed attachment must also stop egress.
 #[tracing::instrument(skip_all, fields(%call_id))]
@@ -732,9 +772,11 @@ pub(super) async fn start_meeting_recording<R: CallRepository, C: CallRtcClient>
             return;
         }
     };
+    // A participant may stop the recording while it starts. The recorder stays
+    // attached, so its webhook still finds the call, and is stopped below.
     let active = match repo.attach_meeting_recording(&call_id, &egress_id).await {
         Ok(true) => match repo.get_call_by_id(&call_id).await {
-            Ok(call) => call.is_some(),
+            Ok(call) => call.is_some_and(|call| call.recording_stopped_at.is_none()),
             Err(error) => {
                 tracing::error!(error=?error, "failed to confirm meeting is still active");
                 false

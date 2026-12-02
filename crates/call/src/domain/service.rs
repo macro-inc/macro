@@ -2146,6 +2146,14 @@ impl<
             .map_err(|e| CallError::Internal(e.into()))?
             .ok_or_else(|| CallError::NotFound(room_name.to_string()))?;
 
+        // Nothing said after a participant stopped the recording reaches the
+        // transcript, and so the summary. A segment still being finalized at
+        // the stop is dropped too: it may run past the stop, and its times
+        // come from the transcriber's clock, not the one that stamped it.
+        if call.recording_stopped_at.is_some() {
+            return Ok(());
+        }
+
         // Attach a stable voice id to each transcript row. Reuse an earlier
         // voice id for the same diarized speaker in this call before falling
         // back to embedding-based upsert; this prevents creating a fresh
@@ -2384,6 +2392,54 @@ impl<
         .await;
 
         Ok(new_value)
+    }
+
+    #[tracing::instrument(
+        err,
+        skip_all,
+        fields(call_id = tracing::field::Empty, newly_stopped = tracing::field::Empty)
+    )]
+    async fn stop_call_recording(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+    ) -> Result<(), CallError> {
+        let entity = receipt.entity();
+        if entity.entity_type != EntityType::Call {
+            return Err(CallError::Internal(anyhow::anyhow!(
+                "expected Call entity in receipt, got {:?}",
+                entity.entity_type
+            )));
+        }
+        let call_id = macro_uuid::string_to_uuid(&entity.entity_id)
+            .map_err(|_| CallError::Internal(anyhow::anyhow!("invalid call entity receipt")))?;
+        tracing::Span::current().record("call_id", tracing::field::display(call_id));
+
+        let stopped = self.repo.stop_call_recording(&call_id).await?;
+        tracing::Span::current().record("newly_stopped", stopped.newly_stopped);
+        // Every request stops both again, so a retry finishes what an earlier
+        // failure left running. The recorder uploads what it captured; its
+        // `egress_ended` webhook still finds the call by this id and attaches
+        // the recording.
+        let recorder = async {
+            match &stopped.egress_id {
+                Some(egress_id) => self.rtc_client.stop_egress(egress_id).await,
+                None => Ok(()),
+            }
+        };
+        let transcriber = self.rtc_client.stop_transcription_agent(&stopped.room_name);
+        let (recorder, transcriber) = tokio::join!(recorder, transcriber);
+        recorder.and(transcriber)?;
+        self.send_call_participant_event(
+            &call_id,
+            "call_recording_stopped",
+            &serde_json::json!({
+                "call_id": call_id,
+                "channel_id": stopped.channel_id,
+                "stopped_by": receipt.get_authenticated_user().ok(),
+            }),
+        )
+        .await;
+        Ok(())
     }
 
     #[tracing::instrument(err, skip(self, request), fields(num_assignments = request.assignments.len()))]

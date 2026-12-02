@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at,\n                   (SELECT title FROM call_meetings WHERE id = c.meeting_id) AS custom_name,\n                   c.share_with_team,\n                   ce.discussion,\n                   sp.team_share_access_level AS \"team_share_access_level?: AccessLevel\"\n            FROM calls c\n            JOIN call_entities ce ON ce.id = c.id\n            JOIN \"SharePermission\" sp ON sp.id = c.share_permission_id\n            WHERE c.id = $1\n            ",
+  "query": "\n            SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at,\n                   (SELECT title FROM call_meetings WHERE id = c.meeting_id) AS custom_name,\n                   c.share_with_team,\n                   c.recording_stopped_at IS NOT NULL AS \"recording_stopped!\",\n                   ce.discussion,\n                   sp.team_share_access_level AS \"team_share_access_level?: AccessLevel\"\n            FROM calls c\n            JOIN call_entities ce ON ce.id = c.id\n            JOIN \"SharePermission\" sp ON sp.id = c.share_permission_id\n            WHERE c.id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -60,11 +60,16 @@
       },
       {
         "ordinal": 11,
+        "name": "recording_stopped!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 12,
         "name": "discussion",
         "type_info": "Text"
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "team_share_access_level?: AccessLevel",
         "type_info": {
           "Custom": {
@@ -98,9 +103,10 @@
       true,
       null,
       false,
+      null,
       false,
       true
     ]
   },
-  "hash": "494420672015f4bbde19a51d00bce2073b66f41210e58bd43ee1a50f30889b7e"
+  "hash": "a0b40ba76e7a5755fa25f1025b08b4d6bab59dc56306b73a099f099748c3d85f"
 }

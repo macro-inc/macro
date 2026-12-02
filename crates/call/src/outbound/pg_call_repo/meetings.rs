@@ -253,11 +253,11 @@ impl PgCallRepo {
         ).fetch_optional(tx.as_mut()).await?.ok_or_else(|| CallError::NotFound("meeting".to_string()))?;
         if let Some(call_id) = meeting.active_call_id
             && let Some(call) = sqlx::query!(
-                "SELECT id, channel_id, room_name, created_by, created_at, egress_id FROM calls WHERE id = $1",
+                "SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_stopped_at FROM calls WHERE id = $1",
                 call_id,
             ).fetch_optional(tx.as_mut()).await? {
                 tx.commit().await?;
-                return Ok((Call { id: call.id, channel_id: call.channel_id, room_name: call.room_name, created_by: call.created_by, created_at: call.created_at, egress_id: call.egress_id }, false));
+                return Ok((Call { id: call.id, channel_id: call.channel_id, room_name: call.room_name, created_by: call.created_by, created_at: call.created_at, egress_id: call.egress_id, recording_stopped_at: call.recording_stopped_at }, false));
         }
         if meeting.channel_call_id.is_some() {
             return Err(CallError::NotFound("This call has ended".to_string()));
@@ -306,6 +306,7 @@ impl PgCallRepo {
                 created_by: call.created_by,
                 created_at: call.created_at,
                 egress_id: call.egress_id,
+                recording_stopped_at: None,
             },
             true,
         ))

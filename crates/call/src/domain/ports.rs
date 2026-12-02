@@ -37,7 +37,8 @@ use super::models::{
     CallWebhookEvent, EgressS3Config, EnrichedCallTranscript, GetBatchCallRecordPreviewRequest,
     GetBatchCallRecordPreviewResponse, GetCallRecordsRequest, JoinCallRequest, LeaveCallResponse,
     LiveCallParticipant, LiveCallParticipantsResponse, LiveCallsResponse, RingStatusResponse,
-    RtcRoom, TranscriptSegmentRequest, VerifiedRingToken, VoipPushPayloadRequest,
+    RtcRoom, StoppedCallRecording, TranscriptSegmentRequest, VerifiedRingToken,
+    VoipPushPayloadRequest,
 };
 
 /// Repository port for persisting call state to the database.
@@ -357,6 +358,14 @@ pub trait CallRepository: Send + Sync + 'static {
         &self,
         call_id: &Uuid,
     ) -> impl Future<Output = Result<(bool, Option<Uuid>), CallError>> + Send;
+
+    /// Stamp `recording_stopped_at` on an active call, once. A call already
+    /// stopped answers with `newly_stopped: false`; an archived call answers
+    /// [`CallError::Conflict`].
+    fn stop_call_recording(
+        &self,
+        call_id: &Uuid,
+    ) -> impl Future<Output = Result<StoppedCallRecording, CallError>> + Send;
 
     /// Archive an active call to the permanent `call_records` and
     /// `call_record_participants` tables, then delete the ephemeral rows.
@@ -860,8 +869,9 @@ pub trait CallRtcClient: Send + Sync + 'static {
         s3_config: &EgressS3Config,
     ) -> impl Future<Output = anyhow::Result<String>> + Send;
 
-    /// Stop an active egress by ID.
-    fn stop_egress(&self, egress_id: &str) -> impl Future<Output = anyhow::Result<()>> + Send;
+    /// Stop an egress by ID. An egress that has already ended counts as
+    /// stopped.
+    fn stop_egress(&self, egress_id: &str) -> impl Future<Output = Result<(), CallError>> + Send;
 
     /// Validate a webhook signature and parse the event from the raw body.
     fn receive_webhook(&self, body: &str, auth_token: &str) -> Result<CallWebhookEvent, CallError>;
@@ -879,6 +889,14 @@ pub trait CallRtcClient: Send + Sync + 'static {
         &self,
         room_name: &str,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
+    /// Take the transcription agent out of a room, so nothing more said there
+    /// is transcribed. Succeeds when no agent is configured or none was
+    /// dispatched to the room.
+    fn stop_transcription_agent(
+        &self,
+        room_name: &str,
+    ) -> impl Future<Output = Result<(), CallError>> + Send;
 }
 
 /// Service interface for call operations.
@@ -1177,6 +1195,21 @@ pub trait CallService: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
     ) -> impl Future<Output = Result<bool, CallError>> + Send;
+
+    /// Stop the live call's recording for everyone: the recorder stops and
+    /// keeps what it captured, the transcription agent leaves the room,
+    /// transcript segments that arrive afterwards are dropped, and
+    /// participants hear `call_recording_stopped`. It cannot be restarted.
+    /// The receipt must authorize `EntityType::Call` with the call UUID as
+    /// its `entity_id`. Every request stops the recorder and the agent again,
+    /// so stopping a stopped call retries what an earlier failure left
+    /// running; a failure answers [`CallError::Upstream`] or
+    /// [`CallError::Internal`] and announces nothing. Archived calls return
+    /// [`CallError::Conflict`].
+    fn stop_call_recording(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+    ) -> impl Future<Output = Result<(), CallError>> + Send;
 
     /// Apply per-diarized-speaker `custom_speaker` overrides to a call's
     /// transcript. Authorization is carried in the receipt; the entity must

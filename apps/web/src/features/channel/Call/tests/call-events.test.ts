@@ -115,6 +115,23 @@ describe('parseCallEvent', () => {
     });
   });
 
+  it('parses call_recording_stopped, which a standalone call sends without a channel', () => {
+    expect(
+      parseCallEvent(
+        'call_recording_stopped',
+        wire({ channel_id: null, call_id: 'call-1', stopped_by: 'user-4' })
+      )
+    ).toEqual({
+      type: 'call_recording_stopped',
+      channelId: null,
+      callId: 'call-1',
+      stoppedBy: 'user-4',
+    });
+    expect(
+      parseCallEvent('call_recording_stopped', wire({ channel_id: 'chan-1' }))
+    ).toBe(null);
+  });
+
   it('returns null for a non-call event type', () => {
     expect(parseCallEvent('comms_message', wire({ call_id: 'call-1' }))).toBe(
       null

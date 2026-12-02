@@ -64,6 +64,7 @@ async fn guest_chat_checks_room_call_type_and_both_membership_sources() {
                             created_by: "macro|owner@example.com".into(),
                             created_at: Utc::now(),
                             egress_id: None,
+                            recording_stopped_at: None,
                         }))
                     })
                 });

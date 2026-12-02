@@ -59,6 +59,7 @@ import { createCallHotkeys } from './primitives/call-hotkeys';
 import { createCallPanel } from './primitives/create-call-panel';
 import { createCallReactions } from './primitives/create-call-reactions';
 import { createCallStage } from './primitives/create-call-stage';
+import { useActiveCallRecording } from './primitives/use-active-call-recording';
 import { useActiveCallTeamShare } from './use-toggle-share-with-team';
 import {
   LocalParticipantTile,
@@ -106,6 +107,7 @@ export function CallOverlay(props: {
   const currentUserName = useAuthor();
   const isConnecting = () => callCtx.isConnecting();
   const teamShare = useActiveCallTeamShare();
+  const recording = useActiveCallRecording();
   const sharedWithTeam = () =>
     props.sharedWithTeam ?? callCtx.isSharedWithTeam();
   let panelButton: HTMLButtonElement | undefined;
@@ -784,6 +786,10 @@ export function CallOverlay(props: {
                                   'channel-call'
                                 )
                               }
+                              recordingStopped={recording.stopped()}
+                              onStopRecording={() =>
+                                fireAndForget(recording.stop(), 'channel-call')
+                              }
                               onOpenChange={setSharingOpen}
                             />
                           </Show>
@@ -797,6 +803,10 @@ export function CallOverlay(props: {
                             disabled={teamShareLocked()}
                             onToggle={() =>
                               fireAndForget(teamShare.toggle(), 'channel-call')
+                            }
+                            recordingStopped={recording.stopped()}
+                            onStopRecording={() =>
+                              fireAndForget(recording.stop(), 'channel-call')
                             }
                             onOpenChange={setSharingOpen}
                           />

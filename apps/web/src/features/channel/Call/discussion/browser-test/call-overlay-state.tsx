@@ -283,11 +283,18 @@ const call = {
   setSharedWithTeam,
 };
 export const CallProvider = (props: ParentProps) => props.children;
-// The sharing menu flips the fixture's own flag; no request leaves the page.
+// The sharing menu flips the fixture's own flags; no request leaves the page.
 export const useActiveCallTeamShare = () => ({
   canToggle: () => true,
   isPending: () => false,
   toggle: async () => setSharedWithTeam(!sharedWithTeam()),
+});
+const [recordingStopped, setRecordingStopped] = createSignal(
+  params.get('recording') === 'stopped'
+);
+export const useActiveCallRecording = () => ({
+  stopped: recordingStopped,
+  stop: async () => setRecordingStopped(true),
 });
 export const useCallContext = () => {
   permissions ??= createCallMediaPermissions({

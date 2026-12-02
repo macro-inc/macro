@@ -633,8 +633,14 @@ has no room for the name (a stage under 704px, or under 880px beside a meeting's
 devices show no tooltips, so there the open menu's check shows the choice. Its **After the call ends** menu offers
 **Share with team** and **Share with channel** for channel-thread discussions,
 on meeting pages too. Legacy call-chat and standalone
-calls retain **Keep private** rather than promise channel access. The backend
-records every call, so the menu has no "no recording" choice. Phones keep the control in the
+calls retain **Keep private** rather than promise channel access. Below the
+choices, **Stop recording** stops the recording and transcript for everyone in the
+call: the recorder keeps what it captured up to the stop, the transcriber leaves
+the room, nothing said afterwards is saved, and the call cannot record again. The
+row then reads **Recording stopped**, and the pill a grey ring with **Recording
+stopped**; other participants see it through `call_recording_stopped`. A stop that
+fails says so in a toast and leaves the row in place, and trying again finishes
+it. Phones keep the control in the
 bottom island, showing Team, Channel or Private with the corresponding icon and a
 caret. It locks while saving.
 Desktop and tablet keep the device settings dropdowns. The phone call's sharing

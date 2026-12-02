@@ -160,6 +160,7 @@ pub(super) async fn read_imported_call_record(
         custom_name: call.title,
         summary: call.summary,
         share_with_team: call.team_share_access_level.is_some(),
+        recording_stopped: false,
         team_share_access_level: call.team_share_access_level,
         is_active: false,
         status: None,

@@ -242,8 +242,9 @@ async fn a_person_rejoining_resets_program_attendance() {
 #[tokio::test]
 async fn ended_call_does_not_ring_recipients() {
     let mut repo = MockCallRepository::new();
+    // Read once before ringing, and once after the transcriber is dispatched.
     repo.expect_get_call_by_id()
-        .times(1)
+        .times(2)
         .returning(|_| Box::pin(async { Ok(None) }));
     let mut rtc = MockCallRtcClient::new();
     rtc.expect_dispatch_transcription_agent()

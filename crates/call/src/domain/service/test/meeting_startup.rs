@@ -258,6 +258,18 @@ async fn meeting_allocation_does_not_wait_for_recording_or_transcription() {
                 )))
             })
         });
+    // Once dispatched, the transcriber checks the recording is still running;
+    // the test may end before it gets there.
+    background_repo
+        .expect_get_call_by_id()
+        .times(0..=1)
+        .returning(|_| {
+            Box::pin(async {
+                Ok(Some(started_event_call(
+                    user(ARCHIVED_EVENT_CREATOR).as_ref(),
+                )))
+            })
+        });
     let service: BaseWebhookCallService<StubConnectionService> = CallServiceImpl::new(
         repo,
         rtc,
@@ -349,6 +361,95 @@ async fn meeting_recording_stops_if_call_ends_just_after_attachment() {
         Some(&test_egress_config()),
     )
     .await;
+}
+
+#[tokio::test]
+async fn a_transcriber_dispatched_as_the_recording_stops_leaves_again() {
+    for stopped in [false, true] {
+        let mut repo = MockCallRepository::new();
+        let mut rtc = MockCallRtcClient::new();
+        let mut sequence = mockall::Sequence::new();
+        rtc.expect_dispatch_transcription_agent()
+            .with(mockall::predicate::eq("room"))
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(|_| Box::pin(async { Ok(()) }));
+        repo.expect_get_call_by_id()
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(move |_| {
+                let mut call = started_event_call(user(ARCHIVED_EVENT_CREATOR).as_ref());
+                call.recording_stopped_at = stopped.then(Utc::now);
+                Box::pin(async move { Ok(Some(call)) })
+            });
+        rtc.expect_stop_transcription_agent()
+            .with(mockall::predicate::eq("room"))
+            .times(usize::from(stopped))
+            .returning(|_| Box::pin(async { Ok(()) }));
+        super::super::meetings::start_meeting_transcription(&repo, &rtc, Uuid::now_v7(), "room")
+            .await;
+    }
+}
+
+#[tokio::test]
+async fn a_transcriber_that_was_not_dispatched_is_not_checked() {
+    let mut repo = MockCallRepository::new();
+    let mut rtc = MockCallRtcClient::new();
+    rtc.expect_dispatch_transcription_agent()
+        .times(1)
+        .returning(|_| Box::pin(async { Err(anyhow::anyhow!("agent unavailable")) }));
+    repo.expect_get_call_by_id().never();
+    rtc.expect_stop_transcription_agent().never();
+    super::super::meetings::start_meeting_transcription(&repo, &rtc, Uuid::now_v7(), "room").await;
+}
+
+/// A recorder whose stop failed must still end with its call.
+#[tokio::test]
+async fn archival_stops_a_stopped_recordings_recorder_again() {
+    let mut active = active_call_for_archived_event(ARCHIVED_EVENT_CREATOR, Some("recording"));
+    active.recording_stopped_at = Some(Utc::now());
+    let mut archived =
+        archived_call_for_event(ARCHIVED_EVENT_CREATOR, &[ARCHIVED_EVENT_CREATOR], true);
+    archived.channel_id = None;
+    let mut repo = MockCallRepository::new();
+    repo.expect_find_active_call_for_user()
+        .returning(|_| Box::pin(async { Ok(Some((ARCHIVED_EVENT_CALL_ID, None))) }));
+    repo.expect_get_call_by_id()
+        .return_once(move |_| Box::pin(async move { Ok(Some(active)) }));
+    repo.expect_remove_participant()
+        .times(1)
+        .returning(|_, _| Box::pin(async { Ok(()) }));
+    repo.expect_get_participant_count()
+        .returning(|_| Box::pin(async { Ok(0) }));
+    repo.expect_archive_call_if_empty()
+        .times(1)
+        .return_once(move |_| Box::pin(async move { Ok(Some(archived)) }));
+    let (deleted, deletion) = tokio::sync::oneshot::channel();
+    let mut rtc = MockCallRtcClient::new();
+    rtc.expect_remove_participant().never();
+    let mut sequence = mockall::Sequence::new();
+    rtc.expect_stop_egress()
+        .with(mockall::predicate::eq("recording"))
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Box::pin(async { Ok(()) }));
+    rtc.expect_delete_room()
+        .times(1)
+        .in_sequence(&mut sequence)
+        .return_once(move |_| {
+            Box::pin(async move {
+                deleted.send(()).unwrap();
+                Ok(())
+            })
+        });
+    service(repo, rtc)
+        .leave_other_active_call(user(ARCHIVED_EVENT_CREATOR), Uuid::now_v7())
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(2), deletion)
+        .await
+        .unwrap()
+        .unwrap();
 }
 
 fn test_egress_config() -> EgressS3Config {

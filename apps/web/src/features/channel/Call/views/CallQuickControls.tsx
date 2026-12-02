@@ -21,6 +21,7 @@ import type { CallReactionEmoji } from '../core/call-reactions';
 import { LK_TRACK_SOURCE } from '../livekit-loader';
 import { createCallMediaPermissionHelp } from '../primitives/create-call-media-permission-help';
 import { useActiveCallCompanion } from '../primitives/use-active-call-companion';
+import { useActiveCallRecording } from '../primitives/use-active-call-recording';
 import { useActiveCallTeamShare } from '../use-toggle-share-with-team';
 import { CallMediaPermissionHelp } from './CallMediaPermissionHelp';
 
@@ -28,6 +29,7 @@ function createQuickControls(size: () => 'icon-md' | 'icon-lg') {
   const call = useCallContext();
   const permissionHelp = createCallMediaPermissionHelp(call);
   const sharing = useActiveCallTeamShare();
+  const recording = useActiveCallRecording();
   const companion = useActiveCallCompanion();
   const audioBlocked = () => call.microphonePermission?.() === 'denied';
   const videoBlocked = () => call.cameraPermission?.() === 'denied';
@@ -51,6 +53,7 @@ function createQuickControls(size: () => 'icon-md' | 'icon-lg') {
     call,
     permissionHelp,
     sharing,
+    recording,
     companion,
     audioBlocked,
     videoBlocked,
@@ -218,7 +221,7 @@ function LeaveControl() {
   );
 }
 function SharingControl(props: { channelName?: string }) {
-  const { call, sharing } = useQuickControls();
+  const { call, sharing, recording } = useQuickControls();
   return (
     <Show when={sharing.canToggle()}>
       <CallSharingMenu
@@ -228,6 +231,10 @@ function SharingControl(props: { channelName?: string }) {
         sharedWithTeam={call.isSharedWithTeam()}
         disabled={call.isConnecting() || sharing.isPending()}
         onToggle={() => fireAndForget(sharing.toggle(), 'call-quick-controls')}
+        recordingStopped={recording.stopped()}
+        onStopRecording={() =>
+          fireAndForget(recording.stop(), 'call-quick-controls')
+        }
         onOpenChange={() => {}}
       />
     </Show>

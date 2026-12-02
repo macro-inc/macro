@@ -138,6 +138,7 @@ pub(super) async fn list_call_records(
                 custom_name: row.custom_name,
                 summary: row.summary,
                 share_with_team: row.share_with_team,
+                recording_stopped: false,
                 team_share_access_level: row.team_share_access_level,
                 is_active: row.is_active,
                 status: Some(call_status_from_sql(&row.status)),

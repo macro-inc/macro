@@ -211,6 +211,21 @@ export class CallRecord extends FavoritableEntity<CallRecordDetail> {
     );
   }
 
+  /**
+   * Stop the live call's recording and transcript for everyone. Everything
+   * recorded up to the stop is kept; nothing after it is recorded, and the
+   * call cannot record again. Stopping again is safe and finishes a stop that
+   * failed; an ended call answers a conflict.
+   *
+   * @destructive
+   * @idempotent
+   */
+  async stopRecording(): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.stopCallRecording({ path: { call_id: this.id } }),
+    );
+  }
+
   /** Favorites identify call records as `call`. */
   readonly entityType = 'call';
 

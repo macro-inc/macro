@@ -299,6 +299,16 @@ export function setCallRecordTeamShareCache(callId: string, shared: boolean) {
   );
 }
 
+/** Mark the cached live record stopped, so a reread cannot restart it in the UI. */
+export function setCallRecordRecordingStoppedCache(callId: string) {
+  const queryKey = callKeys.record(callId).queryKey;
+  // Drop in-flight GETs so a slower record response cannot overwrite this write.
+  queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData<CallRecord>(queryKey, (prev) =>
+    prev ? { ...prev, recordingStopped: true } : prev
+  );
+}
+
 function invalidateCallRecord(callId: string) {
   queryClient.invalidateQueries({
     queryKey: callKeys.record(callId).queryKey,
@@ -321,6 +331,24 @@ export function useToggleShareWithTeamMutation() {
     },
     onError(error: Error) {
       console.error('failed to toggle share with team', error);
+    },
+  }));
+}
+
+/**
+ * Stop the live call's recording and transcript for everyone. Everything
+ * recorded up to the stop is kept, and the call cannot record again.
+ */
+export function useStopCallRecordingMutation() {
+  return useMutation(() => ({
+    gcTime: 0,
+    mutationFn: (callId: string) =>
+      throwOnErr(() => callServiceClient.stopCallRecording(callId)),
+    onSuccess(_result, callId) {
+      setCallRecordRecordingStoppedCache(callId);
+    },
+    onError(error: Error) {
+      console.error('failed to stop call recording', error);
     },
   }));
 }

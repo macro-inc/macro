@@ -206,6 +206,7 @@ async fn sweep_deletes_only_archived_call_rooms_past_the_grace_period() {
             created_by: STARTED_EVENT_CREATOR.to_string(),
             created_at: minutes_ago(30),
             egress_id: None,
+            recording_stopped_at: None,
         };
         Box::pin(async move { Ok(vec![call]) })
     });

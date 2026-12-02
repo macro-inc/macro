@@ -124,6 +124,13 @@ vi.mock('../TrackView', () => ({
   ),
 }));
 
+vi.mock('../primitives/use-active-call-recording', () => ({
+  useActiveCallRecording: () => ({
+    stopped: () => false,
+    stop: () => Promise.resolve(),
+  }),
+}));
+
 vi.mock('../use-toggle-share-with-team', () => ({
   useActiveCallTeamShare: () => ({
     toggle: () => Promise.resolve(),

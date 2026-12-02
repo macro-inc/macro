@@ -39,6 +39,12 @@ type CallShareWithTeamToggledWirePayload = {
   toggled_by?: string | null;
 };
 
+type CallRecordingStoppedWirePayload = {
+  channel_id?: string | null;
+  call_id?: string;
+  stopped_by?: string | null;
+};
+
 /** A call was started in a channel the user is a member of. */
 export type CallStartedEvent = {
   channelId: string;
@@ -81,6 +87,13 @@ export type CallShareWithTeamToggledEvent = {
   toggledBy: string | null;
 };
 
+/** A participant stopped the call's recording; it cannot start again. */
+export type CallRecordingStoppedEvent = {
+  channelId: string | null;
+  callId: string;
+  stoppedBy: string | null;
+};
+
 export type CallEvent =
   | ({ type: 'call_started' } & CallStartedEvent)
   | ({ type: 'call_ended' } & CallEndedEvent)
@@ -88,7 +101,8 @@ export type CallEvent =
   | ({ type: 'call_declined' } & CallDeclinedEvent)
   | ({
       type: 'call_share_with_team_toggled';
-    } & CallShareWithTeamToggledEvent);
+    } & CallShareWithTeamToggledEvent)
+  | ({ type: 'call_recording_stopped' } & CallRecordingStoppedEvent);
 
 export type CallEventType = CallEvent['type'];
 
@@ -98,6 +112,7 @@ const CALL_EVENT_TYPES = new Set<string>([
   'call_answered',
   'call_declined',
   'call_share_with_team_toggled',
+  'call_recording_stopped',
 ]);
 
 export function isCallEventType(type: string): type is CallEventType {
@@ -187,6 +202,20 @@ export function parseCallEvent(
         toggledBy: toggledBy ?? null,
       };
     })
+    .with('call_recording_stopped', (eventType) => {
+      const {
+        channel_id: channelId,
+        call_id: callId,
+        stopped_by: stoppedBy,
+      } = payload as CallRecordingStoppedWirePayload;
+      if (!callId) return null;
+      return {
+        type: eventType,
+        channelId: channelId ?? null,
+        callId,
+        stoppedBy: stoppedBy ?? null,
+      };
+    })
     .exhaustive();
 }
 
@@ -201,6 +230,7 @@ type CallEventHandlers = {
   onCallAnswered?: (event: CallAnsweredEvent) => void;
   onCallDeclined?: (event: CallDeclinedEvent) => void;
   onShareWithTeamToggled?: (event: CallShareWithTeamToggledEvent) => void;
+  onRecordingStopped?: (event: CallRecordingStoppedEvent) => void;
 };
 
 /**
@@ -261,6 +291,13 @@ export function createCallEventsEffect(handlers: CallEventHandlers) {
           callId: event.callId,
           shareWithTeam: event.shareWithTeam,
           toggledBy: event.toggledBy,
+        });
+      })
+      .with({ type: 'call_recording_stopped' }, (event) => {
+        handlers.onRecordingStopped?.({
+          channelId: event.channelId,
+          callId: event.callId,
+          stoppedBy: event.stoppedBy,
         });
       })
       .exhaustive();

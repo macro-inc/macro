@@ -2,8 +2,8 @@ use std::{ops::Deref, sync::Arc, sync::LazyLock};
 
 use crate::domain::meetings::GuestId;
 use crate::domain::models::{
-    AddParticipantError, CallRecord, CallRecordPage, CallRecordPreview, CustomSpeakerAssignment,
-    EditCallRecordRepoArgs, TranscriptSegmentRequest,
+    AddParticipantError, CallError, CallRecord, CallRecordPage, CallRecordPreview,
+    CustomSpeakerAssignment, EditCallRecordRepoArgs, TranscriptSegmentRequest,
 };
 use crate::domain::ports::CallRepository;
 use crate::outbound::pg_call_repo::PgCallRepo;
@@ -993,6 +993,47 @@ async fn set_active_call_recording_key_returns_false_when_no_match(
         .await?;
     assert!(!updated);
 
+    Ok(())
+}
+
+// -- stop_call_recording ------------------------------------------------------
+
+#[sqlx::test(
+    fixtures(path = "../../../fixtures", scripts("call_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn stop_call_recording_stamps_the_call_once_and_refuses_archived_calls(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool.clone());
+    repo.set_egress_id(&CALL1, "egress-123").await?;
+
+    let first = repo.stop_call_recording(&CALL1).await?;
+    assert!(first.newly_stopped);
+    assert_eq!(first.egress_id.as_deref(), Some("egress-123"));
+    assert_eq!(first.channel_id, Some(CH1));
+    let stopped_at = repo
+        .get_call_by_id(&CALL1)
+        .await?
+        .and_then(|call| call.recording_stopped_at)
+        .expect("the stop is stamped on the call");
+    let record = repo
+        .get_call_record_by_call_id(&CALL1)
+        .await?
+        .expect("the active call has a record");
+    assert!(record.recording_stopped);
+
+    let again = repo.stop_call_recording(&CALL1).await?;
+    assert!(!again.newly_stopped);
+    assert_eq!(again.egress_id.as_deref(), Some("egress-123"));
+    let call = repo.get_call_by_id(&CALL1).await?.unwrap();
+    assert_eq!(call.recording_stopped_at, Some(stopped_at));
+
+    repo.archive_call(&CALL1).await?;
+    assert!(matches!(
+        repo.stop_call_recording(&CALL1).await,
+        Err(CallError::Conflict(_))
+    ));
     Ok(())
 }
 

@@ -85,6 +85,7 @@ async fn meeting_preview_only_exposes_connected_humans_display_data() {
                     created_by: "macro|owner@example.com".to_string(),
                     created_at: Utc::now(),
                     egress_id: None,
+                    recording_stopped_at: None,
                 }))
             })
         });

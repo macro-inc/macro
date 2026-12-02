@@ -321,6 +321,10 @@ type CallStoreState = {
   // record once it loads and kept in sync by the
   // `call_share_with_team_toggled` event and local toggles.
   isSharedWithTeam: boolean;
+  // Whether a participant stopped the active call's recording. Seeded from the
+  // call record and set by the `call_recording_stopped` event or a local stop;
+  // a call cannot record again once stopped.
+  isRecordingStopped: boolean;
 };
 
 const initialState: CallStoreState = {
@@ -345,6 +349,7 @@ const initialState: CallStoreState = {
   callPageChannelId: null,
   backgroundEffect: { type: 'none' },
   isSharedWithTeam: false,
+  isRecordingStopped: false,
 };
 
 // Persisted across reloads — background effect is a privacy preference users
@@ -492,6 +497,10 @@ export type CallState = {
   isSharedWithTeam: () => boolean;
   /** Update the locally-cached team-sharing flag (after a record load, an edit, or a sync event) */
   setSharedWithTeam: (value: boolean) => void;
+  /** Whether a participant stopped the active call's recording */
+  isRecordingStopped: () => boolean;
+  /** Record that the active call's recording stopped (a record load, a sync event or a local stop) */
+  setRecordingStopped: (value: boolean) => void;
 };
 
 const CallContext = createContext<CallState>();
@@ -1688,6 +1697,10 @@ function createCallState() {
     setStore('isSharedWithTeam', value);
   }
 
+  function setRecordingStopped(value: boolean) {
+    setStore('isRecordingStopped', value);
+  }
+
   async function toggleNoiseSuppression() {
     const newMode: MicNoiseSuppressionMode = isNoiseSuppressionEnabled(
       store.noiseSuppressionMode
@@ -1962,6 +1975,8 @@ function createCallState() {
     setBackgroundEffect,
     isSharedWithTeam: () => store.isSharedWithTeam,
     setSharedWithTeam,
+    isRecordingStopped: () => store.isRecordingStopped,
+    setRecordingStopped,
   };
 
   return state;

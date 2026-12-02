@@ -369,6 +369,7 @@ fn calls_show_who_joined_and_what_they_said() {
         summary: Some("Acme will renew if we ship SSO.".into()),
         team_share_access_level: None,
         share_with_team: false,
+        recording_stopped: false,
         is_active: false,
         status: None,
         user_access_level: None,

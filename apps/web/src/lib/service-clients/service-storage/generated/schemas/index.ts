@@ -3651,6 +3651,8 @@ export * from './uploadIdOneOfKind';
 export * from './uploadIdOneOfThree';
 export * from './uploadIdOneOfThreeKind';
 export * from './upsertUserDocumentViewLocationRequest';
+export * from './upstreamErrorCode';
+export * from './upstreamErrorResponse';
 export * from './userApiKeyId';
 export * from './userApiKeyInfo';
 export * from './userApiKeysList';
