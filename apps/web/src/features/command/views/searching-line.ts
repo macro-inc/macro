@@ -43,15 +43,22 @@ export function createSearchingLine(
   });
   const fadeIn = (element: HTMLElement) => {
     if (!motion || typeof element.animate !== 'function') return;
-    const animation = element.animate([{ opacity: 0 }, { opacity: 1 }], {
-      duration: SEARCHING_LINE_FADE_MS,
-      easing: 'ease-in',
-      fill: 'both',
+    // The ref runs before the line is inserted, while it still belongs to the
+    // template it was cloned from, whose timeline never runs: an animation
+    // started then never plays, and reversing it throws. Start it once the
+    // line is in the page, which is still before it is painted.
+    queueMicrotask(() => {
+      if (!element.isConnected) return;
+      const animation = element.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: SEARCHING_LINE_FADE_MS,
+        easing: 'ease-in',
+        fill: 'both',
+      });
+      fade = animation;
+      animation.onfinish = () => {
+        if (animation.playbackRate < 0) setPresent(false);
+      };
     });
-    fade = animation;
-    animation.onfinish = () => {
-      if (animation.playbackRate < 0) setPresent(false);
-    };
   };
   return { present, fadeIn };
 }
