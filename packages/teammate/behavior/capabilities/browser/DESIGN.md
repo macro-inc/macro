@@ -66,6 +66,11 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   or editing other code that mentions it, and a project's own browser, are fine. It stops a reflex, not a
   determined script: the DevTools port is on loopback, which a script's process can reach. Closing
   that needs the scripts in a network namespace of their own or a Chromium attached by pipe.
+- **Secrets a page shows are masked** (`behavior/redaction`) before the model sees them: the
+  snapshot (masked before it is cut or written to `snapshots/`), text, titles, URLs, a dialog, the
+  events and what `withPage` returns. Only the words are masked, never the page, so a ref still
+  acts on the real element. The `browser.step` and `browser.with_page` spans count them
+  (`browser.secrets_masked`). Screenshots aren't masked: an image of a token is a known gap.
 - **A secret never passes through the agent:** `copySecret` puts it on the display's clipboard,
   `pasteInto` focuses the field and sends Chromium's `paste` editing command, which reads that
   clipboard. Typing a password with `fill` is what the docs tell it never to do.
