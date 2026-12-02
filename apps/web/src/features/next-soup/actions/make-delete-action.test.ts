@@ -105,6 +105,21 @@ describe('makeDeleteAction.execute', () => {
       });
     });
 
+    it('tells its caller when the Trash is undone, before the restore goes out', async () => {
+      const onTrashUndone = vi.fn();
+      await makeDeleteAction({ userId: () => ME, onTrashUndone }).execute([
+        email,
+      ]);
+      expect(onTrashUndone).not.toHaveBeenCalled();
+
+      (
+        mocks.success.mock.calls.at(-1)![1] as {
+          actions: { onClick: () => void }[];
+        }
+      ).actions[0].onClick();
+      expect(onTrashUndone).toHaveBeenCalledWith([email], expect.any(Promise));
+    });
+
     it('trashes without a confirmation step', async () => {
       const onDeleted = vi.fn();
       const action = makeDeleteAction({ userId: () => ME, onDeleted });
