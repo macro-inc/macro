@@ -569,10 +569,13 @@ async fn a_computer_browsing_directly_for_its_own_reason_keeps_its_lease_and_is_
         );
     }
     assert_eq!(
-        pool.renew(agent_receipt(ADA), fallen_back(FallbackReason::ForwarderExited))
-            .await
-            .unwrap()
-            .lease,
+        pool.renew(
+            agent_receipt(ADA),
+            fallen_back(FallbackReason::ForwarderExited)
+        )
+        .await
+        .unwrap()
+        .lease,
         LeaseRenewal::Kept
     );
 

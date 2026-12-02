@@ -468,7 +468,6 @@ pub enum FallbackReason {
     ForwarderExited,
 }
 
-
 /// The distinct hosts of `addresses`' URL values, sorted.
 pub fn bypass_hosts(addresses: &[(&'static str, String)]) -> Vec<String> {
     addresses

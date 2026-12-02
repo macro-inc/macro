@@ -25,15 +25,13 @@ use uuid::Uuid;
 
 use super::browser_network::{
     AgentBrowserNetwork, DirectReason, FallbackReason, LeaseRenewal, LeaseRenewed, ProxyFailed,
-    ProxyUpstream,
-    RenewLease, bypass_hosts,
-};
-use lease::{
-    CheckWeight, ComputerPause, ImportAction, Listed, StaleAction, import_action,
-    stale_action,
+    ProxyUpstream, RenewLease, bypass_hosts,
 };
 use super::models::{ComputerState, TeamAgentError, TeamAgentRecord};
 use super::ports::{Computers, EnrollmentEnvironment, TeamAgentRepository};
+use lease::{
+    CheckWeight, ComputerPause, ImportAction, Listed, StaleAction, import_action, stale_action,
+};
 
 pub mod lease;
 mod list;
@@ -244,7 +242,10 @@ fn runs_direct(agent: &MacroUserIdStr<'_>, reason: BrowserNetworkEventReason) {
     global::meter("team_agents")
         .u64_counter("agent_browser_proxy.direct")
         .build()
-        .add(1, &[opentelemetry::KeyValue::new("reason", reason.to_string())]);
+        .add(
+            1,
+            &[opentelemetry::KeyValue::new("reason", reason.to_string())],
+        );
 }
 
 fn report_pool(counts: PoolCounts) {
@@ -377,7 +378,9 @@ where
 
             let done = match (import_action(listed), existing) {
                 (ImportAction::Unchanged, _) => Some(Imported::Unchanged),
-                (ImportAction::Add, _) => self.add_listed(imported).await?.then_some(Imported::Added),
+                (ImportAction::Add, _) => {
+                    self.add_listed(imported).await?.then_some(Imported::Added)
+                }
                 (ImportAction::Revive, Some(ExistingProxy { current, .. })) => self
                     .store
                     .revive(current.proxy.id, current.generation)
@@ -600,7 +603,10 @@ where
             .await
             .map_err(TeamAgentError::internal)?;
         let Some(ProxyAtGeneration { proxy, generation }) = lease else {
-            span.record("browser_network", tracing::field::display(NetworkMode::Direct));
+            span.record(
+                "browser_network",
+                tracing::field::display(NetworkMode::Direct),
+            );
             runs_direct(&agent, BrowserNetworkEventReason::NoneFree);
             return Ok(AgentBrowserNetwork::Direct {
                 reason: DirectReason::NoResidentialIp,
@@ -880,15 +886,17 @@ where
         else {
             return Ok(ComputerPause::NotPaused);
         };
-        Ok(match self.computers.state(record.team_id, computer).await? {
-            ComputerState::Paused => ComputerPause::Paused,
-            ComputerState::Purchasing
-            | ComputerState::SettingUp
-            | ComputerState::Ready
-            | ComputerState::AwaitingAgent
-            | ComputerState::Unhealthy
-            | ComputerState::Failed
-            | ComputerState::Released => ComputerPause::NotPaused,
-        })
+        Ok(
+            match self.computers.state(record.team_id, computer).await? {
+                ComputerState::Paused => ComputerPause::Paused,
+                ComputerState::Purchasing
+                | ComputerState::SettingUp
+                | ComputerState::Ready
+                | ComputerState::AwaitingAgent
+                | ComputerState::Unhealthy
+                | ComputerState::Failed
+                | ComputerState::Released => ComputerPause::NotPaused,
+            },
+        )
     }
 }

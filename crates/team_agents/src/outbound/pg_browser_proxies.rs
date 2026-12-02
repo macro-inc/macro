@@ -91,6 +91,10 @@ impl PgBrowserProxyStore {
         sqlx::query!("SET LOCAL statement_timeout = '10s'")
             .execute(&mut *transaction)
             .await?;
+        // Waiters give their connection back soon in a burst.
+        sqlx::query!("SET LOCAL lock_timeout = '2s'")
+            .execute(&mut *transaction)
+            .await?;
         sqlx::query!("SELECT pg_advisory_xact_lock($1)", POOL_LOCK)
             .execute(&mut *transaction)
             .await?;
@@ -107,6 +111,50 @@ impl PgBrowserProxyStore {
         };
         change.lapse_due().await?;
         Ok(change)
+    }
+}
+
+impl PgBrowserProxyStore {
+    /// The common renewal without the pool's lock: an agent leasing a
+    /// usable proxy in its preferred country keeps it
+    /// ([`LeaseDecision::Keep`]), so only the stamps change. None when
+    /// anything else may change (no lease, another country, a lapse), for
+    /// the locked path. A sweep racing it is fenced by `lease_renewed_at`.
+    async fn renew_kept(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ProxyAtGeneration>, PgBrowserProxiesError> {
+        let mut transaction = self.pool.begin().await?;
+        let row = sqlx::query_as!(
+            ProxyRow,
+            r#"
+            WITH asked AS (
+                UPDATE team_agents
+                SET browser_network_asked_at = clock_timestamp()
+                WHERE user_id = $1
+                RETURNING browser_proxy_country
+            )
+            UPDATE agent_browser_proxies p
+            SET lease_renewed_at = clock_timestamp()
+            FROM asked
+            WHERE p.lease_agent_id = $1
+              AND p.status = 'healthy'
+              AND p.country = asked.browser_proxy_country
+              AND (p.expires_at IS NULL OR p.expires_at > clock_timestamp())
+            RETURNING p.id, p.scheme, p.host, p.port, p.country, p.credentials_ciphertext,
+                      p.kms_key_id, p.encryption_version, p.expires_at, p.generation
+            "#,
+            agent.as_ref(),
+        )
+        .fetch_optional(&mut *transaction)
+        .await?;
+        let Some(row) = row else {
+            // Nothing kept: the locked path stamps the ask itself.
+            transaction.rollback().await?;
+            return Ok(None);
+        };
+        transaction.commit().await?;
+        ProxyAtGeneration::try_from(row).map(Some)
     }
 }
 
@@ -204,7 +252,10 @@ impl Change {
 
     /// Put `agent` in line at `now` unless it is already in line or leases a
     /// proxy.
-    async fn get_in_line(&mut self, agent: &MacroUserIdStr<'_>) -> Result<(), PgBrowserProxiesError> {
+    async fn get_in_line(
+        &mut self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<(), PgBrowserProxiesError> {
         let entered = sqlx::query!(
             r#"
             UPDATE team_agents
@@ -509,6 +560,10 @@ impl BrowserProxyStore for PgBrowserProxyStore {
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> Result<Option<ProxyAtGeneration>, Self::Err> {
+        if let Some(kept) = self.renew_kept(agent).await? {
+            tracing::Span::current().record("decision", tracing::field::debug(LeaseDecision::Keep));
+            return Ok(Some(kept));
+        }
         let mut change = self.begin_change().await?;
         let now = change.now;
 
@@ -551,7 +606,11 @@ impl BrowserProxyStore for PgBrowserProxyStore {
         // The line was served first, so a proxy still free in the agent's
         // country is owed to nobody ahead of it.
         let current = held(&change.pool);
-        let decision = lease::settle(current.map(|(_, country)| country), preferred, &change.free());
+        let decision = lease::settle(
+            current.map(|(_, country)| country),
+            preferred,
+            &change.free(),
+        );
         tracing::Span::current().record("decision", tracing::field::debug(decision));
         match (decision, current) {
             (LeaseDecision::Move(replacement), Some((current_id, _))) => {
@@ -565,7 +624,11 @@ impl BrowserProxyStore for PgBrowserProxyStore {
                 )
                 .await?;
                 change
-                    .take_lease(&agent, replacement.id, Some(BrowserNetworkEventReason::Country))
+                    .take_lease(
+                        &agent,
+                        replacement.id,
+                        Some(BrowserNetworkEventReason::Country),
+                    )
                     .await?;
             }
             (LeaseDecision::Move(_) | LeaseDecision::Keep | LeaseDecision::Wait, _) => {}
@@ -925,7 +988,9 @@ impl BrowserProxyStore for PgBrowserProxyStore {
             CheckOutcome::Passed => 0,
             CheckOutcome::Failed { failures } => failures,
             CheckOutcome::Bad { failures } => {
-                return self.mark_bad(change, proxy_id, failures, proxy.lease_agent_id).await;
+                return self
+                    .mark_bad(change, proxy_id, failures, proxy.lease_agent_id)
+                    .await;
             }
         };
         sqlx::query!(

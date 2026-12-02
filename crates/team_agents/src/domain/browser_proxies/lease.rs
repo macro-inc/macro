@@ -8,9 +8,7 @@ use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use super::models::{
-    BrowserNetworkEventKind, BrowserNetworkEventReason, ProxyStatus,
-};
+use super::models::{BrowserNetworkEventKind, BrowserNetworkEventReason, ProxyStatus};
 use super::{BAD_AFTER_FAILURES, LEASE_STALE_AFTER, PAUSED_GRACE};
 use crate::domain::browser_network::{FallbackReason, LeaseRenewal, ProxyCountry, RenewLease};
 
@@ -188,8 +186,12 @@ pub fn serve_line(
 ) -> (Vec<Assignment>, Vec<FreeProxy>) {
     let mut assigned = Vec::new();
     for waiter in waiters {
-        let Some(proxy) = choose_free(&free, waiter.country, waiter.last_proxy, Fallback::AnyCountry)
-        else {
+        let Some(proxy) = choose_free(
+            &free,
+            waiter.country,
+            waiter.last_proxy,
+            Fallback::AnyCountry,
+        ) else {
             break;
         };
         free.retain(|candidate| candidate.id != proxy.id);
@@ -336,7 +338,9 @@ pub fn round(pool: &[PoolProxy], now: DateTime<Utc>) -> Vec<RoundAction> {
         })
         .collect();
     stale.sort_by_key(|lease| lease.renewed_at);
-    lapses.chain(stale.into_iter().map(RoundAction::Stale)).collect()
+    lapses
+        .chain(stale.into_iter().map(RoundAction::Stale))
+        .collect()
 }
 
 /// Whether an agent's computer is asleep or stopped (so its lease has the

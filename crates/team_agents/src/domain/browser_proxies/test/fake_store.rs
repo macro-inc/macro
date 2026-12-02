@@ -143,7 +143,10 @@ impl PoolState {
                 status: row.status,
                 expires_at: row.proxy.expires_at,
                 generation: row.generation,
-                lease: row.lease.clone().map(|(agent, renewed_at)| PoolLease { agent, renewed_at }),
+                lease: row
+                    .lease
+                    .clone()
+                    .map(|(agent, renewed_at)| PoolLease { agent, renewed_at }),
             })
             .collect()
     }
@@ -190,7 +193,8 @@ impl PoolState {
             })
             .collect();
 
-        let (assigned, _) = lease::serve_line(waiters, lease::free_proxies(&self.pool(), self.clock));
+        let (assigned, _) =
+            lease::serve_line(waiters, lease::free_proxies(&self.pool(), self.clock));
         for assignment in &assigned {
             let index = self.index_of(assignment.proxy.id);
             self.take(&assignment.agent, index, assignment.moved_for);

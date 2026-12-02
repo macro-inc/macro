@@ -70,25 +70,45 @@ fn a_proxy_is_usable_while_healthy_and_unexpired() {
     });
     assert!(leased.usable(now()));
     assert!(!leased.free(now()));
-    assert_eq!(free_proxies(&[leased, proxy(2, DE)], now()), vec![free(2, DE)]);
+    assert_eq!(
+        free_proxies(&[leased, proxy(2, DE)], now()),
+        vec![free(2, DE)]
+    );
 }
 
 #[test]
 fn a_free_proxy_in_the_country_wins_then_the_last_one_then_the_oldest() {
     let pool = [free(1, DE), free(2, US), free(3, US)];
-    assert_eq!(choose_free(&pool, US, None, Fallback::AnyCountry), Some(free(2, US)));
-    assert_eq!(choose_free(&pool, US, Some(id(3)), Fallback::AnyCountry), Some(free(3, US)));
-    // The last proxy counts only among the country's.
-    assert_eq!(choose_free(&pool, US, Some(id(1)), Fallback::AnyCountry), Some(free(2, US)));
     assert_eq!(
-        choose_free(&[free(1, DE), free(2, DE)], US, Some(id(2)), Fallback::AnyCountry),
+        choose_free(&pool, US, None, Fallback::AnyCountry),
+        Some(free(2, US))
+    );
+    assert_eq!(
+        choose_free(&pool, US, Some(id(3)), Fallback::AnyCountry),
+        Some(free(3, US))
+    );
+    // The last proxy counts only among the country's.
+    assert_eq!(
+        choose_free(&pool, US, Some(id(1)), Fallback::AnyCountry),
+        Some(free(2, US))
+    );
+    assert_eq!(
+        choose_free(
+            &[free(1, DE), free(2, DE)],
+            US,
+            Some(id(2)),
+            Fallback::AnyCountry
+        ),
         Some(free(2, DE))
     );
     assert_eq!(
         choose_free(&[free(1, DE)], US, None, Fallback::AnyCountry),
         Some(free(1, DE))
     );
-    assert_eq!(choose_free(&[free(1, DE)], US, None, Fallback::SameCountryOnly), None);
+    assert_eq!(
+        choose_free(&[free(1, DE)], US, None, Fallback::SameCountryOnly),
+        None
+    );
     assert_eq!(choose_free(&[], US, None, Fallback::AnyCountry), None);
 }
 
@@ -218,15 +238,27 @@ fn a_renewal_is_kept_only_for_the_lease_held_now() {
         renewal(&asked(Some(id(2)), Some(4)), Some((id(1), 4))),
         LeaseRenewal::Changed
     );
-    assert_eq!(renewal(&asked(None, None), Some((id(1), 4))), LeaseRenewal::Changed);
-    assert_eq!(renewal(&asked(Some(id(1)), Some(4)), None), LeaseRenewal::None);
+    assert_eq!(
+        renewal(&asked(None, None), Some((id(1), 4))),
+        LeaseRenewal::Changed
+    );
+    assert_eq!(
+        renewal(&asked(Some(id(1)), Some(4)), None),
+        LeaseRenewal::None
+    );
     assert_eq!(renewal(&asked(None, None), None), LeaseRenewal::None);
 }
 
 #[test]
 fn a_proxy_goes_bad_after_its_strikes_or_one_conclusive_failure() {
-    assert_eq!(judge_check(2, true, CheckWeight::Routine), CheckOutcome::Passed);
-    assert_eq!(judge_check(2, true, CheckWeight::Conclusive), CheckOutcome::Passed);
+    assert_eq!(
+        judge_check(2, true, CheckWeight::Routine),
+        CheckOutcome::Passed
+    );
+    assert_eq!(
+        judge_check(2, true, CheckWeight::Conclusive),
+        CheckOutcome::Passed
+    );
     assert_eq!(
         judge_check(0, false, CheckWeight::Routine),
         CheckOutcome::Failed { failures: 1 }
@@ -306,7 +338,10 @@ fn a_sleeping_computer_keeps_its_lease_through_the_grace_window() {
         renewed_at: now(),
         past_grace,
     };
-    assert_eq!(stale_action(&stale(false), ComputerPause::Paused), StaleAction::Keep);
+    assert_eq!(
+        stale_action(&stale(false), ComputerPause::Paused),
+        StaleAction::Keep
+    );
     assert_eq!(
         stale_action(&stale(true), ComputerPause::Paused),
         StaleAction::Release(BrowserNetworkEventReason::PausedGrace)
@@ -323,7 +358,10 @@ fn a_sleeping_computer_keeps_its_lease_through_the_grace_window() {
 fn an_import_adds_revives_replaces_or_leaves_a_proxy() {
     assert_eq!(import_action(Listed::New), ImportAction::Add);
     assert_eq!(import_action(Listed::Changed), ImportAction::Replace);
-    assert_eq!(import_action(Listed::Same(ProxyStatus::Bad)), ImportAction::Revive);
+    assert_eq!(
+        import_action(Listed::Same(ProxyStatus::Bad)),
+        ImportAction::Revive
+    );
     assert_eq!(
         import_action(Listed::Same(ProxyStatus::Healthy)),
         ImportAction::Unchanged
