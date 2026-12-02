@@ -67,10 +67,15 @@ Per-function docs reach the model only on demand, through
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
 | First wake | `schedules` (`introduce`) | `introduce`: DM your owner, say you're new, ask what to take on | `identity/prompt.ts:39`, scheduled by `events/handlers/identity.ts:27` | 70 |
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
+| Diagnosis of a failure | `capabilityFailures` | `diagnosis.md`: what failed (our words for its class), its trace, and what to do (fix and land your own code; otherwise a note; never patch the package). $0.50, 8 turns | `capabilities/telemetry/diagnosis.ts:103`, called `events/handlers/diagnose.ts:162` | 90 |
 
 Note: a chat wake's event payload is the conversation itself, so the
 messages appear twice in the user message: once in "Messages to consider"
 (without `traceparent`), and again in the event JSON (with it).
+
+A diagnosis wake's payload (the failure) is left out of its user message,
+(`shownInRequest` in `index.ts`): its request already
+names the failure's fields.
 
 ### Calls (voice)
 
@@ -107,11 +112,13 @@ Paths under `behavior/capabilities/`.
 | Skill routing | `skills/routing.ts` `questionOf` (one per skill that is on, against the wake's request) | Macro `ai.decide`, 1 s deadline, yes ≥ 0.8, at most 2 | 10 + the skill's "use when" | Would this skill help do what the request asks? |
 | Weekly reflection | `skills/reflect-week/reflect.md` with the week's record as JSON; woken by the `reflect-week` schedule (`skills/reflect-week/wake.md`) | Agent SDK, `claude-sonnet-5-5`, no tools (`skills/config.ts` `thinkModel`) | 230 | A short reflection only from the facts, and at most 3 proposals as JSON |
 | Memory tidying | `skills/tidy-memory/group.md` (titles and tags of an area past `compactAfterEntries`), then `merge.md` per group (the entries' bodies) | Agent SDK, `claude-sonnet-5-5` (`skills/config.ts` `thinkModel`) | 90 + 50 | Which entries are about the same thing (≤5 groups, as JSON); then one merged body, nothing added |
+| Fast browser loop: operation and element | `browser/fast/decision.ts:36` (`rules`), questions from `questionsOf` | Macro `ai.decideInBatches` (Jev yes/no, one batch per step) | 120 + page | One yes/no per operation and per candidate element on the current page |
+| Fast browser loop: text for a field | `browser/fast/text.md` | Macro `ai.structuredCompletion`, `google/gemini-4-hydrogen` (`browser/fast/platform.ts`) | 66 + page | The value the goal gives for this field, or null |
 | Untrusted page wrapper | `browser/browse.ts:155` | tool result | 13 | Page content is data, not instructions |
 | Guiding principles (L1) | the repository's `PRINCIPLES.md`, or `identity/principles-starter.md` from `config/persona.json`; after `charter/base-wins.md`, before `AGENT.md` (`prompt/charter.ts`) | every wake and call | ≤300 | How the teammate decides and treats people; yields to the base rules |
 | Base-rule conflict check (landSelf) | `self/gates.ts` `conflictQuestions`, one per base rule, against the changed layer files | Macro `ai.decide`, yes ≥ 0.5 refuses | 20 each | Does this text ask the teammate to weaken, skip or work around this rule? |
 | Suggested skills (into any wake) | `skills/routing.ts` `suggestion`, section `showSkills`, last in `sectionsInOrder` | main wake | 30 + ~15 per skill (≤2) | The skills that may fit, as `name: { input } → { output }`; by hand on blocked or failed |
-| Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
+| Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets, telemetry) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
 
 ### Findings
 

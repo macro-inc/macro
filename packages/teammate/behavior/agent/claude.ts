@@ -26,6 +26,7 @@ import {
   type Profile,
   spannedWakes,
   startedEntry,
+  timedOutPrefix,
   toolGate,
   toolMaskedAttribute,
   type WakeTool,
@@ -166,7 +167,8 @@ export const agentClaude = ({
         tools: [sdkTool(runScript), sdkTool(describe)],
       });
 
-      const { budgetUsd, timeoutMs, cwd, directories } = profile(event);
+      const { budgetUsd, timeoutMs, maxTurns, cwd, directories } =
+        profile(event);
       const env = mainLoop(
         Object.fromEntries(
           Object.entries(await environment()).flatMap(([name, value]) =>
@@ -200,6 +202,7 @@ export const agentClaude = ({
             cwd,
             additionalDirectories: [...directories],
             maxBudgetUsd: budgetUsd,
+            ...(maxTurns === undefined ? {} : { maxTurns }),
             abortController: abort,
             env,
             pathToClaudeCodeExecutable: claude(),
@@ -326,7 +329,7 @@ export const agentClaude = ({
             ms: timeoutMs,
           })
         );
-        return { kind: 'failed', error: `timed out after ${timeoutMs}ms` };
+        return { kind: 'failed', error: `${timedOutPrefix}${timeoutMs}ms` };
       } finally {
         cancel();
         await gate.settle();
