@@ -142,9 +142,11 @@ async fn run() -> anyhow::Result<()> {
         config.internal_api_key.clone(),
         LexicalServiceUrl::new()?.to_string(),
     );
-    let recorder =
-        ai_usage::outbound::composition::pg_recorder_with_enforcement(pool.clone(), config.enable_ai_usage_enforcement);
-    let admission = ai_billing::composition::pg_admission_service(
+    let recorder = ai_usage::outbound::composition::pg_recorder_with_enforcement(
+        pool.clone(),
+        config.enable_ai_usage_enforcement,
+    );
+    let admission = ai_billing::outbound::composition::pg_admission_service(
         pool.clone(),
         teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         config.enable_ai_usage_enforcement,

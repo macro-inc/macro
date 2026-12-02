@@ -17,7 +17,7 @@
 //! Doppler CI validator) rather than a request. Hosts reading plain env vars
 //! parse the raw strings with [`parse_ai_pricing`].
 
-use crate::domain::{
+use ai_billing_core::{
     AiPricing, AiUsageBilling, IncludedAllowanceCents, OverageMarkupPercent, PlanAllowances,
 };
 use rootcause::prelude::ResultExt as _;

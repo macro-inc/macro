@@ -13,17 +13,4 @@ ai_billing_core = { workspace = true, default-features = false }
 ai_billing_inbound = { workspace = true, default-features = false }
 ai_billing_outbound = { workspace = true, default-features = false }
 ai_usage = { workspace = true }
-authentication_service_client = { workspace = true }
 roles_and_permissions = { workspace = true, features = ["ports"] }
-rootcause = { workspace = true }
-sqlx = { workspace = true }
-thiserror = { workspace = true }
-
-[dev-dependencies]
-chrono = { workspace = true }
-macro_db_migrator = { workspace = true }
-macro_user_id = { workspace = true, features = ["schema"] }
-macro_uuid = { workspace = true }
-roles_and_permissions = { workspace = true, features = ["outbound"] }
-serde_json = { workspace = true }
-tokio = { workspace = true }

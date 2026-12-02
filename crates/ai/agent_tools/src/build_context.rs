@@ -190,7 +190,7 @@ pub fn build_cognition_tool_context() -> anyhow::Result<crate::ToolCognitionTool
 /// `recorder` is the host's configured usage recorder, shared by every tool in
 /// the context that calls a model. The host composes it so that one process
 /// records, counts, and requests settlement for usage one way: through
-/// [`ai_billing::composition::pg_settling_recorder`] where its usage is
+/// [`ai_billing::outbound::composition::pg_settling_recorder`] where its usage is
 /// chargeable, or [`ai_usage::outbound::composition::pg_recorder_with_enforcement`] where it is not.
 ///
 /// `event_task_tracker` tracks event publishes started by the context. Callers
@@ -689,7 +689,7 @@ pub async fn build_tool_service_context_from_env(
         },
     );
 
-    let admission = ai_billing::composition::pg_admission_service(
+    let admission = ai_billing::outbound::composition::pg_admission_service(
         pool.clone(),
         teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         enforcement,

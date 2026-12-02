@@ -848,7 +848,7 @@ impl BootStubEnv {
             "STRIPE_WEBHOOK_SECRET_KEY".into(),
             "local-stripe-webhook-secret".into(),
         );
-        // ai_billing's mandatory pricing (crates/billing/ai_billing/src/config.rs). Every
+        // ai_billing's mandatory pricing (crates/billing/ai_billing/outbound/src/config.rs). Every
         // host that composes billing refuses to boot without all five; these
         // mirror the published plan table ($5 free cap, $15 Pro, $45 Business,
         // $150 Max, list price + 25%). Doppler's shared_ai configs are authoritative.

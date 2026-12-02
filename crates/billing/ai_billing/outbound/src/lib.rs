@@ -5,6 +5,10 @@
 //! the internal settlement trigger and subscription-period reader, the
 //! sweep's candidate finder, and the settling usage recorder.
 
+/// How hosts that do not own Stripe compose admission, recording and credit grants.
+pub mod composition;
+/// Startup configuration: the mandatory pricing values and the billing switch.
+pub mod config;
 pub mod entitlement;
 pub mod http_payment_gateway;
 pub mod http_settlement_trigger;

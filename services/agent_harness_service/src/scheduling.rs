@@ -201,7 +201,9 @@ impl RequestSessions for CorrelationSessions {
 
 /// Paid plans, as AI billing sees them: a paid seat or an enterprise team.
 struct EntitlementPlans(
-    ai_billing::composition::PgEntitlementSource<teams::outbound::team_repo::TeamRepositoryImpl>,
+    ai_billing::outbound::composition::PgEntitlementSource<
+        teams::outbound::team_repo::TeamRepositoryImpl,
+    >,
 );
 
 #[async_trait::async_trait]
@@ -627,7 +629,7 @@ where
         PgGithubInstallationClaims::new(db.clone()),
     ));
     let inbox_delegates = Arc::new(PgInboxDelegates::new(db.clone()));
-    let ai_admission = ai_billing::composition::pg_admission_service(
+    let ai_admission = ai_billing::outbound::composition::pg_admission_service(
         db.clone(),
         teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
         config.enable_ai_usage_enforcement,
@@ -652,7 +654,7 @@ where
         .map(|provider| -> Result<_> {
             Ok(Arc::new(JevClassifier::new(
                 provider,
-                ai_billing::composition::pg_settling_recorder(
+                ai_billing::outbound::composition::pg_settling_recorder(
                     db.clone(),
                     teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
                     config.enable_ai_usage_enforcement,
@@ -887,7 +889,7 @@ where
         .with_event_routines(event_routines)
         .with_run_stops(run_stops)
         .with_routine_plans(EntitlementRoutinePlans::new(
-            ai_billing::composition::pg_entitlement_source(
+            ai_billing::outbound::composition::pg_entitlement_source(
                 db.clone(),
                 teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
             ),
@@ -940,7 +942,7 @@ where
         .with_finding(DraftFinding {
             model: Arc::new(routine_drafting::RouterDraftModels {
                 admission: Arc::clone(&ai_admission),
-                recorder: ai_billing::composition::pg_settling_recorder(
+                recorder: ai_billing::outbound::composition::pg_settling_recorder(
                     db.clone(),
                     teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
                     config.enable_ai_usage_enforcement,
@@ -992,7 +994,7 @@ where
     // first drafting session's usage.
     let generations = Arc::new(PgGenerationRepo::new(db.clone()));
     let plans: Arc<dyn suggestion_generation::domain::ports::Plans> = Arc::new(EntitlementPlans(
-        ai_billing::composition::pg_entitlement_source(
+        ai_billing::outbound::composition::pg_entitlement_source(
             db.clone(),
             teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
         ),
@@ -1022,7 +1024,7 @@ where
             },
         )
         .with_work_model(Arc::new(routine_suggestions::RouterWorkModel {
-            recorder: ai_billing::composition::pg_settling_recorder(
+            recorder: ai_billing::outbound::composition::pg_settling_recorder(
                 db.clone(),
                 teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
                 config.enable_ai_usage_enforcement,

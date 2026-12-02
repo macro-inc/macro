@@ -4,8 +4,8 @@
 use std::num::NonZeroU32;
 use std::process::ExitCode;
 
-use ai_billing::composition::pg_credit_grant_service;
 use ai_billing::domain::CreditGrant;
+use ai_billing::outbound::composition::pg_credit_grant_service;
 use clap::{Parser, Subcommand};
 use macro_env_var::env_var;
 use macro_user_id::user_id::MacroUserIdStr;
