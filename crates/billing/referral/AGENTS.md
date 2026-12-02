@@ -9,10 +9,10 @@ port. Also sends invite-to-Macro emails.
 
 ## Start here
 
-- `src/domain/service.rs`: `ReferralServiceImpl` — referral code generation,
+- `core/src/service.rs`: `ReferralServiceImpl` — referral code generation,
   referral tracking plus the referrer reward, and invite emails.
-- `src/domain/ports.rs`: `ReferralRepo`, `ReferralRewarder`, `ReferralService`.
-- `src/outbound/pg_referral_repo.rs`: the Postgres adapter. A user is referred
+- `core/src/ports.rs`: `ReferralRepo`, `ReferralRewarder`, `ReferralService`.
+- `outbound/src/pg_referral_repo.rs`: the Postgres adapter. A user is referred
   at most once (unique `referral_tracking.referred_id`).
 
 ## Scope

@@ -2390,7 +2390,7 @@ pub async fn run() -> anyhow::Result<()> {
         },
     );
     let correlation = agent_correlation::inbound::CorrelationState::new(
-        pool.clone(),
+        agent_correlation::outbound::PgCorrelationRepository(pool.clone()),
         JwtValidationArgs::new_with_secret_manager(config.environment, &secrets).await?,
     );
     let agent_activity = agent_session::inbound::axum_router::activity::router(

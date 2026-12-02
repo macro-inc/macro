@@ -6,65 +6,26 @@ version = "0.1.0"
 
 [features]
 default = []
-# Port traits and the domain services built on them.
-ports = [
-  "dep:async-trait",
-  "dep:macro_user_id",
-  "dep:rootcause",
-  "external_chat/ports",
-]
-# Postgres adapters, shared by DSS and the session service.
+ports = ["whatsapp_linked_core/ports", "whatsapp_linked_inbound?/ports", "whatsapp_linked_outbound?/ports"]
 outbound = [
-  "dep:entity_access_db_utils",
-  "dep:entity_registry_db_utils",
-  "dep:model_owner",
-  "dep:share_permission_db_utils",
-  "dep:sqlx",
-  "external_chat/outbound",
   "ports",
+  "whatsapp_linked_core/outbound",
+  "whatsapp_linked_inbound?/outbound",
+  "dep:whatsapp_linked_outbound",
+  "whatsapp_linked_outbound/outbound",
 ]
-# DSS HTTP routes.
 inbound = [
-  "dep:axum",
-  "dep:macro_authorization",
-  "external_chat/inbound",
   "ports",
   "schema",
+  "whatsapp_linked_core/inbound",
+  "dep:whatsapp_linked_inbound",
+  "whatsapp_linked_inbound/inbound",
+  "whatsapp_linked_outbound?/inbound",
 ]
-schema = ["dep:utoipa", "external_chat/schema"]
+schema = ["whatsapp_linked_core/schema", "whatsapp_linked_inbound?/schema", "whatsapp_linked_outbound?/schema"]
 
 [dependencies]
-async-trait = { workspace = true, optional = true }
-axum = { workspace = true, optional = true }
-chrono = { workspace = true }
-entity_access_db_utils = { workspace = true, optional = true }
-entity_registry_db_utils = { workspace = true, optional = true }
-external_chat = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"], optional = true }
-macro_user_id = { workspace = true, optional = true }
-entity_kind = { workspace = true }
-model_owner = { workspace = true, optional = true }
-nom = { workspace = true }
-rootcause = { workspace = true, optional = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-sha2 = { workspace = true }
-share_permission_db_utils = { workspace = true, optional = true }
-sqlx = { workspace = true, optional = true }
-strum = { workspace = true }
-tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
-uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-
-[dev-dependencies]
-bot_id = { workspace = true }
-entity_access = { workspace = true, features = ["inbound", "ports"] }
-entity_access_outbound = { workspace = true, default-features = true }
-harness_id = { workspace = true, features = ["test-utils"] }
-image = { workspace = true }
-macro_db_migrator = { workspace = true }
-model_user = { workspace = true }
-permissions_types = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
-tower = { workspace = true, features = ["util"] }
+whatsapp_linked_core = { workspace = true, default-features = false }
+whatsapp_linked_inbound = { workspace = true, default-features = false, optional = true }
+whatsapp_linked_outbound = { workspace = true, default-features = false, optional = true }

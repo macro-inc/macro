@@ -9,7 +9,7 @@ default = ["inbound", "outbound"]
 admission = [
   "dep:ai_admission",
   "dep:ai_usage_core",
-  "dep:feature_flags",
+  "dep:feature_flags_core",
   "dep:jev_classifier",
 ]
 ai_tools = ["inbound", "dep:schemars"]
@@ -43,7 +43,7 @@ bots = { workspace = true }
 chrono = { workspace = true }
 dashmap = { workspace = true }
 entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
-feature_flags = { workspace = true, optional = true }
+feature_flags_core = { workspace = true, optional = true }
 futures = { workspace = true }
 genai_telemetry = { workspace = true }
 harness_id = { workspace = true }
@@ -77,6 +77,7 @@ agent-client-protocol = { workspace = true }
 agent_fold_core = { workspace = true, default-features = false, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+feature_flags = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
 non_empty = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }

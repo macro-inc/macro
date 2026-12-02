@@ -158,7 +158,10 @@ async fn main() -> Result<()> {
         PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(pgpool.clone())),
     )));
 
-    let correlation = agent_correlation::inbound::CorrelationState::new(pgpool.clone(), jwt_args);
+    let correlation = agent_correlation::inbound::CorrelationState::new(
+        agent_correlation::outbound::PgCorrelationRepository(pgpool.clone()),
+        jwt_args,
+    );
     let app = router(AppState {
         context,
         config: Arc::clone(&config),

@@ -74,7 +74,7 @@ async fn signed_document_grant_retains_invocation_attribution() {
         bot: MACRO_AI_BOT_ID,
         user: user(),
     };
-    let token = agent_correlation::context::scope(Some(id), async {
+    let token = agent_attribution::context::scope(Some(id), async {
         encode_principal_permission_token(
             &principal,
             "doc-fixture".into(),

@@ -48,7 +48,7 @@ pub fn encode_permission_token(
 
     Ok(macro_sync_service_jwt::encode(
         &PermissionTokenClaims {
-            agent_correlation_id: agent_correlation::context::current(),
+            agent_correlation_id: agent_attribution::context::current(),
             user_id,
             document_id,
             access_level,

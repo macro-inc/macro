@@ -1,0 +1,31 @@
+[package]
+edition = "2024"
+name = "system_status_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+inbound = ["system_status_core/ports", "system_status_core/inbound"]
+outbound = ["system_status_core/ports", "system_status_core/outbound"]
+postgres = ["outbound", "system_status_core/postgres"]
+connection_gateway = ["outbound", "system_status_core/connection_gateway"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+axum = { workspace = true }
+macro_authorization = { workspace = true, features = ["axum"] }
+model_error_response = { workspace = true }
+serde = { workspace = true }
+system_status_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+
+[dev-dependencies]
+http-body-util = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+system_status_core = { workspace = true, features = ["test-utils"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }

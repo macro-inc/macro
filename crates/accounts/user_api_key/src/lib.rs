@@ -1,22 +1,18 @@
 #![deny(missing_docs)]
-//! User API keys: create, list, and delete a caller's keys, following the
-//! hexagonal architecture pattern.
-//!
-//! Keys are user-owned rows in `"UserApiKey"`. This crate owns that table's
-//! lifecycle. Authenticating a request *with* a key lives in
-//! `macro_authorization` (`x-macro-user-api-key`). The repository port still
-//! exposes a lookup-by-key method for that use case.
-//!
-//! # Architecture
-//!
-//! - **domain**: domain models, ports, and the service implementation.
-//! - **inbound**: driving adapters (Axum HTTP router).
-//! - **outbound**: driven adapters (Postgres repository).
+//! Facade over the split `user_api_key` crates, kept so imports such as
+//! `user_api_key::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `user_api_key_core`: the domain: models, ports and services. No I/O.
+//! - `user_api_key_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `user_api_key_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`user_api_key_core`).
+pub use user_api_key_core as domain;
 
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`user_api_key_inbound`).
 #[cfg(feature = "inbound")]
-pub mod inbound;
+pub use user_api_key_inbound as inbound;
 
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`user_api_key_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
+pub use user_api_key_outbound as outbound;

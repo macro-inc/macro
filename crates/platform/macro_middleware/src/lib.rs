@@ -20,7 +20,7 @@ mod error_handler;
 pub async fn connection_drop_prevention_handler(req: Request, next: Next) -> Response<Body> {
     match req.method() {
         &Method::PUT | &Method::POST | &Method::PATCH | &Method::DELETE => {
-            tokio::task::spawn(agent_correlation::context::capture(next.run(req)))
+            tokio::task::spawn(agent_attribution::context::capture(next.run(req)))
                 .await
                 .unwrap()
         }

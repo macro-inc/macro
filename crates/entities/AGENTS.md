@@ -30,6 +30,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`entity_registry/outbound`](entity_registry/outbound/AGENTS.md) (package `entity_registry_outbound`) | Part of `entity_registry`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`entity_registry_db_utils`](entity_registry_db_utils/AGENTS.md) | Shared infrastructure used across every owned-entity feature: transactional writes to the `entity` table, for callers to run inside their own resource-row transaction. |
 | [`favorites`](favorites/AGENTS.md) | Backs favoriting/pinning across Macro surfaces (sidebar, Home/Soup): user- and team-scoped ordered collections of entities, following the hexagonal architecture pattern. |
+| [`favorites/core`](favorites/core/AGENTS.md) (package `favorites_core`) | Part of `favorites`: the domain: models, ports and services. No I/O. |
+| [`favorites/inbound`](favorites/inbound/AGENTS.md) (package `favorites_inbound`) | Part of `favorites`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`favorites/outbound`](favorites/outbound/AGENTS.md) (package `favorites_outbound`) | Part of `favorites`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`foreign_entity`](foreign_entity/AGENTS.md) | Shared infrastructure used across many product features (GitHub PRs, Soup, documents, memory, AI tools): generic CRUD storage for records sourced from a third-party … |
 | [`foreign_entity/core`](foreign_entity/core/AGENTS.md) (package `foreign_entity_core`) | Part of `foreign_entity`: the domain: models, ports and services. No I/O. |
 | [`foreign_entity/inbound`](foreign_entity/inbound/AGENTS.md) (package `foreign_entity_inbound`) | Part of `foreign_entity`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

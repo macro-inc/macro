@@ -638,8 +638,8 @@ fn task_flag_shares_only_when_a_team_was_resolved() {
 /// it, and a create request that omits `shareWithTeam` defaults to private.
 #[tokio::test]
 async fn a_session_that_may_not_share_makes_private_tasks() {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use agent_attribution::context::{Attribution, scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     let team_id = uuid::Uuid::from_u128(7);
     let parse = || -> CreateTaskRequest {

@@ -343,7 +343,7 @@ where
 {
     fn dispatch(&self, event: ChannelEvent) {
         let handler = self.handler.clone();
-        tokio::spawn(agent_correlation::context::capture(
+        tokio::spawn(agent_attribution::context::capture(
             async move {
                 handler.handle(event).await;
             }

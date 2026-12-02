@@ -8,12 +8,12 @@ hexagonal architecture pattern.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/mutation_service.rs`: the service and
+- `core/src/service.rs` + `core/src/mutation_service.rs`: the service and
   its mutation (reorder/add/remove) logic.
-- `src/domain/ports.rs`: the repository port, implemented in `outbound`.
-- `src/inbound/axum_router.rs`, `src/inbound/toolset.rs`: HTTP router and AI
+- `core/src/ports.rs`: the repository port, implemented in `outbound`.
+- `inbound/src/axum_router.rs`, `inbound/src/toolset.rs`: HTTP router and AI
   toolset adapter.
-- `src/outbound/pg_favorites_repo.rs`: the Postgres adapter.
+- `outbound/src/pg_favorites_repo.rs`: the Postgres adapter.
 
 ## Scope
 
@@ -31,10 +31,10 @@ hexagonal architecture pattern.
 ## Recipes
 
 - Add a favoritable entity type: `validate_favoritable` in
-  `src/domain/mutation_service.rs` → `list_favorites` in
-  `src/outbound/pg_favorites_repo.rs` if the kind can be deleted → caller's
+  `core/src/mutation_service.rs` → `list_favorites` in
+  `outbound/src/pg_favorites_repo.rs` if the kind can be deleted → caller's
   feature wiring.
-- Add an AI tool action: `src/inbound/toolset.rs` → `src/domain/mutation_service.rs`.
+- Add an AI tool action: `inbound/src/toolset.rs` → `core/src/mutation_service.rs`.
 
 ## Tool contracts
 

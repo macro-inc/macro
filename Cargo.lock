@@ -93,27 +93,67 @@ name = "account_manager"
 version = "0.1.0"
 dependencies = [
  "account_manager",
- "app_service_url",
+ "account_manager_core",
+ "account_manager_inbound",
+ "account_manager_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "account_manager_core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "user_api_key_core",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "account_manager_inbound"
+version = "0.1.0"
+dependencies = [
+ "account_manager_core",
  "axum",
  "bot_id",
- "channels",
- "chrono",
- "entity_access",
  "macro_authorization",
- "macro_db_migrator",
  "macro_user_id",
- "messages",
  "model_error_response",
  "rootcause",
  "serde",
- "sqlx",
- "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
  "tracing",
- "user_api_key",
  "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "account_manager_outbound"
+version = "0.1.0"
+dependencies = [
+ "account_manager_core",
+ "app_service_url",
+ "channels",
+ "chrono",
+ "entity_access",
+ "macro_db_migrator",
+ "macro_user_id",
+ "messages",
+ "rootcause",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
  "uuid",
  "workspace-hack",
 ]
@@ -132,7 +172,7 @@ dependencies = [
 name = "activity_core"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "async-trait",
  "bot_id",
  "broadcast",
@@ -532,17 +572,53 @@ name = "agent_correlation"
 version = "0.1.0"
 dependencies = [
  "agent_attribution",
+ "agent_correlation_core",
+ "agent_correlation_inbound",
+ "agent_correlation_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_correlation_core"
+version = "0.1.0"
+dependencies = [
+ "agent_attribution",
+ "async-trait",
+ "rootcause",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_correlation_inbound"
+version = "0.1.0"
+dependencies = [
+ "agent_attribution",
+ "agent_correlation_core",
  "async-trait",
  "axum",
  "macro_auth",
- "macro_db_migrator",
- "rootcause",
  "serde",
  "serde_json",
- "sqlx",
- "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_correlation_outbound"
+version = "0.1.0"
+dependencies = [
+ "agent_correlation_core",
+ "async-trait",
+ "macro_db_migrator",
+ "rootcause",
+ "sqlx",
  "tracing",
  "uuid",
  "workspace-hack",
@@ -1371,6 +1447,7 @@ dependencies = [
  "dashmap",
  "entity_access_core",
  "feature_flags",
+ "feature_flags_core",
  "futures",
  "genai_telemetry",
  "harness_id",
@@ -5472,7 +5549,7 @@ name = "channels_core"
 version = "0.1.0"
 dependencies = [
  "activity_core",
- "agent_correlation",
+ "agent_attribution",
  "anyhow",
  "async-trait",
  "bot_id",
@@ -8939,7 +9016,7 @@ name = "documents_core"
 version = "0.1.0"
 dependencies = [
  "activity_core",
- "agent_correlation",
+ "agent_attribution",
  "ai_billing_core",
  "ai_usage_core",
  "anyhow",
@@ -10615,18 +10692,45 @@ checksum = "9f1f227452a390804cdb637b74a86990f2a7d7ba4b7d5693aac9b4dd6defd8d6"
 name = "favorites"
 version = "0.1.0"
 dependencies = [
- "ai_toolset",
+ "favorites_core",
+ "favorites_inbound",
+ "favorites_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "favorites_core"
+version = "0.1.0"
+dependencies = [
  "anyhow",
+ "chrono",
+ "cowlike",
+ "entity_access_core",
+ "entity_kind",
+ "macro_user_id",
+ "serde",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "favorites_inbound"
+version = "0.1.0"
+dependencies = [
+ "ai_toolset",
  "async-trait",
  "axum",
  "axum-extra",
  "chrono",
- "cowlike",
  "entity_access",
  "entity_kind",
+ "favorites_core",
  "http-body-util",
  "macro_authorization",
- "macro_db_migrator",
  "macro_user_id",
  "model_error_response",
  "model_user",
@@ -10634,12 +10738,28 @@ dependencies = [
  "schemars 1.2.1",
  "serde",
  "serde_json",
- "sqlx",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
  "tracing",
  "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "favorites_outbound"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "cowlike",
+ "entity_kind",
+ "favorites_core",
+ "macro_db_migrator",
+ "macro_user_id",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]
@@ -10663,6 +10783,28 @@ dependencies = [
 name = "feature_flags"
 version = "0.1.0"
 dependencies = [
+ "feature_flags_core",
+ "feature_flags_outbound",
+ "macro_env",
+ "macro_user_id",
+ "rootcause",
+ "workspace-hack",
+]
+
+[[package]]
+name = "feature_flags_core"
+version = "0.1.0"
+dependencies = [
+ "macro_user_id",
+ "rootcause",
+ "workspace-hack",
+]
+
+[[package]]
+name = "feature_flags_outbound"
+version = "0.1.0"
+dependencies = [
+ "feature_flags_core",
  "macro_env",
  "macro_user_id",
  "reqwest 0.13.4",
@@ -12765,29 +12907,67 @@ dependencies = [
 name = "gtm_invite"
 version = "0.1.0"
 dependencies = [
+ "gtm_invite_core",
+ "gtm_invite_inbound",
+ "gtm_invite_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "gtm_invite_core"
+version = "0.1.0"
+dependencies = [
  "anyhow",
- "axum",
  "chrono",
- "http-body-util",
- "ip_extractor",
- "macro_authorization",
- "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
  "mockall",
+ "rand 0.9.4",
+ "rate_limit_core",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "gtm_invite_inbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "gtm_invite_core",
+ "http-body-util",
+ "ip_extractor",
+ "macro_authorization",
+ "macro_user_id",
  "model_error_response",
  "model_user",
- "rand 0.9.4",
  "rate_limit",
  "rootcause",
  "serde",
  "serde_json",
- "sqlx",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
  "tracing",
  "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "gtm_invite_outbound"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "gtm_invite_core",
+ "macro_db_migrator",
+ "macro_user_id",
+ "sqlx",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]
@@ -15040,12 +15220,44 @@ dependencies = [
 name = "last_online_tracker"
 version = "0.1.0"
 dependencies = [
+ "last_online_tracker_core",
+ "last_online_tracker_inbound",
+ "last_online_tracker_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "last_online_tracker_core"
+version = "0.1.0"
+dependencies = [
  "chrono",
  "macro_user_id",
- "redis",
  "rootcause",
  "tokio",
  "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "last_online_tracker_inbound"
+version = "0.1.0"
+dependencies = [
+ "last_online_tracker_core",
+ "macro_user_id",
+ "tokio",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "last_online_tracker_outbound"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "last_online_tracker_core",
+ "macro_user_id",
+ "redis",
+ "rootcause",
  "workspace-hack",
 ]
 
@@ -15981,7 +16193,7 @@ dependencies = [
 name = "macro_event_broker_core"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "macro_event_topics",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -16028,7 +16240,7 @@ dependencies = [
 name = "macro_middleware"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "anyhow",
  "axum",
  "entity_access_db_utils",
@@ -17174,18 +17386,58 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "cool_asserts",
- "futures",
- "macro_env_var",
+ "native_app_service_core",
+ "native_app_service_inbound",
+ "native_app_service_outbound",
  "reqwest 0.13.4",
  "rootcause",
+ "serde_json",
+ "strum 0.27.2",
+ "tokio",
+ "tower 0.5.3",
+ "workspace-hack",
+]
+
+[[package]]
+name = "native_app_service_core"
+version = "0.1.0"
+dependencies = [
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tracing",
+ "url",
+ "workspace-hack",
+]
+
+[[package]]
+name = "native_app_service_inbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "native_app_service_core",
+ "reqwest 0.13.4",
  "semver",
  "serde",
  "serde_json",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "native_app_service_outbound"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "macro_env_var",
+ "native_app_service_core",
+ "reqwest 0.13.4",
+ "rootcause",
+ "serde_json",
  "sha2 0.10.9",
- "strum 0.27.2",
- "thiserror 2.0.18",
  "tokio",
- "tower 0.5.3",
  "tracing",
  "url",
  "workspace-hack",
@@ -18053,22 +18305,57 @@ dependencies = [
 name = "onboarding"
 version = "0.1.0"
 dependencies = [
+ "onboarding_core",
+ "onboarding_inbound",
+ "onboarding_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "onboarding_core"
+version = "0.1.0"
+dependencies = [
  "anyhow",
- "axum",
  "chrono",
  "connectors",
+ "connectors_core",
  "generic_email_domains",
- "macro_authorization",
- "macro_db_migrator",
  "macro_user_id",
  "rootcause",
  "serde",
- "sqlx",
  "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
  "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "onboarding_inbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "macro_authorization",
+ "onboarding_core",
+ "serde",
+ "tracing",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "onboarding_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "macro_db_migrator",
+ "macro_user_id",
+ "onboarding_core",
+ "rootcause",
+ "sqlx",
+ "tracing",
  "workspace-hack",
 ]
 
@@ -20704,32 +20991,70 @@ dependencies = [
 name = "referral"
 version = "0.1.0"
 dependencies = [
+ "referral_core",
+ "referral_inbound",
+ "referral_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "referral_core"
+version = "0.1.0"
+dependencies = [
  "anyhow",
- "axum",
- "axum-extra",
  "entity_kind",
- "http-body-util",
  "invite_email",
- "ip_extractor",
- "macro_authorization",
- "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
  "mockall",
+ "notification_core",
+ "rate_limit_core",
+ "rootcause",
+ "serde",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "referral_inbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "axum-extra",
+ "http-body-util",
+ "ip_extractor",
+ "macro_authorization",
+ "macro_user_id",
  "model_error_response",
  "model_user",
- "notification",
  "rate_limit",
+ "referral_core",
  "rootcause",
  "serde",
  "serde_json",
- "sqlx",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
  "tracing",
- "url",
  "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "referral_outbound"
+version = "0.1.0"
+dependencies = [
+ "macro_db_migrator",
+ "macro_user_id",
+ "macro_uuid",
+ "referral_core",
+ "sqlx",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]
@@ -24674,25 +24999,64 @@ dependencies = [
 name = "system_status"
 version = "0.1.0"
 dependencies = [
- "axum",
+ "system_status_core",
+ "system_status_inbound",
+ "system_status_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "system_status_core"
+version = "0.1.0"
+dependencies = [
  "chrono",
- "connection_gateway_client",
- "http-body-util",
- "macro_authorization",
- "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "system_status_inbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "http-body-util",
+ "macro_authorization",
  "model_error_response",
  "model_user",
  "rootcause",
  "serde",
  "serde_json",
- "sqlx",
+ "system_status_core",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
  "tracing",
  "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "system_status_outbound"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "connection_gateway_client",
+ "macro_db_migrator",
+ "macro_user_id",
+ "serde_json",
+ "sqlx",
+ "system_status_core",
+ "thiserror 2.0.18",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]
@@ -26383,23 +26747,59 @@ checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
 name = "user_api_key"
 version = "0.1.0"
 dependencies = [
- "axum",
+ "user_api_key_core",
+ "user_api_key_inbound",
+ "user_api_key_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "user_api_key_core"
+version = "0.1.0"
+dependencies = [
  "chrono",
  "hex",
- "macro_authorization",
- "macro_db_migrator",
  "macro_user_id",
- "model_error_response",
  "rand 0.9.4",
  "rootcause",
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "sqlx",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
  "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "user_api_key_inbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "macro_authorization",
+ "model_error_response",
+ "serde",
+ "thiserror 2.0.18",
+ "tracing",
+ "user_api_key_core",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "user_api_key_outbound"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_db_migrator",
+ "macro_user_id",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "user_api_key_core",
  "uuid",
  "workspace-hack",
 ]
@@ -26421,18 +26821,50 @@ dependencies = [
 name = "user_language"
 version = "0.1.0"
 dependencies = [
- "axum",
- "macro_authorization",
- "macro_db_migrator",
+ "user_language_core",
+ "user_language_inbound",
+ "user_language_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "user_language_core"
+version = "0.1.0"
+dependencies = [
  "macro_user_id",
- "model_error_response",
  "model_user",
  "rootcause",
- "sqlx",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "user_language_inbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "macro_authorization",
+ "model_error_response",
+ "model_user",
+ "thiserror 2.0.18",
+ "tracing",
+ "user_language_core",
  "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "user_language_outbound"
+version = "0.1.0"
+dependencies = [
+ "macro_db_migrator",
+ "macro_user_id",
+ "model_user",
+ "sqlx",
+ "tracing",
+ "user_language_core",
  "workspace-hack",
 ]
 
@@ -27250,6 +27682,35 @@ dependencies = [
 name = "whatsapp_linked"
 version = "0.1.0"
 dependencies = [
+ "whatsapp_linked_core",
+ "whatsapp_linked_inbound",
+ "whatsapp_linked_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "whatsapp_linked_core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "external_chat",
+ "macro_user_id",
+ "nom 8.0.0",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "whatsapp_linked_inbound"
+version = "0.1.0"
+dependencies = [
  "async-trait",
  "axum",
  "bot_id",
@@ -27257,30 +27718,52 @@ dependencies = [
  "entity_access",
  "entity_access_db_utils",
  "entity_access_outbound",
- "entity_kind",
- "entity_registry_db_utils",
  "external_chat",
  "harness_id",
- "image",
  "macro_authorization",
  "macro_db_migrator",
  "macro_user_id",
- "model_owner",
  "model_user",
- "nom 8.0.0",
  "permissions_types",
  "rootcause",
  "serde",
+ "serde_json",
+ "sqlx",
+ "tower 0.5.3",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "whatsapp_linked_core",
+ "whatsapp_linked_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "whatsapp_linked_outbound"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "entity_access",
+ "entity_access_db_utils",
+ "entity_access_outbound",
+ "entity_kind",
+ "entity_registry_db_utils",
+ "external_chat",
+ "image",
+ "macro_db_migrator",
+ "macro_user_id",
+ "model_owner",
+ "permissions_types",
  "serde_json",
  "sha2 0.10.9",
  "share_permission_db_utils",
  "sqlx",
  "strum 0.27.2",
  "tokio",
- "tower 0.5.3",
  "tracing",
- "utoipa",
  "uuid",
+ "whatsapp_linked_core",
  "workspace-hack",
 ]
 

@@ -8,12 +8,12 @@ claims a credential once. The managed account revokes it from settings.
 
 ## Start here
 
-- `src/domain/service.rs`: the rules: who may ask, respond, claim, and revoke.
-- `src/domain/models.rs`: the grant and its statuses.
-- `src/outbound/pg_account_manager_repo.rs`: `account_manager_grants`; status
+- `core/src/service.rs`: the rules: who may ask, respond, claim, and revoke.
+- `core/src/models.rs`: the grant and its statuses.
+- `outbound/src/pg_account_manager_repo.rs`: `account_manager_grants`; status
   changes are single conditional writes, so races resolve in the database.
-- `src/outbound/dm_delivery.rs`: posts the request card and the claim link.
-- `src/inbound/axum_router.rs`: HTTP routes, mounted by `document_storage_service`.
+- `outbound/src/dm_delivery.rs`: posts the request card and the claim link.
+- `inbound/src/axum_router.rs`: HTTP routes, mounted by `document_storage_service`.
 
 ## Scope
 

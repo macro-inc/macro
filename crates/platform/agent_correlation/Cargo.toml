@@ -6,25 +6,12 @@ publish = false
 
 [features]
 default = []
-http = ["dep:axum", "dep:macro_auth", "dep:serde"]
-postgres = ["dep:sqlx"]
+http = ["dep:agent_correlation_inbound"]
+postgres = ["dep:agent_correlation_outbound"]
 
 [dependencies]
-agent_attribution = { workspace = true }
-async-trait = { workspace = true }
-axum = { workspace = true, optional = true }
-macro_auth = { workspace = true, optional = true }
-rootcause = { workspace = true }
-serde = { workspace = true, optional = true }
-sqlx = { workspace = true, optional = true }
-thiserror = { workspace = true }
-tracing = { workspace = true }
-uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-
-[dev-dependencies]
-tokio = { workspace = true, features = ["rt", "macros"] }
-macro_auth = { workspace = true, features = ["testing"] }
-macro_db_migrator = { workspace = true }
-serde_json = { workspace = true }
-tower = { workspace = true, features = ["util"] }
+agent_attribution = { workspace = true }
+agent_correlation_core = { workspace = true, default-features = false }
+agent_correlation_inbound = { workspace = true, default-features = false, optional = true }
+agent_correlation_outbound = { workspace = true, default-features = false, optional = true }

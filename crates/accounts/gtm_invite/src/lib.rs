@@ -1,22 +1,18 @@
-//! GTM invite links.
-//!
-//! Macro staff create personal, time-limited signup links for prospects. Opening
-//! a link shows a personal welcome, signing up through it attributes the new
-//! account to the staff member who created the link, and the redeemed link
-//! carries a promotional first month of Premium that checkout applies.
-//!
-//! # Architecture
-//!
-//! - **domain**: Contains domain models, ports (traits), and the service implementation
-//! - **outbound**: Contains adapters for external dependencies (PostgreSQL)
-//! - **inbound**: Contains adapters for incoming requests (Axum handlers)
-
 #![deny(missing_docs)]
+//! Facade over the split `gtm_invite` crates, kept so imports such as
+//! `gtm_invite::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `gtm_invite_core`: the domain: models, ports and services. No I/O.
+//! - `gtm_invite_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `gtm_invite_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`gtm_invite_core`).
+pub use gtm_invite_core as domain;
 
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`gtm_invite_inbound`).
 #[cfg(feature = "inbound")]
-pub mod inbound;
+pub use gtm_invite_inbound as inbound;
 
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`gtm_invite_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
+pub use gtm_invite_outbound as outbound;

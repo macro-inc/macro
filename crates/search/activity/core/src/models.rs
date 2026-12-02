@@ -545,7 +545,7 @@ pub struct ActivityRecord {
     /// Originating code-mode invocation; absent for non-agent and historical activity.
     pub agent_correlation_id: Option<Uuid>,
     /// SDK display verb, absent for non-agent and historical activity.
-    pub agent_verb: Option<agent_correlation::AgentVerb>,
+    pub agent_verb: Option<agent_attribution::AgentVerb>,
     /// The stored activity id.
     pub id: Uuid,
     /// Who mechanically acted.
@@ -622,7 +622,7 @@ pub struct Activity {
     /// Originating code-mode invocation; absent for non-agent and historical activity.
     pub agent_correlation_id: Option<Uuid>,
     /// SDK display verb, absent for non-agent and historical activity.
-    pub agent_verb: Option<agent_correlation::AgentVerb>,
+    pub agent_verb: Option<agent_attribution::AgentVerb>,
     /// Deterministic id: uuidv5 over (source event id, ordinal), so replays
     /// of the same broker event re-derive the same activity ids.
     pub id: Uuid,
@@ -739,8 +739,8 @@ impl Activity {
             .unwrap_or_else(|| actor.as_ref().to_owned());
         Self {
             id: activity_id(source_event_id, ordinal),
-            agent_correlation_id: agent_correlation::context::current(),
-            agent_verb: agent_correlation::context::current_verb(),
+            agent_correlation_id: agent_attribution::context::current(),
+            agent_verb: agent_attribution::context::current_verb(),
             actor,
             subject_id,
             entity_type,

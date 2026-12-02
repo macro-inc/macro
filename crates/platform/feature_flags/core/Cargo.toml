@@ -1,0 +1,10 @@
+[package]
+name = "feature_flags_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }

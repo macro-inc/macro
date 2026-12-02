@@ -5,10 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-chrono = { workspace = true }
-macro_user_id = { workspace = true }
-redis = { workspace = true, features = ["aio", "tokio-comp"] }
-rootcause = { workspace = true }
-tokio = { workspace = true, features = ["sync"] }
-tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+last_online_tracker_core = { workspace = true, default-features = false }
+last_online_tracker_inbound = { workspace = true, default-features = false }
+last_online_tracker_outbound = { workspace = true, default-features = false }

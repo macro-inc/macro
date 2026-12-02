@@ -9,12 +9,12 @@ checkout.
 
 ## Start here
 
-- `src/domain/service.rs`: create/redeem/revoke/list link lifecycle.
-- `src/domain/ports.rs` + `src/domain/models.rs`: the repo port and link model.
-- `src/inbound/axum_router/`: one file per route (`create_link`, `get_offer`,
+- `core/src/service.rs`: create/redeem/revoke/list link lifecycle.
+- `core/src/ports.rs` + `core/src/models.rs`: the repo port and link model.
+- `inbound/src/axum_router/`: one file per route (`create_link`, `get_offer`,
   `redeem_link`, `resolve_link`, `revoke_link`, `list_links`); `gtm_macro_staff.rs`
   gates routes to Macro staff.
-- `src/outbound/pg_gtm_invite_repo.rs`: the Postgres adapter.
+- `outbound/src/pg_gtm_invite_repo.rs`: the Postgres adapter.
 
 ## Scope
 
@@ -30,10 +30,10 @@ checkout.
 
 ## Recipes
 
-- Add a route: `src/domain/ports.rs` (if new repo behavior) →
-  `src/domain/service.rs` → `src/inbound/axum_router/<name>.rs` →
-  `src/inbound/axum_router.rs`.
-- Change persistence: `src/outbound/pg_gtm_invite_repo.rs` → its `test.rs`.
+- Add a route: `core/src/ports.rs` (if new repo behavior) →
+  `core/src/service.rs` → `inbound/src/axum_router/<name>.rs` →
+  `inbound/src/axum_router.rs`.
+- Change persistence: `outbound/src/pg_gtm_invite_repo.rs` → its `test.rs`.
 
 ## Checks
 

@@ -67,8 +67,10 @@ pub(crate) async fn setup_and_serve(state: ApiContext, port: usize) -> anyhow::R
     ]);
 
     let env = state.environment;
-    let correlation =
-        agent_correlation::inbound::CorrelationState::new(state.db.clone(), state.jwt_args.clone());
+    let correlation = agent_correlation::inbound::CorrelationState::new(
+        agent_correlation::outbound::PgCorrelationRepository(state.db.clone()),
+        state.jwt_args.clone(),
+    );
 
     let app = api_router(state.clone())
         .with_state(state)

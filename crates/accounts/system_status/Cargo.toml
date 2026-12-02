@@ -7,39 +7,35 @@ version = "0.1.0"
 [features]
 default = []
 inbound = [
-  "dep:axum",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "dep:utoipa",
   "ports",
+  "system_status_core/inbound",
+  "dep:system_status_inbound",
+  "system_status_inbound/inbound",
+  "system_status_outbound?/inbound",
 ]
-outbound = ["ports"]
-ports = []
-postgres = ["dep:sqlx", "outbound"]
-connection_gateway = ["dep:connection_gateway_client", "dep:serde_json", "outbound"]
+outbound = [
+  "ports",
+  "system_status_core/outbound",
+  "system_status_inbound?/outbound",
+  "dep:system_status_outbound",
+  "system_status_outbound/outbound",
+]
+ports = ["system_status_core/ports"]
+postgres = [
+  "outbound",
+  "system_status_core/postgres",
+  "system_status_inbound?/postgres",
+  "system_status_outbound?/postgres",
+]
+connection_gateway = [
+  "outbound",
+  "system_status_core/connection_gateway",
+  "system_status_inbound?/connection_gateway",
+  "system_status_outbound?/connection_gateway",
+]
 
 [dependencies]
-axum = { workspace = true, optional = true }
-chrono = { workspace = true, features = ["serde"] }
-connection_gateway_client = { workspace = true, optional = true }
-macro_authorization = { workspace = true, optional = true, features = ["axum"] }
-macro_user_id = { workspace = true }
-macro_uuid = { workspace = true }
-model_error_response = { workspace = true, optional = true }
-rootcause = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true, optional = true }
-sqlx = { workspace = true, optional = true }
-thiserror = { workspace = true }
-tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
-uuid = { workspace = true, features = ["serde", "v7"] }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-
-[dev-dependencies]
-macro_db_migrator = { workspace = true }
-serde_json = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-http-body-util = { workspace = true }
-model_user = { workspace = true }
-tower = { workspace = true }
+system_status_core = { workspace = true, default-features = false }
+system_status_inbound = { workspace = true, default-features = false, optional = true }
+system_status_outbound = { workspace = true, default-features = false, optional = true }

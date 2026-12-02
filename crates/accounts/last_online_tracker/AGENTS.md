@@ -8,12 +8,12 @@ and notification decisions.
 
 ## Start here
 
-- `src/domain/services.rs`: `LastOnlineService` — `record_last_online`,
+- `core/src/services.rs`: `LastOnlineService` — `record_last_online`,
   `get_last_online`, `time_since_last_online`.
-- `src/inbound.rs`: `LastOnlineWorker` — an mpsc-backed background task that
+- `inbound/src/lib.rs`: `LastOnlineWorker` — an mpsc-backed background task that
   batches writes, and `RecordOnDrop`, which fires a best-effort write when a
   guard value drops (e.g. a connection/session going away).
-- `src/outbound/redis.rs`, `src/outbound/time.rs`: the `LastOnlineRepo` and
+- `outbound/src/redis.rs`, `outbound/src/time.rs`: the `LastOnlineRepo` and
   `SystemTime` port implementations.
 
 ## Scope

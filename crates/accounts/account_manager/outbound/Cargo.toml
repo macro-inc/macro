@@ -1,0 +1,32 @@
+[package]
+edition = "2024"
+name = "account_manager_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+outbound = [
+  "dep:channels",
+  "dep:entity_access",
+  "dep:app_service_url",
+  "dep:messages",
+]
+postgres = ["dep:sqlx"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+account_manager_core = { workspace = true, default-features = false }
+app_service_url = { workspace = true, optional = true }
+channels = { workspace = true, default-features = true, optional = true, features = ["ports"] }
+chrono = { workspace = true, features = ["serde"] }
+entity_access = { workspace = true, optional = true, features = ["ports"] }
+macro_user_id = { workspace = true }
+messages = { workspace = true, default-features = true, optional = true, features = ["ports"] }
+rootcause = { workspace = true }
+sqlx = { workspace = true, optional = true }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

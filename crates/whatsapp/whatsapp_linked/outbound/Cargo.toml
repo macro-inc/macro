@@ -1,0 +1,43 @@
+[package]
+edition = "2024"
+name = "whatsapp_linked_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+ports = ["external_chat/ports", "whatsapp_linked_core/ports"]
+outbound = ["external_chat/outbound", "ports", "whatsapp_linked_core/outbound"]
+inbound = [
+  "external_chat/inbound",
+  "ports",
+  "schema",
+  "whatsapp_linked_core/inbound",
+]
+schema = ["external_chat/schema", "whatsapp_linked_core/schema"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+entity_access_db_utils = { workspace = true }
+entity_kind = { workspace = true }
+entity_registry_db_utils = { workspace = true }
+external_chat = { workspace = true, features = ["outbound", "ports"] }
+macro_user_id = { workspace = true }
+model_owner = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+share_permission_db_utils = { workspace = true }
+sqlx = { workspace = true }
+strum = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+whatsapp_linked_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+
+[dev-dependencies]
+entity_access = { workspace = true, features = ["inbound", "ports"] }
+entity_access_outbound = { workspace = true, default-features = true }
+image = { workspace = true }
+macro_db_migrator = { workspace = true }
+permissions_types = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

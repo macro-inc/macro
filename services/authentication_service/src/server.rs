@@ -1088,10 +1088,8 @@ async fn run_server() -> anyhow::Result<()> {
                         .parse_url()
                         .context("failed to parse app service URL")?,
                 ),
-                bundle_policy: native_app_service::domain::models::BundleUpdatePolicy::from_env()
-                    .map_err(|err| {
-                    anyhow!("failed to load bundle update policy: {err}")
-                })?,
+                bundle_policy: native_app_service::outbound::bundle_update_policy_from_env()
+                    .map_err(|err| anyhow!("failed to load bundle update policy: {err}"))?,
                 platform_data: PlatformData {
                     ios_development_team_id: IOS_DEVELOPMENT_TEAM_ID.to_string(),
                     ios_app_bundle_id: IOS_APP_BUNDLE_ID.to_string(),

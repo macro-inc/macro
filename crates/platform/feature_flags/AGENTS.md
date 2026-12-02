@@ -10,10 +10,10 @@ for authenticated Macro users or explicit global service contexts; one load retu
 
 - `README.md`: the contract (load semantics, PostHog request/response rules,
   error behavior) — read this before `src/`, which is also the crate doc.
-- `src/outbound/posthog.rs`: the remote adapter, one `/flags` request per load.
-- `src/outbound/posthog_local.rs`: evaluates named boolean flags in memory
+- `outbound/src/posthog.rs`: the remote adapter, one `/flags` request per load.
+- `outbound/src/posthog_local.rs`: evaluates named boolean flags in memory
   from polled definitions; fails closed on any condition it doesn't support.
-- `src/outbound/fake.rs`: the in-memory adapter for tests.
+- `outbound/src/fake.rs`: the in-memory adapter for tests.
 
 ## Scope
 
@@ -38,8 +38,8 @@ for authenticated Macro users or explicit global service contexts; one load retu
 
 ## Recipes
 
-- Add an outbound adapter: `src/domain.rs` (port) → `src/outbound/<name>.rs`
-  → `src/outbound.rs`.
+- Add an outbound adapter: `core/src/lib.rs` (port) → `outbound/src/<name>.rs`
+  → `outbound/src/lib.rs`.
 
 ## Checks
 

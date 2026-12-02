@@ -180,10 +180,10 @@ Postgres repo.
 - **Trash auto-purge:** `services/deleted_item_poller` purges trashed items after
   30 days only for kinds it knows; its `AGENTS.md` has the recipe. Forms,
   databases, and pipelines are not there yet, so their trash is never emptied.
-- **Favorites (optional):** `crates/entities/favorites/src/domain/mutation_service.rs`
+- **Favorites (optional):** `crates/entities/favorites/core/src/mutation_service.rs`
   `validate_favoritable` is exhaustive; recent kinds return unsupported. If you
   enable favorites, join your table in `list_favorites`
-  (`crates/entities/favorites/src/outbound/pg_favorites_repo.rs`) so a favorite of a
+  (`crates/entities/favorites/outbound/src/pg_favorites_repo.rs`) so a favorite of a
   deleted entity stops listing, as documents, projects, and agent sessions do.
   Nothing reaps the `favorite` rows themselves; a delete-time cleanup is still
   worth adding when the kind is deleted in bulk.

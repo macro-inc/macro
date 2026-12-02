@@ -294,9 +294,9 @@ fn rejects_an_unsupported_schema_version() {
 #[tokio::test]
 async fn envelope_round_trip_preserves_correlation_and_legacy_events_default_to_none() {
     let id = Uuid::now_v7();
-    let event = agent_correlation::context::scope_with_verb(
+    let event = agent_attribution::context::scope_with_verb(
         Some(id),
-        Some(agent_correlation::AgentVerb::Edited),
+        Some(agent_attribution::AgentVerb::Edited),
         async { example_event() },
     )
     .await;
@@ -331,14 +331,14 @@ async fn envelope_round_trip_preserves_correlation_and_legacy_events_default_to_
 #[tokio::test]
 async fn event_built_for_a_routine_run_carries_its_routine() {
     let routine_id = Uuid::from_u128(0x7001);
-    let attribution = agent_correlation::context::Attribution {
+    let attribution = agent_attribution::context::Attribution {
         correlation_id: None,
         routine_id: Some(routine_id),
-        ..agent_correlation::context::Attribution::default()
+        ..agent_attribution::context::Attribution::default()
     };
 
     let event =
-        agent_correlation::context::scope_attribution(attribution, async { example_event() }).await;
+        agent_attribution::context::scope_attribution(attribution, async { example_event() }).await;
 
     assert_eq!(event.routine_id, Some(routine_id));
     assert_eq!(

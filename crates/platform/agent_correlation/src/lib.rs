@@ -1,17 +1,20 @@
 #![deny(missing_docs)]
-//! Attribution of work to its originating code-mode invocation (agent
-//! session) and to the routine run it acts for.
-//!
-//! This context grants no access. HTTP validates the signed claim once, before
-//! application work; durable events retain the accepted ID independently of the
-//! lifetime of the originating request or session.
-//!
-//! The task-local context itself lives in `agent_attribution`, re-exported
-//! here as `context`, `scope` and `verb`.
+//! Facade over the split `agent_correlation` crates, kept so imports such as
+//! `agent_correlation::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `agent_correlation_core`: the domain: models, ports and services. No I/O.
+//! - `agent_correlation_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `agent_correlation_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
 pub use agent_attribution::{AgentVerb, context, scope, verb};
-pub mod domain;
+
+/// The domain: models, ports and services. No I/O (`agent_correlation_core`).
+pub use agent_correlation_core as domain;
+
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`agent_correlation_inbound`).
 #[cfg(feature = "http")]
-pub mod inbound;
+pub use agent_correlation_inbound as inbound;
+
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`agent_correlation_outbound`).
 #[cfg(feature = "postgres")]
-pub mod outbound;
+pub use agent_correlation_outbound as outbound;

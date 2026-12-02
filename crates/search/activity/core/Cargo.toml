@@ -27,7 +27,7 @@ realtime = [
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_correlation = { workspace = true }
+agent_attribution = { workspace = true }
 async-trait = { workspace = true, optional = true }
 broadcast = { workspace = true, optional = true }
 channel_sender = { workspace = true }
