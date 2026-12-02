@@ -481,7 +481,11 @@ and sharing the document. A message's image documents share one gallery, like
 uploaded images; they carry no size, so each tile is a square (400px alone,
 200px among others), the image contained in it. The tile appears with the
 document's chip, before its file's URL arrives, and the message does not grow
-as the images load. Hovering an inline image, or focusing
+as the images load. An image document mentioned in a message's text gets a
+card below it with a fixed 448×256 preview (narrower in a narrow pane), the
+image contained in it; when the mention names an image file type, as agents'
+mentions do, the card is there from the first frame, and only a mention that
+doesn't say what it points at waits for the document's preview. Hovering an inline image, or focusing
 it with the keyboard, reveals a small toolbar at its top right with
 `Copy image` and `Download image`, the same two actions the lightbox offers;
 it fades out when the pointer leaves and stays up while an action runs. Copy writes the full-resolution image to the
@@ -2250,6 +2254,11 @@ an agent picker and **Run**. See [Prompt blocks](documents.md#prompt-blocks).
 When Databases is enabled, type `/query` in a channel message or thread reply and choose **Query** to insert a live question. Ask with Enter or the Ask button, then accept the answer before sending the message. Enter in the question box belongs to the question and must not send the channel draft. Recipients can read the live answer subject to their database access. Database @ mentions in message composers remain compact; **Expand** turns one into an editable database card.
 
 ## Downloading channel videos
+
+A message video holds one box from its first frame: its stored shape, at most
+480px on its longer side, or 480×270 (16:9) when the attachment carries no
+size, the video contained in it. The message does not change height as the
+video's metadata loads or when it plays inline.
 
 Video messages show **Download** over the player on hover or keyboard focus;
 the control stays visible on touch devices. There is no footer below the video.
