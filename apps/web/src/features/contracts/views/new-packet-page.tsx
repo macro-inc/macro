@@ -29,6 +29,7 @@ import {
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
 import { v7 as uuidv7 } from 'uuid';
+import { PacketSteps } from '../components/packet-steps';
 import { toneVars } from '../components/tone';
 import {
   type DocumentOrigin,
@@ -68,35 +69,6 @@ function roleLabel(role: RecipientRole): string {
   return role === 'signer'
     ? t('contracts.roleSigner')
     : t('contracts.roleCopy');
-}
-
-/** One step of the new-packet flow, as the header lists them. */
-function Step(props: { position: number; label: string; current?: boolean }) {
-  return (
-    <li
-      aria-current={props.current ? 'step' : undefined}
-      class="flex items-center gap-2"
-      classList={{
-        'text-ink': !!props.current,
-        'text-ink-extra-muted': !props.current,
-      }}
-    >
-      <span
-        class="flex size-5 shrink-0 items-center justify-center rounded-full text-xs tabular-nums"
-        classList={{
-          'bg-ink font-semibold text-surface': !!props.current,
-          'border border-edge': !props.current,
-        }}
-      >
-        {props.position}
-      </span>
-      {props.label}
-    </li>
-  );
-}
-
-function StepRule() {
-  return <li aria-hidden="true" class="h-px w-5 shrink-0 bg-edge" />;
 }
 
 /** A titled part of the form; `aside` sits across from the title. */
@@ -302,13 +274,7 @@ export function NewPacketPage(props: {
             {t('contracts.newPacket')}
           </h2>
           <div class="flex-1" />
-          <ol class="flex items-center gap-2.5 text-sm font-medium">
-            <Step position={1} label={t('contracts.stepSetUp')} current />
-            <StepRule />
-            <Step position={2} label={t('contracts.placeFields')} />
-            <StepRule />
-            <Step position={3} label={t('contracts.reviewAndSend')} />
-          </ol>
+          <PacketSteps current="set-up" />
           <div class="flex-1" />
           <Show when={attempted() ? blocker() : undefined}>
             {(reason) => (

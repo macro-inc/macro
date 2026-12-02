@@ -21,6 +21,7 @@ import {
 import { v7 as uuidv7 } from 'uuid';
 import { FieldKindIcon, fieldKindLabel } from '../components/field-kind';
 import { PacketStatusPill } from '../components/packet-status-pill';
+import { PacketSteps } from '../components/packet-steps';
 import { PdfPage } from '../components/pdf-page';
 import { PlacedField } from '../components/placed-field';
 import { recipientTone, toneVars } from '../components/tone';
@@ -300,10 +301,9 @@ export function PlaceFields(props: {
         <h2 class="min-w-0 truncate text-sm font-semibold tracking-tight">
           {props.packet.title}
         </h2>
-        <span class="text-sm text-ink-extra-muted">
-          {t('contracts.stepPlaceFields')}
-        </span>
         <PacketStatusPill status="draft" />
+        <div class="flex-1" />
+        <PacketSteps current="place-fields" />
         <div class="flex-1" />
         <Button
           variant="ghost"

@@ -194,7 +194,7 @@ export default {
   activityMailUndelivered: 'An email to {{name}} could not be delivered',
 
   stepSetUp: 'Set up',
-  stepPlaceFields: '2 · Place fields',
+  packetSteps: 'Steps',
   packetTitle: 'Packet title',
   untitledPacket: 'Untitled packet',
   documentsHint: 'Signed together, in this order',
