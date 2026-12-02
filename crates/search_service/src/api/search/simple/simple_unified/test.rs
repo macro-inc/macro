@@ -1,7 +1,7 @@
 use super::*;
 use chrono::{TimeZone, Utc};
 use models_opensearch::SearchEntityType;
-use opensearch_client::search::model::Highlight;
+use opensearch_client::search::model::{Highlight, SearchGotoChannel, SearchGotoContent};
 use sqlx::types::Uuid;
 
 mod delegated_inbox;
@@ -60,6 +60,43 @@ fn test_compute_next_cursor_search_done_but_truncated_in_merge_continues() {
     }
 }
 
+/// A merge that cuts a page short after a channel message resumes after that
+/// message, not after every message of its channel in the same millisecond.
+#[test]
+fn a_cursor_from_a_cut_page_carries_its_last_message() {
+    let channel = Uuid::new_v4();
+    let message = Uuid::new_v4();
+    let mut last_hit = make_tagged_hit(channel, Some(ts(1000)), SearchSource::Content);
+    last_hit.hit.entity_type = SearchEntityType::Channels;
+    last_hit.hit.goto = Some(SearchGotoContent::Channels(SearchGotoChannel {
+        channel_message_id: message,
+        thread_id: None,
+        sender_id: "macro|sender@example.com".to_string(),
+        created_at: ts(1000),
+        updated_at: ts(1000),
+    }));
+
+    let result = compute_next_cursor(
+        &SearchCursorOption::NotDone(None),
+        3,
+        5,
+        Some(&last_hit),
+        &SearchCursorOption::NotDone(None),
+    );
+
+    let SearchCursorOption::NotDone(Some(cursor)) = result else {
+        panic!("Expected NotDone with cursor, got {result:?}");
+    };
+    assert_eq!(
+        cursor.search_after(),
+        vec![
+            serde_json::json!(ts(1000).timestamp_millis()),
+            serde_json::json!(channel.to_string()),
+            serde_json::json!(message.to_string()),
+        ]
+    );
+}
+
 #[test]
 fn test_compute_next_cursor_excluded_results_with_included_generates_cursor() {
     // When some results were excluded (included < original) and we have included results,
@@ -98,6 +135,7 @@ fn test_compute_next_cursor_search_has_more_with_included_generates_cursor() {
         &SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
             entity_id: Uuid::new_v4(),
             updated_at: ts(500),
+            hit_id: None,
         })), // search has more
         5, // included_count
         5, // original_count (all included)
@@ -124,6 +162,7 @@ fn test_compute_next_cursor_excluded_results_no_included_carries_forward() {
     let original_cursor = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: original_entity_id,
         updated_at: original_timestamp,
+        hit_id: None,
     }));
 
     let result = compute_next_cursor(
@@ -351,6 +390,7 @@ fn test_cursor_logic_pagination_scenario() {
     let content_next_cursor = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: content_ids[6],
         updated_at: timestamps[6],
+        hit_id: None,
     }));
 
     let included_content = final_tagged
@@ -422,6 +462,7 @@ fn test_cursor_logic_crm_starved_preserves_cursor() {
     let incoming_crm_cursor = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: incoming_crm_id,
         updated_at: incoming_crm_ts,
+        hit_id: None,
     }));
 
     // Final page: all non-CRM (CRM starved out by newer doc/chat hits).
@@ -434,6 +475,7 @@ fn test_cursor_logic_crm_starved_preserves_cursor() {
     let crm_next_cursor = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: Uuid::new_v4(),
         updated_at: ts(100),
+        hit_id: None,
     }));
     let included_crm = final_tagged
         .iter()
@@ -476,6 +518,7 @@ fn test_cursor_logic_crm_included_advances_cursor() {
     let crm_next_cursor = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: Uuid::new_v4(),
         updated_at: ts(100),
+        hit_id: None,
     }));
     let included_crm = final_tagged
         .iter()
@@ -572,6 +615,7 @@ fn channel_name_cursor_round_trips_through_the_unified_cursor() {
         channel_name_cursor: SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
             entity_id,
             updated_at: ts(1000),
+            hit_id: None,
         })),
         document_term_matching: None,
         query_time_millis: None,
@@ -897,6 +941,7 @@ fn page_after(
         Some(last) if more => SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
             entity_id: last.entity_id,
             updated_at: last.updated_at.unwrap(),
+            hit_id: None,
         })),
         _ => SearchCursorOption::Done,
     };
@@ -1029,6 +1074,7 @@ fn a_checked_page_that_kept_nothing_still_moves_on() {
     let read_past = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: Uuid::from_u128(500),
         updated_at: ts(500),
+        hit_id: None,
     }));
     let original = SearchCursorOption::NotDone(None);
 
@@ -1042,6 +1088,7 @@ fn a_checked_page_resumes_after_the_last_hit_read_not_the_last_kept() {
     let read_past = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: Uuid::from_u128(500),
         updated_at: ts(500),
+        hit_id: None,
     }));
     let last_kept = make_tagged_hit(Uuid::from_u128(20), Some(ts(980)), SearchSource::Content);
 
@@ -1062,6 +1109,7 @@ fn a_checked_page_truncated_by_the_merge_resumes_after_the_last_hit_shown() {
     let read_past = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: Uuid::from_u128(500),
         updated_at: ts(500),
+        hit_id: None,
     }));
     let last_kept = make_tagged_hit(Uuid::from_u128(20), Some(ts(980)), SearchSource::Content);
 
