@@ -12,7 +12,10 @@ import {
   type InitiativeQuery,
   type InitiativeQueryVariables,
 } from '@service-storage/graphql/generated/graphql';
-import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
+import {
+  getGraphqlSoupCacheHost,
+  getGraphqlSoupClient,
+} from '@service-storage/graphql-soup';
 import {
   mapInitiativeDetail,
   mapInitiativeIdentity,
@@ -112,8 +115,14 @@ function createAuthorizedProjectQuery<
   userId: Accessor<string | undefined>,
   projectId: Accessor<string>,
   enabled: Accessor<boolean>,
-  requestPolicy: RequestPolicy = 'cache-and-network'
+  options: {
+    requestPolicy?: RequestPolicy;
+    /** Whether activity about this project reads it again now. */
+    revalidates?: () => boolean;
+  } = {}
 ) {
+  const { requestPolicy = 'cache-and-network', revalidates = () => true } =
+    options;
   const operationName = getOperationName(
     createRequest(document, { initiativeId: '' }).query
   );
@@ -169,8 +178,11 @@ function createAuthorizedProjectQuery<
       ...options,
       context: { ...options.context, ...authorization().requestContext() },
     });
-  registerProjectRevalidation(client, active, () =>
-    refetch({ requestPolicy: 'cache-and-network' })
+  registerProjectRevalidation(
+    client,
+    () => active() && revalidates(),
+    () => [scope().projectId],
+    () => refetch({ requestPolicy: 'cache-and-network' })
   );
   let recoveredScope: ReturnType<typeof scope> | undefined;
   createEffect(() => {
@@ -295,7 +307,18 @@ export function createProjectDetailQuery(
   );
 }
 
-/** Chips, previews, and labels read only identity and viewer access. */
+/** Whether no normalized cache applies Soup patches to this tab's reads. */
+function withoutLiveCache() {
+  const host = getGraphqlSoupCacheHost();
+  return !host || host.disabled;
+}
+
+/**
+ * Chips, previews, and labels read only identity and viewer access. Soup
+ * patches update every identity field in the normalized cache, so activity
+ * reads it again only while there is no cache to patch, and then only for
+ * this project.
+ */
 export function createProjectIdentityQuery(
   client: () => Client,
   userId: Accessor<string | undefined>,
@@ -321,7 +344,7 @@ export function createProjectIdentityQuery(
     userId,
     projectId,
     enabled,
-    'cache-first'
+    { requestPolicy: 'cache-first', revalidates: withoutLiveCache }
   );
 }
 

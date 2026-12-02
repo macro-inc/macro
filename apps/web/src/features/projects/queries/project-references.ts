@@ -8,7 +8,10 @@ import type { Client } from '@urql/core';
 import { type Accessor, createMemo } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { ProjectReference } from '../core/project-reference';
-import { registerProjectRevalidation } from './project-revalidation';
+import {
+  registerProjectReferencesReader,
+  registerProjectRevalidation,
+} from './project-revalidation';
 
 type ReferencedProject = NonNullable<
   InitiativeReferencesQuery['user']['visibleInitiative']
@@ -57,8 +60,8 @@ function toReferences(project: ReferencedProject): ProjectReference[] {
 /**
  * The rows that name a project, as the server lists them for the viewer. It
  * reads `cache-and-network` as the project opens, as a record's Pipelines
- * card does, and again whenever mounted projects revalidate, which a Projects
- * cell's write asks for (`refreshProjectReferences`).
+ * card does, again when activity names the project, and after a Projects
+ * cell's write (`refreshProjectReferences`).
  */
 export function createProjectReferencesQuery(
   client: () => Client,
@@ -78,11 +81,16 @@ export function createProjectReferencesQuery(
       },
     })
   );
+  const reread = () => query.refetch({ requestPolicy: 'network-only' });
   registerProjectRevalidation(
     currentClient,
     () => Boolean(projectId()),
-    () => query.refetch({ requestPolicy: 'network-only' })
+    () => [projectId()],
+    reread
   );
+  registerProjectReferencesReader(async () => {
+    if (projectId()) await reread();
+  });
   return {
     // Cached rows stay on screen through a failed refresh.
     references: (): ProjectReference[] =>

@@ -9,6 +9,7 @@ import {
   registerGraphqlSoupRevalidations,
 } from '@queries/soup/graphql/active-queries';
 import { buildGraphqlEntitySoupInput } from '@queries/soup/graphql/entity-input';
+import { registerInitiativeListReader } from '@queries/soup/graphql/initiative-list-revalidation';
 import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 import {
   type GraphqlCrmAssociation,
@@ -19,13 +20,15 @@ import {
   type ProjectSoupQueryVariables,
   type SoupInput,
 } from '@service-storage/graphql/generated/graphql';
+import { createTrailingRefetch } from '@queries/trailing-refetch';
 import type { Client } from '@urql/core';
-import { type Accessor, createMemo, onCleanup } from 'solid-js';
+import { type Accessor, createMemo, onCleanup, untrack } from 'solid-js';
 import { match } from 'ts-pattern';
 import { readEntityAppearance } from '../../entity-appearance/core/appearance';
 import type { ProjectRow, ProjectsSource } from '../context/projects-context';
 import type { ProjectFilters } from '../core/project';
 import { projectProperties } from './project-properties';
+import { namesAnyProject } from './project-revalidation';
 
 // An unknown record type names no record, so the query matches nothing.
 const NIL_RECORD_ID = '00000000-0000-0000-0000-000000000000';
@@ -190,7 +193,27 @@ export function createProjectSoupSource(
     const result = await query.refetch({ requestPolicy: 'network-only' });
     if (result.error) throw result.error;
   };
-  onCleanup(registerActivityRevalidator({ client, refresh }));
+  // Every page reads again in one request chain, however many signals arrive.
+  const coalesced = createTrailingRefetch(enabled, refresh);
+  const loadedProjectIds = () =>
+    (query.data?.pages ?? []).flatMap((page) =>
+      (page.user.soup?.items ?? []).flatMap((item) =>
+        item.__typename === 'GraphqlSoupInitiative' ? [item.id] : []
+      )
+    );
+  // Counts and membership reach no Soup patch, so activity about a loaded
+  // project reads the list again; activity about anything else reads nothing.
+  onCleanup(
+    registerActivityRevalidator({
+      client,
+      refresh: (entities) =>
+        namesAnyProject(entities, untrack(loadedProjectIds))
+          ? coalesced()
+          : undefined,
+    })
+  );
+  // A project created, shared, changed or deleted arrives as a Soup patch.
+  onCleanup(registerInitiativeListReader(coalesced));
   onCleanup(registerActiveGraphqlSoupQuery({ isEnabled: enabled, refresh }));
   onCleanup(
     registerGraphqlSoupRevalidations(() => {
