@@ -1,9 +1,9 @@
 ---
-name: collab-surface-core
+name: collab-surface-pattern
 description: Use when adding collaborative markdown, notes, or descriptions to a feature with collab surfaces. Covers parent entities, service entry points, authorization, content storage, and lifecycle.
 ---
 
-# Collab surface core
+# Collab surface pattern
 
 Use collab surfaces for collaborative markdown within a feature. Each surface
 has its own Loro session in sync-service and can exist without a `Document` row.

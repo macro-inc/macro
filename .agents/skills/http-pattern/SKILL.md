@@ -13,7 +13,7 @@ any new endpoint. This skill is the shape to keep in mind.
 
 - **Where.** Handlers live in the owning crate's `src/inbound/axum_router.rs`
   behind the `inbound` feature and call one domain service method
-  ([hexagonal-pattern](../hexagonal-pattern/SKILL.md)). The service's
+  ([hex-pattern](../hex-pattern/SKILL.md)). The service's
   composition root nests the router (DSS: `services/document_storage_service/src/api.rs`).
   Older services keep handlers in `services/<svc>/src/api/`; extend those in place.
 - **Inputs.** Services via `State`, never `Extension` (CS-30). Caller via

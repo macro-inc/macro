@@ -11,7 +11,7 @@ to answer "what happened to this request and where did the time go". Reviewers
 treat missing instrumentation on a new flow as a defect, like a missing test.
 New flows and hot paths are instrumented in the same change, frontend and
 backend. The routed document load flow (`view.*` → `doc.load`) and agent editing
-(`edit.session`) are the reference examples; the `instrumentation` skill walks
+(`edit.session`) are the reference examples; the `observability-pattern` skill walks
 through them and the per-runtime APIs.
 
 ## Correlate across hops

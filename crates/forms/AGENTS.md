@@ -71,4 +71,4 @@ service.
 
 ## Related
 
-- Skills: `collab-surface-core`, `database-core` · Rules: `.agents/rules/rust/architecture.md`
+- Skills: `collab-surface-pattern`, `database-pattern` · Rules: `.agents/rules/rust/architecture.md`

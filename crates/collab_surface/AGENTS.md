@@ -62,5 +62,5 @@ table.
 
 ## Related
 
-- Skill: `.agents/skills/collab-surface-core/SKILL.md` · Rules:
+- Skill: `.agents/skills/collab-surface-pattern/SKILL.md` · Rules:
   `.agents/rules/rust/architecture.md`, `.agents/rules/rust/security.md`

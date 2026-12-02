@@ -78,7 +78,7 @@ and none of the file-type steps. Sections 4 and 5 are one or the other.
   (whether opens send `open_entity`; defaults to `openTrackingEnabled`, and
   `block-database` turns it back on), `defaultFilename`, `aliases`.
 - Gate the block with a flag in `apps/web/src/lib/core/constant/featureFlags.ts`
-  via the [feature-flags skill](../../.agents/skills/feature-flags/SKILL.md).
+  via the [feature-flags-pattern skill](../../.agents/skills/feature-flags-pattern/SKILL.md).
   `isFeatureEnabled` answers `false` until PostHog has loaded, so on a cold deep
   link a PostHog-gated block reads as off. Wait for the decision in both
   `component` and `load`, as `block-database/queries/database-rollout.ts` does.
@@ -220,8 +220,8 @@ you are only giving it an editor (as `pptx` and `docx` did).
 The backend entity comes first: `EntityType` in `crates/model-entity/src/lib.rs`,
 `crates/graphql_common/src/entity_type.rs`, access checks in
 `crates/entity_access`, and a domain crate. Use the
-[database-core](../../.agents/skills/database-core/SKILL.md) and
-[collab-surface-core](../../.agents/skills/collab-surface-core/SKILL.md) skills
+[database-pattern](../../.agents/skills/database-pattern/SKILL.md) and
+[collab-surface-pattern](../../.agents/skills/collab-surface-pattern/SKILL.md) skills
 when they apply. Then, on the web:
 
 - `apps/web/src/lib/service-clients/service-storage/itemType.ts`: `ItemType`,

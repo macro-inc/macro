@@ -403,7 +403,7 @@ client sampling does not override downstream sampling or prevent transport loss.
 
 ## Web performance traces
 
-How to add these flows is in the `instrumentation` skill; this section is how to
+How to add these flows is in the `observability-pattern` skill; this section is how to
 find and read them.
 
 ### Finding them

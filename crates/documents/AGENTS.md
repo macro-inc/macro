@@ -309,7 +309,7 @@ one as they do a document released today.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/db.md` ·
-  Skill: `collab-surface-core`
+  Skill: `collab-surface-pattern`
 
 - Signed document grants carry agent correlation into Sync; editor deduplication and activity debounce include the invocation ID.
 

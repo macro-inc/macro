@@ -1,9 +1,9 @@
 ---
-name: database-core
+name: database-pattern
 description: Use when building a feature on reusable database storage or UI, such as CRM, or deciding whether it needs a Macro database entity. Covers shared storage, a host-independent database UI and API contract, ownership, authorization, and the _entities naming convention.
 ---
 
-# Database core
+# Database pattern
 
 The database engine is a reusable resource. A feature can use its tables,
 columns, cells, versions, and journal with its own ownership, permissions, and

@@ -1,5 +1,5 @@
 ---
-name: postgres-pattern
+name: sqlx-pattern
 description: How MacroDB (PostgreSQL) code is written here, with SQLx. Load before adding or changing a table, migration, query, repository, transaction, or database test in Rust; when a build fails on the `.sqlx` cache; or when choosing between the read replica and the primary.
 ---
 
@@ -90,7 +90,7 @@ The procedure (commands, cache refresh, recovery) lives in the
 - Test databases may arrive pre-migrated from `template1`; a test that builds its
   own schema (`migrations = false`) drops and recreates `public` first.
 - New entity tables are named `<kind>_entities`
-  ([`database-core`](../database-core/SKILL.md)).
+  ([`database-pattern`](../database-pattern/SKILL.md)).
 - `vendor/sqlx-postgres` patches a dropped-begin bug; see
   [Rust development](../../../docs/development/rust.md#sqlx-postgres).
 

@@ -175,4 +175,4 @@ for the web app through `crates/graphql_time_tracking`.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/db.md`,
-  `.agents/rules/observability.md` · Skill: `hexagonal-pattern`
+  `.agents/rules/observability.md` · Skill: `hex-pattern`

@@ -89,7 +89,7 @@ Add a `to_typed_row_<snake_name>` case to
 
 ## 3. Send it from the owning domain (required)
 
-Follow the [hexagonal architecture skill](../../.agents/skills/hexagonal-pattern/SKILL.md):
+Follow the [hexagonal architecture skill](../../.agents/skills/hex-pattern/SKILL.md):
 the domain decides *whether* and *to whom*; an outbound adapter calls
 `NotificationIngress::send_notification`.
 

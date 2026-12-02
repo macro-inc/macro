@@ -19,10 +19,10 @@ follow-up fix; those misses are called out inline.
 | The smallest correct registration | `CrmPipeline` (`crates/crm`, `crm_pipeline_entities`) | Newest kind; touches every core registration point with the least feature code |
 | A full-stack kind with a public audience | Forms (`crates/forms`, `apps/web/src/features/block-form`) | Newest end-to-end launch: access, public audience, entity mutation, mentions, Drive catalog, opt-in Soup arm, AI tools, SDK entity, agent guide |
 | A Soup kind with properties, discussions, activity, MCP | Initiatives (`crates/initiative`, `crates/graphql_initiative`) | Built in clean layers; the [design doc](../design/initiatives-projects.md) records the order |
-| A kind on reusable storage | Databases (`crates/databases`, `database_entities`) | Separates storage from the app entity; read the [database-core skill](../../.agents/skills/database-core/SKILL.md) |
+| A kind on reusable storage | Databases (`crates/databases`, `database_entities`) | Separates storage from the app entity; read the [database-pattern skill](../../.agents/skills/database-pattern/SKILL.md) |
 
 Collaborative markdown on the entity (descriptions, notes) follows the
-[collab-surface-core skill](../../.agents/skills/collab-surface-core/SKILL.md).
+[collab-surface-pattern skill](../../.agents/skills/collab-surface-pattern/SKILL.md).
 
 **Find the silent registration points by grepping your model.** After the steps
 below, run `rg -l "EntityType::CrmPipeline|'crm_pipeline'"` (substitute your
@@ -44,12 +44,12 @@ into the PR description, because the optional steps fail silently when skipped.
 | Channel sharing by mention | Posting it in a channel should grant access | 11 |
 | Search | Full-text search must find it | 12 |
 | Favorites | It can be starred | 5 |
-| Collab surface | It has collaborative markdown | collab-surface-core skill |
+| Collab surface | It has collaborative markdown | collab-surface-pattern skill |
 
 Ship in layers, each reviewable alone: type and access, then domain and lifecycle,
 then properties and GraphQL, then discussions, then activity, then AI tools, then
 the frontend. A layer may land a stub only if nothing consumes it yet. Hide the
-UI behind a [feature flag](../../.agents/skills/feature-flags/SKILL.md)
+UI behind a [feature flag](../../.agents/skills/feature-flags-pattern/SKILL.md)
 until the backend is complete.
 
 ## 1. The entity type
@@ -83,7 +83,7 @@ migrations, the SQLx cache, and tests.
 - **Table:** a plural `<kind>_entities` table holds identity, name, `user_id`,
   timestamps, and `trashed_at`. Rust types stay singular. Older kinds (`forms`,
   `initiative`) predate this; don't copy their names. Reusable storage gets its own
-  table referenced by a foreign key (see database-core).
+  table referenced by a foreign key (see database-pattern).
 - **Grant cleanup trigger:** `entity_access`, `entity_properties`, `favorite`, and
   collab surfaces have no foreign key to your table. Add an `AFTER DELETE` trigger
   that deletes the kind's `entity_access` rows, as `database_entities`,
@@ -109,7 +109,7 @@ migrations, the SQLx cache, and tests.
 - Create `crates/<kind>` with `domain/{models,ports,service}`, `inbound/`
   (`axum_router`, `toolset`), and `outbound/` (`pg_<kind>_repo`), each behind
   features. Follow the
-  [hexagonal architecture skill](../../.agents/skills/hexagonal-pattern/SKILL.md).
+  [hexagonal architecture skill](../../.agents/skills/hex-pattern/SKILL.md).
   Add it to `members` in the root `Cargo.toml` and run `just hakari`.
 - **Host it in `services/document_storage_service`:** nest the router in
   `src/api.rs`, add state types to `src/api/context.rs`, construct the service in

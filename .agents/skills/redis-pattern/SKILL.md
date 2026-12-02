@@ -8,7 +8,7 @@ description: What Redis is used for here and how — rate limits, short-lived to
 Redis holds state that may be lost: a lost key costs a recomputation, a
 refetch, or a new window, never data. Anything that must survive, be
 consistent with a write, or decide ownership lives in Postgres
-([postgres-pattern](../postgres-pattern/SKILL.md)); agent session locks and
+([sqlx-pattern](../sqlx-pattern/SKILL.md)); agent session locks and
 claims are rows, not Redis keys.
 
 ## Uses and where to copy

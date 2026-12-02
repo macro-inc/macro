@@ -51,8 +51,8 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 
 | Task | Guide |
 | --- | --- |
-| Rust crate layout: domain, inbound, outbound, ports | `hexagonal-pattern` skill |
-| Postgres tables, queries, repos, migrations, the `.sqlx` cache | `postgres-pattern` skill, [Database development](docs/development/database.md) |
+| Rust crate layout: domain, inbound, outbound, ports | `hex-pattern` skill |
+| Postgres tables, queries, repos, migrations, the `.sqlx` cache | `sqlx-pattern` skill, [Database development](docs/development/database.md) |
 | SQS queues, Kafka events, workers, DLQs | `queues-pattern` skill |
 | Authentication, entity access, receipts, grants | `permissions-pattern` skill |
 | Config values, secrets, service URLs, queue names | `config-pattern` skill |
@@ -63,12 +63,12 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 | AI tools | `ai-tool-pattern` skill |
 | Writing or fixing tests | `testing-pattern` skill |
 | Web queries, mutations, GraphQL documents, the normalized cache | `web-data-pattern` skill |
-| Reusing database storage or separating it from an app entity | [Database core skill](.agents/skills/database-core/SKILL.md) |
-| Adding collaborative markdown to a feature | [Collab surface core skill](.agents/skills/collab-surface-core/SKILL.md) |
-| Editing frontend or backend code that adds a flow, view, or hot path, or tracing one | `instrumentation` skill |
+| Reusing database storage or separating it from an app entity | `database-pattern` skill |
+| Adding collaborative markdown to a feature | `collab-surface-pattern` skill |
+| Editing frontend or backend code that adds a flow, view, or hot path, or tracing one | `observability-pattern` skill |
 | Finding slow web or desktop app flows in Datadog | `perf-investigation` skill |
 | Finding why agent sessions are slow, costly, or wrong | `agent-session-analysis` skill |
-| Adding, reading or removing a feature flag (web or backend) | `feature-flags` skill |
+| Adding, reading or removing a feature flag (web or backend) | `feature-flags-pattern` skill |
 | Rust code, builds, or tests | [Rust development](docs/development/rust.md) |
 | Reviewing a diff before a push: query cost, migration locks | `review` skill |
 | Web frontend | [Web agent guide](apps/web/AGENTS.md) |

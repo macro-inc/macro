@@ -1,5 +1,5 @@
 ---
-name: instrumentation
+name: observability-pattern
 description: >-
   Add OpenTelemetry tracing to a new flow or hot path, frontend or backend.
   Use when building a user-facing flow, a cross-service call, a queue or

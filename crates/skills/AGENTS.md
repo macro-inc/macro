@@ -50,4 +50,4 @@ instructions an agent follows when the skill is referenced in its input.
 
 ## Related
 
-- Skill: `ai-tool-pattern`, `hexagonal-pattern`
+- Skill: `ai-tool-pattern`, `hex-pattern`

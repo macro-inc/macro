@@ -122,4 +122,4 @@ channel message tools change a message as their bot only when
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/db.md` ·
-  Skill: `collab-surface-core`
+  Skill: `collab-surface-pattern`

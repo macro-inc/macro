@@ -54,4 +54,4 @@ domain.
 
 ## Related
 
-- Skill: `database-core`
+- Skill: `database-pattern`

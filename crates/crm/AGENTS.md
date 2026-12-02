@@ -686,4 +686,4 @@ tools/HTTP/GraphQL surfaces over them.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/db.md` ·
-  Skill: `database-core`
+  Skill: `database-pattern`

@@ -13,7 +13,7 @@ Pick the path by what the client shows:
 | A feature-specific refresh or notification ("refetch calendar", a call event) | `connection_gateway_client` pushes to the user's connection-gateway socket | `crates/connection_gateway_client/src/client.rs` |
 | A live log or feed for one open view (agent session log) | Writer appends to a Redis Stream; a per-process consumer fans out to GraphQL subscribers | `crates/agent_session_realtime`, `crates/complete_graph/src/realtime.rs` |
 | A per-process feed of a Kafka topic (activity) | Ungrouped Kafka consumer at `Latest`, commits nothing | `crates/activity/src/outbound/activity_topic_consumer.rs` |
-| Collaborative document content | Loro sessions in sync-service (Cloudflare Durable Objects), reached through DSS `/sync/ws` | [sync router](../../../docs/architecture/sync-router.md), [`collab-surface-core`](../collab-surface-core/SKILL.md) |
+| Collaborative document content | Loro sessions in sync-service (Cloudflare Durable Objects), reached through DSS `/sync/ws` | [sync router](../../../docs/architecture/sync-router.md), [`collab-surface-pattern`](../collab-surface-pattern/SKILL.md) |
 
 Background fill of the local cache (not live updates) is the
 [streamed cache sync](../../../docs/architecture/streamed-cache-sync.md).

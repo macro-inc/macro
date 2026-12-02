@@ -134,7 +134,7 @@ the entity-access domain service.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/security.md`
-  · Skill: `hexagonal-pattern`
+  · Skill: `hex-pattern`
 
 - CRM company/contact receipts and audiences require current `team_user.crm_access` or an admin/owner role. Single, list and batched pipeline reads resolve fresh sharing sources so CRM denial removes only team grants; direct and channel grants remain. The email thread requester check is separate from contributor consent.
 - CRM import checks (`generate_import_pipeline_receipt`,

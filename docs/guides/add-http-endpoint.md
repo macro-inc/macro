@@ -24,7 +24,7 @@ client plumbing. For an AI or MCP tool, use the
 - Add the operation to the service trait in `crates/<domain>/src/domain/ports.rs`,
   implement it in `domain/service.rs`, and add any repository method to the
   outbound adapter. Follow the
-  [hexagonal architecture skill](../../.agents/skills/hexagonal-pattern/SKILL.md):
+  [hexagonal architecture skill](../../.agents/skills/hex-pattern/SKILL.md):
   handlers run no SQL (CS-53), domain imports no transport (CS-51/52).
 - Take the access receipt (`EntityAccessReceipt<ViewAccessLevel>` etc.) as the
   argument, not a raw id plus a user id, so the domain can't be called without the

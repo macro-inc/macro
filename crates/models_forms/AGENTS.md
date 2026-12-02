@@ -42,4 +42,4 @@ reuse `models_databases` cells, gate rules reuse its filters, unchanged.
 
 ## Related
 
-- Skill: `database-core`
+- Skill: `database-pattern`

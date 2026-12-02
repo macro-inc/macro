@@ -300,7 +300,7 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
 
 ## Related
 
-- Skill: `database-core`, `hexagonal-pattern` · Rules:
+- Skill: `database-pattern`, `hex-pattern` · Rules:
   `.agents/rules/rust/db.md`, `.agents/rules/rust/architecture.md`
 
 - CRM list, association, and attention visibility includes effective per-member CRM access; team membership alone is insufficient. Current primary-backed gates also protect cached-source reads.

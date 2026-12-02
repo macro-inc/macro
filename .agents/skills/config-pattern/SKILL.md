@@ -15,7 +15,7 @@ authority; this skill is the recipe.
 | Another Macro service's URL, a public origin | `crates/macro_service_urls` (`service_url!`) | `XServiceUrl::new()` |
 | An SQS queue name | `crates/macro_queues` (`queue!`) | `XQueue::new()` |
 | A third-party host with a local double | a typed URL in `macro_service_urls` | same, `OVERRIDE_<NAME>` locally |
-| A feature switch | PostHog / `crates/feature_flags` | [`feature-flags`](../feature-flags/SKILL.md) |
+| A feature switch | PostHog / `crates/feature_flags` | [`feature-flags-pattern`](../feature-flags/SKILL.md) |
 
 ## Add a config value
 

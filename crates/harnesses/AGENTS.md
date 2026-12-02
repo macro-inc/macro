@@ -137,7 +137,7 @@ before acting"); paired machines keep it off until their owner turns it on.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/security.md`
-- Skill: `hexagonal-pattern`
+- Skill: `hex-pattern`
 
 - `HostedPairing.device_secret` redacts formatting and zeroizes on drop; use `expose()` only at enrollment boundaries.
 

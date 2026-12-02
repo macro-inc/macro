@@ -34,4 +34,4 @@ item-level sharing — see Scope).
 
 ## Related
 
-- Skill: `hexagonal-pattern` · Rules: `.agents/rules/rust/security.md`
+- Skill: `hex-pattern` · Rules: `.agents/rules/rust/security.md`
