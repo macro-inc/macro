@@ -6421,6 +6421,7 @@ dependencies = [
  "rdkafka",
  "serde_json",
  "tokio",
+ "tracing",
  "tracing-subscriber",
  "workspace-hack",
 ]
@@ -12343,6 +12344,7 @@ dependencies = [
  "rdkafka",
  "serde_json",
  "tokio",
+ "tracing",
  "tracing-subscriber",
  "workspace-hack",
 ]
@@ -26354,6 +26356,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sfs_types",
+ "static_file_service_url",
  "tokio",
  "tracing",
  "wiremock",
