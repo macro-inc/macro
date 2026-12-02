@@ -47,10 +47,12 @@ impl<B> MakeSpan<B> for MakeSpanWithRemoteParent {
     }
 }
 
-/// Makes `span` a child of the W3C trace context in `headers`, when they
-/// carry a valid one. Call it before `span` is entered or given children
-/// (see `.agents/rules/observability.md`). The global text-map propagator is
-/// registered by `macro_entrypoint`.
+/// Makes `span` a child of the remote span a valid `traceparent` in
+/// `headers` names; without one it stays as it was.
+///
+/// For a handler that builds its own span on a router without
+/// [`MakeSpanWithRemoteParent`]. Call it before the span is entered or
+/// given a child: a started span can't take a parent.
 pub fn adopt_remote_parent(span: &Span, headers: &http::HeaderMap) {
     let parent = opentelemetry::global::get_text_map_propagator(|propagator| {
         propagator.extract(&opentelemetry_http::HeaderExtractor(headers))

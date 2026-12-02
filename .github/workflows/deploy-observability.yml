@@ -14,7 +14,7 @@ permissions:
 jobs:
   deploy:
     name: Deploy observability
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=observability-image
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=observability-image;job.priority=10
     concurrency:
       group: deploy-observability-prod
       cancel-in-progress: false
