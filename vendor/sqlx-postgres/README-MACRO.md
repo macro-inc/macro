@@ -49,4 +49,4 @@ first test below fails if it does not. The tests that guard this copy are
 (`crates/search/soup/src/outbound/pg_soup_repo/attention/test.rs`),
 `a_hard_close_over_tls_does_not_wait_for_the_server` and
 `a_webhook_cancelled_during_its_lock_wait_gives_its_connection_back`
-(`crates/email/email/src/outbound/mailbox_pg/test/lock_timeouts.rs`).
+(`crates/email/email/outbound/src/mailbox_pg/test/lock_timeouts.rs`).

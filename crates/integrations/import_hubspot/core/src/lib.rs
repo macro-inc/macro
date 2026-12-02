@@ -1,5 +1,5 @@
 #![deny(missing_docs)]
-//! Read-only HubSpot CRM inventory for the reviewed importer in `crates/import`.
+//! Read-only HubSpot CRM inventory for the reviewed importer in `crates/integrations/import`.
 //!
 //! A HubSpot portal's CRM objects, read once for a reviewed import.
 

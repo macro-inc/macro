@@ -7,7 +7,6 @@ note: |-
   Tests may compose real adapters. email_api_client_core contracts remain allowed.
   Tracing target strings are not Rust paths and are not matched. No production exemptions.
 files:
-  - crates/email/email/core/src.rs
   - crates/email/email/core/src/**
 ignores:
   - '**/test.rs'

@@ -1,4 +1,4 @@
-// Command generator is a test oracle for crates/whatsmeow_signal: it runs
+// Command generator is a test oracle for crates/whatsapp/whatsmeow_signal: it runs
 // go.mau.fi/libsignal v0.2.2, the Signal implementation whatsmeow
 // b2b1e71d45e2ff171153b025b5a42f475bb30ef8 uses, behind a line-oriented JSON
 // protocol on stdin/stdout. The Rust interop test drives it as the other side

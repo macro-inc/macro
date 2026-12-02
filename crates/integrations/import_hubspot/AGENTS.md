@@ -4,7 +4,7 @@
 
 Read-only HubSpot CRM inventory (portal, owners, deal pipelines, companies,
 contacts, deals, custom property names). Used by the reviewed workspace
-importer in `crates/import`.
+importer in `crates/integrations/import`.
 
 ## Start here
 

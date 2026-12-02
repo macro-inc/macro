@@ -8,7 +8,6 @@ note: |-
   Existing UUID/chrono aliases are I/O-free; InboxPersistenceError is an error translation contract.
   Only the existing GetThreadError::QueryError and ImportSignatureError::GmailApiError payload types are allowed, not their clients.
 files:
-  - crates/email/email/inbound/src.rs
   - crates/email/email/inbound/src/**
   - services/email_service/src/api.rs
   - services/email_service/src/api/**

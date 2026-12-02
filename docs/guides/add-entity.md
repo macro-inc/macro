@@ -117,7 +117,7 @@ migrations, the SQLx cache, and tests.
   paths in `src/api/swagger.rs`.
 - Other services build the same domain service (agent harness, agent trigger,
   authentication, MCP, document cognition). Give the crate one `wiring.rs` that
-  every host calls, as `crates/databases/forms/src/wiring.rs` does. Hosts built separately
+  every host calls, as `crates/databases/forms/outbound/src/wiring.rs` does. Hosts built separately
   drift: tools in one host have pointed at the wrong service, and writes from a
   host with a no-op event broker never reached the activity feed.
 - If it calls `sqlx::query!`, run `nix develop --command just prepare_db` and
@@ -167,7 +167,7 @@ Postgres repo.
   for kinds with `entity_access` rows.
 - **Entity mutation:** implement the `crates/entities/entity_mutation` capability traits
   (`RenameEntity`, `TrashEntity`, `RestoreEntity`, `DeleteEntityPermanently`, ...)
-  in the domain crate, as `crates/databases/forms/src/domain/entity_mutation.rs` does, then
+  in the domain crate, as `crates/databases/forms/core/src/entity_mutation.rs` does, then
   add the arms in `services/document_storage_service/src/service/entity_mutation.rs`
   and the adapters in `src/outbound/entity_mutation.rs`. GraphQL mutations
   (`crates/graphql/graphql_entity_mutation`) are generic. Initiatives still use a
@@ -197,9 +197,9 @@ Postgres repo.
   `storage_entity_type`; return `None` if the kind has no properties), plus
   `inbound/src/axum_router/extract.rs`, `outbound/src/permission_queries.rs`,
   `outbound/src/permission_service.rs`, and `core/src/activity.rs`.
-- System properties: `crates/databases/system_properties/src/domain/model/constants/system_property_key.rs`
+- System properties: `crates/databases/system_properties/core/src/model/constants/system_property_key.rs`
   and an `attach_<kind>_properties` call at create in
-  `crates/databases/system_properties/src/domain/service.rs`.
+  `crates/databases/system_properties/core/src/service.rs`.
 - Filters: `crates/graphql/graphql_common/src/property_filter.rs` and
   `crates/graphql/graphql_properties`.
 - **Lessons:** a create that fails after properties are attached must remove

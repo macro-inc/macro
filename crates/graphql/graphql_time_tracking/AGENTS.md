@@ -4,7 +4,7 @@
 
 Part of Tasks: the GraphQL inbound adapter for time tracking, which the web app
 reads and writes through its normalized cache. The SDK and agents use the REST
-routes in `crates/time_tracking` instead.
+routes in `crates/projects/time_tracking` instead.
 
 ## Start here
 
@@ -28,8 +28,8 @@ routes in `crates/time_tracking` instead.
 
 - Owns: GraphQL types, inputs, the viewer read, the entries edge, the
   mutations for time entries and the running timer, and time summaries.
-- Not here: rules and storage → `crates/time_tracking`; the edge's mount on
-  documents and `GraphqlUser.timeTracking` → `crates/complete_graph`.
+- Not here: rules and storage → `crates/projects/time_tracking`; the edge's mount on
+  documents and `GraphqlUser.timeTracking` → `crates/graphql/complete_graph`.
 
 ## Boundaries
 

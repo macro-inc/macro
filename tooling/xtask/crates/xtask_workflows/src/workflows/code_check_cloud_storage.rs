@@ -337,7 +337,7 @@ fn runs_opensearch_tests() -> Expr<Bool> {
 }
 
 /// Run content search against a real OpenSearch and compare what it returns
-/// with what its matching rules select (`crates/opensearch_client/tests/content_search.rs`).
+/// with what its matching rules select (`crates/clients/opensearch_client/tests/content_search/`).
 fn test_content_search() -> Step<Run> {
     Step::new("Test content search against OpenSearch")
         .run(include_str!("scripts/run_tests.sh"))

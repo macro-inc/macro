@@ -39,10 +39,10 @@ pub(crate) fn workspace(root: &Path, packages: &[(&str, &str, Option<&str>)]) {
 #[test]
 fn resolves_email_label_routes_from_workspace_library_targets() {
     for (directory, package, library, rust_name) in [
-        ("crates/email", "email", None, "email"),
+        ("crates/providers/email", "email", None, "email"),
         ("crates/email/email", "email", None, "email"),
         (
-            "crates/email/provider/inbound",
+            "crates/providers/email/inbound",
             "email-inbound",
             None,
             "email_inbound",
