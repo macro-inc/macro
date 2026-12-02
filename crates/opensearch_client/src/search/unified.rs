@@ -36,7 +36,7 @@ use crate::{
         utils::millis_to_datetime,
     },
 };
-use chrono::Utc;
+use chrono::DateTime;
 use models_search_cursor::{SearchCursorOption, SearchMethodCursor};
 
 use models_opensearch::{OpenSearchEntityType, SearchEntityType};
@@ -682,7 +682,9 @@ impl From<Hit<UnifiedSearchIndex>> for SearchHit {
                         sender: a.sender,
                         recipients: a.recipients,
                     })),
-                    updated_at: millis_to_datetime(a.sent_at_millis),
+                    // The time the sort puts it at (`updated_at_sort`), so a
+                    // page that ends on it resumes there.
+                    updated_at: millis_to_datetime(a.sent_at_millis.or(a.updated_at_millis)),
                 }
             }
             UnifiedSearchIndex::Chat(a) => SearchHit {
@@ -1036,7 +1038,8 @@ fn paginate_unified_hits(
         Some(last) if has_more && page_size > 0 => {
             SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
                 entity_id: last.entity_id,
-                updated_at: last.updated_at.unwrap_or_else(Utc::now),
+                // A hit without a time sorts at 0 (`updated_at_sort`).
+                updated_at: last.updated_at.unwrap_or(DateTime::UNIX_EPOCH),
                 hit_id: last.hit_id(),
             }))
         }

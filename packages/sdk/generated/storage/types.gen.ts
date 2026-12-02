@@ -6178,6 +6178,20 @@ export type CreatedUserApiKey = {
 };
 
 /**
+ * Metadata for [`PasswordTopicEvent::CredentialChanged`].
+ */
+export type CredentialChangedMetadata = {
+    /**
+     * Changed item.
+     */
+    itemId: string;
+    /**
+     * Team owning the item.
+     */
+    teamId: string;
+};
+
+/**
  * The CRM record an association filter names.
  */
 export type CrmAssociation = {
@@ -16708,6 +16722,7 @@ export type PasswordAgentCreateItem = {
      */
     secret: PasswordAgentCreateSecret;
     url?: null | PasswordLoginUrl;
+    use?: null | PasswordCredentialUse;
 };
 
 /**
@@ -16727,6 +16742,35 @@ export type PasswordAgentCreateSecret = {
      * Required non-empty API secret.
      */
     secret: PasswordSecretString;
+};
+
+/**
+ * A fetched credential value, for the runtime's in-memory cache only.
+ */
+export type PasswordAgentCredential = {
+    /**
+     * The item's pinned use: send the value only this way, to these hosts.
+     */
+    use: PasswordCredentialUse;
+    /**
+     * The field's value.
+     */
+    value: PasswordSecretString;
+    /**
+     * Committed item version it was read from; a cache is valid only for it.
+     */
+    version: number;
+};
+
+/**
+ * The runtime's fetch of one field for use as a credential.
+ */
+export type PasswordAgentCredentialFetch = {
+    /**
+     * The field to send.
+     */
+    field: PasswordAgentSecretSelector;
+    use?: null | PasswordCredentialUse;
 };
 
 /**
@@ -16782,7 +16826,7 @@ export type PasswordAgentEditableMetadata = {
 /**
  * Closed, payload-free failure codes of the agent vault API.
  */
-export type PasswordAgentErrorCode = 'unauthorized' | 'invalid_agent' | 'invalid_session_attribution' | 'not_found' | 'not_granted' | 'pending' | 'forbidden' | 'invalid_request' | 'unsupported_kind' | 'field_not_set' | 'version_conflict' | 'vault_busy' | 'rate_limited' | 'vault_unavailable' | 'vault_not_provisioned';
+export type PasswordAgentErrorCode = 'unauthorized' | 'invalid_agent' | 'invalid_session_attribution' | 'not_found' | 'not_granted' | 'pending' | 'forbidden' | 'invalid_request' | 'unsupported_kind' | 'field_not_set' | 'version_conflict' | 'vault_busy' | 'rate_limited' | 'vault_unavailable' | 'vault_not_provisioned' | 'credential_use_required';
 
 /**
  * Sanitized agent vault failure.
@@ -16845,6 +16889,7 @@ export type PasswordAgentPatchItem = {
      */
     operationId: string;
     secretPatch?: null | PasswordAgentSecretPatch;
+    use?: null | PasswordCredentialUse;
 };
 
 /**
@@ -16905,6 +16950,7 @@ export type PasswordAgentSearchHit = {
      * Current access.
      */
     access: PasswordAgentItemAccess;
+    credentialUse?: null | PasswordCredentialUse;
     /**
      * Item id.
      */
@@ -17054,6 +17100,33 @@ export type PasswordCreateFolderBody = {
      * Containing folder; absent or null for a top-level folder.
      */
     parentId?: string | null;
+};
+
+/**
+ * How the runtime injects the value into an outbound request.
+ */
+export type PasswordCredentialScheme = 'bearer' | {
+    /**
+     * The value as the whole value of this header, for example `X-Api-Key`.
+     */
+    header: string;
+};
+
+/**
+ * Where and how an item's value may be sent when an agent uses it as a
+ * credential. Pinned once per item; agents cannot change it.
+ */
+export type PasswordCredentialUse = {
+    /**
+     * One to five https hostnames, each exact (`slack.com`) or with one
+     * leading wildcard label (`*.slack.com`). Lower-cased; no scheme, port,
+     * path or IP address.
+     */
+    hosts: Array<string>;
+    /**
+     * How the value is sent.
+     */
+    scheme: PasswordCredentialScheme;
 };
 
 /**
@@ -17365,6 +17438,7 @@ export type PasswordItemMetadata = PasswordItemFields & {
      * Whether this caller may change grants or delete the team item now.
      */
     canManage: boolean;
+    credentialUse?: null | PasswordCredentialUse;
     /**
      * Whether the team has an explicit grant, independent of direct recipients.
      */
@@ -17511,7 +17585,7 @@ export type PasswordShareBody = {
 export type PasswordTeamId = string;
 
 /**
- * An authorized human resolved, or revoked, an agent's access request.
+ * Events that can be published to [`MacroPasswordsTopic`].
  */
 export type PasswordTopicEvent = {
     event_type: 'passwords.access_request.resolved';
@@ -17519,6 +17593,13 @@ export type PasswordTopicEvent = {
      * An authorized human resolved, or revoked, an agent's access request.
      */
     metadata: AccessRequestResolvedMetadata;
+} | {
+    event_type: 'passwords.credential.changed';
+    /**
+     * An item the agent may use as a credential changed, or the agent's
+     * access to it ended: drop any cached value and fetch again when needed.
+     */
+    metadata: CredentialChangedMetadata;
 };
 
 /**
@@ -36688,6 +36769,58 @@ export type PasswordsAgentMyRequestResponses = {
 
 export type PasswordsAgentMyRequestResponse = PasswordsAgentMyRequestResponses[keyof PasswordsAgentMyRequestResponses];
 
+export type PasswordsAgentFetchCredentialData = {
+    body: PasswordAgentCredentialFetch;
+    headers: {
+        /**
+         * Required; send 1. Without it the route answers 404 `not_found`
+         */
+        'X-Macro-Credential-Delivery': string;
+        /**
+         * Wake UUIDv7; send exactly one of this and X-Macro-Agent-Run-Id
+         */
+        'X-Macro-Agent-Session-Id'?: string | null;
+        /**
+         * UUIDv7 the agent process minted at start, for fetches between wakes; accepted up to 30 days old
+         */
+        'X-Macro-Agent-Run-Id'?: string | null;
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/items/{item}/credential';
+};
+
+export type PasswordsAgentFetchCredentialErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    /**
+     * `not_granted` or `pending` as for disclosure; `forbidden` when `use` differs from the item's pinned use
+     */
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    /**
+     * `credential_use_required` when neither the item nor the fetch pins a use; a conflict code, `field_not_set`, or `vault_not_provisioned`
+     */
+    409: PasswordAgentFailure;
+    429: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentFetchCredentialError = PasswordsAgentFetchCredentialErrors[keyof PasswordsAgentFetchCredentialErrors];
+
+export type PasswordsAgentFetchCredentialResponses = {
+    200: PasswordAgentCredential;
+};
+
+export type PasswordsAgentFetchCredentialResponse = PasswordsAgentFetchCredentialResponses[keyof PasswordsAgentFetchCredentialResponses];
+
 export type PasswordsAgentDiscloseData = {
     body: PasswordAgentDiscloseRequest;
     headers: {
@@ -37388,6 +37521,39 @@ export type PasswordsCopyResponses = {
 };
 
 export type PasswordsCopyResponse = PasswordsCopyResponses[keyof PasswordsCopyResponses];
+
+export type PasswordsClearCredentialUseData = {
+    body?: never;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/credential-use';
+};
+
+export type PasswordsClearCredentialUseErrors = {
+    403: PasswordFailure;
+    404: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsClearCredentialUseError = PasswordsClearCredentialUseErrors[keyof PasswordsClearCredentialUseErrors];
+
+export type PasswordsClearCredentialUseResponses = {
+    204: void;
+};
+
+export type PasswordsClearCredentialUseResponse = PasswordsClearCredentialUseResponses[keyof PasswordsClearCredentialUseResponses];
 
 export type PasswordsRemoveFavoriteData = {
     body?: never;

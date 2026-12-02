@@ -347,7 +347,7 @@ impl ConnectSource {
             .filter(|row| slugs.contains(&row.app_slug.as_str()))
         {
             let revoked = self.vendor.revoke(user, &row.account_id).await;
-            revocation.settle(revoked, "failed to delete the Connect connection")?;
+            revocation.settle(revoked, "connect_connection")?;
         }
 
         self.repo.delete(user, &slugs).await

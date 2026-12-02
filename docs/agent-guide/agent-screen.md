@@ -18,7 +18,9 @@ agent harness's screen socket.
 ## Entry points
 
 The buttons below appear only when the harness list gives the viewer access
-other than `none` to an agent teammate's computer:
+other than `none` to an agent teammate's computer. The DM **Screen** button and
+the member card's **View screen** also need `enable-agent-teammates`, and stay
+hidden while the flag is loading:
 
 - **Agent DM header:** a **Screen** button, grouped with Call in the
   "Conversation actions" group on desktop, and its own header island on touch.

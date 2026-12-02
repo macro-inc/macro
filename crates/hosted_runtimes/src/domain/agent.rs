@@ -183,4 +183,11 @@ pub trait ComputerAgents: Send + Sync + 'static {
         team_id: uuid::Uuid,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// The live computer (bought, not being destroyed) that runs this agent,
+    /// in whichever team: an agent account belongs to one team.
+    fn live_computer_of_agent(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<ComputerId>, Self::Error>> + Send;
 }
