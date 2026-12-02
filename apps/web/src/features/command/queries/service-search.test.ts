@@ -1,4 +1,5 @@
 import type { EntityData } from '@entity';
+import { isSearchEntity, type WithSearch } from '@entity/types/search';
 import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -160,5 +161,26 @@ describe('serviceResultItem', () => {
         type: 'channel_message',
       } as EntityData)
     ).toBeUndefined();
+  });
+
+  it('lists a result as the entity alone, without the name the service highlighted', () => {
+    const entity = {
+      ...base,
+      id: 'c1',
+      type: 'channel',
+      channelType: 'public',
+    } as EntityData;
+    const result: WithSearch<EntityData> = {
+      ...entity,
+      search: {
+        nameHighlight: '<macro_em>Launch</macro_em> plan',
+        senderHighlightTerms: null,
+        contentHitData: null,
+        source: 'service',
+      },
+    };
+    const item = serviceResultItem(result);
+    expect(item?.data).toEqual(entity);
+    expect(item && isSearchEntity(item.data)).toBe(false);
   });
 });
