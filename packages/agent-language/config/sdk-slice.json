@@ -1,0 +1,102 @@
+{
+  "$comment": "A hand-modeled slice of packages/sdk (tasks, documents, channels and their messages, users). 'data' means a plain JSON-like value with no handle inside; 'mixed' means a result that carries handles inside data (only usable as an SDK argument). Methods are async unless sync is true; sync methods are selectors that build a handle locally, or local getters.",
+  "root": "macro",
+  "namespaces": {
+    "tasks": {
+      "methods": {
+        "byId": { "returns": { "handle": "Task" }, "sync": true },
+        "create": { "returns": { "handle": "Task" } },
+        "summaries": { "returns": "data" },
+        "findSimilar": { "returns": "mixed" },
+        "forPullRequest": { "returns": { "handles": "Task" } }
+      }
+    },
+    "documents": {
+      "methods": {
+        "byId": { "returns": { "handle": "Document" }, "sync": true },
+        "create": { "returns": { "handle": "Document" } },
+        "byTeamSlug": { "returns": { "handle": "Document" } },
+        "recentlyDeleted": { "returns": { "handles": "Document" } },
+        "systemSkills": { "returns": "data" }
+      }
+    },
+    "channels": {
+      "methods": {
+        "byId": { "returns": { "handle": "Channel" }, "sync": true },
+        "create": { "returns": { "handle": "Channel" } },
+        "dm": { "returns": { "handle": "Channel" } }
+      }
+    },
+    "users": {
+      "methods": {
+        "byId": { "returns": { "handle": "User" }, "sync": true }
+      }
+    }
+  },
+  "handles": {
+    "Document": {
+      "props": ["id"],
+      "methods": {
+        "name": { "returns": "data" },
+        "content": { "returns": "data" },
+        "setContent": { "returns": "data" },
+        "rename": { "returns": "data" },
+        "move": { "returns": "data" },
+        "delete": { "returns": "data" },
+        "restore": { "returns": "data" },
+        "copy": { "returns": { "handle": "Document" } },
+        "comment": { "returns": "data" },
+        "comments": { "returns": "mixed" },
+        "owner": { "returns": { "handle": "User" } },
+        "shareWithChannel": { "returns": "data" },
+        "webUrl": { "returns": "data", "sync": true }
+      }
+    },
+    "Task": {
+      "extends": "Document",
+      "methods": {
+        "setStatus": { "returns": "data" },
+        "completed": { "returns": "data" },
+        "slug": { "returns": "data" },
+        "logTime": { "returns": "data" },
+        "timeLogged": { "returns": "data" }
+      }
+    },
+    "Channel": {
+      "props": ["id"],
+      "methods": {
+        "name": { "returns": "data" },
+        "send": { "returns": { "handle": "Message" } },
+        "message": { "returns": { "handle": "Message" }, "sync": true },
+        "rename": { "returns": "data" },
+        "delete": { "returns": "data" },
+        "join": { "returns": "data" },
+        "leave": { "returns": "data" },
+        "participants": { "returns": "data" },
+        "addParticipants": { "returns": "data" },
+        "webUrl": { "returns": "data", "sync": true }
+      }
+    },
+    "Message": {
+      "props": ["id"],
+      "methods": {
+        "content": { "returns": "data" },
+        "author": { "returns": { "handle": "User" } },
+        "channel": { "returns": { "handle": "Channel" }, "sync": true },
+        "edit": { "returns": { "handle": "Message" } },
+        "react": { "returns": { "handle": "Message" } },
+        "reply": { "returns": { "handle": "Message" } },
+        "delete": { "returns": "data" },
+        "webUrl": { "returns": "data", "sync": true }
+      }
+    },
+    "User": {
+      "props": ["id"],
+      "methods": {
+        "name": { "returns": "data" },
+        "isAgent": { "returns": "data" },
+        "dm": { "returns": { "handle": "Channel" } }
+      }
+    }
+  }
+}

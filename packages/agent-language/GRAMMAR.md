@@ -292,8 +292,9 @@ Each rule: the rule, then why.
 
 The config (see `README.md` and `src/config.ts`) declares a tree of
 namespaces under the root and a set of handle types. Each namespace and handle
-type has **methods**, each with `returns` (`"data"`, `{ "handle": T }`, or
-`{ "handles": T }`) and `sync` (true only for selectors; default false), and
+type has **methods**, each with `returns` (`"data"`, `{ "handle": T }`,
+`{ "handles": T }`, or `"mixed"`: data with handles inside, such as
+`tasks.findSimilar`'s `{ task, score }[]`) and `sync` (true only for selectors; default false), and
 handle types may have data **props** (`id`) and may `extend` another handle
 type.
 
@@ -328,7 +329,8 @@ Kinds of values: `Data`, `Handle(T)`, `Handles(T)` (a list of handles),
   operand of an operator, a template, or a builtin, never the receiver of a
   data method, never returned from a named function or the program, and never
   inside a literal outside an SDK argument. *Why: a handle hidden inside data
-  could be reached by a data method that shares its name with a handle method.*
+  could be reached by a data method that shares its name with a handle method
+  (`join` is both `Array.join` and `Channel.join`).*
 - **T6. Aliasing.** A handle gets a name only as a parameter: of a named
   function (its kind at each call site is that argument's kind) or of an
   inline arrow passed to `.map` on `Handles(T)` (kind `Handle(T)`). The
@@ -347,11 +349,16 @@ Kinds of values: `Data`, `Handle(T)`, `Handles(T)` (a list of handles),
   reported. *Why: the SDK takes handles as arguments (`assignees: [user]`);
   passing one calls nothing the program can see, and the SDK's own requests
   are the runtime check's job.*
-- **T9. Config soundness.** The analyzer refuses a config in which a handle
-  method or prop name is a data method name (B2) or a banned name (D1), or a
-  `returns` names an unknown handle type. *Why: if an SDK result the config
-  calls data ever carried a handle, a data method with the same name could
-  reach it; disjoint names make that impossible.*
+- **T9. Config soundness.** `"data"` in the config is a promise that the
+  result holds no handle and no function anywhere inside it; a result that
+  does is `"mixed"`, and a `Mixed` value can only be passed back to the SDK.
+  Whoever generates the config from the SDK checks this with the type checker
+  (the return type must be assignable to a JSON value type). The analyzer
+  refuses a config in which a method or prop name is banned (D1), a `returns`
+  names an unknown handle type, or `extends` cycles. *Why: data methods (B2)
+  share names with handle methods (`Array.join` and `Channel.join`), so a
+  handle hidden in data could be reached by a data method; keeping handles out
+  of data is what makes the name overlap harmless.*
 - **T10. Report.** The analysis is the set of every method any call in the
   program can reach, branches and loops included (a call inside an `if`
   counts), named `namespace.path.method` for namespace methods and
