@@ -35,7 +35,7 @@ Every non-call wake is one Claude Agent SDK `query`
 | 2 | `# How you run`: events, code mode, "your behavior is code you own", state, judgement | `muppet/core/prompt.ts:5`, joined by `muppet/runtimes/pieces.ts:55` | muppet (ships with the image) | 1,100 |
 | 3 | `## Your scripts`: how a script's `main` starts | `pieces.ts:61` | muppet | 50 |
 | 4 | `## Your catalog`: one line per capability | `pieces.ts:62`, `muppet/core/code.ts:245` | each `capabilities/*/index.ts` | _measuring_ |
-| 5 | `AGENT.md`, the charter, read from disk at boot | `cli.ts:181`, `context/config.ts:75` | the teammate's repo | 2,300 |
+| 5 | The charter, in layers (`prompt/charter.ts`): `# From Macro, who made you` (the packaged base: `charter/*.md` and each area's `guidance.md`, ending with `charter/base-wins.md`), then the teammate's `PRINCIPLES.md` (or the starter set), then `# From your owner` and `AGENT.md` | `commands.ts` (`charter({ principles, standing })`) | base: this package; principles and `AGENT.md`: the teammate's repo | 2,300 + layers |
 | 6 | `## Who you are`: identity, or the "you are new, ask your owner" text | `events/handlers/identity.ts:50` → `capabilities/identity/prompt.ts:13,35` | template code + `identity.md` | 150–650 |
 | 7 | `## Tasks you have handed yourself` | `events/handlers/later.ts:28` | template code | small, grows |
 | 8 | `## The people here`: cards for whoever is talking (chat wakes only) | `events/handlers/people.ts:31` | template code + `state/private` | 0–few hundred |
@@ -87,7 +87,7 @@ not a wake:
 | 1 | Claude Code preset prompt | `brain.ts:713` |
 | 2 | Call rules: "You are {name}, live on a voice call…", speech style, STT, owner id, never-an-order, hand_off, hang_up, place_call (~500 tokens) | `brain.ts:121` |
 | 3 | `# Who you are` + raw `identity.md` (nothing when unwritten: no "ask your owner" text); since #12659 the wake's own known/unknown identity text | `brain.ts:167` |
-| 4 | `# Your charter (AGENT.md)` + the whole charter; since #12659 the composed charter under its own heading | `brain.ts:170` |
+| 4 | The composed charter, with its `# From Macro, who made you` and `# From your owner` headings | `brain.ts:170` |
 | — | `settingSources: ['project']`, so Claude Code also loads the repo's `CLAUDE.md` → `AGENTS.md` (the developer guide: "you are working on the agent"); since #12659 no setting sources | `brain.ts:706` |
 | user | First message: briefing (from a `bin/agent` command) + this call; then each line said, with speaker id, context, cut-off notes and a people card | `brain.ts:201,243,84` |
 
