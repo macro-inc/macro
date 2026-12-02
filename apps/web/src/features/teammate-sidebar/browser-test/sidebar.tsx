@@ -104,6 +104,7 @@ const agent: TeamAgent = {
   status: 'running',
   teamId: TEAM_ID,
   computerId: COMPUTER_ID,
+  createdBy: 'macro|wolf@example.test',
   createdAt: '2026-11-20T00:00:00Z',
 };
 
@@ -203,6 +204,61 @@ for (const message of mail)
     teamAgentKeys.mailMessage(AGENT, message.id).queryKey,
     message
   );
+
+const at = (minutesAgo: number) =>
+  new Date(Date.now() - minutesAgo * 60_000).toISOString();
+queryClient.setQueryData(teamAgentKeys.workLog(AGENT).queryKey, {
+  pages: [
+    {
+      entries: EMPTY
+        ? []
+        : [
+            {
+              id: 'log-tests',
+              kind: 'tests',
+              summary: '41 passed, 1 failed',
+              detail: {
+                outcome: 'failed',
+                failing: ['exports the NAT report'],
+              },
+              links: [],
+              occurredAt: at(5),
+              taskId: 'ops-142',
+            },
+            {
+              id: 'log-job',
+              kind: 'job',
+              summary: 'Finished "Find why the AWS bill jumped 18%"',
+              detail: { event: 'finished' },
+              links: [],
+              occurredAt: at(12),
+              taskId: 'ops-142',
+            },
+            {
+              id: 'log-self',
+              kind: 'selfChange',
+              summary:
+                'Changed PRINCIPLES.md: ask before emailing outside the team',
+              detail: {
+                cause: 'reflection 1',
+                files: [{ path: 'PRINCIPLES.md', before: 'a', after: 'b' }],
+              },
+              links: [],
+              occurredAt: at(40),
+            },
+            {
+              id: 'log-takeover',
+              kind: 'takeOver',
+              summary: 'Wolf took over the computer for a CAPTCHA',
+              links: [],
+              occurredAt: at(55),
+            },
+          ],
+      nextCursor: null,
+    },
+  ],
+  pageParams: [undefined],
+});
 
 const month = currentCostMonth(new Date());
 const today = new Date().getUTCDate();
