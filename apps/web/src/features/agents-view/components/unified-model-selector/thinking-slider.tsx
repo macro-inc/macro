@@ -38,20 +38,18 @@ export function ThinkingSlider(props: {
     if (choice) props.onCommit(choice);
   };
   return (
-    <div
-      class="flex flex-col"
-      classList={{ 'gap-2': !props.mobile, 'gap-2.5': Boolean(props.mobile) }}
-    >
+    <Show when={available()}>
       <div
-        class={cn(
-          'flex h-4 items-center justify-between px-1.5 text-xs text-ink-extra-muted',
-          props.mobile && 'h-5 px-2.5 text-sm leading-5 text-ink-muted'
-        )}
+        class="flex flex-col"
+        classList={{ 'gap-2': !props.mobile, 'gap-2.5': Boolean(props.mobile) }}
       >
-        <span classList={{ 'opacity-50': !available() }}>
-          {t('agentControls.thinking')}
-        </span>
-        <Show when={available()}>
+        <div
+          class={cn(
+            'flex h-4 items-center justify-between px-1.5 text-xs text-ink-extra-muted',
+            props.mobile && 'h-5 px-2.5 text-sm leading-5 text-ink-muted'
+          )}
+        >
+          <span>{t('agentControls.thinking')}</span>
           <span
             class={cn(
               'font-medium text-ink text-sm',
@@ -60,21 +58,7 @@ export function ThinkingSlider(props: {
           >
             {thinkingChoice(props.effort, level())?.name}
           </span>
-        </Show>
-      </div>
-      <Show
-        when={available()}
-        fallback={
-          <div
-            class={cn(
-              'flex h-6 items-center justify-center rounded-full bg-selected text-xs text-ink-extra-muted',
-              props.mobile && 'h-10 text-sm leading-5'
-            )}
-          >
-            {t('agentControls.thinkingUnavailable')}
-          </div>
-        }
-      >
+        </div>
         <Slider
           value={[level()]}
           minValue={0}
@@ -167,7 +151,7 @@ export function ThinkingSlider(props: {
             </Slider.Track>
           </div>
         </Slider>
-      </Show>
-    </div>
+      </div>
+    </Show>
   );
 }
