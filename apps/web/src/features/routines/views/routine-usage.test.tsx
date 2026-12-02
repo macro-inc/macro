@@ -436,7 +436,9 @@ describe('routine usage', () => {
     const pinned = screen.getByRole('button', { name: /Usage summary/ });
     expect(pinned.textContent).toContain('≥6.4%');
     fireEvent.click(pinned);
-    expect(screen.getByText(/^Since .*: earlier usage is more than one read covers$/)).toBeTruthy();
+    expect(
+      screen.getByText(/^Since .*: earlier usage is more than one read covers$/)
+    ).toBeTruthy();
     const total = screen.getByText('Total usage').closest('div') as HTMLElement;
     expect(total.textContent).toContain('≥6.4%');
   });

@@ -273,9 +273,7 @@ function SummaryBody(
           })()}
         >
           <Show when={perRun(total(), runs().all)}>
-            {(each) =>
-              t('routineUsage.totalPerRun', { amount: short(each()) })
-            }
+            {(each) => t('routineUsage.totalPerRun', { amount: short(each()) })}
           </Show>
         </UsageStat>
         <UsageStat
@@ -376,14 +374,12 @@ function CreatedRoutines(
 ) {
   const [expanded, setExpanded] = createSignal(false);
   const rows = () => {
-    const spent = createdTotals(
-      props.summary,
-      props.routineId,
-      props.unit
-    ).map((routine): { id: string; totals: UsageTotals } => ({
-      id: routine.routineId,
-      totals: routine.totals,
-    }));
+    const spent = createdTotals(props.summary, props.routineId, props.unit).map(
+      (routine): { id: string; totals: UsageTotals } => ({
+        id: routine.routineId,
+        totals: routine.totals,
+      })
+    );
     const listed = new Set(spent.map((row) => row.id));
     const idle = props.created
       .filter((routine) => !listed.has(routine.id))
@@ -407,7 +403,9 @@ function CreatedRoutines(
           const detail = () =>
             [
               routine()?.detail,
-              hasUsage(row.totals) ? undefined : t('routineUsage.createdNoUsage'),
+              hasUsage(row.totals)
+                ? undefined
+                : t('routineUsage.createdNoUsage'),
             ]
               .filter(Boolean)
               .join(' · ');

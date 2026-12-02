@@ -9,8 +9,8 @@ import type { StepDraft } from './routine-steps';
 import {
   addTotals,
   allowancePercent,
-  chartBars,
   billedTotal,
+  chartBars,
   chartDays,
   createdTotals,
   directTotals,
@@ -174,11 +174,7 @@ describe('shareOf', () => {
       )
     ).toBe(25);
     expect(
-      shareOf(
-        totals({ inputTokens: 1 }),
-        totals({ inputTokens: 2 }),
-        allowance
-      )
+      shareOf(totals({ inputTokens: 1 }), totals({ inputTokens: 2 }), allowance)
     ).toBe(50);
     expect(shareOf(NO_USAGE, NO_USAGE, allowance)).toBe(0);
   });
@@ -276,7 +272,10 @@ describe('rewrites for a new SDK', () => {
       code(CHILD, 4),
     ].reduce<UsageTotals>(addTotals, NO_USAGE),
     routines: [
-      { ...addTotals(rewrite(ROUTINE, 500), code(ROUTINE, 10)), routineId: ROUTINE },
+      {
+        ...addTotals(rewrite(ROUTINE, 500), code(ROUTINE, 10)),
+        routineId: ROUTINE,
+      },
       { ...addTotals(rewrite(CHILD, 700), code(CHILD, 4)), routineId: CHILD },
     ],
     steps: [
@@ -287,7 +286,11 @@ describe('rewrites for a new SDK', () => {
     ],
     models: [
       { ...code(ROUTINE, 14), feature: 'routine', model: 'haiku' },
-      { ...rewrite(ROUTINE, 1200), feature: 'routine_code_upgrade', model: 'sonnet' },
+      {
+        ...rewrite(ROUTINE, 1200),
+        feature: 'routine_code_upgrade',
+        model: 'sonnet',
+      },
     ],
     days: [
       { ...rewrite(CHILD, 700), day: '2026-11-02', direct: false },
@@ -304,9 +307,9 @@ describe('rewrites for a new SDK', () => {
         totalTokens(row.totals),
       ])
     ).toEqual([[CHILD, 100]]);
-    expect(modelRows(read.models, tokensUnit).map((row) => row.model)).toEqual(
-      ['haiku']
-    );
+    expect(modelRows(read.models, tokensUnit).map((row) => row.model)).toEqual([
+      'haiku',
+    ]);
     const [, day] = chartDays(read, []);
     expect(totalTokens(day?.usage.created ?? NO_USAGE)).toBe(100);
   });
@@ -396,21 +399,21 @@ describe('modelRows', () => {
   it('sums each model, puts web searches apart and sorts dearest first', () => {
     const rows = modelRows(
       [
-      {
-        ...totals({ countedCostMicros: 2 }),
-        feature: 'routine',
-        model: 'haiku',
-      },
-      {
-        ...totals({ countedCostMicros: 9 }),
-        feature: 'web_search',
-        model: 'sonnet',
-      },
-      {
-        ...totals({ countedCostMicros: 3 }),
-        feature: 'agent',
-        model: 'haiku',
-      },
+        {
+          ...totals({ countedCostMicros: 2 }),
+          feature: 'routine',
+          model: 'haiku',
+        },
+        {
+          ...totals({ countedCostMicros: 9 }),
+          feature: 'web_search',
+          model: 'sonnet',
+        },
+        {
+          ...totals({ countedCostMicros: 3 }),
+          feature: 'agent',
+          model: 'haiku',
+        },
       ],
       { kind: 'allowance', includedCents: 2000 }
     );

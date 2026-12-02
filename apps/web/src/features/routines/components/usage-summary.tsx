@@ -193,7 +193,9 @@ export function StepUsageRow(props: {
       </span>
       <span class="flex items-center gap-2 @max-[560px]/usage:hidden">
         <Show
-          when={props.share !== undefined ? { percent: props.share } : undefined}
+          when={
+            props.share !== undefined ? { percent: props.share } : undefined
+          }
         >
           {(share) => (
             <>

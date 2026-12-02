@@ -561,9 +561,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
       active === document.body ||
       (active instanceof HTMLElement && active.getClientRects().length === 0);
     if (lost)
-      pane
-        .querySelector<HTMLElement>('[data-usage-summary-heading]')
-        ?.focus();
+      pane.querySelector<HTMLElement>('[data-usage-summary-heading]')?.focus();
   };
   // Shift opens a run's conversation in a new split, as other lists do.
   const choose = (

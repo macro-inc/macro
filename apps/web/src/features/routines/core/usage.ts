@@ -299,7 +299,6 @@ export function stepRows(
 }
 
 function createdRow(created: readonly StepUsage[]): StepRow {
-
   return {
     key: 'created',
     label: {

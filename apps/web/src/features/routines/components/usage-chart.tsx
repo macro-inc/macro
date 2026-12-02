@@ -72,10 +72,7 @@ export function UsageChart(props: { days: ChartDay[]; unit: UsageUnit }) {
       ),
     })).filter(({ total }) => hasUsage(total));
   const peak = () =>
-    Math.max(
-      0,
-      ...bars().map((day) => usageAmount(dayTotal(day), props.unit))
-    );
+    Math.max(0, ...bars().map((day) => usageAmount(dayTotal(day), props.unit)));
   const peakRuns = () => Math.max(1, ...bars().map((day) => day.runs));
   const share = (amount: number) =>
     peak() > 0 ? `${(amount / peak()) * 100}%` : '0%';

@@ -95,10 +95,7 @@ export function RunUsageDetails(props: {
       <div class="grid gap-0.5 px-4 pb-3 pt-3.5">
         <p class="flex flex-wrap items-baseline gap-x-2">
           <span class="text-xl font-semibold tabular-nums text-ink">
-            {atLeast(
-              usageShort(total(), props.unit),
-              props.usage.partial
-            )}
+            {atLeast(usageShort(total(), props.unit), props.usage.partial)}
           </span>
           <span class="text-ink-muted">
             {props.unit.kind === 'allowance'
