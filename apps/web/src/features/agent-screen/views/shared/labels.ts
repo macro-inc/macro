@@ -1,8 +1,9 @@
 import { t } from '@app/lib/i18n';
 import type { DriverLabel } from '../../components/status-pill';
 
-/** "Scout's desktop". */
+/** "Scout's desktop", or "Computer" while (or when) nobody is known to own it. */
 export function screenTitle(agentName: string): string {
+  if (!agentName) return t('agentScreen.desktopTitleUnknown');
   return t('agentScreen.desktopTitle', { name: agentName });
 }
 

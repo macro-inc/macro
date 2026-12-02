@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\",min(occurred_at) AS oldest FROM password_activity\n            WHERE team_id=$1 AND item_id=$2 AND id>=$3 AND action='agent_credential_fetch' AND agent_user_id=$4 AND occurred_at>$5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "oldest",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "19b283a4a3cd4d209c74c39a4b733a0e50aa3011e4a924767ed1e52cd4d17bb5"
+}

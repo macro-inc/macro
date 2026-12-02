@@ -581,7 +581,7 @@ pub async fn build(
     let decision_classifier = config
         .typesafe_api_key
         .value()
-        .map(jev::outbound::SystemOneJev::typesafe)
+        .map(crate::typesafe_jev)
         .transpose()
         .context("failed to configure the decision classifier")?
         .map(|provider| jev::domain::JevClassifier::new(provider, recorder.clone()));
@@ -785,6 +785,9 @@ pub async fn build(
         ))
         .with_notion_connections(Arc::new(notion_connections.clone()))
         .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
+            Arc::clone(&connections),
+        )))
+        .with_attio(Arc::new(import_attio::outbound::client::AttioApi::new(
             Arc::clone(&connections),
         )))
         .with_crm_writer(Arc::new(ai_tools::CrmRecordWriter::new(
@@ -1078,6 +1081,7 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
         ("linear", ImportSurface::Api),
         ("jira", ImportSurface::Api),
         ("clickup", ImportSurface::Api),
+        ("attio", ImportSurface::AccountApi),
         ("asana", ImportSurface::Api),
         ("notion", ImportSurface::Api),
         ("slack", ImportSurface::Mcp),
