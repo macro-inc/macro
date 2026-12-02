@@ -129,6 +129,7 @@ tools/HTTP/GraphQL surfaces over them.
   Manual company/contact creates, including team-level and domain-filed contacts,
   add one `created` activity in the mutation transaction; request-ID replays do not repeat it.
   The receipt preserves direct users and delegated bots, including import viewers.
+  Keep creation timestamps, replay IDs, actor attribution, and import receipts together in `CrmCreationContext`.
   Imports keep creation summaries and suppress supplementary address and pipeline-row
   initialization events. Internal callers use the system bot. Manual rename emits
   `renamed` with previous/new team-owned names; email/domain edits and company

@@ -64,10 +64,12 @@ where
                 &access.team_id(),
                 domain.as_deref(),
                 name,
-                Utc::now(),
-                id,
-                crate::domain::auth::activity_attribution(access.receipt())?,
-                import,
+                CrmCreationContext {
+                    now: Utc::now(),
+                    id,
+                    attribution: crate::domain::auth::activity_attribution(access.receipt())?,
+                    import,
+                },
             )
             .await
     }
@@ -96,11 +98,13 @@ where
                 &company_id,
                 email.as_deref(),
                 name,
-                Utc::now(),
                 include_hidden,
-                id,
-                crate::domain::auth::activity_attribution(access.receipt())?,
-                import,
+                CrmCreationContext {
+                    now: Utc::now(),
+                    id,
+                    attribution: crate::domain::auth::activity_attribution(access.receipt())?,
+                    import,
+                },
             )
             .await
     }
@@ -141,10 +145,12 @@ where
                     &access.team_id(),
                     email.as_deref(),
                     name,
-                    Utc::now(),
-                    id,
-                    crate::domain::auth::activity_attribution(access.receipt())?,
-                    import,
+                    CrmCreationContext {
+                        now: Utc::now(),
+                        id,
+                        attribution: crate::domain::auth::activity_attribution(access.receipt())?,
+                        import,
+                    },
                 )
                 .await;
         };
@@ -157,10 +163,12 @@ where
                 &access.team_id(),
                 company_address,
                 name,
-                Utc::now(),
-                id,
-                crate::domain::auth::activity_attribution(access.receipt())?,
-                import,
+                CrmCreationContext {
+                    now: Utc::now(),
+                    id,
+                    attribution: crate::domain::auth::activity_attribution(access.receipt())?,
+                    import,
+                },
             )
             .await
     }

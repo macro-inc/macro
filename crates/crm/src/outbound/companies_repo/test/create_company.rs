@@ -1,5 +1,5 @@
 use super::helpers::*;
-use crate::domain::companies_repo::CompaniesRepository;
+use crate::domain::companies_repo::{CompaniesRepository, CrmCreationContext};
 use crate::domain::model::CrmError;
 use crate::outbound::companies_repo::CompaniesRepositoryImpl;
 use chrono::Utc;
@@ -19,23 +19,27 @@ async fn manual_company_replays_by_record_id(pool: PgPool) -> anyhow::Result<()>
             &team_id,
             Some("example.com"),
             "Company",
-            now,
-            Some(id),
-            activity::Attribution::direct(activity::Actor::new_from_bot(
-                bot_id::MACRO_SYSTEM_BOT_ID
-            )),
-            None,
+            CrmCreationContext {
+                now,
+                id: Some(id),
+                attribution: activity::Attribution::direct(activity::Actor::new_from_bot(
+                    bot_id::MACRO_SYSTEM_BOT_ID,
+                )),
+                import: None,
+            },
         ),
         repo.create_company_for_team_with_id(
             &team_id,
             Some("example.com"),
             "Company",
-            now,
-            Some(id),
-            activity::Attribution::direct(activity::Actor::new_from_bot(
-                bot_id::MACRO_SYSTEM_BOT_ID
-            )),
-            None,
+            CrmCreationContext {
+                now,
+                id: Some(id),
+                attribution: activity::Attribution::direct(activity::Actor::new_from_bot(
+                    bot_id::MACRO_SYSTEM_BOT_ID,
+                )),
+                import: None,
+            },
         ),
     )?;
     assert_eq!(first.company.id, id);
@@ -392,10 +396,14 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_record(
         &team_id,
         None,
         "Imported",
-        now,
-        Some(reservation.record_id),
-        activity::Attribution::direct(activity::Actor::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID)),
-        mark.clone(),
+        CrmCreationContext {
+            now,
+            id: Some(reservation.record_id),
+            attribution: activity::Attribution::direct(activity::Actor::new_from_bot(
+                bot_id::MACRO_SYSTEM_BOT_ID,
+            )),
+            import: mark.clone(),
+        },
     )
     .await?;
     sqlx::query!(
@@ -410,12 +418,14 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_record(
             &team_id,
             None,
             "Imported",
-            now,
-            Some(reservation.record_id),
-            activity::Attribution::direct(activity::Actor::new_from_bot(
-                bot_id::MACRO_SYSTEM_BOT_ID,
-            )),
-            mark,
+            CrmCreationContext {
+                now,
+                id: Some(reservation.record_id),
+                attribution: activity::Attribution::direct(activity::Actor::new_from_bot(
+                    bot_id::MACRO_SYSTEM_BOT_ID,
+                )),
+                import: mark,
+            },
         )
         .await;
 

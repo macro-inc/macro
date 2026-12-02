@@ -22,7 +22,9 @@ pub(crate) use email_policy::merge_rules::MemberRules;
 mod previews;
 
 use crate::domain::{
-    companies_repo::{CompaniesRepository, CrmCompanyListSort, CrmCompanySoupCursor},
+    companies_repo::{
+        CompaniesRepository, CrmCompanyListSort, CrmCompanySoupCursor, CrmCreationContext,
+    },
     import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest},
     model::{
         CrmAddressStatus, CrmBlockedDomain, CrmCompany, CrmCompanyContactsPage,
@@ -1261,20 +1263,19 @@ impl CompaniesRepositoryImpl {
     /// Inserts a `manually_created` contact for the team. With
     /// an email-domain destination, the contact goes under the company for its email
     /// domain when [`Self::company_for_manual_contact`] names one.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the team-contact creates' parameters plus the import mark"
-    )]
     async fn insert_manual_contact(
         &self,
         team_id: &uuid::Uuid,
         destination: ContactDestination<'_>,
         name: &str,
-        now: DateTime<Utc>,
-        id: Option<uuid::Uuid>,
-        attribution: activity::Attribution,
-        import: Option<ImportMark>,
+        context: CrmCreationContext,
     ) -> Result<CrmContact, CrmError> {
+        let CrmCreationContext {
+            now,
+            id,
+            attribution,
+            import,
+        } = context;
         let (email, file_by_domain) = match destination {
             ContactDestination::Unfiled(email) => (email, false),
             ContactDestination::EmailDomain(email) => (Some(email), true),
@@ -1569,21 +1570,10 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         team_id: &uuid::Uuid,
         email: Option<&str>,
         name: &str,
-        now: DateTime<Utc>,
-        id: Option<uuid::Uuid>,
-        attribution: activity::Attribution,
-        import: Option<ImportMark>,
+        context: CrmCreationContext,
     ) -> Result<CrmContact, CrmError> {
-        self.insert_manual_contact(
-            team_id,
-            ContactDestination::Unfiled(email),
-            name,
-            now,
-            id,
-            attribution,
-            import,
-        )
-        .await
+        self.insert_manual_contact(team_id, ContactDestination::Unfiled(email), name, context)
+            .await
     }
 
     #[tracing::instrument(skip_all, fields(%team_id, filed = tracing::field::Empty), err)]
@@ -1592,20 +1582,14 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         team_id: &uuid::Uuid,
         email: &str,
         name: &str,
-        now: DateTime<Utc>,
-        id: Option<uuid::Uuid>,
-        attribution: activity::Attribution,
-        import: Option<ImportMark>,
+        context: CrmCreationContext,
     ) -> Result<CrmContact, CrmError> {
         let contact = self
             .insert_manual_contact(
                 team_id,
                 ContactDestination::EmailDomain(email),
                 name,
-                now,
-                id,
-                attribution,
-                import,
+                context,
             )
             .await?;
         tracing::Span::current().record("filed", contact.company_id.is_some());
@@ -1648,11 +1632,14 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         team_id: &uuid::Uuid,
         domain: Option<&str>,
         name: &str,
-        now: DateTime<Utc>,
-        id: Option<uuid::Uuid>,
-        attribution: activity::Attribution,
-        import: Option<ImportMark>,
+        context: CrmCreationContext,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
+        let CrmCreationContext {
+            now,
+            id,
+            attribution,
+            import,
+        } = context;
         let normalized_domain = domain.map(str::to_ascii_lowercase);
 
         let mut tx = self
@@ -1752,19 +1739,21 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip_all, fields(%team_id, %company_id), err)]
-    #[allow(clippy::too_many_arguments)]
     async fn create_contact_for_company_with_id(
         &self,
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         email: Option<&str>,
         name: &str,
-        now: DateTime<Utc>,
         include_hidden: bool,
-        id: Option<uuid::Uuid>,
-        attribution: activity::Attribution,
-        import: Option<ImportMark>,
+        context: CrmCreationContext,
     ) -> Result<CrmContact, CrmError> {
+        let CrmCreationContext {
+            now,
+            id,
+            attribution,
+            import,
+        } = context;
         let normalized_email = email.map(str::to_ascii_lowercase);
 
         let mut tx = self

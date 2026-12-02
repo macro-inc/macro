@@ -12,7 +12,9 @@ pub use create_as::ImportContactParent;
 
 use crate::domain::{
     auth::{CrmCompanyReceipt, CrmContactReceipt, CrmTeamReceipt},
-    companies_repo::{CompaniesRepository, CrmCompanyListSort, CrmCompanySoupCursor},
+    companies_repo::{
+        CompaniesRepository, CrmCompanyListSort, CrmCompanySoupCursor, CrmCreationContext,
+    },
     company_domains::{CompanyDomainEditor, CompanyDomainUpdate},
     company_metadata_resolver::{CompanyMetadataResolver, DomainResolution},
     generic_email_domains::{is_generic_email_domain, is_personal_email_domain},
@@ -1167,10 +1169,12 @@ where
                 &access.team_id(),
                 domain.as_deref(),
                 name,
-                Utc::now(),
-                manual_create_id(access.team_id(), "company", request_id),
-                attribution,
-                None,
+                CrmCreationContext {
+                    now: Utc::now(),
+                    id: manual_create_id(access.team_id(), "company", request_id),
+                    attribution,
+                    import: None,
+                },
             )
             .await
     }
@@ -1200,11 +1204,13 @@ where
                 &company_id,
                 email.as_deref(),
                 name,
-                Utc::now(),
                 include_hidden,
-                manual_create_id(team_id, "contact", request_id),
-                attribution,
-                None,
+                CrmCreationContext {
+                    now: Utc::now(),
+                    id: manual_create_id(team_id, "contact", request_id),
+                    attribution,
+                    import: None,
+                },
             )
             .await
     }
@@ -1779,10 +1785,12 @@ where
                     &access.team_id(),
                     email.as_deref(),
                     name,
-                    Utc::now(),
-                    id,
-                    attribution,
-                    None,
+                    CrmCreationContext {
+                        now: Utc::now(),
+                        id,
+                        attribution,
+                        import: None,
+                    },
                 )
                 .await;
         };
@@ -1795,10 +1803,12 @@ where
                 &access.team_id(),
                 company_address,
                 name,
-                Utc::now(),
-                id,
-                attribution,
-                None,
+                CrmCreationContext {
+                    now: Utc::now(),
+                    id,
+                    attribution,
+                    import: None,
+                },
             )
             .await
     }
