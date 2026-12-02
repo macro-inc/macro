@@ -67,7 +67,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     edited: `
       putAgentAutoArchivePreferences putAgentCodingPreferences putAgentSandboxSize chooseAgentMode
       putAgentSessionAutoArchive updateAgentSessionPermissions editQueuedAction
-      putAgentSessionSandboxSize
+      putAgentSessionSandboxSize setAgentNextWake
     `,
     renamed: 'renameAgentSession',
     archived: 'setAgentSessionArchived',

@@ -14,7 +14,7 @@ use crate::{
     },
 };
 
-use chrono::Utc;
+use chrono::DateTime;
 use models_opensearch::{OpenSearchEntityType, SearchEntityType, SearchIndex};
 use models_search_cursor::{SearchCursorOption, SearchMethodCursor};
 use opensearch_query_builder::*;
@@ -360,7 +360,8 @@ fn build_channel_cursor(last: &SearchHit, mode: ChannelSortMode) -> Option<Searc
     match mode {
         ChannelSortMode::Message => Some(SearchMethodCursor::UpdatedAt {
             entity_id: last.entity_id,
-            updated_at: last.updated_at.unwrap_or_else(Utc::now),
+            // A message without a time sorts at 0 (`updated_at_sort`).
+            updated_at: last.updated_at.unwrap_or(DateTime::UNIX_EPOCH),
             hit_id: last.hit_id(),
         }),
         ChannelSortMode::Thread => match &last.goto {

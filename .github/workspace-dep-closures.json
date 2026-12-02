@@ -1007,6 +1007,7 @@
       "crates/computer_id",
       "crates/computer_screen",
       "crates/computer_types",
+      "crates/computer_wake_client",
       "crates/connect_client",
       "crates/connection",
       "crates/connection_gateway_client",
@@ -1401,11 +1402,13 @@
       "crates/workspace-hack"
     ],
     "agent_mailbox": [
+      "crates/agent_credentials",
       "crates/agent_mailbox",
       "crates/bot_id",
       "crates/bot_token",
       "crates/cowlike",
       "crates/email_validator",
+      "crates/feature_flags",
       "crates/harness_id",
       "crates/harness_token",
       "crates/macro_auth",
@@ -1418,6 +1421,7 @@
       "crates/model-error-response",
       "crates/model_user",
       "crates/remote_env_var",
+      "crates/user_api_key",
       "crates/workspace-hack"
     ],
     "agent_mailbox_fake_vendor": [
@@ -5009,6 +5013,18 @@
       "crates/computer_types",
       "crates/workspace-hack"
     ],
+    "computer_wake_client": [
+      "crates/computer_wake_client",
+      "crates/cowlike",
+      "crates/macro_auth",
+      "crates/macro_env",
+      "crates/macro_env_var",
+      "crates/macro_service_urls",
+      "crates/macro_tower_layers",
+      "crates/macro_user_id",
+      "crates/remote_env_var",
+      "crates/workspace-hack"
+    ],
     "connect_client": [
       "crates/connect_client",
       "crates/macro_tower_layers",
@@ -7637,6 +7653,7 @@
       "crates/activity",
       "crates/agent",
       "crates/agent_correlation",
+      "crates/agent_credentials",
       "crates/agent_mailbox",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -7753,6 +7770,7 @@
       "crates/system_properties",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/user_api_key",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
@@ -14177,6 +14195,7 @@
       "crates/activity",
       "crates/agent",
       "crates/agent_correlation",
+      "crates/agent_credentials",
       "crates/ai_toolset",
       "crates/ai_usage",
       "crates/attachment",
@@ -14246,6 +14265,7 @@
       "crates/share_permission_db_utils",
       "crates/single_flight",
       "crates/system_properties",
+      "crates/user_api_key",
       "crates/user_quota",
       "crates/workspace-hack"
     ],

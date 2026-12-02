@@ -3,12 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@app/lib/i18n', () => ({
   t: (key: string, values?: Record<string, string>) =>
     values ? `${key} ${JSON.stringify(values)}` : key,
+  formatLocale: () => 'en',
 }));
 
 import {
   searchStarterApplies,
   searchStarterLabel,
-  searchStarterValue,
+  searchStarterValues,
   startSearchOperator,
 } from './search-starters';
 
@@ -31,6 +32,23 @@ describe('startSearchOperator', () => {
     );
   });
 
+  it('keeps types the search joins as alternatives and starts another', () => {
+    expect(
+      startSearchOperator('hello type:task OR type:doc world', 'type')
+    ).toBe('hello type:task OR type:doc world type:');
+    expect(startSearchOperator('type:task type:meeting', 'type')).toBe(
+      'type:task type:meeting type:'
+    );
+    // The type still being typed goes, so the new one is the one at the end.
+    expect(startSearchOperator('type:task OR type:doc type:ca', 'type')).toBe(
+      'type:task OR type:doc type:'
+    );
+    // Two names for one kind are one type, edited as one.
+    expect(
+      startSearchOperator('type:event OR type:meeting launch', 'type')
+    ).toBe('launch type:');
+  });
+
   it('toggles Unread', () => {
     expect(startSearchOperator('launch', 'unread')).toBe('launch is:unread ');
     expect(startSearchOperator('is:unread launch', 'unread')).toBe('launch ');
@@ -41,9 +59,6 @@ describe('startSearchOperator', () => {
     expect(startSearchOperator('tag:“Q3 launch” hello', 'tag')).toBe(
       'hello tag:'
     );
-    expect(
-      startSearchOperator('hello type:task OR type:doc world', 'type')
-    ).toBe('hello world type:');
     // A token the search reads as a word stays.
     expect(startSearchOperator('type:banana launch', 'type')).toBe(
       'type:banana launch type:'
@@ -72,7 +87,7 @@ describe('searchStarterLabel', () => {
   const label = (
     text: string,
     starter: Parameters<typeof startSearchOperator>[1]
-  ) => searchStarterLabel(starter, searchStarterValue(text, starter));
+  ) => searchStarterLabel(starter, searchStarterValues(text, starter));
 
   it('names the starter until the text sets a value', () => {
     expect(label('launch', 'from')).toBe('searchOperators.starterFrom');
@@ -98,6 +113,18 @@ describe('searchStarterLabel', () => {
       'searchOperators.after {"date":"2026/06/01"}'
     );
   });
+
+  it('names every type the search reads as an alternative, each kind once', () => {
+    expect(label('type:task OR type:meeting', 'type')).toBe(
+      'searchOperators.typeTask or searchOperators.typeCalendar'
+    );
+    expect(label('launch type:doc type:task type:pdf', 'type')).toBe(
+      'searchOperators.typeDoc, searchOperators.typeTask, or pdf'
+    );
+    expect(label('type:event OR type:meeting', 'type')).toBe(
+      'searchOperators.typeCalendar'
+    );
+  });
 });
 
 it("reads a bound tag as the Tag starter's value, and takes it out", () => {
@@ -105,9 +132,9 @@ it("reads a bound tag as the Tag starter's value, and takes it out", () => {
     token: 'tag:"🎉"',
     tags: [{ propertyId: 'prop-1', optionId: 'opt-1' }],
   };
-  expect(searchStarterValue('tag:"🎉" launch', 'tag', [binding])?.value).toBe(
-    '🎉'
-  );
+  expect(
+    searchStarterValues('tag:"🎉" launch', 'tag', [binding]).at(-1)?.value
+  ).toBe('🎉');
   expect(startSearchOperator('tag:"🎉" launch', 'tag', [binding])).toBe(
     'launch tag:'
   );

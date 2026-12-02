@@ -475,7 +475,10 @@ dialog on Bring your AI (see the Macro computers walkthrough in
 inviter with the agent instead (`agent { userId, name }`): "<name> is ready",
 with **Message <name>** and, for owners and admins, **Connect Claude plan**, or
 "<name> couldn't be set up" with **Retry**; opening it goes to the DM or to
-Team → Members (see Agent teammates in [settings.md](settings.md)).
+Team → Members (see Agent teammates in [settings.md](settings.md)). With
+`enable-agent-teammates` off (or not loaded yet) the agent's setup toast is not
+shown, and opening its inbox row reopens the computer in Settings → Computers
+like any other computer.
 
 ### Agent sessions
 
