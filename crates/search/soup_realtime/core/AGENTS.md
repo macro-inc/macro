@@ -15,9 +15,10 @@ access and agent-session adapters are `crates/search/soup_realtime/outbound`.
 ## Start here
 
 - `src/service.rs`: resolves the current accessors of a batch of patches in
-  one access lookup plus an uncached roster read per channel whose membership
-  changed, publishes one `Patch` per recipient to `macro.soup`, and
-  runs the subscription fan-out.
+  one access lookup plus an uncached accessor read per entity a removal names
+  former accessors of, keeps those who can see an entity again out of its
+  former accessors' patch, publishes one `Patch` per recipient to
+  `macro.soup`, and runs the subscription fan-out.
 - `src/models.rs` + `src/ports.rs`: the `Patch<Entity>` shape and the ports
   the service depends on.
 

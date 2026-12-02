@@ -10,18 +10,19 @@ ports = ["dep:serde_json", "dep:url"]
 ingestion = [
   "dep:agent_session_core", "dep:agent_trigger_core", "dep:channels_core",
   "dep:call_core", "dep:documents_core", "dep:entity_access_core", "dep:futures",
-  "dep:user_events", "dep:password_events", "dep:uuid", "ports",
+  "dep:user_events", "dep:password_events", "dep:agent_mail_events", "dep:uuid", "ports",
 ]
 stream = ["dep:opentelemetry", "dep:tokio", "dep:tracing-opentelemetry", "ingestion"]
 schema = [
   "dep:channels_core", "dep:documents_core", "dep:utoipa",
   "agent_session_core/schema", "call_core/inbound", "channels_core/schema",
   "documents_core/schema", "messages_core/schema", "user_events/schema",
-  "password_events/schema", "ports",
+  "password_events/schema", "agent_mail_events/schema", "ports",
 ]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_mail_events = { workspace = true, optional = true }
 agent_session_core = { workspace = true, default-features = false, optional = true }
 agent_trigger_core = { workspace = true, optional = true }
 anyhow = { workspace = true }

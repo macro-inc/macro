@@ -15,7 +15,8 @@ before changing ingestion or delivery behavior.
 - `inbound/src/kafka_consumer.rs` / `kafka_stream_consumer.rs`: ingestion
   consumers for `macro.documents`, `macro.channels`, `macro.messages`,
   `macro.webhooks`, `macro.agent_sessions`, `macro.agent_session_lifecycle`,
-  `macro.users`, and `macro.call_notifications`.
+  `macro.users`, `macro.call_notifications`, `macro.passwords`, and
+  `macro.agent_mail`.
 - `core/src/stream.rs` / `inbound/src/stream_router.rs`: the live SSE
   stream. `StreamFeed` keeps two minutes of events (shared `Arc`s) for
   clients that ask `resume=true` with a `Last-Event-ID` (`StreamCursor`);
@@ -47,7 +48,8 @@ before changing ingestion or delivery behavior.
   retains its original normal Documents facade requests. The composition
   facade retains the original Call and Documents requests for ingestion without inbound,
   so every public feature path keeps its existing activation.
-- The flat `password_events` and `user_events` contracts use the broker core.
+- The flat `password_events`, `user_events` and `agent_mail_events` contracts
+  use the broker core.
   Keep their existing flat contract identities intact.
 - Adapters use `kafka_util`, `rdkafka`, `rate_limit`, SQLx, HTTP, and SQS.
 - Used by: `services/document_storage_service`, `crates/agents/macrod`.
@@ -56,8 +58,9 @@ before changing ingestion or delivery behavior.
 
 - Add a new ingestible event: `core/src/ingestion.rs` (match rule) →
   `inbound/src/kafka_consumer.rs` and `kafka_stream_consumer.rs`
-  (subscribe/decode) → README's event table. Private call notifications
-  match only the named user's personal workspace and stream.
+  (subscribe/decode) → README's event table. Private call notifications,
+  password and agent mail events match only the addressed user's personal
+  workspace and stream.
 - Stream audiences: `StreamAudience` in `core/src/stream.rs`. `ContactsOf`
   (the user plus everyone who has the user in their directory) is decided per
   subscriber by one exact `WebhookContactChecker::is_contact(subscriber, user)`

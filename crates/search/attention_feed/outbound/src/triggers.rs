@@ -57,7 +57,7 @@ fn activity_trigger(
                 ])
             })
         }
-        ActivitySubscriptionUpdate::Invalidated => Some(FeedTrigger::Invalidated),
+        ActivitySubscriptionUpdate::Invalidated { .. } => Some(FeedTrigger::Invalidated),
     }
 }
 

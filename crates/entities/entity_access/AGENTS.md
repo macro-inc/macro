@@ -46,6 +46,9 @@ depended-on crates in the backend.
   If its users are exactly its `entity_access` grants, also list it in
   `GRANT_AUDIENCE_KINDS` (`core/src/service.rs`) so bulk lookups group it; otherwise
   it falls back to one lookup per entity.
+  Initiative patch audiences also include the owner's current team when the
+  initiative's link is `TEAM`, matching Soup's `initiative/by_ids.sql`.
+  Route single and batched initiative audiences through the same current read.
 - Depend on `entity_access_outbound` only where you construct
   `PgAccessRepository` (composition roots, and tests as a dev-dependency);
   domain crates take the `AccessRepository`/`EntityAccessService` ports.
@@ -97,6 +100,13 @@ the entity-access domain service.
   `get_entity_users`. Channel rosters there are cached for 10 s per process
   (`get_channel_users`); `get_current_channel_users` reads one now, for a
   caller reacting to a membership change (`soup_realtime`).
+  `get_current_entity_users` is the uncached single-entity read (grant kinds,
+  with an initiative's TEAM link, and channels) for a caller comparing an
+  audience around its own access change (document and initiative
+  `lost_access`, Soup former accessors); `outbound/tests/current_entity_users.rs`
+  proves it skips the cache and includes the TEAM link.
+  `users_left_out` diffs those reads and names at most `MAX_NAMED_LEFT_OUT`
+  users, so the event stays under the broker's size limit.
   Fresh rosters walk the active-membership index in 500-user pages inside
   one read-only snapshot so imports and membership changes reach every member.
   `outbound/tests/current_channel_users.rs` runs with that cache on.

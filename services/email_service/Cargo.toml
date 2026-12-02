@@ -98,10 +98,12 @@ sfs_delete = []
 [dependencies]
 agent_correlation = { workspace = true, features = ["http", "postgres"] }
 agent_credentials = { workspace = true, features = ["postgres"] }
+agent_harness_service_url = { workspace = true }
 agent_mailbox = { workspace = true, features = ["inbound", "outbound"] }
 calendar_events = { workspace = true, features = ["gateway-refresh", "google", "inbound", "postgres", "schema"] }
 anyhow = { workspace = true }
 authentication_service_client = { workspace = true }
+computer_wake_client = { workspace = true }
 email_thread_id = { workspace = true }
 macro_aws_config = { workspace = true, features = ["s3", "sqs"] }
 aws-sdk-s3 = { workspace = true }
@@ -115,6 +117,7 @@ chrono = { workspace = true }
 cloudfront_sign = { workspace = true }
 connection_gateway_client = { workspace = true }
 crm = { workspace = true, default-features = true }
+strum = { workspace = true }
 unfurl = { workspace = true, features = ["outbound"] }
 document_storage_service_client = { workspace = true }
 doppler-config = { workspace = true }

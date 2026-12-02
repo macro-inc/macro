@@ -37,6 +37,7 @@ inbound = [
   "rate_limit/axum",
   "user_events/schema",
   "password_events/schema",
+  "agent_mail_events/schema",
   "webhook_core/schema",
 ]
 ingestion = [
@@ -64,6 +65,7 @@ worker = ["dep:tokio", "webhook_core/ports"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_mail_events = { workspace = true }
 agent_session = { workspace = true, optional = true }
 agent_trigger = { workspace = true, optional = true }
 anyhow = { workspace = true }

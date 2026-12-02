@@ -1666,7 +1666,8 @@ taps; a tap on the bar's empty space reaches the page under it.
 Overview is the routine as a page:
 its icon (the same one the top bar shows: the icon chosen for it in its colour,
 else the icon of its first trigger, such as a clock for a schedule or an
-envelope for email), an editable title, an editable description (**Add a description…**;
+envelope for email) on the tile its list card shows (`RoutineTile`: tinted by
+its colour or its trigger's area, grey while off), an editable title, an editable description (**Add a description…**;
 saves on blur or Enter, Escape discards, up to 1000 characters; a drafted
 routine starts with the sentence it was drafted from, a template's with the
 template's description), then a line with the **Enabled** switch (disabled

@@ -313,7 +313,8 @@ The banner stays visible as partial results arrive and disappears when sync fini
 A routine sync of an already imported account never shows it.
 With the GraphQL calendar cache, months already in the cache fetch nothing, so
 the client reads the status itself: when the cache starts, whenever it catches
-up with the server (reconnect, coming online, becoming visible, a cache reset),
+up with the server (a Soup or gateway reconnect, coming online, becoming
+visible after five minutes hidden, a cache reset),
 and every minute while the server says syncing. Verify a reload during an
 import: load the calendar while the server reports syncing, let the background
 backfill settle, reload the same tab, and confirm the banner is back.

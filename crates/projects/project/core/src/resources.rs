@@ -33,6 +33,10 @@ pub trait InitiativeResources: std::fmt::Debug + Send + Sync + 'static {
     /// Clean up properties after the initiative is deleted using its already-verified capability:
     /// its own values, and the Project values that put tasks in it.
     fn purge(&self, receipt: EntityAccessReceipt<EditAccessLevel>) -> ResourceFuture<'_, ()>;
+    /// Users who can see the initiative now, the audience its realtime updates
+    /// reach. Read before and after a change that can narrow access, to name
+    /// the users it left out.
+    fn audience(&self, id: InitiativeId) -> ResourceFuture<'_, Vec<MacroUserIdStr<'static>>>;
     /// Tasks whose Project property names the initiative, in id order. Callers authorize each
     /// task before showing it.
     fn project_tasks(&self, id: InitiativeId) -> ResourceFuture<'_, Vec<String>>;

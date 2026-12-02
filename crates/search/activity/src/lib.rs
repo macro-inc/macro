@@ -17,13 +17,14 @@ pub use activity_inbound as inbound;
 #[cfg(any(feature = "outbound", feature = "consumer"))]
 pub use activity_outbound as outbound;
 
-pub use domain::events::{ActivityMacroEvent, ActivityTopicEvent, ActivityWireRow};
+pub use domain::events::{ActivityMacroEvent, ActivityTopicEvent, ActivityWireRow, PurgeRecipient};
 
 pub use domain::models::{
     AccessRequest, Action, ActionDecodeError, ActionTag, Activity, ActivityRecord, ActivitySource,
     Actor, AppearanceChange, AppearanceUpdate, Attribution, CallStart, CommonAction,
     DomainActivity, EntityType, Ingest, InitiativeTaskChange, NON_TOUCH_ACTION_TAGS,
-    ParticipantChange, PropertyChange, RecordedAction, VIEW_ACTION_TAGS, activity_id, event_time,
+    ParticipantChange, PropertyChange, PurgedActivity, RecordedAction, VIEW_ACTION_TAGS, activity_id,
+    event_time,
 };
 
 pub use domain::overview::{

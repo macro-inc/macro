@@ -9,12 +9,27 @@ default = []
 inbound = ["wire", "dep:agent_mailbox_inbound"]
 wire = ["agent_mailbox_core/wire"]
 outbound = ["dep:agent_mailbox_outbound"]
+# The operator tool that registers the provider's webhook.
+register-webhook = [
+  "dep:clap",
+  "dep:dead_simple_api_url",
+  "dep:email_service_url",
+  "dep:macro_env",
+  "dep:tokio",
+  "inbound",
+  "outbound",
+]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 agent_mailbox_core = { workspace = true, default-features = false }
 agent_mailbox_inbound = { workspace = true, default-features = false, optional = true }
 agent_mailbox_outbound = { workspace = true, default-features = false, optional = true }
+clap = { workspace = true, optional = true, features = ["derive", "env"] }
+dead_simple_api_url = { workspace = true, optional = true }
+email_service_url = { workspace = true, optional = true }
+macro_env = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true, features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]
 agent_mailbox = { workspace = true, features = ["inbound", "outbound"] }
@@ -32,3 +47,7 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tower = { workspace = true }
 urlencoding = { workspace = true }
 uuid = { workspace = true, features = ["v5", "v7"] }
+
+[[bin]]
+name = "register_deadsimple_webhook"
+required-features = ["register-webhook"]

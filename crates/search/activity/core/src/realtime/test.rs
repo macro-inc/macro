@@ -206,36 +206,180 @@ async fn reports_slow_consumer_subscription_exit() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn purge_invalidates_unrelated_subscribers_without_entity_access_data() {
+async fn purge_reaches_only_its_recipients_with_their_entity_ids() {
+    let subject = user("subject");
+    let teammate = user("teammate");
     let consumer = FakeConsumer {
-        messages: Mutex::new(VecDeque::from([
-            Ok(ActivityTopicEvent::Invalidated),
-            Ok(ActivityTopicEvent::Invalidated),
-        ])),
+        messages: Mutex::new(VecDeque::from([Ok(ActivityTopicEvent::Purged {
+            recipients: vec![
+                PurgeRecipient {
+                    user_id: subject.as_ref().to_owned(),
+                    entity_ids: vec!["doc-1".to_owned()],
+                },
+                PurgeRecipient {
+                    user_id: teammate.as_ref().to_owned(),
+                    entity_ids: Vec::new(),
+                },
+            ],
+        })])),
         calls: Arc::new(AtomicUsize::new(0)),
     };
     let service = Arc::new(ActivityRealtimeConsumerService::new(consumer));
-    let mut one = service.subscribe(user("former-viewer"));
-    let mut two = service.subscribe(user("other-viewer"));
+    let mut subject = service.subscribe(subject);
+    let mut teammate = service.subscribe(teammate);
+    let mut unrelated = service.subscribe(user("unrelated"));
     let task = tokio::spawn({
         let service = service.clone();
         async move { service.run().await }
     });
     task.await.unwrap().expect_err("test consumer stops");
-    assert!(matches!(
-        one.recv().await,
-        Some(ActivitySubscriptionUpdate::Invalidated)
-    ));
-    assert!(matches!(
-        two.recv().await,
-        Some(ActivitySubscriptionUpdate::Invalidated)
-    ));
+
+    let Some(ActivitySubscriptionUpdate::Invalidated { entity_ids }) = subject.recv().await else {
+        panic!("subject is told");
+    };
+    assert_eq!(entity_ids, Some(vec!["doc-1".to_owned()]));
+    let Some(ActivitySubscriptionUpdate::Invalidated { entity_ids }) = teammate.recv().await else {
+        panic!("teammate is told");
+    };
+    assert_eq!(entity_ids, Some(Vec::new()));
     assert!(
-        tokio::time::timeout(Duration::from_millis(1), one.recv())
+        tokio::time::timeout(Duration::from_millis(1), unrelated.recv())
             .await
             .is_err(),
-        "bursts coalesce"
+        "a user who held none of the rows hears nothing"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_purge_reaches_a_subscriber_whose_update_queue_is_full() {
+    let viewer = user("viewer");
+    let consumer = FakeConsumer {
+        messages: Mutex::new(VecDeque::new()),
+        calls: Arc::new(AtomicUsize::new(0)),
+    };
+    let service = ActivityRealtimeConsumerService::new(consumer);
+    let mut subscription = service.subscribe(viewer.clone());
+    for _ in 0..SUBSCRIBER_BUFFER_CAPACITY.get() {
+        let record = wire_row(&viewer, "doc-1").into_record().expect("decodes");
+        service
+            .broadcasts
+            .publish(
+                &viewer,
+                ActivitySubscriptionUpdate::Updated(Arc::new(record)),
+            )
+            .expect("the queue has room");
+        tokio::task::yield_now().await;
+    }
+
+    service.publish_purged(vec![PurgeRecipient {
+        user_id: viewer.as_ref().to_owned(),
+        entity_ids: vec!["doc-1".to_owned()],
+    }]);
+    tokio::task::yield_now().await;
+
+    let mut purges = 0;
+    let mut updates = 0;
+    while purges + updates < SUBSCRIBER_BUFFER_CAPACITY.get() + 1 {
+        match subscription.recv().await {
+            Some(ActivitySubscriptionUpdate::Invalidated { entity_ids }) => {
+                assert_eq!(entity_ids, Some(vec!["doc-1".to_owned()]));
+                purges += 1;
+            }
+            Some(ActivitySubscriptionUpdate::Updated(_)) => updates += 1,
+            None => panic!("the subscription ended after {updates} updates"),
+        }
+    }
+    assert_eq!((purges, updates), (1, SUBSCRIBER_BUFFER_CAPACITY.get()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_purge_sent_as_the_update_queue_closes_is_still_delivered() {
+    // Repeated: with an unordered select, the closed queue's `None` won over
+    // the waiting purge about half the time.
+    for _ in 0..32 {
+        let viewer = user("viewer");
+        let consumer = FakeConsumer {
+            messages: Mutex::new(VecDeque::new()),
+            calls: Arc::new(AtomicUsize::new(0)),
+        };
+        let service = ActivityRealtimeConsumerService::new(consumer);
+        let mut subscription = service.subscribe(viewer.clone());
+        for _ in 0..=SUBSCRIBER_BUFFER_CAPACITY.get() {
+            let record = wire_row(&viewer, "doc-1").into_record().expect("decodes");
+            let _ = service.broadcasts.publish(
+                &viewer,
+                ActivitySubscriptionUpdate::Updated(Arc::new(record)),
+            );
+            tokio::task::yield_now().await;
+        }
+        for _ in 0..SUBSCRIBER_BUFFER_CAPACITY.get() {
+            assert!(matches!(
+                subscription.recv().await,
+                Some(ActivitySubscriptionUpdate::Updated(_))
+            ));
+        }
+
+        service.publish_purged(vec![PurgeRecipient {
+            user_id: viewer.as_ref().to_owned(),
+            entity_ids: vec!["doc-1".to_owned()],
+        }]);
+
+        assert!(matches!(
+            subscription.recv().await,
+            Some(ActivitySubscriptionUpdate::Invalidated {
+                entity_ids: Some(_)
+            })
+        ));
+        assert!(
+            subscription.recv().await.is_none(),
+            "then the closed queue ends it"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_subscriber_behind_on_purges_refreshes_everything() {
+    let viewer = user("viewer");
+    let consumer = FakeConsumer {
+        messages: Mutex::new(VecDeque::new()),
+        calls: Arc::new(AtomicUsize::new(0)),
+    };
+    let service = ActivityRealtimeConsumerService::new(consumer);
+    let mut subscription = service.subscribe(viewer.clone());
+    for n in 0..=PURGE_BUFFER_CAPACITY {
+        service.publish_purged(vec![PurgeRecipient {
+            user_id: viewer.as_ref().to_owned(),
+            entity_ids: vec![format!("doc-{n}")],
+        }]);
+    }
+
+    assert!(matches!(
+        subscription.recv().await,
+        Some(ActivitySubscriptionUpdate::Invalidated { entity_ids: None })
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_older_producers_invalidation_refreshes_every_subscriber() {
+    let consumer = FakeConsumer {
+        messages: Mutex::new(VecDeque::from([Ok(ActivityTopicEvent::Invalidated)])),
+        calls: Arc::new(AtomicUsize::new(0)),
+    };
+    let service = Arc::new(ActivityRealtimeConsumerService::new(consumer));
+    let mut one = service.subscribe(user("one"));
+    let mut two = service.subscribe(user("two"));
+    let task = tokio::spawn({
+        let service = service.clone();
+        async move { service.run().await }
+    });
+    task.await.unwrap().expect_err("test consumer stops");
+
+    for subscription in [&mut one, &mut two] {
+        assert!(matches!(
+            subscription.recv().await,
+            Some(ActivitySubscriptionUpdate::Invalidated { entity_ids: None })
+        ));
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -257,7 +401,7 @@ async fn large_recorded_batch_refreshes_without_disconnect() {
     task.await.unwrap().expect_err("test consumer stops");
     assert!(matches!(
         receiver.recv().await,
-        Some(ActivitySubscriptionUpdate::Invalidated)
+        Some(ActivitySubscriptionUpdate::Invalidated { entity_ids: None })
     ));
     assert!(
         tokio::time::timeout(Duration::from_millis(1), receiver.recv())

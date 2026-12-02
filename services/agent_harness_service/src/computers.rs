@@ -140,7 +140,7 @@ impl screen::tunnel::ScreenWaker for Operator {
         >,
     > {
         use screen::tunnel::ComputerPower;
-        // Asked when a screen stopped short, and before a hand-back's thaw.
+        // Asked when a screen stopped short.
         Box::pin(async move {
             Ok(
                 if screen::tunnel::ScreenWaker::awake(self)

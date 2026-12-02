@@ -25,6 +25,12 @@ impl InitiativeResources for VisibleResources {
     fn purge(&self, _: EntityAccessReceipt<EditAccessLevel>) -> ResourceFuture<'_, ()> {
         panic!("read-only fixture")
     }
+    fn audience(
+        &self,
+        _id: InitiativeId,
+    ) -> ResourceFuture<'_, Vec<macro_user_id::user_id::MacroUserIdStr<'static>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
     fn project_tasks(&self, id: InitiativeId) -> ResourceFuture<'_, Vec<String>> {
         use system_properties::SystemPropertiesService;
         let properties = system_properties::SystemPropertiesServiceImpl::new(

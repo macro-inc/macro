@@ -42,14 +42,14 @@ pub mod announcements;
 #[cfg(feature = "consumer")]
 pub mod materializer;
 
-pub use crate::events::{ActivityMacroEvent, ActivityTopicEvent, ActivityWireRow};
+pub use crate::events::{ActivityMacroEvent, ActivityTopicEvent, ActivityWireRow, PurgeRecipient};
 
 pub use crate::models::{
     AccessRequest, Action, ActionDecodeError, ActionTag, Activity, ActivityRecord, ActivitySource,
     Actor, AppearanceChange, AppearanceUpdate, Attribution, CallStart, CommonAction,
     DomainActivity, DroppedPropertyValue, EntityType, Ingest, InitiativeTaskChange,
-    MergedRecordName, NON_TOUCH_ACTION_TAGS, ParticipantChange, PropertyChange, RecordMerge,
-    RecordedAction, TimeLog, TimeLogSource, VIEW_ACTION_TAGS, activity_id, event_time,
+    MergedRecordName, NON_TOUCH_ACTION_TAGS, ParticipantChange, PropertyChange, PurgedActivity,
+    RecordMerge, RecordedAction, TimeLog, TimeLogSource, VIEW_ACTION_TAGS, activity_id, event_time,
 };
 
 pub use crate::overview::{

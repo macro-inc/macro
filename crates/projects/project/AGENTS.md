@@ -71,6 +71,14 @@ realtime appearance events do not re-ingest history.
 
 - Keep `inbound` forwarding core `schema`, including `macro_user_id/schema`: its response schemas
   include owner and member user ids even without the toolset feature.
+- An update that removes members or changes sharing reads the initiative's
+  audience before and after the write, uncached
+  (`InitiativeResources::audience`, backed by
+  `EntityAudienceLookup::get_current_entity_users`: its grants, plus the owner's
+  team while its link share is `TEAM`). It names the users it left out on
+  `initiative.updated` (`lost_access`), so Soup realtime removes the initiative
+  from their lists. A failed read never fails the write; the event then names
+  no one.
 - `axum_router/update.rs` refuses share permission changes from a scoped
   agent session (`agent_correlation::context::refuse_sharing`, 403). Member
   and assignee grants are checked where they are written

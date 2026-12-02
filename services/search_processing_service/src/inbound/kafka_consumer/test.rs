@@ -1016,6 +1016,7 @@ fn document_event_cases() -> Vec<(DocumentTopicEvent, DocumentEventDescription)>
                 project_id: None,
                 file_type: None,
                 share_permission_updated: false,
+                lost_access: Vec::new(),
             }),
             DocumentEventDescription {
                 action: DocumentIndexAction::RefreshName,
@@ -1036,6 +1037,7 @@ fn document_event_cases() -> Vec<(DocumentTopicEvent, DocumentEventDescription)>
                 project_id: Some(PROJECT_ID.to_string()),
                 file_type: None,
                 share_permission_updated: true,
+                lost_access: Vec::new(),
             }),
             DocumentEventDescription {
                 action: DocumentIndexAction::Ignore,

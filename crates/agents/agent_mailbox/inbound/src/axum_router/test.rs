@@ -59,6 +59,33 @@ impl AgentMailboxUseCases for Recording {
         self.record(format!("release {agent}"));
         Ok(())
     }
+    async fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+    ) -> Result<agent_mailbox_core::models::WakeArrivals, AgentMailboxError> {
+        self.record(format!("arrivals {agent} {after:?}"));
+        Ok(agent_mailbox_core::models::WakeArrivals { arrivals: vec![] })
+    }
+    async fn indexed_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        _: Option<&agent_mailbox_core::models::IndexCursor>,
+    ) -> Result<agent_mailbox_core::models::IndexPage, AgentMailboxError> {
+        self.record(format!("indexed {agent}"));
+        Ok(agent_mailbox_core::models::IndexPage {
+            messages: vec![],
+            next: None,
+        })
+    }
+    async fn indexed_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> Result<agent_mailbox_core::models::IndexedMessage, AgentMailboxError> {
+        self.record(format!("indexed {agent} {}", message.0));
+        Err(AgentMailboxError::NotFound)
+    }
     async fn list_messages(
         &self,
         agent: &MacroUserIdStr<'_>,

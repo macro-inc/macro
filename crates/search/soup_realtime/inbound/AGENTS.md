@@ -53,15 +53,23 @@ crate: a mapping edit rebuilds only this crate and DSS.
   names the members it had (`participant_user_ids`), and its `Deleted` patch
   goes to them as well (`SoupRealtimePatch::with_named_recipients`); events
   from before that field reach only current accessors.
+- `initiative.updated` and `document.updated` name the users a member
+  removal, sharing change or document folder move left out (`lost_access`, read by the producing
+  service before and after its write), and they get a `Deleted` patch
+  (`SoupRealtimePatch::only_for_former_accessors`). The entity's accessors are
+  read when it is delivered, uncached (`current_accessors`, once per entity in
+  a batch, and the batch's update for it uses the same read), so one given
+  access back before then hears only the update. Events from before that field
+  name no one.
 - The audience lookup answers channels from entity access's roster cache,
   up to ten seconds old, so a membership event is not routed by it alone.
   `channel.participant_added` names the added users as recipients.
   `channel.participant_removed` updates the channel for its remaining members
   and sends the removed members their own patch
-  (`SoupRealtimePatch::only_for_former_members`): `Updated` for a team or
+  (`SoupRealtimePatch::only_for_former_accessors`): `Updated` for a team or
   public channel, which they can still open unjoined, `Deleted` for a private
   channel or DM. That patch has the channel's roster read now, uncached
-  (`UserAccessExpander::current_channel_members`), once per channel in a
+  (`UserAccessExpander::current_accessors`), once per channel in a
   batch, and the members' update uses the same read: a removed member added
   back before the event is consumed gets only the members' update. Channel
   side effects publish from separate tasks, so a re-add can be published

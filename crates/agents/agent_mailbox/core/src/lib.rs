@@ -4,7 +4,9 @@
 //! restricted to that inbox.
 //!
 //! Mail is hosted by a provider behind a provider-neutral port
-//! ([`domain::ports::MailProvider`]), called with one server-side credential.
+//! ([`ports::MailProvider`]), called with one server-side credential.
+//! Mail arriving wakes the agent through [`arrivals`]: the provider's
+//! signed webhook, a screen in code, an outbox, `mail.received`, and a wake.
 //!
 //! # Architecture
 //!
@@ -14,6 +16,8 @@
 //!
 //! Models, ports, and the agent mailbox service.
 
+pub mod arrivals;
 pub mod models;
 pub mod ports;
 pub mod service;
+pub mod trace_context;
