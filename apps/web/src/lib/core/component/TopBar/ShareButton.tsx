@@ -721,7 +721,6 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
   const effectiveActiveTab = createMemo(() => {
     const tab =
       activeTab() ??
-      (props.accessTab?.initial ? 'access' : undefined) ??
       (props.requests.state()?.canReview &&
       (props.requests.state()?.pendingCount ?? 0) > 0
         ? 'people'
