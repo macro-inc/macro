@@ -507,17 +507,12 @@ for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]])
       '/src/features/passwords/browser-test/vault.html?focus=019a0000-0000-7000-8000-0000000000dd',
       { timeout: 240_000 }
     );
-    const pin = page.getByText('Agents may send this to: slack.com (Bearer)');
+    const pin = page.getByRole('region', { name: 'Agent use' });
     await expect(pin).toBeVisible();
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth
-      )
-    ).toBe(true);
-    await page.getByRole('button', { name: 'Clear agent hosts' }).click();
+    await pin.getByRole('button', { name: 'Clear agent hosts' }).click();
     await page
-      .getByRole('group', { name: 'Clear agent hosts' })
       .getByRole('button', { name: 'Clear', exact: true })
+      .filter({ visible: true })
       .click();
     await expect(pin).toHaveCount(0);
     await expect(

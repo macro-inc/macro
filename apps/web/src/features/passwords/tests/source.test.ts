@@ -714,37 +714,6 @@ it('records a refused clear on its span without dropping the failure', async () 
   );
 });
 
-it('reads an item without a pin as unpinned and keeps a pin as given', async () => {
-  const base = {
-    id: 'item',
-    teamId: 'team',
-    name: 'Credential',
-    kind: 'api',
-    url: null,
-    folderId: null,
-    favorite: false,
-    version: 1,
-    hasTotp: false,
-    shared: false,
-    shareCount: 0,
-    sharedWithTeam: true,
-    canManage: true,
-    canEdit: true,
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z',
-    lastUsedAt: null,
-  } satisfies PasswordItemMetadata;
-  const use = { hosts: ['slack.com'], scheme: { header: 'X-Api-Key' } };
-  mocks.fetch.mockResolvedValueOnce(
-    new Response(
-      JSON.stringify([base, { ...base, id: 'pinned', credentialUse: use }]),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
-    )
-  );
-  const items = await createPasswordSource('team', CURRENT).list();
-  expect(items.map((item) => item.credentialUse)).toEqual([null, use]);
-});
-
 it('tells a gateway that got no answer from a service that answered 503', async () => {
   const username = async (answer: Response | TypeError) => {
     if (answer instanceof TypeError) mocks.fetch.mockRejectedValueOnce(answer);

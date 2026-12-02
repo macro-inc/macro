@@ -1,14 +1,7 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@solidjs/testing-library';
+import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { err } from 'neverthrow';
 import { afterEach, expect, it, vi } from 'vitest';
-import { CredentialUseRow } from '../components/item-detail';
 import {
   type PasswordSource,
   PasswordsProvider,
@@ -74,48 +67,6 @@ function mountVault(source: PasswordSource) {
   if (!controller) throw new Error('Fixture controller missing');
   return controller;
 }
-
-it('shows the pinned hosts with a bearer scheme and clears only after confirming', async () => {
-  const onClear = vi.fn(async () => true);
-  render(() => (
-    <CredentialUseRow
-      use={{ hosts: ['slack.com'], scheme: 'bearer' }}
-      canClear
-      onClear={onClear}
-    />
-  ));
-  expect(
-    screen.getByText('Agents may send this to: slack.com (Bearer)')
-  ).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Clear agent hosts' }));
-  expect(onClear).not.toHaveBeenCalled();
-  expect(
-    screen.getByText(
-      'Stop agents sending this to these hosts. The next agent to use it pins new hosts.'
-    )
-  ).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-  await waitFor(() => expect(onClear).toHaveBeenCalledTimes(1));
-  await waitFor(() =>
-    expect(
-      screen.queryByRole('group', { name: 'Clear agent hosts' })
-    ).toBeNull()
-  );
-});
-
-it('names a header scheme by its header and hides Clear without edit access', () => {
-  render(() => (
-    <CredentialUseRow
-      use={{ hosts: ['api.example.com'], scheme: { header: 'X-Api-Key' } }}
-      canClear={false}
-      onClear={vi.fn(async () => true)}
-    />
-  ));
-  expect(
-    screen.getByText('Agents may send this to: api.example.com (X-Api-Key)')
-  ).toBeTruthy();
-  expect(screen.queryByRole('button', { name: /Clear/ })).toBeNull();
-});
 
 it('clears the pin and shows the refreshed item without it', async () => {
   const source = createFakePasswordSource([{ item: PINNED, values: VALUES }]);

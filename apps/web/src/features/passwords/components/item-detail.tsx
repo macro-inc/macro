@@ -8,7 +8,7 @@ import CopyIcon from '@icon/system/regular/copy.svg';
 import EyeIcon from '@icon/system/regular/eye.svg';
 import EyeSlashIcon from '@icon/system/regular/eye-slash.svg';
 import StarIcon from '@icon/system/regular/star.svg';
-import { Button, Dropdown, Input } from '@ui';
+import { Button, ConfirmDialog, Dropdown, Input } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { match, P } from 'ts-pattern';
 import type { PasswordFailure } from '../context/passwords-context';
@@ -140,17 +140,19 @@ export function CredentialUseRow(props: {
   async function clear() {
     setBusy(true);
     try {
-      if (await props.onClear()) setConfirming(false);
+      await props.onClear();
     } finally {
+      // Closed either way, so a refusal's notice in the pane is visible.
       setBusy(false);
+      setConfirming(false);
     }
   }
   return (
-    <>
+    <section aria-label={t('passwords.credentialUse')}>
       <FieldRow
         label={t('passwords.credentialUse')}
         actions={
-          <Show when={props.canClear && !confirming()}>
+          <Show when={props.canClear}>
             <Button
               variant="secondary"
               size="sm"
@@ -167,36 +169,20 @@ export function CredentialUseRow(props: {
           scheme: scheme(),
         })}
       </FieldRow>
-      <Show when={confirming()}>
-        <div
-          role="group"
-          aria-label={t('passwords.credentialUseClearLabel')}
-          class="flex flex-wrap items-center gap-2 border-b border-edge-muted py-2.5 text-xs"
-        >
-          <p class="min-w-0 flex-1 text-ink-muted">
-            {t('passwords.credentialUseClearHint')}
-          </p>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy()}
-            onClick={() => setConfirming(false)}
-          >
-            {t('passwords.cancel')}
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            disabled={busy()}
-            onClick={() =>
-              fireAndForget(clear(), 'passwords-credential-use-clear')
-            }
-          >
-            {t('passwords.credentialUseClear')}
-          </Button>
-        </div>
-      </Show>
-    </>
+      <ConfirmDialog
+        open={confirming()}
+        onOpenChange={setConfirming}
+        title={t('passwords.credentialUseClearLabel')}
+        body={t('passwords.credentialUseClearHint')}
+        confirmLabel={t('passwords.credentialUseClear')}
+        cancelLabel={t('passwords.cancel')}
+        tone="danger"
+        pending={busy()}
+        onConfirm={() =>
+          fireAndForget(clear(), 'passwords-credential-use-clear')
+        }
+      />
+    </section>
   );
 }
 
