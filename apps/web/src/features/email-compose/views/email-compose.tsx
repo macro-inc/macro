@@ -27,7 +27,10 @@ import { MobileComposeActions } from '../components/mobile-compose-actions';
 import { SignaturePreview } from '../components/signature-preview';
 import type { EmailComposeContext } from '../context/compose-capabilities';
 import { ComposeProvider } from '../context/compose-context';
-import { EMAIL_COMPOSE_TO_INPUT_SELECTOR } from '../core/constants';
+import {
+  EMAIL_COMPOSE_TO_INPUT_SELECTOR,
+  EMAIL_COMPOSE_TO_SUMMARY_SELECTOR,
+} from '../core/constants';
 import type { ComposeContextValue } from '../primitives/compose-view-state';
 import {
   createDraftLoadRetry,
@@ -226,9 +229,14 @@ function LoadedEmailComposeView(
     focusOnceEditable({
       editable: () => !ctxValue.disabled(),
       focus: () =>
-        composer
-          ?.querySelector<HTMLElement>(EMAIL_COMPOSE_TO_INPUT_SELECTOR)
-          ?.focus(),
+        (
+          composer?.querySelector<HTMLElement>(
+            EMAIL_COMPOSE_TO_INPUT_SELECTOR
+          ) ??
+          composer?.querySelector<HTMLElement>(
+            EMAIL_COMPOSE_TO_SUMMARY_SELECTOR
+          )
+        )?.focus(),
     });
   }
   const [draftBackMenuOpen, setDraftBackMenuOpen] = createSignal(false);

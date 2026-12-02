@@ -261,7 +261,7 @@ those tags and a code-mode catalog entry.
   an update) or on the first fetch; `credential_use_required` means neither did. Hold
   the value in memory only, keyed by `version`, for at most 60 seconds (**decision,
   changeable:** revocation takes effect within that bound), drop it at once on
-  `passwords.credential.changed` or `passwords.access_request.resolved` for the item,
+  `passwords.credential.changed` for the item (revokes send it too),
   and inject it only into https requests to a `use` host per `scheme`, redirects off.
 - **Create:** `vault.create` stores a Login or API credential only, always with a team
   Edit grant and the agent's own grant; there is no private option. Reuse one

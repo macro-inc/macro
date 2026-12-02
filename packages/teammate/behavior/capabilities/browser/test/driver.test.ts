@@ -29,7 +29,11 @@ describe('driverOf', () => {
         JSON.stringify({ solveId: 'solve-1', since: 1_000 }),
         2_000
       )
-    ).toEqual({ kind: 'owner' });
+    ).toEqual({
+      kind: 'owner',
+      driveId: '7d2c4f50-0000-4000-8000-000000000001',
+    });
+    expect(driverOf('human', undefined, 2_000)).toEqual({ kind: 'owner' });
   });
 
   test('a live lease is the solver; a stale or unreadable one is nobody', () => {
@@ -112,6 +116,9 @@ describe('driverPorts', () => {
     );
     const driving = ports();
     expect(await driving.acquire('solve-1')).toBe(false);
-    expect(await driving.driver()).toEqual({ kind: 'owner' });
+    expect(await driving.driver()).toEqual({
+      kind: 'owner',
+      driveId: '7d2c4f50-0000-4000-8000-000000000001',
+    });
   });
 });

@@ -1,7 +1,7 @@
-/** Where the skills this package ships are, whichever brain loads them. */
+/** Where the skills this package ships are. */
 import { dirname, join } from 'node:path';
 
-/** A Claude Code plugin directory: `.claude-plugin/plugin.json` and `skills/<name>/SKILL.md`. */
+/** The package's `plugin/` directory, which holds `skills/<name>/SKILL.md`. */
 export const packagedPlugin = join(
   dirname(import.meta.path),
   '..',
@@ -9,5 +9,5 @@ export const packagedPlugin = join(
   'plugin'
 );
 
-/** The same skills for Pi's `skillPaths`. */
+/** The skills directory every Pi session loads (`additionalSkillPaths` in `context/pi.ts`). */
 export const packagedSkills = join(packagedPlugin, 'skills');
