@@ -25,13 +25,17 @@ the databases, so it runs from the **source_items backfill and audit**
 workflow (`.github/workflows/source-items.yml`): a Namespace job builds a
 static binary from the workflow's commit and the in-VPC `db-migrator` runner
 ([runbook](db-migrator-runner.md)) runs it with the environment's database URL
-from Secrets Manager (`macro-db-dev` or `macro-db-prod`). Prod runs only from
-`main`.
+from Secrets Manager (`macro-db-dev` or `macro-db-prod`). It runs only from
+`main`, for either environment: the runner can read both environments'
+database URLs.
 
 ```sh
 gh workflow run source-items.yml --ref main \
   -f environment=prod -f command=status -f database=primary
-gh run watch "$(gh run list --workflow source-items.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+# The run you just started: named after its inputs, dispatched by you.
+gh run list --workflow source-items.yml --user "$(gh api user --jq .login)" \
+  --limit 3 --json databaseId,displayTitle,createdAt,status
+gh run watch <run id>
 ```
 
 | Input | Values |
@@ -40,27 +44,45 @@ gh run watch "$(gh run list --workflow source-items.yml --limit 1 --json databas
 | `command` | `status` (default), `backfill`, `audit` |
 | `database` | `primary` (default), `replica`; `backfill` runs only on the primary |
 
-`replica` connects to `macro-db-<env>-read-replica`, the primary's endpoint
-with the same credentials; the run stops if the secret's host is not
-`macro-db-<env>.<id>.<region>.rds.amazonaws.com`. Before any command the CLI
-checks with `pg_is_in_recovery()` that it reached the server it was told to.
-One run per environment at a time; a second waits. The CLI's session is
+The run stops before connecting unless the secret's URL names the
+environment's instance (`macro-db-<env>.<id>.<region>.rds.amazonaws.com`) and
+database `macrodb`, with no parameters but `sslmode`, `sslrootcert` and
+`application_name`; TLS is at least `require`. `replica` connects to
+`macro-db-<env>-read-replica` in the same domain, with the same credentials.
+The CLI checks with `pg_is_in_recovery()` that each connection it opens
+reached the server `database` names, and fails otherwise. Its session is
 named `source_items` in `pg_stat_activity`, has a 1 h `statement_timeout`, and
 sets `client_connection_check_interval = 10s`.
+
+One run at a time, across both environments: a dev run and a prod run
+together would hold both of the migrator runner's slots, and a deploy's
+migration would wait for them. A dispatch while one runs waits, but GitHub
+keeps only one waiting run: a third dispatch cancels the waiting one.
+Dispatch the next step after the last one has finished.
 
 `status` reads only the catalog and the control row, and prints the
 maintenance state (triggers enabled, `maintained_since`, `backfilled_at`,
 `source_items_exact()`), missing or invalid read indexes, logical
 replication slots, estimated items and table size, the session's
-`statement_timeout`, and on a replica its replay lag, `hot_standby_feedback`
-and `max_standby_streaming_delay`. On the primary it ends with `Backfill
-preconditions: met.` or the steps still to do.
+`statement_timeout`, and the server's WAL position: on the primary the
+position written, ending with `Backfill preconditions: met.` or the steps
+still to do; on a replica the position replayed, how long ago the last
+transaction it replayed committed (which also grows while the primary is
+idle, so it is not the lag), `hot_standby_feedback` and
+`max_standby_streaming_delay`.
 
 To stop a run, cancel it (`gh run cancel <run id>`, or Cancel in the Actions
 UI). The CLI is killed, the server stops its statement within about 10 s and
 rolls back the open batch; batches already committed stay. Should a session
-outlive that, `SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE
-application_name = 'source_items'` ends it.
+outlive that (the server checks the connection only while a statement runs),
+find it, check it is the one the cancelled run opened (`backend_start` at the
+run's start, `client_addr` the runner's), and end it:
+
+```sql
+SELECT pid, state, backend_start, client_addr, left(query, 60)
+FROM pg_stat_activity WHERE application_name = 'source_items';
+SELECT pg_terminate_backend(<pid>);  -- ends the session, rolling back its open batch
+```
 
 From a machine that reaches the database, the same CLI runs with
 `DATABASE_URL` set:
@@ -190,8 +212,9 @@ seconds; resume by rerunning), CPU and `WriteIOPS`, and the same write
 latencies as step 2. It logs `backfilled source items` with its kind (chats,
 then documents, then projects), cursor and running total every 10 s, and
 the running total as each kind finishes; `status` gives the estimated item
-count to compare with. It ends with `Backfilled N item keys in …` and `Reads may now
-trust the table`, or exits non-zero with the reason.
+count to compare with. It ends with `Backfilled N item keys in …`, the WAL
+position it ended at, and `Reads may now trust the table`, or exits non-zero
+with the reason. Keep the WAL position for the replica audit.
 
 Undo: stop the run (see Running the CLI). Rows written so far are correct;
 the rest stay missing, which only matters once reads are on.
@@ -200,8 +223,11 @@ the rest stay missing, which only matters once reads are on.
 
 `command=audit`, once with `database=primary` and once with
 `database=replica` (each environment has one read replica, which soup reads
-from). It prints `missing_or_wrong=N extra_or_wrong=N` with the server and
-the time it took. It compares the
+from). Start the replica audit only after `status` on the replica shows it
+replayed past the WAL position the backfill ended at: an audit of a replica
+that has not replayed the whole backfill reports the rest as missing. On a
+replica it first prints the position replayed before it began. It prints
+`missing_or_wrong=N extra_or_wrong=N` with the server and the time it took. It compares the
 whole table with its inputs in one read-only snapshot (63 s for 6.8M rows on
 the synthetic copy) and exits non-zero unless both mismatch counts are zero. The long
 snapshot holds back vacuum on the primary. On a replica it does too while

@@ -29,9 +29,9 @@ off and on (`docs/runbooks/source-items.md`).
 - `src/status.rs`, `src/status.sql`: the state an operator checks between
   steps, from catalog and control reads only.
 - `src/bin/source_items.rs`: `status`, `backfill` and `audit` subcommands for
-  rollout; `--on replica` checks the URL reaches a standby. Dev and prod run
-  it through `.github/workflows/source-items.yml` (built on Namespace, run on
-  the `db-migrator` runner; `docs/runbooks/source-items.md`).
+  rollout; `--on primary|replica` checks every connection reaches that server.
+  Dev and prod run it through `.github/workflows/source-items.yml` (built on
+  Namespace, run on the `db-migrator` runner; `docs/runbooks/source-items.md`).
 - `src/test/concurrency.rs`: each race in every commit order, and lock orders
   from real writers that must not wait on the projection.
 - `src/test/fuzz.rs`: concurrent random writes with audits of every snapshot.

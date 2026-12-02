@@ -12,7 +12,7 @@ the only runner that reaches the databases, so it runs:
   `agent-runtime-rollout.yml`;
 - the run job of `source-items.yml` (the `source_items` backfill and audits,
   [runbook](source-items.md)), which also connects to each environment's read
-  replica.
+  replica. It runs one at a time, so it holds at most one slot.
 
 While it is down, nothing deploys: every deploy's migration waits for it.
 
