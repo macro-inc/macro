@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   enter: undefined as ((event?: KeyboardEvent) => boolean) | undefined,
-  shiftEnter: undefined as (() => boolean) | undefined,
+  shiftEnter: undefined as ((event?: KeyboardEvent) => boolean) | undefined,
   goToFirst: undefined as (() => boolean) | undefined,
   open: vi.fn(),
 }));
@@ -95,6 +95,7 @@ vi.mock('@core/component/LexicalMarkdown/component/menu/TagsMenu', () => ({
 }));
 
 import { SearchbarInput } from './filters-bar/soup-view-search-bar';
+import { SearchFurther } from './search-further';
 import { useSoupViewHotkeys } from './use-soup-view-hotkeys';
 
 let dispose: (() => void) | undefined;
@@ -149,6 +150,33 @@ describe('native reminder Enter activation', () => {
     expect(event.defaultPrevented).toBe(false);
     expect(mocks.open).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['Enter', () => mocks.enter],
+    ['Shift+Enter', () => mocks.shiftEnter],
+  ])(
+    'leaves %s on Search further to the button, not the highlighted row',
+    (_, handler) => {
+      mountHotkeys();
+      const onSearchFurther = vi.fn();
+      render(() => createComponent(SearchFurther, { onSearchFurther }));
+      const button = screen.getByRole('button', {
+        name: 'No matches in the next pages. Search further',
+      });
+      const event = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        cancelable: true,
+      });
+      let handled: boolean | undefined;
+      button.addEventListener('keydown', (event) => {
+        handled = handler()?.(event as KeyboardEvent);
+      });
+      button.dispatchEvent(event);
+      expect(handled).toBe(false);
+      expect(event.defaultPrevented).toBe(false);
+      expect(mocks.open).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([true, false])(
     'retains row navigation (keyboard event: %s)',

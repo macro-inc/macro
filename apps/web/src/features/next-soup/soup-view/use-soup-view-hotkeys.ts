@@ -218,6 +218,14 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     virtualizerHandle()?.scrollToIndex(index, { align: 'nearest' });
   };
 
+  // Native row controls own Enter. The document hotkey runs during capture,
+  // before the reminder button's propagation guards can handle the event.
+  const nativeControlOwnsEnter = (event?: KeyboardEvent) =>
+    event?.target instanceof Element &&
+    !!event.target.closest(
+      'button[data-reminder-action], button[data-owns-enter]'
+    );
+
   // enter - Open entity in split, toggle group, or load more
   registerHotkey({
     hotkey: ['enter'],
@@ -226,15 +234,7 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     description: 'Open',
     hide: true,
     keyDownHandler: (event) => {
-      // Native row controls own Enter. The document hotkey runs during capture,
-      // before the reminder button's propagation guards can handle the event.
-      if (
-        event?.target instanceof Element &&
-        event.target.closest(
-          'button[data-reminder-action], button[data-owns-enter]'
-        )
-      )
-        return false;
+      if (nativeControlOwnsEnter(event)) return false;
       const focusedRow = soup.focus.row();
       if (!focusedRow) return false;
 
@@ -359,7 +359,9 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     scopeId,
     description: 'Open in new split',
     condition: () => soup.focus.id() !== undefined,
-    keyDownHandler: () => {
+    keyDownHandler: (event) => {
+      if (nativeControlOwnsEnter(event)) return false;
+
       const kept = soup.focus.item();
       if (kept && options.isKeptRow?.(kept.id)) return true;
 

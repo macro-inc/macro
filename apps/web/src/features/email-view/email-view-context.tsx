@@ -664,6 +664,8 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     thread: EmailThreadTarget,
     options?: EntityDetailNavigationOptions & { replace?: boolean }
   ) => {
+    // A view that has left its split never navigates it again.
+    if (disposed) return false;
     recordListOpen(thread.id);
     if (!opensInline(options)) return false;
     const selection = { type: 'email' as const, id: thread.id };

@@ -287,6 +287,50 @@ export async function clippedHeaderControls(browser: Browser, search: string) {
 }
 
 /**
+ * Opens Home and checks it shows the fixture user's empty feed, with the
+ * tutorial entry, and not the load error. Offline, it first waits for Home's
+ * refresh to fail ("Home could not be refreshed"). The empty state says
+ * "Welcome home" when the email links can't be read (after an offline
+ * reload) and "No activity yet" otherwise; either is the empty feed.
+ */
+export async function expectHomeEmpty(
+  browser: Browser,
+  options: { offline: boolean }
+) {
+  const home = browser.$('[data-sidebar-next-item="home"]');
+  await home.waitForExist({ timeout: 30_000 });
+  await home.execute((element) => element.click());
+  const homeText = () =>
+    browser.execute(
+      () =>
+        document.querySelector('[role="grid"][aria-label="Home"]')
+          ?.textContent ?? ''
+    );
+  const showsEmptyFeed = (text: string) =>
+    text.includes('Watch tutorial') &&
+    (text.includes('No activity yet') || text.includes('Welcome home'));
+  const settled = (text: string) =>
+    text.includes('couldn’t be loaded') ||
+    (showsEmptyFeed(text) &&
+      (!options.offline || text.includes('could not be refreshed')));
+  let text = '';
+  await browser.waitUntil(
+    async () => {
+      text = await homeText();
+      return settled(text);
+    },
+    {
+      timeout: 30_000,
+      timeoutMsg: 'Home did not show its empty feed',
+    }
+  );
+  assert(
+    !text.includes('couldn’t be loaded'),
+    `Home replaced its feed with the load error: ${JSON.stringify(text)}`
+  );
+}
+
+/**
  * The Home composer's mode options (Auto, Chat, Code) whose name is cut off:
  * its text ellipsized, or the option outside the switch's track or the window.
  * An empty list means every option reads in full.

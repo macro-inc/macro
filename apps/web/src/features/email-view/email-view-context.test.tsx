@@ -160,12 +160,12 @@ function mount() {
     view = useEmailView();
     return null;
   }
-  render(() => (
+  const { unmount } = render(() => (
     <EmailViewProvider initialState={{ inboxIds: ['saved-inbox'] }}>
       <ReadContext />
     </EmailViewProvider>
   ));
-  return { view, setLinksQuery };
+  return { view, setLinksQuery, unmount };
 }
 
 describe('email view inbox reconciliation', () => {
@@ -358,6 +358,20 @@ it('opens a tab as usual when no search runs', () => {
   view.setTab('sent');
   expect(view.state.search).toBe('');
   expect(view.shownTab()).toBe('sent');
+});
+
+describe('opening a thread', () => {
+  it('stops navigating the split once the view has left it', () => {
+    const { view, unmount } = mount();
+    expect(view.openThread({ id: 'next-thread' })).toBe(true);
+    expect(mocks.navigate).toHaveBeenCalledOnce();
+    mocks.navigate.mockClear();
+
+    unmount();
+
+    expect(view.openThread({ id: 'later-thread' })).toBe(false);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
 });
 
 describe('tag view title', () => {
