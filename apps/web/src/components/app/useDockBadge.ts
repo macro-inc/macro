@@ -15,7 +15,10 @@ const UNREAD_DOT = '•';
 export function useDockBadge(): void {
   if (!isMacDesktopPlatform()) return;
 
-  const unread = useNavigationUnread({ homeIsNotifications: true });
+  const unread = useNavigationUnread({
+    homeIsNotifications: true,
+    alwaysCount: true,
+  });
 
   const label = (): string | undefined => {
     const count = unread.count('home');
