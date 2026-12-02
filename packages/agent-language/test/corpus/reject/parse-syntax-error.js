@@ -1,0 +1,2 @@
+// reject: parse
+const x = ;
