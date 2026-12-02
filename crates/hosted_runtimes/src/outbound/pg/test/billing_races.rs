@@ -112,9 +112,8 @@ impl crate::domain::ports::Billing for Arc<Stripe> {
         true
     }
 
-    async fn quote(&self, _team_id: Uuid, size: ComputerSize) -> Result<Quote, BillingError> {
+    async fn quote(&self, _team_id: Uuid) -> Result<Quote, BillingError> {
         Ok(Quote {
-            size,
             price_id: "price_standard".parse().unwrap(),
             amount: 2000,
             currency: "usd".to_owned(),
@@ -125,19 +124,14 @@ impl crate::domain::ports::Billing for Arc<Stripe> {
     async fn purchase_terms(
         &self,
         _team_id: Uuid,
-        _sizes: &[ComputerSize],
         _billing: &crate::domain::models::PurchaseBilling,
     ) -> Result<crate::domain::models::PurchaseTerms, BillingError> {
-        unimplemented!("no race test lists purchase offers")
+        unimplemented!("no race test reads the purchase offer")
     }
 
-    async fn purchase_price(
-        &self,
-        team_id: Uuid,
-        size: ComputerSize,
-    ) -> Result<stripe::PriceId, BillingError> {
+    async fn purchase_price(&self, team_id: Uuid) -> Result<stripe::PriceId, BillingError> {
         self.require_paid_plan(team_id).await?;
-        Ok(self.quote(team_id, size).await?.price_id)
+        Ok(self.quote(team_id).await?.price_id)
     }
 
     async fn add_computer(
@@ -314,7 +308,6 @@ fn purchase_request(key: &str) -> PurchaseRequest {
         purchase_key: PurchaseKey::try_new(key.to_owned()).unwrap(),
         team_id: TEAM,
         created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
-        size: ComputerSize::Standard,
         name: None,
         extra_items: vec![],
     }

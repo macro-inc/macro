@@ -7,7 +7,6 @@ use teams::domain::model::{
 };
 
 use super::*;
-use crate::domain::computer_billing::IntervalPrices;
 
 /// One computer item add that reached the subscription.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -285,34 +284,28 @@ const COMPUTER: ComputerId = ComputerId::new_from_uuid(Uuid::from_u128(1));
 
 fn prices() -> ComputerPrices {
     ComputerPrices {
-        standard: IntervalPrices {
-            monthly: Some(stripe::PriceId::from_str("price_standard_month").unwrap()),
-            yearly: Some(stripe::PriceId::from_str("price_standard_year").unwrap()),
-        },
-        large: IntervalPrices {
-            monthly: Some(stripe::PriceId::from_str("price_large_month").unwrap()),
-            yearly: None,
-        },
-        xl: IntervalPrices {
-            monthly: None,
-            yearly: None,
-        },
+        monthly: Some(stripe::PriceId::from_str("price_standard_month").unwrap()),
+        yearly: Some(stripe::PriceId::from_str("price_standard_year").unwrap()),
+    }
+}
+
+/// Sold month to month only.
+fn monthly_prices() -> ComputerPrices {
+    ComputerPrices {
+        yearly: None,
+        ..prices()
     }
 }
 
 #[tokio::test]
-async fn a_quote_is_the_size_price_at_the_subscription_interval() {
+async fn a_quote_is_the_computer_price_at_the_subscription_interval() {
     let billing = TeamComputerBilling::new(FakeTeams::new(BillingCadence::Year), prices());
 
-    let quote = billing
-        .quote(Uuid::nil(), ComputerSize::Standard)
-        .await
-        .unwrap();
+    let quote = billing.quote(Uuid::nil()).await.unwrap();
 
     assert_eq!(
         quote,
         Quote {
-            size: ComputerSize::Standard,
             price_id: stripe::PriceId::from_str("price_standard_year").unwrap(),
             amount: 20000,
             currency: "usd".into(),
@@ -322,10 +315,10 @@ async fn a_quote_is_the_size_price_at_the_subscription_interval() {
 }
 
 #[tokio::test]
-async fn a_size_without_a_price_at_the_interval_is_not_sold() {
-    let billing = TeamComputerBilling::new(FakeTeams::new(BillingCadence::Year), prices());
+async fn a_computer_without_a_price_at_the_interval_is_not_sold() {
+    let billing = TeamComputerBilling::new(FakeTeams::new(BillingCadence::Year), monthly_prices());
 
-    let result = billing.quote(Uuid::nil(), ComputerSize::Large).await;
+    let result = billing.quote(Uuid::nil()).await;
 
     assert!(
         matches!(
@@ -526,22 +519,15 @@ async fn settling_returns_the_computers_item_only_if_the_subscription_has_one() 
 async fn no_prices_rejects_sales_before_contacting_the_subscription_provider() {
     let mut teams = FakeTeams::new(BillingCadence::Month);
     teams.subscribed = false;
-    let mut unavailable = prices();
-    for interval in [
-        &mut unavailable.standard,
-        &mut unavailable.large,
-        &mut unavailable.xl,
-    ] {
-        interval.monthly = None;
-        interval.yearly = None;
-    }
+    let unavailable = ComputerPrices {
+        monthly: None,
+        yearly: None,
+    };
     let billing = TeamComputerBilling::new(teams, unavailable);
-    for size in ComputerSize::ALL {
-        assert!(matches!(
-            billing.quote(Uuid::nil(), size).await,
-            Err(BillingError::NotAvailable)
-        ));
-    }
+    assert!(matches!(
+        billing.quote(Uuid::nil()).await,
+        Err(BillingError::NotAvailable)
+    ));
 }
 
 #[tokio::test]
@@ -550,10 +536,7 @@ async fn a_purchase_price_reads_the_subscription_once_and_no_price() {
     let billing = TeamComputerBilling::new(teams.clone(), prices());
 
     assert_eq!(
-        billing
-            .purchase_price(Uuid::nil(), ComputerSize::Standard)
-            .await
-            .unwrap(),
+        billing.purchase_price(Uuid::nil()).await.unwrap(),
         stripe::PriceId::from_str("price_standard_month").unwrap()
     );
     assert_eq!(*teams.reads.lock().unwrap(), vec!["subscription"]);
@@ -566,14 +549,13 @@ async fn a_purchase_price_reads_the_subscription_once_and_no_price() {
         prices(),
     );
     assert!(matches!(
-        trialing
-            .purchase_price(Uuid::nil(), ComputerSize::Standard)
-            .await,
+        trialing.purchase_price(Uuid::nil()).await,
         Err(BillingError::TeamOnTrial)
     ));
+    let yearly = TeamComputerBilling::new(FakeTeams::new(BillingCadence::Year), monthly_prices());
     assert!(matches!(
-        billing.purchase_price(Uuid::nil(), ComputerSize::Xl).await,
-        Err(BillingError::IntervalNotSold(BillingInterval::Month))
+        yearly.purchase_price(Uuid::nil()).await,
+        Err(BillingError::IntervalNotSold(BillingInterval::Year))
     ));
 }
 
@@ -657,24 +639,19 @@ async fn purchase_terms_read_the_subscription_once_and_preview_once() {
 
     assert_eq!(
         billing
-            .purchase_terms(
-                Uuid::nil(),
-                &[ComputerSize::Standard],
-                &PurchaseBilling::Stripe
-            )
+            .purchase_terms(Uuid::nil(), &PurchaseBilling::Stripe)
             .await
             .unwrap(),
         PurchaseTerms {
-            quotes: vec![PurchaseQuote {
+            quote: PurchaseQuote {
                 quote: Quote {
-                    size: ComputerSize::Standard,
                     price_id: stripe::PriceId::from_str("price_standard_month").unwrap(),
                     amount: 2000,
                     currency: "usd".into(),
                     interval: BillingInterval::Month,
                 },
                 due_today: 667,
-            }],
+            },
             renews_at: DateTime::from_timestamp(1_802_678_400, 0).unwrap(),
             card: Some(PaymentCard {
                 brand: CardBrand::Visa,
@@ -699,7 +676,6 @@ async fn comped_purchase_terms_preview_nothing_and_charge_nothing_today() {
     let terms = billing
         .purchase_terms(
             Uuid::nil(),
-            &[ComputerSize::Standard],
             &PurchaseBilling::Comped {
                 reason: "internal team".into(),
             },
@@ -707,7 +683,7 @@ async fn comped_purchase_terms_preview_nothing_and_charge_nothing_today() {
         .await
         .unwrap();
 
-    assert_eq!(terms.quotes[0].due_today, 0);
+    assert_eq!(terms.quote.due_today, 0);
     assert_eq!(terms.card, None);
     assert_eq!(*teams.reads.lock().unwrap(), vec!["subscription", "price"]);
 }
@@ -722,11 +698,7 @@ async fn a_trialing_team_paying_by_stripe_gets_no_purchase_terms() {
 
     assert!(matches!(
         billing
-            .purchase_terms(
-                Uuid::nil(),
-                &[ComputerSize::Standard],
-                &PurchaseBilling::Stripe
-            )
+            .purchase_terms(Uuid::nil(), &PurchaseBilling::Stripe)
             .await,
         Err(BillingError::TeamOnTrial)
     ));
@@ -744,13 +716,9 @@ async fn the_customers_credit_comes_off_what_a_purchase_charges_today() {
             prices(),
         );
         let terms = billing
-            .purchase_terms(
-                Uuid::nil(),
-                &[ComputerSize::Standard],
-                &PurchaseBilling::Stripe,
-            )
+            .purchase_terms(Uuid::nil(), &PurchaseBilling::Stripe)
             .await
             .unwrap();
-        assert_eq!(terms.quotes[0].due_today, due_today, "credit {credit}");
+        assert_eq!(terms.quote.due_today, due_today, "credit {credit}");
     }
 }

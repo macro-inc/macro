@@ -20,7 +20,7 @@ use crate::domain::ports::{ChargeStatus, ItemCharge, StaticFleetAttachment};
 mod charging;
 mod comped;
 mod first_start;
-mod purchase_offers;
+mod purchase_offer;
 mod quarantine;
 pub(crate) mod rollout;
 mod runtime_update_downtime;
@@ -83,21 +83,16 @@ pub(crate) struct FakeBilling {
 
 impl FakeBilling {
     /// The quote both quote reads answer with.
-    fn quoted(&self, size: ComputerSize) -> Result<Quote, BillingError> {
+    fn quoted(&self) -> Result<Quote, BillingError> {
         if self.no_subscription {
             return Err(BillingError::NoSubscription);
         }
         Ok(Quote {
-            size,
-            price_id: self.quote_price.clone().unwrap_or_else(|| {
-                stripe::PriceId::from_str(&format!("price_{}", size.as_ref())).unwrap()
-            }),
-            amount: 2000
-                * i64::from(match size {
-                    ComputerSize::Standard => 1,
-                    ComputerSize::Large => 2,
-                    ComputerSize::Xl => 4,
-                }),
+            price_id: self
+                .quote_price
+                .clone()
+                .unwrap_or_else(|| stripe::PriceId::from_str("price_standard").unwrap()),
+            amount: 2000,
             currency: "usd".to_owned(),
             interval: if self.yearly {
                 crate::domain::models::BillingInterval::Year
@@ -124,43 +119,33 @@ impl Billing for FakeBilling {
         !self.not_sold
     }
 
-    async fn quote(&self, _team_id: Uuid, size: ComputerSize) -> Result<Quote, BillingError> {
+    async fn quote(&self, _team_id: Uuid) -> Result<Quote, BillingError> {
         self.calls.lock().unwrap().push("quote");
-        self.quoted(size)
+        self.quoted()
     }
 
     async fn purchase_terms(
         &self,
         _team_id: Uuid,
-        sizes: &[ComputerSize],
         billing: &PurchaseBilling,
     ) -> Result<crate::domain::models::PurchaseTerms, BillingError> {
         self.calls.lock().unwrap().push("purchase_terms");
+        let quote = self.quoted()?;
+        // A third of the period is left.
+        let due_today = match billing {
+            PurchaseBilling::Stripe => quote.amount / 3,
+            PurchaseBilling::Comped { .. } => 0,
+        };
         Ok(crate::domain::models::PurchaseTerms {
-            quotes: sizes
-                .iter()
-                .map(|&size| {
-                    let quote = self.quoted(size)?;
-                    // A third of the period is left.
-                    let due_today = match billing {
-                        PurchaseBilling::Stripe => quote.amount / 3,
-                        PurchaseBilling::Comped { .. } => 0,
-                    };
-                    Ok(crate::domain::models::PurchaseQuote { quote, due_today })
-                })
-                .collect::<Result<_, BillingError>>()?,
+            quote: crate::domain::models::PurchaseQuote { quote, due_today },
             renews_at: DateTime::from_timestamp(1_802_678_400, 0).unwrap(),
             card: self.card.clone(),
         })
     }
 
-    async fn purchase_price(
-        &self,
-        _team_id: Uuid,
-        size: ComputerSize,
-    ) -> Result<stripe::PriceId, BillingError> {
+    async fn purchase_price(&self, _team_id: Uuid) -> Result<stripe::PriceId, BillingError> {
         self.calls.lock().unwrap().push("purchase_price");
-        Ok(self.quoted(size)?.price_id)
+        Ok(self.quoted()?.price_id)
     }
 
     async fn add_computer(
@@ -366,7 +351,6 @@ pub(crate) fn standard_purchase(purchase_key: &str) -> PurchaseRequest {
         purchase_key: key(purchase_key),
         team_id: TEAM,
         created_by: admin(),
-        size: ComputerSize::Standard,
         name: None,
         extra_items: vec![],
     }
@@ -389,13 +373,12 @@ pub(crate) fn computer(id: ComputerId, phase: Phase, billing: BillingState) -> C
         id,
         team_id: TEAM,
         name: ComputerName::try_new("Build box").unwrap(),
-        size: ComputerSize::Standard,
-        resources: crate::domain::size::ComputerResources {
-            vcpus: crate::domain::size::Vcpus::new(4),
-            memory_gib: crate::domain::size::MemoryGib::new(8),
-            disk_gib: crate::domain::size::DiskGib::new(100),
+        resources: crate::domain::spec::ComputerResources {
+            vcpus: crate::domain::spec::Vcpus::new(4),
+            memory_gib: crate::domain::spec::MemoryGib::new(8),
+            disk_gib: crate::domain::spec::DiskGib::new(100),
         },
-        catalog_entry: crate::domain::size::CatalogEntryId::try_new("standard@2026-11".to_owned())
+        catalog_entry: crate::domain::spec::CatalogEntryId::try_new("standard@2026-11".to_owned())
             .unwrap(),
         funding,
         host: HOST,
@@ -468,7 +451,6 @@ async fn purchase_bills_the_computer_and_the_seat_in_one_update_then_provisions(
             purchase_key: key("buy-dialog-1"),
             team_id: TEAM,
             created_by: admin(),
-            size: ComputerSize::Standard,
             name: Some("Ada".to_owned()),
             extra_items: vec![SubscriptionItem {
                 price_id: stripe::PriceId::from_str("price_agent_seat").unwrap(),
@@ -818,15 +800,12 @@ async fn a_used_purchase_key_from_another_team_is_a_conflict() {
 }
 
 #[tokio::test]
-async fn sold_out_size_is_not_billed() {
+async fn a_sold_out_computer_is_not_billed() {
     let service = service_with(FakeRepo::default(), FakeBilling::default());
 
     let result = service.purchase(standard_purchase("buy-dialog-1")).await;
 
-    assert!(matches!(
-        result,
-        Err(ComputerError::SoldOut(ComputerSize::Standard))
-    ));
+    assert!(matches!(result, Err(ComputerError::SoldOut)));
     assert!(service.billing.adds.lock().unwrap().is_empty());
 }
 

@@ -11,9 +11,7 @@ use hosted_runtimes::domain::lifecycle::ComputerState;
 use hosted_runtimes::domain::models::{Computer, ComputerName};
 use hosted_runtimes::domain::ports::ComputerRepo;
 use hosted_runtimes::domain::ports::Harnesses;
-use hosted_runtimes::domain::size::{
-    CatalogEntryId, ComputerResources, ComputerSize, DiskGib, MemoryGib, Vcpus,
-};
+use hosted_runtimes::domain::spec::{CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus};
 use hosted_runtimes::outbound::pg::PgComputerRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker::NoopMacroEventBroker;
@@ -270,7 +268,6 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
         id: computer_id,
         team_id,
         name: ComputerName::try_new("Ada").unwrap(),
-        size: ComputerSize::Standard,
         resources: ComputerResources {
             vcpus: Vcpus::new(4),
             memory_gib: MemoryGib::new(8),

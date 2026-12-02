@@ -74,8 +74,8 @@ access, webhook reconciliation and billing workers remain independent of attachm
 - `src/outbound/computer_billing.rs`: `TeamComputerBilling`, the
   `hosted_runtimes` `Billing` port on the team subscription. Each computer
   bills ONE item at a price of its own, copied from
-  `STRIPE_COMPUTER_{STANDARD,LARGE,XL}_{MONTHLY,YEARLY}_PRICE_ID` (chosen by
-  the subscription's interval) and tagged with `computer_id` metadata; the
+  `STRIPE_COMPUTER_{MONTHLY,YEARLY}_PRICE_ID` (chosen by the subscription's
+  interval) and tagged with `computer_id` metadata; the
   purchase's Stripe idempotency key is `computer-add:{reservation id}`.
   Prices are `ComputerPrices` (`src/domain/computer_billing.rs`), not seat
   plans. Replay durable item-change receipts before applying changes;
@@ -83,7 +83,7 @@ access, webhook reconciliation and billing workers remain independent of attachm
   never sent); `charge_status` reads a key's receipt. Removing an item already
   gone, or from a deleted team, succeeds. `purchase_terms` (buy dialog
   only) makes one `team_payment_terms` read and one `preview_item_prorations`
-  call for every size; it refuses a trialing Stripe-billed team and previews
+  call; it refuses a trialing Stripe-billed team and previews
   nothing for a comped one (`due_today` 0).
 - With no computer prices, purchase returns 503 `computers are not available in this environment` through the shared computer router, before contacting Stripe.
 - The Stripe inbox's `computers` consumer reports each team subscription
@@ -379,9 +379,12 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
 
 - The HTTP boundary validates optional signed agent correlation without changing existing authorization.
 
-Computer billing accepts either all six
-`STRIPE_COMPUTER_{STANDARD,LARGE,XL}_{MONTHLY,YEARLY}_PRICE_ID` values or none.
-Validate syntax and reject partial groups at startup and in the Doppler check.
+Computer billing accepts both `STRIPE_COMPUTER_{MONTHLY,YEARLY}_PRICE_ID`
+values or neither. For one release each falls back to its deprecated
+`STRIPE_COMPUTER_STANDARD_{MONTHLY,YEARLY}_PRICE_ID` name; remove those once
+every environment sets the new names. Computers bought at the former Large and
+XL sizes keep billing at the price saved on them.
+Validate syntax and reject a lone price at startup and in the Doppler check.
 Keep configured and recorded prices when no fleet is attached; cleanup and
 subscription reconciliation still use them. Prices have no fallback. See [required computer config](../../docs/development/running-locally.md#macro-computers).
 ## Team vault cleanup

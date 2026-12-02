@@ -20,7 +20,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use super::*;
 use crate::domain::lifecycle::{Phase, Rejected};
 use crate::domain::models::{ComputerName, PurchaseKey};
-use crate::domain::size::{DiskGib, MemoryGib, Vcpus};
+use crate::domain::spec::{DiskGib, MemoryGib, Vcpus};
 
 const TEAM: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00aa);
 
@@ -67,13 +67,12 @@ fn standard(id: u128) -> NewReservation {
         team_id: TEAM,
         purchase_key: PurchaseKey::try_new(format!("buy-{id}")).unwrap(),
         name: ComputerName::try_new(&format!("Computer {id}")).unwrap(),
-        size: ComputerSize::Standard,
-        resources: crate::domain::size::ComputerResources {
-            vcpus: crate::domain::size::Vcpus::new(4),
-            memory_gib: crate::domain::size::MemoryGib::new(8),
-            disk_gib: crate::domain::size::DiskGib::new(100),
+        resources: crate::domain::spec::ComputerResources {
+            vcpus: crate::domain::spec::Vcpus::new(4),
+            memory_gib: crate::domain::spec::MemoryGib::new(8),
+            disk_gib: crate::domain::spec::DiskGib::new(100),
         },
-        catalog_entry: crate::domain::size::CatalogEntryId::try_new("standard@2026-11".to_owned())
+        catalog_entry: crate::domain::spec::CatalogEntryId::try_new("standard@2026-11".to_owned())
             .unwrap(),
         funding: Funding::Stripe {
             price_id: stripe::PriceId::from_str("price_standard").unwrap(),
@@ -123,14 +122,10 @@ async fn changed(
     }
 }
 
-/// The catalog sizes no host can sell, from what `allocation` reports.
-async fn sold_out(repo: &PgComputerRepo) -> Vec<ComputerSize> {
+/// Whether no host can sell a computer of `units`, from what `allocation` reports.
+async fn sold_out(repo: &PgComputerRepo, units: u32) -> bool {
     let hosts = repo.allocation().await.unwrap();
-    crate::domain::size::current_catalog()
-        .into_iter()
-        .filter(|entry| !hosts.iter().any(|host| host.sells(entry.resources.units())))
-        .map(|entry| entry.size)
-        .collect()
+    !hosts.iter().any(|host| host.sells(units))
 }
 
 /// A 16-vCPU host of `memory_gb` whose capacity is counted in units alone:
@@ -194,14 +189,7 @@ async fn reserve_holds_sold_units_until_the_host_is_sold_out(pool: PgPool) {
         .await;
 
     assert!(matches!(tenth, Err(ReserveError::SoldOut)));
-    assert_eq!(
-        sold_out(&repo).await,
-        vec![
-            ComputerSize::Standard,
-            ComputerSize::Large,
-            ComputerSize::Xl
-        ]
-    );
+    assert!(sold_out(&repo, 1).await);
     // Expired reservations still hold capacity: one may yet settle as
     // charged and become a computer.
     assert!(matches!(
@@ -674,7 +662,6 @@ async fn capacity_counts_recorded_resources_independently_of_size(pool: PgPool) 
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(stored.size, ComputerSize::Standard);
     assert_eq!(
         stored.resources,
         ComputerResources {
@@ -684,10 +671,8 @@ async fn capacity_counts_recorded_resources_independently_of_size(pool: PgPool) 
         }
     );
     assert_eq!(stored.catalog_entry.as_str(), "standard@2026-11");
-    assert_eq!(
-        sold_out(&repo).await,
-        vec![ComputerSize::Large, ComputerSize::Xl]
-    );
+    assert!(!sold_out(&repo, 1).await);
+    assert!(sold_out(&repo, 2).await);
     reserve(&repo, standard(51)).await;
     assert!(matches!(
         repo.reserve(standard(52), now(), now() + Duration::minutes(15))

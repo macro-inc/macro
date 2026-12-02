@@ -12,7 +12,7 @@ pub use agent_git::domain::voice::VoiceModel;
 pub use harness_id::HarnessId;
 pub use hosted_runtimes::domain::ids::ComputerId;
 pub use hosted_runtimes::domain::models::PurchaseKey;
-pub use hosted_runtimes::domain::size::ComputerSize;
+pub use hosted_runtimes::domain::spec::ComputerSize;
 
 /// Longest agent name, in characters.
 pub const MAX_NAME_CHARS: usize = 64;
