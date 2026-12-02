@@ -1,5 +1,5 @@
-import { ThrownResultError } from '@core/util/result';
 import { MAX_PAGES_PER_LOAD } from '@app/features/email-view/queries/advance-empty-pages';
+import { ThrownResultError } from '@core/util/result';
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
