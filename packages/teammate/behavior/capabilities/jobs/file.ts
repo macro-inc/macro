@@ -19,6 +19,7 @@
  * more `\` in front, which Markdown renders away and the reader takes off.
  * Pure: the store does the IO.
  */
+import { match, P } from 'ts-pattern';
 import { z } from 'zod';
 import {
   readFrontmatter,
@@ -30,7 +31,6 @@ import {
   Digest as DigestSchema,
   digestVersion,
   Report,
-  Role,
   Run,
   Status,
 } from './digest.ts';
@@ -59,8 +59,6 @@ export const JobHeader = z
     thread: z.string().optional(),
     /** The Macro task that tracks it, if one does. */
     macro_task_id: z.string().optional(),
-    /** The model role to run it on: brain, quick, vision or deep. */
-    role: Role.optional(),
     queued_at: z.string(),
     not_before: z.string().optional(),
     updated_at: z.string(),
@@ -107,14 +105,28 @@ export const JobHeader = z
 export type JobHeader = z.infer<typeof JobHeader>;
 
 const toFileDelivery = (delivery: Delivery): FileDelivery =>
-  delivery.status === 'posted'
-    ? { status: 'posted', message_id: delivery.messageId }
-    : { status: delivery.status };
+  match(delivery)
+    .with({ status: 'posted' }, ({ messageId }) => ({
+      status: 'posted' as const,
+      message_id: messageId,
+    }))
+    .with(
+      { status: P.union('failed', 'none', 'coalesced', 'pending') },
+      ({ status }) => ({ status })
+    )
+    .exhaustive();
 
 const fromFileDelivery = (delivery: FileDelivery): Delivery =>
-  delivery.status === 'posted'
-    ? { status: 'posted', messageId: delivery.message_id }
-    : { status: delivery.status };
+  match(delivery)
+    .with({ status: 'posted' }, ({ message_id }) => ({
+      status: 'posted' as const,
+      messageId: message_id,
+    }))
+    .with(
+      { status: P.union('failed', 'none', 'coalesced', 'pending') },
+      ({ status }) => ({ status })
+    )
+    .exhaustive();
 
 const headings = { milestone: 'Milestone', blocker: 'Blocker', final: 'Final' };
 const kindOf = Object.fromEntries(
@@ -155,7 +167,6 @@ export const toFile = (digest: Digest): string => {
     channel: digest.asker?.channelId,
     thread: digest.asker?.root,
     macro_task_id: digest.macroTaskId,
-    role: digest.role,
     queued_at: digest.queuedAt,
     not_before: digest.notBefore,
     updated_at: digest.updatedAt,
@@ -299,7 +310,6 @@ export const fromFile = (text: string, id: string): FromFile => {
     request: body.brief,
     asker,
     macroTaskId: header.macro_task_id,
-    role: header.role,
     status: header.status,
     queuedAt: header.queued_at,
     notBefore: header.not_before,

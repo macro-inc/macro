@@ -1,7 +1,7 @@
 /**
- * Markdown files with a YAML header: a job (`.jobs/<id>.md`), a skill's
- * `SKILL.md`, a brain migration's `MIGRATION.md`, a memory entry. One reader
- * and one writer for all of them, so they follow one set of rules:
+ * Markdown files with a YAML header, read and written by one set of rules:
+ * a job (`.jobs/<id>.md`) today, and every other such file the teammate
+ * keeps as it moves to this one helper:
  *
  *     ---
  *     id: 01J…
@@ -17,6 +17,7 @@
  * parse or doesn't fit is `invalid`, with why, for the caller to report:
  * reading never throws.
  */
+import { match } from 'ts-pattern';
 import type { z } from 'zod';
 
 const fence = '---';
@@ -38,11 +39,18 @@ const split = (
   | { readonly kind: 'split'; readonly header: string; readonly body: string }
   | { readonly kind: 'none' }
   | { readonly kind: 'unclosed' } => {
-  const open = text.startsWith(`${fence}\r\n`)
-    ? fence.length + 2
-    : text.startsWith(`${fence}${newline}`)
-      ? fence.length + 1
-      : undefined;
+  const crlf = `${fence}\r\n`;
+  const lf = `${fence}${newline}`;
+  const open = match(text)
+    .when(
+      (whole) => whole.startsWith(crlf),
+      () => crlf.length
+    )
+    .when(
+      (whole) => whole.startsWith(lf),
+      () => lf.length
+    )
+    .otherwise(() => undefined);
   if (open === undefined) return { kind: 'none' };
   for (let at = open; ; ) {
     const end = text.indexOf(newline, at);
