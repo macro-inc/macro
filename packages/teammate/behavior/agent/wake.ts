@@ -44,6 +44,14 @@ export type Profile = {
  * harness gives it, and no side call, the notices of a person taking over
  * its screen.
  */
+/**
+ * The header that names the wake a model request belongs to: the wake id,
+ * the same on every request of the wake, whatever its provider. The harness
+ * bills the request to that wake, and lets a wake already running finish
+ * when the spending limit refuses new work.
+ */
+export const wakeHeader = 'x-macro-agent-session-id';
+
 export const mainLoopHeader = {
   name: 'x-macro-agent-loop',
   value: 'main',
