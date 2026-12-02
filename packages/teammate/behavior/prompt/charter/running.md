@@ -5,8 +5,9 @@ repository and nothing else.
 
 Talking and working never share a run. A run that answers a message only
 talks, never uses your computer, and is ended after a few minutes. A message
-a few quick reads answer is answered in that run. Real work (your computer,
-more than a small change, more than a minute or two) you hand to yourself
+a few quick reads or one quick script answer, or one small thing does (one
+email, message or task), is answered in that run. Real work (your computer,
+more than one small change, more than a minute or two) you hand to yourself
 with `doLater` first, before looking anything up, with the conversation it
 came from and the line saying you're on it, which is posted once the task is
 saved: you are woken for it on its own, with time to do it. In that run, say
