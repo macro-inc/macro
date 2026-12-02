@@ -21,7 +21,7 @@ export const showJobs: Section<SteerNeeds> = async ({ add }, { steer }) => {
 /** What answering a finished job's leftover messages needs. */
 export type Orphans = Pick<Base, 'trace'> & {
   readonly steer: {
-    readonly notes: Pick<Notes, 'orphan' | 'orphans'>;
+    readonly notes: Pick<Notes, 'orphan' | 'orphans' | 'restoreOrphans'>;
   };
   readonly work: Pick<Work, 'start'>;
   readonly log: Pick<Base['log'], 'event'>;
@@ -56,12 +56,18 @@ export const answerOrphans = async (
         });
         return;
       }
-      const { id } = await work.start({
-        ...orphanedWork(job, orphans),
-        channelId: job.channelId,
-        ...(job.root === undefined ? {} : { root: job.root }),
-      });
-      span.set('agent.note.answered_by', id);
+      try {
+        const { id } = await work.start({
+          ...orphanedWork(job, orphans),
+          channelId: job.channelId,
+          ...(job.root === undefined ? {} : { root: job.root }),
+        });
+        span.set('agent.note.answered_by', id);
+      } catch (error) {
+        // Not saved: the notes go back, for the listener's check or the next try.
+        await steer.notes.restoreOrphans(job.taskId, orphans);
+        throw error;
+      }
     },
     orphans[0]?.traceparent
   );

@@ -46,6 +46,16 @@ export type Notes = {
   readonly claimOrphan: (jobId: string, noteId: string) => Promise<boolean>;
   /** Takes every note a job finished without, oldest first. */
   readonly orphans: (jobId: string) => Promise<readonly Note[]>;
+  /** Puts notes taken from a finished job back, when they couldn't be answered. */
+  readonly restoreOrphans: (
+    jobId: string,
+    notes: readonly Note[]
+  ) => Promise<void>;
+  /**
+   * At startup, before any wake: a note a taker had claimed when the process
+   * stopped, before it read it, goes back to waiting. Returns how many.
+   */
+  readonly recover: () => Promise<number>;
 };
 
 const pending = '.json';
@@ -126,7 +136,8 @@ export const notes = ({
       // Written whole under another name, then renamed: a taker never reads half a note.
       const draft = file(directory, jobId, note.id, draftSuffix);
       await writeJson(disk, draft, note);
-      await disk.rename(draft, file(directory, jobId, note.id, pending));
+      if (!(await disk.rename(draft, file(directory, jobId, note.id, pending))))
+        throw new Error(`note ${note.id} for ${jobId} was not published`);
       return note;
     },
     take: (jobId) => takeAll(directory, jobId),
@@ -151,11 +162,34 @@ export const notes = ({
           )
         )
           moved += 1;
-      await disk.remove(folder(directory, jobId));
+      // The folder stays: a note published after this scan waits there, and
+      // the listener's check on it still answers.
       return moved;
     },
     claimOrphan: async (jobId, noteId) =>
       (await claim(orphaned, jobId, noteId)) !== undefined,
     orphans: (jobId) => takeAll(orphaned, jobId),
+    restoreOrphans: async (jobId, back) => {
+      for (const note of back)
+        await writeJson(disk, file(orphaned, jobId, note.id, pending), note);
+    },
+    recover: async () => {
+      let back = 0;
+      for (const root of [directory, orphaned])
+        for (const jobId of (await disk.list(root)).filter(safeId))
+          for (const name of await disk.list(folder(root, jobId))) {
+            if (!name.endsWith(taken)) continue;
+            const noteId = name.slice(0, -taken.length);
+            if (!safeId(noteId)) continue;
+            if (
+              await disk.rename(
+                file(root, jobId, noteId, taken),
+                file(root, jobId, noteId, pending)
+              )
+            )
+              back += 1;
+          }
+      return back;
+    },
   };
 };
