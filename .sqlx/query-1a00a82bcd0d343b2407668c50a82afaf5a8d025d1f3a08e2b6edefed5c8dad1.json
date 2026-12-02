@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT agent.user_id, agent.team_id, agent.created_by,\n                   agent.persona_seed AS \"persona_seed: sqlx::types::Json<PersonaSeed>\",\n                   agent.created_at, agent.first_online_at,\n                   activity.line AS \"activity_line?\",\n                   activity.kind AS \"activity_kind?: ActivityKind\",\n                   activity.updated_at AS \"activity_at?\"\n            FROM team_agents agent\n            LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id\n            WHERE agent.user_id = $1\n            ",
+  "query": "\n            SELECT agent.user_id, agent.team_id, agent.created_by,\n                   agent.persona_seed AS \"persona_seed: sqlx::types::Json<PersonaSeed>\",\n                   agent.created_at, agent.first_online_at, agent.browser_proxy_country,\n                   activity.line AS \"activity_line?\",\n                   activity.kind AS \"activity_kind?: ActivityKind\",\n                   activity.updated_at AS \"activity_at?\"\n            FROM team_agents agent\n            LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id\n            WHERE agent.team_id = $1\n            ORDER BY agent.created_at, agent.user_id\n            ",
   "describe": {
     "columns": [
       {
@@ -35,23 +35,28 @@
       },
       {
         "ordinal": 6,
-        "name": "activity_line?",
+        "name": "browser_proxy_country",
         "type_info": "Text"
       },
       {
         "ordinal": 7,
-        "name": "activity_kind?: ActivityKind",
+        "name": "activity_line?",
         "type_info": "Text"
       },
       {
         "ordinal": 8,
+        "name": "activity_kind?: ActivityKind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
         "name": "activity_at?",
         "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -63,8 +68,9 @@
       true,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "e49c2a66f9566fe6043d406f6d21ebfe97e00a95df0e6da956c7f091c2049a40"
+  "hash": "1a00a82bcd0d343b2407668c50a82afaf5a8d025d1f3a08e2b6edefed5c8dad1"
 }
