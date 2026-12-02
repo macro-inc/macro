@@ -12,6 +12,28 @@ import { createSignal, Show } from 'solid-js';
 import type { CrmShareRecord } from './context/crm-context';
 
 /**
+ * The Share dialog's lower card: who already has the record, and that a send
+ * attaches it without changing that.
+ */
+export function ShareAccessNote(props: { kind: CrmShareRecord['type'] }) {
+  return (
+    <ShareCard>
+      <div class="flex flex-col gap-1 px-4 py-3 text-xs text-ink-muted">
+        <div class="flex flex-wrap items-center gap-x-2 text-sm text-ink">
+          <span class="font-medium">{t('crmRecord.sharedWith')}</span>
+          <span class="text-ink-muted">{t('crmRecord.sharedWithTeam')}</span>
+        </div>
+        <p class="m-0">
+          {props.kind === 'company'
+            ? t('crmRecord.shareSendsCompany')
+            : t('crmRecord.shareSendsContact')}
+        </p>
+      </div>
+    </ShareCard>
+  );
+}
+
+/**
  * A record's Share button: sends the company or person to a channel or a
  * direct message, with an optional note, as other entities' Share does.
  */
@@ -54,6 +76,7 @@ export function ShareCrmRecord(props: { record: CrmShareRecord }) {
               onCancel={() => setOpen(false)}
             />
           </ShareCard>
+          <ShareAccessNote kind={props.record.type} />
         </ShareDialogFrame>
       </Show>
     </>

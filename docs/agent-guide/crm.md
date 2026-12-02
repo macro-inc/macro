@@ -488,14 +488,14 @@ A company is laid out like a project. On desktop, its split header or embedded
 breadcrumb header shows rounded view tabs for `Overview`, `Team`, `Emails`,
 `Files`, `Tasks`, and `Calls`, collapsing to icons when narrow.
 Touch headers use the section drawer described above. Its top bar, on the
-record's page and in the Customers workspace, has **Add person**, **Email
-team** and **Ask AI** in one island, then **Share** with Copy link. The icon
-actions are named by their tooltips. Overview shows the name, then pills for each domain and `Last interacted`
-follow, then the generated description, a **Pipelines** section, **Recent
-emails**, and the Discussion. Add person opens the contact dialog for the
-company and is disabled while the company is archived. Email team addresses the
-people on the company's first Team page that have an email, in a new composer
-where the sending account can be changed. Ask AI opens a new agent split with the company attached. Recent emails
+record's page and in the Customers workspace, has **Email** and **Ask Macro**
+in one island, then **Share** with Copy link. Overview shows the name, then
+pills for each domain and `Last interacted`, then the generated description, a
+**Pipelines** section, **Recent emails**, and the Discussion. Email addresses
+the people on the company's first Team page that have an email, in a new
+composer where the sending account can be changed. Ask Macro opens a new agent
+split with the company attached. People are added from the **Team** section.
+Recent emails
 shows up to five threads with the company, collapses, and its View all opens
 the Emails section.
 Pipelines stacks one full-width card
@@ -568,12 +568,14 @@ inaccessible), it replaces its rows with `Couldn't load this list.` and
 load more.`
 A contact has the same layout with `Overview`, `Emails`, `Files`, `Tasks`,
 `Projects`, and `Calls`: the name sits beside a profile photo when one exists,
-otherwise initials. Its top bar has **Email**, **Ask AI** and **Add task** in one
+otherwise initials. Its top bar has **Email**, **Ask Macro** and **Add task** in one
 island, then **Share** with Copy link. Email opens a new composer to that
 person, where the sending account can be changed; it is disabled without an
-address. Ask AI opens a new agent split with this person attached. Add task uses
+address. Ask Macro opens a new agent split with this person attached. Add task uses
 the record's task composer. Share, on both records, sends the record to a
-channel or a direct message with an optional note. Overview pills show the email, the company (opens it) and `Last
+channel or a direct message with an optional note; its dialog's lower card says
+the record is shared with everyone on the team who can use CRM and that sending
+attaches it without changing who can open it. Overview pills show the email, the company (opens it) and `Last
 interacted`, followed by the contact's Pipelines cards and up to five recent emails
 (collapsible; View all opens Emails) above the Discussion. Its Files, Tasks, Projects,
 Calls, and References show items associated with the contact itself (its `Contacts`

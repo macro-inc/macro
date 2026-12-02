@@ -4,7 +4,6 @@ import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import type { CrmCompanyEntity } from '@entity';
 import CheckSquareIcon from '@icon/system/regular/check-square.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
-import PlusIcon from '@icon/system/regular/plus.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { Show } from 'solid-js';
 import { useCrmContext } from '../context/crm-context';
@@ -17,6 +16,7 @@ import {
 
 /** An island segment that opens a new email to these recipients. */
 function EmailAction(props: {
+  /** What the tooltip says the email is; the button itself reads Email. */
   label: string;
   recipients: string[];
   disabled?: boolean;
@@ -26,8 +26,7 @@ function EmailAction(props: {
   return (
     <HeaderActionButton
       grouped
-      size="icon-sm"
-      label={props.label}
+      label={t('crmRecord.email')}
       tooltip={props.disabledReason ?? props.label}
       disabled={props.disabled}
       onClick={() => crm.openEmailComposer(props.recipients)}
@@ -36,13 +35,13 @@ function EmailAction(props: {
   );
 }
 
-function AskAiAction(props: { onClick: () => void; disabled?: boolean }) {
+/** Ask Macro, labelled as a document's header has it. */
+function AskMacroAction(props: { onClick: () => void; disabled?: boolean }) {
   return (
     <HeaderActionButton
       grouped
-      size="icon-sm"
-      label={t('crmRecord.askAi')}
-      tooltip={t('crmRecord.askAi')}
+      label={t('entityActions.askMacro')}
+      tooltip={t('entityActions.askMacro')}
       disabled={props.disabled}
       onClick={props.onClick}
       icon={<SparkleIcon class="size-3.5 shrink-0 pointer-events-none" />}
@@ -51,8 +50,8 @@ function AskAiAction(props: { onClick: () => void; disabled?: boolean }) {
 }
 
 /**
- * A company's top-bar actions: add a person, email its team, ask AI about it,
- * and share it to a channel or a DM.
+ * A company's top-bar actions: email its team, ask Macro about it, and share
+ * it to a channel or a DM. People are added from the Team section.
  */
 export function CompanyRecordActions(props: { companyId: string }) {
   const crm = useCrmContext();
@@ -79,19 +78,6 @@ export function CompanyRecordActions(props: { companyId: string }) {
   return (
     <>
       <HeaderActionGroup label={t('crmRecord.companyActions')}>
-        <HeaderActionButton
-          grouped
-          size="icon-sm"
-          label={t('crmRecord.addPerson')}
-          tooltip={t('crmRecord.addPerson')}
-          disabled={!company() || company()?.hidden}
-          onClick={() => {
-            const current = company();
-            if (!current || current.hidden) return;
-            crm.openCreateContact({ companyId: current.id });
-          }}
-          icon={<PlusIcon class="size-3.5 shrink-0 pointer-events-none" />}
-        />
         <EmailAction
           label={t('crmRecord.emailTeam')}
           recipients={recipients()}
@@ -102,7 +88,7 @@ export function CompanyRecordActions(props: { companyId: string }) {
               : undefined
           }
         />
-        <AskAiAction
+        <AskMacroAction
           disabled={!company()}
           onClick={() => {
             const current = company();
@@ -130,8 +116,8 @@ export function CompanyRecordActions(props: { companyId: string }) {
 }
 
 /**
- * A person's top-bar actions: email them, ask AI about them, add a task, and
- * share them to a channel or a DM.
+ * A person's top-bar actions: email them, ask Macro about them, add a task,
+ * and share them to a channel or a DM.
  */
 export function ContactRecordActions(props: { contactId: string }) {
   const crm = useCrmContext();
@@ -151,7 +137,7 @@ export function ContactRecordActions(props: { contactId: string }) {
           disabled={!email()}
           disabledReason={noEmailReason()}
         />
-        <AskAiAction
+        <AskMacroAction
           disabled={!contact()}
           onClick={() => {
             const current = contact();
