@@ -41,6 +41,8 @@ I keep the launch on track."
 
 exports[`identity sections: introduce 1`] = `"You have just been set up, and this is the first time you have run. DM your owner with dmOwner: say in a line or two that you are their new agent and that you don't yet know what you're here to do, then ask what they'd like you to take on first. Keep it short and warm, and ask nothing else yet."`;
 
+exports[`identity sections: introduce, described 1`] = `"You have just been set up, and this is the first time you have run. Your owner described who you are when they invited you; it is in your instructions. DM your owner with dmOwner: say hello in a line or two as their new agent, in your own words from that description, then ask what they'd like you to take on first. Keep it short and warm, and ask nothing else yet."`;
+
 exports[`wake requests: chat reply 1`] = `
 "Messages in Macro may be for you. They are below, all from one conversation: answer them together.
 
