@@ -1,5 +1,6 @@
 import { anyAbortSignal, untilAborted } from '@core/util/abort-signal';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isCacheNavigationCancellation } from '@graphql-cache/host/navigation-error';
 import {
   type Span,
   Telemetry,
@@ -362,7 +363,8 @@ export function createDepartureRecheck(
         if (signal.aborted) return 'unfinished';
         tally.failed += 1;
         span.error(error);
-        Telemetry.error(error, { surface: 'channel-directory-departures' });
+        if (!isCacheNavigationCancellation(error))
+          Telemetry.error(error, { surface: 'channel-directory-departures' });
         // The delete may have happened before it failed.
         retry(id, departure, true);
         return 'remove_failed';
@@ -502,7 +504,10 @@ export function createDepartureRecheck(
                           );
                         }
                       } catch (error) {
-                        if (!signal.aborted)
+                        if (
+                          !signal.aborted &&
+                          !isCacheNavigationCancellation(error)
+                        )
                           Telemetry.error(error, {
                             surface: 'channel-directory-departures',
                           });

@@ -2,10 +2,11 @@
 
 ## Deleting a channel
 
-The channel owner can permanently delete their channel. A team owner or admin
-can also delete a team channel belonging to their own team. Being a participant,
-administering another team, or sharing a team with the channel creator does not
-grant permission to delete it.
+The channel owner can permanently delete their channel, including a direct
+message. A team owner or admin can also delete a team channel of their own
+team, and a private or public channel they participate in whose active owner
+belongs to that team. Membership alone, or administering a different team, does
+not.
 
 Use Delete from the channel row or title menu, or the mobile long-press menu.
 Confirm the deletion in the existing delete dialog; it removes the channel for
@@ -476,7 +477,11 @@ show whatever has arrived so far.
 An image attached to a channel message renders inline. So does a document
 attachment whose file is an image (PNG, JPG, GIF, WebP, SVG), the way agents
 post the images they make; its file chip stays below it for opening, renaming
-and sharing the document. Hovering an inline image, or focusing
+and sharing the document. A message's image documents share one gallery, like
+uploaded images; they carry no size, so each tile is a square (400px alone,
+200px among others), the image contained in it. The tile appears with the
+document's chip, before its file's URL arrives, and the message does not grow
+as the images load. Hovering an inline image, or focusing
 it with the keyboard, reveals a small toolbar at its top right with
 `Copy image` and `Download image`, the same two actions the lightbox offers;
 it fades out when the pointer leaves and stays up while an action runs. Copy writes the full-resolution image to the
@@ -1006,10 +1011,14 @@ switches to Messages first (`useChannelFind`, `ChannelSurface`). On touch the
 menu is the only way in: touch attaches no hotkeys (`useHotKeyRoot`), even
 with a hardware keyboard. Its field is the Search field's editor
 (`ChannelFindField` over `SearchbarInput`, `variant="inline"`), read in a
-channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do in the
-Search view, so `from:me` and `from:<address>` are drawn as operators, and the only rows offered are `from:`, `me` and people, and
-`From <person>` for a word of three letters or more that starts someone's
-name. Enter on an active row writes it; otherwise Enter submits, then steps to
+channel scope (`CHANNEL_FIND_SCOPE`): `from:` reads as it does in the
+Search view, so `from:me`, `from:<address>` and `from:<name>` are drawn as
+operators, and every other operator (`tag:`, `status:`, `type:doc`, `in:#`)
+is a word, drawn and searched as plain text, as Mail's operators are. The
+only rows offered are `from:`, `me` and the channel's other members (`people`
+on `SearchbarInput`, `channelMembersTyped`: a word of each name, or the
+address, starting with what is typed, at most eight), and `From <member>` for
+a word of three letters or more that starts a member's name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
 shown, and Escape hides the rows first and then closes the bar.
 
@@ -1019,11 +1028,13 @@ as its query, so only the words are highlighted; a sender alone (`from:me`,
 or a person picked from the rows) lists their messages in the channel, in the
 find bar's thread order (`ChannelSortTimestamp.thread`: newest thread first,
 a thread's matches together). `OR` joins two people; two `from:` naming
-different people match nothing. People are `me` or an address here: a
-name (`from:tod`), which the Search view resolves to the people it names,
-matches nothing in a channel yet. Any other operator
-(`tag:`, `status:`, `type:doc`, `in:#`) matches nothing, with no request:
-one channel can't apply it. Mail's operators stay words.
+different people match nothing. A name (`from:tod`) names the people the
+Search view's rule names (`useNamedPeople`, the contacts named-by read, asked
+on Enter with no debounce) and the members a word of whose name starts with
+each typed word, since the read stops at its first 20 people; the channel
+search keeps their messages in this channel, former members' included. While
+the read answers, the bar shows it is searching and sends nothing; a name
+naming no one matches nothing.
 
 ## Message scrolling and navigation
 

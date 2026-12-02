@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ScreenCapabilities } from '../context/screen-context';
 import { createScreenInput } from '../primitives/screen-input';
 import { createScreenSession } from '../primitives/screen-session';
+import { createTakeOverPrompt } from '../primitives/take-over-prompt';
 import type {
   ScreenInputEvent,
   ScreenSessionHandlers,
@@ -71,6 +72,8 @@ type Connection = {
   handlers: ScreenSessionHandlers;
   sent: ScreenInputEvent[];
   handBacks: [note: string | null, leaseId: string | undefined][];
+  /** Take over messages sent on this connection. */
+  takeOvers: () => number;
   open: () => void;
 };
 
@@ -88,18 +91,27 @@ function capabilities(connections: Connection[]): ScreenCapabilities {
       connect: async (_element, _ticket, handlers) => {
         const sent: ScreenInputEvent[] = [];
         const handBacks: Connection['handBacks'] = [];
+        let takeOvers = 0;
         let open = () => {};
         const opened = new Promise<void>((resolve) => {
           open = resolve;
         });
-        connections.push({ handlers, sent, handBacks, open });
+        connections.push({
+          handlers,
+          sent,
+          handBacks,
+          takeOvers: () => takeOvers,
+          open,
+        });
         if (connections.length > 1) {
           handlers.onState(state(false));
           await opened;
         }
         return {
           sendInput: (event) => sent.push(event),
-          takeOver: () => {},
+          takeOver: () => {
+            takeOvers += 1;
+          },
           handBack: (note, leaseId) => handBacks.push([note, leaseId]),
           switchSurface: () => {},
           stop: () => {},
@@ -138,6 +150,10 @@ function renderView(
         ...(route.requestTicket ? { requestTicket: route.requestTicket } : {}),
       },
     });
+    const takeOverPrompt = createTakeOverPrompt({
+      offers: session.offersTakeOver,
+      takeOver: () => session.takeOver(),
+    });
     const input = createScreenInput({
       frame: () => session.store.frame,
       container: () => ({ width: 960, height: 540 }),
@@ -146,6 +162,8 @@ function renderView(
       send: (event) => session.sendInput(event),
       onHandBackHold: () => session.handBack(null),
       isMac: false,
+      offersTakeOver: session.offersTakeOver,
+      onWatcherInput: () => takeOverPrompt.request(),
     });
     return (
       <View
@@ -155,6 +173,7 @@ function renderView(
           canDrive: () => true,
           session,
           input,
+          takeOverPrompt,
           setContainerSize: () => {},
           driverName: () => 'Alice',
           retry: () => session.retry(),
@@ -410,7 +429,7 @@ describe('a refused Take over', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Take over/ }));
     connections[0].handlers.onError({
       code: 'agentNotPausable',
-      message: 'could not freeze the agent',
+      message: 'could not tell the agent',
     });
     await vi.advanceTimersByTimeAsync(0);
 
@@ -433,8 +452,8 @@ describe('what the viewer says the agent does while someone drives', () => {
     ['desktop', AgentScreen],
     ['phone', MobileAgentScreen],
   ])(
-    '%s: paused only when the server holds the agent',
-    async (_device, View) => {
+    '%s: waits to use the computer only when the server holds it',
+    async (device, View) => {
       vi.useFakeTimers();
       const connections: Connection[] = [];
       const { unmount } = renderView(View, connections);
@@ -447,7 +466,14 @@ describe('what the viewer says the agent does while someone drives', () => {
       ).toBeTruthy();
 
       connections[0].handlers.onState({ ...state(true), agentHeld: true });
-      expect(screen.getByText(/Scout is paused · tools held/)).toBeTruthy();
+      expect(screen.queryByText(/is paused/)).toBeNull();
+      expect(
+        screen.getByText(
+          device === 'desktop'
+            ? 'You’re driving · Scout waits to use the computer'
+            : 'You’re driving'
+        )
+      ).toBeTruthy();
       unmount();
     }
   );
@@ -520,6 +546,105 @@ describe('the first Take over', () => {
       })
     );
     expect(openSearch).not.toHaveBeenCalled();
+    unmount();
+  });
+});
+
+describe('typing at the picture while watching', () => {
+  const typeAt = (field: HTMLElement, key: string) =>
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key,
+        code: `Key${key.toUpperCase()}`,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+
+  it('desktop: asks before taking over; Esc keeps watching, Take control takes over, and the key goes nowhere', async () => {
+    vi.useFakeTimers();
+    const openSearch = hotkeys();
+    const connections: Connection[] = [];
+    const { unmount } = renderView(AgentScreen, connections);
+    await vi.advanceTimersByTimeAsync(0);
+    connections[0].handlers.onFrameSize({ width: 1920, height: 1080 });
+    connections[0].handlers.onState({ ...state(true), driver: null });
+
+    const keyboard = screen.getByRole('textbox', {
+      name: 'Keyboard for Scout’s desktop',
+    });
+    // Reachable by Tab while Take over is on offer.
+    expect(keyboard.tabIndex).toBe(0);
+    keyboard.focus();
+    typeAt(keyboard, 'h');
+
+    const prompt = screen.getByRole('dialog', { name: 'Take control?' });
+    expect(
+      within(prompt).getByText('This stops Scout from using the computer.')
+    ).toBeTruthy();
+    const takeControl = within(prompt).getByRole('button', {
+      name: 'Take control',
+    });
+    expect(document.activeElement).toBe(takeControl);
+
+    fireEvent.keyDown(takeControl, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Take control?' })).toBeNull();
+    expect(document.activeElement).toBe(keyboard);
+    expect(connections[0].takeOvers()).toBe(0);
+
+    typeAt(keyboard, '/');
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Take control?' })).getByRole(
+        'button',
+        { name: 'Take control' }
+      )
+    );
+    expect(screen.queryByRole('dialog', { name: 'Take control?' })).toBeNull();
+    expect(connections[0].takeOvers()).toBe(1);
+    expect(connections[0].sent).toEqual([]);
+    expect(openSearch).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('desktop: someone else driving offers nothing, and the picture takes no keys', async () => {
+    vi.useFakeTimers();
+    const connections: Connection[] = [];
+    const { unmount } = renderView(AgentScreen, connections);
+    await vi.advanceTimersByTimeAsync(0);
+    connections[0].handlers.onState({
+      ...state(false),
+      driver: { name: 'Sam', isYou: false },
+    });
+
+    const keyboard = screen.getByRole('textbox', {
+      name: 'Keyboard for Scout’s desktop',
+    });
+    expect(keyboard.tabIndex).toBe(-1);
+    typeAt(keyboard, 'h');
+    expect(screen.queryByRole('dialog', { name: 'Take control?' })).toBeNull();
+    unmount();
+  });
+
+  it('closes the prompt when someone else takes over meanwhile', async () => {
+    vi.useFakeTimers();
+    const connections: Connection[] = [];
+    const { unmount } = renderView(AgentScreen, connections);
+    await vi.advanceTimersByTimeAsync(0);
+    connections[0].handlers.onState({ ...state(true), driver: null });
+    typeAt(
+      screen.getByRole('textbox', { name: 'Keyboard for Scout’s desktop' }),
+      'h'
+    );
+    expect(screen.getByRole('dialog', { name: 'Take control?' })).toBeTruthy();
+
+    connections[0].handlers.onState({
+      ...state(false),
+      driver: { name: 'Sam', isYou: false },
+    });
+    expect(screen.queryByRole('dialog', { name: 'Take control?' })).toBeNull();
+    // Nobody drives again: the old request doesn't come back by itself.
+    connections[0].handlers.onState({ ...state(true), driver: null });
+    expect(screen.queryByRole('dialog', { name: 'Take control?' })).toBeNull();
     unmount();
   });
 });

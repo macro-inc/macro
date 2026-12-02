@@ -10,19 +10,23 @@ import {
 } from '@solidjs/testing-library';
 import {
   type ComponentProps,
+  createSignal,
   type JSX,
   type ParentProps,
   Show,
 } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
+import { message } from '../../email-message/tests/messages';
 import type { EmailDraftStorage } from '../context/compose-capabilities';
 import { useCompose } from '../context/compose-context';
+import { EMAIL_COMPOSE_TO_INPUT_ID } from '../core/constants';
 import { createComposeContext } from '../tests/capabilities';
 import { createEmailEditor, setEmailEditorText } from '../tests/editor';
 import { EmailComposeView } from './email-compose';
 
 vi.mock('@components/app/split-layout/components/SplitHeader', () => ({
   SplitHeaderLeft: () => null,
+  SplitHeaderRight: () => null,
 }));
 vi.mock('@components/app/split-layout/components/SplitLabel', () => ({
   SplitHeaderBadge: () => null,
@@ -35,6 +39,10 @@ vi.mock('@core/mobile/WrapUnlessMobile', () => ({
   WrapUnlessMobile: (props: ParentProps) => props.children,
 }));
 vi.mock('@ui', () => ({
+  cn: (...classes: unknown[]) => classes.filter(Boolean).join(' '),
+  Button: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button {...props} />
+  ),
   ComposerSurface: (props: ParentProps) => props.children,
 }));
 vi.mock('../components/signature-preview', () => ({
@@ -49,6 +57,15 @@ vi.mock('../components/draft-sync-status', () => ({
   ),
 }));
 vi.mock('./compose-toolbar', () => ({ EmailComposeToolbar: () => null }));
+vi.mock('../components/compose-recipient-input', () => ({
+  ComposeRecipientInput: (props: {
+    inputId?: string;
+    inputRef: (element: HTMLElement) => void;
+  }) => <input id={props.inputId} aria-label="To" ref={props.inputRef} />,
+}));
+vi.mock('../components/from-inbox-selector', () => ({
+  FromInboxSelector: () => null,
+}));
 vi.mock('@components/app/mobile/MobileDrawer', () => {
   const passthrough = (props: ParentProps) => props.children;
   return {
@@ -67,28 +84,52 @@ vi.mock('@components/app/mobile/MobileDrawer', () => {
     ),
   };
 });
-vi.mock('./compose-layout', () => ({
-  ComposeLayout: (props: { notice?: JSX.Element }) => {
-    const state = useCompose();
-    const editor = createEmailEditor();
-    state.captureEditor(editor);
-    state.onContentChange('');
-    return (
-      <>
-        {props.notice}
-        <input
-          aria-label="Message"
-          onInput={(event) => {
-            setEmailEditorText(editor, event.currentTarget.value);
-            state.onContentChange(event.currentTarget.value);
-          }}
-        />
-      </>
-    );
-  },
-}));
+const layout = vi.hoisted(() => ({ realRecipients: false }));
+vi.mock('./compose-layout', async () => {
+  const { ComposeRecipients } = await import('./compose-recipients');
+  return {
+    ComposeLayout: (props: { notice?: JSX.Element }) => {
+      const state = useCompose();
+      const editor = createEmailEditor();
+      state.captureEditor(editor);
+      state.onContentChange('');
+      return (
+        <>
+          {props.notice}
+          <Show
+            when={layout.realRecipients}
+            fallback={
+              <input
+                id={EMAIL_COMPOSE_TO_INPUT_ID}
+                aria-label="To"
+                disabled={state.disabled()}
+              />
+            }
+          >
+            <ComposeRecipients
+              showCc={() => false}
+              setShowCc={() => {}}
+              showBcc={() => false}
+              setShowBcc={() => {}}
+            />
+          </Show>
+          <input
+            aria-label="Message"
+            onInput={(event) => {
+              setEmailEditorText(editor, event.currentTarget.value);
+              state.onContentChange(event.currentTarget.value);
+            }}
+          />
+        </>
+      );
+    },
+  };
+});
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => true }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  layout.realRecipients = false;
+});
 
 it('keeps the page’s New button from floating over the full-screen composer', () => {
   const slot = document.createElement('div');
@@ -202,3 +243,90 @@ it.each([false, true])(
     expect(screen.queryByRole('button', { name: 'Save Draft' })).toBeNull();
   }
 );
+
+it('keeps the keyboard where Retry was when a retried draft fails again', async () => {
+  const context = createComposeContext();
+  let failAgain!: () => void;
+  let attempts = 0;
+  context.drafts.readDraft = () => {
+    attempts += 1;
+    if (attempts === 1) {
+      return Promise.reject(new Error('cache worker timeout: read'));
+    }
+    return new Promise<never>((_, reject) => {
+      failAgain = () => reject(new Error('cache worker timeout: read'));
+    });
+  };
+  render(() => <EmailComposeView context={context} draftId="draft" />);
+
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  retry.focus();
+  fireEvent.click(retry);
+  const loading = await screen.findByRole('status', { name: 'Loading draft' });
+  expect(document.activeElement).not.toBe(document.body);
+  expect(document.activeElement?.contains(loading)).toBe(true);
+
+  failAgain();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Retry' })
+    )
+  );
+});
+
+it('puts the keyboard in To once a draft the user retried can be edited', async () => {
+  const context = createComposeContext();
+  const [locked, setLocked] = createSignal(true);
+  context.delivery.sendLocked = () => locked();
+  let attempts = 0;
+  context.drafts.readDraft = async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error('cache worker timeout: read');
+    return {
+      draft: message('draft', { is_draft: true }),
+      persistence: 'committed',
+    };
+  };
+  render(() => <EmailComposeView context={context} draftId="draft" />);
+
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  retry.focus();
+  fireEvent.click(retry);
+  const to = await screen.findByRole('textbox', { name: 'To' });
+  expect(document.activeElement).not.toBe(to);
+
+  setLocked(false);
+  await waitFor(() => expect(document.activeElement).toBe(to));
+});
+
+it('focuses the To summary once a phone draft the user retried can be edited', async () => {
+  layout.realRecipients = true;
+  const context = createComposeContext();
+  context.presentation.isMobile = () => true;
+  const [locked, setLocked] = createSignal(true);
+  context.delivery.sendLocked = () => locked();
+  let attempts = 0;
+  context.drafts.readDraft = async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error('cache worker timeout: read');
+    return {
+      draft: message('draft', { is_draft: true }),
+      persistence: 'committed',
+    };
+  };
+  render(() => <EmailComposeView context={context} draftId="draft" />);
+
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  retry.focus();
+  fireEvent.click(retry);
+  const summary = await screen.findByRole('button', {
+    name: 'To: viewer@example.com',
+  });
+  expect(screen.queryByRole('textbox', { name: 'To' })).toBeNull();
+  expect(document.activeElement).not.toBe(summary);
+
+  setLocked(false);
+  await waitFor(() => expect(document.activeElement).toBe(summary));
+  // Focus alone leaves the recipient editor, and the phone keyboard, closed.
+  expect(screen.queryByRole('textbox', { name: 'To' })).toBeNull();
+});

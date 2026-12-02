@@ -26,6 +26,7 @@ mod bots_directory;
 #[cfg(feature = "brain-bench")]
 pub mod brain_bench;
 mod brain_gateways;
+mod brain_status;
 mod captcha_gateway;
 mod code_mode;
 mod coding_agent;
@@ -51,6 +52,7 @@ mod runtime_gauges;
 mod scheduling;
 mod solver_runs;
 mod speech_gateway;
+mod teammates;
 mod trigger;
 mod voice_gateway;
 
@@ -123,7 +125,7 @@ use agent_runtime_directory::PgAgentRuntimeDirectory;
 use agent_session::domain::model::{AgentMcpServers, ReplicaId};
 use agent_session::domain::ports::{NoOpRealtime, SessionOwnership as _};
 use agent_session::domain::service::{AgentSessionService, AgentSessionServiceImpl};
-use agent_session::domain::work_registration::{WorkRegistrationRealtime, WorkRegistrationService};
+use agent_session::domain::work_registration::{SessionListRealtime, WorkRegistrationService};
 use agent_session::inbound::axum_router::{
     AgentSessionControlState, AgentSessionRouterState, CreateSessionState,
 };
@@ -367,8 +369,9 @@ pub async fn run() -> anyhow::Result<()> {
             .context("failed to create kafka event publisher")?,
         macro_event_broker::GlobalSpawner,
     );
-    // Registered work viewers hear session changes as Soup patches, which the GraphQL process
-    // already streams to each of them. Signals run off the publishing task.
+    // A session's viewers hear its list-field changes as Soup patches, which the GraphQL process
+    // already streams to each of them: their Soup lists and registered work re-read the row.
+    // Signals run off the publishing task.
     let work_registration_signal =
         soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal(Arc::new(
             soup_realtime::domain::service::SoupRealtimeServiceImpl::new(
@@ -445,7 +448,7 @@ pub async fn run() -> anyhow::Result<()> {
         // Frames reach this process's viewers through the gateway and every
         // other process's through the Redis log stream (the GraphQL log
         // subscription).
-        WorkRegistrationRealtime::new(
+        SessionListRealtime::new(
             RedisLogStreamRealtime::new(
                 ConnectionGatewayAgentSessionRealtime::new(
                     connection_gateway.clone(),
@@ -453,7 +456,6 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
                 redis.clone(),
             ),
-            session_repo.clone(),
             work_registration_signal.clone(),
             work_registration_tasks.clone(),
         ),
@@ -975,12 +977,11 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
             )),
         ));
-    let session_metadata_realtime = WorkRegistrationRealtime::new(
+    let session_metadata_realtime = SessionListRealtime::new(
         ConnectionGatewayAgentSessionRealtime::new(
             connection_gateway.clone(),
             session_audience.clone(),
         ),
-        session_repo.clone(),
         work_registration_signal.clone(),
         work_registration_tasks.clone(),
     );
@@ -1478,20 +1479,21 @@ pub async fn run() -> anyhow::Result<()> {
         redis.clone(),
     )
     .await?;
+    // Agent teammates' computers, woken for messages, mentions and mail.
+    let agent_waker = computer_operator
+        .clone()
+        .map(|operator| Arc::new(computers::agent_wake::CoalescedWaker::new(operator)));
+    let message_waker = agent_waker.clone();
     let computer_tasks = tokio_util::task::TaskTracker::new();
     // Watching and driving agents' screens; the hold below keeps an agent's
     // brain waiting while a person drives its computer.
     let guest_files = computers::screen::guest_files::GuestFiles::new(
         computer_operator
             .clone()
-            .map(|operator| computers::screen::guest_files::Guest {
-                exec: operator.clone(),
-                power: operator,
-            }),
+            .map(|operator| computers::screen::guest_files::Guest { exec: operator }),
         &computer_tasks,
         service_shutdown.clone(),
     );
-    let unfrozen_drives = guest_files.unfrozen_drives();
     let screens: Arc<computers::screen::Screens> =
         Arc::new(computer_screen::domain::service::ScreenService::new(
             computer_screen::outbound::pg::PgScreenRepo::new(pool.clone()),
@@ -1513,39 +1515,20 @@ pub async fn run() -> anyhow::Result<()> {
             ),
             computers::screen::access::MacroPeople::new(pool.clone()),
         ));
-    // Freezes again (while live) or ends drives a renewal found unfrozen:
-    // each computer's one at a time, the latest request coalesced.
-    if let Some(mut unfrozen_drives) = unfrozen_drives {
-        let refreezes = computers::screen::refreezes::Refreezes::new(
-            {
-                let screens = Arc::clone(&screens);
-                Arc::new(move |computer, drive| {
-                    let screens = Arc::clone(&screens);
-                    Box::pin(async move {
-                        if let Err(error) = screens.refreeze(computer, &drive).await {
-                            tracing::warn!(error = ?error, "could not freeze an unfrozen drive's agent again");
-                        }
-                    })
-                })
-            },
-            computer_tasks.clone(),
-        );
-        let shutdown = service_shutdown.clone();
-        computer_tasks.spawn(async move {
-            loop {
-                let unfrozen = tokio::select! {
-                    () = shutdown.cancelled() => return,
-                    unfrozen = unfrozen_drives.recv() => unfrozen,
-                };
-                let Some(unfrozen) = unfrozen else {
-                    return;
-                };
-                refreezes.request(unfrozen.computer_id, unfrozen.drive);
-            }
-        });
-    }
-    // Releases lapsed leases and retries owed thaws, in case the process that
-    // should have thawed died first. One span per round.
+    // Agents' status lines for the screen sockets, changes heard from
+    // every replica.
+    let screen_activity: Arc<computers::screen::ScreenActivity> =
+        Arc::new(team_agents::domain::activity::ActivityFeed::new(
+            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            team_agents::outbound::pg_activity::PgActivityChanges::listen(
+                pool.clone(),
+                &computer_tasks,
+                service_shutdown.clone(),
+            )
+            .await,
+        ));
+    // Releases lapsed leases nobody read, in case a notification was lost or
+    // the process that would have read them died. One span per round.
     {
         let screens = Arc::clone(&screens);
         let shutdown = service_shutdown.clone();
@@ -1562,13 +1545,17 @@ pub async fn run() -> anyhow::Result<()> {
             }
         });
     }
-    // Every /brain/* route authenticates through this one, held while a
-    // person drives the agent's computer.
-    let brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> =
+    // Every /brain/* route authenticates agents' keys through this one. A
+    // take-over pauses only the agent's computer use (its runtime refuses
+    // desktop and browser steps meanwhile), so only the routes that drive
+    // the computer, CAPTCHA solving and its model, are held while a person
+    // drives: replies, calls (speech) and everything else keep running.
+    let brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> = Arc::new(
+        anthropic_gateway::brain::PgBrainAuthenticator::new(pool.clone()),
+    );
+    let computer_brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> =
         Arc::new(anthropic_gateway::brain::HeldBrains::new(
-            Arc::new(anthropic_gateway::brain::PgBrainAuthenticator::new(
-                pool.clone(),
-            )),
+            Arc::clone(&brains),
             Arc::clone(&screens),
             service_shutdown.clone(),
         ));
@@ -1583,6 +1570,20 @@ pub async fn run() -> anyhow::Result<()> {
             )
         })
         .unwrap_or_default();
+    // Agents' live status lines: reported on the egress listener, shown on
+    // screen sockets through every replica's listener.
+    let brain_status = brain_status::BrainStatus::new(
+        pool.clone(),
+        brain_rollout.clone(),
+        team_agents::domain::activity::ActivityReports::new(
+            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            brain_status::HarnessActivityAudience::new(
+                pool.clone(),
+                channels::outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone()),
+                connection_gateway.clone(),
+            ),
+        ),
+    );
     let speech = Arc::new(speech_gateway::SpeechGateway::new(
         brains.clone(),
         brain_rollout.clone(),
@@ -1595,7 +1596,15 @@ pub async fn run() -> anyhow::Result<()> {
         speech_gateway::LIVEKIT_INFERENCE_URL,
         speech_gateway::DEEPGRAM_MODELS_URL,
     )?);
+    // The routes that drive the computer wait while a person drives it.
     let brain_access = anthropic_gateway::brain::BrainAccess {
+        brains: computer_brains,
+        rollout: brain_rollout.clone(),
+        admission: admission.clone(),
+    };
+    // The agent's own model calls keep answering: a take-over pauses only
+    // its computer use.
+    let thinking_access = anthropic_gateway::brain::BrainAccess {
         brains: brains.clone(),
         rollout: brain_rollout.clone(),
         admission: admission.clone(),
@@ -1628,7 +1637,7 @@ pub async fn run() -> anyhow::Result<()> {
                 brain_gateway::outbound::openai::OPENAI_API_URL,
                 config.openai_api_key.as_ref(),
             )?,
-            brain_gateways::AccessCallers(brain_access.clone()),
+            brain_gateways::AccessCallers(thinking_access.clone()),
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
             brain_tasks.clone(),
@@ -1646,7 +1655,7 @@ pub async fn run() -> anyhow::Result<()> {
                     .gemini_4_api_key()
                     .map(|key| (gemini_4_host.as_str(), key)),
             )?,
-            brain_gateways::AccessCallers(brain_access.clone()),
+            brain_gateways::AccessCallers(thinking_access.clone()),
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
             brain_tasks.clone(),
@@ -1660,6 +1669,31 @@ pub async fn run() -> anyhow::Result<()> {
         config.firework_api_key.as_ref(),
         brain_tasks.clone(),
     )?;
+    // Teammates' wakes, stamped by the gateway on each brain call, and their
+    // work log, with a worker that logs take-overs.
+    let teammate_wakes = teammates::wakes(pool.clone());
+    let teammate_teams = teammates::HarnessTeams::new(pool.clone(), Arc::clone(&entity_access));
+    let teammate_work_log = teammates::work_log(
+        pool.clone(),
+        Arc::clone(&entity_access),
+        teammate_teams.clone(),
+    );
+    teammates::spawn_worker(
+        teammates::TakeOverSync {
+            work_log: Arc::clone(&teammate_work_log),
+            screens: computer_screen::outbound::pg::PgScreenRepo::new(pool.clone()),
+            teams: teammate_teams.clone(),
+            clock: teammate_billing::domain::ports::SystemClock,
+        },
+        &computer_tasks,
+        service_shutdown.clone(),
+    );
+    let teammate_routes = teammates::router(teammates::TeammateRoutes {
+        wakes: Arc::clone(&teammate_wakes),
+        work_log: Arc::clone(&teammate_work_log),
+        brains: brains.clone(),
+        rollout: brain_rollout.clone(),
+    });
     let anthropic_gateway = anthropic_gateway::router(
         anthropic_gateway::GatewayState::new(
             Arc::new(session_repo.clone()),
@@ -1669,14 +1703,21 @@ pub async fn run() -> anyhow::Result<()> {
             anthropic_gateway::ANTHROPIC_API_URL,
             &config.anthropic_api_key,
         )?
-        .with_brains(brains, brain_rollout)
+        .with_brains(anthropic_gateway::AnthropicBrains {
+            authenticator: brains,
+            rollout: brain_rollout,
+            wakes: teammate_wakes,
+            tasks: brain_tasks.clone(),
+        })
         .with_screen_notices(Arc::clone(&screens)),
     )
+    .merge(teammate_routes)
     .merge(speech_gateway::router(speech.clone()))
     .merge(captcha_gateway::router(captcha))
     .merge(fireworks_gateway::router(fireworks))
     .merge(openai_brain)
-    .merge(google_brain);
+    .merge(google_brain)
+    .merge(brain_status::router(brain_status));
     let sign_in_ahead = Arc::new(std::sync::OnceLock::new());
     let runtimes = RuntimeRegistry::with_presence(
         Arc::new(computers::ComputerPresence::new(
@@ -2115,12 +2156,11 @@ pub async fn run() -> anyhow::Result<()> {
         AgentSessionServiceImpl::new(
             session_repo.clone(),
             FoldedMessageService::new(session_repo.clone()),
-            WorkRegistrationRealtime::new(
+            SessionListRealtime::new(
                 ConnectionGatewayAgentSessionRealtime::new(
                     connection_gateway.clone(),
                     session_audience.clone(),
                 ),
-                session_repo.clone(),
                 work_registration_signal.clone(),
                 work_registration_tasks.clone(),
             ),
@@ -2407,6 +2447,7 @@ pub async fn run() -> anyhow::Result<()> {
     let screen_router = computer_operator.as_ref().map(|operator| {
         computers::screen::router(computers::screen::ScreenRoutes {
             screens: Arc::clone(&screens),
+            activity: Arc::clone(&screen_activity),
             tunnel: Arc::new(computers::screen::tunnel::FleetTunnel::new(
                 Arc::clone(operator) as _,
                 computer_tasks.clone(),
@@ -2417,7 +2458,13 @@ pub async fn run() -> anyhow::Result<()> {
                 Arc::new(move |harness| runtimes.connection_of(harness))
             },
             medias: computers::screen::ScreenMedias {
-                vnc: Arc::new(computers::screen::media::VncMedia),
+                vnc: Arc::new(computers::screen::media::VncMedia {
+                    clipboard: Arc::new(
+                        computers::screen::clipboard_secrets::GuestClipboardSecrets::new(
+                            Arc::clone(operator) as _,
+                        ),
+                    ),
+                }),
             },
             shutdown: service_shutdown.clone(),
             authorization_state: MacroAuthorizationState::new(Arc::new(
@@ -2451,14 +2498,35 @@ pub async fn run() -> anyhow::Result<()> {
             .with_routine_sessions(routine_sessions)
             .with_conversations(conversations)
             .with_coding_agents(coding_agents)
-            .with_claude_access(match &computer_operator {
-                Some(operator) => computer_claude
+            .with_claude_access(match (&computer_operator, &agent_waker) {
+                (Some(operator), Some(agent_waker)) => computer_claude
+                    .merge(teammates::work_log_reads_router(teammates::WorkLogReads {
+                        work_log: Arc::clone(&teammate_work_log),
+                        authorization_state: MacroAuthorizationState::new(Arc::new(
+                            authorization_service.clone(),
+                        )),
+                    }))
                     .merge(computers::moves::router(
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
+                    .merge(computers::agent_wake::router(
+                        Arc::clone(agent_waker),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
+                    .merge(computers::next_wake::router(
+                        Arc::clone(operator),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
                     .merge(screen_router.unwrap_or_default()),
-                None => computer_claude,
+                _ => computer_claude.merge(teammates::work_log_reads_router(
+                    teammates::WorkLogReads {
+                        work_log: Arc::clone(&teammate_work_log),
+                        authorization_state: MacroAuthorizationState::new(Arc::new(
+                            authorization_service.clone(),
+                        )),
+                    },
+                )),
             })
             .with_capabilities(capabilities)
             .with_voices(voices)
@@ -2611,12 +2679,11 @@ pub async fn run() -> anyhow::Result<()> {
     // A hard abort cannot emit a disconnect. Reconcile expired leases so
     // viewers stop showing a turn as working without issuing another command.
     let recovery_repo = session_repo.clone();
-    let recovery_realtime = WorkRegistrationRealtime::new(
+    let recovery_realtime = SessionListRealtime::new(
         ConnectionGatewayAgentSessionRealtime::new(
             connection_gateway.clone(),
             session_audience.clone(),
         ),
-        session_repo.clone(),
         work_registration_signal.clone(),
         work_registration_tasks.clone(),
     );
@@ -2689,6 +2756,26 @@ pub async fn run() -> anyhow::Result<()> {
             pull_request_archive_shutdown.cancel();
         }
     });
+
+    if let Some(agent_waker) = message_waker {
+        let agent_wake_shutdown = service_shutdown.clone();
+        let agent_wake_brokers = config.kafka_brokers.as_ref().to_owned();
+        let agent_wake_audience =
+            computers::agent_wake::messages::PgTeammateAudience::new(pool.clone());
+        tokio::spawn(async move {
+            if let Err(error) = computers::agent_wake::messages::run(
+                &agent_wake_brokers,
+                agent_wake_audience,
+                agent_waker,
+                agent_wake_shutdown.clone(),
+            )
+            .await
+            {
+                tracing::error!(error = ?error, "agent teammate wake consumer stopped");
+                agent_wake_shutdown.cancel();
+            }
+        });
+    }
 
     let egress_port = config.egress_port;
     let egress_shutdown = service_shutdown.clone();

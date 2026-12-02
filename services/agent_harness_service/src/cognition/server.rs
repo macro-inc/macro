@@ -355,7 +355,10 @@ pub async fn build(
         ),
         ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
         macro_event_broker.clone(),
-    );
+    )
+    // Sharing changes name the viewers they left out, for Soup to remove the
+    // document from their lists.
+    .with_audience(entity_access_service.clone());
     // Messages sent by AI tools (chat, agents) dispatch the same side effects
     // as the document-storage message API, so mentions, replies and document
     // comments notify recipients and stream to connected clients.
@@ -787,6 +790,9 @@ pub async fn build(
         .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
             Arc::clone(&connections),
         )))
+        .with_attio(Arc::new(import_attio::outbound::client::AttioApi::new(
+            Arc::clone(&connections),
+        )))
         .with_crm_writer(Arc::new(ai_tools::CrmRecordWriter::new(
             &crm_tool_context,
             &pipeline_tool_context,
@@ -1078,6 +1084,7 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
         ("linear", ImportSurface::Api),
         ("jira", ImportSurface::Api),
         ("clickup", ImportSurface::Api),
+        ("attio", ImportSurface::AccountApi),
         ("asana", ImportSurface::Api),
         ("notion", ImportSurface::Api),
         ("slack", ImportSurface::Mcp),

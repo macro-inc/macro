@@ -1,5 +1,5 @@
 import { formatLocale, t } from '@app/lib/i18n';
-import type { ComputerStatus, SizeOffer } from '@service-auth/computers';
+import type { ComputerOffer, ComputerStatus } from '@service-auth/computers';
 import type {
   ComputerStatusKind,
   SubscriptionBilling,
@@ -7,11 +7,7 @@ import type {
 } from '@service-auth/generated/schemas';
 import { Show } from 'solid-js';
 import { match } from 'ts-pattern';
-import {
-  computerSpecs,
-  formatQuote,
-  sizeLabel,
-} from '../computers/core/computer-display';
+import { computerSpecs, formatQuote } from '../computers/core/computer-display';
 import { formatBillingAmount } from '../core/format-billing-amount';
 import { SettingsCard, SettingsRow, SettingsSection } from '../primitives';
 import { PriceBreakdown, type PriceBreakdownItem } from './price-breakdown';
@@ -36,7 +32,8 @@ function computerStatus(status: ComputerStatusKind | null | undefined): string {
 export function TeamBillingBreakdown(props: {
   billing: SubscriptionBilling;
   computers?: readonly ComputerStatus[];
-  offers?: readonly SizeOffer[];
+  /** The computer on sale, whose price new computers bill at. */
+  offer?: ComputerOffer;
 }) {
   const money = (amount: number) =>
     formatBillingAmount(amount, props.billing.currency, formatLocale());
@@ -69,7 +66,7 @@ export function TeamBillingBreakdown(props: {
       const computer = props.computers?.find(
         (item) => item.id === line.computerId
       );
-      const offer = props.offers?.find((item) => item.size === line.size);
+      const offer = props.offer;
       const catalogDiffers =
         offer &&
         !line.included &&
@@ -79,24 +76,13 @@ export function TeamBillingBreakdown(props: {
         offer.quote.interval === props.billing.interval &&
         offer.quote.amount !== line.unitAmount;
       return {
-        // The specs below already start with the size.
-        name:
-          line.size && !computer
-            ? t('settingsBilling.computerName', {
-                name: line.name,
-                size: sizeLabel(line.size),
-              })
-            : line.name,
+        name: line.name,
         description: (
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>
               {computer
                 ? computerSpecs(computer)
-                : line.size
-                  ? t('settingsBilling.sizedComputer', {
-                      size: sizeLabel(line.size),
-                    })
-                  : t('settingsBilling.computer')}
+                : t('settingsBilling.computer')}
             </span>
             <span
               class="rounded-full bg-ink/6 px-2 py-1 text-xs"

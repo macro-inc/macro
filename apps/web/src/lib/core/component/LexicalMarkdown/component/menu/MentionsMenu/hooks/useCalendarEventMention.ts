@@ -5,14 +5,12 @@ import { queryReadyGate } from '@queries/gate';
 import {
   type SearchSoupQueryArgs,
   useSearchSoupQuery,
+  validateSearchServiceText,
 } from '@queries/soup/search';
 import type { CalendarEventSearchScope } from '@service-search/generated/models';
 import { createLazyMemo } from '@solid-primitives/memo';
 import type { Accessor } from 'solid-js';
 import type { CalendarEventMentionItem } from '../../../../utils/mentionsUtils';
-
-/** The calendar's own search waits for this many characters, and so does the menu. */
-const MIN_QUERY_LENGTH = 3;
 
 type UseCalendarEventMentionOptions = {
   searchTerm: Accessor<string>;
@@ -95,7 +93,7 @@ export function useCalendarEventMention(
   const calendarSearch = useCalendarSearchUiFlag();
   const term = () => options.searchTerm().trim();
   const enabled = () =>
-    options.enabled() && calendarSearch() && term().length >= MIN_QUERY_LENGTH;
+    options.enabled() && calendarSearch() && validateSearchServiceText(term());
 
   const searchArgs = (scope?: CalendarEventSearchScope) =>
     createLazyMemo(

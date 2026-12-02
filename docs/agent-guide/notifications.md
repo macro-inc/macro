@@ -101,7 +101,12 @@ beside the list at the event, at `/app/notifications/calendar/<period>` with the
 event in `sN.calendar.*`, with the row in the same entry; the list keeps its place.
 A project shows beside the list as well, at the discussion message its
 notification names, as Home previews one; when another split already shows the
-project, that split comes forward instead, as for any open item. Shift-click or the
+project, a click or Enter brings that split forward and focuses it instead, as for
+any open item. A preview that reaches an item open in another split by `j`/`k`
+or the arrows, by moving on from a done, or by Back and Forward leaves the list
+active, so `e` and the arrows keep working there; it says **Content already
+open**, or for a channel message moves that split's channel to the message.
+Shift-click or the
 alternate key opens a new split, a project's at that message, or moves a split
 already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
@@ -134,11 +139,21 @@ the rows under the list's today sections), **Clear all**, and **Clear by kind**
 for each kind the filters show. It acts on the whole inbox, not only the
 loaded rows, and never on a kind the filters hide; under Unread the choices
 read **Clear today's unread** and **Clear all unread** and take unread rows
-only. Clearing marks the rows done, but unlike a row's Mark done it doesn't
-archive email threads; a cleared email row stays gone until new mail arrives.
-The clear belongs to the server: it finishes even if the tab closes, the
+only. While a type filter is on, the menu (and the sheet) first says what a
+clear takes, under the filter's funnel: **Filtered to Mentions and Email**,
+naming up to three kinds and counting the rest (**Mentions, Replies, and 5
+more**). Its choices then read **Clear today's filtered** and **Clear all
+filtered** (**Clear today's filtered unread** and **Clear all filtered unread**
+under Unread), and they still reach across the whole inbox for those kinds, not
+only the loaded rows. Under Unread, Clear by kind reads **Clear unread by
+kind**. Clear by kind lists the filtered kinds, and is left out
+when one kind is filtered, since Clear all filtered takes it. Clearing marks the
+rows done, but unlike a row's Mark done it doesn't archive email threads; a
+cleared email row stays gone until new mail arrives. The clear belongs to the server: it finishes even if the tab closes, the
 connection drops or the server restarts, and it takes only what had arrived
-when it started. Its rows leave at once, on the reader's other devices too. A
+when it started. Its rows leave at once, on the reader's other devices too,
+and none comes back while the clear works or as it ends, including rows from
+pages the list reads meanwhile. A
 toast says how many were cleared and offers **Undo**, as does `⌘Z`/`Ctrl+Z`; a
 large clear that is still at work says **so far; still clearing**, then
 announces its final count. Undo works while the clear is still at work and
@@ -475,7 +490,10 @@ dialog on Bring your AI (see the Macro computers walkthrough in
 inviter with the agent instead (`agent { userId, name }`): "<name> is ready",
 with **Message <name>** and, for owners and admins, **Connect Claude plan**, or
 "<name> couldn't be set up" with **Retry**; opening it goes to the DM or to
-Team → Members (see Agent teammates in [settings.md](settings.md)).
+Team → Members (see Agent teammates in [settings.md](settings.md)). With
+`enable-agent-teammates` off (or not loaded yet) the agent's setup toast is not
+shown, and opening its inbox row reopens the computer in Settings → Computers
+like any other computer.
 
 ### Agent sessions
 

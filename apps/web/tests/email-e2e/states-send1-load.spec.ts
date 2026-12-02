@@ -19,10 +19,11 @@ import {
 import { expect, test } from './harness/fixtures';
 import { replyEditor } from './harness/send';
 import { draftStorage, hold } from './harness/states-send1';
+import { unreadable } from './harness/ways-faults';
 import { saw } from './ledger/record';
 
 function loadingDraft(page: Page) {
-  return page.getByRole('status').filter({ hasText: 'Loading draft…' });
+  return page.getByRole('status', { name: 'Loading draft' });
 }
 
 function emailTab(page: Page, name: 'Inbox' | 'Drafts') {
@@ -73,8 +74,8 @@ test.describe('what a composer says while it reads its draft back, Gmail inbox',
 
     await mailbox.open(`/app/mail/new?s0.email-compose.draft=${randomUUID()}`);
     await expect(
-      page.getByRole('alert').filter({ hasText: 'Unable to load this draft.' })
-    ).toHaveText('Unable to load this draft. Retry');
+      unreadable(page).getByRole('button', { name: 'Retry' })
+    ).toBeVisible();
     saw('STC-002');
   });
 
@@ -117,18 +118,16 @@ test.describe('what a composer says while it reads its draft back, Gmail inbox',
     await expect(lunch).toBeVisible();
     await storage.failReads();
     await lunch.click();
-    const unreadable = page
-      .getByRole('alert')
-      .filter({ hasText: 'Unable to load local draft.' });
-    await expect(unreadable).toHaveText('Unable to load local draft. Retry');
+    const retry = unreadable(page).getByRole('button', { name: 'Retry' });
+    await expect(retry).toBeVisible();
     saw('STC-003', 'F-117');
 
     await page.reload();
-    await expect(unreadable).toHaveText('Unable to load local draft. Retry');
+    await expect(retry).toBeVisible();
     saw('STC-003', 'F-118');
 
     await storage.release();
-    await unreadable.getByRole('button', { name: 'Retry' }).click();
+    await retry.click();
     await expect(replyEditor(page)).toContainText('Works for me.');
   });
 });
