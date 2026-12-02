@@ -1,3 +1,5 @@
+import { makeCopyLinkAction } from '@app/features/next-soup/actions/make-copy-link-action';
+import { makeMarkUnreadAction } from '@app/features/next-soup/actions/make-mark-unread-action';
 import { makeMuteAction } from '@app/features/next-soup/actions/make-mute-action';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
@@ -6,6 +8,8 @@ import { enablePasswords } from '@core/constant/featureFlags';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserId } from '@core/context/user';
 import { getDisplayNameParts, tryMacroId } from '@core/user';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { lazyNamed } from '@core/util/lazyNamed';
 import { openExternalUrl } from '@core/util/url';
 import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import {
@@ -44,6 +48,21 @@ import { createNotificationInboxSource } from './queries/notification-inbox-sour
 import { resolveAccessRequest } from './queries/row-actions';
 import { useNotificationsFeedFlag } from './use-notifications-feed-flag';
 import { NotificationsView } from './views/notifications-view';
+
+// What the feed's cards embed loads with the first card that shows it, so the
+// list, which every reader without the feed's rollout has, loads none of it.
+const InboxMessageThread = lazyNamed(
+  () => import('@channel/StandaloneThread'),
+  'EditableThread'
+);
+const InboxEmailThread = lazyNamed(
+  () => import('./inbox-email-thread'),
+  'InboxEmailThread'
+);
+const InboxCommentThread = lazyNamed(
+  () => import('./inbox-comment-thread'),
+  'InboxCommentThread'
+);
 
 const filterStorage = createUserScopedStorage('macro:notifications:filters:v1');
 const displayStorage = createUserScopedStorage(
@@ -112,17 +131,31 @@ function createAppNotificationsInboxContext(
 }
 
 /**
- * What the desktop feed of cards takes from the app: the
- * channel's own composer on a conversation's card, and the app's mute menu for
- * what a row is about.
+ * What the desktop feed of cards takes from the app: on a conversation's card
+ * the channel's own messages (the standalone thread, which marks nothing read)
+ * and its composer, on an email's its thread view, on a document comment's
+ * its comment thread, and for a row's More menu the app's own mute menu, copy
+ * link and Mark Unread.
  */
 function createFeedHost(): NotificationsFeedHost {
   const notificationSource = useGlobalNotificationSource();
   const mute = makeMuteAction({ notificationSource: () => notificationSource });
+  // The menu's own check says the link was copied.
+  const copyLink = makeCopyLinkAction({ silent: true });
+  const markUnread = makeMarkUnreadAction();
   return {
     ReplyComposer: InboxReplyComposer,
+    MessageThread: InboxMessageThread,
+    EmailThread: InboxEmailThread,
+    CommentThread: InboxCommentThread,
     muteMenu: (entity) =>
       mute.canExecute(entity) ? mute.menu([entity]) : undefined,
+    copyLink: async (entity) => (await copyLink.execute([entity])) === true,
+    markUnread: (entity) =>
+      markUnread.canExecute(entity)
+        ? () =>
+            fireAndForget(markUnread.execute([entity]), 'notifications-inbox')
+        : undefined,
   };
 }
 

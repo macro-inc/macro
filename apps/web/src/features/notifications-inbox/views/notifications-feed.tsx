@@ -1,30 +1,30 @@
 import { t } from '@app/lib/i18n';
 import { formatTimestamp } from '@entity/utils/timestamp';
 import { createElementSize } from '@solid-primitives/resize-observer';
-import { Button } from '@ui';
 import {
   createEffect,
   createMemo,
   createSignal,
   For,
   type JSX,
+  Match,
   on,
   onCleanup,
   Show,
+  Suspense,
+  Switch,
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { Dynamic } from 'solid-js/web';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
-import { FeedCard } from '../components/feed-card';
+import { FeedCard, pressesControl } from '../components/feed-card';
 import { FeedMessage } from '../components/feed-message';
-import { FeedMuteMenu } from '../components/feed-mute-menu';
+import { FeedRail } from '../components/feed-rail';
+import { FeedRowMenu } from '../components/feed-row-menu';
 import { inboxKindLabel } from '../components/inbox-kind-icon';
 import { InboxSenderAvatar } from '../components/inbox-sender-avatar';
 import { RowActionButtons } from '../components/row-action-buttons';
-import type {
-  FeedSentReply,
-  NotificationsFeedHost,
-} from '../context/notifications-feed-host';
+import type { NotificationsFeedHost } from '../context/notifications-feed-host';
 import {
   type NotificationInboxRow,
   useNotificationsInboxContext,
@@ -32,18 +32,17 @@ import {
 import type { InboxDecision, InboxRowAction } from '../core/inbox-row';
 import { describeInboxCard, inboxCardKind } from '../primitives/describe-row';
 import {
-  type FeedReplyTarget,
+  feedCardBody,
   feedCardLines,
   feedEarlierCount,
   feedReplyName,
-  feedReplyTarget,
 } from '../primitives/feed-card';
 import { rowButtons } from '../primitives/row-actions';
 import { InboxRowAvatar } from './inbox-row-avatar';
 
 /** Distance from the end of the feed, in pixels, that loads the next page. */
 const LOAD_MORE_DISTANCE_PX = 300;
-/** A card's height before it is measured: a header, two lines and a footer. */
+/** A card's height before it is measured: a header, two lines and an input. */
 const CARD_HEIGHT_ESTIMATE_PX = 220;
 /** Space above the first card, which the virtualizer starts below. */
 const FEED_TOP_PADDING_PX = 16;
@@ -64,16 +63,21 @@ export type NotificationsFeedProps = {
   /** The row the keyboard is on; its card is marked and scrolled into view. */
   focusedId: string | undefined;
   /**
-   * The row whose card embeds `preview`. A conversation's card needs none: its
-   * messages and reply box are the preview.
+   * The row whose card embeds `preview`. A conversation's card and an email's
+   * need none: their messages are the preview.
    */
   previewId: string | undefined;
   /** The view's own preview of the shown row. */
   preview: JSX.Element;
   /** The decision in flight for a row, which disables its buttons. */
   pendingDecision: (rowId: string) => InboxDecision | undefined;
-  /** Show a row: a press on its card, or the keyboard in its reply box. */
+  /** Show a row: a press on its card, or the reader at work inside it. */
   onSelect: (row: NotificationInboxRow) => void;
+  /**
+   * The reader answered or reacted in a card whose row showing would mount a
+   * preview (a document's comments): the row is seen, and stays as it is.
+   */
+  onAct: (row: NotificationInboxRow) => void;
   onDone: (row: NotificationInboxRow) => void;
   /** Open what a row is about in place of the inbox, or beside it. */
   onOpen: (row: NotificationInboxRow, options: { newSplit: boolean }) => void;
@@ -88,18 +92,16 @@ export type NotificationsFeedProps = {
 const sameIds = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((id, index) => id === b[index]);
 
-const sameTarget = (
-  a: FeedReplyTarget | undefined,
-  b: FeedReplyTarget | undefined
-) => a?.channelId === b?.channelId && a?.threadId === b?.threadId;
-
 /**
  * The notifications inbox as one centered feed of cards: one card per row, in
- * the inbox's order, with what each notification says and, for a conversation,
- * the channel input to answer it in place. Only cards in or near view are
- * mounted, so only their reply boxes exist; the shown row's card, the one the
- * list's keys are on and the one holding the keyboard stay mounted. Mounting a
- * card reads nothing: a row is marked seen when it is shown, as in the list.
+ * the inbox's order, each beside the rail of what the reader does with it. A
+ * conversation's card holds its messages as the channel shows them, with the
+ * channel input under them; an email's its thread; a document comment's its
+ * comment threads; any other row's what its notifications say. Only cards in
+ * or near view are mounted, so only their messages are fetched; the shown
+ * row's card, the one the list's keys are on and the one holding the keyboard
+ * stay mounted. Mounting a card reads nothing: a row is marked seen when it is
+ * shown, as in the list, or when the reader answers in its card.
  */
 export function NotificationsFeed(props: NotificationsFeedProps) {
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
@@ -114,11 +116,11 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
     () => new Map(props.rows.map((row) => [row.id, row] as const))
   );
 
-  // Replies sent from a card show under its messages until the feed closes;
+  // Messages sent from a card show under its messages until the feed closes;
   // the row itself lists only what others sent.
-  const [sentReplies, setSentReplies] = createStore<
-    Record<string, FeedSentReply[]>
-  >({});
+  const [sentMessages, setSentMessages] = createStore<Record<string, string[]>>(
+    {}
+  );
 
   const composers = new Map<string, { focus: () => void }>();
   let awaitingFocus: string | undefined;
@@ -155,6 +157,42 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
   };
   const releaseComposer = (rowId: string) => composers.delete(rowId);
   props.ref?.({ focusReply, scroller });
+
+  // What a card embeds closes its own input on Esc (a thread's reply, an
+  // email's reply, a comment's), and the closed input takes the keyboard with
+  // it. The card's channel input hands the keyboard back itself (`onEscape`);
+  // after any other Esc inside the feed that leaves the keyboard nowhere, the
+  // feed takes it, so the list's keys go on. The check waits a frame: the
+  // input closes while the key is still being handled.
+  let lostKeyboardFrame: number | undefined;
+  const returnLostKeyboard = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return;
+    const container = scroller();
+    const from = event.target;
+    if (!container || !(from instanceof Node) || !container.contains(from)) {
+      return;
+    }
+
+    if (lostKeyboardFrame !== undefined) {
+      cancelAnimationFrame(lostKeyboardFrame);
+    }
+    lostKeyboardFrame = requestAnimationFrame(() => {
+      lostKeyboardFrame = undefined;
+      const active = document.activeElement;
+      if (!active || active === document.body) props.onEscapeToList();
+    });
+  };
+  // On the document, where the app's hotkeys handle the key before it
+  // reaches the feed's own elements.
+  document.addEventListener('keydown', returnLostKeyboard, { capture: true });
+  onCleanup(() => {
+    document.removeEventListener('keydown', returnLostKeyboard, {
+      capture: true,
+    });
+    if (lostKeyboardFrame !== undefined) {
+      cancelAnimationFrame(lostKeyboardFrame);
+    }
+  });
 
   // The card holding the keyboard stays mounted while it scrolls out of view.
   const [focusedId, setFocusedId] = createSignal<string>();
@@ -220,7 +258,8 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
       // A press on a card leaves the keyboard here, inside the split, so
       // the list's keys still answer.
       tabIndex={-1}
-      class="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none"
+      // The cards' rails hang outside the column when the pane has the room.
+      class="@container/feed min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain outline-none"
       onScroll={checkNearEnd}
     >
       <div
@@ -261,9 +300,10 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
                     focused={props.focusedId === rowId}
                     embedsPreview={props.previewId === rowId}
                     preview={props.preview}
-                    sentReplies={sentReplies[rowId] ?? []}
+                    sentMessages={sentMessages[rowId] ?? []}
                     pendingDecision={props.pendingDecision(rowId)}
                     onSelect={() => props.onSelect(row())}
+                    onAct={() => props.onAct(row())}
                     onDone={() => props.onDone(row())}
                     onOpen={(options) => props.onOpen(row(), options)}
                     onAction={(action) => props.onAction(row(), action)}
@@ -272,10 +312,10 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
                       registerComposer(rowId, composer)
                     }
                     onComposerGone={() => releaseComposer(rowId)}
-                    onSent={(reply) =>
-                      setSentReplies(rowId, (replies = []) => [
-                        ...replies,
-                        reply,
+                    onSent={(messageId) =>
+                      setSentMessages(rowId, (sent = []) => [
+                        ...sent,
+                        messageId,
                       ])
                     }
                   />
@@ -298,9 +338,11 @@ type FeedRowCardProps = {
   /** Whether the card embeds `preview`, the view's preview of its row. */
   embedsPreview: boolean;
   preview: JSX.Element;
-  sentReplies: readonly FeedSentReply[];
+  /** The messages the reader sent from the card, oldest first. */
+  sentMessages: readonly string[];
   pendingDecision: InboxDecision | undefined;
   onSelect: () => void;
+  onAct: () => void;
   onDone: () => void;
   onOpen: (options: { newSplit: boolean }) => void;
   onAction: (action: InboxRowAction) => void;
@@ -308,18 +350,40 @@ type FeedRowCardProps = {
   onComposerReady: (composer: { focus: () => void }) => void;
   /** The reply box unmounted, with its card or because its target changed. */
   onComposerGone: () => void;
-  onSent: (reply: FeedSentReply) => void;
+  onSent: (messageId: string) => void;
 };
 
-/** One row's card: what the row says, composed for the kind of row it is. */
+/**
+ * One row's card: what the row says, composed for the kind of row it is, and
+ * the rail beside it.
+ */
 function FeedRowCard(props: FeedRowCardProps) {
   const context = useNotificationsInboxContext();
   const display = createMemo(() => describeInboxCard(props.row, context));
   const lines = createMemo(() => feedCardLines(props.row, context));
   const kind = () => inboxCardKind(props.row);
-  const replyTarget = createMemo(() => feedReplyTarget(props.row), undefined, {
-    equals: sameTarget,
-  });
+  const entity = () => props.row.content.entity;
+
+  const body = createMemo(() => feedCardBody(props.row));
+  const conversation = () => {
+    const shown = body();
+    return shown.kind === 'conversation' ? shown : undefined;
+  };
+  const email = () => {
+    const shown = body();
+    return shown.kind === 'email' ? shown : undefined;
+  };
+  const comments = () => {
+    const shown = body();
+    return shown.kind === 'comments' ? shown : undefined;
+  };
+  // A message the reader sent from the card is a top-level message of the
+  // conversation too, shown after the ones the row is about.
+  const threadIds = createMemo(() => [
+    ...new Set([...(conversation()?.rootIds ?? []), ...props.sentMessages]),
+  ]);
+  // The channel input is the conversation's: a row that changes keeps it.
+  const channelId = createMemo(() => conversation()?.channelId);
 
   const label = () =>
     props.row.count > 1
@@ -328,19 +392,35 @@ function FeedRowCard(props: FeedRowCardProps) {
           count: props.row.count,
         })
       : inboxKindLabel(kind());
-  const replyPlaceholder = (target: FeedReplyTarget) => {
-    if (target.threadId) return t('notificationsInbox.feedReplyInThread');
+  const replyPlaceholder = () => {
     const name = feedReplyName(props.row);
     return name
       ? t('notificationsInbox.feedReplyTo', { name })
       : t('notificationsInbox.feedReply');
   };
-  /** The row's own buttons, without Open: the card has its own. */
+  /** The row's own buttons, without Open: the rail has its own. */
   const decisions = () =>
     rowButtons(props.row).filter((action) => action.kind !== 'open');
   /** Showing the shown row again would re-aim its preview. */
   const select = () => {
     if (!props.selected) props.onSelect();
+  };
+  // A press on a control of the row's own content is the reader at work in
+  // the card; a press beside the controls is the card's own, which shows it.
+  const selectOnControl = (event: MouseEvent) => {
+    if (pressesControl(event)) select();
+  };
+
+  // The reader's first act in a card says they have seen its row; more of
+  // them add nothing until the row changes.
+  let actedOn: string | undefined;
+  const act = () => {
+    if (!props.row.unseen || actedOn === props.row.revision) return;
+    actedOn = props.row.revision;
+    props.onAct();
+  };
+  const actOnControl = (event: MouseEvent) => {
+    if (pressesControl(event)) act();
   };
 
   return (
@@ -354,81 +434,145 @@ function FeedRowCard(props: FeedRowCardProps) {
       selected={props.selected}
       focused={props.focused}
       onSelect={select}
-      onDone={props.onDone}
-      actions={
-        <>
-          <div class="flex min-w-0 flex-wrap items-center gap-1">
-            <Button size="sm" variant="secondary" onClick={props.onDone}>
-              {t('notificationsInbox.markDone')}
-            </Button>
-            <Show when={props.host.muteMenu(props.row.content.entity)}>
-              {(menu) => <FeedMuteMenu menu={menu()} />}
-            </Show>
-            <Show when={decisions().length > 0}>
-              <RowActionButtons
-                actions={decisions()}
-                pending={props.pendingDecision}
-                onChoose={props.onAction}
-              />
-            </Show>
-          </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={(event) => props.onOpen({ newSplit: event.shiftKey })}
-          >
-            {t('notificationsInbox.actionOpen')}
-          </Button>
-        </>
+      answers={
+        <Show when={decisions().length > 0}>
+          <RowActionButtons
+            actions={decisions()}
+            pending={props.pendingDecision}
+            onChoose={props.onAction}
+          />
+        </Show>
+      }
+      rail={
+        <FeedRail
+          onDone={props.onDone}
+          onOpen={props.onOpen}
+          menu={
+            <FeedRowMenu
+              onCopyLink={() => props.host.copyLink(entity())}
+              onOpenInNewSplit={() => props.onOpen({ newSplit: true })}
+              muteMenu={props.host.muteMenu(entity())}
+              onMarkUnread={props.host.markUnread(entity())}
+            />
+          }
+        />
       }
     >
-      <div
-        data-feed-messages=""
-        class="flex max-h-96 flex-col gap-3 overflow-y-auto"
-      >
-        <Show when={feedEarlierCount(props.row) > 0}>
-          <div class="text-xs text-ink-extra-muted">
-            {t('notificationsInbox.feedEarlier', {
-              count: feedEarlierCount(props.row),
-            })}
-          </div>
-        </Show>
-        <For each={lines()}>
-          {(line) => (
-            <FeedMessage
-              icon={
-                <InboxSenderAvatar
-                  notification={line.notification}
-                  kind={kind()}
-                  entity={props.row.content.entity}
+      {/* An email's thread holds every message, earlier ones too. */}
+      <Show when={feedEarlierCount(props.row) > 0 && !email()}>
+        <div class="text-xs text-ink-extra-muted">
+          {t('notificationsInbox.feedEarlier', {
+            count: feedEarlierCount(props.row),
+          })}
+        </div>
+      </Show>
+      {/* What a card embeds loads and reads by itself: a card waiting on it
+        must not suspend the feed around it. */}
+      <Suspense>
+        <Switch
+          fallback={
+            <div
+              data-feed-messages=""
+              class="flex max-h-96 flex-col gap-3 overflow-y-auto"
+            >
+              <For each={lines()}>
+                {(line) => (
+                  <FeedMessage
+                    icon={
+                      <InboxSenderAvatar
+                        notification={line.notification}
+                        kind={kind()}
+                        entity={entity()}
+                      />
+                    }
+                    by={line.by}
+                    time={formatTimestamp(line.at)}
+                    text={line.text}
+                  />
+                )}
+              </For>
+            </div>
+          }
+        >
+          {/* A conversation whose notifications name no message keeps their
+          text, above the channel input. */}
+          <Match when={threadIds().length > 0 && conversation()}>
+            {(shown) => (
+              <div
+                data-feed-threads=""
+                class="flex min-w-0 flex-col"
+                // Reacting or replying in a thread shows the row, as writing
+                // in the channel input does.
+                onClick={selectOnControl}
+                onFocusIn={select}
+              >
+                <For each={threadIds()}>
+                  {(messageId) => (
+                    <div data-feed-thread={messageId} class="min-w-0">
+                      <Dynamic
+                        component={props.host.MessageThread}
+                        channelId={shown().channelId}
+                        messageId={messageId}
+                      />
+                    </div>
+                  )}
+                </For>
+              </div>
+            )}
+          </Match>
+          <Match when={email()}>
+            {(shown) => (
+              <div
+                data-feed-email=""
+                class="min-w-0"
+                onClick={selectOnControl}
+                onFocusIn={select}
+              >
+                <Dynamic
+                  component={props.host.EmailThread}
+                  threadId={shown().threadId}
+                  shown={props.selected}
                 />
-              }
-              by={line.by}
-              time={formatTimestamp(line.at)}
-              text={line.text}
-            />
-          )}
-        </For>
-        <For each={props.sentReplies}>
-          {(reply) => (
-            <FeedMessage
-              by={t('notificationsInbox.feedYou')}
-              text={reply.text}
-            />
-          )}
-        </For>
-      </div>
-      <Show when={replyTarget()} keyed>
-        {(target) => {
+              </div>
+            )}
+          </Match>
+          <Match when={comments()}>
+            {(shown) => (
+              <div
+                data-feed-comments=""
+                class="flex min-w-0 flex-col gap-3"
+                // Showing the row would mount its document under the reader's
+                // reply: answering here marks the row seen, and leaves it.
+                onClick={actOnControl}
+                onFocusIn={act}
+              >
+                <For each={shown().threadIds}>
+                  {(threadId) => (
+                    <div data-feed-comment-thread={threadId} class="min-w-0">
+                      <Dynamic
+                        component={props.host.CommentThread}
+                        document={shown().document}
+                        threadId={threadId}
+                        shown={props.selected}
+                      />
+                    </div>
+                  )}
+                </For>
+              </div>
+            )}
+          </Match>
+        </Switch>
+      </Suspense>
+      <Show when={channelId()} keyed>
+        {(channel) => {
           onCleanup(() => props.onComposerGone());
           return (
             // Writing in a card shows its row, as choosing the row does.
             <div data-feed-reply="" onFocusIn={select}>
               <Dynamic
                 component={props.host.ReplyComposer}
-                channelId={target.channelId}
-                threadId={target.threadId}
-                placeholder={replyPlaceholder(target)}
+                channelId={channel}
+                placeholder={replyPlaceholder()}
                 onReady={props.onComposerReady}
                 onSent={props.onSent}
                 onEscape={props.onEscapeToList}

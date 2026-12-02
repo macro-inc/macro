@@ -64,7 +64,7 @@ export function InboxReplyComposer(props: FeedReplyComposerProps) {
         throw error;
       }
     });
-    props.onSent({ id: optimisticId, text: snapshot.value });
+    props.onSent(optimisticId);
   };
 
   return (

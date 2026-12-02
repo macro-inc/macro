@@ -136,6 +136,82 @@ const taskRow = (id: string, type: InboxRowType = 'task') =>
     },
   }) satisfies NotificationInboxRow;
 
+const emailRow = (id: string, isRead: boolean): NotificationInboxRow => ({
+  id,
+  type: 'email',
+  alsoListedAs: [],
+  revision: 'rev',
+  latestAt: 1,
+  actions: [],
+  unseen: !isRead,
+  count: 1,
+  content: {
+    entity: {
+      type: 'email',
+      id: `thread-${id}`,
+      name: 'Office visit',
+      isRead,
+    } as never,
+    notifications: [
+      {
+        id: `${id}-mail`,
+        entity_type: 'email',
+        entity_id: `thread-${id}`,
+        created_at: '2026-01-01T10:00:00Z',
+        notification_metadata: {
+          tag: 'new_email',
+          content: { threadId: `thread-${id}`, subject: 'Office visit' },
+        },
+      } as unknown as UnifiedNotification,
+    ],
+  },
+});
+
+const comment = (id: string, threadId: string) =>
+  ({
+    id,
+    entity_type: 'document',
+    entity_id: 'document-plan',
+    sender_id: 'macro|ana@example.test',
+    created_at: '2026-01-01T10:00:00Z',
+    notification_metadata: {
+      tag: 'commented_on_document',
+      content: {
+        documentName: 'Plan',
+        fileType: 'md',
+        commentId: id,
+        threadId,
+        text: 'A day between the two?',
+      },
+    },
+  }) as unknown as UnifiedNotification;
+
+const commentRow = (
+  id: string,
+  notifications: UnifiedNotification[],
+  overrides: Partial<NotificationInboxRow> = {}
+): NotificationInboxRow => ({
+  id,
+  type: 'discussion_messages',
+  alsoListedAs: [],
+  revision: 'rev',
+  latestAt: 1,
+  actor: { kind: 'user', id: 'macro|ana@example.test' },
+  actions: [],
+  unseen: true,
+  count: notifications.length,
+  content: {
+    entity: {
+      type: 'document',
+      id: 'document-plan',
+      name: 'Plan',
+      fileType: 'md',
+    } as never,
+    notifications,
+  },
+  ...overrides,
+});
+
 const CONTEXT = {
   userName: (id: string) => (id.startsWith('macro|ana') ? 'Ana' : 'Leo'),
   senderName: () => undefined,
@@ -153,6 +229,8 @@ function setup(
   const [previewId, setPreviewId] = createSignal<string>();
   const [muteable, setMuteable] = createSignal(false);
   const composers: Composer[] = [];
+  const copyLink = vi.fn<NotificationsFeedHost['copyLink']>(async () => true);
+  const markUnread = vi.fn<(threadId: string) => void>();
   let handle: NotificationsFeedHandle | undefined;
 
   const host: NotificationsFeedHost = {
@@ -173,6 +251,39 @@ function setup(
         />
       );
     },
+    // Stand in for the app's own components: what each is asked to show is
+    // the contract under test, and each holds a control the reader can use.
+    MessageThread: (props) => (
+      <div
+        data-testid="message-thread"
+        data-channel={props.channelId}
+        data-message={props.messageId}
+      >
+        <button type="button">React to {props.messageId}</button>
+      </div>
+    ),
+    EmailThread: (props) => (
+      <div
+        data-testid="email-thread"
+        data-thread={props.threadId}
+        data-shown={String(props.shown)}
+      >
+        <p>The thread’s messages</p>
+        <button type="button">Reply all</button>
+      </div>
+    ),
+    CommentThread: (props) => (
+      <div
+        data-testid="comment-thread"
+        data-document={props.document.id}
+        data-thread={props.threadId}
+        data-shown={String(props.shown)}
+      >
+        <p>The comment</p>
+        <input aria-label="Send a reply" />
+        <button type="button">React to comment</button>
+      </div>
+    ),
     muteMenu: () =>
       muteable()
         ? ({
@@ -183,10 +294,16 @@ function setup(
             onSnooze: () => {},
           } satisfies NotificationMuteMenuProps)
         : undefined,
+    copyLink,
+    markUnread: (entity) =>
+      entity.type === 'email' && entity.isRead
+        ? () => markUnread(entity.id)
+        : undefined,
   };
 
   const handlers = {
     onSelect: vi.fn<(row: NotificationInboxRow) => void>(),
+    onAct: vi.fn<(row: NotificationInboxRow) => void>(),
     onDone: vi.fn<(row: NotificationInboxRow) => void>(),
     onOpen:
       vi.fn<
@@ -223,6 +340,8 @@ function setup(
     setPreviewId,
     setMuteable,
     composers,
+    copyLink,
+    markUnread,
     handlers,
     focusReply: (rowId: string) => handle?.focusReply(rowId),
     scroller: () => handle?.scroller(),
@@ -241,8 +360,38 @@ const card = (rowId: string) => {
   return found;
 };
 
+const rail = (rowId: string) => {
+  const found = document.querySelector<HTMLElement>(
+    `[data-feed-rail="${rowId}"]`
+  );
+  if (!found) throw new Error(`No rail for ${rowId}`);
+  return found;
+};
+/** The messages a conversation's card embeds, in order. */
+const threads = (rowId: string) =>
+  within(card(rowId))
+    .queryAllByTestId('message-thread')
+    .map((thread) => thread.getAttribute('data-message'));
+/** Open a row's More menu from the keyboard, as its trigger opens. */
+const openMore = (rowId: string) => {
+  const more = within(rail(rowId)).getByRole('button', {
+    name: 'More actions',
+  });
+  more.focus();
+  fireEvent.keyDown(more, { key: 'Enter' });
+  return screen.getByRole('menu');
+};
+
+/** Choose a menu item from the keyboard, as the menu was opened. */
+const choose = (item: HTMLElement) => {
+  item.focus();
+  fireEvent.keyDown(item, { key: 'Enter' });
+};
+
 beforeEach(() => {
   virtual.scrollToIndex.mockClear();
+  // An opening menu scrolls to its item, which jsdom doesn't implement.
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
 afterEach(cleanup);
 
@@ -253,14 +402,6 @@ describe('NotificationsFeed', () => {
     const { setRows } = setup([ana, leo, taskRow('task')]);
 
     expect(cards()).toEqual(['ana', 'leo', 'task']);
-    // A stack is one card, with its messages oldest first.
-    const messages = [
-      ...card('ana').querySelectorAll('[data-feed-message]'),
-    ].map((line) => line.textContent);
-    expect(messages).toEqual([
-      'Ana 10:00 First from Ana',
-      'Ana 10:00 Second from Ana',
-    ]);
     expect(
       within(card('ana')).getByText('Message · 2 notifications')
     ).toBeTruthy();
@@ -273,34 +414,108 @@ describe('NotificationsFeed', () => {
     expect(cards()).toEqual(['mara', 'leo']);
   });
 
-  it('keeps a card, and what is typed in it, when its row changes', () => {
+  it('shows a conversation as its own messages, one per top-level message, oldest first', () => {
+    const reply = (id: string, threadId: string) =>
+      ({
+        id,
+        entity_type: 'channel',
+        entity_id: 'channel',
+        sender_id: 'macro|leo@example.test',
+        created_at: '2026-01-01T10:00:00Z',
+        notification_metadata: {
+          tag: 'channel_mention',
+          content: { messageId: id, threadId, messageContent: 'ping' },
+        },
+      }) as unknown as UnifiedNotification;
+    const ana = dmRow('ana', 'Ana', ['Second from Ana', 'First from Ana']);
+    const mentions = dmRow('mentions', 'Leo', [], {
+      type: 'channel_mention',
+      count: 3,
+      content: {
+        entity: { type: 'channel', id: 'channel-team', name: 'team' } as never,
+        // Two replies in one thread, then a top-level mention before them.
+        notifications: [
+          reply('reply-2', 'root-1'),
+          reply('reply-1', 'root-1'),
+          reply('top-1', 'top-1'),
+        ],
+      },
+    });
+    setup([ana, mentions]);
+
+    // A stack is one card, with each of its messages as the channel shows it.
+    expect(threads('ana')).toEqual(['ana-1', 'ana-0']);
+    expect(
+      within(card('ana'))
+        .getAllByTestId('message-thread')
+        .map((thread) => thread.getAttribute('data-channel'))
+    ).toEqual(['channel-ana', 'channel-ana']);
+    // A notification inside a thread stands for the thread, once.
+    expect(threads('mentions')).toEqual(['top-1', 'root-1']);
+    // No text copy of the messages beside the messages themselves.
+    expect(document.querySelector('[data-feed-message]')).toBeNull();
+  });
+
+  it('keeps a card, its messages and what is typed in it when its row changes', () => {
     const { setRows, composers } = setup([dmRow('ana', 'Ana', ['One'])]);
     const input = screen.getByRole<HTMLInputElement>('textbox', {
       name: 'Reply to Ana',
     });
     fireEvent.input(input, { target: { value: 'On it' } });
+    const [first] = within(card('ana')).getAllByTestId('message-thread');
 
-    setRows([dmRow('ana', 'Ana', ['Two', 'One'])]);
+    // A new message lands on the row: `ana-0` is now the newer of two.
+    setRows([
+      dmRow('ana', 'Ana', [], {
+        count: 2,
+        content: {
+          entity: {
+            type: 'channel',
+            id: 'channel-ana',
+            name: 'Ana',
+          } as never,
+          notifications: [
+            message('ana-new', 'Ana', 'Two'),
+            message('ana-0', 'Ana', 'One'),
+          ],
+        },
+      }),
+    ]);
 
     expect(screen.getByRole('textbox', { name: 'Reply to Ana' })).toBe(input);
     expect(input.value).toBe('On it');
     expect(composers).toHaveLength(1);
-    expect(card('ana').querySelectorAll('[data-feed-message]')).toHaveLength(2);
+    expect(threads('ana')).toEqual(['ana-0', 'ana-new']);
+    // The message already shown is the same one, not a new mount of it.
+    expect(within(card('ana')).getAllByTestId('message-thread')[0]).toBe(first);
   });
 
-  it('marks a row done from its card’s X and from Mark done', () => {
+  it('puts a row’s actions on a rail beside its card: done, open and More', () => {
     const ana = dmRow('ana', 'Ana', ['Hi']);
     const leo = dmRow('leo', 'Leo', ['Hi']);
     const { handlers } = setup([ana, leo]);
 
-    const [x, markDone] = within(card('leo')).getAllByRole('button', {
-      name: 'Mark done',
-    });
-    fireEvent.click(x);
-    expect(handlers.onDone).toHaveBeenLastCalledWith(leo);
-    fireEvent.click(markDone);
-    expect(handlers.onDone).toHaveBeenCalledTimes(2);
-    // Neither is a press on the card itself.
+    expect(
+      within(rail('leo'))
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label'))
+    ).toEqual(['Mark done', 'Open', 'More actions']);
+    // The card itself has no X and no row of buttons under its content.
+    expect(
+      within(card('leo')).queryByRole('button', { name: 'Mark done' })
+    ).toBeNull();
+    expect(
+      within(card('leo')).queryByRole('button', { name: 'Open' })
+    ).toBeNull();
+    expect(card('leo').querySelector('[data-slot="card-footer"]')).toBeNull();
+    // The rail is beside the card, not inside it.
+    expect(card('leo').contains(rail('leo'))).toBe(false);
+
+    fireEvent.click(
+      within(rail('leo')).getByRole('button', { name: 'Mark done' })
+    );
+    expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith(leo);
+    // Not a press on the card itself.
     expect(handlers.onSelect).not.toHaveBeenCalled();
   });
 
@@ -385,19 +600,50 @@ describe('NotificationsFeed', () => {
     expect(virtual.scrollToIndex).toHaveBeenCalledOnce();
   });
 
+  it('shows or reads no row by mounting its card, whatever the card embeds', () => {
+    const { handlers } = setup([
+      dmRow('ana', 'Ana', ['Hi']),
+      emailRow('mail', false),
+      commentRow('comment', [comment('c-1', 'c-1')]),
+      taskRow('task'),
+    ]);
+
+    expect(handlers.onSelect).not.toHaveBeenCalled();
+    expect(handlers.onAct).not.toHaveBeenCalled();
+    // What a card embeds is told its row isn't shown, so it reads nothing.
+    expect(screen.getByTestId('email-thread').getAttribute('data-shown')).toBe(
+      'false'
+    );
+    expect(
+      screen.getByTestId('comment-thread').getAttribute('data-shown')
+    ).toBe('false');
+  });
+
   it('shows a row when its card is pressed, but not when it is already shown', () => {
     const ana = dmRow('ana', 'Ana', ['Hi']);
     const { handlers, setSelectedId } = setup([ana]);
 
-    fireEvent.click(within(card('ana')).getByText('Hi'));
+    fireEvent.click(card('ana'));
     expect(handlers.onSelect).toHaveBeenCalledExactlyOnceWith(ana);
 
     setSelectedId('ana');
-    fireEvent.click(within(card('ana')).getByText('Hi'));
+    fireEvent.click(card('ana'));
     expect(handlers.onSelect).toHaveBeenCalledOnce();
   });
 
-  it('binds a reply box to the row’s conversation, and to its thread', () => {
+  it('shows a conversation’s row when the reader reacts or replies in one of its messages', () => {
+    const ana = dmRow('ana', 'Ana', ['Hi']);
+    const { handlers } = setup([ana]);
+
+    fireEvent.click(
+      within(card('ana')).getByRole('button', { name: 'React to ana-0' })
+    );
+
+    // Once: the press on a control is the message's, not also the card's.
+    expect(handlers.onSelect).toHaveBeenCalledExactlyOnceWith(ana);
+  });
+
+  it('keeps the channel input under a conversation’s messages, also for a thread’s row', () => {
     const thread = dmRow('thread', 'Leo', ['A reply'], {
       type: 'channel_thread',
       threadId: 'root-message',
@@ -408,6 +654,7 @@ describe('NotificationsFeed', () => {
       taskRow('task'),
     ]);
 
+    // A new message to the channel; a thread is answered in its own message.
     expect(
       composers.map(({ props }) => ({
         channelId: props.channelId,
@@ -415,30 +662,35 @@ describe('NotificationsFeed', () => {
       }))
     ).toEqual([
       { channelId: 'channel-ana', threadId: undefined },
-      { channelId: 'channel-thread', threadId: 'root-message' },
+      { channelId: 'channel-thread', threadId: undefined },
     ]);
+    expect(threads('thread')).toEqual(['root-message']);
     expect(
-      within(card('thread')).getByRole('textbox', { name: 'Reply in thread' })
+      within(card('thread')).getByRole('textbox', { name: 'Reply to Leo' })
+    ).toBeTruthy();
+    // The input comes after the messages it follows.
+    const [message] = within(card('ana')).getAllByTestId('message-thread');
+    const input = within(card('ana')).getByRole('textbox');
+    expect(
+      message.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
     // A task has nothing to reply to.
     expect(within(card('task')).queryByRole('textbox')).toBeNull();
   });
 
-  it('shows the row a reply is written on, and the reply once sent', () => {
+  it('shows the row a message is written on, and the message once sent', () => {
     const ana = dmRow('ana', 'Ana', ['Can you look?']);
     const { composers, handlers } = setup([ana]);
 
     fireEvent.focusIn(screen.getByRole('textbox', { name: 'Reply to Ana' }));
     expect(handlers.onSelect).toHaveBeenCalledExactlyOnceWith(ana);
 
-    composers[0]?.props.onSent({ id: 'sent-1', text: 'Looking now' });
-    const lines = [...card('ana').querySelectorAll('[data-feed-message]')].map(
-      (line) => line.textContent
-    );
-    expect(lines).toEqual(['Ana 10:00 Can you look?', 'YouLooking now']);
+    // The message the server accepted joins the conversation's own.
+    composers[0]?.props.onSent('sent-1');
+    expect(threads('ana')).toEqual(['ana-0', 'sent-1']);
   });
 
-  it('puts the keyboard in a row’s reply box, also one mounted later', async () => {
+  it('puts the keyboard in a row’s channel input, also one mounted later', async () => {
     const { composers, focusReply, setRows, handlers } = setup([
       dmRow('ana', 'Ana', ['Hi']),
     ]);
@@ -454,6 +706,124 @@ describe('NotificationsFeed', () => {
 
     composers[1]?.props.onEscape();
     expect(handlers.onEscapeToList).toHaveBeenCalledOnce();
+  });
+
+  it('takes the keyboard back when Esc closes an input inside a card', async () => {
+    const { handlers } = setup([
+      commentRow('comment', [comment('c-1', 'c-1')]),
+    ]);
+    const reply = within(card('comment')).getByRole<HTMLInputElement>(
+      'textbox',
+      { name: 'Send a reply' }
+    );
+
+    // Esc with the keyboard still in the card: nothing to take back.
+    reply.focus();
+    fireEvent.keyDown(reply, { key: 'Escape' });
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve())
+    );
+    expect(handlers.onEscapeToList).not.toHaveBeenCalled();
+
+    // The thread closes its reply input on Esc, and the keyboard goes with it.
+    fireEvent.keyDown(reply, { key: 'Escape' });
+    reply.blur();
+    await waitFor(() => expect(handlers.onEscapeToList).toHaveBeenCalledOnce());
+  });
+
+  it('shows an email’s row as its thread, read only once the row is shown', () => {
+    const mail = emailRow('mail', false);
+    const { handlers, setSelectedId } = setup([mail]);
+
+    const thread = within(card('mail')).getByTestId('email-thread');
+    expect(thread.getAttribute('data-thread')).toBe('thread-mail');
+    expect(thread.getAttribute('data-shown')).toBe('false');
+    // The thread is the card: no text copy, and no channel input.
+    expect(card('mail').querySelector('[data-feed-message]')).toBeNull();
+    expect(card('mail').querySelector('[data-feed-reply]')).toBeNull();
+
+    // Pressing Reply all in the thread is the reader at work in the card.
+    fireEvent.click(
+      within(card('mail')).getByRole('button', { name: 'Reply all' })
+    );
+    expect(handlers.onSelect).toHaveBeenCalledExactlyOnceWith(mail);
+
+    setSelectedId('mail');
+    expect(
+      within(card('mail'))
+        .getByTestId('email-thread')
+        .getAttribute('data-shown')
+    ).toBe('true');
+    // The same thread, not a new mount of it.
+    expect(within(card('mail')).getByTestId('email-thread')).toBe(thread);
+  });
+
+  it('shows a document comment’s row as its comment threads, oldest first', () => {
+    setup([
+      commentRow('comment', [
+        comment('c-3', 'c-1'),
+        comment('c-2', 'c-2'),
+        comment('c-1', 'c-1'),
+      ]),
+    ]);
+
+    expect(
+      within(card('comment'))
+        .getAllByTestId('comment-thread')
+        .map((thread) => [
+          thread.getAttribute('data-document'),
+          thread.getAttribute('data-thread'),
+        ])
+    ).toEqual([
+      ['document-plan', 'c-1'],
+      ['document-plan', 'c-2'],
+    ]);
+    expect(card('comment').querySelector('[data-feed-message]')).toBeNull();
+  });
+
+  it('marks a comment’s row seen when the reader answers in its card, without showing it', () => {
+    const row = commentRow('comment', [comment('c-1', 'c-1')]);
+    const { handlers, setRows } = setup([row]);
+
+    fireEvent.focusIn(
+      within(card('comment')).getByRole('textbox', { name: 'Send a reply' })
+    );
+    expect(handlers.onAct).toHaveBeenCalledExactlyOnceWith(row);
+    // Showing the row would mount its document under the reply.
+    expect(handlers.onSelect).not.toHaveBeenCalled();
+
+    // More of the same answer adds nothing.
+    fireEvent.click(
+      within(card('comment')).getByRole('button', { name: 'React to comment' })
+    );
+    expect(handlers.onAct).toHaveBeenCalledOnce();
+
+    // A new comment on the row is seen by the reader's next act.
+    const newer = commentRow('comment', [comment('c-2', 'c-1')], {
+      revision: 'rev-2',
+    });
+    setRows([newer]);
+    fireEvent.click(
+      within(card('comment')).getByRole('button', { name: 'React to comment' })
+    );
+    expect(handlers.onAct).toHaveBeenLastCalledWith(newer);
+    expect(handlers.onAct).toHaveBeenCalledTimes(2);
+
+    // A press on the comment beside its controls is a press on the card.
+    fireEvent.click(within(card('comment')).getByText('The comment'));
+    expect(handlers.onSelect).toHaveBeenCalledExactlyOnceWith(newer);
+    expect(handlers.onAct).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps every other kind of row as what its notifications say', () => {
+    setup([taskRow('task')]);
+
+    const lines = [...card('task').querySelectorAll('[data-feed-message]')];
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.textContent).toContain('Ana');
+    expect(within(card('task')).queryByTestId('message-thread')).toBeNull();
+    expect(within(card('task')).queryByTestId('email-thread')).toBeNull();
+    expect(within(card('task')).queryByTestId('comment-thread')).toBeNull();
   });
 
   it('embeds the view’s preview only in the card of the row it shows', () => {
@@ -474,10 +844,26 @@ describe('NotificationsFeed', () => {
     expect(screen.queryByTestId('embedded-preview')).toBeNull();
   });
 
+  it('embeds a shown comment’s document under its comment threads', () => {
+    const { setPreviewId, setSelectedId } = setup([
+      commentRow('comment', [comment('c-1', 'c-1')]),
+    ]);
+
+    setSelectedId('comment');
+    setPreviewId('comment');
+
+    const thread = within(card('comment')).getByTestId('comment-thread');
+    const preview = within(card('comment')).getByTestId('embedded-preview');
+    expect(thread.getAttribute('data-shown')).toBe('true');
+    expect(
+      thread.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
   it('opens a row in place of the inbox, or beside it with Shift', () => {
     const task = taskRow('task');
     const { handlers } = setup([task]);
-    const open = within(card('task')).getByRole('button', { name: 'Open' });
+    const open = within(rail('task')).getByRole('button', { name: 'Open' });
 
     fireEvent.click(open);
     expect(handlers.onOpen).toHaveBeenLastCalledWith(task, { newSplit: false });
@@ -486,30 +872,80 @@ describe('NotificationsFeed', () => {
     expect(handlers.onSelect).not.toHaveBeenCalled();
   });
 
-  it('offers Mute only for what the app can mute, and a row’s own answers', () => {
+  it('copies a row’s link and opens it in a new split from More', async () => {
+    const task = taskRow('task');
+    const { handlers, copyLink } = setup([task]);
+
+    const menu = openMore('task');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent)
+    ).toEqual(['Copy Link', 'Open in new split']);
+
+    choose(within(menu).getByRole('menuitem', { name: 'Copy Link' }));
+    await waitFor(() =>
+      expect(copyLink).toHaveBeenCalledExactlyOnceWith(task.content.entity)
+    );
+
+    choose(within(menu).getByRole('menuitem', { name: 'Open in new split' }));
+    expect(handlers.onOpen).toHaveBeenCalledExactlyOnceWith(task, {
+      newSplit: true,
+    });
+  });
+
+  it('offers Mute in More only for what the app can mute', () => {
+    const { setMuteable } = setup([taskRow('task')]);
+    expect(
+      within(openMore('task')).queryByRole('menuitem', {
+        name: 'Mute notifications',
+      })
+    ).toBeNull();
+
+    setMuteable(true);
+    // The app's shared mute menu, as a submenu of More.
+    const mute = within(screen.getByRole('menu')).getByRole('menuitem', {
+      name: 'Mute notifications',
+    });
+    expect(mute.getAttribute('aria-haspopup')).toBeTruthy();
+  });
+
+  it('offers Mark Unread in More only where the app’s action applies', () => {
+    const { markUnread } = setup([emailRow('read', true), taskRow('task')]);
+
+    expect(
+      within(openMore('task')).queryByRole('menuitem', { name: 'Mark Unread' })
+    ).toBeNull();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+
+    choose(
+      within(openMore('read')).getByRole('menuitem', { name: 'Mark Unread' })
+    );
+    expect(markUnread).toHaveBeenCalledExactlyOnceWith('thread-read');
+  });
+
+  it('keeps a row’s own answers in its card, under its content', () => {
     const request: NotificationInboxRow = {
       ...taskRow('request', 'access_requested'),
       actions: [{ kind: 'open' }, { kind: 'answer' }],
     };
-    const { setMuteable, handlers } = setup([request]);
-    expect(
-      within(card('request')).queryByRole('button', { name: 'Mute' })
-    ).toBeNull();
+    const { handlers } = setup([request, taskRow('task')]);
 
-    setMuteable(true);
-    expect(
-      within(card('request')).getByRole('button', { name: 'Mute' })
-    ).toBeTruthy();
-
-    // The card has its own Open, so the row's is left out.
-    expect(
-      within(card('request')).getAllByRole('button', { name: 'Open' })
-    ).toHaveLength(1);
-    fireEvent.click(
-      within(card('request')).getByRole('button', { name: 'Answer' })
+    // The rail has Open, so the row's own is left out.
+    const footer = card('request').querySelector<HTMLElement>(
+      '[data-slot="card-footer"]'
     );
+    if (!footer) throw new Error('The request’s card has no footer');
+    expect(
+      within(footer)
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+    ).toEqual(['Answer']);
+    fireEvent.click(within(footer).getByRole('button', { name: 'Answer' }));
     expect(handlers.onAction).toHaveBeenCalledExactlyOnceWith(request, {
       kind: 'answer',
     });
+    // A row with nothing to answer has no footer.
+    expect(card('task').querySelector('[data-slot="card-footer"]')).toBeNull();
   });
 });

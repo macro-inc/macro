@@ -7,12 +7,12 @@ import type { JSX } from 'solid-js';
  * links and mentions are inert, as in the list's rows.
  */
 export function FeedMessage(props: {
-  /** Who it is from; a reply the reader just sent has none. */
-  icon?: JSX.Element;
+  /** Who it is from. */
+  icon: JSX.Element;
   /** Who did what. */
   by: string;
-  /** When it arrived, already formatted; a reply just sent has none. */
-  time?: string;
+  /** When it arrived, already formatted. */
+  time: string;
   /** What was said, as Markdown. */
   text: string;
 }) {

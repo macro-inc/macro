@@ -104,10 +104,8 @@ export default {
     one: '{{count}} earlier notification',
     other: '{{count}} earlier notifications',
   },
-  feedYou: 'You',
   feedReply: 'Reply',
   feedReplyTo: 'Reply to {{name}}',
-  feedReplyInThread: 'Reply in thread',
 
   // Date dividers, in Home's sections
   dateLastFewMinutes: 'Last few minutes',

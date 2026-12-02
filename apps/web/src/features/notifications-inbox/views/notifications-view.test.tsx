@@ -252,14 +252,61 @@ const commentRow = (id: string): NotificationInboxRow => ({
 
 const FEED_HOST: NotificationsFeedHost = {
   ReplyComposer: (props) => <input aria-label={props.placeholder} />,
+  MessageThread: (props) => (
+    <div data-testid="message-thread">{props.messageId}</div>
+  ),
+  EmailThread: (props) => (
+    <div data-testid="email-thread" data-shown={String(props.shown)}>
+      {props.threadId}
+    </div>
+  ),
+  CommentThread: (props) => (
+    <div data-testid="comment-thread" data-shown={String(props.shown)}>
+      <input aria-label="Send a reply" />
+    </div>
+  ),
   muteMenu: () => undefined,
+  copyLink: async () => true,
+  markUnread: () => undefined,
 };
+
+const emailRow = (id: string): NotificationInboxRow => ({
+  id,
+  type: 'email',
+  alsoListedAs: [],
+  revision: 'rev',
+  latestAt: NOW - 2_000,
+  actions: [],
+  unseen: true,
+  count: 1,
+  content: {
+    entity: {
+      type: 'email',
+      id: `thread-${id}`,
+      name: 'Office visit',
+      isRead: false,
+    } as never,
+    notifications: [
+      {
+        id: `${id}-mail`,
+        entity_type: 'email',
+        entity_id: `thread-${id}`,
+        created_at: new Date(NOW - 2_000).toISOString(),
+        notification_metadata: {
+          tag: 'new_email',
+          content: { threadId: `thread-${id}`, subject: 'Office visit' },
+        },
+      } as unknown as UnifiedNotification,
+    ],
+  },
+});
 
 function setup(options: { feed: boolean }) {
   const [rows, setRows] = createSignal<readonly NotificationInboxRow[]>([
     dmRow('dm-ana', 'Ana'),
     dmRow('dm-leo', 'Leo'),
     commentRow('comment'),
+    emailRow('mail'),
   ]);
   const markSeen = vi.fn<InboxFeedSource['markSeen']>(async () => {});
   const markDone = vi.fn<InboxFeedSource['markDone']>(async (done) => {
@@ -324,6 +371,13 @@ const card = (rowId: string) => {
   if (!found) throw new Error(`No card for ${rowId}`);
   return found;
 };
+const rail = (rowId: string) => {
+  const found = document.querySelector<HTMLElement>(
+    `[data-feed-rail="${rowId}"]`
+  );
+  if (!found) throw new Error(`No rail for ${rowId}`);
+  return found;
+};
 const chooseRow = (rowId: string) => {
   const row = document.getElementById(rowId);
   if (!row) throw new Error(`No row ${rowId}`);
@@ -358,7 +412,7 @@ describe('NotificationsView', () => {
   it('shows the feed alone, with no list beside it, and reads nothing by showing it', () => {
     const { markSeen } = setup({ feed: true });
 
-    expect(cards()).toEqual(['dm-ana', 'dm-leo', 'comment']);
+    expect(cards()).toEqual(['dm-ana', 'dm-leo', 'comment', 'mail']);
     // No list rows, and the view's title heads the feed.
     expect(document.querySelector('[data-notification-row]')).toBeNull();
     expect(
@@ -385,6 +439,21 @@ describe('NotificationsView', () => {
     expect(state.claimed).not.toContain('channel-dm-leo');
   });
 
+  it('shows a chosen email by its card too: read, with its thread told so, and no block', () => {
+    const { markSeen, shown } = setup({ feed: true });
+    const thread = () => within(card('mail')).getByTestId('email-thread');
+    expect(thread().getAttribute('data-shown')).toBe('false');
+
+    chooseCard('mail');
+
+    expect(shown()).toEqual({ row: 'mail', item: '' });
+    expect(thread().getAttribute('data-shown')).toBe('true');
+    expect(markSeen).toHaveBeenCalledOnce();
+    expect(markSeen.mock.calls[0]?.[0].map((row) => row.id)).toEqual(['mail']);
+    expect(screen.queryByTestId('preview-panel')).toBeNull();
+    expect(state.claimed).not.toContain('thread-mail');
+  });
+
   it('embeds any other chosen row’s preview in its card, as the pane would show it', () => {
     const { markSeen } = setup({ feed: true });
 
@@ -397,26 +466,42 @@ describe('NotificationsView', () => {
     expect(markSeen).toHaveBeenCalledOnce();
   });
 
-  it('marks a row done from its card, which leaves with the row', () => {
+  it('marks a comment’s row seen when the reader answers in its card, mounting and claiming nothing', () => {
+    const { markSeen, shown } = setup({ feed: true });
+
+    fireEvent.focusIn(
+      within(card('comment')).getByRole('textbox', { name: 'Send a reply' })
+    );
+
+    expect(markSeen).toHaveBeenCalledOnce();
+    expect(markSeen.mock.calls[0]?.[0].map((row) => row.id)).toEqual([
+      'comment',
+    ]);
+    // The row is seen, not shown: its document stays unmounted.
+    expect(shown()).toEqual({ row: '', item: '' });
+    expect(screen.queryByTestId('preview-panel')).toBeNull();
+    expect(state.claimed).not.toContain('document-comment');
+  });
+
+  it('marks a row done from its rail, and its card leaves with the row', () => {
     const { markDone } = setup({ feed: true });
 
-    const [x] = within(card('dm-ana')).getAllByRole('button', {
-      name: 'Mark done',
-    });
-    fireEvent.click(x);
+    fireEvent.click(
+      within(rail('dm-ana')).getByRole('button', { name: 'Mark done' })
+    );
 
     expect(markDone).toHaveBeenCalledOnce();
     expect(markDone.mock.calls[0]?.[0].map((row) => row.id)).toEqual([
       'dm-ana',
     ]);
-    expect(cards()).toEqual(['dm-leo', 'comment']);
+    expect(cards()).toEqual(['dm-leo', 'comment', 'mail']);
   });
 
-  it('opens a row from its card’s Open, marking it seen', () => {
+  it('opens a row from its rail’s Open, marking it seen', () => {
     const { onOpen, markSeen } = setup({ feed: true });
 
     fireEvent.click(
-      within(card('comment')).getByRole('button', { name: 'Open' })
+      within(rail('comment')).getByRole('button', { name: 'Open' })
     );
 
     expect(onOpen).toHaveBeenCalledOnce();

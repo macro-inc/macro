@@ -193,58 +193,100 @@ width, a narrow split included; touch devices keep the list above. While the
 inbox loads, fails to load, matches no filter or is empty, the list's own
 states show in the feed's column.
 
-The feed has one card per inbox row, a stack being one card (stacks don't
-unfold here), in the list's order and under its All/Unread and Type filters. A card has the row's avatar and first
-line, what it is about, its kind (with **N notifications** for a stack), an
-unread dot, and an **X** that marks the row done as the row's Mark done does.
-Under them it lists the row's notifications oldest first, each with its sender,
-time and full text (links and mentions inert, as in the list), and **N earlier
-notifications** when the row stands for more than it loaded. Its footer has
-**Mark done**, **Mute** where the app can mute what the row is about (the
-shared mute menu: forever, the timed presets, a custom time, Only @mentions for
-a channel; **Unmute** once muted), the row's own answers (**Approve** / **Deny**,
-**Accept** / **Decline**, **Answer**, **Review**), and **Open**, which opens the
-row in place of the inbox (Shift-click: in a new split) and marks it seen.
+The feed has one row per inbox row, a stack being one row (stacks don't
+unfold here), in the list's order and under its All/Unread and Type filters. A
+row is a card and, outside the card on its right, a rail of three round
+buttons:
+
+- **Mark done** (the green check) marks the row done, as the row's Mark done
+  does.
+- **Open** opens the row in place of the inbox (Shift-click: in a new split)
+  and marks it seen.
+- **More actions** opens a menu: **Copy Link**, **Open in new split**, **Mute
+  notifications** where the app can mute what the row is about (the shared mute
+  menu as a submenu: forever, the timed presets, a custom time, Only @mentions
+  for a channel; **Unmute notifications** once muted), and **Mark Unread** on
+  an email that is read.
+
+In a pane narrower than about 1350px the rail sits inside the feed's column
+and the card is that much narrower.
+
+A card has the row's avatar and first line, what it is about, its kind (with
+**N notifications** for a stack) and an unread dot. It has no X and no row of
+buttons; a row's own answers (**Approve** / **Deny**, **Accept** / **Decline**,
+**Answer**, **Review**) are the card's footer, which only such rows have. What
+is in the card depends on the kind of row, and each is the app's real
+component, not a copy of its text:
 
 - A row of channel messages (a direct message, a channel's messages, a thread,
-  a mention) has the channel's own input under its messages: **Reply to
-  &lt;person or #channel&gt;**, or **Reply in thread** for a thread row and for a
-  mention inside a thread. It is the same composer over the same draft as the
-  channel's: text left on a card is in the channel's reply box when it opens. A
-  sent reply shows under the card's messages as **You** until the view closes.
-  The channel block itself is not mounted, so the feed shows no earlier
-  history; **Open** does.
-- Any other row (a comment, an email, a task, a pull request, an agent
-  session, a project) shows what its notifications say. Choosing it embeds the
-  view's ordinary preview of it inside its card, in a frame 36rem tall at most
-  that scrolls on its own; only the shown row's card has one. A calendar
-  event's card embeds nothing: **Open** shows it in the Calendar.
+  a mention) shows each message it is about as the channel shows it, oldest
+  first: its sender and time, its reactions, its thread's replies, and on hover
+  the channel's own action menu (react, reply in thread, copy link, copy
+  text). A notification inside a thread shows the thread from its first
+  message, once. **Reply** on a message opens the thread's own reply input
+  under it. Below the messages is the channel's own input, **Reply to
+  &lt;person or #channel&gt;**, for a new message to the channel; it is the same
+  composer over the same draft as the channel's, so text left on a card is in
+  the channel's composer when it opens. A message sent from it joins the
+  card's messages until the view closes. **N earlier notifications** says when
+  the row stands for more than it loaded. The channel block itself is not
+  mounted, so the card shows no other history; **Open** does.
+- An email shows its thread as Mail's thread view does, without the subject,
+  tags and participants above it: earlier messages collapsed (with **Show N
+  hidden messages**), the latest open with **Reply**, **Reply all** and
+  **Forward**, and the reply composer once Reply is pressed or when the thread
+  has a draft, which is the thread's own draft. The thread is as tall as its
+  messages up to about 48rem, then scrolls inside the card.
+- A comment on a Markdown document shows its comment thread, the one the
+  document's margin shows, with its reply input open (**Send a reply**), once
+  per thread the row is about. Choosing the row also embeds the document under
+  the thread, at the comment, in a frame 36rem tall at most that scrolls on
+  its own.
+- Any other row (a task, a pull request, an agent session, a project, an
+  access or join request, a calendar event) lists its notifications oldest
+  first, each with its sender, time and full text (links and mentions inert,
+  as in the list). Choosing it embeds the view's ordinary preview of it inside
+  its card, in the same 36rem frame; only the shown row's card has one. A
+  calendar event's card embeds nothing: **Open** shows it in the Calendar.
 
 The list's keys work without the list: `j`/`k` and the arrows move from card
 to card, marking the card they are on with a quiet outline and scrolling it
 into view, and `e` marks that card's row done. Enter shows the card's row:
-its outline turns to the accent, a conversation's reply box takes the
-keyboard, and any other row embeds its preview. Pressing a card, or typing in
-its reply box, shows its row too, and the keys go on from it: press a card,
-then `e`, and that row is done. Esc in a reply box returns the keyboard to the
-feed. Once a row is shown, moving with the keys shows the card they reach.
-Reads follow the list: showing a row marks it seen, exactly as previewing it
-does, and a card being on screen, or the keys passing over it, marks nothing.
-A conversation shown by its card claims no channel block, so the same channel
-can be open in another split.
+its outline turns to the accent, a conversation's channel input takes the
+keyboard, and a row with a preview embeds it. Pressing a card shows its row
+too, and so does working inside a conversation's or an email's card (typing,
+pressing Reply, reacting); the keys go on from it: press a card, then `e`, and
+that row is done. Esc in any input of a card returns the keyboard to the feed.
+Once a row is shown, moving with the keys shows the card they reach.
 
-Only cards in or near view are mounted, so only their reply boxes exist; the
-shown row's card, the one the keys are on and the one holding the keyboard
+Reads follow the list: showing a row marks it seen, exactly as previewing it
+does, and so do the rail's Mark done and Open. A card being on screen, or the
+keys passing over it, marks nothing, whatever the card embeds: a visible
+channel message, email thread or comment is unread until its row is shown.
+Showing an email's row marks its thread read as opening it does (following
+**Mark as read when opened**). Answering or reacting in a comment's card marks
+its row seen without showing it, so no document mounts under the reply being
+written. A conversation or an email shown by its card claims no block, so the
+same channel or thread can be open in another split; a comment's document is
+claimed while its row is shown, as in the pane.
+
+Only cards in or near view are mounted, so only their messages are fetched;
+the shown row's card, the one the keys are on and the one holding the keyboard
 stay mounted while scrolled away. Scrolling the feed near its end loads the
 next page, as does a page that ends above the fold.
 
 Verify at 1440px with the flag on: no list shows beside the feed, and the
-cards match the flag-off list under All, Unread and a Type filter; move with
-`j`/`k` and see the marked card stay in view; type in a card's reply box, open
-the channel, and find the draft there; send a reply and see it under **You**
-and in the channel; press a comment's card and scroll its embedded document;
-mark a card done from its X and Undo it; narrow the split below 720px and keep
-the same feed.
+rows match the flag-off list under All, Unread and a Type filter; each row has
+its rail outside its card, and More copies its link and mutes it; move with
+`j`/`k` and see the marked card stay in view; scroll through unread rows and
+see them stay unread, in the feed and in Chat, Mail and the document; hover a
+message in a channel's card and react, then reply in its thread; type in a
+card's channel input, open the channel, and find the draft there; send a
+message and see it join the card and the channel; press Reply all in an
+email's card, see the row turn read, and find the draft in Mail; answer a
+comment from its card, then press the card and scroll its embedded document;
+mark a row done from its rail and Undo it; narrow the split below 720px and
+keep the same feed.
 
 On touch devices the dock's bell (**Notifications**) opens this view with the
 flag on, as the list alone under the floating controls Home, Email, Tasks and Drive

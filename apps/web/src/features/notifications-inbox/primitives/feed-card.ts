@@ -2,7 +2,10 @@ import {
   type ChannelPlaceContent,
   channelPlace,
 } from '@notifications/channel-place';
+import { getChannelNotificationParams } from '@notifications/notification-navigation';
 import type { UnifiedNotification } from '@notifications/types';
+import { match } from 'ts-pattern';
+import type { FeedCommentDocument } from '../context/notifications-feed-host';
 import type {
   NotificationInboxRow,
   NotificationsInboxContext,
@@ -11,12 +14,30 @@ import type { InboxStackItem } from '../core/inbox-row';
 import { describeStackItem } from './describe-row';
 import { rowChannelName } from './row-entity';
 
-/** Where a reply written on a row's card goes. */
-export type FeedReplyTarget = {
+/** A row of channel messages: its conversation, and the messages it is about. */
+type FeedConversation = {
   channelId: string;
-  /** The thread it joins; without one it is a message in the channel. */
-  threadId?: string;
+  /**
+   * The top-level message of each notification, oldest first, once each: a
+   * notification inside a thread stands for its thread's first message.
+   */
+  rootIds: readonly string[];
 };
+
+/** A row of comments on a document: the document, and the threads it names. */
+type FeedCommentThreads = {
+  document: FeedCommentDocument;
+  /** The first comment of each thread, oldest first, once each. */
+  threadIds: readonly string[];
+};
+
+/** What a row's card is made of. */
+type FeedCardBody =
+  | ({ kind: 'conversation' } & FeedConversation)
+  | { kind: 'email'; threadId: string }
+  | ({ kind: 'comments' } & FeedCommentThreads)
+  /** What the row's notifications say, as text. */
+  | { kind: 'notifications' };
 
 /** One notification on a card: what its stack item says, and who sent it. */
 type FeedCardLine = InboxStackItem & {
@@ -25,43 +46,112 @@ type FeedCardLine = InboxStackItem & {
 
 type Names = Pick<NotificationsInboxContext, 'userName' | 'senderName'>;
 
-/** The thread a mention sits in, when it is a reply and not a top-level message. */
-function mentionThread(row: NotificationInboxRow): string | undefined {
-  const metadata = row.content.notifications[0]?.notification_metadata;
-  if (metadata?.tag !== 'channel_mention') return undefined;
+/** The ids, without repeats and without the notifications that named none. */
+const distinct = (ids: readonly (string | undefined)[]) => [
+  ...new Set(ids.filter((id) => id !== undefined)),
+];
 
-  const { messageId, threadId } = metadata.content;
-  if (!threadId || threadId === messageId) return undefined;
-  return threadId;
-}
+/** A row's notifications, oldest first, as a conversation reads. */
+const oldestFirst = (row: NotificationInboxRow) =>
+  [...row.content.notifications].reverse();
 
 /**
- * The conversation a row's card answers in, for a row of channel messages; any
- * other row has no reply box. A thread row answers in its thread, a mention
- * inside a thread in that thread, and everything else in the channel.
+ * The conversation a row of channel messages is about; any other row has
+ * none. A thread row is about its thread alone, and every other row about the
+ * top-level message of each of its notifications.
  */
-export function feedReplyTarget(
+export function feedConversation(
   row: NotificationInboxRow
-): FeedReplyTarget | undefined {
+): FeedConversation | undefined {
   const entity = row.content.entity;
   if (entity.type !== 'channel') return undefined;
 
-  if (row.type === 'channel_messages') return { channelId: entity.id };
-  if (row.type === 'channel_thread') {
-    return { channelId: entity.id, threadId: row.threadId };
+  if (row.type === 'channel_thread' && row.threadId) {
+    return { channelId: entity.id, rootIds: [row.threadId] };
   }
-  if (row.type === 'channel_mention') {
-    return {
-      channelId: entity.id,
-      threadId: row.threadId ?? mentionThread(row),
-    };
+
+  if (
+    row.type !== 'channel_messages' &&
+    row.type !== 'channel_thread' &&
+    row.type !== 'channel_mention'
+  ) {
+    return undefined;
   }
-  return undefined;
+
+  const rootIds = distinct(
+    oldestFirst(row).map((notification) => {
+      const { messageId, threadId } =
+        getChannelNotificationParams(notification);
+      return threadId ?? messageId;
+    })
+  );
+  return { channelId: entity.id, rootIds };
+}
+
+/** The thread a comment notification is in, named by its first comment. */
+function commentThread(notification: UnifiedNotification): string | undefined {
+  return match(notification.notification_metadata)
+    .with(
+      { tag: 'commented_on_document' },
+      { tag: 'replied_to_document_comment_thread' },
+      { tag: 'mentioned_in_document_comment' },
+      (metadata) => String(metadata.content.threadId)
+    )
+    .otherwise(() => undefined);
 }
 
 /**
- * Who a reply written on a row's card reaches, as the row names its place: a
- * channel as `#name`, a group chat by its people, a direct message by its
+ * The comment threads a row is about, when it is a row of comments on a
+ * Markdown document; any other row has none.
+ */
+export function feedCommentThreads(
+  row: NotificationInboxRow
+): FeedCommentThreads | undefined {
+  const entity = row.content.entity;
+  if (entity.type !== 'document' || entity.fileType !== 'md') return undefined;
+
+  const threadIds = distinct(oldestFirst(row).map(commentThread));
+  if (threadIds.length === 0) return undefined;
+  const document = {
+    id: entity.id,
+    fileType: entity.fileType,
+    subType: entity.subType,
+  };
+  return { document, threadIds };
+}
+
+/**
+ * What a row's card shows: a conversation's own messages, an email's own
+ * thread, a document's own comment threads, or, for every other kind of row,
+ * what its notifications say.
+ */
+export function feedCardBody(row: NotificationInboxRow): FeedCardBody {
+  const conversation = feedConversation(row);
+  if (conversation) return { kind: 'conversation', ...conversation };
+
+  const entity = row.content.entity;
+  if (row.type === 'email' && entity.type === 'email') {
+    return { kind: 'email', threadId: entity.id };
+  }
+
+  const comments = feedCommentThreads(row);
+  if (comments) return { kind: 'comments', ...comments };
+
+  return { kind: 'notifications' };
+}
+
+/**
+ * Whether a row's card is all that shows it: a conversation's card holds its
+ * messages and an email's its thread, so showing either mounts no block.
+ */
+export function feedShownByCard(row: NotificationInboxRow): boolean {
+  const { kind } = feedCardBody(row);
+  return kind === 'conversation' || kind === 'email';
+}
+
+/**
+ * Who a message written on a row's card reaches, as the row names its place:
+ * a channel as `#name`, a group chat by its people, a direct message by its
  * person.
  */
 export function feedReplyName(row: NotificationInboxRow): string | undefined {
@@ -78,12 +168,10 @@ export function feedCardLines(
   row: NotificationInboxRow,
   names: Names
 ): FeedCardLine[] {
-  return row.content.notifications
-    .map((notification) => ({
-      ...describeStackItem(row, notification, names),
-      notification,
-    }))
-    .reverse();
+  return oldestFirst(row).map((notification) => ({
+    ...describeStackItem(row, notification, names),
+    notification,
+  }));
 }
 
 /** Notifications the row stands for beyond the ones it loaded. */

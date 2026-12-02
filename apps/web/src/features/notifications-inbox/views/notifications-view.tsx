@@ -101,7 +101,7 @@ import {
   describeStackItem,
   inboxCardKind,
 } from '../primitives/describe-row';
-import { feedReplyTarget } from '../primitives/feed-card';
+import { feedConversation, feedShownByCard } from '../primitives/feed-card';
 import {
   createInboxListItems,
   dateHeaderLabel,
@@ -194,7 +194,8 @@ const ANCHOR_HOLD_FRAMES = 12;
  * alone: a tap opens the row or notification in place, a stack's button unfolds
  * it, a left swipe marks it done, and pulling down refreshes. With `feed`,
  * desktop shows no list and no preview pane: one centered feed with a card per
- * row, which the list's keys still move through; see `NotificationsFeed`.
+ * row beside its rail of actions, which the list's keys still move through;
+ * see `NotificationsFeed`.
  */
 export function NotificationsView(props: NotificationsViewProps) {
   const panel = useSplitPanelOrThrow();
@@ -294,13 +295,14 @@ export function NotificationsView(props: NotificationsViewProps) {
 
   let feedHandle: NotificationsFeedHandle | undefined;
   /**
-   * The block the preview mounts and claims. In the feed a conversation's card
-   * is its preview (its messages and a reply box), so its channel block is
-   * neither mounted nor claimed.
+   * The block the preview mounts and claims. In the feed a conversation's
+   * card is its preview (its messages and the channel input), and an email's
+   * card its thread, so neither's block is mounted or claimed.
    */
   const blockTarget = createMemo(() => {
-    const target = previewTarget();
-    return feedHost() && target?.blockType === 'channel' ? undefined : target;
+    const row = selection.selected();
+    if (feedHost() && row && feedShownByCard(row)) return undefined;
+    return previewTarget();
   });
 
   const markSeen = (row: NotificationInboxRow) => {
@@ -359,7 +361,7 @@ export function NotificationsView(props: NotificationsViewProps) {
     const target = previewTargetFor(row, notification);
     // In the feed, a row with no block to mount is shown by its card alone:
     // nothing to claim, and nothing another pane could already be showing.
-    if (feedHost() && (!target || target.blockType === 'channel')) {
+    if (feedHost() && (!target || feedShownByCard(row))) {
       selection.select(row, notification?.id, history);
       guard(undefined);
       markSeen(row);
@@ -493,9 +495,9 @@ export function NotificationsView(props: NotificationsViewProps) {
           : undefined
       );
       preview(row, notification, {}, { focus: true });
-      // The feed's card is the conversation's preview: its reply box takes
-      // the keyboard as the previewed channel's composer does.
-      if (feedHost() && feedReplyTarget(row) && !isModality('touch')) {
+      // The feed's card is the conversation's preview: its channel input
+      // takes the keyboard as the previewed channel's composer does.
+      if (feedHost() && feedConversation(row) && !isModality('touch')) {
         feedHandle?.focusReply(row.id);
       }
     },
@@ -1372,6 +1374,12 @@ export function NotificationsView(props: NotificationsViewProps) {
                     // The list's keys go on from the card's row.
                     list.focus.set(row.id, { reason: 'pointer' });
                     preview(row);
+                  }}
+                  onAct={(row) => {
+                    dropMove();
+                    // The list's keys go on from the card's row here too.
+                    list.focus.set(row.id, { reason: 'pointer' });
+                    markSeen(row);
                   }}
                   onDone={(row) => markDone([row])}
                   onOpen={(row, { newSplit }) => {

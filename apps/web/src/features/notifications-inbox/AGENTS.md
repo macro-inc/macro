@@ -35,28 +35,86 @@ without it, or on touch, nothing changes.
 - Loading, a failed load, no matches and an empty inbox are the list's own
   states (`listStates()`), shown in the feed's column.
 - The feed renders the list's `rows()`, keyed by row id, in a `virtua`
-  virtualizer: a card far from view is not mounted, so neither is its reply
-  box. Never mount every card, and keep `keepMounted` to the shown row's card,
-  the one the keys are on and the one holding the keyboard.
-- A card never reads anything by mounting. `preview()` marks a row seen when
-  it is shown, in the feed as in the pane; add no read to a card or its
-  observer.
-- A row of channel messages is shown by its card alone: `blockTarget()` drops
-  its channel block, so the preview guard claims nothing for it and
-  `PreviewPanel` is not mounted. Any other shown row embeds `previewPane()` in
-  its card, claimed as in the pane; only one card embeds it. A calendar event
-  has no block and no pane here: `preview()` skips the Calendar, the feed's
-  layout has no outlet for the view's calendar route, and the card's Open goes
-  to the Calendar.
-- The reply box is the host's `ReplyComposer` (`inbox-reply-composer.tsx`: the
-  channel input over the channel's, or the thread's, own draft keys).
-  `feedReplyTarget` (`primitives/feed-card.ts`) decides channel or thread; views
-  must not import the user context or the send mutation themselves.
-- A reply box takes the keyboard through the feed's `focusReply`, two frames
-  after it is asked: the virtualizer keeps a new card hidden until measured,
-  and a hidden editor ignores focus.
-- Cards add no data fetching: they show the row's own notifications, and the
-  embedded preview is the view's one preview.
+  virtualizer: a card far from view is not mounted, so neither is what it
+  embeds. Never mount every card, and keep `keepMounted` to the shown row's
+  card, the one the keys are on and the one holding the keyboard.
+- A row is a card (`components/feed-card.tsx`) and, outside the card on its
+  right, a rail (`components/feed-rail.tsx`): Mark done, Open (Shift: a new
+  split) and More (`components/feed-row-menu.tsx`: Copy Link, Open in new
+  split, the shared mute menu, and Mark Unread where the host offers it). The
+  card has no X and no row of buttons; its footer holds only the row's own
+  answers (`rowButtons` without Open) and is absent without any. In a pane
+  84rem or wider the rail hangs outside the column, which the card then fills;
+  narrower, it takes the column's right edge.
+- `feedCardBody` (`primitives/feed-card.ts`) decides what a card is made of,
+  and every piece is the app's own component, reached through the host. Never
+  hand-build a look-alike, and never import the user context, a service client
+  or block state in a view or component: add a capability to the host and
+  build it in `notifications-inbox.tsx` or an entry file beside
+  `inbox-reply-composer.tsx`.
+  - A conversation (`feedConversation`: a direct message, a channel's
+    messages, a thread, a mention): one `host.MessageThread` (the channel's
+    `EditableThread`) per top-level message its notifications name, oldest
+    first, a notification inside a thread standing for its thread; then
+    `host.ReplyComposer` with no thread id, for a new message to the channel.
+    A thread is answered in its own reply input. A message sent from the card
+    joins the card's messages by its id until the feed closes.
+  - An email: `host.EmailThread` (`inbox-email-thread.tsx`: the app's
+    `EmailThread` over the thread's own query, as the email block composes it,
+    with `hideSubject`), in a frame as tall as its messages up to
+    `min(48rem, 80vh)`, where the thread view scrolls by itself.
+  - Comments on a Markdown document (`feedCommentThreads`): one
+    `host.CommentThread` (`inbox-comment-thread.tsx`: `MessageThreadById`, the
+    thread the document's margin shows, with its reply input open) per comment
+    thread, oldest first.
+  - Any other row: its notifications as text (`FeedMessage`).
+- A card never reads anything by mounting or by being in view, whatever it
+  embeds. `preview()` marks a row seen when it is shown, in the feed as in the
+  pane; the rail's done and open mark it too; add no read to a card or its
+  observer. Each embed holds its component's own read until then:
+  the standalone channel thread has none; the email thread's load gate takes
+  `holdRead` until the card's row is shown; the comment thread sits under
+  `MessageReadVisibilityProvider` with `held` until then. A new embed needs
+  the same: find every read its component makes when mounted or visible, and
+  hold it or don't embed it.
+- The reader at work in a card shows its row: a press on a control of a
+  conversation's messages or an email's thread, or the keyboard entering one,
+  selects the row as a press on the card does (`selectOnControl`). A comment's
+  card instead reports `onAct`, which marks the row seen and leaves it
+  unshown: showing it would mount its document under the reply being written.
+- A conversation's row and an email's are shown by their cards alone
+  (`feedShownByCard`): `blockTarget()` drops their block, so the preview guard
+  claims nothing for them and `PreviewPanel` is not mounted. Any other shown
+  row, a comment's included, embeds `previewPane()` in its card, claimed as in
+  the pane; only one card embeds it. Documents are not embedded in unshown
+  cards: a managed block mounts once per tab, a claim per mounted card would
+  make every document in view "already open" elsewhere, and a block's loader
+  records the open in history and marks the document read as it mounts. A
+  calendar event has no block and no pane here: `preview()` skips the
+  Calendar, the feed's layout has no outlet for the view's calendar route, and
+  the rail's Open goes to the Calendar.
+- The channel input takes the keyboard through the feed's `focusReply`, two
+  frames after it is asked: the virtualizer keeps a new card hidden until
+  measured, and a hidden editor ignores focus.
+- Esc in the channel input hands the keyboard back itself (`onEscape`). An
+  embedded thread closes its own input on Esc and the keyboard goes with it:
+  the feed's document-level check returns a keyboard left on `body` to the
+  feed (`returnLostKeyboard`).
+- What a mounted card fetches is its components' own reads, through their own
+  query hooks and keys, so the caches are shared with the views they come
+  from; nothing is fetched for an unmounted card, and nothing polls. Per
+  mounted card: a conversation reads each top-level message by id
+  (`useMessageTimelineByIdsQuery`) and its thread's replies when it has any
+  (`useThreadRepliesQuery`), and its channel input reads the channel's
+  participants and bots as in the channel; an email reads its thread
+  (`useThreadQuery`) and, for the owner, its pending mailbox operations; a
+  comment reads its thread (`useMessageThreadQuery`), the reader's access to
+  the document (`useDocumentAccessLevelQuery`) and the document's unseen
+  notifications (the thread's own index). The embedded preview is still the
+  view's one preview.
+- The embeds' modules load with the first card that shows them (`lazyNamed`
+  in `notifications-inbox.tsx`), and each card's body is its own `Suspense`
+  boundary, so one card waiting never detaches the feed.
 - The feed's scroller is focusable (`tabIndex={-1}`) so a press on a card
   keeps the keyboard inside the split, and choosing a card moves the list's
   focus to its row: the list's keys must act on the row the reader chose.
@@ -77,5 +135,11 @@ Follow `docs/agent-guide/notifications.md` for signed-in desktop and touch check
 empty selection, one/two selected kinds, reset, Unread, and legacy storage conversion.
 For the feed, run
 `bunx playwright test --config src/features/notifications-inbox/browser-test/playwright.config.ts feed.browser.e2e.ts`
-(the fixture's `?feed` page; `NOTIFICATIONS_FEED_SCREENSHOT_DIR` saves its
-screenshots) and the guide's feed checks.
+(the fixture's `?feed` page, `&dark` for the dark theme;
+`NOTIFICATIONS_FEED_SCREENSHOT_DIR` saves its screenshots) and the guide's feed
+checks. That page's cards embed the real components over
+`browser-test/feed-fixture.tsx`'s data: the page answers their reads from
+`window.__fixtureResponses` and records what they try to write
+(`__fixtureWrites`, and `__notificationsRead` for a message's own read), which
+the suite's read test asserts stay empty. Give a new embed's reads a recorder
+there.

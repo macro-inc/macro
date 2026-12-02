@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { NotificationInboxRow } from '../context/notifications-inbox-context';
 import type { InboxRowType } from '../core/inbox-row';
 import {
+  feedCardBody,
   feedCardLines,
+  feedCommentThreads,
+  feedConversation,
   feedEarlierCount,
   feedReplyName,
-  feedReplyTarget,
+  feedShownByCard,
 } from './feed-card';
 
 const message = (id: string, sender: string, text: string) =>
@@ -71,51 +74,199 @@ const names = {
   senderName: () => undefined,
 };
 
-describe('feedReplyTarget', () => {
-  it('answers a channel’s messages in the channel', () => {
-    expect(
-      feedReplyTarget(row('channel_messages', [message('m-1', 'ana', 'Hi')]))
-    ).toEqual({ channelId: 'channel-a' });
+const reply = (messageId: string, threadId: string) =>
+  ({
+    id: `reply-${messageId}`,
+    entity_type: 'channel',
+    entity_id: 'channel-a',
+    sender_id: 'macro|ana@example.com',
+    created_at: '2026-01-01T10:00:00Z',
+    notification_metadata: {
+      tag: 'channel_message_reply',
+      content: {
+        messageId,
+        threadId,
+        channelType: 'public',
+        channelName: 'general',
+        messageContent: 'reply',
+      },
+    },
+  }) as unknown as UnifiedNotification;
+
+const comment = (
+  tag:
+    | 'commented_on_document'
+    | 'replied_to_document_comment_thread'
+    | 'mentioned_in_document_comment',
+  commentId: string,
+  threadId: string | number
+) =>
+  ({
+    id: `comment-${commentId}`,
+    entity_type: 'document',
+    entity_id: 'doc-a',
+    sender_id: 'macro|ana@example.com',
+    created_at: '2026-01-01T10:00:00Z',
+    notification_metadata: {
+      tag,
+      content: { commentId, threadId, documentName: 'Plan', text: 'Hm' },
+    },
+  }) as unknown as UnifiedNotification;
+
+const documentRow = (
+  notifications: UnifiedNotification[],
+  entity: object = {
+    type: 'document',
+    id: 'doc-a',
+    name: 'Plan',
+    fileType: 'md',
+  }
+) =>
+  row('discussion_messages', notifications, {
+    content: { entity: entity as never, notifications },
   });
 
-  it('answers a thread row in its thread', () => {
+describe('feedConversation', () => {
+  it('names each top-level message a channel’s row is about, oldest first', () => {
+    // A row lists its notifications newest first.
     expect(
-      feedReplyTarget(
-        row('channel_thread', [message('m-2', 'ana', 'Hi')], {
-          threadId: 'root-1',
-        })
+      feedConversation(
+        row('channel_messages', [
+          message('m-2', 'bo', 'Second'),
+          message('m-1', 'ana', 'First'),
+        ])
       )
-    ).toEqual({ channelId: 'channel-a', threadId: 'root-1' });
+    ).toEqual({ channelId: 'channel-a', rootIds: ['m-1', 'm-2'] });
   });
 
-  it('answers a mention inside a thread in that thread', () => {
+  it('stands a thread row for its thread’s first message alone', () => {
     expect(
-      feedReplyTarget(row('channel_mention', [mention('m-3', 'root-2')]))
-    ).toEqual({ channelId: 'channel-a', threadId: 'root-2' });
+      feedConversation(
+        row(
+          'channel_thread',
+          [reply('r-2', 'root-1'), reply('r-1', 'root-1')],
+          {
+            threadId: 'root-1',
+          }
+        )
+      )
+    ).toEqual({ channelId: 'channel-a', rootIds: ['root-1'] });
   });
 
-  it('answers a mention in a top-level message in the channel', () => {
+  it('maps a notification inside a thread to its thread, once', () => {
     expect(
-      feedReplyTarget(row('channel_mention', [mention('m-4', null)]))
-    ).toEqual({ channelId: 'channel-a', threadId: undefined });
-    // A top-level message can name itself as its thread.
-    expect(
-      feedReplyTarget(row('channel_mention', [mention('m-5', 'm-5')]))
-    ).toEqual({ channelId: 'channel-a', threadId: undefined });
+      feedConversation(
+        row('channel_mention', [
+          mention('m-5', 'root-2'),
+          mention('m-4', null),
+          mention('m-3', 'root-2'),
+          // A top-level message can name itself as its thread.
+          mention('m-2', 'm-2'),
+        ])
+      )
+    ).toEqual({ channelId: 'channel-a', rootIds: ['m-2', 'root-2', 'm-4'] });
   });
 
-  it('gives no reply box to a row that is not channel messages', () => {
+  it('is none for a row that is not channel messages', () => {
     const task = row('task', [message('m-6', 'ana', 'Hi')], {
       content: {
         entity: { type: 'task', id: 'task-a', name: 'Task' } as never,
         notifications: [],
       },
     });
-    expect(feedReplyTarget(task)).toBeUndefined();
+    expect(feedConversation(task)).toBeUndefined();
     // A document's comments are filed under the document, not a channel.
     expect(
-      feedReplyTarget(row('discussion_messages', [message('m-7', 'ana', 'Hi')]))
+      feedConversation(
+        row('discussion_messages', [message('m-7', 'ana', 'Hi')])
+      )
     ).toBeUndefined();
+  });
+});
+
+describe('feedCommentThreads', () => {
+  it('names each comment thread a Markdown document’s row is about, oldest first, once', () => {
+    expect(
+      feedCommentThreads(
+        documentRow([
+          comment('replied_to_document_comment_thread', 'c-4', 'c-1'),
+          comment('mentioned_in_document_comment', 'c-3', 'c-3'),
+          // Older comment references are numbers.
+          comment('commented_on_document', 'c-2', 7),
+          comment('commented_on_document', 'c-1', 'c-1'),
+        ])
+      )
+    ).toEqual({
+      document: { id: 'doc-a', fileType: 'md', subType: undefined },
+      threadIds: ['c-1', '7', 'c-3'],
+    });
+  });
+
+  it('is none for another kind of file, and for a document row with no comment', () => {
+    expect(
+      feedCommentThreads(
+        documentRow([comment('commented_on_document', 'c-1', 'c-1')], {
+          type: 'document',
+          id: 'doc-a',
+          name: 'Deck',
+          fileType: 'pdf',
+        })
+      )
+    ).toBeUndefined();
+    expect(
+      feedCommentThreads(documentRow([message('m-1', 'ana', 'Shared')]))
+    ).toBeUndefined();
+  });
+});
+
+describe('feedCardBody', () => {
+  const emailRow = row('email', [], {
+    content: {
+      entity: { type: 'email', id: 'thread-a', name: 'Visit' } as never,
+      notifications: [],
+    },
+  });
+
+  it('picks what a card is made of from the kind of row', () => {
+    expect(
+      feedCardBody(row('channel_messages', [message('m-1', 'ana', 'Hi')]))
+    ).toEqual({
+      kind: 'conversation',
+      channelId: 'channel-a',
+      rootIds: ['m-1'],
+    });
+    expect(feedCardBody(emailRow)).toEqual({
+      kind: 'email',
+      threadId: 'thread-a',
+    });
+    expect(
+      feedCardBody(
+        documentRow([comment('commented_on_document', 'c-1', 'c-1')])
+      ).kind
+    ).toBe('comments');
+    expect(
+      feedCardBody(
+        row('task', [], {
+          content: {
+            entity: { type: 'task', id: 'task-a', name: 'Task' } as never,
+            notifications: [],
+          },
+        })
+      )
+    ).toEqual({ kind: 'notifications' });
+  });
+
+  it('shows a conversation and an email by their cards alone, and nothing else', () => {
+    expect(
+      feedShownByCard(row('channel_messages', [message('m-1', 'ana', 'Hi')]))
+    ).toBe(true);
+    expect(feedShownByCard(emailRow)).toBe(true);
+    // A comment's card still embeds its document once the row is shown.
+    expect(
+      feedShownByCard(
+        documentRow([comment('commented_on_document', 'c-1', 'c-1')])
+      )
+    ).toBe(false);
   });
 });
 
