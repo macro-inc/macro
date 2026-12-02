@@ -65,6 +65,5 @@ export default {
   costsPerDay: 'Per day',
   costsEmpty: 'No usage this month',
   costsFailed: 'Costs couldn’t be loaded.',
-  costsCounted: '{{amount}} counted against the AI allowance',
   costsNote: 'Actual AI model usage at API prices.',
 };
