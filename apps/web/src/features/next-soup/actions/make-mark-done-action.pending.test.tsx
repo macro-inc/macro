@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
     alert: vi.fn(() => 2),
     dismiss: vi.fn(),
     failure: vi.fn(),
+    isNewest: vi.fn(() => true),
   },
 }));
 
@@ -885,6 +886,41 @@ describe('pending delegated Done', () => {
     expect(delegated.show).toHaveBeenCalledTimes(2);
     expect(undo.canUndo()).toBe(false);
     expect(undo.canRedo()).toBe(true);
+  });
+});
+
+describe('the Marked as done notice', () => {
+  it('keeps one notice through a run of dones, hidden on phones', async () => {
+    mocks.toast.success.mockReturnValueOnce(11).mockReturnValueOnce(12);
+    const { action } = mount();
+    await action.execute([email('first')]);
+    await action.execute([email('second')]);
+
+    expect(mocks.toast.success).toHaveBeenCalledTimes(2);
+    expect(mocks.toast.success).toHaveBeenLastCalledWith(
+      'Marked as done',
+      expect.objectContaining({ replace: 11 })
+    );
+    for (const [, options] of mocks.toast.success.mock.calls as unknown as [
+      string,
+      object,
+    ][]) {
+      expect(options).toHaveProperty('hideOnMobile', true);
+    }
+  });
+
+  it('leaves the latest done\u2019s notice up when an earlier done is undone', async () => {
+    const { action, undo } = mount();
+    const handles: UndoHandle[] = [];
+    const onUndoHandle = (handle: UndoHandle) => handles.push(handle);
+    await action.execute([email('first')], undefined, { onUndoHandle });
+    await action.execute([email('second')], undefined, { onUndoHandle });
+    mocks.toast.dismiss.mockClear();
+
+    await handles[0].undo();
+    expect(mocks.toast.dismiss).not.toHaveBeenCalled();
+    await undo.undo();
+    expect(mocks.toast.dismiss).toHaveBeenCalledExactlyOnceWith(1);
   });
 });
 

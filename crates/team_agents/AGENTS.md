@@ -56,12 +56,15 @@ admins behind the same flag; agent_harness_service implements its
 `domain::admission::AgentAdmission::admit(agent, team)` answers whether an
 account is an agent the vault may admit, from current facts each call: its
 `team_agents` row is for that team, `"User"."isAgent"` is set, it is still a
-`team_user` member, its `created_by` is a human, and a computer that isn't
-released runs it (`ComputerAgents::has_live_computer`, one read on the pool; a
+`team_user` member, a human answers for it (its `created_by`, unless that is
+an agent; once the creator's account is deleted, the team's owner, read through
+`agent_credentials::AgentCreators` as the teammates rollout does), and a
+computer that isn't released runs it (`ComputerAgents::has_live_computer`, one read on the pool; a
 purchase still confirming doesn't count). It returns the responsible human, a
 typed `NotAdmitted` reason, or `Unavailable` when any dependency fails (fail
 closed). `resolve(agent)` admits an account to its own team, for the vault's
-`AgentDirectory`, whose adapter lives in document_storage_service's outbound.
+`AgentDirectory`, whose adapter is document_storage_service's
+`outbound/agent_directory.rs`.
 
 An agent's status comes from its computer (`provisioning`, `paused`,
 `unhealthy`, `failed`, `released`), except that an up computer is `starting`
