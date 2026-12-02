@@ -356,7 +356,7 @@ describe('task preview data ownership', () => {
         completed={completed()}
         blocked
         size="xs"
-        badgeSize={16}
+        badgeSize="md"
       />
     ));
     try {

@@ -180,7 +180,7 @@ export function TaskBoardProperty(props: {
                           {hover.children}
                         </TaskDependencyHoverCard>
                       )}
-                      badgeSize={12}
+                      badgeSize="sm"
                       decorative
                       class="size-3 shrink-0"
                     />

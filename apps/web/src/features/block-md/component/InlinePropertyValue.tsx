@@ -57,7 +57,7 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
     <TaskStatusIcon
       statusId={getSelectValues(props.property)[0]}
       blocked={dependency.data?.taskDependencies?.isBlocked}
-      badgeSize={isTouchDevice() ? 16 : 12}
+      badgeSize={isTouchDevice() ? 'md' : 'sm'}
       badgeHover={(hover) => (
         <TaskDependencyHoverCard taskId={props.entityId ?? ''}>
           {hover.children}

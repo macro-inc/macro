@@ -77,7 +77,7 @@ function ReadableTaskReference(
       size="xs"
       decorative
       class={props.size === 12 ? 'size-3' : 'size-4'}
-      badgeSize={props.size}
+      badgeSize={props.size === 12 ? 'sm' : 'md'}
     />
   );
   const content = () => (

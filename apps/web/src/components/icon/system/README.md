@@ -109,7 +109,8 @@ Dependency glyphs are `regular/task-blocked-by.svg` and `regular/task-blocking.s
 `fill/task-blocked-badge-fill.svg` supplies the filled mark with a stroke-free path.
 Blocked by uses red only while the authoritative aggregate is blocked; Blocking
 always uses muted ink. `TaskStatusIcon` keeps the real status and knocks out a
-surface-independent ring beneath the mark. Preserve its 16/12/10 px slots,
+surface-independent ring beneath the mark. Use `badgeSize="md"` / `"sm"` / `"xs"`
+for its 16/12/10 px status slots; `md` is the default. Preserve the corresponding
 8/7/6 px marks, 11/9/8 px badge boxes, and 2 px right/bottom overhang. Fix clipping
 ancestors instead of scaling glyphs or deriving layout dimensions from badge size.
 

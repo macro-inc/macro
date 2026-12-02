@@ -23,7 +23,7 @@ export function TaskSidePanelStatusIcon(props: {
         </TaskDependencyHoverCard>
       )}
       size="xs"
-      badgeSize={isTouchDevice() ? 16 : 12}
+      badgeSize={isTouchDevice() ? 'md' : 'sm'}
       decorative
       class="size-3 shrink-0 touch:size-4"
     />

@@ -54,7 +54,7 @@ export function TaskStatusIcon(
     completed?: boolean;
     blocked?: boolean;
     /** The status slot size when rendering a badge. */
-    badgeSize?: 10 | 12 | 16;
+    badgeSize?: 'xs' | 'sm' | 'md';
     /** Supplied preview content, mounted only while hovering a blocked status. */
     badgeHover?: Component<{ children: JSX.Element }>;
     /** Hide the glyph from assistive technology when its caller supplies the label. */
@@ -74,8 +74,8 @@ export function TaskStatusIcon(
     statusId() !== PROPERTY_OPTION_IDS.STATUS.COMPLETED &&
     statusId() !== PROPERTY_OPTION_IDS.STATUS.CANCELED;
   const badge = () => {
-    if (props.badgeSize === 12) return { mark: 7, box: 9 };
-    if (props.badgeSize === 10) return { mark: 6, box: 8 };
+    if (props.badgeSize === 'sm') return { mark: 7, box: 9 };
+    if (props.badgeSize === 'xs') return { mark: 6, box: 8 };
     return { mark: 8, box: 11 };
   };
 

@@ -60,7 +60,7 @@ export function PropertyIconControl(props: {
                         </TaskDependencyHoverCard>
                       )}
                       size="xs"
-                      badgeSize={16}
+                      badgeSize="md"
                       decorative
                       class="size-4"
                     />
