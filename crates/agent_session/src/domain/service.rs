@@ -2132,6 +2132,8 @@ where
                     if stale_attempts > MAX_STALE_PROJECTIONS {
                         tracing::warn!(
                             %session,
+                            attempts = stale_attempts,
+                            turn = ?state,
                             "agent session log kept moving; storing the frame without a turn state"
                         );
                         turn_state = None;

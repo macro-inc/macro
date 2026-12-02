@@ -278,9 +278,10 @@ skips the turn before any model call; unset or unreadable, summaries run.
   frame after that read; it then folds again. Otherwise a call settled as its
   turn fails writes back `running` over the actor's `failed`, and the session
   lists as working until its next turn.
-- The row's fenced log writer and the Cursor projection both lock the
-  session row `FOR UPDATE`; never add a second `NOWAIT` locker without
-  checking both paths (see git history on `src/domain/control.rs`).
+- The row's fenced log writer, the Cursor projection and the checked
+  unclaimed append (`create_projected_if_current`) all lock the session row
+  `FOR UPDATE`; never add a second `NOWAIT` locker without
+  checking them (see git history on `src/domain/control.rs`).
 - The search indexing lease (`SearchIndexingRepo::lock`) returns
   `GrantedLease::granted_at`, read from the database clock in the locking
   statement itself. search-processing sends it as the version of every write

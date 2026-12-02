@@ -1050,6 +1050,8 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
         self.create_projected(log, None, None, None).await
     }
 
+    // Check, then append: not atomic like the Postgres repo, which is enough
+    // for sequential tests but would let a concurrent one race through.
     async fn create_projected_if_current(
         &self,
         log: AgentSessionLog,
