@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { textInstructions } from '../../capabilities/browser/fast/text.ts';
 import { weighPrompt } from '../../capabilities/calls/asks.ts';
 import {
   firstMessage,
@@ -268,6 +269,7 @@ test('side models', () => {
       'Ada'
     )
   ).toMatchSnapshot('reflect');
+  expect(textInstructions).toMatchSnapshot('browser field text');
 });
 
 /** A new teammate's `AGENT.md`: no standing instructions yet. */
