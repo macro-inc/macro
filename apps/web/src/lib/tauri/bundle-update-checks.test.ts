@@ -189,6 +189,32 @@ describe('reports', () => {
     ]);
   });
 
+  it('reports a check the updater refused to start', async () => {
+    const p = startedPage();
+    p.startCheck.mockRejectedValueOnce(new Error('busy'));
+    p.wait(BUNDLE_RETURN_CHECK_GAP_MS);
+    p.checks.focus();
+    await vi.waitFor(() => expect(p.reports).toHaveLength(1));
+    expect(p.reports[0]).toMatchObject({ trigger: 'focus', outcome: 'failed' });
+  });
+
+  it('reports a refused request once when a check took it', async () => {
+    const p = startedPage();
+    let refuse: (error: Error) => void = () => {};
+    p.startCheck.mockImplementationOnce(
+      () => new Promise<void>((_, reject) => (refuse = reject))
+    );
+    p.wait(BUNDLE_RETURN_CHECK_GAP_MS);
+    p.checks.focus();
+    // The updater starts a check before the request's answer comes back.
+    p.runCheck({ status: 'NoUpdateNeeded' });
+    refuse(new Error('busy'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(p.reports).toEqual([
+      expect.objectContaining({ trigger: 'focus', outcome: 'up_to_date' }),
+    ]);
+  });
+
   it('reports nothing for a check that ended before the page listened', () => {
     const p = page();
     p.receive({ status: 'NoUpdateNeeded' });

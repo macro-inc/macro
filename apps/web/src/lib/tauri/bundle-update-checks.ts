@@ -93,6 +93,11 @@ export type BundleUpdateChecksDeps = {
   report: (check: BundleCheck) => void;
 };
 
+type RequestedCheck = {
+  trigger: BundleCheckTrigger;
+  startedAtMs: number;
+};
+
 type RunningCheck = {
   trigger: BundleCheckTrigger;
   startedAtMs: number;
@@ -110,7 +115,8 @@ export function createBundleUpdateChecks(deps: BundleUpdateChecksDeps) {
   // The startup check runs as the page loads, so it counts as the last check.
   let lastCheckAtMs = deps.now();
   let lastTickAtMs = lastCheckAtMs;
-  let requested: BundleCheckTrigger | undefined;
+  // The check this page asked for that the updater hasn't started yet.
+  let requested: RequestedCheck | undefined;
   let running: RunningCheck | undefined;
   let seenCheck = false;
 
@@ -125,14 +131,26 @@ export function createBundleUpdateChecks(deps: BundleUpdateChecksDeps) {
     // on their own, so until someone checks by hand this page doesn't either.
     if (!seenCheck) return;
     if (deps.paused() || !canStartCheck(deps.status().status)) return;
-    requested = trigger;
-    lastCheckAtMs = deps.now();
+    const request: RequestedCheck = { trigger, startedAtMs: deps.now() };
+    requested = request;
+    lastCheckAtMs = request.startedAtMs;
     fireAndForget(
       (async () => {
         try {
           await deps.startCheck();
         } catch (error) {
-          requested = undefined;
+          // Refused before the updater said anything: report it here, unless
+          // a check the updater did start took this request.
+          if (requested === request) {
+            requested = undefined;
+            deps.report({
+              ...request,
+              outcome: 'failed',
+              endedAtMs: deps.now(),
+              downloaded: false,
+              partial: false,
+            });
+          }
           throw error;
         }
       })(),
@@ -160,7 +178,7 @@ export function createBundleUpdateChecks(deps: BundleUpdateChecksDeps) {
     const name = status.status;
     if (name === 'CheckingForUpdate' || (!running && isRunning(name))) {
       running = {
-        trigger: requested ?? (seenCheck ? 'other' : 'startup'),
+        trigger: requested?.trigger ?? (seenCheck ? 'other' : 'startup'),
         startedAtMs: deps.now(),
         downloaded: false,
         // The page missed the start of a check it first sees past checking.
