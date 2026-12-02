@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use properties::domain::events::{
+use properties_core::events::{
     EntityPropertiesClearedMetadata, EntityPropertyDeletedMetadata, EntityPropertyUpdatedMetadata,
     PropertyTopicEvent,
 };
@@ -10,7 +10,7 @@ use system_properties::SystemPropertyKey;
 use uuid::Uuid;
 
 use super::date_change;
-use crate::domain::models::{DateChange, ScheduledDate, TaskDate, TaskDateKind};
+use task_date_firings_core::models::{DateChange, ScheduledDate, TaskDate, TaskDateKind};
 
 const TASK: Uuid = Uuid::from_u128(0x7a5c);
 

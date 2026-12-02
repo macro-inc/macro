@@ -7,8 +7,8 @@ use rootcause::Report;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::models::{ClaimedFiring, ScheduledDate, TaskDate, TaskDateKind};
-use crate::domain::ports::FiringRepo;
+use task_date_firings_core::models::{ClaimedFiring, ScheduledDate, TaskDate, TaskDateKind};
+use task_date_firings_core::ports::FiringRepo;
 
 #[cfg(test)]
 mod test;

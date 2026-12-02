@@ -1,7 +1,7 @@
 use chrono::{DateTime, Duration, Utc};
 use chrono_tz::Tz;
 use model_owner::Owner;
-use system_properties::StatusOption;
+use system_properties_core::model::StatusOption;
 use uuid::Uuid;
 
 use super::{CurrentTask, TaskDate, TaskDateFiring, TaskDateKind};

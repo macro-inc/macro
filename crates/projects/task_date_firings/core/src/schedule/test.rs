@@ -6,8 +6,8 @@ use tokio::sync::Notify;
 use uuid::Uuid;
 
 use super::{DateSchedule, Scheduled};
-use crate::domain::models::{DateChange, ScheduledDate, TaskDate, TaskDateKind};
-use crate::domain::test_support::MemoryRepo;
+use crate::models::{DateChange, ScheduledDate, TaskDate, TaskDateKind};
+use crate::test_support::MemoryRepo;
 
 const TASK: Uuid = Uuid::from_u128(0x7a5c);
 

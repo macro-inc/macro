@@ -10,16 +10,16 @@ the due-date notification after it.
 
 ## How it works
 
-- `inbound/kafka_consumer.rs` reads `macro.properties` in its own group
+- `inbound/src/kafka_consumer.rs` reads `macro.properties` in its own group
   (`task-date-firings`, from the latest offset) and turns every write to a
   task's Due Date or Start Date, whoever made it, into a `DateChange`.
-- `domain/schedule.rs` writes it to `task_date_firings`: one row per task date,
+- `core/src/schedule.rs` writes it to `task_date_firings`: one row per task date,
   never replaced by an older write (`set_at`), dropped when cleared or set after
   its moment, and wakes this process's sweep for a date due within 30 s. A
   removal whose event carries no time (a deleted property, a task's properties
   cleared) can't be ordered against a newer set, so it only makes the row due
   now (`recheck`) and the sweep drops it if the task no longer has the date.
-- `inbound/sweeper.rs` runs `domain/sweep.rs` on every instance: claim due rows
+- `inbound/src/sweeper.rs` runs `core/src/sweep.rs` on every instance: claim due rows
   (`FOR UPDATE SKIP LOCKED`, a five-minute lease), read the task again by id
   (`CurrentTasks`), reschedule what is still ahead, drop what was cleared,
   closed, trashed, set after its moment or missed by more than 30 minutes, and
@@ -30,9 +30,9 @@ the due-date notification after it.
 
 ## Start here
 
-- `src/domain/models.rs`: when a date fires (`TaskDate::fires_at`), the bounds
+- `core/src/models.rs`: when a date fires (`TaskDate::fires_at`), the bounds
   and `TaskDateFiring::id`.
-- `src/domain/sweep.rs`: every outcome of a claimed row.
+- `core/src/sweep.rs`: every outcome of a claimed row.
 
 ## Boundaries
 
@@ -44,7 +44,7 @@ the due-date notification after it.
 
 ## Checks
 
-- `cargo test -p task_date_firings` (`SQLX_OFFLINE` unset; the repository
+- `cargo test -p task_date_firings -p task_date_firings_core -p task_date_firings_inbound -p task_date_firings_outbound` (`SQLX_OFFLINE` unset; the repository
   tests need a migrated MacroDB).
 
 ## Gotchas

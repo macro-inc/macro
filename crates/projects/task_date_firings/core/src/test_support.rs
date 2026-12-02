@@ -5,32 +5,39 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+#[cfg(test)]
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use uuid::Uuid;
 
-use super::models::{
-    ClaimedFiring, CurrentTask, ScheduledDate, TaskDate, TaskDateFiring, TaskDateKind,
-};
-use super::ports::{CurrentTasks, FiringHandler, FiringRepo, OwnerZones};
+#[cfg(test)]
+use super::models::{ClaimedFiring, ScheduledDate, TaskDate};
+use super::models::{CurrentTask, TaskDateFiring, TaskDateKind};
+#[cfg(test)]
+use super::ports::FiringRepo;
+use super::ports::{CurrentTasks, FiringHandler, OwnerZones};
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Row {
+pub(crate) struct Row {
     pub date: TaskDate,
     pub set_at: DateTime<Utc>,
     pub wake_at: DateTime<Utc>,
     pub claim: Option<(Uuid, DateTime<Utc>)>,
 }
 
+#[cfg(test)]
 type Key = (Uuid, TaskDateKind, u32);
 
+#[cfg(test)]
 #[derive(Clone, Default)]
-pub struct MemoryRepo {
-    pub rows: Arc<Mutex<HashMap<Key, Row>>>,
+pub(crate) struct MemoryRepo {
+    rows: Arc<Mutex<HashMap<Key, Row>>>,
 }
 
+#[cfg(test)]
 impl MemoryRepo {
     pub fn row(&self, task_id: Uuid, kind: TaskDateKind) -> Option<Row> {
         self.rows.lock().unwrap().get(&(task_id, kind, 0)).copied()
@@ -41,6 +48,7 @@ impl MemoryRepo {
     }
 }
 
+#[cfg(test)]
 impl FiringRepo for MemoryRepo {
     async fn upsert(&self, date: &ScheduledDate) -> Result<bool, Report> {
         let mut rows = self.rows.lock().unwrap();
@@ -186,12 +194,14 @@ impl FiringRepo for MemoryRepo {
     }
 }
 
+/// Current task state for a sweep test.
 #[derive(Clone, Default)]
 pub struct MemoryTasks {
-    pub tasks: Arc<Mutex<HashMap<Uuid, CurrentTask>>>,
+    pub(crate) tasks: Arc<Mutex<HashMap<Uuid, CurrentTask>>>,
 }
 
 impl MemoryTasks {
+    /// Supply the task state seen by the sweep.
     pub fn set(&self, task_id: Uuid, task: CurrentTask) {
         self.tasks.lock().unwrap().insert(task_id, task);
     }
@@ -212,11 +222,13 @@ impl CurrentTasks for MemoryTasks {
 pub struct OwnersZone(Arc<Mutex<Option<Tz>>>);
 
 impl OwnersZone {
-    pub fn new(zone: Option<Tz>) -> Self {
+    #[cfg(test)]
+    pub(crate) fn new(zone: Option<Tz>) -> Self {
         Self(Arc::new(Mutex::new(zone)))
     }
 
-    pub fn set(&self, zone: Option<Tz>) {
+    #[cfg(test)]
+    pub(crate) fn set(&self, zone: Option<Tz>) {
         *self.0.lock().unwrap() = zone;
     }
 }
@@ -227,18 +239,21 @@ impl OwnerZones for OwnersZone {
     }
 }
 
+/// Records the firings seen by a sweep test.
 #[derive(Clone, Default)]
 pub struct RecordingHandler {
-    pub fired: Arc<Mutex<Vec<TaskDateFiring>>>,
-    pub failing: Arc<Mutex<bool>>,
+    fired: Arc<Mutex<Vec<TaskDateFiring>>>,
+    failing: Arc<Mutex<bool>>,
 }
 
 impl RecordingHandler {
+    /// Read the firings accepted so far.
     pub fn fired(&self) -> Vec<TaskDateFiring> {
         self.fired.lock().unwrap().clone()
     }
 
-    pub fn fail(&self, failing: bool) {
+    #[cfg(test)]
+    pub(crate) fn fail(&self, failing: bool) {
         *self.failing.lock().unwrap() = failing;
     }
 }

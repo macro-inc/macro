@@ -9,10 +9,10 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::PgFiringRepo;
-use crate::domain::models::{CurrentTask, ScheduledDate, TaskDate, TaskDateKind};
-use crate::domain::ports::FiringRepo;
-use crate::domain::sweep::FiringSweep;
-use crate::domain::test_support::{MemoryTasks, OwnersZone, RecordingHandler};
+use task_date_firings_core::models::{CurrentTask, ScheduledDate, TaskDate, TaskDateKind};
+use task_date_firings_core::ports::FiringRepo;
+use task_date_firings_core::sweep::FiringSweep;
+use task_date_firings_core::test_support::{MemoryTasks, OwnersZone, RecordingHandler};
 
 const MIGRATION: &str =
     include_str!("../../../../../macro_db_client/migrations/20261201034809_task_date_firings.sql");

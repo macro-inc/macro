@@ -1,0 +1,24 @@
+[package]
+name = "task_date_firings_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+chrono = { workspace = true }
+kafka_util = { workspace = true }
+macro_event_broker = { workspace = true, features = ["outbound"] }
+properties_core = { workspace = true }
+properties_types = { workspace = true }
+rdkafka = { workspace = true }
+rootcause = { workspace = true }
+task_date_firings_core = { workspace = true, default-features = false }
+tokio = { workspace = true, features = ["sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v5", "v7"] }
+
+[dev-dependencies]
+system_properties = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

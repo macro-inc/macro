@@ -6,7 +6,7 @@ use chrono::{
 use chrono_tz::Tz;
 use model_owner::Owner;
 use properties_types::shared::DateValue;
-use system_properties::{StatusOption, SystemPropertyKey};
+use system_properties_core::model::{StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 #[cfg(test)]

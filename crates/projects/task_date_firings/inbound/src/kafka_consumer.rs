@@ -14,7 +14,7 @@ use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use macro_event_broker::{
     KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
-use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
+use properties_core::events::{PropertyMacroEvent, PropertyTopicEvent};
 use properties_types::EntityType;
 use properties_types::service::property_value::PropertyValue;
 use rdkafka::consumer::CommitMode;
@@ -22,9 +22,9 @@ use rootcause::Report;
 use tracing::Instrument as _;
 use uuid::Uuid;
 
-use crate::domain::models::{DateChange, ScheduledDate, TaskDate, TaskDateKind};
-use crate::domain::ports::FiringRepo;
-use crate::domain::schedule::DateSchedule;
+use task_date_firings_core::models::{DateChange, ScheduledDate, TaskDate, TaskDateKind};
+use task_date_firings_core::ports::FiringRepo;
+use task_date_firings_core::schedule::DateSchedule;
 
 #[cfg(test)]
 mod test;

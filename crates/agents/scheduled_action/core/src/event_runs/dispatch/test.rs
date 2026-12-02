@@ -723,7 +723,7 @@ async fn task_date_runs_need_their_own_rollout() {
         payload: crate::event_trigger::EventPayload::TaskDate(
             crate::event_trigger::TaskDateArrived {
                 task_id: generate_uuid_v7(),
-                kind: task_date_firings::domain::models::TaskDateKind::Due,
+                kind: task_date_firings_core::models::TaskDateKind::Due,
             },
         ),
     }

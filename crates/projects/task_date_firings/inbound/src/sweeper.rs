@@ -9,8 +9,8 @@ use chrono::Utc;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
-use crate::domain::ports::{CurrentTasks, FiringHandler, FiringRepo, OwnerZones};
-use crate::domain::sweep::FiringSweep;
+use task_date_firings_core::ports::{CurrentTasks, FiringHandler, FiringRepo, OwnerZones};
+use task_date_firings_core::sweep::FiringSweep;
 
 /// The longest the loop sleeps: how soon it notices a row another instance's
 /// consumer scheduled, or a claim whose sweep died.

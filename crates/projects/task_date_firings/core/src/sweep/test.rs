@@ -2,13 +2,13 @@ use chrono::{DateTime, Duration, Utc};
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
-use system_properties::StatusOption;
+use system_properties_core::model::StatusOption;
 use uuid::Uuid;
 
 use super::{FiringSweep, RETRY_AFTER};
-use crate::domain::models::{CurrentTask, DateChange, TaskDate, TaskDateKind};
-use crate::domain::schedule::DateSchedule;
-use crate::domain::test_support::{MemoryRepo, MemoryTasks, OwnersZone, RecordingHandler, Row};
+use crate::models::{CurrentTask, DateChange, TaskDate, TaskDateKind};
+use crate::schedule::DateSchedule;
+use crate::test_support::{MemoryRepo, MemoryTasks, OwnersZone, RecordingHandler, Row};
 
 const TASK: Uuid = Uuid::from_u128(0x7a5c);
 
