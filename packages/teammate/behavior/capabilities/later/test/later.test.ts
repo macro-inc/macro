@@ -7,7 +7,6 @@ import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import {
   changesSince,
   checkQuiet,
-  migrateLegacy,
   recover,
   rescue,
   resumeOn,
@@ -711,48 +710,6 @@ test('what a wake is shown says where each job stands, in line', async () => {
   );
 });
 
-test('jobs from before digests move into digests once, in their place, and their schedules go', async () => {
-  const context = area();
-  await context.schedules.set('later-old1', {
-    at: start,
-    why: 'old one',
-    data: { wake: 'do the old thing', traceparent: context.spans.traceparent },
-  });
-  await context.schedules.set('quiet-later-old1', { at: start });
-  await context.schedules.set('later-done', {
-    at: start,
-    data: { wake: 'finished already' },
-  });
-  await context.schedules.set('standup', { every: '1d' });
-  await context.disk.write(
-    'run/later/tasks/later-old1/task.json',
-    JSON.stringify({
-      id: 'later-old1',
-      label: 'old one',
-      channelId: 'dm1',
-      queuedAt: '2026-01-05T09:00:00Z',
-    })
-  );
-  await context.disk.write(
-    'run/later/tasks/later-done/run.json',
-    JSON.stringify({ status: 'finished' })
-  );
-  expect(await migrateLegacy(context)).toBe(1);
-  const moved = await digestOf(context, 'later-old1');
-  expect(moved.status).toBe('queued');
-  expect(moved.request).toBe('do the old thing');
-  expect(moved.asker).toEqual({ channelId: 'dm1' });
-  expect(moved.queuedAt).toBe('2026-01-05T09:00:00Z');
-  expect((await context.schedules.list()).map(({ name }) => name)).toEqual([
-    'standup',
-  ]);
-  expect(
-    await context.disk.exists('run/later/tasks/later-old1/task.json')
-  ).toBe(false);
-  // Once: nothing is left to move.
-  expect(await migrateLegacy(context)).toBe(0);
-});
-
 test('what changed among the digests becomes commits to ask for', async () => {
   const context = area();
   const seen = new Map<string, string>();
@@ -1064,20 +1021,6 @@ test('an answer to an older blocker never resumes a job now waiting on a newer o
   });
   expect(answered).toBeUndefined();
   expect((await digestOf(context, 'j1')).answers).toEqual([]);
-});
-
-test('an old job whose place in line cannot be read still moves, queued now', async () => {
-  const context = area();
-  await context.schedules.set('later-old2', {
-    at: start,
-    data: { wake: 'do it' },
-  });
-  await context.disk.write(
-    'run/later/tasks/later-old2/task.json',
-    JSON.stringify({ id: 'later-old2', label: 'old', queuedAt: 'unknown' })
-  );
-  expect(await migrateLegacy(context)).toBe(1);
-  expect((await digestOf(context, 'later-old2')).queuedAt).toBe(start);
 });
 
 test('a boot whose start-up work failed tries again until it has all worked', async () => {

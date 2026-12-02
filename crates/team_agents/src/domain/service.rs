@@ -264,6 +264,9 @@ struct Undo {
     account: Option<MacroUserIdStr<'static>>,
     joined_team: bool,
     repo: bool,
+    /// The purchase started: its computer may have been handed the agent's
+    /// credentials (key, mailbox) before the charge settled.
+    credentials: bool,
 }
 
 impl<
@@ -331,6 +334,12 @@ where
         let Some(agent) = &undo.account else {
             return;
         };
+        if undo.credentials {
+            let _ = self.api_keys.revoke_all(agent).await.inspect_err(|error| {
+                tracing::error!(error = ?error, "could not revoke a partly invited agent's keys");
+            });
+            self.release_mailbox(agent).await;
+        }
         if undo.repo {
             let _ = self.repos.delete(agent).await.inspect_err(|error| {
                 tracing::error!(error = ?error, "could not delete a partly invited agent's repository");
@@ -478,6 +487,10 @@ where
             size: request.size,
             name: request.name.clone(),
         };
+        // The computer is handed the agent's credentials as soon as it
+        // connects, without waiting for the charge, so a declined charge
+        // must revoke them too.
+        undo.credentials = true;
         let computer_id = match self.computers.purchase(purchase).await {
             Ok(computer_id) => computer_id,
             Err(error) => {
@@ -514,6 +527,24 @@ where
         };
         tracing::Span::current().record("computer_id", tracing::field::display(computer_id));
         Ok(agent)
+    }
+
+    /// Whether the agent's computer was released, e.g. by a declined charge
+    /// after its agent was handed over; it must get no credentials.
+    async fn released(
+        &self,
+        team_id: Uuid,
+        computer_id: ComputerId,
+    ) -> Result<bool, AgentEnrollmentError> {
+        let state = self
+            .computers
+            .state(team_id, computer_id)
+            .await
+            .map_err(|error| {
+                tracing::error!(error = ?error, "could not read the agent's computer");
+                AgentEnrollmentError::IssuanceFailed
+            })?;
+        Ok(state == ComputerState::Released)
     }
 
     async fn team_agent(&self, record: TeamAgentRecord) -> Result<TeamAgent, TeamAgentError> {
@@ -789,9 +820,10 @@ where
             })?
             .ok_or(AgentEnrollmentError::NotFound)?;
 
-        // A computer being removed may still redial before the seat goes:
-        // no fresh key or repository for it, or they would outlive the
-        // removal.
+        // A computer being removed may still redial before the seat goes,
+        // and the agent is handed over before its purchase's charge settles,
+        // so one released meanwhile (a declined charge) may too: no fresh key
+        // or repository for it, or they would outlive the release.
         let state = self
             .computers
             .state(record.team_id, computer_id)
@@ -831,6 +863,26 @@ where
                 tracing::error!(error = ?error, "could not prepare the agent's repository");
                 AgentEnrollmentError::IssuanceFailed
             })?;
+
+        // A release while these were issued (a declined charge, or the agent
+        // removed) may have revoked the agent's credentials before they
+        // existed: revoke the key again and void the repo token by issuing
+        // one nobody gets, as removing an agent does. The repository stays:
+        // a removal keeps it, and a decline's take-back deletes it.
+        if self.released(record.team_id, computer_id).await? {
+            self.api_keys.revoke_all(&agent).await.map_err(|error| {
+                tracing::error!(error = ?error, "could not revoke a released computer's agent key");
+                AgentEnrollmentError::IssuanceFailed
+            })?;
+            self.repos
+                .create(&agent, record.team_id, &record.persona_seed)
+                .await
+                .map_err(|error| {
+                    tracing::error!(error = ?error, "could not void a released computer's repo token");
+                    AgentEnrollmentError::IssuanceFailed
+                })?;
+            return Ok(None);
+        }
 
         let mut values = BTreeMap::new();
         for (key, value) in self.environment.environment().map_err(|error| {

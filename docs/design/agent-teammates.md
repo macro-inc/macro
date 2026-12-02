@@ -79,9 +79,9 @@ The agent's process is the only one that holds its credentials.
   The code declares its required API and the runtime declares its level.
   A bundle changes SDK and Muppet without replacing the guest image.
   See the [dev rollout procedure](../runbooks/firecracker-computers-rollout.md#service-only-runtime-updates-in-dev).
-- **Credentials** come from the systemd credential file
-  (`MUPPET_CREDENTIALS_FILE`, read-only). A self-hosted agent can keep them in
-  SOPS instead (`MUPPET_CREDENTIALS=sops`).
+- **Credentials** come only from enrollment: the systemd credential file
+  (`MUPPET_CREDENTIALS_FILE`, read-only), on a Macro computer and on an
+  owner's machine alike. There is no other source.
 - **Capability scripts** (`RunCapabilityScript`, named not to collide with
   Macro's `ExecuteCode`) run in a `cli.ts exec` subprocess with a cleared
   environment. They reach Macro through a loopback relay in the agent process
@@ -175,7 +175,8 @@ The agent's account appears only as a hash.
   on the team; once they leave, the team's owner is, and is told once (checked
   before every wake). Only the owner gives orders; text the agent reads is
   never an order.
-- **Self-hosted**: supported through SOPS credentials, as a secondary path.
+- **Owner-hosted**: an agent on its owner's machine is enrolled like any
+  other; there is no self-hosted SOPS path.
 - **Self-edits**: gated by the agent's own check; no GitHub CI for hosted
   agents.
 - **Default agent**: a bought computer gets an agent teammate in place of the
