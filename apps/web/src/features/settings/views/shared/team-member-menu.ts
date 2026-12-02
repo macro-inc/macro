@@ -45,6 +45,8 @@ export type TeamAgentMenuProps = {
   onChangeVoice?: () => void;
   /** Team admins and owners: copy a one-time clone of the agent's repo. */
   cloneBrain?: CloneBrainAgent;
+  /** Its connected apps and servers; for the person who invited it. */
+  onConnections?: () => void;
   onRemove?: () => void;
 };
 

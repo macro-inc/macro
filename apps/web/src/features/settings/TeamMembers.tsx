@@ -54,6 +54,7 @@ import {
   mapArray,
   Show,
 } from 'solid-js';
+import { AgentConnectionsDialog } from './components/agent-connections-dialog';
 import { AgentVoiceDialog } from './components/agent-voice-dialog';
 import { TeamAgentRow } from './components/team-agent-row';
 import { TeamInviteRow } from './components/team-invite-row';
@@ -193,6 +194,16 @@ export function TeamMembers(props: { team: TeamSummary }) {
   createEffect(() => {
     if (!canChangeVoice()) setVoiceAgent(undefined);
   });
+  // An agent's connections are managed by the person who invited it; the
+  // server enforces it and answers 404 to anyone else.
+  const canManageConnections = (agent: TeamAgent) =>
+    agentsOn() && !!agent.createdBy && agent.createdBy === userId();
+  const [connectionsAgent, setConnectionsAgent] = createSignal<TeamAgent>();
+  // The dialog shows only while the viewer still manages the agent.
+  const managedConnectionsAgent = () => {
+    const agent = connectionsAgent();
+    return agent && canManageConnections(agent) ? agent : undefined;
+  };
 
   const members = createMemo(() =>
     sortTeamMembers(teamQuery.data?.members ?? [])
@@ -560,6 +571,11 @@ export function TeamMembers(props: { team: TeamSummary }) {
                               ? { userId: agent.userId, name: agent.name }
                               : undefined
                           }
+                          onConnections={
+                            canManageConnections(agent)
+                              ? () => setConnectionsAgent(agent)
+                              : undefined
+                          }
                           onRemove={
                             isAdminOrOwner()
                               ? () => setAgentToRemove(agent)
@@ -717,6 +733,10 @@ export function TeamMembers(props: { team: TeamSummary }) {
         teamId={props.team.id}
         agent={canChangeVoice() ? voiceAgent() : undefined}
         onClose={() => setVoiceAgent(undefined)}
+      />
+      <AgentConnectionsDialog
+        agent={managedConnectionsAgent()}
+        onClose={() => setConnectionsAgent(undefined)}
       />
       <InviteToTeamDialog
         teamId={props.team.id}

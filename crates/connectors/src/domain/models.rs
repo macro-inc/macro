@@ -735,10 +735,7 @@ pub struct AgentAccount(MacroUserIdStr<'static>);
 impl AgentAccount {
     /// `user`, when it is an agent teammate's account.
     pub fn new(user: MacroUserIdStr<'static>) -> Option<Self> {
-        let (_, domain) = user.as_ref().rsplit_once('@')?;
-        domain
-            .eq_ignore_ascii_case(AGENT_EMAIL_DOMAIN)
-            .then_some(Self(user))
+        is_agent_account(&user).then_some(Self(user))
     }
 
     /// The account's user id.
@@ -758,6 +755,14 @@ pub struct ClosedConnections {
     pub failure: Option<ConnectorsError>,
 }
 
+/// Whether `user` is an agent teammate's account, the only kind someone
+/// else can manage. A person's account never is.
+pub(crate) fn is_agent_account(user: &MacroUserIdStr<'_>) -> bool {
+    user.as_ref()
+        .rsplit_once('@')
+        .is_some_and(|(_, domain)| domain.eq_ignore_ascii_case(AGENT_EMAIL_DOMAIN))
+}
+
 /// Why a connectors service call failed.
 #[derive(Debug, thiserror::Error)]
 pub enum ConnectorsError {
@@ -773,6 +778,11 @@ pub enum ConnectorsError {
     /// An agent tried to add a server that is not public `https`.
     #[error("`{0}` is not a public https URL")]
     NonPublicServer(ServerUrl),
+    /// A server an owner adds for their agent teammate must be `https`:
+    /// the teammate's calls carry its credentials, which Macro never sends in
+    /// cleartext, so a plain `http` server could never be called.
+    #[error("`{0}` is not an https URL; MCP servers are reached over https only")]
+    NotHttps(ServerUrl),
     /// The display name is empty.
     #[error("the name is empty")]
     EmptyName,

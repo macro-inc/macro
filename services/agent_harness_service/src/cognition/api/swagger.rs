@@ -133,6 +133,12 @@ use utoipa::OpenApi;
             connectors_api::complete_connect,
             connectors_api::update_connector,
             connectors_api::remove_connector,
+            connectors::inbound::managed::list_managed_connectors,
+            connectors::inbound::managed::add_managed_server,
+            connectors::inbound::managed::start_managed_connect,
+            connectors::inbound::managed::complete_managed_connect,
+            connectors::inbound::managed::update_managed_connector,
+            connectors::inbound::managed::remove_managed_connector,
             connectors_callbacks::oauth_callback,
             connectors_callbacks::client_metadata
         ),

@@ -80,6 +80,7 @@ import type {
   ScreenTicket,
   ScreenTicketRequest,
   SearchConnectedAppToolsParams,
+  SearchOwnConnectedAppToolsParams,
   SessionAutoArchiveResponse,
   SessionPullRequestsResponse,
   SetAgentSessionArchivedRequest,
@@ -4890,6 +4891,316 @@ export const claudeSignOut = async (
     status: res.status,
     headers: res.headers,
   } as claudeSignOutResponse;
+};
+
+/**
+ * @summary The connected apps and custom MCP servers the calling teammate has.
+ */
+export type listOwnConnectedAppsResponse200 = {
+  data: ConnectedApp[];
+  status: 200;
+};
+
+export type listOwnConnectedAppsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type listOwnConnectedAppsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listOwnConnectedAppsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listOwnConnectedAppsResponseSuccess =
+  listOwnConnectedAppsResponse200 & {
+    headers: Headers;
+  };
+export type listOwnConnectedAppsResponseError = (
+  | listOwnConnectedAppsResponse401
+  | listOwnConnectedAppsResponse403
+  | listOwnConnectedAppsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listOwnConnectedAppsResponse =
+  | listOwnConnectedAppsResponseSuccess
+  | listOwnConnectedAppsResponseError;
+
+export const getListOwnConnectedAppsUrl = () => {
+  return `/teammates/me/connected-apps`;
+};
+
+export const listOwnConnectedApps = async (
+  options?: RequestInit
+): Promise<listOwnConnectedAppsResponse> => {
+  const res = await fetch(getListOwnConnectedAppsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listOwnConnectedAppsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listOwnConnectedAppsResponse;
+};
+
+/**
+ * @summary Find tools across the calling teammate's connected apps by keywords.
+ */
+export type searchOwnConnectedAppToolsResponse200 = {
+  data: ConnectedToolSearch;
+  status: 200;
+};
+
+export type searchOwnConnectedAppToolsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type searchOwnConnectedAppToolsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type searchOwnConnectedAppToolsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type searchOwnConnectedAppToolsResponseSuccess =
+  searchOwnConnectedAppToolsResponse200 & {
+    headers: Headers;
+  };
+export type searchOwnConnectedAppToolsResponseError = (
+  | searchOwnConnectedAppToolsResponse401
+  | searchOwnConnectedAppToolsResponse403
+  | searchOwnConnectedAppToolsResponse503
+) & {
+  headers: Headers;
+};
+
+export type searchOwnConnectedAppToolsResponse =
+  | searchOwnConnectedAppToolsResponseSuccess
+  | searchOwnConnectedAppToolsResponseError;
+
+export const getSearchOwnConnectedAppToolsUrl = (
+  params: SearchOwnConnectedAppToolsParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/teammates/me/connected-apps/tools?${stringifiedParams}`
+    : `/teammates/me/connected-apps/tools`;
+};
+
+export const searchOwnConnectedAppTools = async (
+  params: SearchOwnConnectedAppToolsParams,
+  options?: RequestInit
+): Promise<searchOwnConnectedAppToolsResponse> => {
+  const res = await fetch(getSearchOwnConnectedAppToolsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: searchOwnConnectedAppToolsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as searchOwnConnectedAppToolsResponse;
+};
+
+/**
+ * @summary Call one tool of the calling teammate's connected app, as the teammate.
+ */
+export type callOwnConnectedAppToolResponse200 = {
+  data: ConnectedToolResult;
+  status: 200;
+};
+
+export type callOwnConnectedAppToolResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type callOwnConnectedAppToolResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type callOwnConnectedAppToolResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type callOwnConnectedAppToolResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type callOwnConnectedAppToolResponse429 = {
+  data: ErrorResponse;
+  status: 429;
+};
+
+export type callOwnConnectedAppToolResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type callOwnConnectedAppToolResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type callOwnConnectedAppToolResponseSuccess =
+  callOwnConnectedAppToolResponse200 & {
+    headers: Headers;
+  };
+export type callOwnConnectedAppToolResponseError = (
+  | callOwnConnectedAppToolResponse400
+  | callOwnConnectedAppToolResponse401
+  | callOwnConnectedAppToolResponse403
+  | callOwnConnectedAppToolResponse404
+  | callOwnConnectedAppToolResponse429
+  | callOwnConnectedAppToolResponse502
+  | callOwnConnectedAppToolResponse503
+) & {
+  headers: Headers;
+};
+
+export type callOwnConnectedAppToolResponse =
+  | callOwnConnectedAppToolResponseSuccess
+  | callOwnConnectedAppToolResponseError;
+
+export const getCallOwnConnectedAppToolUrl = (
+  kind: ConnectedAppKind,
+  key: string
+) => {
+  return `/teammates/me/connected-apps/${kind}/${key}/calls`;
+};
+
+export const callOwnConnectedAppTool = async (
+  kind: ConnectedAppKind,
+  key: string,
+  callConnectedTool: CallConnectedTool,
+  options?: RequestInit
+): Promise<callOwnConnectedAppToolResponse> => {
+  const res = await fetch(getCallOwnConnectedAppToolUrl(kind, key), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(callConnectedTool),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: callOwnConnectedAppToolResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as callOwnConnectedAppToolResponse;
+};
+
+/**
+ * @summary The tools one of the calling teammate's connected apps serves.
+ */
+export type listOwnConnectedAppToolsResponse200 = {
+  data: ConnectedTool[];
+  status: 200;
+};
+
+export type listOwnConnectedAppToolsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type listOwnConnectedAppToolsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listOwnConnectedAppToolsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listOwnConnectedAppToolsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listOwnConnectedAppToolsResponseSuccess =
+  listOwnConnectedAppToolsResponse200 & {
+    headers: Headers;
+  };
+export type listOwnConnectedAppToolsResponseError = (
+  | listOwnConnectedAppToolsResponse401
+  | listOwnConnectedAppToolsResponse403
+  | listOwnConnectedAppToolsResponse404
+  | listOwnConnectedAppToolsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listOwnConnectedAppToolsResponse =
+  | listOwnConnectedAppToolsResponseSuccess
+  | listOwnConnectedAppToolsResponseError;
+
+export const getListOwnConnectedAppToolsUrl = (
+  kind: ConnectedAppKind,
+  key: string
+) => {
+  return `/teammates/me/connected-apps/${kind}/${key}/tools`;
+};
+
+export const listOwnConnectedAppTools = async (
+  kind: ConnectedAppKind,
+  key: string,
+  options?: RequestInit
+): Promise<listOwnConnectedAppToolsResponse> => {
+  const res = await fetch(getListOwnConnectedAppToolsUrl(kind, key), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listOwnConnectedAppToolsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listOwnConnectedAppToolsResponse;
 };
 
 /**

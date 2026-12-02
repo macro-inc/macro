@@ -419,6 +419,7 @@ export * from './sandboxSizeBody';
 export * from './screenTicket';
 export * from './screenTicketRequest';
 export * from './searchConnectedAppToolsParams';
+export * from './searchOwnConnectedAppToolsParams';
 export * from './searchSuggestions';
 export * from './searchSuggestionsOneOf';
 export * from './searchSuggestionsOneOfAllOf';

@@ -320,68 +320,92 @@ impl ConnectedAppService {
     ) -> Result<ConnectedToolSearch, CodeModeError> {
         let usage = self.admit(access, caller, execution).await?;
         let apps = self.tools.apps(&usage).await?;
-        let listings = futures::future::join_all(apps.iter().map(|app| {
-            let tools = Arc::clone(&self.tools);
+        let tools = Arc::clone(&self.tools);
+        Ok(search_across(apps, query, move |reference| {
+            let tools = Arc::clone(&tools);
             let usage = usage.clone();
-            let reference = ConnectedAppRef {
-                kind: app.kind,
-                key: app.key.clone(),
-            };
-            // Spawned so a listing past the deadline still finishes: dropping
-            // it could lose a rotated OAuth token before it is saved. Only a
-            // listing past the much longer limit is given up.
-            let listing = tokio::spawn(
+            async move { tools.tools(&usage, &reference).await }
+        })
+        .await)
+    }
+}
+
+/// Find tools across `apps` by keywords matched against tool names and
+/// descriptions, ranked the way `SearchTools` ranks: by how many terms
+/// match. `list` reads one app's tools; an app it cannot list, or not within
+/// [`TOOL_LISTING_DEADLINE`], is reported unsearched, not fatal.
+pub async fn search_across<List, Listing>(
+    apps: Vec<ConnectedApp>,
+    query: &str,
+    list: List,
+) -> ConnectedToolSearch
+where
+    List: Fn(ConnectedAppRef) -> Listing,
+    Listing: Future<Output = Result<Vec<ConnectedTool>, CodeModeError>> + Send + 'static,
+{
+    let listings = futures::future::join_all(apps.iter().map(|app| {
+        let reference = ConnectedAppRef {
+            kind: app.kind,
+            key: app.key.clone(),
+        };
+        let key = app.key.clone();
+        let reading = list(reference);
+        // Spawned so a listing past the deadline still finishes: dropping
+        // it could lose a rotated OAuth token before it is saved. Only a
+        // listing past the much longer limit is given up.
+        let listing = tokio::spawn(
+            {
+                let key = key.clone();
                 async move {
-                    tokio::time::timeout(LATE_TOOL_LISTING_LIMIT, tools.tools(&usage, &reference))
+                    tokio::time::timeout(LATE_TOOL_LISTING_LIMIT, reading)
                         .await
                         .unwrap_or_else(|_| {
-                            tracing::warn!(app = %reference.key, "gave up a connected app's late tool listing");
+                            tracing::warn!(app = %key, "gave up a connected app's late tool listing");
                             Err(CodeModeError::Unavailable)
                         })
                 }
-                .in_current_span(),
-            );
-            let key = app.key.clone();
-            async move {
-                match tokio::time::timeout(TOOL_LISTING_DEADLINE, listing).await {
-                    Ok(Ok(listed)) => listed,
-                    Ok(Err(_)) => Err(CodeModeError::Unavailable),
-                    Err(_) => {
-                        tracing::warn!(app = %key, "a connected app did not list its tools in time");
-                        Err(CodeModeError::Unavailable)
-                    }
-                }
             }
-        }))
-        .await;
-
-        let mut catalog = Vec::new();
-        let mut unsearched = Vec::new();
-        for (app, listing) in apps.into_iter().zip(listings) {
-            match listing {
-                Ok(tools) => catalog.extend(tools.into_iter().map(|tool| ConnectedToolMatch {
-                    app: app.clone(),
-                    tool,
-                })),
-                Err(error) => {
-                    tracing::warn!(?error, app = %app.key, "could not list a connected app's tools");
-                    unsearched.push(app);
+            .in_current_span(),
+        );
+        async move {
+            match tokio::time::timeout(TOOL_LISTING_DEADLINE, listing).await {
+                Ok(Ok(listed)) => listed,
+                Ok(Err(_)) => Err(CodeModeError::Unavailable),
+                Err(_) => {
+                    tracing::warn!(app = %key, "a connected app did not list its tools in time");
+                    Err(CodeModeError::Unavailable)
                 }
             }
         }
-        let matches = ai_toolset::tool_search::rank(&catalog, query, |found| {
-            (
-                found.tool.name.as_str(),
-                found.tool.description.as_deref().unwrap_or_default(),
-            )
-        })
-        .into_iter()
-        .take(MAX_TOOL_MATCHES)
-        .cloned()
-        .collect();
-        Ok(ConnectedToolSearch {
-            matches,
-            unsearched,
-        })
+    }))
+    .await;
+
+    let mut catalog = Vec::new();
+    let mut unsearched = Vec::new();
+    for (app, listing) in apps.into_iter().zip(listings) {
+        match listing {
+            Ok(tools) => catalog.extend(tools.into_iter().map(|tool| ConnectedToolMatch {
+                app: app.clone(),
+                tool,
+            })),
+            Err(error) => {
+                tracing::warn!(?error, app = %app.key, "could not list a connected app's tools");
+                unsearched.push(app);
+            }
+        }
+    }
+    let matches = ai_toolset::tool_search::rank(&catalog, query, |found| {
+        (
+            found.tool.name.as_str(),
+            found.tool.description.as_deref().unwrap_or_default(),
+        )
+    })
+    .into_iter()
+    .take(MAX_TOOL_MATCHES)
+    .cloned()
+    .collect();
+    ConnectedToolSearch {
+        matches,
+        unsearched,
     }
 }
