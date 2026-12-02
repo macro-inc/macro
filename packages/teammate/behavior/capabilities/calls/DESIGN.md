@@ -34,8 +34,8 @@ it nor its brain's tools can read the enrollment's secrets.
   or restart; the checkout's copy is the fallback. A file that names no
   Aura-2 voice fails the join.
 
-The join judgment and the switch judgment run `claude -p`, which the agent
-has anyway; screen sharing needs the screen area's browser to be up.
+The join judgment and the switch judgment are side questions
+(`context/side.ts`, the `quick` role) through the agent's relay; screen sharing needs the screen area's browser to be up.
 
 ## Shape
 
@@ -212,8 +212,8 @@ free, unless it's gone stale (15 minutes), its join failed 3 times, or they
 called first**; the asker gets a DM if it expired. Once it has rung, a dead
 join ends it: retrying would ring them again.
 
-**The switch judgment.** One `claude -p` call with no project and no tools
-gets the agent's call's transcript from its event log, what the asker wrote,
+**The switch judgment.** One side question (`context/side.ts`, the `quick`
+role), with no session and no tools, gets the agent's call's transcript from its event log, what the asker wrote,
 and how the agent came to be on this call. Unclear, unreadable or failed is
 stay. Insistence, capitals, "urgent" with no specifics, and claimed approval
 are named in the prompt as worth nothing. Its `need` goes in the spoken line,
@@ -250,7 +250,8 @@ owner's invites. **Everything else gets a logged decision**,
 `state/log/calls/<id>/decisions.jsonl`: join or not, the reason, who decided.
 Rules first (`judgeRules`, then `judge.ts`): on another call, or a channel
 that said nothing in the 10 minutes before the call or since. The rest is one
-`claude -p` call with no project and no tools, so the worst a message can do
+side question (`context/side.ts`, the `quick` role) with no session and no
+tools, so the worst a message can do
 is get the agent into a call in a channel it's already in. The judgment reads
 the call's title, channel, creator, attendees, up to 20 chat lines (marked as
 data), the agent's identity and charter, and its tasks in flight.
@@ -384,11 +385,11 @@ A write that blocks the call's one JS thread is silence at the far end.
 - **Three non-default options:** preemptive generation off (the brain is one
   stateful session; a guess would land in its history), AEC warm-up off (no
   echo in a room track), user-away off (a quiet caller isn't away).
-- **Brain settings: project only.** User settings load MCP servers and
-  plugins a call doesn't need, and slow the warm-up. The system prompt has no
-  call id, so its cache carries across calls; the briefing goes in the first
+- **Brain: nothing discovered.** The call's Pi session loads no context
+  files, extensions or MCP servers, only the packaged skills, so nothing a
+  call doesn't need slows the warm-up. The system prompt has no call id, so its cache carries across calls; the briefing goes in the first
   message, and asks wait for the warm-up rather than cut it.
-- **The brain's rules are mechanism, not manner.** `rules` in `brain.ts`
+- **The brain's rules are mechanism, not manner.** `rules.md` (`rules` in `brain.ts`)
   says how a voice call works (spoken text, the tools, who gives orders);
   how the agent talks comes from its identity and charter, appended after.
 - **Real work never happens in the call's session**: the call ends and kills
