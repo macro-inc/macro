@@ -207,6 +207,33 @@ it('leaves one draft when moving it fails partway', async () => {
   ).toHaveLength(1);
 });
 
+it('keeps the moved draft when clearing the refused one fails', async () => {
+  const sent = { ...submission, id: uuidv7() };
+  await submitTaskDraft(client, sent, async () => null);
+  localStorage.setItem(
+    taskSubmissionDraftStorage('alice', sent.id).storageKey,
+    'edited'
+  );
+  const removeItem = Storage.prototype.removeItem;
+  const refused = vi
+    .spyOn(Storage.prototype, 'removeItem')
+    .mockImplementation(function (this: Storage, key) {
+      // The old record goes; clearing its edits fails.
+      if (key === taskSubmissionDraftStorage('alice', sent.id).storageKey)
+        throw new DOMException('denied', 'SecurityError');
+      removeItem.call(this, key);
+    });
+
+  const moved = moveTaskSubmission('alice', sent.id);
+  refused.mockRestore();
+
+  expect(moved).toBeDefined();
+  expect(loadTaskSubmissions('alice')).toEqual([{ ...sent, id: moved }]);
+  expect(
+    localStorage.getItem(taskSubmissionDraftStorage('alice', moved!).storageKey)
+  ).toBe('edited');
+});
+
 it('does not resend the same pending submission from another composer', async () => {
   const response = Promise.withResolvers<null>();
   const create = vi.fn(() => response.promise);

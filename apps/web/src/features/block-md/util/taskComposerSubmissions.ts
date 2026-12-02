@@ -102,8 +102,6 @@ export function moveTaskSubmission(
       storageKey(userId, toId),
       JSON.stringify({ ...parsed.data, id: toId })
     );
-    clearTaskSubmission(userId, fromId);
-    return toId;
   } catch (error) {
     console.warn('Failed to move a refused task draft:', error);
     try {
@@ -113,6 +111,15 @@ export function moveTaskSubmission(
     }
     return undefined;
   }
+  // The draft is under its new key now. Failing to clear the old one leaves
+  // a second copy, which is refused again if sent; undoing the move here
+  // could remove the only one.
+  try {
+    clearTaskSubmission(userId, fromId);
+  } catch (error) {
+    console.warn('Failed to clear a moved task draft:', error);
+  }
+  return toId;
 }
 
 /** Recovery lists exclude live attempts but retain durable input after an unconfirmed result. */
