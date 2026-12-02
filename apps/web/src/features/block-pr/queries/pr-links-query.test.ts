@@ -7,6 +7,7 @@ import { fetchPrLinks } from './pr-links-query';
 const soup = vi.hoisted(() => ({
   requests: [] as { variables: { input: unknown }; options: unknown }[],
   rows: [] as { id: string }[],
+  withSessions: true,
 }));
 
 // The transport answers with the rows a request names; mapping runs for real.
@@ -40,8 +41,9 @@ const SESSION = (n: number) => id(3, n);
 
 vi.mock('@service-agent-harness/client', () => ({
   agentHarnessServiceClient: {
-    sessionsForPullRequests: async (urls: string[]) =>
-      ok({
+    sessionsForPullRequests: async (urls: string[]) => {
+      if (!soup.withSessions) return ok({ pullRequests: [] });
+      return ok({
         pullRequests: urls.map((url, n) => ({
           url,
           sessions: [
@@ -53,7 +55,8 @@ vi.mock('@service-agent-harness/client', () => ({
             },
           ],
         })),
-      }),
+      });
+    },
   },
 }));
 
@@ -201,6 +204,7 @@ const pullRequest = (n: number) => ({
 beforeEach(() => {
   soup.requests.length = 0;
   soup.rows = [];
+  soup.withSessions = true;
 });
 
 it('reads tasks, opening sessions and companies by id, once per kind', async () => {
@@ -245,18 +249,10 @@ it('reads tasks, opening sessions and companies by id, once per kind', async () 
 });
 
 it('sends no Soup request for a kind with no ids', async () => {
-  vi.doMock('@service-agent-harness/client', () => ({
-    agentHarnessServiceClient: {
-      sessionsForPullRequests: async () => ok({ pullRequests: [] }),
-    },
-  }));
-  vi.resetModules();
-  const { fetchPrLinks: fetchWithoutSessions } = await import(
-    './pr-links-query'
-  );
+  soup.withSessions = false;
   soup.rows = [task(0)];
 
-  await fetchWithoutSessions([pullRequest(0)]);
+  await fetchPrLinks([pullRequest(0)]);
 
   expect(
     soup.requests.map((request) => JSON.stringify(request.variables.input))
