@@ -1292,8 +1292,8 @@ the error. Uncached windows and placeholder data never borrow absences from anot
 account or range; identity failures and explicit permission-change invalidation
 still clear affected selections.
 
-To mention an event, press `Copy event` in its details and paste, or type `@` and at least
-three characters of its title in a composer that offers event mentions (message, comment and
+To mention an event, press `Copy event` in its details and paste, or type `@` and part of
+its title, from the first character, in a composer that offers event mentions (message, comment and
 document composers; spreadsheet and database cells and typed reference fields do not): where calendar search is on
 (`enable-calendar-search-ui`), the menu lists matches under `Calendar events` (all of them in
 one list on phones), one row per event with when it starts, and picking one inserts the same
