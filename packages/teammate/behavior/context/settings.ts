@@ -4,9 +4,10 @@ import { z } from 'zod';
  * What makes this agent this agent and no other, apart from its secrets: who
  * it is in Macro, who owns it, and the name it commits under. It is a file in
  * the repository, `agent.json`, written by `bin/setup` and the agent's own to
- * change, e.g. when its owner gives it a name.
+ * change, e.g. when its owner gives it a name. A key it doesn't know stops
+ * the agent at startup: the model and reasoning live in `config/models.json`.
  */
-export const Settings = z.object({
+export const Settings = z.strictObject({
   /** The owner's Macro id, e.g. `macro|you@example.com`. Only this id gives orders. */
   owner: z.string().startsWith('macro|'),
   /** The agent's own Macro id: the account its API key belongs to. */
