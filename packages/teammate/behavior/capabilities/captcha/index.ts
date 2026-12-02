@@ -6,10 +6,6 @@ import { readFile } from 'node:fs/promises';
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { TraceSpan } from '../../agent/trace.ts';
-import {
-  agentTelemetryId,
-  telemetryEnvironment,
-} from '../../context/telemetry.ts';
 import { fill } from '../../prompt/fill.ts';
 import { type LaterContext, tellRunningTask } from '../later/index.ts';
 import { endRun, type Observed, startRun } from './brain.ts';

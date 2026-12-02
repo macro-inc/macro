@@ -15,6 +15,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 | `context.ts` | The ports: in the agent's process the session, served on the relay; in a script's process the bridge.        |
 | `driver.ts`  | Who drives the screen: the agent, its owner (the harness's take-over file), or the CAPTCHA solver.              |
 | `index.ts`   | The functions the agent calls; `prompt.md` is the module's docs.                                                |
+| `fast/`      | The fast loop behind `runSubgoal`: candidates, the decision's questions, the text model, the loop, its platform calls. |
 
 - **Pages are this area's; the rest of the screen is the desktop server's.** The module docs and
   the charter's "Your computer" (`guidance.md`) send web pages here (a page's upload, download and
@@ -83,6 +84,41 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 - **On a call, a share shows this browser** (the calls area's `share_screen`, which opens its page
   with muppet's `withTab` outside the session): what it is signed in to is visible to everyone on
   the call. Passwords are pasted, never shown.
+- **Two speeds.** Claude plans; `runSubgoal` runs a subgoal in a fast inner loop (`fast/loop.ts`):
+  an `observe` step (one `ariaSnapshot({ mode: 'ai', boxes: true })`, kept to the controls in the
+  viewport, with password and one-time-code fields marked from their `type`/`autocomplete`) → one
+  Jev decision cycle → an `act` step on the observed ref → the next observation, returned by the
+  same step. Jev only answers yes/no, so a cycle asks one question per operation the page allows
+  (CLICK, TYPE_TEXT, SELECT, SCROLL_UP/DOWN, WAIT, DONE, BLOCKED) and, speculatively, one per
+  candidate of each targeted operation (capped at 48 clicks, 16 fields, 24 select options), all in
+  one `POST /decisions/batch` (cognition, `jev::domain::batch_decisions`: requests of 32 in
+  parallel under one 8 s deadline, admitted and metered per request) through
+  `macro.ai.decideInBatches`, as the agent's own account. A head picks its highest probability.
+  A pick at 0.6 or more is taken whatever its lead (Jev answers each question on its own, so
+  several right next steps can all score high); one under 0.6 needs 0.35 and a 0.1 lead over the
+  next, or the loop hands back as `unsure`. A checkbox, radio or switch the snapshot leaves bare
+  reads as `unchecked`.
+- **TYPE_TEXT's value** comes from the text model (`macro.ai.structuredCompletion`, thinking low,
+  no tools) as `{"text": string | null}`, except for three kinds of field the session tells from
+  their attributes (`type`, `autocomplete`, `inputmode`) and the loop also from their names: an
+  email field gets the agent's own address (`myEmailAddress`) unless the goal names one; a
+  one-time-code field waits up to 2 minutes for mail that reached the agent's own mailbox after
+  the subgoal started, has the text model copy the code out of it (it must look like a code, with
+  a digit) and types it key by key, for codes split over one box per character; a password field
+  hands back (`secret_field`) for `pasteInto`. A code is never repeated in `steps` or to Jev.
+  Without a mailbox in the context, a code field hands back too.
+- **It hands back** on DONE (Claude checks the page), BLOCKED, unsure, 3 actions in a row that
+  changed nothing, a human check the solver couldn't clear (the loop calls `solveCaptcha` itself, once per subgoal: on `solved`, `injected` or `noChallenge` it observes again and carries on, so the page's own Continue is Jev's next pick; it never steps while the solver holds the browser), a value the goal doesn't give, no code in the mailbox (`no_code`),
+  a dialog, 2 refused actions in a row, or the step limit (25). Model output only picks among
+  observed operations and refs, or becomes a field's value: never a selector, coordinate or code.
+- **Freshness.** An `act` refuses with `stale:` when the tab's URL changed or the ref is no longer
+  the element (role and name) it was decided on; the loop observes and decides again. Playwright's
+  own checks refuse a hidden, disabled or covered element. After an action it waits only for a
+  navigation's DOM and two frames (a combobox's suggestions up to 400 ms), not network quiet.
+  Never call a locator's own `ariaSnapshot` here: it replaces the page's refs.
+- **Spans:** `browser.subgoal` (reason, steps, decisions, questions, text calls) and a
+  `browser.fast_step` per cycle (operation, target ref, probabilities and margins, decide/text/act
+  ms, outcome); the SDK's decision request carries the step's trace.
 - **Regression check:** the bake-off rig that chose this design (snapshot + refs over the
   connect-per-step baseline, agent-browser and Playwright MCP) reruns its tasks against a
   candidate; see the Macro spec "Spec: Browser v2 (bake-off results)".

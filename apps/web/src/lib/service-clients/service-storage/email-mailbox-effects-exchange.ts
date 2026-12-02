@@ -32,7 +32,7 @@ const trashAcknowledgementListeners = new Set<
   (acknowledgement: EmailTrashAcknowledgement) => void
 >();
 
-/** Hears which threads each Trash's answer accepted, by the Trash's
+/** Hears which threads each Trash's or restore's answer accepted, by its
  * optimistic mutation id, whether the caller sent it or the queue replayed it:
  * a replay's settlement says only that the write committed. */
 export function onEmailTrashAcknowledged(
@@ -57,9 +57,7 @@ function trashMutationUuid(operation: Operation) {
     typeof input !== 'object' ||
     input === null ||
     !('field' in input) ||
-    input.field !== 'TRASHED' ||
-    !('value' in input) ||
-    input.value !== true
+    input.field !== 'TRASHED'
   )
     return;
   const claimed = queueAttemptOf(operation)?.mutation?.uuid;

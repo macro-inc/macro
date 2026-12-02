@@ -35,11 +35,16 @@ export type Config = {
   readonly identity: { readonly name: string; readonly email: string };
   /** The zone a wall-clock time means: the owner's day, not the machine's. */
   readonly timeZone: string;
-  /** Retention: days a per-run log is kept, and lines kept in a JSONL log or a channel's history. */
+  /**
+   * Retention: days a per-run log is kept, lines kept in a JSONL log or a
+   * channel's history, and days of detail (failures, wakes) kept before it
+   * is folded into the daily rollup.
+   */
   readonly keep: {
     readonly logDays: number;
     readonly logLines: number;
     readonly historyLines: number;
+    readonly detailDays: number;
   };
 };
 
@@ -86,5 +91,5 @@ export const config = ({
   },
   identity: { name: settings.name, email: settings.email },
   timeZone: settings.timeZone,
-  keep: { logDays: 30, logLines: 5000, historyLines: 1000 },
+  keep: { logDays: 30, logLines: 5000, historyLines: 1000, detailDays: 14 },
 });

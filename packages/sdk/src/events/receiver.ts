@@ -8,6 +8,7 @@ import type { MacroClient } from '../utils/client';
 import { hydrateAgentSessionEvent } from './hydrate/agentSession';
 import { hydrateCallEvent } from './hydrate/call';
 import { hydrateChannelEvent } from './hydrate/channel';
+import { hydrateCredentialChangedEvent } from './hydrate/credential';
 import { hydrateDocumentEvent } from './hydrate/document';
 import { hydrateMessageEvent } from './hydrate/message';
 import { hydrateUserEvent } from './hydrate/user';
@@ -85,7 +86,11 @@ const safely =
     }
   };
 
-/** Attach the entity handles defined for each webhook event. */
+/**
+ * Attach the entity handles defined for each webhook event. Of the vault's
+ * events only `passwords.credential.changed` is delivered: the one an agent's
+ * runtime acts on, sent only to that agent.
+ */
 function hydrate(
   client: MacroClient,
   event: MacroEvent,
@@ -105,6 +110,9 @@ function hydrate(
     )
     .with({ event_type: P.string.startsWith('user.') }, (userEvent) =>
       hydrateUserEvent(client, userEvent),
+    )
+    .with({ event_type: 'passwords.credential.changed' }, (credentialEvent) =>
+      hydrateCredentialChangedEvent(client, credentialEvent),
     )
     .with(
       { event_type: P.string.startsWith('agent_session.') },

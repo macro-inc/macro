@@ -51,6 +51,11 @@ in `packages/sdk`:
 
 ## Gotchas
 
+- `capabilities/<area>/index.ts` re-exports `behavior/capabilities/<area>`:
+  the path models guess for a capability (`@macro-inc/teammate/capabilities/chat`),
+  named in the charter's "How you run". A new area gets its file there too
+  (`test/capability-paths.test.ts` fails without it).
+
 - Anything in an agent's repository is read from `config.root` (the
   workspace), never beside this package: the package is read-only on a
   computer. `config/screen.json` is the example: the agent tunes it.
