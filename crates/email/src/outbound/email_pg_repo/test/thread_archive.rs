@@ -961,3 +961,59 @@ async fn bulk_archive_rejects_more_threads_than_one_request_may_change(
     assert!(enqueuer.0.lock().unwrap().is_empty());
     Ok(())
 }
+
+/// Gmail's sync drops INBOX from mail archived or trashed outside Macro and
+/// its recompute clears the thread's inbound time, which every inbox list
+/// sorts by; moving the thread back to the inbox must set it again.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../fixtures",
+        scripts("email_thread_labels", "email_thread_unread", "email_thread_archive")
+    )
+)]
+async fn unarchive_gives_the_inbox_lists_the_thread_inbound_time(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let service = service(pool.clone());
+    let id = Uuid::parse_str("33333333-3333-3333-3333-333333333333")?;
+    let owner = MacroUserIdStr::parse_from_str(
+        &sqlx::query_scalar!(
+            "SELECT l.macro_id FROM email_threads t JOIN email_links l ON l.id = t.link_id WHERE t.id = $1",
+            id
+        )
+        .fetch_one(&pool)
+        .await?,
+    )?
+    .into_owned();
+    let inbound = || {
+        sqlx::query_scalar!(
+            "SELECT latest_inbound_message_ts FROM email_threads WHERE id = $1",
+            id
+        )
+        .fetch_one(&pool)
+    };
+    service
+        .set_thread_archived_impl(owner.clone(), id, true)
+        .await?;
+    let link_id = service.email_repo.thread_by_id(id).await?.unwrap().link_id;
+    email_db_client::threads::update::recompute_thread_metadata(
+        &mut *pool.acquire().await?,
+        id,
+        link_id,
+    )
+    .await?;
+    assert_eq!(inbound().await?, None);
+
+    service.set_thread_archived_impl(owner, id, false).await?;
+
+    assert_inbox_state(&service.email_repo, id, true).await?;
+    let received = sqlx::query_scalar!(
+        "SELECT internal_date_ts FROM email_messages WHERE thread_id = $1",
+        id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(inbound().await?, received);
+    Ok(())
+}
