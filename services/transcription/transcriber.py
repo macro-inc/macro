@@ -4,7 +4,7 @@ import logging
 import os
 import uuid
 import warnings
-from collections import Counter, deque
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -19,6 +19,7 @@ from livekit.agents import (
     JobContext,
     JobProcess,
     StopResponse,
+    UserStateChangedEvent,
     cli,
     inference,
     llm,
@@ -67,9 +68,9 @@ class _VoiceCluster:
 class VoiceClusterResolver:
     """Turn-level speaker clustering based on Resemblyzer embeddings.
 
-    Deepgram's live diarization labels can churn between finalized utterances.
-    This resolver keeps a per-track in-memory set of voice centroids and returns
-    the same diarized speaker id for turns whose embeddings are close enough.
+    Keeps a per-track in-memory set of voice centroids and returns the same
+    diarized speaker id for turns whose embeddings are close enough, so a
+    shared microphone carrying several voices is split by speaker.
     """
 
     def __init__(
@@ -159,22 +160,19 @@ class Transcriber(Agent):
     ):
         super().__init__(
             instructions="Transcribe user speech.",
+            # No language: the model detects the spoken language and follows
+            # speakers who switch languages mid-call. AssemblyAI advises
+            # against listing languages unless they are known in advance.
+            # The model punctuates and formats on its own.
             stt=inference.STT(
-                "deepgram/nova-3",
-                language="multi",
+                "assemblyai/assemblyai-stt-3-7-realtime-agent",
                 extra_kwargs={
-                    # ms of silence before Deepgram finalizes an utterance.
-                    # Library default is 25ms, which cuts hesitant speakers mid-thought.
-                    "endpointing": 400,
-                    "smart_format": False,
-                    "punctuate": True,
-                    "filler_words": True,
-                    "numerals": True,
-                    "interim_results": True,
-                    "no_delay": True,
-                    # Keep provider speaker labels as a fallback for very short
-                    # turns where Resemblyzer cannot produce a stable embedding.
-                    "diarize": True,
+                    # ms of silence before the model must end a turn, even
+                    # without terminal punctuation. Through LiveKit this
+                    # model's default is shorter than AssemblyAI's API
+                    # default of 1000, so short pauses end turns and split
+                    # hesitant speakers mid-sentence.
+                    "max_turn_silence": 1000,
                 },
             ),
         )
@@ -191,49 +189,74 @@ class Transcriber(Agent):
         self._audio_buffered_samples: int = 0
         self._audio_sample_rate: int | None = None
         self._audio_num_channels: int | None = None
-        # Word counts per Deepgram speaker int, accumulated across final
-        # transcripts inside a single user turn and cleared on turn completion.
-        self._pending_speakers: Counter[int] = Counter()
-        # Wall-clock estimate of the STT stream's t=0 (the moment Deepgram
+        # Wall-clock estimate of the STT stream's t=0 (the moment the STT
         # began consuming this participant's audio). Each FINAL gives us
         # an upper bound — `now() - words[-1].end_time` is at most
         # `true_t0 + final_delivery_lag` — so the MIN across FINALs
-        # converges to the true value. Used to translate Deepgram's
+        # converges to the true value. Used to translate the STT's
         # stream-relative word offsets into absolute UTC for segment
         # timestamps and to anchor the recording timeline on the server.
         self._stream_t0_wall: datetime | None = None
-        # Min/max Deepgram-stream-relative word offsets (seconds) seen
+        # Min/max STT-stream-relative word offsets (seconds) seen
         # across FINALs within the current turn. Combined with
-        # `_stream_t0_wall` these give started_at/ended_at without baking
-        # in FINAL-delivery lag.
+        # `_stream_t0_wall` these give ended_at without baking in
+        # FINAL-delivery lag. The model's word times are not alignments:
+        # a turn's first word starts where the previous turn ended (0.0 for
+        # the first), so the start is corrected with VAD speech onsets.
         self._pending_first_word_offset: float | None = None
         self._pending_last_word_offset: float | None = None
-        # Resemblyzer-backed turn-level clustering is the primary source of
-        # diarizedSpeakerId. Deepgram's live speaker ints are kept only as a
-        # fallback for turns too short/noisy to embed and as a bridge once a
-        # provider speaker has been associated with a voice cluster.
+        # Wall-clock instants Silero VAD heard this participant start
+        # speaking, oldest first. A turn starts at the last onset before its
+        # first transcript text arrived, so a cough or click that produced
+        # no text never becomes a start. The onset a turn used is the lower
+        # bound for the next, so speech that spans two turns doesn't start
+        # both. Later onsets are kept past a turn's completion because the
+        # next turn's onset can arrive before this turn's callback runs.
+        self._speech_onsets: deque[datetime] = deque(maxlen=64)
+        self._last_used_onset: datetime | None = None
+        self._pending_first_text_at: datetime | None = None
+        # Resemblyzer turn-level clustering is the source of
+        # diarizedSpeakerId. A turn too short or noisy to embed reuses the
+        # previous turn's id: on one participant's track it is most likely
+        # the same voice, and the server links a participant's voice only
+        # when every segment carries the same diarizedSpeakerId.
         self._voice_cluster_resolver = VoiceClusterResolver(
             channel_id=channel_id,
             participant_identity=participant_identity,
         )
-        self._provider_speaker_cluster_ids: dict[int, str] = {}
-        # Deepgram's speaker ints are only unique within one streaming session.
-        # Namespace fallback ids with a nonce regenerated per Transcriber so a
-        # reconnect doesn't silently merge two different humans under one UUID.
-        self._provider_speaker_namespace = uuid.uuid4().hex
-        self._provider_speaker_uuids: dict[int, str] = {}
+        self._last_diarized_speaker_id: str | None = None
 
-    def _resolve_provider_diarized_speaker_id(self, provider_speaker: int) -> str:
-        cached = self._provider_speaker_uuids.get(provider_speaker)
-        if cached is not None:
-            return cached
-        seed = (
-            f"{self.channel_id}:{self.participant_identity}:"
-            f"{self._provider_speaker_namespace}:provider:{provider_speaker}"
+    async def on_enter(self) -> None:
+        self.session.on("user_state_changed", self._on_user_state_changed)
+
+    async def on_exit(self) -> None:
+        self.session.off("user_state_changed", self._on_user_state_changed)
+
+    def _on_user_state_changed(self, ev: UserStateChangedEvent) -> None:
+        # For "speaking", created_at is VAD's speech start, back-dated by
+        # the speech it needed to detect it.
+        if ev.new_state == "speaking":
+            self._speech_onsets.append(
+                datetime.fromtimestamp(ev.created_at, timezone.utc)
+            )
+
+    def _take_speech_onset(self, first_text_at: datetime) -> datetime | None:
+        """Return the last onset after the previous turn's and not after
+        `first_text_at`, dropping it and every earlier onset."""
+        lower_bound = self._last_used_onset
+        onset = max(
+            (
+                o
+                for o in self._speech_onsets
+                if (lower_bound is None or o > lower_bound) and o <= first_text_at
+            ),
+            default=None,
         )
-        value = str(uuid.uuid5(uuid.NAMESPACE_URL, seed))
-        self._provider_speaker_uuids[provider_speaker] = value
-        return value
+        if onset is not None:
+            while self._speech_onsets and self._speech_onsets[0] <= onset:
+                self._speech_onsets.popleft()
+            self._last_used_onset = onset
+        return onset
 
     def _resolve_embedding_diarized_speaker_id(
         self, embedding: list[float] | None
@@ -342,6 +365,19 @@ class Transcriber(Agent):
                 yield frame
 
         async for event in super().stt_node(_tee(), model_settings):
+            if (
+                isinstance(event, stt_pkg.SpeechEvent)
+                and event.type
+                in (
+                    stt_pkg.SpeechEventType.INTERIM_TRANSCRIPT,
+                    stt_pkg.SpeechEventType.FINAL_TRANSCRIPT,
+                )
+                and event.alternatives
+                and event.alternatives[0].text
+                and self._pending_first_text_at is None
+            ):
+                self._pending_first_text_at = datetime.now(timezone.utc)
+
             if isinstance(event, stt_pkg.SpeechEvent) and (
                 event.type == stt_pkg.SpeechEventType.FINAL_TRANSCRIPT
             ):
@@ -374,13 +410,6 @@ class Transcriber(Agent):
                         or last_offset > self._pending_last_word_offset
                     ):
                         self._pending_last_word_offset = last_offset
-
-                    for word in words:
-                        speaker = getattr(word, "speaker", None)
-                        if speaker is None:
-                            speaker = getattr(word, "speaker_id", None)
-                        if speaker is not None:
-                            self._pending_speakers[int(speaker)] += 1
             yield event
 
     async def on_user_turn_completed(
@@ -389,13 +418,13 @@ class Transcriber(Agent):
         content = new_message.text_content
         # Snapshot pending state and clear unconditionally so an empty-content
         # turn (e.g. VAD ended a turn with no final text) can't leak word
-        # offsets or speaker counts into the next turn's accumulators.
+        # offsets into the next turn's accumulators.
         first_word_offset = self._pending_first_word_offset
         last_word_offset = self._pending_last_word_offset
-        pending_speakers = self._pending_speakers
+        first_text_at = self._pending_first_text_at
         self._pending_first_word_offset = None
         self._pending_last_word_offset = None
-        self._pending_speakers = Counter()
+        self._pending_first_text_at = None
         # Always drain the audio buffer at turn boundary even on empty
         # content so leftover frames don't bleed into the next turn's
         # embedding. _compute_voice_embedding returns None when there's
@@ -417,6 +446,10 @@ class Transcriber(Agent):
                 started_at = now
                 ended_at = now
 
+            onset = self._take_speech_onset(first_text_at or now)
+            if onset is not None:
+                started_at = min(max(started_at, onset), ended_at)
+
             extra = new_message.extra if isinstance(new_message.extra, dict) else {}
             source_id = (
                 extra.get("provider_message_id")
@@ -429,19 +462,11 @@ class Transcriber(Agent):
             )
             segment_id = str(uuid.uuid5(uuid.NAMESPACE_URL, segment_seed))
 
-            dominant_speaker = None
-            if pending_speakers:
-                dominant_speaker, _ = pending_speakers.most_common(1)[0]
-
-            diarized_speaker_id = self._resolve_embedding_diarized_speaker_id(embedding)
-            if diarized_speaker_id is not None and dominant_speaker is not None:
-                self._provider_speaker_cluster_ids[dominant_speaker] = (
-                    diarized_speaker_id
-                )
-            elif dominant_speaker is not None:
-                diarized_speaker_id = self._provider_speaker_cluster_ids.get(
-                    dominant_speaker
-                ) or self._resolve_provider_diarized_speaker_id(dominant_speaker)
+            diarized_speaker_id = (
+                self._resolve_embedding_diarized_speaker_id(embedding)
+                or self._last_diarized_speaker_id
+            )
+            self._last_diarized_speaker_id = diarized_speaker_id
 
             segment = {
                 "segmentId": segment_id,

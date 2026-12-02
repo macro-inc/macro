@@ -11,7 +11,7 @@ const workspaceDirectory = fileURLToPath(
   new URL('../../../../../../', import.meta.url)
 );
 
-/** The For you page and Home priorities over a scripted suggestions source. */
+/** The For you page over a scripted suggestions source. */
 export default defineConfig({
   root: directory,
   cacheDir: `${directory}/.vite`,

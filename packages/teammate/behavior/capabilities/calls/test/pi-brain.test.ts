@@ -11,11 +11,11 @@ import {
 } from '@earendil-works/pi-ai/providers/faux';
 import type { Guard } from '../../../agent/guard.ts';
 import { roles } from '../../../agent/roles.ts';
-import { wakeHeader } from '../../../agent/wake.ts';
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
 import { transcripts } from '../../../context/transcripts.ts';
+import { wakeHeader } from '../../../context/wake-header.ts';
 import { piBrain, type ToolStart } from '../brain.ts';
 
 const callWake = '0190e3b0-0000-7000-8000-00000000ca11';

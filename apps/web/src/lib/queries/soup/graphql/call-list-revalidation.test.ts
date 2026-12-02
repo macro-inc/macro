@@ -15,14 +15,18 @@ const list = (filters: object) => ({ initial: { filters } });
 const callId = (id: string) => ({ literal: { callId: id } });
 const missed = { literal: { status: 'MISSED' } };
 
-function updated(typename: string): SoupPatch {
+function updated(typename: string, id = crypto.randomUUID()): SoupPatch {
   return {
     __typename: 'SoupUpdated',
-    item: { __typename: typename, id: crypto.randomUUID() },
+    item: { __typename: typename, id },
   } as unknown as SoupPatch;
 }
 
-function registerList(input: unknown, maintained = false) {
+function registerList(
+  input: unknown,
+  maintained = false,
+  shown: readonly string[] = []
+) {
   const refresh = vi.fn(async () => {});
   onTestFinished(
     registerActiveGraphqlSoupQuery({
@@ -30,6 +34,7 @@ function registerList(input: unknown, maintained = false) {
       refresh,
       input: () => input,
       cacheMaintained: () => maintained,
+      holds: (key) => shown.includes(key),
     })
   );
   return refresh;
@@ -113,5 +118,62 @@ describe('revalidateCallListsForSoupUpdates', () => {
     ]);
 
     expect(callsList).toHaveBeenCalledOnce();
+  });
+});
+
+describe('revalidateCallListsForSoupUpdates once the cache took the patch', () => {
+  const CALL = '00000000-0000-7000-8000-0000000000c1';
+  const shown = [`GraphqlSoupCall:${CALL}`];
+
+  it('reads nothing for an update to a call every list already shows', async () => {
+    const mixedList = registerList(list({}), false, shown);
+    await revalidateCallListsForSoupUpdates(
+      [updated('GraphqlSoupCall', CALL), updated('GraphqlSoupCall', CALL)],
+      true
+    );
+    expect(mixedList).not.toHaveBeenCalled();
+  });
+
+  it('reads a list again for a call it does not show yet', async () => {
+    const mixedList = registerList(list({}), false, shown);
+    await revalidateCallListsForSoupUpdates(
+      [updated('GraphqlSoupCall', CALL), updated('GraphqlSoupCall')],
+      true
+    );
+    expect(mixedList).toHaveBeenCalledOnce();
+  });
+
+  it('reads a list that filters calls by their fields again for any update', async () => {
+    const missedCalls = registerList(
+      list({ callFilter: missed }),
+      false,
+      shown
+    );
+    await revalidateCallListsForSoupUpdates(
+      [updated('GraphqlSoupCall', CALL)],
+      true
+    );
+    expect(missedCalls).toHaveBeenCalledOnce();
+  });
+
+  it('reads a list again for a removed call it shows', async () => {
+    const mixedList = registerList(list({}), false, shown);
+    await revalidateCallListsForSoupUpdates(
+      [
+        {
+          __typename: 'GraphqlCacheDeletion',
+          graphqlTypeName: 'GraphqlSoupCall',
+          entityId: CALL,
+        },
+      ],
+      true
+    );
+    expect(mixedList).toHaveBeenCalledOnce();
+  });
+
+  it('reads a list showing the call again when the cache did not take the patch', async () => {
+    const mixedList = registerList(list({}), false, shown);
+    await revalidateCallListsForSoupUpdates([updated('GraphqlSoupCall', CALL)]);
+    expect(mixedList).toHaveBeenCalledOnce();
   });
 });
