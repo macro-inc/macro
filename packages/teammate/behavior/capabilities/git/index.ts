@@ -6,6 +6,11 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { limits } from '../heartbeat/config.ts';
+
+/** The agent's own commit and push: one span each, with the outcome as a class and ids only. */
+const commitSpan = 'agent.git.commit';
+const pushSpan = 'agent.git.push';
+
 import { type Needs, repositoryOf } from '../heartbeat/live.ts';
 import {
   type Commit,
@@ -56,7 +61,21 @@ export const commit = (
   context: Needs,
   input: CommitMessage & { readonly paths?: readonly string[] }
 ): Promise<CommitOutcome> =>
-  commitChanges(repositoryOf(context), input, limits.commitLockWait);
+  context.trace(commitSpan, async (span) => {
+    span.set('agent.git.paths_given', input.paths !== undefined);
+    const outcome = await commitChanges(
+      repositoryOf(context),
+      input,
+      limits.commitLockWait
+    );
+    span.set('agent.git.result', outcome.result);
+    if (outcome.result === 'committed') {
+      span.set('agent.git.sha', outcome.sha.slice(0, 12));
+      span.set('agent.git.files', outcome.files.length);
+    }
+    if (outcome.result === 'failed') span.fail?.(outcome.result);
+    return outcome;
+  });
 
 /**
  * Push main to your repository's remote, under the same lock. When the
@@ -67,7 +86,16 @@ export const commit = (
  * nothing to push.
  */
 export const push = (context: Needs): Promise<PushOutcome> =>
-  pushMain(repositoryOf(context), limits.commitLockWait);
+  context.trace(pushSpan, async (span) => {
+    const outcome = await pushMain(
+      repositoryOf(context),
+      limits.commitLockWait
+    );
+    span.set('agent.git.result', outcome.result);
+    if (outcome.result === 'conflict' || outcome.result === 'failed')
+      span.fail?.(outcome.result);
+    return outcome;
+  });
 
 /** The newest `count` commits (1 to 100, default 10) on the branch you are on: SHA, author, when, subject. */
 export const history = (

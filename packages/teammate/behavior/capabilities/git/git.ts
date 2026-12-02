@@ -5,14 +5,41 @@
  * landing, so the agent's commits never race them. Reads take no lock and
  * never the index's either.
  */
-import { syncMain } from '../heartbeat/commit.ts';
+import { firstLine, syncMain } from '../heartbeat/commit.ts';
 import { type Repository, upstreamRef } from '../heartbeat/repository.ts';
 
-/** One changed path: its state in the index and in the tree, as `git status` letters (`.` is unchanged, `?` untracked). */
+/**
+ * A path's state on one side, as `git status` shows it: `.` unchanged, M
+ * modified, T type changed, A added, D deleted, R renamed, C copied, U
+ * unmerged, ? untracked.
+ */
+export const statusLetters = [
+  '.',
+  'M',
+  'T',
+  'A',
+  'D',
+  'R',
+  'C',
+  'U',
+  '?',
+] as const;
+export type StatusLetter = (typeof statusLetters)[number];
+
+const isLetter = (letter: string): letter is StatusLetter =>
+  statusLetters.some((known) => known === letter);
+
+/** A letter of `git status --porcelain=v2`; anything else is git saying something this doesn't read, and throws. */
+const letterOf = (letter: string | undefined): StatusLetter => {
+  if (letter !== undefined && isLetter(letter)) return letter;
+  throw new Error(`git status gave an unknown state "${letter ?? ''}"`);
+};
+
+/** One changed path: its state in the index and in the tree. */
 export type Changed = {
   readonly path: string;
-  readonly staged: string;
-  readonly unstaged: string;
+  readonly staged: StatusLetter;
+  readonly unstaged: StatusLetter;
   /** Where a rename came from. */
   readonly from?: string;
 };
@@ -138,14 +165,12 @@ const historyLimit = 100;
 /** Reads never take the index's lock: a commit holding it must not fail for a look. */
 const reading =
   ({ git }: Pick<Repository, 'git'>): Repository['git'] =>
-  (args, options = {}) =>
+  // TypeScript 7.1.0-beta drops this contextual type; see heartbeat/live.ts.
+  (args, options: Parameters<Repository['git']>[1] = {}) =>
     git(['-c', 'core.quotePath=false', ...args], {
       ...options,
       env: { ...options.env, GIT_OPTIONAL_LOCKS: '0' },
     });
-
-const firstLine = (text: string): string =>
-  text.trim().split('\n')[0]?.slice(0, 300) ?? '';
 
 /**
  * Paths as literal pathspecs from the repository's top. Refuses an
@@ -184,20 +209,20 @@ export const parseStatus = (porcelain: string): Status => {
       behind = Math.abs(Number(minus));
     } else if (line.startsWith('1 ')) {
       const fields = line.split(' ');
-      const xy = fields[1] ?? '..';
+      const xy = fields[1] ?? '';
       changed.push({
         path: fields.slice(8).join(' '),
-        staged: xy[0] ?? '.',
-        unstaged: xy[1] ?? '.',
+        staged: letterOf(xy[0]),
+        unstaged: letterOf(xy[1]),
       });
     } else if (line.startsWith('2 ')) {
       const fields = line.split(' ');
-      const xy = fields[1] ?? '..';
+      const xy = fields[1] ?? '';
       const [path = '', from = ''] = fields.slice(9).join(' ').split('\t');
       changed.push({
         path,
-        staged: xy[0] ?? '.',
-        unstaged: xy[1] ?? '.',
+        staged: letterOf(xy[0]),
+        unstaged: letterOf(xy[1]),
         from,
       });
     } else if (line.startsWith('u ')) {
