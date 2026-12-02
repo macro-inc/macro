@@ -45,7 +45,7 @@ use crate::domain::model::{
     AgentSessionActivitySummarized, AgentSessionId, AgentSessionLog, AgentSessionRenamed,
     LogAppended, Message, StoredAgentSessionLog,
 };
-use crate::domain::ports::{AgentSessionQueueChanged, AgentSessionRealtime};
+use crate::domain::ports::{AgentSessionQueueChanged, AgentSessionRealtime, SessionViewers};
 use connection_gateway_client::ConnectionGatewayClient;
 use macro_uuid::Uuid;
 use model_entity::EntityType as GatewayEntityType;
@@ -327,10 +327,13 @@ where
     }
 
     #[tracing::instrument(skip(self), err, fields(agent.session.id = %session))]
-    async fn publish_updated(&self, session: AgentSessionId) -> Result<(), rootcause::Report> {
+    async fn publish_updated(
+        &self,
+        session: AgentSessionId,
+    ) -> Result<SessionViewers, rootcause::Report> {
         let recipients = self.participants.viewers(session).await?;
         if recipients.is_empty() {
-            return Ok(());
+            return Ok(recipients);
         }
         let payload = serde_json::to_value(AgentSessionUpdatedEvent {
             agent_session_id: session.as_uuid(),
@@ -347,7 +350,7 @@ where
             )
             .await
             .map_err(|error| rootcause::report!(error))?;
-        Ok(())
+        Ok(recipients)
     }
 
     #[tracing::instrument(skip(self), err, fields(agent.session.id = %session))]
@@ -402,10 +405,20 @@ where
         Ok(())
     }
 
-    async fn publish_renamed(&self, event: AgentSessionRenamed) -> Result<(), rootcause::Report> {
+    async fn viewers_before_delete(
+        &self,
+        session: AgentSessionId,
+    ) -> Result<SessionViewers, rootcause::Report> {
+        self.participants.viewers(session).await
+    }
+
+    async fn publish_renamed(
+        &self,
+        event: AgentSessionRenamed,
+    ) -> Result<SessionViewers, rootcause::Report> {
         let recipients = self.participants.viewers(event.agent_session_id).await?;
         if recipients.is_empty() {
-            return Ok(());
+            return Ok(recipients);
         }
 
         let payload = serde_json::to_value(AgentSessionRenamedEvent::from(event))
@@ -422,6 +435,6 @@ where
             .await
             .map_err(|error| rootcause::report!(error))?;
 
-        Ok(())
+        Ok(recipients)
     }
 }

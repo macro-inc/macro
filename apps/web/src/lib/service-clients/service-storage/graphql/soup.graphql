@@ -177,11 +177,16 @@ fragment SoupItemFields on GraphqlSoupEntity {
 
 # Shared entity data without historical notification presentation payloads.
 fragment SoupItemPreviewFields on GraphqlSoupEntity {
+	...SoupItemPatchFields
+	frecencyScore
+}
+
+# Entity-level fields available both in ranked pages and in realtime patches.
+fragment SoupItemPatchFields on GraphqlSoupEntity {
 	__typename
 	cacheProjection @cacheOnly
 	...SoupEntityIdentityFields
 	...SoupAgentSessionFields
-	frecencyScore
 	... on GraphqlSoupDatabaseRow {
 		tableId
 		databaseId

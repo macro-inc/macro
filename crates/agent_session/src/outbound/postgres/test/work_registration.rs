@@ -356,11 +356,6 @@ async fn archived_sessions_are_never_read_and_states_report_recent_ends(pool: Pg
         .unwrap();
     assert_eq!(states.len(), 1);
     assert!(!states[0].ended && !states[0].session_archived);
-    assert!(
-        repo.has_current_registrations(session, long_ago)
-            .await
-            .unwrap()
-    );
 
     // An archive racing the end of its registrations reads as archived, not active.
     sqlx::query!(
@@ -394,11 +389,5 @@ async fn archived_sessions_are_never_read_and_states_report_recent_ends(pool: Pg
             .await
             .unwrap()
             .is_empty()
-    );
-    assert!(
-        !repo
-            .has_current_registrations(session, later)
-            .await
-            .unwrap()
     );
 }

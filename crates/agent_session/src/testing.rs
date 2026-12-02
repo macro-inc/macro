@@ -1329,12 +1329,12 @@ impl AgentSessionRealtime for RecordingRealtime {
     async fn publish_updated(
         &self,
         session: AgentSessionId,
-    ) -> std::result::Result<(), rootcause::Report> {
+    ) -> std::result::Result<crate::domain::ports::SessionViewers, rootcause::Report> {
         if self.down {
             return Err(rootcause::report!("the connection gateway is down"));
         }
         self.updated.lock().unwrap().push(session);
-        Ok(())
+        Ok(Vec::new())
     }
 
     async fn publish(&self, event: LogAppended) -> std::result::Result<(), rootcause::Report> {

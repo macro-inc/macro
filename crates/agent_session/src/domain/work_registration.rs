@@ -23,7 +23,9 @@ use super::error::Result;
 use super::model::{
     AgentSessionActivitySummarized, AgentSessionId, AgentSessionRenamed, LogAppended,
 };
-use super::ports::{AgentSessionQueueChanged, AgentSessionRealtime, SessionViewAccess};
+use super::ports::{
+    AgentSessionQueueChanged, AgentSessionRealtime, SessionViewAccess, SessionViewers,
+};
 
 #[cfg(test)]
 mod test;
@@ -200,13 +202,6 @@ pub trait WorkRegistrationRepo: Clone + Send + Sync + 'static {
         sessions: &[AgentSessionId],
         ended_after: DateTime<Utc>,
     ) -> impl Future<Output = Result<Vec<WorkRegistrationState>>> + Send;
-
-    /// Whether `session` has a registration that is active or ended after `ended_after`.
-    fn has_current_registrations(
-        &self,
-        session: AgentSessionId,
-        ended_after: DateTime<Utc>,
-    ) -> impl Future<Output = Result<bool>> + Send;
 
     /// End active registrations of the sessions linked to `github_key` whose linked pull requests
     /// are now all merged or closed. The sessions whose registrations ended.
@@ -502,71 +497,70 @@ fn report_of(ended: &[EndedRegistration]) -> WorkRegistrationSweepReport {
     report
 }
 
-/// [`AgentSessionRealtime`] that also tells viewers of registered work when a session's list
-/// fields change. Log frames change no list field and only pass through.
-///
-/// The signal runs off the caller's task on tasks tracked by `tasks`: session log writes publish
-/// through here, and a session with no registrations must cost them nothing.
+/// Publishes session list metadata and removal to Soup viewers.
+pub trait SessionListSignal: WorkRegistrationSignal {
+    /// Update the list row, including verified viewers tracking the session or its parent.
+    fn session_changed_for(
+        &self,
+        session: AgentSessionId,
+        viewers: SessionViewers,
+    ) -> impl Future<Output = std::result::Result<(), Report>> + Send;
+
+    /// Capture the session's current list viewers before deleting the row.
+    fn viewers_before_delete(
+        &self,
+        session: AgentSessionId,
+    ) -> impl Future<Output = std::result::Result<Vec<MacroUserIdStr<'static>>, Report>> + Send;
+
+    /// Delete the session's list row for its former audience.
+    fn session_deleted(
+        &self,
+        session: AgentSessionId,
+        viewers: Vec<MacroUserIdStr<'static>>,
+    ) -> impl Future<Output = std::result::Result<(), Report>> + Send;
+}
+
+/// Also signals list viewers when persisted session fields change.
+/// Log frames and ephemeral gateway events only pass through.
 #[derive(Clone)]
-pub struct WorkRegistrationRealtime<Inner, R, S> {
+pub struct SessionMetadataRealtime<Inner, S> {
     inner: Inner,
-    repo: R,
     signal: S,
     tasks: TaskTracker,
 }
 
-impl<Inner, R, S> WorkRegistrationRealtime<Inner, R, S> {
-    /// Publish through `inner`, then signal through `signal` for sessions `repo` has
-    /// registrations of.
-    pub fn new(inner: Inner, repo: R, signal: S, tasks: TaskTracker) -> Self {
+impl<Inner, S> SessionMetadataRealtime<Inner, S> {
+    /// Schedule list signals on `tasks` so metadata writes only wait for the gateway.
+    pub fn new(inner: Inner, signal: S, tasks: TaskTracker) -> Self {
         Self {
             inner,
-            repo,
             signal,
             tasks,
         }
     }
 }
 
-impl<Inner, R, S> WorkRegistrationRealtime<Inner, R, S>
+impl<Inner, S> SessionMetadataRealtime<Inner, S>
 where
-    R: WorkRegistrationRepo,
-    S: WorkRegistrationSignal,
+    S: SessionListSignal,
 {
-    fn signal_registered(&self, session: AgentSessionId) {
-        let repo = self.repo.clone();
+    fn signal_update(&self, session: AgentSessionId, viewers: SessionViewers) {
         let signal = self.signal.clone();
         self.tasks.spawn(
             async move {
-                let ended_after = Utc::now() - ENDED_REPORT_WINDOW;
-                let registered = repo
-                    .has_current_registrations(session, ended_after)
-                    .await
-                    .inspect_err(|error| {
-                        tracing::warn!(error = ?error, %session, "failed to look up work registrations");
-                    })
-                    .unwrap_or(false);
-                if !registered {
-                    return;
+                if let Err(error) = signal.session_changed_for(session, viewers).await {
+                    tracing::warn!(error = ?error, %session, "failed to signal a session list update");
                 }
-                signal
-                    .session_changed(session)
-                    .await
-                    .inspect_err(|error| {
-                        tracing::warn!(error = ?error, %session, "failed to signal a work registration change");
-                    })
-                    .ok();
             }
             .in_current_span(),
         );
     }
 }
 
-impl<Inner, R, S> AgentSessionRealtime for WorkRegistrationRealtime<Inner, R, S>
+impl<Inner, S> AgentSessionRealtime for SessionMetadataRealtime<Inner, S>
 where
     Inner: AgentSessionRealtime + Sync,
-    R: WorkRegistrationRepo,
-    S: WorkRegistrationSignal,
+    S: SessionListSignal,
 {
     fn publish(
         &self,
@@ -575,17 +569,52 @@ where
         self.inner.publish(event)
     }
 
-    async fn publish_updated(&self, session: AgentSessionId) -> std::result::Result<(), Report> {
+    async fn publish_updated(
+        &self,
+        session: AgentSessionId,
+    ) -> std::result::Result<SessionViewers, Report> {
         let published = self.inner.publish_updated(session).await;
-        self.signal_registered(session);
+        self.signal_update(session, published.as_ref().cloned().unwrap_or_default());
         published
     }
 
-    async fn publish_renamed(&self, event: AgentSessionRenamed) -> std::result::Result<(), Report> {
+    async fn publish_renamed(
+        &self,
+        event: AgentSessionRenamed,
+    ) -> std::result::Result<SessionViewers, Report> {
         let session = event.agent_session_id;
         let published = self.inner.publish_renamed(event).await;
-        self.signal_registered(session);
+        self.signal_update(session, published.as_ref().cloned().unwrap_or_default());
         published
+    }
+
+    async fn viewers_before_delete(
+        &self,
+        session: AgentSessionId,
+    ) -> std::result::Result<SessionViewers, Report> {
+        let (granted, tracking) = tokio::join!(
+            self.signal.viewers_before_delete(session),
+            self.inner.viewers_before_delete(session),
+        );
+        let viewers = [granted, tracking]
+            .into_iter()
+            .flat_map(|result| {
+                result
+                    .inspect_err(|error| {
+                        tracing::warn!(error = ?error, %session, "failed to capture a session deletion audience");
+                    })
+                    .unwrap_or_default()
+            })
+            .collect();
+        Ok(viewers)
+    }
+
+    fn publish_deleted(
+        &self,
+        session: AgentSessionId,
+        viewers: Vec<MacroUserIdStr<'static>>,
+    ) -> impl Future<Output = std::result::Result<(), Report>> + Send {
+        self.signal.session_deleted(session, viewers)
     }
 
     fn publish_activity_summarized(

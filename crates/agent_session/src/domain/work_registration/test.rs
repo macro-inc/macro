@@ -80,14 +80,6 @@ impl WorkRegistrationRepo for FakeRepo {
         Ok(self.states.clone())
     }
 
-    async fn has_current_registrations(
-        &self,
-        _session: AgentSessionId,
-        _ended_after: DateTime<Utc>,
-    ) -> Result<bool> {
-        Ok(true)
-    }
-
     async fn end_for_finished_pull_requests(
         &self,
         _github_key: &str,
@@ -119,6 +111,60 @@ impl WorkRegistrationSignal for RecordingSignal {
         self.0.lock().unwrap().push(session);
         Ok(())
     }
+}
+
+impl SessionListSignal for RecordingSignal {
+    async fn session_changed_for(
+        &self,
+        session: AgentSessionId,
+        viewers: SessionViewers,
+    ) -> std::result::Result<(), Report> {
+        assert!(viewers.is_empty());
+        self.session_changed(session).await
+    }
+
+    async fn viewers_before_delete(
+        &self,
+        _: AgentSessionId,
+    ) -> std::result::Result<Vec<MacroUserIdStr<'static>>, Report> {
+        unreachable!("metadata updates do not take an audience snapshot")
+    }
+
+    async fn session_deleted(
+        &self,
+        _: AgentSessionId,
+        _: Vec<MacroUserIdStr<'static>>,
+    ) -> std::result::Result<(), Report> {
+        unreachable!("metadata updates do not publish deletions")
+    }
+}
+
+#[tokio::test]
+async fn metadata_changes_signal_sessions_without_registered_work() {
+    let updated = AgentSessionId::new();
+    let renamed = AgentSessionId::new();
+    let signal = RecordingSignal::default();
+    let tasks = TaskTracker::new();
+    let realtime = SessionMetadataRealtime::new(
+        crate::domain::ports::NoOpRealtime,
+        signal.clone(),
+        tasks.clone(),
+    );
+    realtime.publish_updated(updated).await.unwrap();
+    realtime
+        .publish_renamed(AgentSessionRenamed {
+            agent_session_id: renamed,
+            name: "Investigate a build".to_owned(),
+        })
+        .await
+        .unwrap();
+    tasks.close();
+    tasks.wait().await;
+
+    let delivered = signal.signalled();
+    assert_eq!(delivered.len(), 2);
+    assert!(delivered.contains(&updated));
+    assert!(delivered.contains(&renamed));
 }
 
 /// Answers from a fixed set; a session in `failing` fails the lookup.

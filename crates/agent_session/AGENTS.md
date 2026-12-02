@@ -147,10 +147,12 @@ not bring one back. Finished pull requests end them from the pull request consum
 of auto-archive preferences; every archive path ends them in its own transaction, so a new
 archive path must call `end_work_registrations_on_archive`; the sweep ends idle and blocked
 sessions and catches up on the rest, in one guarded statement that is safe across replicas.
-`WorkRegistrationRealtime` wraps a session service's realtime so turn, rename, and archive
-changes reach viewers of registered sessions as Soup patches
-(`soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal`); wrap any new
-publisher of list-field changes. GraphQL is `graphql_registered_work`.
+`SessionMetadataRealtime` wraps the gateway to send Soup list updates for
+committed turn, rename, archive, and other session metadata changes. It takes
+an audience snapshot before deletion and signals that audience after the
+commit. Registration-only writes use the same Soup adapter
+(`soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal`).
+GraphQL is `graphql_registered_work`.
 
 Followers: a session started from a thread (`SessionPurpose::visibility`, any
 agent) is `hidden`. The harness calls `add_follower` beside `set_turn_prompter`

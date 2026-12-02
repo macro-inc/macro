@@ -20,9 +20,9 @@ impl AgentSessionRealtime for Realtime {
     async fn publish_updated(
         &self,
         session: AgentSessionId,
-    ) -> std::result::Result<(), rootcause::Report> {
+    ) -> std::result::Result<crate::domain::ports::SessionViewers, rootcause::Report> {
         self.0.lock().unwrap().push(session);
-        Ok(())
+        Ok(Vec::new())
     }
 }
 

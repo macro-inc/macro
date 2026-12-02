@@ -1100,10 +1100,24 @@ where
     async fn delete_session(&self, id: AgentSessionId) -> Result<()> {
         let (stopped, marker) = self.begin_stop(id, true);
         Self::wait_stopped(stopped).await;
+        let viewers = self
+            .realtime
+            .viewers_before_delete(id)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(error = ?error, %id, "failed to capture session deletion audience");
+            })
+            .unwrap_or_default();
         let result = self.repo.delete(id).await;
         self.active
             .remove_if(&id, |_, active| Arc::ptr_eq(&active.marker, &marker));
-        result
+        result?;
+        if !viewers.is_empty()
+            && let Err(error) = self.realtime.publish_deleted(id, viewers).await
+        {
+            tracing::warn!(error = ?error, %id, "failed to signal session deletion");
+        }
+        Ok(())
     }
 
     async fn close_session(&self, id: AgentSessionId) -> Result<()> {

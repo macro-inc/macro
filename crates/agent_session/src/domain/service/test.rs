@@ -229,12 +229,12 @@ impl AgentSessionRealtime for RenameRealtime {
     async fn publish_renamed(
         &self,
         event: AgentSessionRenamed,
-    ) -> std::result::Result<(), rootcause::Report> {
+    ) -> std::result::Result<crate::domain::ports::SessionViewers, rootcause::Report> {
         self.0
             .lock()
             .expect("rename store is not poisoned")
             .push(event);
-        Ok(())
+        Ok(Vec::new())
     }
 }
 
@@ -1237,6 +1237,68 @@ async fn close_does_not_remove_a_concurrent_delete_guard() {
     fx.service.active.remove_if(&fx.session, |_, active| {
         Arc::ptr_eq(&active.marker, &marker)
     });
+}
+
+#[tokio::test]
+async fn deletion_notifies_the_audience_captured_while_the_session_existed() {
+    use macro_user_id::user_id::MacroUserIdStr;
+
+    #[derive(Clone)]
+    struct DeletionRealtime {
+        repo: InMemoryAgentSessionRepo,
+        sent: Arc<Mutex<Vec<MacroUserIdStr<'static>>>>,
+    }
+
+    impl AgentSessionRealtime for DeletionRealtime {
+        async fn publish(&self, _: LogAppended) -> std::result::Result<(), rootcause::Report> {
+            Ok(())
+        }
+
+        async fn viewers_before_delete(
+            &self,
+            session: AgentSessionId,
+        ) -> std::result::Result<Vec<MacroUserIdStr<'static>>, rootcause::Report> {
+            assert!(self.repo.get(session).await.is_ok());
+            Ok(vec![
+                MacroUserIdStr::try_from_email("owner@example.com").unwrap(),
+                MacroUserIdStr::try_from_email("viewer@example.com").unwrap(),
+            ])
+        }
+
+        async fn publish_deleted(
+            &self,
+            session: AgentSessionId,
+            viewers: Vec<MacroUserIdStr<'static>>,
+        ) -> std::result::Result<(), rootcause::Report> {
+            assert!(self.repo.get(session).await.is_err());
+            self.sent.lock().unwrap().extend(viewers);
+            Ok(())
+        }
+    }
+
+    let fx = fixture();
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let service = AgentSessionServiceImpl::new(
+        fx.repo.clone(),
+        FoldedMessageService::new(fx.repo.clone()),
+        DeletionRealtime {
+            repo: fx.repo,
+            sent: sent.clone(),
+        },
+        NoOpAgentSessionNameGenerator,
+        Arc::new(NoOpTurnObserver),
+        Arc::new(NoopLifecyclePublisher),
+        ReplicaId::mint(),
+    );
+
+    service.delete_session(fx.session).await.unwrap();
+    assert_eq!(
+        sent.lock().unwrap().as_slice(),
+        [
+            MacroUserIdStr::try_from_email("owner@example.com").unwrap(),
+            MacroUserIdStr::try_from_email("viewer@example.com").unwrap(),
+        ]
+    );
 }
 
 /// The cross-replica half of what `AlreadyConnected` guards in-process: a

@@ -123,7 +123,7 @@ use agent_runtime_directory::PgAgentRuntimeDirectory;
 use agent_session::domain::model::{AgentMcpServers, ReplicaId};
 use agent_session::domain::ports::{NoOpRealtime, SessionOwnership as _};
 use agent_session::domain::service::{AgentSessionService, AgentSessionServiceImpl};
-use agent_session::domain::work_registration::{WorkRegistrationRealtime, WorkRegistrationService};
+use agent_session::domain::work_registration::{SessionMetadataRealtime, WorkRegistrationService};
 use agent_session::inbound::axum_router::{
     AgentSessionControlState, AgentSessionRouterState, CreateSessionState,
 };
@@ -355,20 +355,34 @@ pub async fn run() -> anyhow::Result<()> {
             .context("failed to create kafka event publisher")?,
         macro_event_broker::GlobalSpawner,
     );
-    // Registered work viewers hear session changes as Soup patches, which the GraphQL process
-    // already streams to each of them. Signals run off the publishing task.
+    // List-field and registration changes use the recipient-scoped Soup stream.
     let work_registration_signal =
-        soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal(Arc::new(
-            soup_realtime::domain::service::SoupRealtimeServiceImpl::new(
+        soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal::new(
+            Arc::new(
+                soup_realtime::domain::service::SoupRealtimeServiceImpl::new(
+                    soup_realtime::outbound::entity_access::EntityAccessExpander::new(
+                        (*entity_access).clone(),
+                    ),
+                    soup_realtime::outbound::kafka_publisher::KafkaSoupRealtimePublisher::new(
+                        broker.clone(),
+                    ),
+                ),
+            ),
+            Arc::new(
                 soup_realtime::outbound::entity_access::EntityAccessExpander::new(
                     (*entity_access).clone(),
                 ),
-                soup_realtime::outbound::kafka_publisher::KafkaSoupRealtimePublisher::new(
-                    broker.clone(),
-                ),
             ),
-        ));
-    let work_registration_tasks = tokio_util::task::TaskTracker::new();
+        );
+    let session_metadata_tasks = tokio_util::task::TaskTracker::new();
+    let session_metadata_realtime = SessionMetadataRealtime::new(
+        ConnectionGatewayAgentSessionRealtime::new(
+            connection_gateway.clone(),
+            session_audience.clone(),
+        ),
+        work_registration_signal.clone(),
+        session_metadata_tasks.clone(),
+    );
     let notifications = Arc::new(notification::domain::service::SqsNotificationIngress {
         queue: notification::outbound::queue::SqsQueue::new(
             aws_sdk_sqs::Client::new(&aws_config),
@@ -433,7 +447,7 @@ pub async fn run() -> anyhow::Result<()> {
         // Frames reach this process's viewers through the gateway and every
         // other process's through the Redis log stream (the GraphQL log
         // subscription).
-        WorkRegistrationRealtime::new(
+        SessionMetadataRealtime::new(
             RedisLogStreamRealtime::new(
                 ConnectionGatewayAgentSessionRealtime::new(
                     connection_gateway.clone(),
@@ -441,9 +455,8 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
                 redis.clone(),
             ),
-            session_repo.clone(),
             work_registration_signal.clone(),
-            work_registration_tasks.clone(),
+            session_metadata_tasks.clone(),
         ),
         // After each finished turn Jev decides whether a generated name has
         // stopped fitting; only then does Haiku propose a new one. Without a
@@ -963,15 +976,6 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
             )),
         ));
-    let session_metadata_realtime = WorkRegistrationRealtime::new(
-        ConnectionGatewayAgentSessionRealtime::new(
-            connection_gateway.clone(),
-            session_audience.clone(),
-        ),
-        session_repo.clone(),
-        work_registration_signal.clone(),
-        work_registration_tasks.clone(),
-    );
     let auto_archive_settings = agent_session::domain::auto_archive::AutoArchiveService::new(
         session_repo.clone(),
         session_metadata_realtime.clone(),
@@ -1013,7 +1017,7 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::new(
             agent_session::domain::pull_request::SessionPullRequestService::new(
                 session_repo.clone(),
-                session_metadata_realtime,
+                session_metadata_realtime.clone(),
                 session_tasks.clone(),
             ),
         );
@@ -1189,10 +1193,7 @@ pub async fn run() -> anyhow::Result<()> {
     > = Arc::new(
         agent_session::domain::working_branch::SessionWorkingBranchService::new(
             session_repo.clone(),
-            ConnectionGatewayAgentSessionRealtime::new(
-                connection_gateway.clone(),
-                session_audience.clone(),
-            ),
+            session_metadata_realtime.clone(),
         ),
     );
     let cursor_manager = CursorContainerManager::new(
@@ -2103,15 +2104,7 @@ pub async fn run() -> anyhow::Result<()> {
         AgentSessionServiceImpl::new(
             session_repo.clone(),
             FoldedMessageService::new(session_repo.clone()),
-            WorkRegistrationRealtime::new(
-                ConnectionGatewayAgentSessionRealtime::new(
-                    connection_gateway.clone(),
-                    session_audience.clone(),
-                ),
-                session_repo.clone(),
-                work_registration_signal.clone(),
-                work_registration_tasks.clone(),
-            ),
+            session_metadata_realtime.clone(),
             NoOpAgentSessionNameGenerator,
             Arc::new(NoOpTurnObserver),
             lifecycle_publisher,
@@ -2599,15 +2592,7 @@ pub async fn run() -> anyhow::Result<()> {
     // A hard abort cannot emit a disconnect. Reconcile expired leases so
     // viewers stop showing a turn as working without issuing another command.
     let recovery_repo = session_repo.clone();
-    let recovery_realtime = WorkRegistrationRealtime::new(
-        ConnectionGatewayAgentSessionRealtime::new(
-            connection_gateway.clone(),
-            session_audience.clone(),
-        ),
-        session_repo.clone(),
-        work_registration_signal.clone(),
-        work_registration_tasks.clone(),
-    );
+    let recovery_realtime = session_metadata_realtime;
     let recovery = tokio::spawn(async move {
         let mut ticker =
             tokio::time::interval(agent_session::domain::ports::REPLICA_HEARTBEAT_INTERVAL);
@@ -2953,8 +2938,8 @@ pub async fn run() -> anyhow::Result<()> {
     auto_archive_tasks.wait().await;
     activity_summary_tasks.close();
     activity_summary_tasks.wait().await;
-    work_registration_tasks.close();
-    work_registration_tasks.wait().await;
+    session_metadata_tasks.close();
+    session_metadata_tasks.wait().await;
     http.abort();
     if let Err(error) = agent_git::drain(&agent_git_tasks).await {
         tracing::warn!(error = ?error, "agent git processes outlived shutdown");

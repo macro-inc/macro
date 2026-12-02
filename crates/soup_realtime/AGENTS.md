@@ -90,9 +90,12 @@ tasks itself.
   An agent DM's membership repair (`crates/channels` `ensure_agent_dm`)
   raises nothing: no writer marks a direct agent DM row left except deleting
   its bot, after which the DM cannot be reopened.
-- Agent sessions have no source event here: their patches come from channel
-  references, linked pull requests, and the harness publishing through
-  `outbound/agent_sessions.rs`' `SoupWorkRegistrationSignal` for registered work.
+- The agent harness sends committed name and metadata changes through
+  `SessionMetadataRealtime` and `outbound/agent_sessions.rs`. The adapter
+  sends an update to current session grant holders and authorized gateway
+  viewers. Deletion captures both audiences before the row is removed and
+  publishes their deletion after the commit. Channel references, linked pull requests, and work registration
+  mutations also use the same Soup stream.
 - Every `macro.time_entries` event refreshes its task's document row, which
   carries the new Time logged property; the event itself is not a property
   event, so this is the only way a total reaches other viewers live.
