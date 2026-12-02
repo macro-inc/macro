@@ -980,9 +980,12 @@ async fn drain_worker_events<F, Fut>(
 /// call.
 fn mark_progress<L: Lane>(consumer: &LaneConsumer<L>, ledger: &mut OffsetLedger) {
     for mark in ledger.take_marks() {
-        consumer
+        if !consumer
             .inner()
-            .mark_position(mark.topic, mark.partition, mark.offset);
+            .mark_position(mark.topic, mark.partition, mark.offset)
+        {
+            ledger.mark_refused(mark);
+        }
     }
 }
 
@@ -1281,8 +1284,9 @@ pub(crate) async fn run_event_consumer<L: Lane>(
         aborted_workers = field::Empty,
         worker_panicked = field::Empty,
         lost = field::Empty,
-        redelivered = field::Empty,
+        queued = field::Empty,
         leave_wait_ms = field::Empty,
+        close_ms = field::Empty,
     );
     let drained = async {
         let drain_started = std::time::Instant::now();
@@ -1310,8 +1314,8 @@ pub(crate) async fn run_event_consumer<L: Lane>(
                 "search processing events a worker had started were cut off by the stop and are not redelivered"
             );
         }
-        let queued = ledger.queued();
-        span.record("redelivered", queued.len());
+        let queued = ledger.redelivered();
+        span.record("queued", queued.len());
         if !queued.is_empty() {
             tracing::info!(
                 events = %display_positions(&queued),
@@ -1326,14 +1330,20 @@ pub(crate) async fn run_event_consumer<L: Lane>(
                 u64::try_from(waiting.elapsed().as_millis()).unwrap_or(u64::MAX),
             );
         }
+        // Closing commits the marks (a refused commit is logged in this span)
+        // and polls librdkafka until it has left the group; both lanes close
+        // at once, so keep that off the runtime's worker threads.
+        let closing = std::time::Instant::now();
+        let close_span = span.clone();
+        let _ = tokio::task::spawn_blocking(move || close_span.in_scope(|| drop(consumer))).await;
+        span.record(
+            "close_ms",
+            u64::try_from(closing.elapsed().as_millis()).unwrap_or(u64::MAX),
+        );
         drained
     }
     .instrument(span)
     .await;
-    // Closing commits the marks and polls librdkafka until it has left the
-    // group; both lanes close at once, so keep that off the runtime's worker
-    // threads.
-    let _ = tokio::task::spawn_blocking(move || drop(consumer)).await;
 
     poll_result?;
     if let Some(error) = drained.panic {

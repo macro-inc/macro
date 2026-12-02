@@ -174,6 +174,18 @@ impl OffsetLedger {
         marks
     }
 
+    /// Forgets the mark taken for `mark`'s partition after the client refused
+    /// to store it. It refuses a partition this member no longer owns and
+    /// forgets the marks it stored there, so if the partition comes back its
+    /// mark may start below the one refused.
+    pub(super) fn mark_refused(&mut self, mark: RecordPosition) {
+        if let hash_map::Entry::Occupied(marked) = self.marked.entry((mark.topic, mark.partition))
+            && *marked.get() == mark.offset
+        {
+            marked.remove();
+        }
+    }
+
     /// Where the partition's next owner must start reading.
     fn resume_point(&self, key: (&'static str, i32)) -> Option<i64> {
         self.open.get(&key).and_then(first_queued).or_else(|| {
@@ -183,24 +195,42 @@ impl OffsetLedger {
         })
     }
 
-    /// Records a worker started and did not finish that no queued record
-    /// precedes on their partition, so the partition's mark has passed them
-    /// and a stop does not redeliver them.
+    /// Records a worker started and did not finish below their partition's
+    /// mark, so a stop does not redeliver them. The mark is the higher of the
+    /// first queued record and the mark already taken, since a mark never
+    /// moves back: a record queued again below it (a second delivery of one
+    /// that finished) does not hold it there.
     pub(super) fn cut_off(&self) -> Vec<RecordPosition> {
+        self.below_mark(|record, below| record.started > 0 && below)
+    }
+
+    /// Records no worker has started at or above their partition's mark,
+    /// which a stop redelivers.
+    pub(super) fn redelivered(&self) -> Vec<RecordPosition> {
+        self.below_mark(|record, below| record.started == 0 && !below)
+    }
+
+    /// The open records `keep` picks, given whether each is below its
+    /// partition's mark (every record is when nothing marks the partition).
+    fn below_mark(&self, keep: impl Fn(&OpenRecord, bool) -> bool) -> Vec<RecordPosition> {
         let mut positions: Vec<RecordPosition> = self
             .open
             .iter()
             .flat_map(|(&(topic, partition), open)| {
-                let queued_from = first_queued(open);
+                let mark = match (first_queued(open), self.marked.get(&(topic, partition))) {
+                    (Some(queued), Some(&marked)) => Some(queued.max(marked)),
+                    (queued, marked) => queued.or(marked.copied()),
+                };
                 open.iter()
-                    .filter(move |(offset, record)| {
-                        record.started > 0 && queued_from.is_none_or(|queued| **offset < queued)
+                    .filter(|&(&offset, record)| {
+                        keep(record, mark.is_none_or(|mark| offset < mark))
                     })
                     .map(move |(&offset, _)| RecordPosition {
                         topic,
                         partition,
                         offset,
                     })
+                    .collect::<Vec<_>>()
             })
             .collect();
         positions.sort_by_key(|position| (position.topic, position.partition, position.offset));

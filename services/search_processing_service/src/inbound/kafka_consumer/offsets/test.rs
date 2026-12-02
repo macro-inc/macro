@@ -105,6 +105,52 @@ fn a_record_delivered_twice_is_never_marked_while_one_delivery_runs() {
 }
 
 #[test]
+fn a_refused_mark_lets_a_partition_back_on_this_member_mark_lower() {
+    let mut ledger = OffsetLedger::default();
+    ledger.received(at(0, 10), None);
+    ledger.skipped(at(0, 10));
+    let marks = ledger.take_marks();
+    assert_eq!(marks, [at(0, 11)]);
+    // The partition had moved to another member, so the client refused it.
+    ledger.mark_refused(at(0, 11));
+
+    // Back here, it is read again from an earlier committed offset.
+    ledger.received(at(0, 6), None);
+    assert_eq!(ledger.take_marks(), [at(0, 6)]);
+}
+
+#[test]
+fn a_refusal_of_an_older_mark_keeps_the_newer_one() {
+    let mut ledger = OffsetLedger::default();
+    ledger.received(at(0, 10), None);
+    ledger.skipped(at(0, 10));
+    assert_eq!(ledger.take_marks(), [at(0, 11)]);
+    ledger.mark_refused(at(0, 4));
+
+    ledger.received(at(0, 6), None);
+    assert!(ledger.take_marks().is_empty(), "the mark at 11 stands");
+}
+
+#[test]
+fn a_record_queued_again_below_the_mark_does_not_hide_a_cut_off_one() {
+    let mut ledger = OffsetLedger::default();
+    ledger.received(at(0, 3), None);
+    ledger.received(at(0, 3), None);
+    ledger.received(at(0, 4), None);
+    ledger.received(at(0, 5), None);
+    ledger.started(at(0, 3));
+    ledger.started(at(0, 4));
+    assert_eq!(ledger.take_marks(), [at(0, 5)]);
+
+    // The started delivery of 3 finishes, leaving its second one queued.
+    ledger.finished(at(0, 3));
+    assert!(ledger.take_marks().is_empty(), "a mark never moves back");
+
+    assert_eq!(ledger.cut_off(), [at(0, 4)]);
+    assert_eq!(ledger.redelivered(), [at(0, 5)]);
+}
+
+#[test]
 fn a_record_skipped_at_handoff_leaves_a_started_delivery_started() {
     let mut ledger = OffsetLedger::default();
     ledger.received(at(0, 7), None);
