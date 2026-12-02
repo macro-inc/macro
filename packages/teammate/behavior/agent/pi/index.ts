@@ -252,6 +252,7 @@ export const agentPi = ({
   shownInRequest = [],
   trace = passthrough,
   screenDriver,
+  ownerRefused,
   processStopped = () => 0,
 }: {
   /** A wake runs on `brain`. A job retries on `deep` after two failures. */
@@ -300,7 +301,9 @@ export const agentPi = ({
   readonly trace?: Trace;
   /** Who drives the computer's screen: a desktop call runs only while the agent does, and its span records who drove. */
   readonly screenDriver: () => Promise<ScreenDriver>;
-  /** How many times this process was stopped so far (`processStops`), so a desktop call that a take-over froze says so. */
+  /** A desktop call was refused because the owner drives (`desktopActions`' `ownerRefused`). */
+  readonly ownerRefused?: () => Promise<void>;
+  /** How many times this process was stopped so far (`processStops`), so a desktop call the process was stopped during says so. */
   readonly processStopped?: () => number;
 }): Agent =>
   spannedWakes({
@@ -330,6 +333,7 @@ export const agentPi = ({
         event,
         trace,
         driver: screenDriver,
+        ownerRefused,
         stopped: processStopped,
         parent: span.traceparent(),
       });

@@ -46,6 +46,7 @@ import {
 } from './behavior/capabilities/chat/entry.ts';
 import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import { screenPorts } from './behavior/capabilities/screen/context.ts';
 import { diagnosisEvent } from './behavior/capabilities/telemetry/diagnosis.ts';
 import {
   scriptFailure,
@@ -429,7 +430,7 @@ const spend = recordSpend({
 
 /** Who drives the screen: desktop calls wait for the agent's turn, and their spans record it. */
 const screen = browserPorts(base).driving;
-/** The times a take-over froze this process, for the desktop calls it froze mid-way. */
+/** The times this process was stopped, for the desktop calls a stop caught mid-way. */
 const stops = processStops({ now: () => performance.now() });
 setInterval(stops.tick, 1_000).unref();
 
@@ -556,6 +557,12 @@ const piAgent = agentPi({
   },
   trace,
   screenDriver: async () => (await screen.driver()).kind,
+  // A desktop call a take-over refused: the hand-back wakes the agent to carry on.
+  ownerRefused: async () => {
+    const current = await screen.driver();
+    if (current.kind === 'owner' && current.driveId !== undefined)
+      await screenPorts(base).interrupt(current.driveId);
+  },
   // A reply's request lists its conversation's messages already, and a
   // diagnosis's request names its failure's fields.
   shownInRequest: [conversationsSource, diagnosisEvent],

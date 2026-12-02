@@ -149,6 +149,7 @@ export const toolGate = ({
   event,
   trace,
   driver,
+  ownerRefused,
   stopped,
   parent,
 }: {
@@ -158,12 +159,20 @@ export const toolGate = ({
   readonly event: EventContext;
   readonly trace: Trace;
   readonly driver: () => Promise<ScreenDriver>;
+  /** A desktop call was refused because the owner drives (`desktopActions`' `ownerRefused`). */
+  readonly ownerRefused?: () => Promise<void>;
   /** How many times this process was stopped so far (`processStops`). */
   readonly stopped?: () => number;
   /** The wake span's `traceparent`. */
   readonly parent: string | undefined;
 }) => {
-  const desktop = desktopActions({ trace, driver, stopped, parent });
+  const desktop = desktopActions({
+    trace,
+    driver,
+    ownerRefused,
+    stopped,
+    parent,
+  });
   return {
     /** Why a call is refused (a guard, or someone else driving the screen), or undefined to let it run. */
     check: (call: {

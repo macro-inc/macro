@@ -58,27 +58,21 @@ describe('startup', () => {
 
   test('marks the browser busy where the image watches, and nowhere when it names no place', () => {
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_CREDENTIALS_FILE: '/c',
-          MUPPET_BROWSER_BUSY_DIRECTORY: '/run/macro-agent/browser-busy',
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/c',
+        MUPPET_BROWSER_BUSY_DIRECTORY: '/run/macro-agent/browser-busy',
+      })
     ).toMatchObject({
       kind: 'configured',
       value: { browserBusy: '/run/macro-agent/browser-busy' },
     });
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_CREDENTIALS_FILE: '/c',
-          MUPPET_BROWSER_BUSY_DIRECTORY: 'browser-busy',
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/c',
+        MUPPET_BROWSER_BUSY_DIRECTORY: 'browser-busy',
+      })
     ).toEqual({
       kind: 'invalid',
       message: 'MUPPET_BROWSER_BUSY_DIRECTORY is not an absolute path',
