@@ -22,7 +22,6 @@ use agent_session::domain::{
     error::AgentSessionError,
 };
 use model_owner::Owner;
-use tracing::Level;
 
 use crate::domain::error::EgressError;
 use crate::domain::model::{
@@ -51,7 +50,9 @@ impl<Sessions> SessionAuthority for StoredTokenSessionAuthority<Sessions>
 where
     Sessions: AgentSessionRepo,
 {
-    #[tracing::instrument(skip_all, err(level = Level::DEBUG))]
+    // No `err`, at any level: an event carrying the error marks the span as an
+    // error, and a closed or unknown session is a refusal the proxy logs.
+    #[tracing::instrument(skip_all)]
     async fn authorize(&self, token: &SessionToken) -> Result<SessionGrant, EgressError> {
         let session = authenticate_session(&self.sessions, &token.hash())
             .await
@@ -59,7 +60,7 @@ where
         self.grant(session).await
     }
 
-    #[tracing::instrument(skip_all, err(level = Level::DEBUG), fields(%session))]
+    #[tracing::instrument(skip_all, fields(%session))]
     async fn authorize_session(
         &self,
         session: AgentSessionId,

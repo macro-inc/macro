@@ -135,9 +135,11 @@ scope, `dry_run` for a routine's dry run).
   (`EgressError::is_refusal`) is logged at `info` and leaves its spans unset,
   so error spans and error logs stay about faults (upstream, internal, an
   unreachable repository), which also mark the route's span through
-  `otel.status_code`. Log a new refusal through `log_proxy_error`, and never
-  put `err` on a route's `#[tracing::instrument]`: an event carrying the
-  error marks the span at any level.
+  `otel.status_code`. Log a new refusal through `log_proxy_error` (or, in a
+  step under the proxy, only a fault through `log_fault`), and never put `err`
+  on a route's, resolver's or the session authority's
+  `#[tracing::instrument]`: an event carrying the error marks the span at any
+  level.
 
 ## Gotchas
 

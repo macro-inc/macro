@@ -565,6 +565,14 @@ pub(crate) fn log_proxy_error(error: &EgressError) {
     }
 }
 
+/// Logs `error` only when it is a fault, for a step whose caller answers and
+/// logs a refusal itself.
+pub(crate) fn log_fault(error: &EgressError) {
+    if !error.is_refusal() {
+        tracing::error!(error = %error);
+    }
+}
+
 /// What a tool call is told when the selected account has no connection to
 /// a destination that is not an app.
 const NO_CONNECTION: &str = "The selected account has no connection for this tool.";
