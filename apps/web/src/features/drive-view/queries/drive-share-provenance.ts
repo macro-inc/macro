@@ -1,7 +1,7 @@
 import { NIL_UUID } from '@app/features/soup/filters';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
   chainTrees,
   type GraphqlTargetTrees,
@@ -116,14 +116,16 @@ export type DriveShareProvenanceSource = {
     entity: Pick<EntityData, 'type' | 'id'>
   ) => DriveShareProvenance | undefined;
   isLoading: Accessor<boolean>;
+  /** Read every row on screen again, as a refreshed list does. */
+  refresh: () => void;
 };
 
 /**
  * How each Shared with me row reached the viewer, read from Soup's
  * `shareProvenance` edge for the rows on screen. It asks only for rows it has
- * not read in this session, in batches, so loading another page reads only
- * that page's rows. A row the viewer was not shared (one they own) settles
- * with no entry.
+ * not read since the list was last refreshed, one batch at a time, so loading
+ * another page reads only that page's rows. A row the viewer was not shared
+ * (one they own) settles with no entry. Leaving the tab stops the reads.
  */
 export function createDriveShareProvenanceSource(options: {
   enabled: Accessor<boolean>;
@@ -133,10 +135,13 @@ export function createDriveShareProvenanceSource(options: {
     ReadonlyMap<string, DriveShareProvenance>
   >(new Map());
   const [pending, setPending] = createSignal(0);
+  const [epoch, setEpoch] = createSignal(0);
 
-  // Read or being read in the current enabled session.
+  // Read, being read or queued since the list was last refreshed.
   const seen = new Set<string>();
+  const queue: Entry[][] = [];
   let generation = 0;
+  let running = false;
 
   const wanted = createMemo<readonly Entry[]>(() => {
     if (!options.enabled()) return [];
@@ -149,11 +154,6 @@ export function createDriveShareProvenanceSource(options: {
     }
     return [...entries.values()];
   });
-
-  const forget = (batch: readonly Entry[]) => {
-    // Read the batch again when the rows on screen next change.
-    for (const entry of batch) seen.delete(entry.key);
-  };
 
   const fetchBatch = (batch: readonly Entry[]) =>
     Telemetry.span('drive.share_provenance', async (span) => {
@@ -173,15 +173,13 @@ export function createDriveShareProvenanceSource(options: {
       return result;
     });
 
-  const read = async (batch: readonly Entry[], current: number) => {
+  const read = async (batch: readonly Entry[]) => {
+    const current = generation;
+    let settled = new Set<string>();
     try {
       const result = await fetchBatch(batch);
       if (current !== generation) return;
-      if (!result.data) {
-        forget(batch);
-        return;
-      }
-      const found = result.data.user.soup.items.flatMap((item) => {
+      const found = (result.data?.user.soup.items ?? []).flatMap((item) => {
         const type = TYPENAMES[item.__typename];
         const provenance = item.shareProvenance;
         if (!type || !provenance) return [];
@@ -197,6 +195,13 @@ export function createDriveShareProvenanceSource(options: {
           } satisfies DriveShareProvenance,
         ];
       });
+      // A missing edge settles the row only in a whole answer: an error
+      // can null the edge of a row that was shared.
+      settled = result.error
+        ? new Set(
+            found.map((e) => driveShareProvenanceKey(e.entityType, e.entityId))
+          )
+        : new Set(batch.map((entry) => entry.key));
       if (found.length === 0) return;
       setByKey((previous) => {
         const next = new Map(previous);
@@ -207,40 +212,74 @@ export function createDriveShareProvenanceSource(options: {
           );
         return next;
       });
-    } catch (error) {
-      if (current === generation) forget(batch);
-      throw error;
     } finally {
-      if (current === generation) setPending((count) => Math.max(0, count - 1));
+      // Read the rest again when the rows on screen next change.
+      if (current === generation)
+        for (const entry of batch)
+          if (!settled.has(entry.key)) seen.delete(entry.key);
     }
   };
 
+  // One batch at a time, abandoned once the tab or the list changes.
+  const drain = async (context: TraceContext) => {
+    if (running) return;
+    running = true;
+    const current = generation;
+    try {
+      while (queue.length > 0 && current === generation) {
+        const batch = queue.shift();
+        if (!batch) break;
+        try {
+          await context.run(() => read(batch));
+        } finally {
+          if (current === generation)
+            setPending((count) => Math.max(0, count - 1));
+        }
+      }
+    } finally {
+      running = false;
+      if (queue.length > 0)
+        fireAndForget(drain(context), 'drive-share-provenance');
+    }
+  };
+
+  const reset = () => {
+    generation += 1;
+    seen.clear();
+    queue.length = 0;
+    setPending(0);
+  };
+
   createEffect(() => {
+    epoch();
     if (!options.enabled()) {
-      generation += 1;
-      seen.clear();
-      setPending(0);
+      reset();
       setByKey(new Map());
       return;
     }
 
     const missing = wanted().filter((entry) => !seen.has(entry.key));
+    if (missing.length === 0) return;
     for (let start = 0; start < missing.length; start += BATCH) {
       const batch = missing.slice(start, start + BATCH);
       for (const entry of batch) seen.add(entry.key);
+      queue.push(batch);
       setPending((count) => count + 1);
-      fireAndForget(read(batch, generation), 'drive-share-provenance');
     }
+    fireAndForget(drain(Telemetry.captureContext()), 'drive-share-provenance');
   });
 
-  onCleanup(() => {
-    generation += 1;
-  });
+  onCleanup(reset);
 
   return {
     byKey,
     get: (entity) =>
       byKey().get(driveShareProvenanceKey(entity.type, entity.id)),
     isLoading: () => pending() > 0,
+    refresh: () => {
+      // Keep the labels on screen until their rows are read again.
+      reset();
+      setEpoch((value) => value + 1);
+    },
   };
 }

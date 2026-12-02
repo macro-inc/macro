@@ -1,0 +1,114 @@
+import { createRoot, createSignal } from 'solid-js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+type Answer = { data?: unknown; error?: Error };
+type Request = {
+  ids: string[];
+  resolve: (answer: Answer) => void;
+};
+
+const requests: Request[] = [];
+
+vi.mock('@service-storage/graphql-soup', () => ({
+  getGraphqlSoupNetworkClient: () => ({
+    query: (_document: unknown, variables: { input: { initial: unknown } }) => {
+      const filters = JSON.stringify(variables.input.initial);
+      const ids = [...filters.matchAll(/"id":"(db-\d+)"/g)].map((m) => m[1]);
+      let resolve!: (answer: Answer) => void;
+      const answer = new Promise<Answer>((done) => {
+        resolve = done;
+      });
+      requests.push({ ids, resolve });
+      return { toPromise: () => answer };
+    },
+  }),
+}));
+
+const { createDriveShareProvenanceSource } = await import(
+  './drive-share-provenance'
+);
+
+const databases = (count: number, from = 0) =>
+  Array.from({ length: count }, (_, index) => ({
+    type: 'database' as const,
+    id: `db-${from + index}`,
+  }));
+
+const page = (ids: string[], shared: string[]) => ({
+  user: {
+    soup: {
+      items: ids.map((id) => ({
+        __typename: 'GraphqlSoupDatabase',
+        id,
+        shareProvenance: shared.includes(id)
+          ? { kind: 'TEAM', teamId: 't', teamName: 'Acme' }
+          : null,
+      })),
+    },
+  },
+});
+
+const settle = () => new Promise((done) => setTimeout(done, 0));
+
+function setup(initial: ReturnType<typeof databases>) {
+  return createRoot((dispose) => {
+    const [enabled, setEnabled] = createSignal(true);
+    const [entities, setEntities] = createSignal(initial);
+    const source = createDriveShareProvenanceSource({ enabled, entities });
+    return { source, setEnabled, setEntities, dispose };
+  });
+}
+
+afterEach(() => {
+  requests.length = 0;
+});
+
+describe('createDriveShareProvenanceSource', () => {
+  it('reads one batch at a time and stops when the tab is left', async () => {
+    const view = setup(databases(450));
+    await settle();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.ids).toHaveLength(200);
+
+    requests[0]?.resolve({ data: page(requests[0].ids, ['db-1']) });
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(view.source.get({ type: 'database', id: 'db-1' })?.teamName).toBe(
+      'Acme'
+    );
+
+    view.setEnabled(false);
+    requests[1]?.resolve({ data: page(requests[1].ids, []) });
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(view.source.isLoading()).toBe(false);
+    view.dispose();
+  });
+
+  it('reads again a row an errored answer left without an edge', async () => {
+    const view = setup(databases(2));
+    await settle();
+    requests[0]?.resolve({
+      data: page(['db-0', 'db-1'], ['db-0']),
+      error: new Error('partial'),
+    });
+    await settle();
+
+    view.setEntities(databases(3));
+    await settle();
+    expect(requests[1]?.ids.sort()).toEqual(['db-1', 'db-2']);
+    view.dispose();
+  });
+
+  it('reads every row again on refresh', async () => {
+    const view = setup(databases(2));
+    await settle();
+    requests[0]?.resolve({ data: page(['db-0', 'db-1'], []) });
+    await settle();
+
+    view.source.refresh();
+    await settle();
+    expect(requests[1]?.ids.sort()).toEqual(['db-0', 'db-1']);
+    view.dispose();
+  });
+});

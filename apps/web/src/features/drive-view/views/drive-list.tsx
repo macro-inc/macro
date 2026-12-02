@@ -170,6 +170,7 @@ export function DriveList() {
   });
 
   async function refresh() {
+    shareProvenance?.refresh();
     try {
       await source.refresh();
     } catch {
