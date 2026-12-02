@@ -15,7 +15,7 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - `../templates/components/template-name-strip.tsx`: template identity and visibility editing.
 - `primitives/template-controls.ts`: selection, permission checks, deletion, and dialog lifetimes.
 - `../task-composer/primitives/template-workflow.ts`: isolated editing, durable creation identities, and field-only updates.
-- `../task-composer/views/task-template-editor-dialog.tsx`: independent template dialog with guarded dismissal and footer deletion.
+- `../task-composer/views/task-template-editor-dialog.tsx`: independent template dialog with guarded dismissal and header deletion.
 - Keep composer and workflow state in typed stores; replace immutable snapshots with root patches and unwrap reads for cloning.
 - `../task-composer/property-defaults.ts`: composer defaults, creation-time pins, and contextual field policy.
 - `../templates/core/dates.ts` and `../templates/primitives/date-defaults.ts`: shared fixed/relative dates and live draft recalculation.
