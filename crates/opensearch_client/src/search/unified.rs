@@ -910,9 +910,12 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
         .contains(&OpenSearchEntityType::CalendarEvents)
     {
         let calendar_event_search_args: CalendarEventSearchArgs = args.clone().into();
+        // Like a channel sender, an organizer with no word lists their
+        // events among those the caller can see.
         let calendar_event_query_builder =
             CalendarEventQueryBuilder::from(calendar_event_search_args)
-                .excluded_terms(args.excluded_terms.clone());
+                .excluded_terms(args.excluded_terms.clone())
+                .lists_organizers_alone();
         let mut calendar_event_bool_query = calendar_event_query_builder.build_bool_query()?;
         calendar_event_bool_query.filter(entity_name_clause(&OpenSearchEntityType::CalendarEvents));
         let query_type: QueryType = calendar_event_bool_query.build().into();
