@@ -1002,8 +1002,12 @@ On desktop, clicking or dragging empty grid time opens the event composer.
 While an event's details are open, a press on empty grid time closes them and
 does not start a new event; the next press creates one. The same holds for an
 open menu or popover beside the grid (Booking links, New, the month picker,
-the view switcher, settings, search). Clicking another event switches the
-open details.
+the view switcher, settings, search), and for Add guests or Forward invitation
+open inside event details: that press closes the editor, the next closes the
+details. With a picker open in the event composer (date, start or end time,
+time zone, guests), it closes only the picker and leaves the draft's dates
+alone. Clicking another
+event switches the open details.
 Desktop event details stay inside the visible calendar grid, including Home
 previews and narrow splits. They overlap wide Day-view events when needed and
 shrink to fit the pane; long details scroll while the RSVP row stays visible.
@@ -1024,7 +1028,9 @@ tall and a short window (`?guests=add` or `?guests=forward`, with
 `?contacts=late` delivering the picker's contacts on
 `window.calendarPreview.deliverContacts()`) and their phone sheets. With `?addresses=long` it
 checks that a named guest's address and an address-only guest's address, neither with a space,
-wrap inside the popover and the phone drawer. CI runs it (`just test-calendar-details-browser`
+wrap inside the popover and the phone drawer. With `?grid` a selectable week sits under the
+event, and a click on empty time with either editor open closes only the editor, the next only
+the details, and the third starts an event. CI runs it (`just test-calendar-details-browser`
 in `apps/web`) when calendar details or the calendar queries change; its `preview-adapters.tsx`
 stands in for those queries, so give it every export and callback argument the components use.
 
