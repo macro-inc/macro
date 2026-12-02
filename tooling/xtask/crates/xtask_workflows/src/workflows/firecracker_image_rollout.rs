@@ -158,7 +158,9 @@ fn validate() -> Job {
         .name("Validate the inputs")
         .runs_on(runners::Runner::Small.to_string())
         .timeout_minutes(10u32)
-        .add_step(steps::checkout(true, false))
+        // One commit: the script fetches main's commits itself. A full checkout
+        // fetches every branch's history and can outlast the job's timeout.
+        .add_step(steps::checkout(false, false))
         .add_step(with_inputs(
             Step::new("Check the inputs")
                 .run(include_str!(
