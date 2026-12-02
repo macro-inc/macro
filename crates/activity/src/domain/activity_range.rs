@@ -130,7 +130,8 @@ impl ToolActivityAction {
             RecordedAction::Known(Action::TaskAdded(_)) => Self::TaskAdded,
             RecordedAction::Known(Action::TaskRemoved(_)) => Self::TaskRemoved,
             RecordedAction::Known(
-                action @ (Action::Renamed(_)
+                action @ (Action::CallLinked(_)
+                | Action::Renamed(_)
                 | Action::AppearanceChanged(_)
                 | Action::PictureChanged
                 | Action::CallEnded(_)

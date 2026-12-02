@@ -44,6 +44,7 @@ merge = [
 ]
 # Links archived call records to CRM records from the call topic.
 call_link = [
+  "activity/outbound",
   "dep:call",
   "dep:kafka_util",
   "dep:macro_event_broker",

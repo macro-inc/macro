@@ -73,6 +73,13 @@ fn every_action_maps_to_stable_columns() {
             Some(json!({ "participant": "macro|sarah@example.com" })),
         ),
         (
+            Action::CallLinked(CallLink {
+                call_id: "linked-call".into(),
+            }),
+            "call_linked",
+            Some(json!({ "call_id": "linked-call" })),
+        ),
+        (
             Action::CallStarted(CallStart {
                 call_id: "call-1".to_string(),
             }),

@@ -180,6 +180,67 @@ async fn links_companies_by_domain_and_contacts_by_address(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn linking_emits_one_system_event_per_matched_record(pool: PgPool) {
+    let team = seed_team(&pool, true).await;
+    let company = insert_company(&pool, team, "acme.example.com", false).await;
+    let contact = insert_contact(&pool, company, "ada@acme.example.com").await;
+    let call = Uuid::now_v7();
+    let participants = people(&[MEMBER], &["ada@acme.example.com"]);
+
+    linker(&pool)
+        .link_call_record(call, &participants)
+        .await
+        .unwrap();
+    linker(&pool)
+        .link_call_record(call, &participants)
+        .await
+        .unwrap();
+
+    for (kind, id) in [("crm_company", company), ("crm_contact", contact)] {
+        let rows: Vec<(String, String, Option<serde_json::Value>)> = sqlx::query_as(
+            "SELECT actor_id, action, action_payload FROM activity_events WHERE entity_type = $1 AND entity_id = $2",
+        )
+        .bind(kind)
+        .bind(id.to_string())
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].1, "call_linked");
+        assert_eq!(
+            rows[0].2,
+            Some(serde_json::json!({"call_id": call.to_string()}))
+        );
+        assert_eq!(
+            rows[0].0,
+            bot_id::MACRO_SYSTEM_BOT_ID.into_storage_id().to_string()
+        );
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn activity_failure_rolls_back_automatic_call_properties(pool: PgPool) {
+    let team = seed_team(&pool, true).await;
+    insert_company(&pool, team, "acme.example.com", false).await;
+    let call = Uuid::now_v7();
+    sqlx::query!("ALTER TABLE activity_events ADD CONSTRAINT reject_call_history CHECK (false)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        linker(&pool)
+            .link_call_record(call, &people(&[MEMBER], &["person@acme.example.com"]))
+            .await
+            .is_err()
+    );
+    assert!(
+        linked_ids(&pool, call, SystemPropertyKey::Companies)
+            .await
+            .is_empty()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn links_records_without_email_contribution_consent(pool: PgPool) {
     let team_id = seed_team(&pool, false).await;
     let acme = insert_company(&pool, team_id, "acme.example.com", false).await;
@@ -225,9 +286,8 @@ async fn never_matches_the_teams_own_members(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn keeps_associations_a_user_already_edited(pool: PgPool) {
     let team_id = seed_team(&pool, true).await;
-    insert_company(&pool, team_id, "acme.example.com", false).await;
+    let chosen = insert_company(&pool, team_id, "acme.example.com", false).await;
     let call_record_id = Uuid::now_v7();
-    let chosen = Uuid::now_v7();
     sqlx::query(
         r#"INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
            VALUES ($1, $2, 'CALL_RECORD', $3, $4)"#,
@@ -254,6 +314,17 @@ async fn keeps_associations_a_user_already_edited(pool: PgPool) {
     assert_eq!(
         linked_ids(&pool, call_record_id, SystemPropertyKey::Companies).await,
         vec![chosen.to_string()]
+    );
+    let activity_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM activity_events WHERE entity_type = 'crm_company' AND entity_id = $1",
+    )
+    .bind(chosen.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        activity_count, 0,
+        "an existing manual link is not a new automatic link"
     );
 }
 

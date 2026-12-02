@@ -29,6 +29,70 @@ impl PgSystemPropertiesRepository {
     }
 }
 
+/// Keep inserted-row identity so the caller can record only changes that committed.
+async fn insert_if_absent<'e, E: sqlx::PgExecutor<'e>>(
+    executor: E,
+    rows: Vec<PropertyRow>,
+) -> Result<Vec<PropertyRow>, SystemPropertyError> {
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids: Vec<Uuid> = rows.iter().map(|_| generate_uuid_v7()).collect();
+    let entity_ids: Vec<&str> = rows.iter().map(|row| row.entity_id()).collect();
+    let entity_types: Vec<String> = rows
+        .iter()
+        .map(|row| {
+            serde_json::to_value(row.entity_type())
+                .expect("entity type serializes")
+                .as_str()
+                .expect("entity type is a string")
+                .to_owned()
+        })
+        .collect();
+    let property_ids: Vec<Uuid> = rows
+        .iter()
+        .map(|row| row.property_definition_id())
+        .collect();
+    let values: Vec<serde_json::Value> = rows.iter().map(|row| row.values().clone()).collect();
+    let inserted: std::collections::HashSet<Uuid> = sqlx::query_scalar!(
+        r#"
+        INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+        SELECT u.id, u.entity_id, u.entity_type::property_entity_type,
+               u.property_definition_id, u.values
+        FROM UNNEST($1::UUID[], $2::TEXT[], $3::TEXT[], $4::UUID[], $5::JSONB[])
+            AS u(id, entity_id, entity_type, property_definition_id, values)
+        ON CONFLICT (entity_id, entity_type, property_definition_id) DO NOTHING
+        RETURNING id
+        "#,
+        &ids,
+        &entity_ids as &[&str],
+        &entity_types,
+        &property_ids,
+        &values,
+    )
+    .fetch_all(executor)
+    .await?
+    .into_iter()
+    .collect();
+    Ok(ids
+        .into_iter()
+        .zip(rows)
+        .filter_map(|(id, row)| inserted.contains(&id).then_some(row))
+        .collect())
+}
+
+impl crate::SystemPropertiesRepositoryTransactions for PgSystemPropertiesRepository {
+    type Transaction = sqlx::Transaction<'static, Postgres>;
+
+    async fn bulk_insert_properties_if_absent_in(
+        &self,
+        transaction: &mut Self::Transaction,
+        rows: Vec<PropertyRow>,
+    ) -> Result<Vec<PropertyRow>, SystemPropertyError> {
+        insert_if_absent(&mut **transaction, rows).await
+    }
+}
+
 impl SystemPropertiesRepository for PgSystemPropertiesRepository {
     async fn bulk_upsert_properties(
         &self,
@@ -90,53 +154,7 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
         &self,
         rows: Vec<PropertyRow>,
     ) -> Result<(), SystemPropertyError> {
-        if rows.is_empty() {
-            return Ok(());
-        }
-
-        let ids: Vec<Uuid> = rows.iter().map(|_| generate_uuid_v7()).collect();
-        let entity_ids: Vec<&str> = rows.iter().map(|r| r.entity_id()).collect();
-        let entity_types: Vec<String> = rows
-            .iter()
-            .map(|r| {
-                serde_json::to_value(r.entity_type())
-                    .expect("EntityType serializes to JSON")
-                    .as_str()
-                    .expect("EntityType serializes to string")
-                    .to_string()
-            })
-            .collect();
-        let property_ids: Vec<Uuid> = rows.iter().map(|r| r.property_definition_id()).collect();
-        let values: Vec<serde_json::Value> = rows.iter().map(|r| r.values().clone()).collect();
-
-        sqlx::query!(
-            r#"
-            INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
-            SELECT
-                u.id,
-                u.entity_id,
-                u.entity_type::property_entity_type,
-                u.property_definition_id,
-                u.values
-            FROM UNNEST(
-                $1::UUID[],
-                $2::TEXT[],
-                $3::TEXT[],
-                $4::UUID[],
-                $5::JSONB[]
-            ) AS u(id, entity_id, entity_type, property_definition_id, values)
-            ON CONFLICT (entity_id, entity_type, property_definition_id)
-            DO NOTHING
-            "#,
-            &ids,
-            &entity_ids as &[&str],
-            &entity_types,
-            &property_ids,
-            &values,
-        )
-        .execute(&self.pool)
-        .await?;
-
+        insert_if_absent(&self.pool, rows).await?;
         Ok(())
     }
 

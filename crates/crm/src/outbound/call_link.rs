@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 
 use call::domain::models::CallPeople;
 use models_properties::EntityType;
-use sqlx::PgPool;
-use system_properties::{CrmRecordLink, SystemPropertiesService};
+use sqlx::{PgPool, Postgres, Transaction};
+use system_properties::{CrmRecordLink, SystemPropertiesTransactions};
 use uuid::Uuid;
 
 use crate::domain::call_links::CallRecordLinkStore;
@@ -22,7 +22,10 @@ pub struct PgCallCrmLinker<S> {
     system_properties: S,
 }
 
-impl<S: SystemPropertiesService> PgCallCrmLinker<S> {
+impl<S> PgCallCrmLinker<S>
+where
+    S: SystemPropertiesTransactions<Transaction = Transaction<'static, Postgres>>,
+{
     /// Create a linker over the shared MacroDB pool.
     pub fn new(pool: PgPool, system_properties: S) -> Self {
         Self {
@@ -118,21 +121,57 @@ impl<S: SystemPropertiesService> PgCallCrmLinker<S> {
     }
 }
 
-impl<S: SystemPropertiesService> CallRecordLinkStore for PgCallCrmLinker<S> {
+impl<S> CallRecordLinkStore for PgCallCrmLinker<S>
+where
+    S: SystemPropertiesTransactions<Transaction = Transaction<'static, Postgres>>,
+{
+    #[tracing::instrument(skip_all, fields(%call_record_id), err)]
     async fn link_call_record(
         &self,
         call_record_id: Uuid,
         people: &CallPeople,
     ) -> Result<(), rootcause::Report> {
         let (company_ids, contact_ids) = self.matching_records(people).await?;
-        self.system_properties
-            .link_crm_records(CrmRecordLink {
-                entity_id: call_record_id.to_string(),
-                entity_type: EntityType::CallRecord,
-                company_ids,
-                contact_ids,
-            })
+        let mut tx = self.pool.begin().await?;
+        let linked = self
+            .system_properties
+            .link_crm_records_in(
+                &mut tx,
+                CrmRecordLink {
+                    entity_id: call_record_id.to_string(),
+                    entity_type: EntityType::CallRecord,
+                    company_ids,
+                    contact_ids,
+                },
+            )
             .await?;
+        let mut events = Vec::new();
+        for (kind, ids) in [
+            (activity::EntityType::CrmCompany, linked.company_ids),
+            (activity::EntityType::CrmContact, linked.contact_ids),
+        ] {
+            for id in ids {
+                let source = Uuid::new_v5(
+                    &call_record_id,
+                    format!("crm-call:{}:{id}", kind.as_ref()).as_bytes(),
+                );
+                events.push(activity::Activity::attributed(
+                    source,
+                    0,
+                    activity::Attribution::direct(activity::Actor::new_from_bot(
+                        bot_id::MACRO_SYSTEM_BOT_ID,
+                    )),
+                    kind,
+                    id.to_string(),
+                    activity::CommonAction::CallLinked(activity::CallLink {
+                        call_id: call_record_id.to_string(),
+                    }),
+                    chrono::Utc::now(),
+                ));
+            }
+        }
+        activity::outbound::pg_activity_repo::insert_activities(&mut *tx, &events).await?;
+        tx.commit().await?;
         Ok(())
     }
 }

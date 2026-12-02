@@ -68,6 +68,13 @@ pub(crate) fn prepare(
     let mut references = Vec::new();
     match &mut record.action {
         RecordedAction::Unknown { .. } => return None,
+        RecordedAction::Known(Action::CallLinked(link)) => {
+            Uuid::parse_str(&link.call_id).ok()?;
+            references.push(EntityReference::new(
+                link.call_id.clone(),
+                models_properties::EntityType::CallRecord,
+            ));
+        }
         RecordedAction::Known(Action::PropertyChanged(change)) => {
             ids.push(Uuid::parse_str(&change.property).ok()?);
             for raw in [&mut change.from, &mut change.to].into_iter().flatten() {
@@ -121,7 +128,9 @@ impl<P: PropertiesService, A: EntityAccessService> ActivityPayloadVisibility
                         let Some(viewer) = viewer else {
                             return Ok(prepared
                                 .into_iter()
-                                .filter_map(|(record, ids, _)| ids.is_empty().then_some(record))
+                                .filter_map(|(record, ids, references)| {
+                                    (ids.is_empty() && references.is_empty()).then_some(record)
+                                })
                                 .collect());
                         };
 

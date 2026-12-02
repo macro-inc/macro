@@ -53,9 +53,11 @@ pub use domain::model::{
     CrmRecordLink, EffortOption, EmailAttachmentInput, EmailAttachmentProperty, PriorityOption,
     SourceEntity, StageOption, StatusOption, SystemPropertyError, SystemPropertyKey,
 };
-pub use domain::port::SystemPropertiesRepository;
+pub use domain::port::{SystemPropertiesRepository, SystemPropertiesRepositoryTransactions};
 
 /// Name of a team's CRM stage definition. Written by the CRM crate, read by the property loaders.
 pub const CRM_TEAM_STAGE_DEFINITION_NAME: &str = "Deal Stage";
-pub use domain::service::{SystemPropertiesService, SystemPropertiesServiceImpl};
+pub use domain::service::{
+    SystemPropertiesService, SystemPropertiesServiceImpl, SystemPropertiesTransactions,
+};
 pub use outbound::pgpool::PgSystemPropertiesRepository;

@@ -918,7 +918,9 @@ async fn activity_preserves_principal_references_but_denies_hidden_entity_refere
             None::<MockPermissionService>,
             None::<MockNotificationService>,
         )),
-        Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(pool))),
+        Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
+            pool.clone(),
+        ))),
     );
     let principals = ActivityRecord {
         id: Uuid::new_v4(),
@@ -958,15 +960,57 @@ async fn activity_preserves_principal_references_but_denies_hidden_entity_refere
         })),
         ..principals.clone()
     };
+    let call_id = Uuid::new_v4();
+    let private_call = ActivityRecord {
+        action: RecordedAction::Known(Action::CallLinked(activity::CallLink {
+            call_id: call_id.to_string(),
+        })),
+        ..principals.clone()
+    };
     assert_eq!(
         filter
             .filter_payloads(
                 Some(user_3()),
-                vec![principals.clone(), hidden_entity, malformed_principal],
+                vec![
+                    principals.clone(),
+                    hidden_entity,
+                    malformed_principal,
+                    private_call.clone()
+                ],
             )
             .await
             .map_err(|error| anyhow::anyhow!("{error}"))?,
         vec![principals],
+    );
+    let viewer = user_3();
+    sqlx::query!("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'call', $2, 'user', 'view')", call_id, viewer.as_ref())
+        .execute(&pool).await?;
+    assert_eq!(
+        filter
+            .filter_payloads(Some(viewer.clone()), vec![private_call.clone()])
+            .await
+            .map_err(|error| anyhow::anyhow!("{error}"))?,
+        vec![private_call.clone()]
+    );
+    sqlx::query!(
+        "DELETE FROM entity_access WHERE entity_id = $1 AND entity_type = 'call'",
+        call_id
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        filter
+            .filter_payloads(Some(viewer), vec![private_call.clone()])
+            .await
+            .map_err(|error| anyhow::anyhow!("{error}"))?
+            .is_empty()
+    );
+    assert!(
+        filter
+            .filter_payloads(None, vec![private_call])
+            .await
+            .map_err(|error| anyhow::anyhow!("{error}"))?
+            .is_empty()
     );
     Ok(())
 }

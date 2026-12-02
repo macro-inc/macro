@@ -54,3 +54,16 @@ pub trait SystemPropertiesRepository: Clone + Send + Sync + 'static {
         task_ids: &[String],
     ) -> impl Future<Output = Result<Vec<(String, String)>, SystemPropertyError>> + Send;
 }
+
+/// System property inserts that join an owning domain's transaction.
+pub trait SystemPropertiesRepositoryTransactions: SystemPropertiesRepository {
+    /// Transaction supplied by the storage adapter.
+    type Transaction: Send;
+
+    /// Insert only missing properties and return exactly the rows inserted.
+    fn bulk_insert_properties_if_absent_in(
+        &self,
+        transaction: &mut Self::Transaction,
+        rows: Vec<crate::domain::model::PropertyRow>,
+    ) -> impl Future<Output = Result<Vec<crate::domain::model::PropertyRow>, SystemPropertyError>> + Send;
+}
