@@ -613,7 +613,10 @@ continue to navigate in place. When another split already shows the target, even
 as a detail inside another view (a Customers record, a project under Tasks),
 Shift-click brings that split forward instead of opening a second one
 (`createNewSplit` activates the pane the router hands the open to;
-`tests/claimed-replace.test.ts`).
+`tests/claimed-replace.test.ts`). On desktop, a split the layout finds already
+showing the target also takes keyboard focus, so its keys work and the list
+that was clicked doesn't keep a focus whose split is no longer active
+(`tests/reuse-focus.test.tsx`).
 
 A block mounted in an inline detail is reused when opened elsewhere. Mentions
 and notifications activate its host without a toast; explicit list or Cmd+K
