@@ -18,7 +18,7 @@ fn network(control_plane: Option<ControlPlaneAccess>) -> Network {
                 port: 18080,
             }],
         },
-        8444,
+        vec![8444, 8445],
         100_000_000,
     )
 }
@@ -75,4 +75,12 @@ fn a_guest_destination_is_one_address_and_port_ahead_of_the_private_drop() {
         .unwrap();
     let drop = tables.find("ip daddr @blocked_ipv4 counter drop").unwrap();
     assert!(accept < drop);
+}
+
+#[test]
+fn only_the_api_sources_reach_both_api_ports() {
+    let tables = network(None).root_tables();
+
+    assert!(tables.contains("tcp dport { 8444, 8445 } jump api_in"));
+    assert!(tables.contains("ip saddr { 35.171.97.195 } accept"));
 }

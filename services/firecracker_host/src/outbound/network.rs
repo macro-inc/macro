@@ -42,16 +42,18 @@ pub enum NetworkError {
 #[derive(Debug, Clone)]
 pub struct Network {
     config: NetworkConfig,
-    api_port: u16,
+    /// The API's ports: REST, and gRPC when served. Only `api_sources`
+    /// reach them.
+    api_ports: Vec<u16>,
     uid_base: u32,
 }
 
 impl Network {
     /// The pool `config` describes.
-    pub fn new(config: NetworkConfig, api_port: u16, uid_base: u32) -> Self {
+    pub fn new(config: NetworkConfig, api_ports: Vec<u16>, uid_base: u32) -> Self {
         Self {
             config,
-            api_port,
+            api_ports,
             uid_base,
         }
     }
@@ -151,7 +153,12 @@ impl Network {
         let veths = format!("{prefix}v*");
         let base = self.config.veth_base;
         let uplink = &self.config.uplink;
-        let api_port = self.api_port;
+        let api_ports = self
+            .api_ports
+            .iter()
+            .map(u16::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
         let sources = if self.config.api_sources.is_empty() {
             String::new()
         } else {
@@ -209,7 +216,7 @@ table inet {prefix} {{
   chain input {{
     type filter hook input priority filter; policy accept;
     iifname "{veths}" jump vm_to_host
-    tcp dport {api_port} jump api_in
+    tcp dport {{ {api_ports} }} jump api_in
   }}
 
   chain api_in {{

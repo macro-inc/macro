@@ -153,11 +153,12 @@ async fn serve(config: Config, cgroup_parent: String) -> Result<(), Report> {
     let layout = Layout::new(root.clone(), config.storage.images_dir.clone());
     let slots = config.network.slots;
     // One slot past the computers' is the golden builds'.
-    let network = Network::new(
-        config.network.clone(),
-        config.listen.port(),
-        config.jail.uid_base,
-    );
+    // REST, and gRPC when served: the agent's tables admit both only from
+    // `network.api_sources`.
+    let api_ports = std::iter::once(config.listen.port())
+        .chain(config.grpc_port)
+        .collect();
+    let network = Network::new(config.network.clone(), api_ports, config.jail.uid_base);
     network.set_up(slots + 1).await?;
 
     let tasks = TaskTracker::new();
