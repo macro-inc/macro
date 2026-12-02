@@ -17,8 +17,8 @@ import {
   decisionLine,
   gatherCandidate,
   type JudgePorts,
-  judgeModel,
   judgePrompt,
+  judgeRole,
   judgeWithClaude,
   judgments,
   lookMs,
@@ -585,7 +585,7 @@ test('the model is tried twice; a failure is a no with the reason on record', as
     return '{"join": true, "reason": "roadmap"}';
   });
   expect(flaky).toEqual({ join: true, reason: 'roadmap', by: 'model' });
-  expect(asked).toEqual([judgeModel, judgeModel]);
+  expect(asked).toEqual([judgeRole, judgeRole]);
   const down = await judgeWithClaude(candidate, context, () =>
     Promise.reject(new Error('claude exited 1'))
   );

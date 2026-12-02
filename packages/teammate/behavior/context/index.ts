@@ -31,6 +31,7 @@ import {
   authority,
   authorityFiles,
 } from '../agent/authority.ts';
+import { roles, rolesOverrideFile } from '../agent/roles.ts';
 import type { Trace } from '../agent/trace.ts';
 import {
   type Addresses,
@@ -299,6 +300,15 @@ const readText = (file: string): string | undefined => {
   }
 };
 
+/** Settings use defaults only when their file is absent. */
+const readSettings = (file: string): string | undefined => {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    return orMissing(undefined)(error);
+  }
+};
+
 /** Values the credentials hold, by name, leaving out the ones they don't. */
 const held = async (
   credentials: Credentials,
@@ -373,14 +383,19 @@ const source = (
 
 /** Builds the real context for the agent its startup configuration describes. */
 export const base = (
-  startup: Startup
+  startup: Startup,
+  reportLegacySettings?: (keys: readonly string[]) => void
 ): Configured<{ readonly base: Base; readonly wiring: Wiring }> => {
   const root = startup.workspace;
   // The settings are read once, as the process starts: a change takes a restart.
   const file = join(root, settingsFile);
+  const rolesFile = join(root, ...rolesOverrideFile);
   const settings = (() => {
     try {
-      return configured(parseSettings(readText(file), file));
+      return configured({
+        settings: parseSettings(readSettings(file), file, reportLegacySettings),
+        roles: roles(readSettings(rolesFile), rolesFile),
+      });
     } catch (error) {
       return {
         kind: 'invalid' as const,
@@ -397,8 +412,9 @@ export const base = (
     behavior: join(import.meta.dir, '..'),
     home: homedir(),
     join,
-    settings: settings.value,
-    owner: () => owners?.owner() ?? settings.value.owner,
+    settings: settings.value.settings,
+    roles: settings.value.roles,
+    owner: () => owners?.owner() ?? settings.value.settings.owner,
   });
   const found = source(startup);
   if (found.kind === 'invalid') return found;
@@ -473,7 +489,7 @@ export const base = (
   // A script's process reads what the agent's process last decided.
   const files = authorityFiles(state, join);
   owners = authority({
-    configured: settings.value.owner,
+    configured: settings.value.settings.owner,
     initial: readText(files.current)?.trim() || undefined,
     team: async () => {
       const team = await (await macroClient()).teams.current();

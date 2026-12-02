@@ -105,8 +105,9 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   several right next steps can all score high); one under 0.6 needs 0.35 and a 0.1 lead over the
   next, or the loop hands back as `unsure`. A checkbox, radio or switch the snapshot leaves bare
   reads as `unchecked`.
-- **TYPE_TEXT's value** comes from the text model (`macro.ai.structuredCompletion`, thinking low,
-  no tools) as `{"text": string | null}`, except for three kinds of field the session tells from
+- **TYPE_TEXT's value** comes from a single tool-free Pi call on the `quick`
+  role. The loop validates the answer as `{"text": string | null}`. For three
+  kinds of field the session tells from
   their attributes (`type`, `autocomplete`, `inputmode`) and the loop also from their names: an
   email field gets the agent's own address (`myEmailAddress`) unless the goal names one; a
   one-time-code field waits up to 2 minutes for mail that reached the agent's own mailbox after

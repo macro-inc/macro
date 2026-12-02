@@ -16,7 +16,6 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { type Guard, refusal } from '../../agent/guard.ts';
-import { modelName } from '../../agent/pi/models.ts';
 import { childEnvironment } from '../../context/children.ts';
 import type { Config } from '../../context/config.ts';
 import type { Disk } from '../../context/disk.ts';
@@ -39,8 +38,6 @@ import type {
 } from './types.ts';
 import uninvitedText from './uninvited.md' with { type: 'text' };
 
-/** Low effort: a voice can't wait on long thinking, and the first words are what a caller notices. */
-export const effort = 'low';
 /** What one call's brain may spend. */
 export const budgetUsd = 25;
 /** What the brain writes when a line wasn't for the agent after all. It never reaches the voice. */
@@ -453,7 +450,7 @@ export type BrainPorts = {
   readonly query: RunSession;
   /** The `claude` program to run: the image's wrapper on PATH, not the SDK's own, which has no sign-in. */
   readonly claude: () => string;
-  readonly config: Pick<Config, 'root' | 'owner' | 'model' | 'identity'>;
+  readonly config: Pick<Config, 'root' | 'owner' | 'roles' | 'identity'>;
   /** The charter's text, or undefined if it can't be read. */
   readonly charter: () => Promise<string | undefined>;
   /** What the agent has written about who it is, or undefined if nothing yet. */
@@ -673,15 +670,11 @@ export const claudeBrain = (
         identity(),
         environment(),
       ]);
-      // A call still runs on Claude Code (phase 2 of the Pi brain), which only reaches Anthropic.
-      if (config.model.provider !== 'anthropic')
-        throw new Error(
-          `a call's brain runs on Claude Code, which can't run ${modelName(config.model)}`
-        );
+      const { model, thinking: effort } = config.roles.call;
       session = query({
         prompt: messages.messages,
         options: {
-          model: config.model.id,
+          model: model.id,
           effort,
           cwd: config.root,
           pathToClaudeCodeExecutable: claude(),

@@ -195,7 +195,7 @@ export const assistant = (
   const tools = toolsContext(base);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   // A value the browser reads in this process (saveToVault) is stored here.
-  const browser = browserContext(base, (input) =>
+  const browser = browserContext(base, side, (input) =>
     storeSecret({ ...base, ...secrets.decorations }, input)
   );
   const captcha = captchaContext(base, browser.decorations.browser);
