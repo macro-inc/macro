@@ -17,6 +17,8 @@ type FeedCardProps = {
   unseen: boolean;
   /** The row the view shows, which the card outlines. */
   selected: boolean;
+  /** The row the list's keys are on, which the card marks more quietly. */
+  focused: boolean;
   /** A press on the card away from its controls. */
   onSelect: () => void;
   onDone: () => void;
@@ -47,8 +49,11 @@ export function FeedCard(props: FeedCardProps) {
       aria-labelledby={titleId()}
       aria-current={props.selected}
       data-feed-card={props.rowId}
+      data-feed-focused={props.focused ? '' : undefined}
       class={cn(
         '[--inbox-row-surface:var(--color-composer)]',
+        props.focused &&
+          'outline outline-1 outline-offset-1 outline-edge-focus',
         props.selected && 'outline outline-1 outline-offset-1 outline-accent/60'
       )}
       onClick={(event) => {

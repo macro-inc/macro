@@ -60,10 +60,6 @@ vi.mock('./inbox-row-avatar', () => ({ InboxRowAvatar: () => null }));
 vi.mock('../components/inbox-sender-avatar', () => ({
   InboxSenderAvatar: () => null,
 }));
-// The collapsed list's top bar belongs to the view shell around the feed.
-vi.mock('./notifications-none-selected', () => ({
-  CollapsedListTopBar: () => null,
-}));
 
 const message = (id: string, sender: string, text: string) =>
   ({
@@ -150,6 +146,7 @@ function setup(
 ) {
   const [rows, setRows] = createSignal(initialRows);
   const [selectedId, setSelectedId] = createSignal<string>();
+  const [focusedId, setFocusedId] = createSignal<string>();
   const [previewId, setPreviewId] = createSignal<string>();
   const [muteable, setMuteable] = createSignal(false);
   const composers: Composer[] = [];
@@ -206,6 +203,7 @@ function setup(
         rows={rows()}
         host={host}
         selectedId={selectedId()}
+        focusedId={focusedId()}
         previewId={previewId()}
         preview={<div data-testid="embedded-preview">The task itself</div>}
         pendingDecision={() => undefined}
@@ -218,11 +216,13 @@ function setup(
   return {
     setRows,
     setSelectedId,
+    setFocusedId,
     setPreviewId,
     setMuteable,
     composers,
     handlers,
     focusReply: (rowId: string) => handle?.focusReply(rowId),
+    scroller: () => handle?.scroller(),
   };
 }
 
@@ -326,6 +326,43 @@ describe('NotificationsFeed', () => {
       })
     );
     expect(card('mara').getAttribute('aria-current')).toBe('false');
+  });
+
+  it('marks the card the list’s keys are on and scrolls it into view, without showing it', async () => {
+    const { setFocusedId, handlers } = setup([
+      dmRow('ana', 'Ana', ['Hi']),
+      dmRow('leo', 'Leo', ['Hi']),
+    ]);
+    expect(card('leo').hasAttribute('data-feed-focused')).toBe(false);
+
+    setFocusedId('leo');
+
+    await waitFor(() =>
+      expect(virtual.scrollToIndex).toHaveBeenLastCalledWith(1, {
+        align: 'nearest',
+      })
+    );
+    expect(card('leo').hasAttribute('data-feed-focused')).toBe(true);
+    expect(card('ana').hasAttribute('data-feed-focused')).toBe(false);
+    // The keys being on a card neither shows its row nor reads it.
+    expect(card('leo').getAttribute('aria-current')).toBe('false');
+    expect(handlers.onSelect).not.toHaveBeenCalled();
+  });
+
+  it('asks for the next page as each page lands, with nothing to scroll', async () => {
+    const { setRows, handlers } = setup([dmRow('ana', 'Ana', ['Hi'])]);
+    // jsdom lays nothing out: the cards end above the fold.
+    await waitFor(() => expect(handlers.onNearEnd).toHaveBeenCalledOnce());
+
+    setRows([dmRow('ana', 'Ana', ['Hi']), dmRow('leo', 'Leo', ['Hi'])]);
+    await waitFor(() => expect(handlers.onNearEnd).toHaveBeenCalledTimes(2));
+  });
+
+  it('hands out its scroller, where the keyboard rests between cards', () => {
+    const { scroller } = setup([dmRow('ana', 'Ana', ['Hi'])]);
+
+    expect(scroller()).toBe(screen.getByRole('feed'));
+    expect(scroller()?.tabIndex).toBe(-1);
   });
 
   it('scrolls to a shown row once the list holds it, not on every change', async () => {

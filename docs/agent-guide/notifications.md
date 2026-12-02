@@ -183,14 +183,18 @@ email). Touch has no Display options and always shows full rows.
 ### Feed of cards (prototype)
 
 Behind `enable-notifications-feed` (on in dev, PostHog elsewhere,
-`VITE_ENABLE_NOTIFICATIONS_FEED` locally), desktop Notifications shows a
-scrolling feed of cards in place of the single preview, so rows are read and
-answered without opening them. It shows only while the list docks beside the
-content area: a split 720px wide or narrower, and every touch device, keep the
-list and its one preview as above, as does an empty list.
+`VITE_ENABLE_NOTIFICATIONS_FEED` locally), desktop Notifications is one
+centered, scrolling feed of cards, with no list beside it and no preview pane,
+so rows are read and answered without opening them. Its header has the view's
+title, **All** / **Unread**, and on the right **Filter notifications**, **Clear
+notifications** and **Notification settings**; there are no Display options,
+since Condensed has no rows to shorten. The feed is the same at every desktop
+width, a narrow split included; touch devices keep the list above. While the
+inbox loads, fails to load, matches no filter or is empty, the list's own
+states show in the feed's column.
 
-The feed has one card per list row, a stack being one card, in the list's order
-and under its All/Unread and Type filters. A card has the row's avatar and first
+The feed has one card per inbox row, a stack being one card (stacks don't
+unfold here), in the list's order and under its All/Unread and Type filters. A card has the row's avatar and first
 line, what it is about, its kind (with **N notifications** for a stack), an
 unread dot, and an **X** that marks the row done as the row's Mark done does.
 Under them it lists the row's notifications oldest first, each with its sender,
@@ -213,29 +217,34 @@ row in place of the inbox (Shift-click: in a new split) and marks it seen.
 - Any other row (a comment, an email, a task, a pull request, an agent
   session, a project) shows what its notifications say. Choosing it embeds the
   view's ordinary preview of it inside its card, in a frame 36rem tall at most
-  that scrolls on its own; only the shown row's card has one. A calendar event
-  still opens the Calendar in the content area, in the feed's place, until it
-  is closed.
+  that scrolls on its own; only the shown row's card has one. A calendar
+  event's card embeds nothing: **Open** shows it in the Calendar.
 
-Choosing a row (click, Enter, or the keyboard following an open one) outlines
-its card and scrolls it into view; pressing a card, or typing in its reply box,
-chooses its row. A click or Enter on a conversation's row moves the keyboard to
-its card's reply box, and Esc there returns it to the list; `j`/`k`, `e` and the
-arrows work as without the feed, and go on from a pressed card's row: press a
-card, then `e`, and that row is done. Reads follow the list: showing a row marks it
-seen, exactly as previewing it does, and a card being on screen marks nothing.
+The list's keys work without the list: `j`/`k` and the arrows move from card
+to card, marking the card they are on with a quiet outline and scrolling it
+into view, and `e` marks that card's row done. Enter shows the card's row:
+its outline turns to the accent, a conversation's reply box takes the
+keyboard, and any other row embeds its preview. Pressing a card, or typing in
+its reply box, shows its row too, and the keys go on from it: press a card,
+then `e`, and that row is done. Esc in a reply box returns the keyboard to the
+feed. Once a row is shown, moving with the keys shows the card they reach.
+Reads follow the list: showing a row marks it seen, exactly as previewing it
+does, and a card being on screen, or the keys passing over it, marks nothing.
 A conversation shown by its card claims no channel block, so the same channel
 can be open in another split.
 
 Only cards in or near view are mounted, so only their reply boxes exist; the
-shown row's card and the one holding the keyboard stay mounted while scrolled
-away. Scrolling the feed near its end loads the list's next page.
+shown row's card, the one the keys are on and the one holding the keyboard
+stay mounted while scrolled away. Scrolling the feed near its end loads the
+next page, as does a page that ends above the fold.
 
-Verify at 1440px with the flag on: cards match the list under All, Unread and
-a Type filter; type in a card's reply box, open the channel, and find the
-draft there; send a reply and see it under **You** and in the channel; choose
-a comment row and scroll its embedded document; mark a card done from its X
-and Undo it; narrow the split below 720px and get the single preview back.
+Verify at 1440px with the flag on: no list shows beside the feed, and the
+cards match the flag-off list under All, Unread and a Type filter; move with
+`j`/`k` and see the marked card stay in view; type in a card's reply box, open
+the channel, and find the draft there; send a reply and see it under **You**
+and in the channel; press a comment's card and scroll its embedded document;
+mark a card done from its X and Undo it; narrow the split below 720px and keep
+the same feed.
 
 On touch devices the dock's bell (**Notifications**) opens this view with the
 flag on, as the list alone under the floating controls Home, Email, Tasks and Drive

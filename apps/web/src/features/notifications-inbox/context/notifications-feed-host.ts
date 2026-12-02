@@ -19,7 +19,7 @@ export type FeedReplyComposerProps = {
 };
 
 /**
- * What the feed of cards beside the list takes from the app. The host passes
+ * What the feed of cards takes from the app. The host passes
  * one only while the feed's rollout is on.
  */
 export type NotificationsFeedHost = {

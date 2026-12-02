@@ -74,8 +74,8 @@ narrow split that shows the conversation alone, Esc reaches the split as before
 
 With the Notifications [feed of cards](notifications.md#feed-of-cards-prototype)
 on, a conversation's row is shown by its card, whose reply box stands in for
-the channel's composer: a click or Enter on the row focuses it, and Esc there
-returns to the row in one step, since the card has no message list.
+the channel's composer: Enter on the card the keys are on focuses it, and Esc
+there returns to the feed in one step, since the card has no message list.
 
 A click in a draft moves the caret where it lands, including a quick
 trackpad or touch tap and a click while the page is busy. The composer

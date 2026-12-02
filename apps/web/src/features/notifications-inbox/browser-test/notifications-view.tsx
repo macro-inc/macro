@@ -161,8 +161,8 @@ const THREE = new URLSearchParams(location.search).has('three');
 // undoes through the undo stack, as the app's global hotkey does.
 const NOTICES = new URLSearchParams(location.search).has('notices');
 
-// `?feed`: the feed of cards takes the preview's place, as with
-// `enable-notifications-feed` on, and the list ends with other kinds of row.
+// `?feed`: the feed of cards is the whole desktop view, as with
+// `enable-notifications-feed` on, and the inbox ends with other kinds of row.
 const FEED = new URLSearchParams(location.search).has('feed');
 
 const PROJECT_ID = '01a1899a-b629-7e50-8e65-079fca623856';

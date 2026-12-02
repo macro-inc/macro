@@ -112,7 +112,7 @@ function createAppNotificationsInboxContext(
 }
 
 /**
- * What the feed of cards beside the desktop list takes from the app: the
+ * What the desktop feed of cards takes from the app: the
  * channel's own composer on a conversation's card, and the app's mute menu for
  * what a row is about.
  */

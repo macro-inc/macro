@@ -20,8 +20,6 @@ import type { InboxShownRow } from '../primitives/inbox-selection';
 import { NotificationsView } from './notifications-view';
 
 const state = vi.hoisted(() => ({
-  /** The view shell's measured width; 720 or less is the narrow layout. */
-  width: 1200,
   /** What the preview guard was asked to claim, in order. */
   claimed: [] as (string | undefined)[],
 }));
@@ -46,9 +44,6 @@ vi.mock('@solid-primitives/resize-observer', () => ({
   createResizeObserver: () => {},
   createElementSize: () => ({ width: 1200, height: 800 }),
 }));
-vi.mock('@app/components/view-shell/create-frame-width', () => ({
-  createFrameWidth: () => () => state.width,
-}));
 
 // The app around the view: its split, its shell and its keys.
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
@@ -65,12 +60,20 @@ vi.mock('@components/app/split-panel', () => {
 vi.mock('@app/components/view-shell', () => {
   const Slot = (props: { children: JSX.Element }) => props.children;
   return {
-    DEFAULT_VIEW_SHELL_BREAKPOINT_THRESHOLDS: { narrow: 720 },
     ViewShell: { Root: Slot, Aside: Slot, Main: Slot },
+    ViewSidebar: { Title: Slot },
     useViewControlHotkeys: () => {},
     useViewTabHotkeys: () => {},
   };
 });
+vi.mock('@app/components/view-shell/ListHeader', () => ({
+  ListHeader: (props: { title: JSX.Element; children?: JSX.Element }) => (
+    <header data-testid="feed-header">
+      {props.title}
+      {props.children}
+    </header>
+  ),
+}));
 vi.mock('@app/components/list', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@app/components/list')>()),
   useListInteractions: () => {},
@@ -123,7 +126,6 @@ vi.mock('@components/app/PreviewPanel', () => ({
 }));
 vi.mock('./notifications-none-selected', () => ({
   NotificationsNoneSelected: () => <div>No notification selected</div>,
-  CollapsedListTopBar: () => null,
 }));
 
 // Parts of the list this test doesn't look at.
@@ -327,9 +329,10 @@ const chooseRow = (rowId: string) => {
   if (!row) throw new Error(`No row ${rowId}`);
   fireEvent.click(row);
 };
+/** A press on a card away from its controls, which shows its row. */
+const chooseCard = (rowId: string) => fireEvent.click(card(rowId));
 
 beforeEach(() => {
-  state.width = 1200;
   state.claimed = [];
 });
 afterEach(cleanup);
@@ -352,10 +355,15 @@ describe('NotificationsView', () => {
     expect(markSeen).toHaveBeenCalledOnce();
   });
 
-  it('shows the feed in the preview’s place, and reads nothing by showing it', () => {
+  it('shows the feed alone, with no list beside it, and reads nothing by showing it', () => {
     const { markSeen } = setup({ feed: true });
 
     expect(cards()).toEqual(['dm-ana', 'dm-leo', 'comment']);
+    // No list rows, and the view's title heads the feed.
+    expect(document.querySelector('[data-notification-row]')).toBeNull();
+    expect(
+      within(screen.getByTestId('feed-header')).getByText('Notifications')
+    ).toBeTruthy();
     expect(screen.queryByText('No notification selected')).toBeNull();
     expect(screen.queryByTestId('preview-panel')).toBeNull();
     expect(markSeen).not.toHaveBeenCalled();
@@ -364,7 +372,7 @@ describe('NotificationsView', () => {
   it('shows a chosen conversation by its card: read, but no block mounted or claimed', () => {
     const { markSeen, shown } = setup({ feed: true });
 
-    chooseRow('dm-leo');
+    chooseCard('dm-leo');
 
     expect(shown()).toEqual({ row: 'dm-leo', item: '' });
     expect(card('dm-leo').getAttribute('aria-current')).toBe('true');
@@ -380,7 +388,7 @@ describe('NotificationsView', () => {
   it('embeds any other chosen row’s preview in its card, as the pane would show it', () => {
     const { markSeen } = setup({ feed: true });
 
-    chooseRow('comment');
+    chooseCard('comment');
 
     const preview = within(card('comment')).getByTestId('preview-panel');
     expect(preview.textContent).toBe('md:document-comment');
@@ -416,18 +424,5 @@ describe('NotificationsView', () => {
     expect(onOpen.mock.calls[0]?.[0].id).toBe('comment');
     expect(onOpen.mock.calls[0]?.[1]).toEqual({ newSplit: false });
     expect(markSeen).toHaveBeenCalledOnce();
-  });
-
-  it('keeps the single preview in a narrow split, with the rollout on', () => {
-    state.width = 640;
-    setup({ feed: true });
-
-    expect(cards()).toEqual([]);
-    chooseRow('dm-leo');
-
-    expect(screen.getByTestId('preview-panel').textContent).toBe(
-      'channel:channel-dm-leo'
-    );
-    expect(state.claimed.at(-1)).toBe('channel-dm-leo');
   });
 });

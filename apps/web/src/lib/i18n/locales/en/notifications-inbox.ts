@@ -90,10 +90,11 @@ export default {
   noneSelectedTitle: 'No notification selected',
   noneSelectedDescription: 'Pick a notification to see it here.',
   settingsItem: 'Notification settings…',
+  settings: 'Notification settings',
   displayOptions: 'Display options',
   condensed: 'Condensed',
 
-  // The feed of cards beside the desktop list
+  // The desktop feed of cards
   feedLabel: 'Notification details',
   feedKindCount: {
     one: '{{kind}} · {{count}} notification',

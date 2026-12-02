@@ -850,8 +850,8 @@ export const enableUnifiedNotifications = defineFlag({
   default: onInDev,
 });
 
-// Desktop Notifications shows a feed of cards beside its list, one per row,
-// each with the notification's content and a reply box, in place of the single
+// Desktop Notifications is one centered feed of cards, one per row, each with
+// the notification's content and a reply box, in place of the list and its
 // preview pane. A prototype: on in dev, PostHog decides elsewhere; override
 // with VITE_ENABLE_NOTIFICATIONS_FEED.
 export const enableNotificationsFeed = defineFlag({

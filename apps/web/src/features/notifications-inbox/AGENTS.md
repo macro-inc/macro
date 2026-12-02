@@ -17,22 +17,32 @@ adapters. `core/` owns row/category semantics, `primitives/` owns reactive state
 ## Feed of cards
 
 Behind `enable-notifications-feed` (`use-notifications-feed-flag.ts`, desktop
-only), `views/notifications-feed.tsx` takes the single preview's place while
-the list docks beside the content area. `NotificationsView` gets the feed's
-host as its `feed` prop (`context/notifications-feed-host.ts`); without it,
-in a split 720px or narrower, on touch, or with no rows, nothing changes.
+only), `views/notifications-feed.tsx` is the whole desktop view: one centered
+column of cards under a `ListHeader` (title, All/Unread, filter, clear,
+settings), with no list and no preview pane, at every width. `NotificationsView`
+gets the feed's host as its `feed` prop (`context/notifications-feed-host.ts`);
+without it, or on touch, nothing changes.
 
+- The list is not mounted, but its controller is the feed's too: `listItems()`
+  (stacks never unfold), `list.focus` and the list's hotkeys decide which card
+  the keys are on (`focusedId`), and the feed's scroller is the keyboard's home
+  (`keyboardHome()`), where the list's grid is otherwise. Don't give the feed a
+  second selection or its own keys.
+- Loading, a failed load, no matches and an empty inbox are the list's own
+  states (`listStates()`), shown in the feed's column.
 - The feed renders the list's `rows()`, keyed by row id, in a `virtua`
   virtualizer: a card far from view is not mounted, so neither is its reply
-  box. Never mount every card, and keep `keepMounted` to the shown row's card
-  and the one holding the keyboard.
+  box. Never mount every card, and keep `keepMounted` to the shown row's card,
+  the one the keys are on and the one holding the keyboard.
 - A card never reads anything by mounting. `preview()` marks a row seen when
   it is shown, in the feed as in the pane; add no read to a card or its
   observer.
 - A row of channel messages is shown by its card alone: `blockTarget()` drops
   its channel block, so the preview guard claims nothing for it and
   `PreviewPanel` is not mounted. Any other shown row embeds `previewPane()` in
-  its card, claimed as in the pane; only one card embeds it.
+  its card, claimed as in the pane; only one card embeds it. A calendar event
+  has no block and no pane here: `preview()` skips the Calendar, and the card's
+  Open goes there.
 - The reply box is the host's `ReplyComposer` (`inbox-reply-composer.tsx`: the
   channel input over the channel's, or the thread's, own draft keys).
   `feedReplyTarget` (`primitives/feed-card.ts`) decides channel or thread; views
@@ -45,6 +55,8 @@ in a split 720px or narrower, on touch, or with no rows, nothing changes.
 - The feed's scroller is focusable (`tabIndex={-1}`) so a press on a card
   keeps the keyboard inside the split, and choosing a card moves the list's
   focus to its row: the list's keys must act on the row the reader chose.
+- Nothing scrolls while the loaded cards end above the fold, so the feed asks
+  for the next page as each page lands (`onNearEnd`), not only on scroll.
 
 ## Clear
 

@@ -12,7 +12,7 @@ import { Show } from 'solid-js';
  * The content area's top bar while the list is collapsed, like Home's idle
  * pane, so the shared toggle can bring the list back.
  */
-export function CollapsedListTopBar() {
+function CollapsedListTopBar() {
   const shell = useViewShell();
   return (
     <Show when={shell.aside.isCollapsed() || shell.aside.isOverlay()}>

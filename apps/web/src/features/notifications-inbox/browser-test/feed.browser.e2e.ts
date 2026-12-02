@@ -9,11 +9,19 @@ const PAGE =
 // Set to keep the screenshots the tests take, for a look at the layout.
 const SCREENSHOT_DIR = process.env.NOTIFICATIONS_FEED_SCREENSHOT_DIR;
 
+/** Open the inbox as a list of rows: the rollout off, or a touch device. */
 async function openInbox(page: Page, search = '') {
   await stayLocal(page);
   await page.goto(`${PAGE}${search}`);
   // The first load pre-bundles the app's dependencies.
   await expect(page.locator('#dm-stack')).toBeVisible({ timeout: 180_000 });
+}
+
+/** Open the inbox as the feed, which lists no rows beside its cards. */
+async function openFeed(page: Page, search = '') {
+  await stayLocal(page);
+  await page.goto(`${PAGE}?feed${search}`);
+  await expect(card(page, 'dm-stack')).toBeVisible({ timeout: 180_000 });
 }
 
 async function screenshot(page: Page, name: string) {
@@ -23,8 +31,17 @@ async function screenshot(page: Page, name: string) {
 }
 
 const feed = (page: Page) => page.locator('[data-notifications-feed]');
-const card = (page: Page, rowId: string) =>
-  page.locator(`[data-feed-card="${rowId}"]`);
+const rows = (page: Page) => page.locator('[data-notification-row]');
+function card(page: Page, rowId: string) {
+  return page.locator(`[data-feed-card="${rowId}"]`);
+}
+/** The card the list's keys are on. */
+const focusedCard = (page: Page) =>
+  page
+    .locator('[data-feed-focused]')
+    .evaluateAll((cards) =>
+      cards.map((element) => element.getAttribute('data-feed-card'))
+    );
 const mountedCards = (page: Page) =>
   page
     .locator('[data-feed-card]')
@@ -45,14 +62,22 @@ test.describe('desktop', () => {
     await expect(feed(page)).toHaveCount(0);
   });
 
-  test('shows a card per row beside the list, mounting only the ones near view', async ({
+  test('shows one centered column of cards with no list beside it, mounting only the ones near view', async ({
     page,
   }) => {
-    await openInbox(page, '?feed');
+    await openFeed(page);
 
     await expect(feed(page)).toBeVisible();
+    await expect(rows(page)).toHaveCount(0);
     await expect(page.getByText('No notification selected')).toHaveCount(0);
-    // The list's order: the stack, then one row per person.
+    // The inbox's controls head the feed.
+    await expect(
+      page.getByRole('radiogroup', { name: 'Status' }).getByRole('radio')
+    ).toHaveCount(2);
+    await expect(
+      page.getByRole('button', { name: 'Filter notifications' })
+    ).toBeVisible();
+    // The inbox's order: the stack, then one row per person.
     await expect
       .poll(async () => (await mountedCards(page)).slice(0, 3))
       .toEqual(['dm-stack', 'dm-ana', 'dm-leo']);
@@ -63,6 +88,13 @@ test.describe('desktop', () => {
     await expect(card(page, 'dm-stack')).toContainText(
       'Message · 2 notifications'
     );
+
+    // The column sits in the middle of the view.
+    const box = await card(page, 'dm-stack').boundingBox();
+    const width = page.viewportSize()?.width ?? 0;
+    if (!box) throw new Error('The first card has no box');
+    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(2);
+    expect(box.width).toBeLessThanOrEqual(768);
 
     // Twelve rows are listed; the cards far below aren't mounted, so neither
     // are their reply boxes.
@@ -76,41 +108,49 @@ test.describe('desktop', () => {
     await screenshot(page, 'feed-desktop');
   });
 
-  test('choosing a row brings its card into view, shows it and takes the keyboard to its reply', async ({
+  test('the arrows move through the cards, and Enter shows one with the keyboard in its reply', async ({
     page,
   }) => {
-    await openInbox(page, '?feed');
+    await openFeed(page);
     await expect(card(page, 'dm-vic')).toHaveCount(0);
 
-    await page.locator('#dm-vic').click();
+    await feed(page).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => focusedCard(page)).toEqual(['dm-stack']);
+    for (let press = 0; press < 8; press += 1) {
+      await page.keyboard.press('ArrowDown');
+    }
 
-    const shown = card(page, 'dm-vic');
-    await expect(shown).toBeInViewport({ ratio: 1 });
-    await expect(shown).toHaveAttribute('aria-current', 'true');
-    await expect(shown.locator('[contenteditable="true"]')).toBeFocused();
+    // Moving reads nothing; the card the keys reached is brought into view.
+    const reached = card(page, 'dm-vic');
+    await expect.poll(() => focusedCard(page)).toEqual(['dm-vic']);
+    await expect(reached).toBeInViewport({ ratio: 1 });
+    expect(await seen(page)).toEqual([]);
+
+    await page.keyboard.press('Enter');
+    await expect(reached).toHaveAttribute('aria-current', 'true');
+    await expect(reached.locator('[contenteditable="true"]')).toBeFocused();
     // Showing a row marks it seen, as previewing it does.
     expect(await seen(page)).toEqual(['dm-vic']);
 
     await page.keyboard.type('On my way');
-    await expect(shown.locator('[contenteditable="true"]')).toHaveText(
+    await expect(reached.locator('[contenteditable="true"]')).toHaveText(
       'On my way'
     );
     await screenshot(page, 'feed-reply');
 
-    // Esc hands the keyboard back to the list, whose keys go on from the row.
+    // Esc hands the keyboard back to the feed, whose keys go on from the card.
     await page.keyboard.press('Escape');
+    await expect(feed(page)).toBeFocused();
     await page.keyboard.press('ArrowUp');
-    await expect(page.locator('#dm-uma')).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    await expect.poll(() => focusedCard(page)).toEqual(['dm-uma']);
     await expect(card(page, 'dm-uma')).toHaveAttribute('aria-current', 'true');
   });
 
   test('a card’s X marks its row done, and the card leaves with the row', async ({
     page,
   }) => {
-    await openInbox(page, '?feed');
+    await openFeed(page);
 
     await card(page, 'dm-ana')
       .getByRole('button', { name: 'Mark done' })
@@ -118,7 +158,6 @@ test.describe('desktop', () => {
       .click();
 
     await expect(card(page, 'dm-ana')).toHaveCount(0);
-    await expect(page.locator('#dm-ana')).toHaveCount(0);
     expect(
       await page.evaluate(() => window.__inboxDone.map((done) => done.id))
     ).toEqual(['dm-ana']);
@@ -130,9 +169,11 @@ test.describe('desktop', () => {
   test('pressing a card chooses its row, and e then marks that row done', async ({
     page,
   }) => {
-    await openInbox(page, '?feed');
-    // The pointer last rested on another row of the list.
-    await page.locator('#dm-ana').hover();
+    await openFeed(page);
+    // The keys were last on another card.
+    await feed(page).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => focusedCard(page)).toEqual(['dm-stack']);
 
     await card(page, 'dm-leo').locator('[data-feed-message]').click();
     await expect(card(page, 'dm-leo')).toHaveAttribute('aria-current', 'true');
@@ -148,7 +189,7 @@ test.describe('desktop', () => {
   test('other kinds of row show what they say, with their own answers', async ({
     page,
   }) => {
-    await openInbox(page, '?feed');
+    await openFeed(page);
     await feed(page).evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
@@ -172,11 +213,13 @@ test.describe('desktop', () => {
   test('a project’s comment opens the project inside its card', async ({
     page,
   }) => {
-    await openInbox(page, '?feed&project');
-
-    await page.locator('#project-comment').click();
+    await openFeed(page, '&project');
+    await feed(page).evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
 
     const project = card(page, 'project-comment');
+    await project.locator('[data-feed-message]').first().click();
     await expect(project).toHaveAttribute('aria-current', 'true');
     await expect(project.locator('[data-feed-embed]')).toBeVisible();
     // Only the shown row's card embeds its preview.
@@ -189,11 +232,15 @@ test.describe('desktop', () => {
 test.describe('narrow split', () => {
   test.use({ viewport: { width: 700, height: 800 } });
 
-  test('keeps the list alone, with the rollout on', async ({ page }) => {
-    await openInbox(page, '?feed');
+  test('is the same feed, as wide as the split', async ({ page }) => {
+    await openFeed(page);
 
-    await expect(page.locator('#dm-stack')).toBeVisible();
-    await expect(feed(page)).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(0);
+    const box = await card(page, 'dm-stack').boundingBox();
+    if (!box) throw new Error('The first card has no box');
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(700);
+    await screenshot(page, 'feed-narrow');
   });
 });
 

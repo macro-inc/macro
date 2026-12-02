@@ -4,19 +4,18 @@ import {
   useListInteractions,
 } from '@app/components/list';
 import {
-  DEFAULT_VIEW_SHELL_BREAKPOINT_THRESHOLDS,
   useViewControlHotkeys,
   useViewTabHotkeys,
   ViewShell,
+  ViewSidebar,
 } from '@app/components/view-shell';
-import { createFrameWidth } from '@app/components/view-shell/create-frame-width';
+import { ListHeader } from '@app/components/view-shell/ListHeader';
 import { HomeDateGroupHeader } from '@app/features/home/components/HomeDateGroupHeader';
 import type { CalendarPreviewSelection } from '@app/features/next-soup/utils';
 import { projectClaim } from '@app/features/projects/project-content';
 import { t } from '@app/lib/i18n';
 import { SplitRouter, useClaim } from '@app/lib/split-router';
 import { markEmailReadOnOpen } from '@app/preferences/email-read-on-open';
-import { matchesBreakpoint } from '@app/util/create-size-breakpoints';
 import {
   createPreviewSelectionGuard,
   type PreviewYieldOptions,
@@ -44,6 +43,7 @@ import { lazyNamed } from '@core/util/lazyNamed';
 import EmptyStateInboxTrayGraphic from '@design/empty-state-inbox-tray.svg';
 import { formatTimestamp } from '@entity/utils/timestamp';
 import CheckIcon from '@icon/system/regular/check.svg';
+import GearIcon from '@icon/system/regular/gear.svg';
 import type { UnifiedNotification } from '@notifications/types';
 import { useMutationUndoContext } from '@queries/undo';
 import { createElementSize } from '@solid-primitives/resize-observer';
@@ -192,9 +192,9 @@ const ANCHOR_HOLD_FRAMES = 12;
  * `j`/`k` move through rows and unfolded notifications (and follow in an open
  * preview), Enter previews, `e` marks the focused row done. Touch shows the list
  * alone: a tap opens the row or notification in place, a stack's button unfolds
- * it, a left swipe marks it done, and pulling down refreshes. With `feed`, the
- * docked desktop layout shows a card per row in place of the one preview; see
- * `NotificationsFeed`.
+ * it, a left swipe marks it done, and pulling down refreshes. With `feed`,
+ * desktop shows no list and no preview pane: one centered feed with a card per
+ * row, which the list's keys still move through; see `NotificationsFeed`.
  */
 export function NotificationsView(props: NotificationsViewProps) {
   const panel = useSplitPanelOrThrow();
@@ -247,8 +247,13 @@ export function NotificationsView(props: NotificationsViewProps) {
   // Held by row id, not on the row: a live change replaces the row's object
   // and a stack stays open through it.
   const stacks = createDisclosureState();
-  // A condensed row stays one line: its stack doesn't unfold.
-  const isUnfolded = (id: string) => !condensed() && stacks.isExpanded(id);
+  // The feed is the whole desktop view: a card per row, with no list beside
+  // it. Touch keeps its list.
+  const feedHost = () => (isTouchDevice() ? undefined : props.feed);
+  // A condensed row stays one line, and a card shows its whole stack: neither
+  // unfolds.
+  const isUnfolded = (id: string) =>
+    !condensed() && !feedHost() && stacks.isExpanded(id);
   const listItems = createInboxListItems(rows, isUnfolded);
   const sectionEnds = createMemo(() => inboxSectionEnds(listItems()));
   const rowsById = createMemo(
@@ -287,18 +292,6 @@ export function NotificationsView(props: NotificationsViewProps) {
     { equals: deepEqual }
   );
 
-  // The feed shows only while the list docks beside it: a narrow split still
-  // takes turns between the list and one preview.
-  const [shellFrame, setShellFrame] = createSignal<HTMLDivElement>();
-  const shellWidth = createFrameWidth(shellFrame);
-  const feedHost = () => {
-    if (isTouchDevice() || !props.feed) return undefined;
-    const narrow = matchesBreakpoint(
-      shellWidth(),
-      DEFAULT_VIEW_SHELL_BREAKPOINT_THRESHOLDS.narrow
-    );
-    return narrow ? undefined : props.feed;
-  };
   let feedHandle: NotificationsFeedHandle | undefined;
   /**
    * The block the preview mounts and claims. In the feed a conversation's card
@@ -346,7 +339,11 @@ export function NotificationsView(props: NotificationsViewProps) {
     history: HistoryOptions = {},
     yieldOptions: PreviewYieldOptions = { keepActive: true }
   ) => {
-    const calendarEvent = calendarSelection(rowEntity(row, notification));
+    // The feed has no pane for the Calendar: an event's card shows it, and its
+    // Open goes to the Calendar.
+    const calendarEvent = feedHost()
+      ? undefined
+      : calendarSelection(rowEntity(row, notification));
     if (
       calendarEvent &&
       guard.canSelect(undefined) &&
@@ -449,11 +446,17 @@ export function NotificationsView(props: NotificationsViewProps) {
   onCleanup(dropMove);
 
   // Esc from a previewed conversation returns to its row, which stays the
-  // list's focused row while the preview shows it.
+  // list's focused row while the preview shows it. The feed has no list: its
+  // own scroller holds the keyboard for the list's keys.
   let listRoot: HTMLDivElement | undefined;
+  const keyboardHome = () => {
+    const home = feedHost() ? feedHandle?.scroller() : listRoot;
+    return home?.isConnected ? home : undefined;
+  };
   const focusList = () => {
-    if (!listRoot?.isConnected) return false;
-    listRoot.focus({ preventScroll: true });
+    const home = keyboardHome();
+    if (!home) return false;
+    home.focus({ preventScroll: true });
     return true;
   };
 
@@ -644,10 +647,13 @@ export function NotificationsView(props: NotificationsViewProps) {
    * column (for a preview, or another split).
    */
   const returnToListOnUndo = () => {
-    if (!panel.isPanelActive() || !listRoot?.isConnected) return;
+    const home = keyboardHome();
+    if (!panel.isPanelActive() || !home) return;
     const active = document.activeElement;
-    if (active && listRoot.contains(active)) return;
-    const column = listRoot.closest('[data-view-shell-aside]');
+    if (active && home.contains(active)) return;
+    const column = home.closest(
+      '[data-view-shell-aside], [data-view-shell-main]'
+    );
     if (active && active !== document.body && !column?.contains(active)) {
       return;
     }
@@ -776,7 +782,8 @@ export function NotificationsView(props: NotificationsViewProps) {
       // A stack answers for itself and for each notification unfolded from it.
       getKey: (item) => {
         const row = rowOf(item);
-        return row && row.count > 1 && !condensed() ? row.id : undefined;
+        const unfolds = row && row.count > 1 && !condensed() && !feedHost();
+        return unfolds ? row.id : undefined;
       },
       isExpanded: stacks.isExpanded,
       setExpanded: stacks.setExpanded,
@@ -946,8 +953,9 @@ export function NotificationsView(props: NotificationsViewProps) {
     );
   };
 
-  const listBody = () => (
-    <Switch>
+  /** What stands in for rows: loading, a failed load, or nothing to show. */
+  const listStates = () => (
+    <>
       <Match when={view().t === 'loading'}>
         <InboxListSkeleton />
       </Match>
@@ -983,6 +991,12 @@ export function NotificationsView(props: NotificationsViewProps) {
           />
         </div>
       </Match>
+    </>
+  );
+
+  const listBody = () => (
+    <Switch>
+      {listStates()}
       <Match when={view().t === 'ready'}>
         <div
           ref={setViewport}
@@ -1212,6 +1226,170 @@ export function NotificationsView(props: NotificationsViewProps) {
     </ViewShell.Root>
   );
 
+  const dockedLayout = () => (
+    <ViewShell.Root
+      asidePreferenceKey="notifications"
+      // Rows read as sentences, so the list starts wider than a nav rail.
+      aside={{
+        width: 360,
+        max: 480,
+        preserveDuringResize: false,
+      }}
+      // Narrow, the list and what it opens take turns.
+      asideList={{
+        open: props.calendarPreview.isOpen() || previewTarget() !== undefined,
+        onBack: () => closePreview(),
+      }}
+      main={{ preferredWidth: 640 }}
+      resizable
+    >
+      <ViewShell.Aside class="flex flex-col bg-panel">
+        <InboxListHeader
+          actions={
+            <>
+              {listActions()}
+              <InboxDisplayMenu
+                condensed={condensed()}
+                onCondensedChange={display.setCondensed}
+                onOpenSettings={() => props.onOpenSettings()}
+              />
+            </>
+          }
+        />
+        <div class="shrink-0 px-3 pb-1">
+          <InboxStatusTabs
+            ref={setStatusTabs}
+            status={filters.filters().status}
+            onChange={filters.setStatus}
+          />
+        </div>
+        <div
+          ref={listRoot}
+          role="grid"
+          aria-label={t('nav.notifications')}
+          aria-activedescendant={list.focus.key()}
+          tabIndex={0}
+          class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none"
+        >
+          {listBody()}
+        </div>
+      </ViewShell.Aside>
+      <ViewShell.Main class="overflow-hidden">
+        <NotificationsCalendarPaneProvider
+          value={{ refocus: props.calendarPreview.refocus }}
+        >
+          {/* A calendar event shows under the view's calendar route, which
+            loads lazily: suspend only this pane, so the list keeps its
+            place. */}
+          <Suspense>
+            <SplitRouter.Outlet
+              fallback={() => previewPane(() => <NotificationsNoneSelected />)}
+            />
+          </Suspense>
+        </NotificationsCalendarPaneProvider>
+      </ViewShell.Main>
+    </ViewShell.Root>
+  );
+
+  /** The row the list's keys are on, which the feed marks on its card. */
+  const focusedRowId = () => rowOf(list.focus.item())?.id;
+
+  /**
+   * The feed alone: one centered column of cards under the view's header,
+   * with no list beside it. Loading, a failed load and an empty inbox show in
+   * the same column.
+   */
+  const feedLayout = (host: Accessor<NotificationsFeedHost>) => (
+    <ViewShell.Root aside={false} main={{ min: 224 }}>
+      <ViewShell.Main class="overflow-hidden">
+        <ListHeader
+          title={
+            <div class="flex min-w-0 items-center gap-3">
+              <ViewSidebar.Title caret={false}>
+                {t('nav.notifications')}
+              </ViewSidebar.Title>
+              <InboxStatusTabs
+                inline
+                ref={setStatusTabs}
+                status={filters.filters().status}
+                onChange={filters.setStatus}
+              />
+            </div>
+          }
+        >
+          {listActions()}
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('notificationsInbox.settings')}
+            tooltip={t('notificationsInbox.settings')}
+            onClick={() => props.onOpenSettings()}
+          >
+            <GearIcon class="size-4" />
+          </Button>
+        </ListHeader>
+        <NotificationsCalendarPaneProvider
+          value={{ refocus: props.calendarPreview.refocus }}
+        >
+          {/* A link to the view's calendar route still shows its event here;
+            the feed itself opens events in the Calendar. */}
+          <Suspense>
+            <SplitRouter.Outlet
+              fallback={() => (
+                <Switch
+                  fallback={
+                    <div
+                      data-notifications-feed-status=""
+                      class="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col"
+                    >
+                      <Switch>{listStates()}</Switch>
+                    </div>
+                  }
+                >
+                  <Match when={view().t === 'ready'}>
+                    <NotificationsFeed
+                      ref={(handle) => {
+                        feedHandle = handle;
+                      }}
+                      rows={rows()}
+                      host={host()}
+                      selectedId={selection.selected()?.id}
+                      focusedId={focusedRowId()}
+                      previewId={
+                        blockTarget() ? selection.selected()?.id : undefined
+                      }
+                      preview={previewPane()}
+                      pendingDecision={rowActions.pending}
+                      onSelect={(row) => {
+                        dropMove();
+                        // The list's keys go on from the card's row.
+                        list.focus.set(row.id, { reason: 'pointer' });
+                        preview(row);
+                      }}
+                      onDone={(row) => markDone([row])}
+                      onOpen={(row, { newSplit }) => {
+                        markSeen(row);
+                        props.onOpen(row, { newSplit });
+                      }}
+                      onAction={(row, action) =>
+                        fireAndForget(
+                          rowActions.run(row, action),
+                          'notifications-inbox'
+                        )
+                      }
+                      onEscapeToList={focusList}
+                      onNearEnd={loadMoreFromFeed}
+                    />
+                  </Match>
+                </Switch>
+              )}
+            />
+          </Suspense>
+        </NotificationsCalendarPaneProvider>
+      </ViewShell.Main>
+    </ViewShell.Root>
+  );
+
   // One editor renders every card's text; without it each line of each card
   // builds its own.
   return (
@@ -1219,119 +1397,10 @@ export function NotificationsView(props: NotificationsViewProps) {
       <SplitPanel.Root>
         <SplitPanel.Body>
           <Show when={!isTouchDevice()} fallback={touchLayout()}>
-            <div ref={setShellFrame} class="size-full min-h-0 bg-panel">
-              <ViewShell.Root
-                asidePreferenceKey="notifications"
-                // Rows read as sentences, so the list starts wider than a nav
-                // rail.
-                aside={{
-                  width: 360,
-                  max: 480,
-                  preserveDuringResize: false,
-                }}
-                // Narrow, the list and what it opens take turns.
-                asideList={{
-                  open:
-                    props.calendarPreview.isOpen() ||
-                    previewTarget() !== undefined,
-                  onBack: () => closePreview(),
-                }}
-                main={{ preferredWidth: 640 }}
-                resizable
-              >
-                <ViewShell.Aside class="flex flex-col bg-panel">
-                  <InboxListHeader
-                    actions={
-                      <>
-                        {listActions()}
-                        <InboxDisplayMenu
-                          condensed={condensed()}
-                          onCondensedChange={display.setCondensed}
-                          onOpenSettings={() => props.onOpenSettings()}
-                        />
-                      </>
-                    }
-                  />
-                  <div class="shrink-0 px-3 pb-1">
-                    <InboxStatusTabs
-                      ref={setStatusTabs}
-                      status={filters.filters().status}
-                      onChange={filters.setStatus}
-                    />
-                  </div>
-                  <div
-                    ref={listRoot}
-                    role="grid"
-                    aria-label={t('nav.notifications')}
-                    aria-activedescendant={list.focus.key()}
-                    tabIndex={0}
-                    class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none"
-                  >
-                    {listBody()}
-                  </div>
-                </ViewShell.Aside>
-                <ViewShell.Main class="overflow-hidden">
-                  <NotificationsCalendarPaneProvider
-                    value={{ refocus: props.calendarPreview.refocus }}
-                  >
-                    {/* A calendar event shows under the view's calendar route,
-                      which loads lazily: suspend only this pane, so the list
-                      keeps its place. */}
-                    <Suspense>
-                      <SplitRouter.Outlet
-                        fallback={() => (
-                          // An empty list has no cards, so it keeps the idle
-                          // pane.
-                          <Show
-                            when={rows().length > 0 ? feedHost() : undefined}
-                            fallback={previewPane(() => (
-                              <NotificationsNoneSelected />
-                            ))}
-                          >
-                            {(host) => (
-                              <NotificationsFeed
-                                ref={(handle) => {
-                                  feedHandle = handle;
-                                }}
-                                rows={rows()}
-                                host={host()}
-                                selectedId={selection.selected()?.id}
-                                previewId={
-                                  blockTarget()
-                                    ? selection.selected()?.id
-                                    : undefined
-                                }
-                                preview={previewPane()}
-                                pendingDecision={rowActions.pending}
-                                onSelect={(row) => {
-                                  dropMove();
-                                  // The list's keys go on from the card's
-                                  // row, as after choosing the row itself.
-                                  list.focus.set(row.id, { reason: 'pointer' });
-                                  preview(row);
-                                }}
-                                onDone={(row) => markDone([row])}
-                                onOpen={(row, { newSplit }) => {
-                                  markSeen(row);
-                                  props.onOpen(row, { newSplit });
-                                }}
-                                onAction={(row, action) =>
-                                  fireAndForget(
-                                    rowActions.run(row, action),
-                                    'notifications-inbox'
-                                  )
-                                }
-                                onEscapeToList={focusList}
-                                onNearEnd={loadMoreFromFeed}
-                              />
-                            )}
-                          </Show>
-                        )}
-                      />
-                    </Suspense>
-                  </NotificationsCalendarPaneProvider>
-                </ViewShell.Main>
-              </ViewShell.Root>
+            <div class="size-full min-h-0 bg-panel">
+              <Show when={feedHost()} fallback={dockedLayout()}>
+                {(host) => feedLayout(host)}
+              </Show>
             </div>
           </Show>
         </SplitPanel.Body>

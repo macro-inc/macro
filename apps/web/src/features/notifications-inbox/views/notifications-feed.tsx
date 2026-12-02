@@ -39,7 +39,6 @@ import {
 } from '../primitives/feed-card';
 import { rowButtons } from '../primitives/row-actions';
 import { InboxRowAvatar } from './inbox-row-avatar';
-import { CollapsedListTopBar } from './notifications-none-selected';
 
 /** Distance from the end of the feed, in pixels, that loads the next page. */
 const LOAD_MORE_DISTANCE_PX = 300;
@@ -51,14 +50,18 @@ const FEED_TOP_PADDING_PX = 16;
 export type NotificationsFeedHandle = {
   /** Put the keyboard in a row's reply box, once its card has mounted it. */
   focusReply: (rowId: string) => void;
+  /** The feed's scroller, which holds the keyboard between cards. */
+  scroller: () => HTMLElement | undefined;
 };
 
 export type NotificationsFeedProps = {
-  /** The list's rows, in its order and under its filters. */
+  /** The inbox's rows, in its order and under its filters. */
   rows: readonly NotificationInboxRow[];
   host: NotificationsFeedHost;
   /** The row the view shows; its card is outlined and scrolled into view. */
   selectedId: string | undefined;
+  /** The row the keyboard is on; its card is marked and scrolled into view. */
+  focusedId: string | undefined;
   /**
    * The row whose card embeds `preview`. A conversation's card needs none: its
    * messages and reply box are the preview.
@@ -68,15 +71,15 @@ export type NotificationsFeedProps = {
   preview: JSX.Element;
   /** The decision in flight for a row, which disables its buttons. */
   pendingDecision: (rowId: string) => InboxDecision | undefined;
-  /** Show a row, as choosing it in the list does. */
+  /** Show a row: a press on its card, or the keyboard in its reply box. */
   onSelect: (row: NotificationInboxRow) => void;
   onDone: (row: NotificationInboxRow) => void;
   /** Open what a row is about in place of the inbox, or beside it. */
   onOpen: (row: NotificationInboxRow, options: { newSplit: boolean }) => void;
   onAction: (row: NotificationInboxRow, action: InboxRowAction) => void;
-  /** Esc from a reply box returns the keyboard to the list. */
+  /** Esc from a reply box returns the keyboard to the feed. */
   onEscapeToList: () => void;
-  /** The feed was scrolled near its end. */
+  /** The feed's end is near: scrolled to, or never past the viewport. */
   onNearEnd: () => void;
   ref?: (handle: NotificationsFeedHandle) => void;
 };
@@ -90,12 +93,12 @@ const sameTarget = (
 ) => a?.channelId === b?.channelId && a?.threadId === b?.threadId;
 
 /**
- * The feed of cards beside the notifications list: one card per row, in the
- * list's order, with what each notification says and, for a conversation, the
- * channel input to answer it in place. Only cards in or near view are mounted,
- * so only their reply boxes exist; the shown row's card and the one holding
- * the keyboard stay mounted. Mounting a card reads nothing: a row is marked
- * seen when it is shown, as in the list.
+ * The notifications inbox as one centered feed of cards: one card per row, in
+ * the inbox's order, with what each notification says and, for a conversation,
+ * the channel input to answer it in place. Only cards in or near view are
+ * mounted, so only their reply boxes exist; the shown row's card, the one the
+ * list's keys are on and the one holding the keyboard stay mounted. Mounting a
+ * card reads nothing: a row is marked seen when it is shown, as in the list.
  */
 export function NotificationsFeed(props: NotificationsFeedProps) {
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
@@ -150,38 +153,40 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
     focusOnceShown(composer);
   };
   const releaseComposer = (rowId: string) => composers.delete(rowId);
-  props.ref?.({ focusReply });
+  props.ref?.({ focusReply, scroller });
 
   // The card holding the keyboard stays mounted while it scrolls out of view.
   const [focusedId, setFocusedId] = createSignal<string>();
   const keepMounted = createMemo(() => {
     const ids = rowIds();
-    const kept = [props.selectedId, focusedId()]
+    const kept = [props.selectedId, props.focusedId, focusedId()]
       .map((id) => (id === undefined ? -1 : ids.indexOf(id)))
       .filter((index) => index >= 0);
     return [...new Set(kept)];
   });
 
-  // Showing a row, from the list, the keyboard or history, brings its card
-  // into view. The scroll waits a frame, so a card that just grew an embedded
-  // preview is measured first.
-  const selectedIsListed = createMemo(
-    () => props.selectedId !== undefined && rowIds().includes(props.selectedId)
-  );
-  createEffect(
-    on(
-      [() => props.selectedId, selectedIsListed, virtualizer],
-      ([selectedId, listed, handle]) => {
-        if (selectedId === undefined || !listed || !handle) return;
-        const index = rowIds().indexOf(selectedId);
+  // Showing a row, from the keyboard or history, or moving the list's keys
+  // to it, brings its card into view. The scroll waits a frame, so a card that
+  // just grew an embedded preview is measured first.
+  const bringIntoView = (rowId: () => string | undefined) => {
+    const isListed = createMemo(() => {
+      const id = rowId();
+      return id !== undefined && rowIds().includes(id);
+    });
+    createEffect(
+      on([rowId, isListed, virtualizer], ([id, listed, handle]) => {
+        if (id === undefined || !listed || !handle) return;
+        const index = rowIds().indexOf(id);
 
         const frame = requestAnimationFrame(() =>
           handle.scrollToIndex(index, { align: 'nearest' })
         );
         onCleanup(() => cancelAnimationFrame(frame));
-      }
-    )
-  );
+      })
+    );
+  };
+  bringIntoView(() => props.selectedId);
+  bringIntoView(() => props.focusedId);
 
   const checkNearEnd = () => {
     const container = scroller();
@@ -190,84 +195,90 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
       container.scrollHeight - container.scrollTop - container.clientHeight;
     if (distance < LOAD_MORE_DISTANCE_PX) props.onNearEnd();
   };
+  // Nothing scrolls while the loaded cards end above the fold, so each page
+  // is checked as it lands, once its cards are laid out.
+  createEffect(
+    on([rowIds, scroller], () => {
+      const frame = requestAnimationFrame(checkNearEnd);
+      onCleanup(() => cancelAnimationFrame(frame));
+    })
+  );
 
   return (
-    <>
-      <CollapsedListTopBar />
+    <div
+      ref={setScroller}
+      role="feed"
+      aria-label={t('notificationsInbox.feedLabel')}
+      data-notifications-feed=""
+      // A press on a card leaves the keyboard here, inside the split, so
+      // the list's keys still answer.
+      tabIndex={-1}
+      class="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none"
+      onScroll={checkNearEnd}
+    >
       <div
-        ref={setScroller}
-        role="feed"
-        aria-label={t('notificationsInbox.feedLabel')}
-        data-notifications-feed=""
-        // A press on a card leaves the keyboard here, inside the split, so
-        // the list's keys still answer, as in the preview's frame.
-        tabIndex={-1}
-        class="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none"
-        onScroll={checkNearEnd}
+        class="mx-auto w-full max-w-3xl px-6 pb-8"
+        style={{ 'padding-top': `${FEED_TOP_PADDING_PX}px` }}
       >
-        <div
-          class="mx-auto w-full max-w-3xl px-6 pb-8"
-          style={{ 'padding-top': `${FEED_TOP_PADDING_PX}px` }}
+        <Virtualizer
+          ref={setVirtualizer}
+          data={rowIds()}
+          scrollRef={scroller()}
+          startMargin={FEED_TOP_PADDING_PX}
+          itemSize={CARD_HEIGHT_ESTIMATE_PX}
+          keepMounted={keepMounted()}
         >
-          <Virtualizer
-            ref={setVirtualizer}
-            data={rowIds()}
-            scrollRef={scroller()}
-            startMargin={FEED_TOP_PADDING_PX}
-            itemSize={CARD_HEIGHT_ESTIMATE_PX}
-            keepMounted={keepMounted()}
-          >
-            {(rowId) => (
-              <Show when={rowsById().get(rowId)}>
-                {(row) => (
-                  <div
-                    class="pb-4"
-                    onFocusIn={() => setFocusedId(rowId)}
-                    onFocusOut={(event) => {
-                      const next = event.relatedTarget;
-                      if (
-                        next instanceof Node &&
-                        event.currentTarget.contains(next)
-                      ) {
-                        return;
-                      }
-                      setFocusedId((current) =>
-                        current === rowId ? undefined : current
-                      );
-                    }}
-                  >
-                    <FeedRowCard
-                      row={row()}
-                      host={props.host}
-                      selected={props.selectedId === rowId}
-                      embedsPreview={props.previewId === rowId}
-                      preview={props.preview}
-                      sentReplies={sentReplies[rowId] ?? []}
-                      pendingDecision={props.pendingDecision(rowId)}
-                      onSelect={() => props.onSelect(row())}
-                      onDone={() => props.onDone(row())}
-                      onOpen={(options) => props.onOpen(row(), options)}
-                      onAction={(action) => props.onAction(row(), action)}
-                      onEscapeToList={props.onEscapeToList}
-                      onComposerReady={(composer) =>
-                        registerComposer(rowId, composer)
-                      }
-                      onComposerGone={() => releaseComposer(rowId)}
-                      onSent={(reply) =>
-                        setSentReplies(rowId, (replies = []) => [
-                          ...replies,
-                          reply,
-                        ])
-                      }
-                    />
-                  </div>
-                )}
-              </Show>
-            )}
-          </Virtualizer>
-        </div>
+          {(rowId) => (
+            <Show when={rowsById().get(rowId)}>
+              {(row) => (
+                <div
+                  class="pb-4"
+                  onFocusIn={() => setFocusedId(rowId)}
+                  onFocusOut={(event) => {
+                    const next = event.relatedTarget;
+                    if (
+                      next instanceof Node &&
+                      event.currentTarget.contains(next)
+                    ) {
+                      return;
+                    }
+                    setFocusedId((current) =>
+                      current === rowId ? undefined : current
+                    );
+                  }}
+                >
+                  <FeedRowCard
+                    row={row()}
+                    host={props.host}
+                    selected={props.selectedId === rowId}
+                    focused={props.focusedId === rowId}
+                    embedsPreview={props.previewId === rowId}
+                    preview={props.preview}
+                    sentReplies={sentReplies[rowId] ?? []}
+                    pendingDecision={props.pendingDecision(rowId)}
+                    onSelect={() => props.onSelect(row())}
+                    onDone={() => props.onDone(row())}
+                    onOpen={(options) => props.onOpen(row(), options)}
+                    onAction={(action) => props.onAction(row(), action)}
+                    onEscapeToList={props.onEscapeToList}
+                    onComposerReady={(composer) =>
+                      registerComposer(rowId, composer)
+                    }
+                    onComposerGone={() => releaseComposer(rowId)}
+                    onSent={(reply) =>
+                      setSentReplies(rowId, (replies = []) => [
+                        ...replies,
+                        reply,
+                      ])
+                    }
+                  />
+                </div>
+              )}
+            </Show>
+          )}
+        </Virtualizer>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -275,6 +286,8 @@ type FeedRowCardProps = {
   row: NotificationInboxRow;
   host: NotificationsFeedHost;
   selected: boolean;
+  /** Whether the list's keys are on the card's row. */
+  focused: boolean;
   /** Whether the card embeds `preview`, the view's preview of its row. */
   embedsPreview: boolean;
   preview: JSX.Element;
@@ -332,6 +345,7 @@ function FeedRowCard(props: FeedRowCardProps) {
       label={label()}
       unseen={props.row.unseen}
       selected={props.selected}
+      focused={props.focused}
       onSelect={select}
       onDone={props.onDone}
       actions={
