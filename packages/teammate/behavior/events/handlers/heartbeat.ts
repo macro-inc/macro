@@ -4,10 +4,14 @@ import type { Fired } from '@macro-inc/muppet/utilities/schedules';
 import { instant } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import { budgetNotice, budgetRefused } from '../../agent/budget.ts';
+import type { Wakes } from '../../agent/wakes.ts';
+import type { Chat } from '../../capabilities/chat/macro.ts';
+import { deliveryIn, type Receipts } from '../../capabilities/chat/receipts.ts';
 import { logs, type Paths } from '../../capabilities/heartbeat/config.ts';
 import { beatOf, type Needs } from '../../capabilities/heartbeat/live.ts';
 import { lateLine, lateRequest } from '../../capabilities/heartbeat/prompt.ts';
 import {
+  Act,
   actionOf,
   tick,
   watched,
@@ -43,7 +47,53 @@ type HeartbeatNeeds = Needs &
     readonly stuckChecks: {
       readonly push: (check: StuckCheck) => Promise<void>;
     };
+    /** For a wake that owes the owner a DM: where that DM is, and what the wake sent. */
+    readonly chat: Pick<Chat, 'dm' | 'dmChannel'>;
+    readonly receipts: Pick<Receipts, 'of' | 'clear'>;
+    readonly wakes: Pick<Wakes, 'of'>;
   };
+
+/** How long a wake that owed the owner a DM and sent none waits before its next try. */
+const retryAfter = Temporal.Duration.from({ minutes: 1 });
+
+/**
+ * After a wake that owed the owner a DM: whether it posted one there, by its
+ * own receipts. One that didn't is not done: it is set to wake again, or,
+ * after its last try, the owner is sent the fallback with no model. Returns
+ * what the span records as the delivery.
+ */
+const settleOwedDm = async (
+  context: Pick<
+    HeartbeatNeeds,
+    'chat' | 'receipts' | 'wakes' | 'schedules' | 'config' | 'clock'
+  >,
+  fired: Fired,
+  owed: NonNullable<Act['owesOwnerDm']>
+): Promise<'posted' | 'retrying' | 'fallback'> => {
+  const { chat, receipts, wakes, schedules, config, clock } = context;
+  const wakeId = wakes.of(fired);
+  const sent = wakeId === undefined ? [] : await receipts.of(wakeId);
+  if (wakeId !== undefined) await receipts.clear(wakeId);
+  const dm = await chat.dmChannel(config.owner);
+  if (deliveryIn(sent, dm) === 'posted') return 'posted';
+  if (owed.attempt < owed.tries) {
+    // The same schedule again, one try on, as a one-shot a minute out.
+    const { traceparent, ...act } = Act.parse(fired.data);
+    const set = await schedules.set(fired.name, {
+      at: clock.now().add(retryAfter).toString(),
+      why: `try ${owed.attempt + 1} of ${owed.tries}: the last wake owed the owner a DM and sent none`,
+      data: {
+        ...act,
+        ...(traceparent === undefined ? {} : { traceparent }),
+        owesOwnerDm: { ...owed, attempt: owed.attempt + 1 },
+      },
+    });
+    if (set.kind === 'invalid') throw new Error(set.error);
+    return 'retrying';
+  }
+  await chat.dm(config.owner, owed.fallback);
+  return 'fallback';
+};
 
 /**
  * Whether a check on stale work may wake the agent now, within the same
@@ -209,11 +259,24 @@ export const heartbeatHandlers = (
                 if (fired.late === true) span.set('agent.schedule.late', true);
                 const woke = await context.wake(text);
                 recordOutcome(span, 'agent.schedule', woke);
-                return woke;
+                const owed = action.owesOwnerDm;
+                if (owed === undefined) {
+                  if (woke.kind === 'done') await finish();
+                  return;
+                }
+                // Done only once the owner has their DM, whatever the wake
+                // said of itself.
+                span.set('agent.schedule.attempt', owed.attempt);
+                const settled = await settleOwedDm(context, fired, owed);
+                span.set('agent.schedule.owner_dm', settled);
+                if (settled !== 'posted') {
+                  span.set('agent.schedule.outcome', 'not_posted');
+                  span.fail?.('not_posted');
+                }
+                if (settled !== 'retrying') await finish();
               },
               action.traceparent
             )
-            .then((woke) => (woke.kind === 'done' ? finish() : undefined))
             .catch(() => undefined)
         );
       }

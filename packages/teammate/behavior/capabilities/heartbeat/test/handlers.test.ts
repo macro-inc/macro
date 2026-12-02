@@ -21,6 +21,7 @@ import { state as makeState } from '../../../context/state.ts';
 import { watchedRing } from '../../../context/telemetry.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { heartbeatHandlers } from '../../../events/handlers/heartbeat.ts';
+import type { Receipt } from '../../chat/receipts.ts';
 import { logs, paths } from '../config.ts';
 import type { HeartbeatContext } from '../context.ts';
 import { heartbeatCapabilities } from '../index.ts';
@@ -30,6 +31,7 @@ import type { StuckCheck } from '../stuck.ts';
 
 const root = '/agent';
 const owner = 'macro|owner@example.com';
+const ownerDm = 'dm-owner';
 const ok = (stdout = ''): Ran => ({ code: 0, stdout, stderr: '' });
 const no: Ran = { code: 1, stdout: '', stderr: '' };
 
@@ -133,11 +135,35 @@ const setup = (trace: Trace = passthrough) => {
     awake: new Map(),
   };
 
-  const wakes: { request: string; end: (woke: Woke) => void }[] = [];
+  const wakes: {
+    request: string;
+    end: (woke: Woke) => void;
+    /** The wake's script posts in the owner's DM, leaving its receipt. */
+    dmOwner: () => void;
+  }[] = [];
+  /** Each wake's id, by the event's payload, and what each wake sent. */
+  const wakeIds = new WeakMap<object, string>();
+  const receipts = new Map<string, Receipt[]>();
   const agent: Agent = {
-    wake: ({ request }) =>
+    wake: ({ request, event }) =>
       new Promise<Woke>((end) => {
-        wakes.push({ request, end });
+        const id = `wake-${wakes.length + 1}`;
+        if (typeof event.payload === 'object' && event.payload !== null)
+          wakeIds.set(event.payload, id);
+        wakes.push({
+          request,
+          end,
+          dmOwner: () =>
+            receipts.set(id, [
+              ...(receipts.get(id) ?? []),
+              {
+                kind: 'post',
+                channelId: ownerDm,
+                messageId: 'hello',
+                at: '2026-11-09T15:00:01Z',
+              },
+            ]),
+        });
       }),
   };
   const sent: string[] = [];
@@ -165,8 +191,24 @@ const setup = (trace: Trace = passthrough) => {
       chat: {
         dm: async (userId: string, text: string) => {
           sent.push(`${userId}: ${text}`);
-          return { channelId: 'c', messageId: 'm' };
+          return { channelId: ownerDm, messageId: 'm' };
         },
+        dmChannel: async (userId: string) => {
+          if (userId !== owner) throw new Error(`no DM with ${userId}`);
+          return ownerDm;
+        },
+      },
+      receipts: {
+        of: async (id: string) => receipts.get(id) ?? [],
+        clear: async (id: string) => {
+          receipts.delete(id);
+        },
+      },
+      wakes: {
+        of: (payload: unknown) =>
+          typeof payload === 'object' && payload !== null
+            ? wakeIds.get(payload)
+            : undefined,
       },
     })
     .use(heartbeatCapabilities)
@@ -473,5 +515,94 @@ test('a failed scheduled wake marks its span failed with the category only', asy
   box.wakes[0]?.end({ kind: 'failed', error: 'the secret text of an error' });
   await box.settle();
   expect(failed).toEqual(['error']);
+  await box.stop();
+});
+
+const hello = { fallback: 'Hi, I am your new agent.', tries: 2 } as const;
+
+test('a wake that owes the owner a DM and posts it is done, and its one-shot leaves', async () => {
+  const recording = recordingTrace();
+  const box = setup(recording.trace);
+  await box.schedules.set('introduce', { at: '2026-11-09T15:00:00Z' });
+  await box.fire('introduce', {
+    wake: 'say hello',
+    owesOwnerDm: { ...hello, attempt: 1 },
+  });
+  await box.settle();
+  box.wakes[0]?.dmOwner();
+  box.wakes[0]?.end({ kind: 'done', reply: '' });
+  await box.settle();
+
+  expect(await box.schedules.list()).toEqual([]);
+  expect(box.sent).toEqual([]);
+  const [wake] = recording.spans.filter(
+    ({ name }) => name === 'agent.scheduled_wake'
+  );
+  expect(wake?.attributes).toMatchObject({
+    'agent.schedule.outcome': 'done',
+    'agent.schedule.owner_dm': 'posted',
+    'agent.schedule.attempt': 1,
+  });
+  await box.stop();
+});
+
+test('a wake that owes the owner a DM and ends without one is not done: it is tried again, then the owner gets the fallback', async () => {
+  const failed: string[] = [];
+  const recording = recordingTrace();
+  const trace: Trace = (name, run, parent) =>
+    recording.trace(
+      name,
+      (span) => run({ ...span, fail: (category) => failed.push(category) }),
+      parent
+    );
+  const box = setup(trace);
+  await box.schedules.set('introduce', { at: '2026-11-09T15:00:00Z' });
+  await box.fire('introduce', {
+    wake: 'say hello',
+    owesOwnerDm: { ...hello, attempt: 1 },
+  });
+  await box.settle();
+  // The wake says it is done, but nothing reached the owner.
+  box.wakes[0]?.end({ kind: 'done', reply: '' });
+  await box.settle();
+
+  const [retry] = await box.schedules.list();
+  expect(retry?.name).toBe('introduce');
+  expect(retry?.schedule).toMatchObject({
+    at: '2026-11-09T15:01:00Z',
+    data: { wake: 'say hello', owesOwnerDm: { ...hello, attempt: 2 } },
+  });
+  expect(box.sent).toEqual([]);
+
+  // The last try fails outright: the owner is sent the fallback, and it leaves.
+  await box.fire('introduce', retry?.schedule.data);
+  await box.settle();
+  expect(box.wakes.map(({ request }) => request)).toEqual([
+    'say hello',
+    'say hello',
+  ]);
+  box.wakes[1]?.end({ kind: 'failed', error: 'the model was unreachable' });
+  await box.settle();
+  expect(box.sent.filter((line) => line.startsWith(owner))).toEqual([
+    `${owner}: ${hello.fallback}`,
+  ]);
+  expect(await box.schedules.list()).toEqual([]);
+
+  const spans = recording.spans.filter(
+    ({ name }) => name === 'agent.scheduled_wake'
+  );
+  expect(spans.map(({ attributes }) => attributes)).toEqual([
+    expect.objectContaining({
+      'agent.schedule.outcome': 'not_posted',
+      'agent.schedule.owner_dm': 'retrying',
+      'agent.schedule.attempt': 1,
+    }),
+    expect.objectContaining({
+      'agent.schedule.outcome': 'not_posted',
+      'agent.schedule.owner_dm': 'fallback',
+      'agent.schedule.attempt': 2,
+    }),
+  ]);
+  expect(failed).toEqual(['not_posted', 'error', 'not_posted']);
   await box.stop();
 });
