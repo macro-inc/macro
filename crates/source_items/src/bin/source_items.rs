@@ -90,13 +90,20 @@ async fn connect(url: &str, on: Server) -> Result<PgPool, rootcause::Report> {
         .application_name(APPLICATION_NAME)
         // sqlx would log the audit's whole statement as slow; the run prints its timing.
         .disable_statement_logging();
-    let mut first = tokio::time::timeout(FIRST_CONNECT_TIMEOUT, options.connect())
-        .await
-        .map_err(|_| {
-            rootcause::report!("DATABASE_URL did not answer within {FIRST_CONNECT_TIMEOUT:?}")
-        })??;
-    let reached = server(source_items::status::in_recovery(&mut first).await?);
-    first.close().await?;
+    // Dropping the future on timeout drops the connection with it.
+    let check = async {
+        let mut first = options.connect().await?;
+        let in_recovery = source_items::status::in_recovery(&mut first).await?;
+        first.close().await?;
+        Ok::<_, sqlx::Error>(in_recovery)
+    };
+    let reached = server(
+        tokio::time::timeout(FIRST_CONNECT_TIMEOUT, check)
+            .await
+            .map_err(|_| {
+                rootcause::report!("DATABASE_URL did not answer within {FIRST_CONNECT_TIMEOUT:?}")
+            })??,
+    );
     if reached != on {
         return Err(rootcause::report!(
             "DATABASE_URL reaches a {}, not the {} --on names",
