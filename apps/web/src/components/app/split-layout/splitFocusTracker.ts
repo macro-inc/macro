@@ -1,4 +1,4 @@
-import { activeElement } from '@app/signal/focus';
+import { activeElement, lastFocusChangeAt } from '@app/signal/focus';
 import { splitContainerSelector } from '@core/dom-selectors';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { isEditableInput } from '@core/util/isEditableInput';
@@ -36,6 +36,8 @@ export function createSplitFocusTracker(props: {
   splits: Accessor<ReadonlyArray<SplitState>>;
 }) {
   const DEBOUNCE = 40;
+  // How long after an activation a focus change is taken as part of it.
+  const ACTIVATION_SETTLE_MS = DEBOUNCE + 50;
   const activeSplitId = () => props.splitManager.activeSplitId();
 
   const currentSplitsIds = () => new Set(props.splits().map((s) => s.id));
@@ -174,7 +176,6 @@ export function createSplitFocusTracker(props: {
   // the button in the old split might trigger another focus event and re-active the old split.
   let focusTimeout: ReturnType<typeof setTimeout> | undefined;
   let activateTimeout: ReturnType<typeof setTimeout> | undefined;
-  let lastProgrammaticActivation = 0;
 
   // Disposal must cancel pending debounced work so it cannot focus stale
   // panels or activate splits on a torn-down manager after unmount.
@@ -206,13 +207,6 @@ export function createSplitFocusTracker(props: {
     )
   );
 
-  /** Track when splits are programmatically activated */
-  createEffect(
-    on(activeSplitId, () => {
-      lastProgrammaticActivation = Date.now();
-    })
-  );
-
   /** Listens for focus changes on the document */
   createEffect(
     on(activeElement, (element) => {
@@ -231,12 +225,15 @@ export function createSplitFocusTracker(props: {
       }
 
       activateTimeout = setTimeout(() => {
-        const timeSinceActivation = Date.now() - lastProgrammaticActivation;
-
-        // If a split was just programmatically activated, ignore this focus change
-        if (timeSinceActivation < DEBOUNCE + 50) {
-          return;
-        }
+        // Only focus that moved well after the latest activation claims it.
+        // Focus that moved before (the press that opened a new split) was
+        // already answered by that activation, and focus a menu or dialog
+        // hands back to its trigger just after it isn't the person moving.
+        // Effects can run long after both while a split renders, so this
+        // compares when they happened, not when they're seen.
+        const sinceActivation =
+          lastFocusChangeAt() - props.splitManager.lastActivatedAt();
+        if (sinceActivation < ACTIVATION_SETTLE_MS) return;
 
         activateFocusedSplit(element);
       }, DEBOUNCE);
