@@ -219,6 +219,18 @@ describe('PR gateway updates', () => {
     });
 
     await handlePullRequestUpdated(personal);
+    let finish!: (value: ForeignEntity) => void;
+    const request = queryClient.fetchQuery({
+      queryKey: byKey,
+      queryFn: () =>
+        new Promise<ForeignEntity>((resolve) => {
+          finish = resolve;
+        }),
+    });
+    const settled = request.then(
+      (value) => ({ value }),
+      (error: unknown) => ({ error })
+    );
     await handlePullRequestUpdated(team);
 
     expect(queryClient.getQueryData(teamKey)).toEqual(team);
@@ -232,6 +244,10 @@ describe('PR gateway updates', () => {
         storedForAuthEntity: team.storedForAuthEntity,
       })
     ).toMatchObject({ sourceMetadata: { status: 'merged' } });
+    const newestPersonal = { ...personal, updatedAt: '2026-09-14T00:04:00Z' };
+    finish(newestPersonal);
+    expect(await settled).toEqual({ value: newestPersonal });
+    expect(queryClient.getQueryData(byKey)).toEqual(newestPersonal);
   });
 
   it('updates the shared key while retaining a newer by-id snapshot', async () => {

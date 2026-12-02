@@ -78,10 +78,18 @@ export async function handlePullRequestUpdated(
     },
   });
 
-  // Cancel only raw record lookups before publishing the saved snapshot.
+  // Preserve lookups for newer snapshots that this push will not replace.
   // Typed detail, checks, and stats reads drain independently below.
   await Promise.all(
-    keys.map((queryKey) => queryClient.cancelQueries({ queryKey, exact: true }))
+    keys
+      .filter((_, index) => {
+        const current = cached[index];
+        return (
+          !current ||
+          Date.parse(current.updatedAt) <= Date.parse(snapshot.updatedAt)
+        );
+      })
+      .map((queryKey) => queryClient.cancelQueries({ queryKey, exact: true }))
   );
   if (!isCurrentQueryAccount(account)) return;
   snapshot = newestRecordSnapshot(
