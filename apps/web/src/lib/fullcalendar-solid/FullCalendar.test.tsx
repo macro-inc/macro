@@ -3,6 +3,15 @@
  */
 
 import {
+  CalendarPageRenderer,
+  type CalendarPageRenderHandle,
+} from '@app/features/calendar/components/CalendarPageRenderer';
+import { calendarPageDateInfo } from '@app/features/calendar/core/page-range';
+import type {
+  CalendarEvent,
+  CalendarGridPeriodView,
+} from '@app/features/calendar/types';
+import {
   Calendar,
   type DatesSetArg,
   type EventContentArg,
@@ -19,7 +28,25 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FullCalendar, useFullCalendar } from './FullCalendar';
 
+class HostResizeObserver implements ResizeObserver {
+  static instances: HostResizeObserver[] = [];
+  targets = new Set<Element>();
+  constructor(readonly callback: ResizeObserverCallback) {
+    HostResizeObserver.instances.push(this);
+  }
+  observe(target: Element) {
+    this.targets.add(target);
+  }
+  unobserve(target: Element) {
+    this.targets.delete(target);
+  }
+  disconnect() {
+    this.targets.clear();
+  }
+}
 beforeEach(() => {
+  HostResizeObserver.instances = [];
+  vi.stubGlobal('ResizeObserver', HostResizeObserver);
   vi.stubGlobal(
     'requestAnimationFrame',
     vi.fn(() => 1)
@@ -28,6 +55,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -283,6 +311,173 @@ describe('FullCalendar Solid connector', () => {
         'Updated Planning'
       );
     });
+  });
+
+  it('remeasures Month after container-only resizes and cancels pending work on unmount', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      window.setTimeout(() => callback(performance.now()), 16)
+    );
+    vi.stubGlobal('cancelAnimationFrame', window.clearTimeout);
+    const updateSize = vi.spyOn(Calendar.prototype, 'updateSize');
+    const { unmount } = render(() => (
+      <FullCalendar.Root
+        plugins={[dayGridPlugin]}
+        initialView="dayGridMonth"
+        initialDate="2025-02-15"
+        fixedWeekCount={false}
+        height="100%"
+        dayMaxEvents
+        expandRows
+        headerToolbar={false}
+        handleWindowResize={false}
+      >
+        <FullCalendar.Host data-testid="resizing-host" />
+      </FullCalendar.Root>
+    ));
+    const host = screen.getByTestId('resizing-host');
+    const observer = HostResizeObserver.instances.find((candidate) =>
+      candidate.targets.has(host)
+    );
+    expect(observer).toBeDefined();
+    if (!observer) throw new Error('Host size must invalidate Month geometry');
+    updateSize.mockClear();
+    for (const height of [450, 600, 300]) {
+      observer.callback(
+        [
+          {
+            target: host,
+            contentRect: new DOMRect(0, 0, 700, height),
+            borderBoxSize: [],
+            contentBoxSize: [],
+            devicePixelContentBoxSize: [],
+          },
+        ],
+        observer
+      );
+      vi.advanceTimersByTime(16);
+      expect(updateSize).toHaveBeenCalledTimes(1);
+      updateSize.mockClear();
+    }
+    observer.callback(
+      [
+        {
+          target: host,
+          contentRect: new DOMRect(0, 0, 350, 300),
+          borderBoxSize: [],
+          contentBoxSize: [],
+          devicePixelContentBoxSize: [],
+        },
+      ],
+      observer
+    );
+    unmount();
+    vi.advanceTimersByTime(16);
+    expect(updateSize).not.toHaveBeenCalled();
+    expect(observer.targets.size).toBe(0);
+  });
+
+  const cachedEvent: CalendarEvent = {
+    id: 'month-event',
+    eventId: 'month-event',
+    occurrenceKey: '2026-11-02T09:00:00Z',
+    isCancelled: false,
+    isReadOnly: false,
+    guestPolicy: {
+      canModify: false,
+      canInviteOthers: true,
+      canSeeOtherGuests: true,
+    },
+    viewerCan: {
+      editDetails: false,
+      inviteGuests: false,
+      removeGuests: false,
+      setGuestPolicy: false,
+      rsvp: true,
+      organize: false,
+    },
+    attendees: [],
+    recurrenceLines: [],
+    sourceCalendarIds: ['calendar-1'],
+    calendarId: 'calendar-1',
+    title: 'Planning',
+    start: '2026-11-02T09:00:00Z',
+    end: '2026-11-02T10:00:00Z',
+    allDay: false,
+    calendar: { id: 'calendar', name: 'Calendar', color: '#517be6' },
+    visibleCalendars: [],
+  };
+
+  it('keeps one real grid while dates, event data, interaction, and view types change', () => {
+    const mounted = vi.spyOn(Calendar.prototype, 'render');
+    const destroyed = vi.spyOn(Calendar.prototype, 'destroy');
+    const [date, setDate] = createSignal(new Date(2026, 10, 1));
+    const [view, setView] = createSignal<CalendarGridPeriodView>('timeGridDay');
+    const [interactive, setInteractive] = createSignal(true);
+    const [events, setEvents] = createSignal<CalendarEvent[]>([]);
+    let handle: CalendarPageRenderHandle | undefined;
+    const { container, unmount } = render(() => (
+      <CalendarPageRenderer
+        date={date()}
+        interactive={interactive()}
+        dateInfo={calendarPageDateInfo(date(), view(), {
+          weekStartsOn: 0,
+          showWeekends: true,
+          phone: false,
+        })}
+        events={events()}
+        eventsById={new Map(events().map((event) => [event.id, event]))}
+        settings={{
+          initialView: view(),
+          showWeekends: true,
+          weekStartsOn: 0,
+          timeFormat: '24-hour',
+          useNarrowDayHeaders: false,
+          useNarrowEventContent: false,
+        }}
+        selection={{ color: 'blue' }}
+      >
+        {(grid) => {
+          handle = grid;
+          return null;
+        }}
+      </CalendarPageRenderer>
+    ));
+    const host = container.querySelector('.calendar-view-host');
+    const api = handle?.api();
+    expect(mounted).toHaveBeenCalledTimes(1);
+    for (const day of [2, 1, 2]) {
+      setEvents(day === 2 ? [cachedEvent] : []);
+      setDate(new Date(2026, 10, day));
+      setInteractive(!interactive());
+      expect(handle?.api()).toBe(api);
+      expect(api?.getDate()).toEqual(new Date(2026, 10, day));
+      expect(container.querySelector('.calendar-view-host')).toBe(host);
+      expect(api?.getEvents().map((event) => event.id)).toEqual(
+        day === 2 ? ['month-event'] : []
+      );
+      expect(container.querySelectorAll('.fc')).toHaveLength(1);
+      expect(container.querySelectorAll('.fc-col-header')).toHaveLength(1);
+      expect(container.querySelectorAll('.fc-timegrid-slots')).toHaveLength(1);
+    }
+    expect(destroyed).not.toHaveBeenCalled();
+    for (const next of [
+      'dayGridMonth',
+      'timeGridWeek',
+      'timeGridThreeDay',
+      'timeGridDay',
+    ] as const) {
+      const previous = handle?.api();
+      setView(next);
+      expect(handle?.api()).not.toBe(previous);
+      expect(handle?.api()?.view.type).toBe(next);
+      expect(container.querySelectorAll('.fc')).toHaveLength(1);
+      expect(container.querySelectorAll('.fc-col-header')).toHaveLength(1);
+    }
+    expect(mounted).toHaveBeenCalledTimes(5);
+    expect(destroyed).toHaveBeenCalledTimes(4);
+    unmount();
+    expect(destroyed).toHaveBeenCalledTimes(5);
   });
 
   it('destroys FullCalendar and disposes registered content on unmount', () => {

@@ -553,6 +553,16 @@ async fn a_purchase_burst_spreads_over_hosts_and_pressure_hibernates_only_idle_c
                 && reading.cpu_usage_microseconds == 2_000_000),
         "{readings:?}"
     );
+    // And kept those guests' awake minutes for billing: at least the minutes
+    // they were read in.
+    let awake = sqlx::query_scalar!(
+        r#"SELECT COALESCE(sum(bit_count(minutes)), 0)::bigint AS "awake!" FROM hosted_runtime_awake_hour WHERE computer_id = ANY($1)"#,
+        &pressured.iter().map(|id| id.as_uuid()).collect::<Vec<_>>(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(awake >= 12, "{awake}");
 
     // Its team powers one on: it wakes through the admission it freed.
     assert_eq!(

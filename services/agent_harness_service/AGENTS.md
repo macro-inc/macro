@@ -21,7 +21,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   hands its `Connectors` to every consumer: chat tool loading, code mode,
   routines' required apps, the egress proxy and sandbox listing, imports,
   Granola sync, onboarding, agent app pins and the connector tools.
-  `cognition/api.rs` mounts the `/connectors` routes and the public
+  `cognition/api.rs` mounts the `/connectors` routes (with the internal-only
+  `DELETE /internal/connectors/user/{id}`, which authentication_service calls
+  to revoke a removed agent teammate's connections) and the public
   callbacks (MCP OAuth, Connect consent, Pipedream webhook). Nothing here
   reads the `macro-connect` flag or picks a source.
 - `src/api.rs`: the full agent-session HTTP API (durable metadata/log reads
@@ -176,9 +178,10 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   409 `solve_id_taken`; refusals are not recorded; an unfinished solve older
   than 3 minutes died with its process and replays `vendorError`), the
   per-agent caps counted from the solve rows (1 concurrent, 20 an hour, 100 a
-  day: `budgetExceeded`) and polling (every 2 s, 120 s in all; a rate limit
-  or outage while polling is waited out). The solve runs on its own task, so
-  a caller that hangs up neither cancels it nor skips its usage. `capsolver.rs`
+  day: `budgetExceeded`) and polling (every 1 s, 120 s in all, so at most
+  119 polls, under CapSolver's 120 results per task; a rate limit or outage
+  while polling is waited out). The solve runs on its own task, so a caller
+  that hangs up neither cancels it nor skips its usage. `capsolver.rs`
   is the only adapter (`CapsolverApiUrl`, `OVERRIDE_CAPSOLVER_API_URL` for
   `crates/capsolver_emulator`); a `keyBlocked` answer stops tasks from this
   process for five minutes. `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are
@@ -193,8 +196,12 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   It is off: CapSolver's terms forbid reselling without written approval, so
   Macro absorbs the cost until then. Span `captcha_gateway.solve` /
   `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
-  `captcha.observed_outcome` and `captcha.observed_evidence`); never record the token, site key, page path or
-  query, or vendor error text. No traceparent goes to CapSolver.
+  `captcha.observed_outcome` and `captcha.observed_evidence`), with a child
+  span per vendor call, `capsolver.create_task` / `capsolver.get_task_result`
+  (`captcha.task_id`, `capsolver.status`, `capsolver.error_id`,
+  `capsolver.error_code`, `http.response.status_code`); never record the
+  token, key, site key, page path or query, or vendor error text. No
+  traceparent goes to CapSolver.
   `POST /brain/captcha/recognize` (`recognitions.rs`) serves the agent's
   fallback solver, which clicks or drags on the page itself: one image read
   per `recognizeId` (`recaptchaTiles` → `ReCaptchaV2Classification`,
@@ -491,7 +498,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `src/cognition/service/integration_analytics.rs` sends PostHog
   `integration_connected` / `integration_disconnected` (`connection_type`
   `app` or `mcp_server`) from the `/connectors` routes' and callbacks' hooks
-  wired in `src/cognition/server.rs`.
+  wired in `src/cognition/server.rs`; removing an agent's connections sends
+  one `integration_disconnected` per connection.
   `src/cognition/api/confirmed_actions.rs` runs a confirmed tool as the
   caller: `POST /cognition/email/send-confirmed` (`SendConfirmedEmail`, the
   SDK's `email.sendConfirmed` and `EmailMessage.forwardConfirmed`) and

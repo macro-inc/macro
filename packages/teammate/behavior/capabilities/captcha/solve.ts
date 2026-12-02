@@ -3,7 +3,7 @@
  * detect the challenge, have the harness solve it, put the token in the page,
  * then look again. The outcome is what was observed, never what was hoped.
  */
-import type { Trace } from '../../agent/claude.ts';
+import type { Trace, TraceSpan } from '../../agent/claude.ts';
 import { hostOf } from '../browser/browse.ts';
 import { type Refused, requestSolve, type SolveResult } from './brain.ts';
 import {
@@ -115,7 +115,8 @@ const apply = async (
   page: Page,
   found: Found,
   token: string,
-  ownerDriving: () => Promise<boolean>
+  ownerDriving: () => Promise<boolean>,
+  span: TraceSpan
 ): Promise<Outcome> => {
   const before = page.url();
   if (solvePageUrl(before) !== found.pageUrl) return { outcome: 'pageChanged' };
@@ -135,6 +136,16 @@ const apply = async (
     });
   } catch (error) {
     if (!contextDestroyed(error)) throw error;
+  }
+  if (found.challenge.kind !== 'turnstile')
+    span.set('captcha.enterprise', found.challenge.enterprise);
+  if (injected === undefined) span.set('captcha.injected', 'navigatedAway');
+  else {
+    span.set('captcha.fields_filled', injected.filled);
+    span.set('captcha.callback', injected.callback);
+    span.set('captcha.callback_from', injected.callbackFrom);
+    span.set('captcha.callbacks_found', injected.callbacksFound);
+    span.set('captcha.execute_answered', injected.executeAnswered);
   }
   await settle(page, before);
 
@@ -211,9 +222,9 @@ export const solveOnPage = (
       return { outcome: 'ownerDriving' };
     }
     const outcome =
-      (await needs.trace('captcha.apply', () =>
+      (await needs.trace('captcha.apply', (applying) =>
         needs.withTarget(found.targetId, (page) =>
-          apply(page, found, solved.token, needs.ownerDriving)
+          apply(page, found, solved.token, needs.ownerDriving, applying)
         )
       )) ?? ({ outcome: 'pageChanged' } as const);
     span.set('captcha.outcome', outcome.outcome);
