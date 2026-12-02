@@ -146,7 +146,7 @@ async fn pending_file(pool: &PgPool, owner: &str, trashed: bool) -> Uuid {
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("documents_test_data"))
 )]
-async fn only_a_copy_as_the_import_made_it_is_deleted(pool: PgPool) {
+async fn only_a_copy_as_the_import_made_it_is_trashed(pool: PgPool) {
     let (owner, other) = (user(&pool, OWNER_ID).await, user(&pool, OTHER_ID).await);
     let untouched = pending_file(&pool, &owner, false).await;
     let theirs = pending_file(&pool, &other, false).await;
