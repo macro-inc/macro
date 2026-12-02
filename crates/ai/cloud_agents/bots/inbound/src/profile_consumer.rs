@@ -12,7 +12,7 @@ use std::{future::Future, time::Duration};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use macro_event_broker_core::{MacroEvent as _, MacroEventCollection, MacroEventConsumerService};
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
-use rdkafka::message::{BorrowedMessage, Message as _};
+use rdkafka::message::Message as _;
 use rootcause::prelude::{Report, ResultExt as _};
 use tracing::Instrument as _;
 
