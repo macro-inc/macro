@@ -131,16 +131,46 @@ vi.mock(
   '@app/features/tasks-view/components/task-list/TaskGroupHeader',
   () => ({ TaskGroupHeader: () => null })
 );
-vi.mock('@app/features/projects/project-row', () => ({
-  PROJECT_GRID_COLUMNS: [],
-  PROJECT_TOUCH_GRID_COLUMNS: [],
-  ProjectListHeader: () => null,
-  ProjectRow: (props: ProjectRowProps) => (
-    <div role="row" id={props.rowId} onClick={(event) => props.onOpen(event)}>
-      {props.row.project.name}
-    </div>
-  ),
-}));
+// Project rows show tags, which need the viewer's tag sets above the list.
+vi.mock('@property/tags/tag-sets-context', async () => {
+  const { createContext, useContext } = await import('solid-js');
+  const TagSets = createContext(false);
+  return {
+    TagSetsQueryProvider: (props: { children: JSX.Element }) =>
+      TagSets.Provider({
+        value: true,
+        get children() {
+          return props.children;
+        },
+      }),
+    useTagSetsReady: () => {
+      if (!useContext(TagSets)) throw new Error('No tag sets above the row');
+      return () => true;
+    },
+    useTagOptionSummaries: () => () => [],
+    useTagOptionById: () => () => new Map(),
+  };
+});
+vi.mock('@app/features/projects/project-row', async () => {
+  const { useTagSetsReady } = await import('@property/tags/tag-sets-context');
+  return {
+    PROJECT_GRID_COLUMNS: [],
+    PROJECT_TOUCH_GRID_COLUMNS: [],
+    ProjectListHeader: () => null,
+    ProjectRow: (props: ProjectRowProps) => {
+      useTagSetsReady();
+      return (
+        <div
+          role="row"
+          id={props.rowId}
+          onClick={(event) => props.onOpen(event)}
+        >
+          {props.row.project.name}
+        </div>
+      );
+    },
+  };
+});
 
 afterEach(() => {
   cleanup();

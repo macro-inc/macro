@@ -337,7 +337,10 @@ type CrmRecordProjectsListProps = {
 export function CrmRecordProjectsList(props: CrmRecordProjectsListProps) {
   return (
     <Projects>
-      <CrmRecordProjectsListHost {...props} />
+      {/* Project rows show tags, which read the viewer's tag sets. */}
+      <TagSetsQueryProvider>
+        <CrmRecordProjectsListHost {...props} />
+      </TagSetsQueryProvider>
     </Projects>
   );
 }
