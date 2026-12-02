@@ -15,6 +15,7 @@ use subscription_items::{cadence, item_quantity_updates, update_error};
 mod computer_items;
 mod computer_refunds;
 mod payment_terms;
+mod personal_plans;
 pub use computer_items::{
     COMPUTER_ID_KEY, item_computer_id, item_computer_uuid, list_subscription_items,
 };
@@ -600,6 +601,13 @@ impl CustomerRepository for CustomerRepositoryImpl {
             .map_err(|e| CustomerError::StorageLayerError(e.into()))?;
 
         Ok(())
+    }
+
+    async fn end_personal_subscriptions(
+        &self,
+        customer_id: &stripe::CustomerId,
+    ) -> Result<Vec<stripe::SubscriptionId>, CustomerError> {
+        CustomerRepositoryImpl::end_personal_subscriptions(self, customer_id).await
     }
 
     #[tracing::instrument(skip(self), err)]

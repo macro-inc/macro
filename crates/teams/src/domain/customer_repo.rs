@@ -258,6 +258,18 @@ pub trait CustomerRepository: Clone + Send + Sync + 'static {
         price_id: &stripe::PriceId,
     ) -> impl Future<Output = Result<PriceInfo, CustomerError>> + Send;
 
+    /// Ends every personal subscription the customer still has (one with no
+    /// team metadata, not yet cancelled), because its subscriber joined a
+    /// team: nobody on a team pays for a plan of their own. An active one is
+    /// cancelled now with its unused time refunded to the card that paid
+    /// it; a trialing one just ends. A refund that fails is logged and left
+    /// on the customer's credit balance; it never fails the call, since the
+    /// subscription has already ended. Returns the subscriptions it ended.
+    fn end_personal_subscriptions(
+        &self,
+        customer_id: &stripe::CustomerId,
+    ) -> impl Future<Output = Result<Vec<stripe::SubscriptionId>, CustomerError>> + Send;
+
     /// Cancels a subscription immediately. A subscription that is already
     /// cancelled or no longer exists counts as cancelled.
     fn cancel_subscription(

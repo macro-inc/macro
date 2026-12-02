@@ -533,6 +533,17 @@ pub trait TeamService: Clone + Send + Sync + 'static {
         started: Option<super::open_seat_release::SubscriptionStart>,
     ) -> impl Future<Output = Result<(), RestorePermissionsForTeamMembersError>> + Send;
 
+    /// Stamps the roles of the user's team seat again, if a paying or
+    /// enterprise team covers it. A personal plan's revoke removes the tier
+    /// role it granted, which can be the same tier the user's team seat
+    /// grants; the Stripe consumer calls this after every personal revoke so
+    /// joining a team (which ends the personal plan) keeps the seat's roles.
+    /// NOTE: this is not exposed via axum and is meant for internal usage within stripe webhook only.
+    fn restore_member_seat_roles(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), RestorePermissionsForTeamMembersError>> + Send;
+
     /// Moves a member's seat to `plan`: swaps the seat between the team
     /// subscription's per-plan items (invoicing the proration now), records
     /// the plan on the membership, and re-stamps the member's tier role.

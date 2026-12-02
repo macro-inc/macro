@@ -73,6 +73,7 @@ mod crm_member_access;
 mod delete_team;
 mod directory_changes;
 mod invite_link;
+mod personal_plans;
 mod team_agent;
 
 use delete_team::{Journal, RecordingOwnedEntityCleanup, Step};
@@ -573,7 +574,16 @@ impl TeamRepository for MockTeamRepository {
         &self,
         _: &uuid::Uuid,
     ) -> impl Future<Output = Result<TeamInvite<'_>, TeamError>> + Send {
-        let invite = self.invite_by_id.clone();
+        // Accepting an invite reads it first; the invite being accepted
+        // stands in when a test sets no other.
+        let invite = self.invite_by_id.clone().or_else(|| {
+            self.accepted_invite.as_ref().map(|accepted| TeamInvite {
+                team_id: accepted.invite.team_id,
+                team_invite_id: accepted.invite.id,
+                email: accepted.invite.email.clone(),
+                is_agent: accepted.invite.is_agent,
+            })
+        });
         async move { invite.ok_or(TeamError::TeamInviteDoesNotExist) }
     }
 
@@ -1129,6 +1139,11 @@ struct MockCustomerRepository {
     /// Seats the subscription bills per plan; `set_seat_count` updates it.
     seat_counts: Arc<Mutex<BTreeMap<SeatPlan, u64>>>,
     set_seat_count_calls: Arc<Mutex<Vec<(String, SeatPlan, u64)>>>,
+    /// Personal subscriptions the customer pays for; ending them empties it.
+    personal_subscriptions: Arc<Mutex<Vec<stripe::SubscriptionId>>>,
+    /// Customers whose personal plans were ended, in order.
+    ended_personal_calls: Arc<Mutex<Vec<String>>>,
+    fail_end_personal: bool,
     journal: Journal,
 }
 
@@ -1161,6 +1176,9 @@ impl Default for MockCustomerRepository {
             item_change_calls: Arc::new(Mutex::new(Vec::new())),
             seat_counts: Arc::new(Mutex::new(BTreeMap::from([(SeatPlan::Premium, 1)]))),
             set_seat_count_calls: Arc::new(Mutex::new(Vec::new())),
+            personal_subscriptions: Arc::new(Mutex::new(Vec::new())),
+            ended_personal_calls: Arc::new(Mutex::new(Vec::new())),
+            fail_end_personal: false,
             journal: Journal::default(),
         }
     }
@@ -1517,6 +1535,24 @@ impl CustomerRepository for MockCustomerRepository {
         _: &stripe::PriceId,
     ) -> Result<crate::domain::model::PriceInfo, CustomerError> {
         unimplemented!("not exercised by team service tests")
+    }
+
+    async fn end_personal_subscriptions(
+        &self,
+        customer_id: &stripe::CustomerId,
+    ) -> Result<Vec<stripe::SubscriptionId>, CustomerError> {
+        if self.fail_end_personal {
+            return Err(CustomerError::StorageLayerError(anyhow::anyhow!(
+                "ending the personal plan failed"
+            )));
+        }
+        self.ended_personal_calls
+            .lock()
+            .unwrap()
+            .push(customer_id.to_string());
+        Ok(std::mem::take(
+            &mut *self.personal_subscriptions.lock().unwrap(),
+        ))
     }
 
     fn cancel_subscription(
@@ -2218,13 +2254,8 @@ fn assert_no_enterprise_join_team_billing_calls(
             .unwrap(),
         0
     );
-    assert_eq!(
-        *team_repository
-            .stripe_customer_id_lookup_calls
-            .lock()
-            .unwrap(),
-        0
-    );
+    // The joiner's own Stripe customer may still be read, to end a
+    // personal plan; the team's billing is never touched.
     assert!(
         team_repository
             .subscription_update_calls
@@ -7701,7 +7732,9 @@ async fn try_join_team_by_domain_rolls_back_membership_when_billing_lookup_fails
 
         assert!(matches!(
             error,
-            JoinTeamDirectlyError::TeamError(TeamError::StorageLayerError(_))
+            JoinTeamDirectlyError::JoinTeamError(JoinTeamError::TeamError(
+                TeamError::StorageLayerError(_)
+            ))
         ));
         assert_eq!(*team_repository.add_user_to_team_calls.lock().unwrap(), 1);
         assert_eq!(*team_repository.remove_user_calls.lock().unwrap(), 1);
@@ -8559,7 +8592,7 @@ async fn team_contacts_domain_join_enqueues_past_former_plan_limit() {
 }
 
 #[tokio::test]
-async fn try_join_team_by_domain_enterprise_status_read_precedes_membership_mutation() {
+async fn try_join_team_by_domain_undoes_the_membership_when_the_enterprise_status_read_fails() {
     let team_id = uuid::Uuid::from_u128(85);
     let user_id = MacroUserIdStr::parse_from_str("macro|member@example.com").unwrap();
     let mut team_repository = make_enterprise_domain_join_team_repository(team_id, &user_id);
@@ -8585,7 +8618,9 @@ async fn try_join_team_by_domain_enterprise_status_read_precedes_membership_muta
 
     assert!(matches!(
         error,
-        JoinTeamDirectlyError::TeamError(TeamError::StorageLayerError(_))
+        JoinTeamDirectlyError::JoinTeamError(JoinTeamError::TeamError(
+            TeamError::StorageLayerError(_)
+        ))
     ));
     assert_eq!(
         *team_repository
@@ -8594,8 +8629,9 @@ async fn try_join_team_by_domain_enterprise_status_read_precedes_membership_muta
             .unwrap(),
         1
     );
-    assert_eq!(*team_repository.add_user_to_team_calls.lock().unwrap(), 0);
-    assert_eq!(*team_repository.remove_user_calls.lock().unwrap(), 0);
+    // The membership is written under the billing guard, then undone.
+    assert_eq!(*team_repository.add_user_to_team_calls.lock().unwrap(), 1);
+    assert_eq!(*team_repository.remove_user_calls.lock().unwrap(), 1);
     assert_no_enterprise_join_team_billing_calls(&team_repository, &customer_repository);
     assert!(roles_service.upsert_calls.lock().unwrap().is_empty());
     assert!(

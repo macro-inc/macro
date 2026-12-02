@@ -137,6 +137,25 @@ event contract (schema, sanitization, delivery semantics).
   moves every member to the subscription's one plan and sets its seat count
   to the member count (`set_seat_count`, absolute, so a retry is a no-op).
   A subscription already split across plans is left alone.
+- Every way of joining (invite, domain auto-join, invite link, agent
+  teammate) takes the team billing guard (`lock_team_billing`), writes the
+  membership row, and runs `admit_member` (`team_service/admission.rs`)
+  before releasing it, so a join never races the team starting to pay.
+  `admit_member` bills the seat on a paying team, adds the seat's roles,
+  ends the joiner's personal plan (`end_personal_subscriptions`: nobody on a
+  team pays for a plan of their own), then joins the team channels; a failed
+  step undoes the ones before it, removing only roles the join added. Never
+  take the guard again under it (the legacy link is
+  `link_owner_subscription_locked`): it is not reentrant.
+- `end_personal_subscriptions` (`customer_repo/personal_plans.rs`) cancels
+  every live subscription without `team_id` metadata. An active one is
+  cancelled with `prorate` and `invoice_now`, which credits the unused time
+  to the customer's balance; that credit is refunded to the card (newest
+  charges first) and debited from the balance, all under idempotency keys
+  naming the subscription. A failed refund is logged and leaves the credit;
+  it never fails the join. The personal plan's cancellation webhook then
+  revokes its tier role, so the Stripe consumer calls
+  `restore_member_seat_roles` after every personal revoke.
 - A scheduled downgrade records its source and target plan
   (`subscription_plan_schedule.member_plans` values `{"from", "to"}`); a record
   written before Business is a bare target plan and reads as from Max.
