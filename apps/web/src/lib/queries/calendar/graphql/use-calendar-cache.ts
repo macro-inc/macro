@@ -1,5 +1,7 @@
 import { createTabLeaderSignal } from '@core/cross-tab/tab-leader';
+import { createReconnectEffect } from '@macro-inc/collaboration/websocket';
 import { queryClient } from '@queries/client';
+import { ws } from '@service-connection/websocket';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
 import { subscribeGraphqlSoupReconnected } from '@service-storage/graphql-soup';
 import { makeEventListener } from '@solid-primitives/event-listener';
@@ -97,6 +99,9 @@ export function useCalendarCache(active: Accessor<boolean>): void {
     const unsubscribeReconnect = subscribeGraphqlSoupReconnected(() =>
       resync('reconnect')
     );
+    // Calendar pokes arrive on the connection gateway, which can drop and come
+    // back while the Soup socket stays up: resync for its reconnect too.
+    createReconnectEffect(ws, () => resync('reconnect'));
     const unsubscribeGeneration = cacheHost.onCacheGenerationChanged(() => {
       resync('generation');
       setGeneration((value) => value + 1);

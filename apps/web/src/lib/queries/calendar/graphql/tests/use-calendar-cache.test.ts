@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   trackCreates: vi.fn(),
   untrackCreates: vi.fn(),
   activeController: undefined as unknown,
+  gatewayReconnect: undefined as (() => void) | undefined,
 }));
 
 vi.mock('../range', async (importOriginal) => ({
@@ -44,6 +45,12 @@ vi.mock('../mutations', () => ({
 vi.mock('../backfill', () => ({ runCalendarBackfill: vi.fn() }));
 vi.mock('@core/cross-tab/tab-leader', () => ({
   createTabLeaderSignal: () => () => false,
+}));
+vi.mock('@service-connection/websocket', () => ({ ws: {} }));
+vi.mock('@macro-inc/collaboration/websocket', () => ({
+  createReconnectEffect: (_ws: unknown, callback: () => void) => {
+    mocks.gatewayReconnect = callback;
+  },
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: vi.fn(),
@@ -212,6 +219,18 @@ describe('useCalendarCache on becoming visible', () => {
 
     await show('visible');
     expect(mocks.markStale).toHaveBeenCalledOnce();
+  });
+
+  it('resyncs when the gateway reconnects, however short the hidden spell', async () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.markStale.mockClear();
+
+    await show('hidden');
+    mocks.gatewayReconnect?.();
+    await show('visible');
+    expect(mocks.markStale).toHaveBeenCalledExactlyOnceWith('reconnect');
   });
 
   it('counts a tab that mounts hidden as hidden since then', async () => {
