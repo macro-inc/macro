@@ -206,12 +206,15 @@ class Transcriber(Agent):
         self._pending_first_word_offset: float | None = None
         self._pending_last_word_offset: float | None = None
         # Wall-clock instants Silero VAD heard this participant start
-        # speaking, oldest first, and the end of the last posted turn. A
-        # turn starts at its first onset after the previous turn ended.
-        # Onsets are kept past a turn's completion because the next turn's
-        # onset can arrive before the previous turn's callback runs.
+        # speaking, oldest first. A turn starts at the last onset before its
+        # first transcript text arrived, so a cough or click that produced
+        # no text never becomes a start. The onset a turn used is the lower
+        # bound for the next, so speech that spans two turns doesn't start
+        # both. Later onsets are kept past a turn's completion because the
+        # next turn's onset can arrive before this turn's callback runs.
         self._speech_onsets: deque[datetime] = deque(maxlen=64)
-        self._prev_turn_ended_at: datetime | None = None
+        self._last_used_onset: datetime | None = None
+        self._pending_first_text_at: datetime | None = None
         # Resemblyzer turn-level clustering is the source of
         # diarizedSpeakerId. A turn too short or noisy to embed reuses the
         # previous turn's id: on one participant's track it is most likely
@@ -226,6 +229,9 @@ class Transcriber(Agent):
     async def on_enter(self) -> None:
         self.session.on("user_state_changed", self._on_user_state_changed)
 
+    async def on_exit(self) -> None:
+        self.session.off("user_state_changed", self._on_user_state_changed)
+
     def _on_user_state_changed(self, ev: UserStateChangedEvent) -> None:
         # For "speaking", created_at is VAD's speech start, back-dated by
         # the speech it needed to detect it.
@@ -234,24 +240,22 @@ class Transcriber(Agent):
                 datetime.fromtimestamp(ev.created_at, timezone.utc)
             )
 
-    def _take_speech_onset(self, ended_at: datetime) -> datetime | None:
-        """Return the first onset in (previous turn end, ended_at].
-
-        Drops onsets up to ended_at and records ended_at as the previous
-        turn end, leaving later onsets for the next turn.
-        """
-        lower_bound = self._prev_turn_ended_at
-        onset = min(
+    def _take_speech_onset(self, first_text_at: datetime) -> datetime | None:
+        """Return the last onset after the previous turn's and not after
+        `first_text_at`, dropping it and every earlier onset."""
+        lower_bound = self._last_used_onset
+        onset = max(
             (
                 o
                 for o in self._speech_onsets
-                if (lower_bound is None or o > lower_bound) and o <= ended_at
+                if (lower_bound is None or o > lower_bound) and o <= first_text_at
             ),
             default=None,
         )
-        while self._speech_onsets and self._speech_onsets[0] <= ended_at:
-            self._speech_onsets.popleft()
-        self._prev_turn_ended_at = ended_at
+        if onset is not None:
+            while self._speech_onsets and self._speech_onsets[0] <= onset:
+                self._speech_onsets.popleft()
+            self._last_used_onset = onset
         return onset
 
     def _resolve_embedding_diarized_speaker_id(
@@ -361,6 +365,19 @@ class Transcriber(Agent):
                 yield frame
 
         async for event in super().stt_node(_tee(), model_settings):
+            if (
+                isinstance(event, stt_pkg.SpeechEvent)
+                and event.type
+                in (
+                    stt_pkg.SpeechEventType.INTERIM_TRANSCRIPT,
+                    stt_pkg.SpeechEventType.FINAL_TRANSCRIPT,
+                )
+                and event.alternatives
+                and event.alternatives[0].text
+                and self._pending_first_text_at is None
+            ):
+                self._pending_first_text_at = datetime.now(timezone.utc)
+
             if isinstance(event, stt_pkg.SpeechEvent) and (
                 event.type == stt_pkg.SpeechEventType.FINAL_TRANSCRIPT
             ):
@@ -404,8 +421,10 @@ class Transcriber(Agent):
         # offsets into the next turn's accumulators.
         first_word_offset = self._pending_first_word_offset
         last_word_offset = self._pending_last_word_offset
+        first_text_at = self._pending_first_text_at
         self._pending_first_word_offset = None
         self._pending_last_word_offset = None
+        self._pending_first_text_at = None
         # Always drain the audio buffer at turn boundary even on empty
         # content so leftover frames don't bleed into the next turn's
         # embedding. _compute_voice_embedding returns None when there's
@@ -427,7 +446,7 @@ class Transcriber(Agent):
                 started_at = now
                 ended_at = now
 
-            onset = self._take_speech_onset(ended_at)
+            onset = self._take_speech_onset(first_text_at or now)
             if onset is not None:
                 started_at = min(max(started_at, onset), ended_at)
 

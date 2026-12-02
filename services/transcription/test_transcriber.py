@@ -127,6 +127,23 @@ class SegmentTimingTest(unittest.TestCase):
         self.assertEqual(segment["startedAt"], self.at(10).isoformat())
         self.assertEqual(segment["endedAt"], self.at(12).isoformat())
 
+    def test_noise_before_the_turn_does_not_become_its_start(self):
+        http_client = recording_http_client()
+        agent, _, _ = make_transcriber(http_client)
+
+        async def run():
+            # A cough at 5 s trips VAD but yields no text; speech starts at 10 s.
+            heard_speech_at(agent, self.at(5))
+            heard_speech_at(agent, self.at(10))
+            Clock.current = self.at(12)
+            await receive_final(agent, final_transcript("bom dia a todos", 0.0, 12.0))
+            await complete_turn(agent, "bom dia a todos")
+
+        asyncio.run(run())
+
+        [segment] = posted_segments(http_client)
+        self.assertEqual(segment["startedAt"], self.at(10).isoformat())
+
     def test_next_turns_onset_heard_before_completion_is_kept_for_it(self):
         http_client = recording_http_client()
         agent, _, _ = make_transcriber(http_client)
