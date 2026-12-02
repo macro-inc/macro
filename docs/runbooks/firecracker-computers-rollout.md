@@ -268,8 +268,9 @@ publishes release records to: the Nix cache bucket named by the
 `NIX_CACHE_URL` repository variable, `macro-nix-cache`) or whose record
 names another major; it reads the catalog with the AWS credentials and
 region of the shell it runs in. `edit` writes only while the channel's
-settings are still the ones it showed: if another edit landed in between,
-it refuses and changes nothing; run it again. A channel that
+settings at write time equal the ones it showed: if they differ, it refuses
+and changes nothing; run it again. (An edit that was undone in between
+goes unnoticed, since only the settings are compared.) A channel that
 follows the newest release refuses `promote`, since the operator would
 replace the candidate; set `--follow-newest=false` first. A channel's
 major never changes: move computers to a channel of the new major

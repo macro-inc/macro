@@ -153,12 +153,16 @@ fn parse_release(text: &str) -> Result<Version, String> {
 /// read from the parsed options the pool connects with, so a `host=` or
 /// `dbname=` query parameter shows as the target it is.
 fn database_target(options: &PgConnectOptions) -> String {
-    format!(
-        "{}:{}/{}",
-        options.get_host(),
-        options.get_port(),
-        options.get_database().unwrap_or("(default database)")
-    )
+    let database = options.get_database().unwrap_or("(default database)");
+    // A socket directory replaces the host: the pool connects through it.
+    match options.get_socket() {
+        Some(socket) => format!(
+            "{}/.s.PGSQL.{}/{database}",
+            socket.display(),
+            options.get_port()
+        ),
+        None => format!("{}:{}/{database}", options.get_host(), options.get_port()),
+    }
 }
 
 fn version_text(version: Option<&Version>) -> String {
@@ -375,6 +379,18 @@ mod test {
                 .unwrap();
 
         assert_eq!(database_target(&options), "prod-db:5433/macro_prod");
+    }
+
+    #[test]
+    fn a_socket_directory_is_the_target() {
+        let options: PgConnectOptions = "postgres://user:secret@dev-db/macro?host=/run/postgresql"
+            .parse()
+            .unwrap();
+
+        assert_eq!(
+            database_target(&options),
+            "/run/postgresql/.s.PGSQL.5432/macro"
+        );
     }
 
     #[test]
