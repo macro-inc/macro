@@ -19,6 +19,37 @@ const WEBVIEW_FETCH_HOSTS = new Set([
 ]);
 
 /**
+ * The largest request body handed to the Tauri HTTP plugin. Its JavaScript
+ * sends a body over IPC as a JSON array with one number per byte, so the
+ * renderer holds about 25 times the body and the native side parses all of
+ * it: a 100 MB upload crashed the desktop app, and from about 134 MB the array
+ * can't be built. Large uploads go from Rust instead
+ * (`uploadNativeStagedFileToPresignedUrl`); a native build too old for that
+ * gets this error rather than a crash.
+ */
+export const NATIVE_HTTP_MAX_BODY_BYTES = 64 * 1024 * 1024;
+
+/** A request body too large for the Tauri HTTP plugin; see above. */
+export class NativeRequestTooLargeError extends Error {
+  constructor(readonly bytes: number) {
+    super(
+      'This file is too large to upload in this version of Macro. Update Macro and try again.'
+    );
+    this.name = 'NativeRequestTooLargeError';
+  }
+}
+
+/** A body's size in bytes, when it is known without reading it. */
+function knownBodyBytes(body: BodyInit | null | undefined): number | undefined {
+  if (body instanceof Blob) return body.size;
+  if (body instanceof ArrayBuffer) return body.byteLength;
+  if (ArrayBuffer.isView(body)) return body.byteLength;
+  // At least one byte per UTF-16 unit; the exact count would copy the string.
+  if (typeof body === 'string') return body.length;
+  return undefined;
+}
+
+/**
  * Called once by the entry point: routes Tauri's global fetch through
  * `createPlatformFetch`, the only place that chooses a transport.
  */
@@ -85,6 +116,10 @@ export function createPlatformFetch(
       WEBVIEW_FETCH_HOSTS.has(url.hostname)
     ) {
       return webviewFetch(input, init);
+    }
+    const bytes = knownBodyBytes(init?.body);
+    if (bytes !== undefined && bytes > NATIVE_HTTP_MAX_BODY_BYTES) {
+      throw new NativeRequestTooLargeError(bytes);
     }
     const { fetch } = await import('@tauri-apps/plugin-http');
     // The plugin cancels only on `init.signal`, never on a `Request`'s own.
