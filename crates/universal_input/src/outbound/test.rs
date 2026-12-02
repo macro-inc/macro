@@ -30,9 +30,11 @@ async fn document_search_reads_its_author() {
     .unwrap()
     .map(WithSearchExtraction::new);
     let fallback = WithSearchExtraction::new(AgentFieldExtractor::new(recorder));
-    for text in [
-        "search documents from julia",
-        "search documents from Person A",
+    for (text, author) in [
+        ("search documents from julia", "julia"),
+        ("search documents from Person A", "Person A"),
+        ("search for documents from Person B", "Person B"),
+        ("find documents from Person C", "Person C"),
     ] {
         let input = ExtractInputRequest {
             text: text.into(),
@@ -66,14 +68,7 @@ async fn document_search_reads_its_author() {
                 panic!("{source}: expected document search");
             };
             assert_eq!(fields.query, None, "{source} {text}: {fields:?}");
-            assert_eq!(
-                fields.author,
-                text.strip_prefix("search documents from ")
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect::<Vec<_>>(),
-                "{source} {text}"
-            );
+            assert_eq!(fields.author, [author], "{source} {text}");
         }
     }
 }

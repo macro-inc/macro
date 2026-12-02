@@ -996,7 +996,7 @@ keywords. Task assignees and creators are distinct, a person named "me" (assigne
 to me) is the viewer, written `assignee:me`, and unsupported filter wording
 (including tags) remains in the keyword query, except that a document search
 drops when the documents were written or shared, which it cannot filter (“the
-frogs doc Teo shared with me last week” is `type:doc author:teo@… frogs`), and one that names only its author (“documents from teo”) keeps no keywords, whichever model answered. Results wait for extraction; no local language
+frogs doc Teo shared with me last week” is `type:doc author:teo@… frogs`), and one that names only its author (“documents from teo”, “find docs by teo”) keeps no keywords, whichever model answered, while any other word keeps them all (“budget documents”). Results wait for extraction; no local language
 parser strips commands or filter clauses. For example, “search messages from
 Julia in #sales about budget” fills **Search for** with `type:channel in:#sales
 from:julia@… budget`, resolving Julia through the people directory, with the
