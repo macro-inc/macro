@@ -36,7 +36,14 @@ export function ImportDialog(props: {
   const step = controller.step;
   // Closing mid-import would drop the batches not yet sent.
   const importing = () => step().step === 'importing';
-  createAutomaticReloadHold(importing);
+  // The parsed export and the chosen options live only in memory, so an
+  // automatic reload waits from the file pick until the import ends.
+  createAutomaticReloadHold(() => {
+    const current = step().step;
+    return (
+      current === 'parsing' || current === 'preview' || current === 'importing'
+    );
+  });
   // Leaving the page mid-import stops it: ask first, only while it runs.
   createEffect(() => {
     if (!importing()) return;
