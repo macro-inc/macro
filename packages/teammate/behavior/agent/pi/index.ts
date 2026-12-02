@@ -1,0 +1,530 @@
+/**
+ * The agent on Pi (`@earendil-works/pi-coding-agent`): each wake is one Pi
+ * session in this process, with exactly the composer's system prompt, the
+ * wake's own tools, Pi's `bash`/`read`/`write`/`edit` running in a sandboxed
+ * tool host, and the computer's desktop tools. Nothing asks before a tool
+ * runs: there are no permission prompts and no approvals, as under Claude
+ * Code's `bypassPermissions`. Every call is held only to the same guards as
+ * under Claude Code (refusals of named mistakes, never a question); a wake
+ * ends at its budget or its time limit; and its session file is the record
+ * of what the model saw and did. The tool host is sandboxed so its commands
+ * can't read the agent's credentials; that hides keys and asks nothing.
+ */
+import type { AssistantMessage } from '@earendil-works/pi-ai';
+import {
+  type AgentSession,
+  createBashToolDefinition,
+  createEditToolDefinition,
+  createReadToolDefinition,
+  createWriteToolDefinition,
+  defineTool,
+  type ExtensionFactory,
+  type SessionManager,
+  type ToolDefinition,
+} from '@earendil-works/pi-coding-agent';
+import type { Agent, EventContext } from '@macro-inc/muppet/core/agent';
+import type { Clock } from '@macro-inc/muppet/utilities/time';
+import { match } from 'ts-pattern';
+import { Type } from 'typebox';
+import { z } from 'zod';
+import { maskSecrets } from '../../redaction/index.ts';
+import {
+  desktopStatus,
+  desktopStatusAttribute,
+  type ScreenDriver,
+} from '../computer.ts';
+import type { Guard } from '../guard.ts';
+import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
+import {
+  capabilityTools,
+  endedEntry,
+  mainLoopHeader,
+  type Profile,
+  spannedWakes,
+  startedEntry,
+  toolGate,
+  toolMaskedAttribute,
+  type WakeTool,
+  wakeHeader,
+  wakePrompt,
+} from '../wake.ts';
+import { type ModelChoice, modelName, type Thinking } from './models.ts';
+import { guardCall } from './tools.ts';
+
+/** Tools whose output isn't masked here: a file's content, and a script's result, masked where it runs. */
+const unmaskedTools: readonly string[] = [
+  'read',
+  'write',
+  'edit',
+  'RunCapabilityScript',
+];
+
+/** What a session belongs to: one per wake, job, call or side decision. */
+export type SessionKind = 'wake' | 'job' | 'call' | 'side';
+
+/** The teammate's session files: this process is the only writer of each. */
+export type Sessions = {
+  /** The live session of one thread, made when it doesn't exist. */
+  readonly open: (kind: SessionKind, id: string) => SessionManager;
+  /** Done with it for now: the next `open` reads it again. */
+  readonly release: (kind: SessionKind, id: string) => void;
+};
+
+/** Pi's operations for its own tools, in the tool host (`context/tool-host`). */
+export type ToolHost = {
+  readonly bash: NonNullable<
+    NonNullable<Parameters<typeof createBashToolDefinition>[1]>['operations']
+  >;
+  readonly read: NonNullable<
+    NonNullable<Parameters<typeof createReadToolDefinition>[1]>['operations']
+  >;
+  readonly write: NonNullable<
+    NonNullable<Parameters<typeof createWriteToolDefinition>[1]>['operations']
+  >;
+  readonly edit: NonNullable<
+    NonNullable<Parameters<typeof createEditToolDefinition>[1]>['operations']
+  >;
+  readonly close: () => Promise<void>;
+};
+
+/** Tools from outside (the desktop's MCP server), for one wake. */
+export type ExtraTools = {
+  readonly tools: readonly ToolDefinition[];
+  /** Each server's state as the wake starts (`connected` or `failed`). */
+  readonly servers: readonly {
+    readonly name: string;
+    readonly status: string;
+  }[];
+  readonly close: () => Promise<void>;
+};
+
+/** Opens a Pi session (`context/pi.ts`): Pi's model runtime and resources, with nothing discovered. */
+export type OpenSession = (options: {
+  readonly cwd: string;
+  readonly systemPrompt: string;
+  readonly model: ModelChoice;
+  readonly thinking: Thinking;
+  readonly sessionManager: SessionManager;
+  readonly tools: readonly ToolDefinition[];
+  readonly hooks: ExtensionFactory;
+}) => Promise<AgentSession>;
+
+/** How a wake ended, as its log line and span record it. */
+type Outcome =
+  | { readonly kind: 'done'; readonly reply: string }
+  | { readonly kind: 'budget' }
+  | { readonly kind: 'timeout' }
+  | { readonly kind: 'provider_error'; readonly error: string }
+  | { readonly kind: 'no_reply' };
+
+/** One of the wake's own tools as a Pi tool: its zod shape, as JSON Schema, is the tool's parameters. */
+const piTool = <Shape extends z.ZodRawShape>(wakeTool: WakeTool<Shape>) => {
+  const schema = z.object(wakeTool.shape);
+  return defineTool({
+    name: wakeTool.name,
+    label: wakeTool.name,
+    description: wakeTool.description,
+    parameters: Type.Unsafe<z.infer<typeof schema>>(z.toJSONSchema(schema)),
+    execute: async (_id, input) => {
+      const { text, isError } = await wakeTool.run(schema.parse(input));
+      if (isError) throw new Error(text);
+      return { content: [{ type: 'text', text }], details: {} };
+    },
+  });
+};
+
+const lastAssistant = (session: AgentSession): AssistantMessage | undefined =>
+  session.messages.findLast(
+    (message): message is AssistantMessage => message.role === 'assistant'
+  );
+
+const replyText = (message: AssistantMessage): string =>
+  message.content
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('');
+
+/**
+ * A span opened now and ended later (by Pi's events): `end` sets what is
+ * known by then and closes it. A span's own failure never fails the wake.
+ */
+const openSpan = (trace: Trace, name: string, parent: string | undefined) => {
+  const ended = Promise.withResolvers<(span: TraceSpan) => void>();
+  const opened = Promise.withResolvers<string | undefined>();
+  const done = trace(
+    name,
+    async (span) => {
+      opened.resolve(span.traceparent());
+      (await ended.promise)(span);
+    },
+    parent
+  ).catch(() => undefined);
+  return {
+    traceparent: opened.promise,
+    end: (finish: (span: TraceSpan) => void): Promise<unknown> => {
+      ended.resolve(finish);
+      return done;
+    },
+  };
+};
+
+/**
+ * Takes the failed prompt and the provider's error out of the model's
+ * context, so the next run of this session doesn't answer them again. The
+ * entries stay in the file.
+ */
+const forgetFailedTurn = (sessionManager: SessionManager): void => {
+  const branch = sessionManager.getBranch();
+  const prompt = branch.findLast(
+    (entry) => entry.type === 'message' && entry.message.role === 'user'
+  );
+  const failed = branch.findLast(
+    (entry) =>
+      entry.type === 'message' &&
+      entry.message.role === 'assistant' &&
+      entry.message.stopReason === 'error'
+  );
+  for (const entry of [prompt, failed])
+    if (entry !== undefined) sessionManager.appendContextEdit(entry.id, null);
+};
+
+export const agentPi = ({
+  model,
+  thinking,
+  openSession,
+  sessions,
+  toolHost,
+  extraTools = async () => ({
+    tools: [],
+    servers: [],
+    close: async () => undefined,
+  }),
+  profile,
+  environment,
+  after,
+  clock,
+  guards,
+  record,
+  wakeId,
+  started: wakeStarted,
+  shownInRequest = [],
+  trace = passthrough,
+  screenDriver,
+  processStopped = () => 0,
+}: {
+  readonly model: ModelChoice;
+  /** How hard the model reasons on each wake. */
+  readonly thinking: Thinking;
+  readonly openSession: OpenSession;
+  readonly sessions: Sessions;
+  /** Starts the wake's tool host, under the sandbox, with the environment its commands get. */
+  readonly toolHost: (
+    environment: Readonly<Record<string, string>>
+  ) => ToolHost;
+  /** The computer's desktop tools for one wake, if it has them. */
+  readonly extraTools?: () => Promise<ExtraTools>;
+  /** Chooses how a wake is run from the event that led to it. */
+  readonly profile: (event: EventContext) => Profile;
+  /** The whole environment the tool host's commands get. An undefined value is a variable they must not have. */
+  readonly environment: () => Promise<
+    Readonly<Record<string, string | undefined>>
+  >;
+  /** Calls `run` after this long, unless the returned function is called first. */
+  readonly after: (milliseconds: number, run: () => void) => () => void;
+  readonly clock: Pick<Clock, 'now'>;
+  readonly guards: readonly Guard[];
+  /** Receives a line when a wake starts and one when it ends, for the log and the ledger. */
+  readonly record: (entry: object) => Promise<void>;
+  /** A fresh UUIDv7 for each wake: its session's id, its scripts' calls carry it, and its span records it. */
+  readonly wakeId: () => string;
+  /** Told each wake's id as it starts, with its event (`wakes.ts`). */
+  readonly started?: (event: EventContext, id: string) => void;
+  /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
+  readonly shownInRequest?: readonly string[];
+  readonly trace?: Trace;
+  /** Who drives the computer's screen: a desktop call runs only while the agent does, and its span records who drove. */
+  readonly screenDriver: () => Promise<ScreenDriver>;
+  /** How many times this process was stopped so far (`processStops`), so a desktop call that a take-over froze says so. */
+  readonly processStopped?: () => number;
+}): Agent =>
+  spannedWakes({
+    trace,
+    wakeId,
+    started: wakeStarted,
+    run: async ({ request, systemPrompt, event, state }, id, span) => {
+      const started = clock.now();
+      const { budgetUsd, timeoutMs, cwd } = profile(event);
+      span.set('agent.brain', 'pi');
+      span.set('agent.model', modelName(model));
+      span.set('agent.thinking', thinking);
+      span.set('gen_ai.operation.name', 'invoke_agent');
+      span.set('gen_ai.conversation.id', id);
+      span.set('agent.session.kind', 'wake');
+      const env = Object.fromEntries(
+        Object.entries(await environment()).flatMap(([name, value]) =>
+          value === undefined ? [] : [[name, value]]
+        )
+      );
+      const gate = toolGate({
+        guards,
+        environment: env,
+        event,
+        trace,
+        driver: screenDriver,
+        stopped: processStopped,
+        parent: span.traceparent(),
+      });
+      const [runScript, describe] = capabilityTools(state, id, span);
+      let toolMasked = 0;
+      let host: ToolHost | undefined;
+      let extra: ExtraTools | undefined;
+      let sessionManager: SessionManager | undefined;
+
+      let costUsd = 0;
+      let turns = 0;
+      // Input excludes what was read from or written to the cache, as each provider reports it.
+      const tokens = { input: 0, cached: 0, cacheWrite: 0, output: 0 };
+      let stopped: 'budget' | 'timeout' | undefined;
+      let session: AgentSession | undefined;
+      const stop = (why: 'budget' | 'timeout') => {
+        stopped ??= why;
+        void session?.abort();
+      };
+      const turnSpans = new Map<number, ReturnType<typeof openSpan>>();
+      let currentTurn: ReturnType<typeof openSpan> | undefined;
+      const toolSpans = new Map<string, ReturnType<typeof openSpan>>();
+      const refused = new Set<string>();
+
+      const hooks: ExtensionFactory = (pi) => {
+        // The only check before a tool runs: a guard's refusal or a desktop
+        // call while a person drives the screen. Nothing waits for an answer.
+        pi.on('tool_call', async (call) => {
+          const shown = guardCall(call.toolName, call.input, cwd);
+          const reason = await gate.check({
+            id: call.toolCallId,
+            tool: shown.tool,
+            input: shown.input,
+            cwd,
+          });
+          if (reason === undefined) return undefined;
+          refused.add(call.toolCallId);
+          return { block: true, reason };
+        });
+        // What other tools print (a shell, the desktop's accessibility tree)
+        // reaches the model and the session with its secrets masked. A
+        // file's content isn't: the model writes it back, or copies it into
+        // an edit. A script's result is masked where it runs.
+        pi.on('tool_result', ({ toolName, content }) => {
+          if (unmaskedTools.includes(toolName)) return undefined;
+          let count = 0;
+          const clean = content.map((block) => {
+            if (block.type !== 'text') return block;
+            const masked = maskSecrets(block.text);
+            count += masked.count;
+            return { ...block, text: masked.value };
+          });
+          if (count === 0) return undefined;
+          toolMasked += count;
+          span.set(toolMaskedAttribute, toolMasked);
+          return { content: clean };
+        });
+        pi.on('turn_start', ({ turnIndex }) => {
+          currentTurn = openSpan(
+            trace,
+            `chat ${modelName(model)}`,
+            span.traceparent()
+          );
+          turnSpans.set(turnIndex, currentTurn);
+        });
+        // The provider's gateway span joins this turn's, and the gateway knows the main loop.
+        pi.on('before_provider_headers', async ({ headers }) => {
+          headers[mainLoopHeader.name] = mainLoopHeader.value;
+          headers[wakeHeader] = id;
+          const traceparent = await currentTurn?.traceparent;
+          if (traceparent !== undefined) headers.traceparent = traceparent;
+        });
+        pi.on('message_end', ({ message }) => {
+          if (message.role !== 'assistant') return undefined;
+          turns += 1;
+          costUsd += message.usage.cost.total;
+          tokens.input += message.usage.input;
+          tokens.cached += message.usage.cacheRead;
+          tokens.cacheWrite += message.usage.cacheWrite;
+          tokens.output += message.usage.output;
+          void currentTurn?.end((turn) => {
+            turn.set('gen_ai.provider.name', message.provider);
+            turn.set('gen_ai.request.model', model.id);
+            turn.set(
+              'gen_ai.response.model',
+              message.responseModel ?? message.model
+            );
+            turn.set('gen_ai.response.finish_reasons', message.stopReason);
+            turn.set('gen_ai.usage.input_tokens', message.usage.input);
+            turn.set('gen_ai.usage.output_tokens', message.usage.output);
+            turn.set(
+              'gen_ai.usage.cache_read.input_tokens',
+              message.usage.cacheRead
+            );
+            turn.set(
+              'gen_ai.usage.cache_creation.input_tokens',
+              message.usage.cacheWrite
+            );
+            turn.set('agent.cost_usd', message.usage.cost.total);
+            if (message.stopReason === 'error') turn.fail?.('provider_error');
+          });
+          currentTurn = undefined;
+          if (costUsd >= budgetUsd) stop('budget');
+          return undefined;
+        });
+        pi.on('tool_execution_start', ({ toolCallId, toolName }) => {
+          const opened = openSpan(
+            trace,
+            `execute_tool ${toolName}`,
+            span.traceparent()
+          );
+          toolSpans.set(toolCallId, opened);
+        });
+        pi.on('tool_execution_end', ({ toolCallId, toolName, isError }) => {
+          const outcome = refused.has(toolCallId)
+            ? 'refused'
+            : stopped !== undefined
+              ? 'interrupted'
+              : isError
+                ? 'error'
+                : 'ok';
+          if (outcome !== 'refused')
+            gate.finish(
+              toolCallId,
+              outcome === 'interrupted' ? 'interrupted' : outcome
+            );
+          void toolSpans.get(toolCallId)?.end((tool) => {
+            tool.set('gen_ai.tool.name', toolName);
+            tool.set('gen_ai.tool.call.id', toolCallId);
+            tool.set('agent.tool.outcome', outcome);
+            if (outcome === 'error') tool.fail?.('tool_error');
+          });
+          toolSpans.delete(toolCallId);
+        });
+      };
+
+      const cancel = after(timeoutMs, () => stop('timeout'));
+      try {
+        sessionManager = sessions.open('wake', id);
+        host = toolHost(env);
+        extra = await extraTools();
+        span.set(desktopStatusAttribute, desktopStatus(extra.servers));
+        const tools: readonly ToolDefinition[] = [
+          piTool(runScript),
+          piTool(describe),
+          defineTool(
+            createBashToolDefinition(cwd, {
+              operations: host.bash,
+              exposeSessionEnvironment: false,
+            })
+          ),
+          defineTool(createReadToolDefinition(cwd, { operations: host.read })),
+          defineTool(
+            createWriteToolDefinition(cwd, { operations: host.write })
+          ),
+          defineTool(createEditToolDefinition(cwd, { operations: host.edit })),
+          ...extra.tools,
+        ];
+        session = await openSession({
+          cwd,
+          systemPrompt,
+          model,
+          thinking,
+          sessionManager,
+          tools,
+          hooks,
+        });
+        await record(startedEntry(event, id));
+        // A limit reached while the session opened ends the wake before its prompt.
+        if (stopped === undefined)
+          await session.prompt(wakePrompt(request, event, shownInRequest));
+        const last = lastAssistant(session);
+        const outcome: Outcome =
+          stopped !== undefined
+            ? { kind: stopped }
+            : last === undefined
+              ? { kind: 'no_reply' }
+              : last.stopReason === 'error'
+                ? {
+                    kind: 'provider_error',
+                    error: last.errorMessage ?? 'the provider failed',
+                  }
+                : { kind: 'done', reply: replyText(last) };
+        if (outcome.kind === 'provider_error') forgetFailedTurn(sessionManager);
+        span.set('agent.cost_usd', costUsd);
+        span.set('agent.turns', turns);
+        span.set('agent.tokens.input', tokens.input);
+        span.set('agent.tokens.cached', tokens.cached);
+        span.set('agent.tokens.cache_write', tokens.cacheWrite);
+        span.set('agent.tokens.output', tokens.output);
+        if (outcome.kind !== 'done') span.fail?.(outcome.kind);
+        await record(
+          endedEntry(event, {
+            sessionId: id,
+            result: outcome.kind === 'done' ? 'success' : outcome.kind,
+            costUsd,
+            turns,
+            ms: clock.now().since(started).total('milliseconds'),
+          })
+        );
+        return match(outcome)
+          .with({ kind: 'done' }, ({ reply }) => ({
+            kind: 'done' as const,
+            reply,
+          }))
+          .with({ kind: 'budget' }, () => ({
+            kind: 'failed' as const,
+            error: `stopped at the run's budget of $${budgetUsd}`,
+          }))
+          .with({ kind: 'timeout' }, () => ({
+            kind: 'failed' as const,
+            error: `timed out after ${timeoutMs}ms`,
+          }))
+          .with({ kind: 'provider_error' }, ({ error }) => ({
+            kind: 'failed' as const,
+            error: `provider_error: ${error}`,
+          }))
+          .with({ kind: 'no_reply' }, () => ({
+            kind: 'failed' as const,
+            error: 'session ended without a reply',
+          }))
+          .exhaustive();
+      } catch (error) {
+        // What it spent before it failed still counts toward the day.
+        await record(
+          endedEntry(event, {
+            sessionId: id,
+            result: 'error',
+            costUsd,
+            turns,
+            ms: clock.now().since(started).total('milliseconds'),
+          })
+        );
+        throw error;
+      } finally {
+        cancel();
+        // Cleaning up never turns a finished wake into a failed one: each
+        // step's failure is marked on the span and the rest still run.
+        const quietly = async (step: string, work: () => unknown) => {
+          try {
+            await work();
+          } catch {
+            span.set(`agent.cleanup.${step}`, 'failed');
+          }
+        };
+        await quietly('session', () => session?.dispose());
+        if (sessionManager !== undefined)
+          await quietly('release', () => sessions.release('wake', id));
+        await quietly('tool_host', () => host?.close());
+        await quietly('extra_tools', () => extra?.close());
+        for (const turn of turnSpans.values())
+          void turn.end((left) => left.set('agent.turn.outcome', 'abandoned'));
+        for (const tool of toolSpans.values())
+          void tool.end((left) => left.set('agent.tool.outcome', 'abandoned'));
+        await quietly('desktop_spans', () => gate.settle());
+      }
+    },
+  });

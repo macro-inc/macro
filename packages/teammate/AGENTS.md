@@ -4,7 +4,7 @@
 
 `@macro-inc/teammate`: everything an agent teammate does, as one versioned
 package (`version` in `package.json`, semver). Its capabilities, their prompts,
-the charter, the composer, the guards and the Claude brain. An agent's own
+the charter, the composer, the guards and the brain (Pi, `behavior/agent/pi/`). An agent's own
 repository (rendered from `../starter-agent`) is who it is: `agent.json`,
 `AGENT.md` (standing instructions), `config/`, its own `capabilities/`
 (loaded by `behavior/context/own.ts`), its memory, and the `teammate`
@@ -67,5 +67,13 @@ in `packages/sdk`:
 - Raise `version` once per release, not per change: it is in the root
   `bun.lock`, so a bump also refreshes `nix-support/node_modules-hashes.json`.
   Raise `muppetApi` only after muppet's `apiLevel`.
+- The brain is Pi, in this process: `behavior/agent/pi/` (the adapter),
+  `behavior/context/pi.ts` (runtime and sessions; nothing discovered, only the packaged skills, `behavior/agent/skills.ts`),
+  `behavior/context/tool-host/` (`bash`/`read`/`write`/`edit` in a sandboxed
+  child) and `behavior/context/sessions.ts` (the live session files, one
+  writer each). `agent.json`'s `model` is `<provider>/<model>`, and its
+  `thinking` (Pi's reasoning level for a wake) is `low` unless set. A call's
+  brain and the side questions still run Claude Code. `offline.test.ts` needs
+  `unshare` and `strace` and is skipped without them.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.
