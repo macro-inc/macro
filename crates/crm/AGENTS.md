@@ -26,7 +26,7 @@ tools/HTTP/GraphQL surfaces over them.
   pipeline workflows and `CrmService`; CSV files reach documents through the
   `CsvFiles` port, implemented in `ai_tools::crm_csv_files`.
 - `src/domain/record_import.rs`: `CrmRecordImports`, the companies, contacts
-  and deal pipelines another CRM's import (HubSpot) writes, with the viewer's
+  and deal pipelines another CRM's import (HubSpot, Attio) writes, with the viewer's
   receipts: companies by domain (personal providers never key one), contacts
   with every free address, and company pipelines whose entries carry `Deal`,
   `Close date` and `Source link` beside the standard Stage, Outcome, Owner
@@ -35,6 +35,9 @@ tools/HTTP/GraphQL surfaces over them.
   existing deal entry is found from its company's entries
   (`record_entries`, indexed by record), never by scanning the pipeline.
 - `src/inbound/axum_router.rs` (+ `axum_router/*.rs`): HTTP handlers.
+- `../graphql_crm/src/mutations.rs`: the web's GraphQL company and contact
+  creates, company rename, domain edits, and merge commits use these domain
+  services and return Soup effects. The SDK also uses the HTTP write routes.
 - `src/inbound/pipeline_workflows.rs`: HTTP routes over the pipeline workflows
   and CSV transfers (entries by record, fields by name, options by label),
   merged into `/crm` beside `src/inbound/pipelines.rs`; the SDK's pipeline
@@ -157,8 +160,14 @@ tools/HTTP/GraphQL surfaces over them.
   writer order, recomputes the review and refuses a changed one
   (`merge_preview_stale`). Every owner moves its own rows through a function
   that runs on the merge's connection (properties, the databases ops path for
-  pipeline cells, messages, favorites, saved_views, activity), and every
-  changed row goes to `crm_merge_changes` with its value before. Rules naming
+  pipeline cells, messages, favorites, notifications, saved_views, activity),
+  and every changed row goes to `crm_merge_changes` with its value before.
+  Notifications filed under a merged record go to the one that stays: the
+  notifications inbox admits only records that exist, so left on the old id
+  they would never be listed. One delivered later, or while the merge commits,
+  is filed there on insert by a trigger that locks the record `FOR KEY SHARE`,
+  so keep the merge's `FOR UPDATE` on its records ahead of the notifications'
+  move. Rules naming
   a merged company never point at the survivor: keep turns them into its
   domains, stop removes them, each as a new revision with a `records_merged`
   entry in the owner's sharing history. Delete the merged rows last, after
@@ -178,8 +187,9 @@ tools/HTTP/GraphQL surfaces over them.
 - A company merged away keeps answering to its old id through
   `crm_company_aliases`: the `/crm/companies/{company_id}` routes, the company and
   pipeline tools, a contact's company, record associations and `/crm/previews`.
-  The company extractor and `company_receipt` mint the receipt for the company
-  the id names now, so act on the receipt's id, never on the path or argument.
+  The company extractor and GraphQL contact create share
+  `CrmCompanyReceipt::for_user`. It mints the receipt for the company the id
+  names now, so act on the receipt's id. The tools use `company_receipt`.
   A contact merged away does the same through `crm_contact_aliases`: the
   `/crm/contacts/{contact_id}` routes (the contact extractor), pipeline entries,
   record associations, `/crm/previews`, and a contact's discussion and
@@ -192,6 +202,13 @@ tools/HTTP/GraphQL surfaces over them.
   locks, resolve authorized IDs first, then lock that set in ID order; a locking
   lateral can lock foreign rows before its outer filter and sort. Larger company
   ID sets keep their set-based join; the output page limit does not cap input IDs.
+  Such a list reads the viewer's views of its IDs once, in one `MATERIALIZED`
+  read that returns uuids (`listed_views`): under 30 ms for 500 IDs on Postgres
+  14 whatever the viewer's history. A view-time seek per company was planned as
+  a sort of the viewer's whole history for every company (about 2 s for 2,000
+  company views), and a text join cast each company's id once per view.
+  `test/list_companies_for_soup_plan.rs` holds both plan modes, on fresh and
+  stale statistics, to that one read.
 
 - A generic pipeline has `record_type: None` and an unprotected primary column,
   which can change type or be deleted, leaving `primary_column_id` naming no
@@ -207,6 +224,12 @@ tools/HTTP/GraphQL surfaces over them.
   covers every pipeline while `storage_tables_rows` reads their columns and
   cells. Never start it from the viewer's pipelines or lock them one at a time:
   that cost grew with every pipeline the viewer can see.
+- A project's Referenced by (`PipelineService::rows_referencing`) reads the
+  rows of live pipelines, tracked or generic, whose cell in any column names
+  the project, through the same partial GIN index and guarded uuid cast as
+  `referencing_rows`, then keeps the pipelines the viewer has grants on
+  (`pipelines_access`, which follows CRM access). A tracked row carries its
+  primary record, a generic one its primary text.
 - Pipeline board-position reads require a pipeline View receipt, hold its live
   lifecycle guard, and scope the view to its backing table/database through
   `DatabaseStorage::storage_view_positions`.
@@ -390,6 +413,17 @@ tools/HTTP/GraphQL surfaces over them.
   `companies_repo/test/previews.rs` compares them for every role and caller,
   including revocation and regrant on the same session and contact-page route.
 
+- `POST /crm/pipelines/{id}/previews` (`PipelineService::record_previews`)
+  and the workflows' `row_records` name the records a pipeline's rows
+  reference for anyone with View on it, a member denied CRM access included:
+  `PipelineRepo::record_names` applies the `/crm/previews` visibility without
+  the CRM access flag (current membership of the record's team, no hidden
+  record for a member), so change it with `companies_repo/previews.rs`. The
+  route checks each id against the pipeline's primary cells
+  (`referencing_rows`, at most 100 ids); `row_records` takes rows already read
+  through the receipt and skips that probe, which reads about 60 buffers per
+  id. The grant never opens a record.
+
 - Keep team/visibility filters outside the per-history-ID `LIMIT` in
   `list_companies_for_soup.sql`, so stale team estimates cannot replace the
   `crm_companies_id_text_idx` lookup with a team scan for every viewed record.
@@ -405,6 +439,20 @@ tools/HTTP/GraphQL surfaces over them.
   1` (joined plainly, a later page hash-joined a scan of the whole directory)
   and the page's view times one `MATERIALIZED` read (a per-company seek sorted
   the viewer's whole history for every company under a custom plan).
+- A company search (`CrmCompanyLiteral::Search`, the listings' `search`
+  parameter) keeps the companies whose name (their own, else a domain's
+  directory name) or any domain contains the text, case-insensitively, in every
+  branch of `list_companies_for_soup.sql` and `list_companies_by_name.sql`, so
+  it pages in the list's sort like People's `crmContactSearch`. A rare match
+  reads the team in index order with a domain probe per company, under the same
+  15-second timeout as the name page: on Postgres 14, 108-180 ms for no match on
+  a 20k-company team, 15-22 ms for a common term, 5-23 ms on a 1k team, and the
+  unsearched list unchanged. Keep the predicate text identical in both files.
+  Before the repository, the service narrows a website address to its host
+  (`domain/company_search.rs`): it drops a scheme and a leading `www.`, and a
+  path or query from text that reads as an address, so web, SDK and agent
+  searches all match a pasted URL. The `ListCompanies` tool filters its own
+  fetched page with the same function (`retain_search`).
 
 - Company names/logos live in the global `crm_domain_directory`. Only the
   email pubsub workers carry a real `CompanyMetadataResolver`, using public

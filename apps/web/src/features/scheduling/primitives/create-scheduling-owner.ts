@@ -11,7 +11,10 @@ import {
 } from '../core/types';
 
 export function createSchedulingOwner(
-  capabilities: Pick<SchedulingCapabilities, 'createSource' | 'userId'>,
+  capabilities: Pick<
+    SchedulingCapabilities,
+    'createSource' | 'userId' | 'canTakeBookings'
+  >,
   scope: Accessor<SchedulingScope>,
   range: Accessor<{ from: string; to: string }>,
   loadBookings?: Accessor<boolean>
@@ -199,9 +202,24 @@ export function createSchedulingOwner(
     });
     if (event()?.id === next.id) closeEventEditor();
   };
+  /**
+   * A personal page that waits for the user's first calendar: the service
+   * refuses to start one before a calendar can take its bookings.
+   */
+  const awaitingCalendar = () =>
+    !scope().teamId &&
+    capabilities.canTakeBookings() === false &&
+    !source.profile()?.revision;
+  /** An unsaved personal page whose calendars are still loading. */
+  const calendarPending = () =>
+    !scope().teamId &&
+    capabilities.canTakeBookings() === undefined &&
+    !source.profile()?.revision;
   return {
     scope,
     source,
+    awaitingCalendar,
+    calendarPending,
     event,
     createActive,
     schedule,

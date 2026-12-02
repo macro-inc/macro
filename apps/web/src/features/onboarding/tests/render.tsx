@@ -25,9 +25,10 @@ export function stubOnboardingBrowser() {
 /** Render `ui` under a fake onboarding backend seeded with `world`. */
 export function renderWithFakeOnboarding(
   ui: () => JSX.Element,
-  world: Partial<FakeOnboardingWorld> = {}
+  world: Partial<FakeOnboardingWorld> = {},
+  options: Parameters<typeof createFakeOnboarding>[1] = {}
 ) {
-  const fake = createFakeOnboarding(world);
+  const fake = createFakeOnboarding(world, options);
   const result = render(() => (
     <OnboardingProvider value={fake.context}>{ui()}</OnboardingProvider>
   ));

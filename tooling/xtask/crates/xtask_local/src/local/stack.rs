@@ -539,6 +539,9 @@ fn remount(
     if sidecars.model_emulator {
         up.arg(super::model_emulator::SERVICE);
     }
+    if sidecars.capsolver_emulator {
+        up.arg(super::capsolver_emulator::SERVICE);
+    }
     if sidecars.agent_mailbox_fake_vendor {
         up.arg(super::agent_mailbox_fake_vendor::SERVICE);
     }

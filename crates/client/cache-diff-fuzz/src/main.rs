@@ -76,8 +76,8 @@ struct Args {
     /// its `meta` entry (`key=NAME`).
     #[arg(long, value_name = "COLUMN=VALUE", value_parser = ignore_rows)]
     ignore_rows: Vec<(String, String)>,
-    /// Drop the sort fact NAME from the projections optimistic layers store
-    /// (repeatable; see `dump::tables`): a new derived sort fact shows there too.
+    /// Drop the sort or exact fact NAME from the projections optimistic layers
+    /// store (repeatable; see `dump::tables`): a new fact shows there too.
     #[arg(long, value_name = "NAME")]
     ignore_json_fact: Vec<String>,
     /// Compare responses without their `sourceHash` (an upgrade to a build that
@@ -99,6 +99,11 @@ struct Args {
     /// idle point.
     #[arg(long)]
     no_idle_hook: bool,
+    /// Write an older cache's Mail attachment facts one batch before each op,
+    /// as a host whose engine goes idle between commands does, instead of all
+    /// of them before the first op after an open; the rest after the last op.
+    #[arg(long)]
+    attachment_batches_per_op: bool,
     /// Stage each hydrate before the op ahead of it and commit it at its own
     /// turn, as the browser host stages one between `prepareHydrate` and
     /// `commitHydrate` (a side built with STAGED_HYDRATE=1).
@@ -261,6 +266,7 @@ fn run(
     .map_err(|error| rootcause::report!("{error}"))?;
     exec.pause_ms = args.real_pause;
     exec.idle_hook = !args.no_idle_hook;
+    exec.attachment_batches_per_op = args.attachment_batches_per_op;
     exec.stage_hydrates = args.stage_hydrates;
     exec.concurrent_reads = args.concurrent_reads;
     exec.abandon_reads = args.abandon_reads;

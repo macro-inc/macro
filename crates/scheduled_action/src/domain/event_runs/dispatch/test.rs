@@ -713,3 +713,39 @@ async fn without_their_rollout_label_runs_keep_their_inbox_for_receipt_filters()
         DispatchResult::Cancelled(CancellationReason::NotEnabled)
     );
 }
+
+#[tokio::test]
+async fn task_date_runs_need_their_own_rollout() {
+    let task_due = IncomingEvent {
+        event_id: generate_uuid_v7(),
+        schema_version: 1,
+        routine_id: None,
+        payload: crate::domain::event_trigger::EventPayload::TaskDate(
+            crate::domain::event_trigger::TaskDateArrived {
+                task_id: generate_uuid_v7(),
+                kind: task_date_firings::domain::models::TaskDateKind::Due,
+            },
+        ),
+    }
+    .normalize()
+    .unwrap();
+    for (rolled_out, ran) in [(true, true), (false, false)] {
+        let (repo, access, executor, mut pending) = setup();
+        repo.0.lock().unwrap().configurations[0].filters =
+            serde_json::from_value(json!([{"events":["task.due"]}])).unwrap();
+        pending.event = task_due.clone();
+        repo.0.lock().unwrap().pending[0].event = task_due.clone();
+        let result = if rolled_out {
+            let service = EventDispatchService::new(repo, access, executor.clone(), ROLLED_OUT);
+            dispatch(&service, pending).await.unwrap()
+        } else {
+            let service = EventDispatchService::new(repo, access, executor.clone(), TaskDatesOff);
+            dispatch(&service, pending).await.unwrap()
+        };
+        assert_eq!(executor.calls.lock().unwrap().len(), usize::from(ran));
+        assert_eq!(
+            result == DispatchResult::Cancelled(CancellationReason::NotEnabled),
+            !rolled_out
+        );
+    }
+}

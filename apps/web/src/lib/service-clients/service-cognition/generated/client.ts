@@ -8,6 +8,8 @@ import type {
   ActivityErrorBody,
   ActivityReports,
   AddServerRequest,
+  BatchDecisionRequest,
+  BatchDecisionResponse,
   BrowseConnectorCatalogParams,
   CallToolRequest,
   CallToolResponse,
@@ -23,8 +25,11 @@ import type {
   CreateChatRequest,
   CreateConfirmedCalendarEvent200,
   CreateConfirmedCalendarEventBody,
+  CreateDatabaseSyncRequest,
   DatabaseQueryAnswer,
   DatabaseQueryRequest,
+  DatabaseSync,
+  DatabaseSyncSources,
   DecisionErrorBody,
   DecisionRequest,
   DecisionResponse,
@@ -48,6 +53,7 @@ import type {
   ImportNotionPageRequest,
   ImportNotionPageResponse,
   ImportSource,
+  ListDatabaseSyncsResponse,
   ListImportEntitiesParams,
   ListSkillsParams,
   MemoryErrorBody,
@@ -1849,6 +1855,365 @@ export const generateDatabaseQuery = async (
   } as generateDatabaseQueryResponse;
 };
 
+/**
+ * @summary What the caller can sync a table from: whether Granola is connected,
+and the Notion data sources their connection can read.
+ */
+export type listDatabaseSyncSourcesResponse200 = {
+  data: DatabaseSyncSources;
+  status: 200;
+};
+
+export type listDatabaseSyncSourcesResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type listDatabaseSyncSourcesResponse429 = {
+  data: ErrorResponse;
+  status: 429;
+};
+
+export type listDatabaseSyncSourcesResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type listDatabaseSyncSourcesResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type listDatabaseSyncSourcesResponseSuccess =
+  listDatabaseSyncSourcesResponse200 & {
+    headers: Headers;
+  };
+export type listDatabaseSyncSourcesResponseError = (
+  | listDatabaseSyncSourcesResponse401
+  | listDatabaseSyncSourcesResponse429
+  | listDatabaseSyncSourcesResponse500
+  | listDatabaseSyncSourcesResponse502
+) & {
+  headers: Headers;
+};
+
+export type listDatabaseSyncSourcesResponse =
+  | listDatabaseSyncSourcesResponseSuccess
+  | listDatabaseSyncSourcesResponseError;
+
+export const getListDatabaseSyncSourcesUrl = () => {
+  return `/databases/syncs/sources`;
+};
+
+export const listDatabaseSyncSources = async (
+  options?: RequestInit
+): Promise<listDatabaseSyncSourcesResponse> => {
+  const res = await fetch(getListDatabaseSyncSourcesUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listDatabaseSyncSourcesResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listDatabaseSyncSourcesResponse;
+};
+
+/**
+ * @summary The database's syncs.
+ */
+export type listDatabaseSyncsResponse200 = {
+  data: ListDatabaseSyncsResponse;
+  status: 200;
+};
+
+export type listDatabaseSyncsResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type listDatabaseSyncsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listDatabaseSyncsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type listDatabaseSyncsResponseSuccess = listDatabaseSyncsResponse200 & {
+  headers: Headers;
+};
+export type listDatabaseSyncsResponseError = (
+  | listDatabaseSyncsResponse401
+  | listDatabaseSyncsResponse403
+  | listDatabaseSyncsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listDatabaseSyncsResponse =
+  | listDatabaseSyncsResponseSuccess
+  | listDatabaseSyncsResponseError;
+
+export const getListDatabaseSyncsUrl = (id: string) => {
+  return `/databases/${id}/syncs`;
+};
+
+export const listDatabaseSyncs = async (
+  id: string,
+  options?: RequestInit
+): Promise<listDatabaseSyncsResponse> => {
+  const res = await fetch(getListDatabaseSyncsUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listDatabaseSyncsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listDatabaseSyncsResponse;
+};
+
+/**
+ * @summary Add a table synced with a source to the database. Its writes act with
+the caller's access. Retrying with the same `id` answers the first
+attempt's sync.
+ */
+export type createDatabaseSyncResponse201 = {
+  data: DatabaseSync;
+  status: 201;
+};
+
+export type createDatabaseSyncResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type createDatabaseSyncResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type createDatabaseSyncResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type createDatabaseSyncResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type createDatabaseSyncResponse429 = {
+  data: ErrorResponse;
+  status: 429;
+};
+
+export type createDatabaseSyncResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type createDatabaseSyncResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type createDatabaseSyncResponseSuccess =
+  createDatabaseSyncResponse201 & {
+    headers: Headers;
+  };
+export type createDatabaseSyncResponseError = (
+  | createDatabaseSyncResponse401
+  | createDatabaseSyncResponse403
+  | createDatabaseSyncResponse404
+  | createDatabaseSyncResponse409
+  | createDatabaseSyncResponse429
+  | createDatabaseSyncResponse500
+  | createDatabaseSyncResponse502
+) & {
+  headers: Headers;
+};
+
+export type createDatabaseSyncResponse =
+  | createDatabaseSyncResponseSuccess
+  | createDatabaseSyncResponseError;
+
+export const getCreateDatabaseSyncUrl = (id: string) => {
+  return `/databases/${id}/syncs`;
+};
+
+export const createDatabaseSync = async (
+  id: string,
+  createDatabaseSyncRequest: CreateDatabaseSyncRequest,
+  options?: RequestInit
+): Promise<createDatabaseSyncResponse> => {
+  const res = await fetch(getCreateDatabaseSyncUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createDatabaseSyncRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createDatabaseSyncResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as createDatabaseSyncResponse;
+};
+
+/**
+ * @summary Stop a sync. Its table and rows stay as they are.
+ */
+export type deleteDatabaseSyncResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type deleteDatabaseSyncResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type deleteDatabaseSyncResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type deleteDatabaseSyncResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type deleteDatabaseSyncResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type deleteDatabaseSyncResponseSuccess =
+  deleteDatabaseSyncResponse204 & {
+    headers: Headers;
+  };
+export type deleteDatabaseSyncResponseError = (
+  | deleteDatabaseSyncResponse401
+  | deleteDatabaseSyncResponse403
+  | deleteDatabaseSyncResponse404
+  | deleteDatabaseSyncResponse500
+) & {
+  headers: Headers;
+};
+
+export type deleteDatabaseSyncResponse =
+  | deleteDatabaseSyncResponseSuccess
+  | deleteDatabaseSyncResponseError;
+
+export const getDeleteDatabaseSyncUrl = (id: string, syncId: string) => {
+  return `/databases/${id}/syncs/${syncId}`;
+};
+
+export const deleteDatabaseSync = async (
+  id: string,
+  syncId: string,
+  options?: RequestInit
+): Promise<deleteDatabaseSyncResponse> => {
+  const res = await fetch(getDeleteDatabaseSyncUrl(id, syncId), {
+    ...options,
+    method: 'DELETE',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: deleteDatabaseSyncResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as deleteDatabaseSyncResponse;
+};
+
+/**
+ * @summary Run a sync as soon as a worker is free.
+ */
+export type runDatabaseSyncResponse202 = {
+  data: void;
+  status: 202;
+};
+
+export type runDatabaseSyncResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type runDatabaseSyncResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type runDatabaseSyncResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type runDatabaseSyncResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type runDatabaseSyncResponseSuccess = runDatabaseSyncResponse202 & {
+  headers: Headers;
+};
+export type runDatabaseSyncResponseError = (
+  | runDatabaseSyncResponse401
+  | runDatabaseSyncResponse403
+  | runDatabaseSyncResponse404
+  | runDatabaseSyncResponse500
+) & {
+  headers: Headers;
+};
+
+export type runDatabaseSyncResponse =
+  | runDatabaseSyncResponseSuccess
+  | runDatabaseSyncResponseError;
+
+export const getRunDatabaseSyncUrl = (id: string, syncId: string) => {
+  return `/databases/${id}/syncs/${syncId}/run`;
+};
+
+export const runDatabaseSync = async (
+  id: string,
+  syncId: string,
+  options?: RequestInit
+): Promise<runDatabaseSyncResponse> => {
+  const res = await fetch(getRunDatabaseSyncUrl(id, syncId), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: runDatabaseSyncResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as runDatabaseSyncResponse;
+};
+
 export type decisionsResponse200 = {
   data: DecisionResponse;
   status: 200;
@@ -1937,6 +2302,100 @@ export const decisions = async (
     status: res.status,
     headers: res.headers,
   } as decisionsResponse;
+};
+
+/**
+ * @summary More than 32 named questions about one input: asked as parallel decisions
+of at most 32 under one deadline, each admitted and metered on its own.
+ */
+export type decisionsBatchResponse200 = {
+  data: BatchDecisionResponse;
+  status: 200;
+};
+
+export type decisionsBatchResponse400 = {
+  data: DecisionErrorBody;
+  status: 400;
+};
+
+export type decisionsBatchResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type decisionsBatchResponse402 = {
+  data: DecisionErrorBody;
+  status: 402;
+};
+
+export type decisionsBatchResponse413 = {
+  data: void;
+  status: 413;
+};
+
+export type decisionsBatchResponse500 = {
+  data: DecisionErrorBody;
+  status: 500;
+};
+
+export type decisionsBatchResponse502 = {
+  data: DecisionErrorBody;
+  status: 502;
+};
+
+export type decisionsBatchResponse503 = {
+  data: DecisionErrorBody;
+  status: 503;
+};
+
+export type decisionsBatchResponse504 = {
+  data: DecisionErrorBody;
+  status: 504;
+};
+
+export type decisionsBatchResponseSuccess = decisionsBatchResponse200 & {
+  headers: Headers;
+};
+export type decisionsBatchResponseError = (
+  | decisionsBatchResponse400
+  | decisionsBatchResponse401
+  | decisionsBatchResponse402
+  | decisionsBatchResponse413
+  | decisionsBatchResponse500
+  | decisionsBatchResponse502
+  | decisionsBatchResponse503
+  | decisionsBatchResponse504
+) & {
+  headers: Headers;
+};
+
+export type decisionsBatchResponse =
+  | decisionsBatchResponseSuccess
+  | decisionsBatchResponseError;
+
+export const getDecisionsBatchUrl = () => {
+  return `/decisions/batch`;
+};
+
+export const decisionsBatch = async (
+  batchDecisionRequest: BatchDecisionRequest,
+  options?: RequestInit
+): Promise<decisionsBatchResponse> => {
+  const res = await fetch(getDecisionsBatchUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(batchDecisionRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: decisionsBatchResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as decisionsBatchResponse;
 };
 
 /**

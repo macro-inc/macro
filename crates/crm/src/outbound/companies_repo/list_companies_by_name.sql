@@ -8,6 +8,10 @@
 -- on crm_companies can order, so the name of every candidate is read before
 -- the page is cut: the explicit ids when given, else the team's companies.
 -- Only the page's companies join their domains and view history.
+--
+-- $10 keeps the candidates whose name (their own, else a domain's directory
+-- name) or a domain contains it, case-insensitively, as the timestamp listing
+-- does, so a search pages in name order.
 WITH candidates AS (
     (
         SELECT c.id, c.custom_name, c.last_interaction
@@ -23,6 +27,15 @@ WITH candidates AS (
         WHERE cardinality($2::uuid[]) > 0
           AND c.team_id = $1
           AND c.hidden = COALESCE($5::bool, FALSE)
+          AND ($10::text IS NULL
+               OR STRPOS(LOWER(c.custom_name), LOWER($10::text)) > 0
+               OR EXISTS (
+                   SELECT 1 FROM crm_domains d
+                   LEFT JOIN crm_domain_directory dd
+                       ON c.custom_name IS NULL AND LOWER(dd.domain) = LOWER(d.domain)
+                   WHERE d.company_id = c.id
+                     AND (STRPOS(LOWER(d.domain), LOWER($10::text)) > 0
+                          OR STRPOS(LOWER(dd.name), LOWER($10::text)) > 0)))
     )
     UNION ALL
     (
@@ -31,6 +44,15 @@ WITH candidates AS (
         WHERE cardinality($2::uuid[]) = 0
           AND c.team_id = $1
           AND c.hidden = COALESCE($5::bool, FALSE)
+          AND ($10::text IS NULL
+               OR STRPOS(LOWER(c.custom_name), LOWER($10::text)) > 0
+               OR EXISTS (
+                   SELECT 1 FROM crm_domains d
+                   LEFT JOIN crm_domain_directory dd
+                       ON c.custom_name IS NULL AND LOWER(dd.domain) = LOWER(d.domain)
+                   WHERE d.company_id = c.id
+                     AND (STRPOS(LOWER(d.domain), LOWER($10::text)) > 0
+                          OR STRPOS(LOWER(dd.name), LOWER($10::text)) > 0)))
     )
 ),
 named AS (

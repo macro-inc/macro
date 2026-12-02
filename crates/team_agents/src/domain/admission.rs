@@ -4,13 +4,20 @@
 //!
 //! An agent is admitted to a team when its `team_agents` row is for that
 //! team, its account is marked as an agent and still a member, a human
-//! (not an agent) created it, and a computer that isn't released runs it:
-//! a `hosted_runtime` whose `agent_user_id` is the agent. A purchase still
+//! answers for it, and a computer that isn't released runs it: a
+//! `hosted_runtime` whose `agent_user_id` is the agent. A purchase still
 //! confirming is not a computer yet. Any dependency failing fails closed.
 //!
-//! It needs only two reads, both on the database pool, so the storage
-//! service composes it without the computer service.
+//! The human who answers for it is its creator, or, once the creator's
+//! account is deleted, its team's owner, as the agent teammates rollout
+//! follows (`agent_credentials::AgentCreators`). A creator that is itself an
+//! agent answers for nothing, so its agents are not admitted.
+//!
+//! It needs two reads on the database pool, and a third for the team owner
+//! only when the creator is gone, so the storage service composes it without
+//! the computer service.
 
+use agent_credentials::AgentCreators;
 use hosted_runtimes::domain::agent::ComputerAgents;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -44,8 +51,9 @@ pub struct AdmittedAgent {
     pub agent_user_id: MacroUserIdStr<'static>,
     /// The team it is admitted to.
     pub team_id: Uuid,
-    /// The human who created it (`team_agents.created_by`). Not a grant of
-    /// anything: only who answers for the agent.
+    /// Who answers for the agent: its creator (`team_agents.created_by`), or
+    /// its team's owner once the creator's account is deleted. Not a grant of
+    /// anything.
     pub responsible_human_user_id: MacroUserIdStr<'static>,
 }
 
@@ -61,7 +69,7 @@ pub enum NotAdmitted {
     /// No longer a member of its team.
     #[error("no longer a member of its team")]
     NotAMember,
-    /// Its creator is gone, or is an agent.
+    /// Its creator is an agent, or its creator is gone and its team has no owner.
     #[error("no human is responsible for it")]
     NoResponsibleHuman,
     /// No computer runs it: none, a purchase still confirming, or released.
@@ -86,6 +94,7 @@ pub fn decide(
     agent_user_id: &MacroUserIdStr<'_>,
     team_id: Uuid,
     account: Option<AgentAccountFacts>,
+    team_owner: Option<MacroUserIdStr<'static>>,
     live_computer: bool,
 ) -> Result<AdmittedAgent, NotAdmitted> {
     let account = account.ok_or(NotAdmitted::NotAnAgent)?;
@@ -98,8 +107,9 @@ pub fn decide(
     if !account.member {
         return Err(NotAdmitted::NotAMember);
     }
-    let responsible = match account.created_by {
-        Some(creator) if !account.created_by_is_agent => creator,
+    let responsible = match (account.created_by, team_owner) {
+        (Some(creator), _) if !account.created_by_is_agent => creator,
+        (None, Some(owner)) => owner,
         _ => return Err(NotAdmitted::NoResponsibleHuman),
     };
     if !live_computer {
@@ -112,18 +122,22 @@ pub fn decide(
     })
 }
 
-/// Agent admission over the account and computer reads.
-pub struct AgentAdmission<Accounts, Computers> {
+/// Agent admission over the account, team owner and computer reads.
+pub struct AgentAdmission<Accounts, Computers, Creators> {
     accounts: Accounts,
     computers: Computers,
+    creators: Creators,
 }
 
-impl<Accounts: AgentAccounts, Computers: ComputerAgents> AgentAdmission<Accounts, Computers> {
+impl<Accounts: AgentAccounts, Computers: ComputerAgents, Creators: AgentCreators>
+    AgentAdmission<Accounts, Computers, Creators>
+{
     /// Build it.
-    pub fn new(accounts: Accounts, computers: Computers) -> Self {
+    pub fn new(accounts: Accounts, computers: Computers, creators: Creators) -> Self {
         Self {
             accounts,
             computers,
+            creators,
         }
     }
 
@@ -143,28 +157,44 @@ impl<Accounts: AgentAccounts, Computers: ComputerAgents> AgentAdmission<Accounts
         agent_user_id: &MacroUserIdStr<'_>,
         team_id: Uuid,
     ) -> Result<AdmittedAgent, AdmissionError> {
-        let result = self.read_and_decide(agent_user_id, team_id).await;
-        let outcome = match &result {
-            Ok(_) => "admitted",
-            Err(AdmissionError::NotAdmitted(_)) => "not_admitted",
-            Err(AdmissionError::Unavailable) => "unavailable",
+        let account = self.account(agent_user_id).await;
+        let result = match account {
+            Ok(account) => {
+                self.decide_with_computer(agent_user_id, team_id, account)
+                    .await
+            }
+            Err(error) => Err(error),
         };
-        tracing::Span::current().record("outcome", outcome);
+        record_outcome(&result);
         result
     }
 
     /// The agent behind an account, admitted to the team its `team_agents`
     /// row is for; none when the account isn't an admitted agent. For callers
     /// that know only the account, such as the vault's directory, which
-    /// compares the team itself.
+    /// compares the team itself. Reads the account once.
+    #[tracing::instrument(
+        name = "team_agents.resolve",
+        skip_all,
+        fields(
+            agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()),
+            outcome = tracing::field::Empty,
+        )
+    )]
     pub async fn resolve(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
     ) -> Result<Option<AdmittedAgent>, AdmissionError> {
-        let Some(account) = self.account(agent_user_id).await? else {
-            return Ok(None);
+        let result = match self.account(agent_user_id).await {
+            Ok(Some(account)) => {
+                self.decide_with_computer(agent_user_id, account.team_id, Some(account))
+                    .await
+            }
+            Ok(None) => Err(NotAdmitted::NotAnAgent.into()),
+            Err(error) => Err(error),
         };
-        match self.admit(agent_user_id, account.team_id).await {
+        record_outcome(&result);
+        match result {
             Ok(admitted) => Ok(Some(admitted)),
             Err(AdmissionError::NotAdmitted(_)) => Ok(None),
             Err(AdmissionError::Unavailable) => Err(AdmissionError::Unavailable),
@@ -184,14 +214,24 @@ impl<Accounts: AgentAccounts, Computers: ComputerAgents> AgentAdmission<Accounts
             })
     }
 
-    async fn read_and_decide(
+    async fn decide_with_computer(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
         team_id: Uuid,
+        account: Option<AgentAccountFacts>,
     ) -> Result<AdmittedAgent, AdmissionError> {
-        let account = self.account(agent_user_id).await?;
+        let team_owner = match &account {
+            Some(facts) if facts.created_by.is_none() => self.team_owner(agent_user_id).await?,
+            _ => None,
+        };
         // Decide on the account first, so a non-agent never costs a computer lookup.
-        decide(agent_user_id, team_id, account.clone(), true)?;
+        decide(
+            agent_user_id,
+            team_id,
+            account.clone(),
+            team_owner.clone(),
+            true,
+        )?;
         let live = self
             .computers
             .has_live_computer(team_id, agent_user_id)
@@ -200,6 +240,30 @@ impl<Accounts: AgentAccounts, Computers: ComputerAgents> AgentAdmission<Accounts
                 tracing::warn!(error = %error, "agent computer lookup unavailable");
                 AdmissionError::Unavailable
             })?;
-        Ok(decide(agent_user_id, team_id, account, live)?)
+        Ok(decide(agent_user_id, team_id, account, team_owner, live)?)
     }
+
+    /// The team owner who answers for an agent whose creator is gone: the
+    /// teammates rollout's lookup, which falls back to the owner exactly then.
+    async fn team_owner(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Option<MacroUserIdStr<'static>>, AdmissionError> {
+        self.creators
+            .creator_of(agent_user_id)
+            .await
+            .map_err(|error| {
+                tracing::warn!(error = ?error, "agent team owner unavailable");
+                AdmissionError::Unavailable
+            })
+    }
+}
+
+fn record_outcome(result: &Result<AdmittedAgent, AdmissionError>) {
+    let outcome = match result {
+        Ok(_) => "admitted",
+        Err(AdmissionError::NotAdmitted(_)) => "not_admitted",
+        Err(AdmissionError::Unavailable) => "unavailable",
+    };
+    tracing::Span::current().record("outcome", outcome);
 }

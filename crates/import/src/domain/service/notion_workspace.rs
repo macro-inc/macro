@@ -57,7 +57,7 @@ pub(super) mod triage;
 mod values;
 pub(super) mod write;
 
-pub(super) use report::{confirmed_import_ids, notice_import_ids, report};
+pub(super) use report::{add_plan_warnings, confirmed_import_ids, notice_import_ids, report};
 /// How often a running write checks whether the user cancelled it.
 pub(super) const CANCEL_CHECK_EVERY: Duration = Duration::from_secs(3);
 /// How often progress is pushed to the client while a job runs.
@@ -195,11 +195,15 @@ where
         sharing: Option<NotionSharing>,
         wait: Duration,
     ) -> Result<NotionImportReport> {
-        let sharing = if self.workspace_source == ImportSource::Hubspot {
+        let sharing = if matches!(
+            self.workspace_source,
+            ImportSource::Hubspot | ImportSource::Attio
+        ) {
             // CRM records belong to the team; there is no personal copy.
             self.check_crm_access(user).await?;
             NotionSharing::Team
         } else {
+            self.check_rolled_out(user).await?;
             match (sharing, self.repo.user_team_id(user).await?) {
                 (Some(sharing), _) => sharing,
                 (None, None) => NotionSharing::Personal,
@@ -603,13 +607,20 @@ where
         } else {
             match &outcome {
                 Ok(0) => (RunStatus::Completed, None, None),
-                Ok(failed) if self.workspace_source == ImportSource::Hubspot => (
-                    RunStatus::Completed,
-                    Some(format!(
-                        "{failed} objects could not be imported. Plan again to retry them."
-                    )),
-                    None,
-                ),
+                Ok(failed)
+                    if matches!(
+                        self.workspace_source,
+                        ImportSource::Hubspot | ImportSource::Attio
+                    ) =>
+                {
+                    (
+                        RunStatus::Completed,
+                        Some(format!(
+                            "{failed} objects could not be imported. Plan again to retry them."
+                        )),
+                        None,
+                    )
+                }
                 Ok(failed) => (
                     RunStatus::Completed,
                     Some(report::partial_write_error(*failed)),
@@ -983,6 +994,7 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         },
         ImportError::Tracker(error) => tracker_failure_kind(error),
         ImportError::Hubspot(error) => hubspot_failure_kind(error),
+        ImportError::Attio(error) => attio_failure_kind(error),
         ImportError::NotionNotConnected => RunErrorKind::NotConnected,
         ImportError::Admission(_) => RunErrorKind::UsageRefused,
         ImportError::UnsupportedDiscovery(_)
@@ -998,7 +1010,9 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         | ImportError::ImportRunning
         | ImportError::AccessCheck(_)
         | ImportError::RunNotReviewable(_)
-        | ImportError::CrmAccessRequired => RunErrorKind::Internal,
+        | ImportError::CrmAccessRequired
+        // A run adopted after its source's rollout was turned off.
+        | ImportError::NotRolledOut(_) => RunErrorKind::Internal,
         ImportError::NotStarted(error) => failure_kind(error),
         // Usage refusals and tracker failures often arrive wrapped.
         ImportError::Other(error) => {
@@ -1033,15 +1047,50 @@ fn hubspot_failure_kind(error: &import_hubspot::domain::HubspotError) -> RunErro
     }
 }
 
+/// The kind of an Attio failure.
+fn attio_failure_kind(error: &import_attio::domain::AttioError) -> RunErrorKind {
+    use import_attio::domain::AttioError;
+    match error {
+        AttioError::NotConnected => RunErrorKind::NotConnected,
+        AttioError::NeedsReauth => RunErrorKind::AccessLost,
+        AttioError::MissingScope(_) | AttioError::Forbidden { .. } => RunErrorKind::Forbidden,
+        AttioError::DealStagesNotFound | AttioError::Upstream { status: 404, .. } => {
+            RunErrorKind::NotFound
+        }
+        AttioError::RateLimited => RunErrorKind::RateLimited,
+        AttioError::UnverifiableConnection => RunErrorKind::ConnectionUnavailable,
+        // Another account now: a new plan reads it again.
+        AttioError::ConnectionChanged => RunErrorKind::Interrupted,
+        AttioError::Outage { .. } | AttioError::Upstream { .. } | AttioError::Transport => {
+            RunErrorKind::Unreachable
+        }
+        AttioError::Decode(_) | AttioError::TooManyAtOneMoment { .. } => RunErrorKind::Internal,
+    }
+}
+
 /// The kind of an issue tracker failure.
 fn tracker_failure_kind(error: &import_tracker::domain::model::TrackerError) -> RunErrorKind {
-    use import_tracker::domain::model::TrackerError;
+    use import_tracker::domain::model::{ForbiddenReason, TrackerError};
     match error {
         TrackerError::NotConnected => RunErrorKind::NotConnected,
+        TrackerError::Forbidden {
+            reason: ForbiddenReason::AccessRevoked,
+            ..
+        } => RunErrorKind::AccessLost,
+        // The user must sign in again and authorize the Workspace.
+        TrackerError::Forbidden {
+            reason: ForbiddenReason::WorkspaceNotAuthorized,
+            ..
+        } => RunErrorKind::Forbidden,
         TrackerError::Forbidden { status: 401, .. } => RunErrorKind::AccessLost,
         TrackerError::Forbidden { .. } => RunErrorKind::Forbidden,
         TrackerError::Upstream { status: 401, .. } => RunErrorKind::AccessLost,
         TrackerError::Upstream { status: 404, .. } => RunErrorKind::NotFound,
+        // A premium-only object (402) or a legal restriction (451): the
+        // connection cannot read that part of the workspace.
+        TrackerError::Upstream {
+            status: 402 | 451, ..
+        } => RunErrorKind::Forbidden,
         TrackerError::Upstream { status: 429, .. } => RunErrorKind::RateLimited,
         TrackerError::Upstream { .. } | TrackerError::Transport(_) => RunErrorKind::Unreachable,
         TrackerError::Decode(_) => RunErrorKind::Internal,

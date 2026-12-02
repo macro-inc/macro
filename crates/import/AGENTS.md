@@ -3,7 +3,8 @@
 ## What it is
 
 Belongs to AI chat and Settings: the import pipeline tracking external items
-(Linear and Jira issues, Notion pages, Slack channels) as they're discovered,
+(Linear, Jira, Asana and ClickUp issues, Notion pages, HubSpot CRM records,
+Slack channels) as they're discovered,
 accepted, and copied into Macro entities. Host-agnostic — chat tools,
 Settings → Slack discovery, and the Slack archive import drive the same
 primitives, distinguished only by the `initiator` recorded on each row.
@@ -13,8 +14,8 @@ the external system; an `ImportEntity` here is a ledger row for an item being
 copied in, moving `staged` → `importing` → `imported` (or `discarded`). Rows
 carry their source `kind`, an optional `parent_id` (the row they were imported
 under), and an optional `review_id`; a team keeps one `importing`/`imported`
-row per Notion or Linear object (`import_entity_team_object_key`), with a
-separate equivalent Jira index.
+row per Notion or Linear object (`import_entity_team_object_key`), with
+separate equivalent Jira, HubSpot, Asana and ClickUp indexes.
 
 Notion workspace imports go through a reviewed plan: `ImportFromNotion`
 (`plan`) reads the workspace over Notion's REST API (`import_notion`, through
@@ -56,12 +57,20 @@ says which runs a new plan may replace. A failed plan or write records its
 `RunErrorKind` (`import_run.error_kind`, from `failure_kind`; `Interrupted`
 when a run is given up on); the report and runs carry it, and the agent's
 messages (`explain_failure`, `UnreviewableRun::describe`) and the web
-copy are written from the kind. For workspace imports (Notion, Linear and
-Jira runs and their rows), a run's and a row's error text is `failure_text`
+copy are written from the kind. For workspace imports (Notion, Linear, Jira,
+Asana, ClickUp and HubSpot runs and their rows), a run's and a row's error text is `failure_text`
 (a sentence from the kind) and the import settlement carries `error_kind`;
 their raw error is only logged, and the report never serializes `error`. The
-single-page `ImportNotionPage` path and tracker inventory warnings still
-carry raw text (bead mac-il0j). A stored kind this build does not know reads as `Internal`.
+single-page `ImportNotionPage` path still carries raw text (bead mac-il0j);
+tracker errors keep a status and a typed reason, never the provider's text.
+A tracker inventory's warnings are kept on the run (`import_run.plan_warnings`,
+cleared when a plan starts and set once it is read), read with the run in one
+query and put ahead of the rows' warnings, which stay as built. The report's
+review is the one the run records, in every status, so a plan with no rows, or
+one whose rows an earlier import holds, still reports as its review with its
+warnings; rows name the review only for runs that recorded none. During a
+rolling deploy a plan started by an older binary does not clear the column, so
+it can show the previous plan's tracker warnings until the next plan. A stored kind this build does not know reads as `Internal`.
 The imports tray lists a failed run until it is dismissed or a week has
 passed since it last changed, and one that finished with failures (it needs
 action) until it is dismissed; `/import/state` itself lists every run.
@@ -134,7 +143,7 @@ from this import's other databases into it are not linked.
   `FakeConnectors`.
 - `src/domain/service/workspace.rs` (+ `run`, `events`, `scan`): shared source-scoped
   leases, adoption, reviews, notifications and the `Importer` plan/write contract.
-- `src/domain/service/tracker_workspace.rs` (+ `plan`, `values`): Linear/Jira
+- `src/domain/service/tracker_workspace.rs` (+ `plan`, `values`): Linear/Jira/Asana/ClickUp
   group decisions, frozen source snapshots, task/project writes and relationships.
 - `src/domain/service/notion_workspace.rs` (+ `plan`, `triage`, `sharing`,
   `object`, `databases`, `links`, `reserve`, `start`, `dependency_review`, `write`, `values`, `report`): the Notion workspace import —
@@ -234,7 +243,7 @@ from this import's other databases into it are not linked.
   and shared as `alreadyImported` (no decision-model call, not counted as
   copies); the write links them. `service/lifecycle.rs` checks finished targets
   through `ImportedTargetReader` during planning and immediately before linking.
-  Reviewed Notion, Linear and Jira all use that policy, including tracker tasks
+  Reviewed Notion, Linear, Jira and ClickUp all use that policy, including tracker tasks
   and initiative project identities. `ImportedTarget` maps ledger types once.
   Inventory reads run with at most eight concurrent requests; generation
   renewals stay sequential so parent and child locks keep a stable order.
@@ -335,9 +344,29 @@ tuple; stale statistics must not turn a small batch into a user-wide ledger scan
 
 ## Issue tracker workspace imports
 
-`ImportFromLinear` and `ImportFromJira` use the same reviewed lifecycle as Notion.
-Hosts register their read-only `import_linear`/`import_jira` connections with
-`with_tracker_connections`. `WorkspaceImporter` scopes every operation to the
+ClickUp Workspaces, Spaces, Folders and Lists are groups (`clickup_workspace`,
+`clickup_space`, `clickup_folder`, `clickup_list`) and become Macro projects;
+tasks and subtasks are `clickup_task`. A ClickUp status's type maps the task
+status (`open` Not Started, `custom` In Progress, `done`/`closed` Completed).
+Tracker tasks are created with their source `IssueDates` as `SourceDates` where
+the reader has them (ClickUp does; Linear and Jira pass none yet).
+
+Builds tolerate sources they do not know: `get`, `get_own_by_foreign_id` and
+`list_runs` skip such rows and runs (`known_source`), and stale-row repair
+(`fail_stale_importing`, `fail_stale_runs`) touches only the sources this
+build manages (`managed_sources`). Builds from before ClickUp have neither:
+they fail to list a ClickUp run and their reapers restage or fail ClickUp
+rows. So turn a new source's rollout flag (`enable-clickup-import`,
+`enable-asana-import`) on only
+once the rollback baseline is a build that has both. Until the flag has ever
+been on there are no rows of that source for an older build to trip on;
+turning it off later does not remove rows already written.
+
+`ImportFromLinear`, `ImportFromJira`, `ImportFromAsana` and `ImportFromClickup`
+use the same reviewed lifecycle as Notion. Hosts register their read-only
+`import_linear`/`import_jira`/`import_asana` connections with
+`with_tracker_connections` and `import_clickup` with `with_clickup`.
+`WorkspaceImporter` scopes every operation to the
 selected source; `/import/workspaces/{source}` and its `/cancel` route back the
 review card. The legacy Notion method and repository names remain for callers.
 
@@ -360,8 +389,20 @@ A selected parent/project that failed or is still waiting is reported for retry.
 Optional task properties and tags follow the existing best-effort enrichment
 contract; original source values remain in the task body.
 
+Tracker and CRM approval (`approve_reviewed_write`) commits the review fence,
+the owner's sharing choices, the exclusions and Skip rows (discarded) and the
+rows to write (claimed, `importing`) in one transaction, before the write job
+is saved. A process that stops before the commit changed nothing; after it, an
+adopted write resumes from exactly the claimed rows. A partial approval an
+older binary left (fence, then sharing and discards in separate statements)
+claims nothing, so its adopted write writes nothing rather than guessing.
+
 Jira ids include the cloud id. Epic groups have a separate identity from their
-issue task. Tracker imports never use the generic accept/finalize paths; those
+issue task. Asana gids are global and used as they are; Asana rows are
+`asana_task` and `asana_project` (teams, workspaces and projects). An Asana
+task's status category is `completed` or `incomplete`: only `completed`
+completes it, and an open task's section maps like a status name, else Not
+Started. Tracker imports never use the generic accept/finalize paths; those
 paths reject workspace-plan rows so approval cannot be bypassed.
 
 ## Inline and linked Notion databases
@@ -528,38 +569,96 @@ review predicates aligned with `import_entity_notion_review_sources_idx`.
 Reconcile only the exact owned review; never scan an owner's import history for
 review defaults on each edit.
 
-## HubSpot CRM imports
+## CRM imports (HubSpot, Attio)
 
-`ImportFromHubspot` uses the same reviewed lifecycle with no decision model
-(`domain/service/hubspot_workspace.rs` + `plan`). The host registers an
-`import_hubspot::domain::HubspotConnections` reader and a `CrmImportWriter`
-(`ai_tools::HubspotCrmWriter`, over `crm::domain::record_import`) with
-`with_hubspot`; hosts without them answer "not available". A plan needs a team
-whose CRM the user may use (`ImportError::CrmAccessRequired`) and a HubSpot
-connection (`HubspotError::NotConnected`, which the tool turns into a connect
-prompt), both checked before the run starts, so neither leaves a failed import; every row is shared with the team and not shareable, so the card
-offers no sharing choice. Rows are keyed `{portal}:{type}:{id}` (pipeline ids
-are words, record ids numbers), so re-runs and teammates dedupe through the
-ledger and the `import_entity_hubspot_team_object_key` index.
+`ImportFromHubspot` and `ImportFromAttio` use the same reviewed lifecycle with
+no decision model. Each source reads its own inventory and converts it into
+the neutral `CrmInventory` (`hubspot_workspace/plan.rs`,
+`attio_workspace/plan.rs`: ledger keys, record URLs, source-only losses);
+planning, writing and the report are shared in
+`domain/service/crm_workspace.rs` + `plan`, parameterized by the source's
+`CrmKinds`. The host registers an
+`import_hubspot::domain::HubspotConnections` reader with `with_hubspot`, an
+`import_attio::domain::AttioConnections` reader with `with_attio`, and the
+one `CrmImportWriter` (`ai_tools::CrmRecordWriter`,
+over `crm::domain::record_import`) with `with_crm_writer`; hosts without them
+answer "not available".
+Both are read through the connectors' API connection (Pipedream's app) and
+the source's documented REST API (`import_attio` reads Attio REST v2); its
+report section is `attio`, HubSpot's `hubspot`, both a `CrmReport`. A deal stage of Attio's is Won when its title is "Won" or "Closed
+won", Lost when it is "Lost" or "Closed lost" (any case, symbols ignored),
+else Open; Attio's confetti never decides it. A review warning names an open
+stage with confetti, and a custom-titled open stage holding deals (Attio's
+default "Lead" and "In Progress" stay quiet), since its deals may be terminal
+in the team's workflow. The Attio import waits on its rollout flag, `enable-attio-import`
+(`ImportSource::rollout_flag`, see below), off until it has been proved
+against a real Attio workspace. A plan needs a team
+whose CRM the user may use (`ImportError::CrmAccessRequired`) and a source
+connection (`HubspotError::NotConnected`, `AttioError::NotConnected`, which
+the tool turns into a connect prompt), both checked before the run starts, so neither leaves a failed import; every row is shared with the team and not shareable, so the card
+offers no sharing choice. Rows are keyed so re-runs and teammates dedupe
+through the ledger and the source's team index:
+
+- HubSpot: `{portal}:{type}:{id}` (pipeline ids are words, record ids
+  numbers), index `import_entity_hubspot_team_object_key`.
+- Attio: `{workspace_id}:{object}:{record_id}` (objects `companies`, `people`,
+  `deals`), and `{workspace_id}:pipeline:deals` for the one "Attio deals"
+  pipeline; index `import_entity_attio_team_object_key`.
+
+Reads of runs and rows (`list`, `list_runs`, `get`) skip a source this build
+does not know, so a newer binary's rows never fail an older one mid-rollout,
+but only once a build with these tolerant readers is deployed: a build from
+before them converts every run's source and fails `list_runs` on one it does
+not know. So a new source's rollout flag (`enable-attio-import`,
+`enable-clickup-import`) stays off until no build without the tolerant readers
+is the rollback baseline, and rolling back to such a build after the new
+source's rows exist breaks the run list for those users.
+
+An Attio plan runs the reader's connection check (`StagingCheck`) as the last
+step before staging: after the team-copy and owner-ledger lookups
+(`lifecycle::prepare_replace`), just before the repository stages the rows. A
+connection turned off or switched to another account since the read fails the
+plan instead of staging the old workspace (HubSpot has no check yet).
+
+A CRM import still being rolled out waits on the same per-source flag gate
+as the trackers (see "Issue tracker workspace imports"): `check_crm_access`
+and `plan_crm` refuse with `ImportError::NotRolledOut(source)` before reading
+the source, so a run adopted after its flag went off reads nothing, and
+`write_crm` refuses before writing, so an approved, resumed, adopted or newly
+scheduled write whose flag went off writes nothing (HubSpot has no flag). The CRM
+tools answer it with `not_rolled_out_message`, calm and without a retry. The
+same key gates the web catalog row (`ImportProvider.flag`, or `ledgerFlag`
+for a row that stays an agent-led import while the flag is off, as Asana
+does); the connectors listing's `importAvailable` does not read rollout
+flags.
 
 Plans are fully decided when staged: deals with no company or no live pipeline
 are `skip` with a reason; everything Macro CRM cannot hold is a typed
-`HubspotLoss` on the row, counted into the report's `hubspot` section with the
+`CrmLoss` on the row (its serialized names are stored: never rename one),
+counted into the report's source section with the
 owner match summary kept on the first row (`hubspotSummary`, not `summary`,
 which the shared report reads as text). Writes go pipelines, companies,
 contacts, deals. Each object is claimed for the team, then reuses a
 `WrittenKind::CrmRecord` marker from a stopped write, then a natural key
-(company domain, the contact's primary address, the deal's HubSpot URL in
-the `Source link` of its company's entries in that pipeline, matched by its
-path since the host follows the portal's region, read once per company and
-pipeline per write), and only then
-creates. Stage labels are shortened to fit a select option, suffix included,
-and told apart without case. A company a teammate links during the write is
-read again before its contacts and deals are refused. A shutdown leaves the
+(company domain, the contact's primary address, the deal's source URL in
+the `Source link` of its company's entries in that pipeline, read once per
+company and pipeline per write), and only then creates. A deal's source URL
+is compared whole, query included, and an opaque key verbatim; only a HubSpot
+import treats an HTTPS record page (`/contacts/{portal}/record/{type}/{id}`,
+default port, no query) on any HubSpot app host (`app.hubspot.com`,
+`app-<region>.hubspot.com`) as the same deal by its path, since that host
+follows the portal's region (`CrmKinds::deal_link`). Stage labels are shortened to fit a select option, suffix included,
+and told apart without case. A company or pipeline a teammate links during
+the write is read again before its contacts and deals are refused. A shutdown leaves the
 object it cut short importing for the adopting process, and only a row the
 write marked imported becomes a link target.
 A contact or deal whose company is not imported yet fails and retries;
 only a company the owner left out leaves its contacts without one
-(`ContactWithoutCompany`, counted for this review only). Left open: a crash between creating a name-only company, an
+(`ContactWithoutCompany`, counted for this review only). The plan counts
+every selected contact of a left-out company; once written, a contact whose
+create failed is a failure instead, and one imported without its own
+`CrmRecord` marker (matched to an existing contact or linked to a teammate's,
+which keeps its company) is withdrawn. A contact still parked on a teammate's
+claim is still counted (a known overcount). Left open: a crash between creating a name-only company, an
 address-less contact or a pipeline and recording its marker duplicates that
 one record. Deleted CRM copies are not re-imported (their targets read as live).

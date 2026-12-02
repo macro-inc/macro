@@ -80,61 +80,43 @@ fn provider_readiness_never_loads_rollout_flags() {
     }
 }
 
-// The agent's own snapshot; the responsible human is never evaluated.
-struct AgentFlags {
-    result: Result<FlagSnapshot, String>,
-    loads: AtomicUsize,
-}
-impl FeatureFlags for AgentFlags {
-    async fn load(&self, user: &MacroUserIdStr<'_>) -> Result<FlagSnapshot, rootcause::Report> {
-        assert_eq!(user.as_ref(), "macro|agent@example.test");
-        self.loads.fetch_add(1, Ordering::SeqCst);
-        self.result
-            .clone()
-            .map_err(|_| rootcause::report!("synthetic flag load failure"))
-    }
-}
-
 #[tokio::test]
-async fn agent_vault_requires_both_own_keys_and_fails_closed() {
-    let both = |passwords: bool, vault: bool| {
+async fn agent_vault_requires_both_keys_of_the_given_user_and_fails_closed() {
+    let keys = |teammates: bool, passwords: bool| {
         Ok(FlagSnapshot::new([
+            (AGENT_TEAMMATES_FLAG.into(), FlagValue::Boolean(teammates)),
             (PASSWORDS_FLAG.into(), FlagValue::Boolean(passwords)),
-            (AGENT_VAULT_FLAG.into(), FlagValue::Boolean(vault)),
         ]))
     };
+    let only = |key: &str| Ok(FlagSnapshot::new([(key.into(), FlagValue::Boolean(true))]));
     for (result, expected) in [
-        (both(true, true), true),
-        (both(false, true), false),
-        (both(true, false), false),
+        (keys(true, true), true),
+        (keys(false, true), false),
+        (keys(true, false), false),
+        // The retired agent vault flag turns nothing on.
         (
-            Ok(FlagSnapshot::new([(
-                PASSWORDS_FLAG.into(),
-                FlagValue::Boolean(true),
-            )])),
+            Ok(FlagSnapshot::new([
+                (PASSWORDS_FLAG.into(), FlagValue::Boolean(true)),
+                ("enable-agent-vault".into(), FlagValue::Boolean(true)),
+            ])),
             false,
         ),
-        (
-            Ok(FlagSnapshot::new([(
-                AGENT_VAULT_FLAG.into(),
-                FlagValue::Boolean(true),
-            )])),
-            false,
-        ),
+        (only(PASSWORDS_FLAG), false),
+        (only(AGENT_TEAMMATES_FLAG), false),
         (Ok(FlagSnapshot::default()), false),
         (Err("remote evaluation failed".to_owned()), false),
     ] {
         let availability = PasswordAvailability {
-            flags: AgentFlags {
+            flags: UserFlags {
                 result,
                 loads: AtomicUsize::new(0),
             },
             provider_configured: true,
         };
-        let agent = MacroUserIdStr::parse_from_str("macro|agent@example.test")
+        let human = MacroUserIdStr::parse_from_str("macro|human@example.test")
             .unwrap()
             .into_owned();
-        assert_eq!(availability.agent_vault_enabled(&agent).await, expected);
+        assert_eq!(availability.agent_vault_enabled(&human).await, expected);
         assert_eq!(availability.flags.loads.load(Ordering::SeqCst), 1);
     }
 }

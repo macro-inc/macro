@@ -156,7 +156,7 @@ it.each([
   '%s shared list rows after a rename',
   async (_, host, refetched) => {
     const cache = new QueryClient();
-    const key = soupKeys.astItems({ body: 'home' } as never).queryKey;
+    const key = soupKeys.recentlyViewed({ limit: 1 }).queryKey;
     cache.setQueryData(key, { pages: [] });
     const search = soupKeys.search({ body: 'launch' } as never).queryKey;
     cache.setQueryData(search, { pages: [] });

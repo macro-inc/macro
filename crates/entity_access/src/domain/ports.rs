@@ -5,8 +5,8 @@
 use super::models::EntityType;
 use crate::domain::models::{
     AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-    ChannelRoleResult, CrmEntityAccess, EntityAccessReceipt, EntityAudience, EntityPermission,
-    RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
+    ChannelRoleResult, CrmEntityAccess, EmailThreadsAccess, EntityAccessReceipt, EntityAudience,
+    EntityPermission, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
 };
 #[cfg(feature = "explain_binary")]
 use crate::domain::models::{AccessExplanation, AccessGrant};
@@ -58,6 +58,17 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         thread_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> impl Future<Output = Result<Option<AccessLevel>, AccessError>> + Send;
+
+    /// The highest access level a signed-in user has on each requested email
+    /// thread; threads without access are left out. Each answer is the one
+    /// [`Self::get_thread_access`] gives. A part of the check that fails
+    /// lists its threads as failed and leaves the others' answers; `Err`
+    /// means no thread was answered.
+    fn get_threads_access(
+        &self,
+        thread_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<EmailThreadsAccess, AccessError>> + Send;
 
     /// Get owner or explicitly delegated-inbox access to a calendar event.
     fn get_calendar_event_access(
@@ -822,6 +833,20 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         entity_id: &str,
         entity_type: EntityType,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
+
+    /// Users eligible to see a call in Soup lists before a write changes access.
+    /// Standalone calls require a direct grant. Channel calls also admit their
+    /// team and channel grants. Alternate services may use their entity audience.
+    fn get_call_list_viewers(
+        &self,
+        call_id: &Uuid,
+        _channel_id: Option<Uuid>,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send {
+        async move {
+            self.get_users_by_entity(&call_id.to_string(), EntityType::Call)
+                .await
+        }
+    }
 
     /// Resolve a call ID to its channel ID and share permission ID.
     ///

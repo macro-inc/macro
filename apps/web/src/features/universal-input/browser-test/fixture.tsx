@@ -32,6 +32,7 @@ import { ComposeSubjectField } from '../../email-compose/components/compose-subj
 import { SearchbarInput } from '../../next-soup/soup-view/filters-bar/soup-view-search-bar';
 import { parsePropertyDraft } from '../../property/utils/parse-property-draft';
 import type { InputLayoutParts } from '../context/capabilities';
+import { InputInferenceError } from '../core/failure';
 import { searchDraftText, searchNeedsWord } from '../core/search';
 import { SearchDraft } from '../views/search-draft';
 import { globalSearchRequests } from './global-search-service-fixture';
@@ -55,6 +56,7 @@ import { QuickAccessContextProvider } from '@core/context/quickAccess/context';
 import { createPersonList } from '@core/context/quickAccess/person-list';
 import type { QuickAccessContextValue } from '@core/context/quickAccess/types';
 import { UserContextProvider } from '@core/context/user';
+import { matchesTokenSubsequences } from '@core/util/string';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, Show } from 'solid-js';
@@ -377,6 +379,33 @@ export function UniversalInputFixture(
       channelType: 'direct_message',
     },
   });
+  // `cache-search` lists rows as the cache's search does: every typed token's
+  // letters in order, however far apart, which keeps a long chat title for
+  // nearly any short query.
+  const cacheSearch = new URLSearchParams(window.location.search).has(
+    'cache-search'
+  );
+  // `stalled-cache` stands for a cache that is starting or changing owner: a
+  // typed search stays pending and lists nothing.
+  const stalledCache = new URLSearchParams(window.location.search).has(
+    'stalled-cache'
+  );
+  if (cacheSearch)
+    records.push({
+      id: 'long-chat',
+      kind: 'entity',
+      bucket: 'chat',
+      searchText:
+        'Help me plan the design sprint, summarize the meeting notes and list the tasks for next week',
+      sortTimestamp: 3,
+      timestamps: {},
+      data: {
+        type: 'chat',
+        id: 'long-chat',
+        name: 'Help me plan the design sprint, summarize the meeting notes and list the tasks for next week',
+        ownerId: 'fixture',
+      },
+    });
   function useList(): QuickAccessList;
   function useList<B extends Bucket>(
     bucket: B
@@ -414,13 +443,20 @@ export function UniversalInputFixture(
       conversation: () => undefined,
       excluded: () => false,
     });
+    const stalled = () =>
+      stalledCache && Boolean(options?.searchTerm?.().trim());
     const items = () =>
-      enabled()
+      enabled() && !stalled()
         ? [
             ...records.filter(
               (record) =>
                 record.kind !== 'user' &&
-                (!buckets.length || buckets.includes(record.bucket))
+                (!buckets.length || buckets.includes(record.bucket)) &&
+                (!cacheSearch ||
+                  matchesTokenSubsequences(
+                    record.searchText,
+                    options?.searchTerm?.() ?? ''
+                  ))
             ),
             ...people.items(),
           ]
@@ -430,6 +466,7 @@ export function UniversalInputFixture(
       totalCount: () => items().length,
       hasMore: people.hasMore,
       isLoading: people.isLoading,
+      isSearching: () => enabled() && stalled(),
       isLoadingMore: people.isLoadingMore,
       error: people.error,
       loadMore: people.loadMore,
@@ -438,7 +475,7 @@ export function UniversalInputFixture(
   const quickAccess: QuickAccessContextValue = {
     useList,
     usesRecordSelection: () => false,
-    usesSearchProjection: () => false,
+    usesSearchProjection: () => cacheSearch,
     isLoading: () => false,
     refresh: () => {},
     getById: () => undefined,
@@ -631,6 +668,8 @@ export function UniversalInputFixture(
       const delay = extractions() ? laterExtractDelay : extractDelay;
       setExtractions((count) => count + 1);
       await new Promise((r) => setTimeout(r, delay));
+      // `extract-fail` stands in for a model that times out or errors.
+      if (params.has('extract-fail')) throw new InputInferenceError('timeout');
       return {
         revision,
         intent,

@@ -135,13 +135,13 @@ edit capability but calls no nested model and emits no additional model charge; 
 
 - Rules: `.agents/rules/rust/architecture.md` · Skill: `create-ai-tool`
 
-Reviewed Linear/Jira imports also register read-only tracker connections in every
+Reviewed Linear/Jira/Asana imports also register read-only tracker connections in every
 host. `src/import_trackers.rs` creates stable-id tasks via ordinary markdown and
 projects via `InitiativeServiceImpl::create_imported`, with Macro AI attribution;
 project, parent and label writes pass through the owning property services.
-`src/import_hubspot.rs` (`HubspotCrmWriter`) is the HubSpot import's
-`CrmImportWriter`: CRM records and pipeline entries through
+`src/crm_import.rs` (`CrmRecordWriter`) is the CRM imports' (HubSpot,
+Attio) `CrmImportWriter`: CRM records and pipeline entries through
 `crm::domain::record_import` as Macro AI for the user, with the team roster
 for owner matching. Every host that builds the import service registers it
-with the `import_hubspot` reader.
+with the `import_hubspot` and `import_attio` readers.
 

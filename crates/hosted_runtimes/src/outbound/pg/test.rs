@@ -10,6 +10,7 @@ mod effect_signals;
 mod host_scope;
 mod overcommit;
 mod overcommit_scenario;
+mod release_channels;
 mod usage;
 
 use chrono::{Duration, TimeZone};
@@ -763,6 +764,7 @@ mod enrollment;
 mod capacity;
 mod image_upgrades;
 mod moves;
+mod runtime_updates;
 mod waiting;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

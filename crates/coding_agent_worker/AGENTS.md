@@ -16,7 +16,7 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   locked by `<config>.lock` while running. Name, ownership, and permission
   bypass live only on the web (Settings → Machines); a file that still
   has `[identity]` or a `scope` in `[credentials]` fails to load with an error
-  naming that page; desktop setup (`macrod service --agent/--workspace`)
+  naming that page; `macrod service --agent/--workspace`
   drops those and the retired `[server]` table instead (`drop_retired_settings`).
 - `src/profiles.rs`: which config a macrod serves. One runtime per config:
   the default one and named profiles at `~/.macrod/profiles/<name>.toml`
@@ -84,8 +84,11 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   credentials: on an agent teammate's computer the control plane hands the
   agent's environment over macrod's socket (`ToRuntimeMessage::ApplyAgent`),
   and `src/agent_env.rs` stages it whole at `/run/macro-agent-inbox/agent.env`
-  (0600) for the guest's root `macro-agent-apply` unit to install as
-  `/var/lib/macrod/agent.env`. A computer with no inbox refuses it.
+  (0600, at most `AGENT_ENV_MAX_BYTES`, 64 KiB, the guest's cap) for the
+  guest's root `macro-agent-apply` unit to install as
+  `/var/lib/macrod/agent.env`. Only an agent's computer has the inbox, on
+  every backend (`nix/macro-box/_agent-inbox.nix`); a computer with none
+  refuses it.
 - `src/computer.rs`: the one Macro-computer hook in sessions. On an enrolled Macro
   computer only (the marker exists), each Claude Code session's env: `ANTHROPIC_BASE_URL` (the
   session's `macro_internal` MCP URL with `/mcp/internal` → `/anthropic`),
@@ -122,16 +125,22 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   killed (SIGKILL, OOM). The file uses the Logs tab's filter (`RUST_LOG`,
   default `info`); `RUST_LOG=trace` adds per-message ACP traces (direction
   and size only).
-- `src/outbound/stream.rs`: the owner, bound-agent and presence lookups and
-  the event stream's response head each get `ANSWER_TIMEOUT` (10 s), so a
-  stalled request fails instead of holding up trigger processing. A failed
+- `src/outbound/stream.rs`: the owner, bound-agent and presence lookups each
+  get `ANSWER_TIMEOUT` (10 s), so a stalled request fails instead of holding
+  up trigger processing. The event stream's response head gets
+  `STREAM_START_TIMEOUT` (45 s): the gateway can hold a quiet stream's headers
+  until its first keep-alive (20 s after open), so this deadline must stay
+  above the service's keep-alive interval. Keep-alive comments never reset the
+  stall deadline; only heartbeats and events do, so a replica whose consumer
+  stopped is left for one that works. A failed
   bound-agent refresh keeps the open stream and tries again on the next one.
   `src/outbound/agent_session.rs` gives the session create and control calls a
   trigger awaits inline `CALL_TIMEOUT` (60 s).
 - `src/herdr.rs` (`src/herdr/`): native herdr integration — only compiled
   `#[cfg(unix)]`. `src/herdr/cli.rs` picks herdr 0.9 (`herdr`) or herdr-core
   (`hc`, the binary the terminal's `HC_BIN` names; never `PATH`) by
-  environment; both stay supported.
+  environment; both stay supported. The hc launch send omits sender identity
+  so the login shell receives plain input.
 - `src/executable.rs`: `PATH` lookup; every spawn of a bare command name goes
   through `launchable`, which finds Windows `.cmd` shims (`npm`, `npx`) and
   never npm's extensionless shell script beside them. The Claude Code adapter

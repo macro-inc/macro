@@ -130,6 +130,13 @@ impl Storage for BrowserStorage {
         self.inner.put_batch(entries).await
     }
 
+    async fn put_batch_durable(
+        &mut self,
+        entries: Vec<(EntityKey<'static>, Record)>,
+    ) -> Result<(), Self::Error> {
+        self.inner.put_batch_durable(entries).await
+    }
+
     async fn put_batch_with_projections(
         &mut self,
         entries: Vec<(EntityKey<'static>, Record)>,
@@ -354,6 +361,14 @@ impl PredicateIndexStorage for BrowserStorage {
         query: &ValidatedIndexQuery,
     ) -> Result<PredicateQueryResult, Self::Error> {
         self.inner.query_predicate_index(query).await
+    }
+
+    fn backfilling(&self, attribute: &predicate_index::Token) -> bool {
+        self.inner.backfilling(attribute)
+    }
+
+    fn finish_backfill(&self, attribute: &predicate_index::Token) -> Result<u64, Self::Error> {
+        self.inner.finish_backfill(attribute)
     }
 }
 
