@@ -60,15 +60,16 @@ const INGEST_RETRY_BASE_DELAY: Duration = Duration::from_secs(1);
 // Transport-only seam: tests exercise the same receive/admit/mark loop without
 // a broker. The domain sees only EventIngestion, never Kafka delivery controls.
 trait MarkingConsumer: EventConsumer<DeclaredMacroEvent> {
-    fn mark_handled(&self, message: &Self::MessageType<'_>);
+    /// Marks `message` handled and says whether the mark was stored.
+    fn mark_handled(&self, message: &Self::MessageType<'_>) -> bool;
 }
 
 impl MarkingConsumer for ScheduledActionKafkaAdapter {
     fn mark_handled(
         &self,
         message: &macro_event_broker_inbound::KafkaMessage<BorrowedMessage<'_>>,
-    ) {
-        KafkaConsumerAdapter::mark_handled(self, message);
+    ) -> bool {
+        KafkaConsumerAdapter::mark_handled(self, message)
     }
 }
 
@@ -223,8 +224,11 @@ async fn process_message<C: MarkingConsumer>(
             );
         }
     }
-    consumer.mark_handled(message.inner());
-    tracing::info!(outcome = "marked", records = 1, "event marked handled");
+    // A refused mark (the partition moved to another member) is logged by
+    // `kafka_util`; the new owner reads the record again.
+    if consumer.mark_handled(message.inner()) {
+        tracing::info!(outcome = "marked", records = 1, "event marked handled");
+    }
     Ok(())
 }
 

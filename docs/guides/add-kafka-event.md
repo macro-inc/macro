@@ -147,8 +147,9 @@ handled. No SQL in it ([CS-53](../../.agents/rules/rust/architecture.md)).
 - **Mark after the work, never before.** `mark_handled` stores the record's
   offset in memory; the client commits the marks every second, on revocation and
   when the consumer is dropped. Never commit per record (see
-  `crates/platform/events/kafka_util/AGENTS.md`). Retry transient failures in
-  process with
+  `crates/platform/events/kafka_util/AGENTS.md`); only a consumer whose replay
+  starts work it can't deduplicate, such as an agent trigger, commits each record
+  synchronously with `commit_handled`. Retry transient failures in process with
   bounded exponential backoff (`tokio_retry`), keeping the worst case well under
   librdkafka's 300 s `max.poll.interval.ms`. Then either mark the record (success
   or logged terminal failure) or return an error without marking so the

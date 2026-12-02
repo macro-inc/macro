@@ -53,13 +53,14 @@ impl EventConsumer<DeclaredMacroEvent> for FakeConsumer {
 }
 
 impl MarkingConsumer for FakeConsumer {
-    fn mark_handled(&self, message: &OwnedMessage) {
+    fn mark_handled(&self, message: &OwnedMessage) -> bool {
         let mut state = self.state.lock().unwrap();
         state.operations.push("mark");
         state.marked.push(message.offset());
         if state.messages.is_empty() {
             self.shutdown.cancel();
         }
+        true
     }
 }
 
