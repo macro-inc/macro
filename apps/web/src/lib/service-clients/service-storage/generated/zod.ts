@@ -81473,6 +81473,42 @@ export const passwordsAgentSearchResponse = zod
               .describe(
                 'Current agent access to one item, recomputed on every use.'
               ),
+            credentialUse: zod
+              .union([
+                zod.null(),
+                zod
+                  .object({
+                    hosts: zod
+                      .array(zod.string())
+                      .describe(
+                        'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                      ),
+                    scheme: zod
+                      .union([
+                        zod
+                          .enum(['bearer'])
+                          .describe('`Authorization: Bearer <value>`.'),
+                        zod
+                          .object({
+                            header: zod
+                              .string()
+                              .describe(
+                                'The value as the whole value of this header, for example `X-Api-Key`.'
+                              ),
+                          })
+                          .describe(
+                            'The value as the whole value of this header, for example `X-Api-Key`.'
+                          ),
+                      ])
+                      .describe(
+                        'How the runtime injects the value into an outbound request.'
+                      ),
+                  })
+                  .describe(
+                    "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+                  ),
+              ])
+              .optional(),
             id: zod
               .uuid()
               .describe('Vault item identity, UUIDv7 for new items.'),
@@ -81576,6 +81612,42 @@ export const passwordsAgentCreateBody = zod
           ),
       ])
       .optional(),
+    use: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            hosts: zod
+              .array(zod.string())
+              .describe(
+                'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+              ),
+            scheme: zod
+              .union([
+                zod
+                  .enum(['bearer'])
+                  .describe('`Authorization: Bearer <value>`.'),
+                zod
+                  .object({
+                    header: zod
+                      .string()
+                      .describe(
+                        'The value as the whole value of this header, for example `X-Api-Key`.'
+                      ),
+                  })
+                  .describe(
+                    'The value as the whole value of this header, for example `X-Api-Key`.'
+                  ),
+              ])
+              .describe(
+                'How the runtime injects the value into an outbound request.'
+              ),
+          })
+          .describe(
+            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+          ),
+      ])
+      .optional(),
   })
   .describe("Agent item creation; the kind is the secret's tag.");
 
@@ -81623,6 +81695,42 @@ export const passwordsAgentCreateResponse = zod
           .describe(
             'Current agent access to one item, recomputed on every use.'
           ),
+        credentialUse: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                hosts: zod
+                  .array(zod.string())
+                  .describe(
+                    'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  ),
+                scheme: zod
+                  .union([
+                    zod
+                      .enum(['bearer'])
+                      .describe('`Authorization: Bearer <value>`.'),
+                    zod
+                      .object({
+                        header: zod
+                          .string()
+                          .describe(
+                            'The value as the whole value of this header, for example `X-Api-Key`.'
+                          ),
+                      })
+                      .describe(
+                        'The value as the whole value of this header, for example `X-Api-Key`.'
+                      ),
+                  ])
+                  .describe(
+                    'How the runtime injects the value into an outbound request.'
+                  ),
+              })
+              .describe(
+                "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              ),
+          ])
+          .optional(),
         id: zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
         kind: zod
           .enum([
@@ -81743,6 +81851,42 @@ export const passwordsAgentUpdateBody = zod
           ),
       ])
       .optional(),
+    use: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            hosts: zod
+              .array(zod.string())
+              .describe(
+                'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+              ),
+            scheme: zod
+              .union([
+                zod
+                  .enum(['bearer'])
+                  .describe('`Authorization: Bearer <value>`.'),
+                zod
+                  .object({
+                    header: zod
+                      .string()
+                      .describe(
+                        'The value as the whole value of this header, for example `X-Api-Key`.'
+                      ),
+                  })
+                  .describe(
+                    'The value as the whole value of this header, for example `X-Api-Key`.'
+                  ),
+              ])
+              .describe(
+                'How the runtime injects the value into an outbound request.'
+              ),
+          })
+          .describe(
+            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+          ),
+      ])
+      .optional(),
   })
   .describe('Agent item update.');
 
@@ -81790,6 +81934,42 @@ export const passwordsAgentUpdateResponse = zod
           .describe(
             'Current agent access to one item, recomputed on every use.'
           ),
+        credentialUse: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                hosts: zod
+                  .array(zod.string())
+                  .describe(
+                    'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  ),
+                scheme: zod
+                  .union([
+                    zod
+                      .enum(['bearer'])
+                      .describe('`Authorization: Bearer <value>`.'),
+                    zod
+                      .object({
+                        header: zod
+                          .string()
+                          .describe(
+                            'The value as the whole value of this header, for example `X-Api-Key`.'
+                          ),
+                      })
+                      .describe(
+                        'The value as the whole value of this header, for example `X-Api-Key`.'
+                      ),
+                  ])
+                  .describe(
+                    'How the runtime injects the value into an outbound request.'
+                  ),
+              })
+              .describe(
+                "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              ),
+          ])
+          .optional(),
         id: zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
         kind: zod
           .enum([
@@ -81956,6 +82136,141 @@ export const passwordsAgentMyRequestResponse = zod
     updatedAt: zod.iso.datetime({}).nullish().describe('Last transition.'),
   })
   .describe("An agent's request state.");
+
+/**
+ * @summary The agent runtime's fetch of an approved credential's value, for
+injection into requests to the bound hosts. Never for scripts or models.
+ */
+export const passwordsAgentFetchCredentialParams = zod.object({
+  team: zod.uuid(),
+  item: zod.uuid(),
+});
+
+export const passwordsAgentFetchCredentialHeader = zod.object({
+  'X-Macro-Credential-Delivery': zod
+    .string()
+    .describe('Required; send 1. Without it the route answers 404 `not_found`'),
+  'X-Macro-Agent-Session-Id': zod
+    .string()
+    .nullish()
+    .describe('Wake UUIDv7; send exactly one of this and X-Macro-Agent-Run-Id'),
+  'X-Macro-Agent-Run-Id': zod
+    .string()
+    .nullish()
+    .describe(
+      'UUIDv7 the agent process minted at start, for fetches between wakes; accepted up to 30 days old'
+    ),
+  'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
+});
+
+export const passwordsAgentFetchCredentialBody = zod
+  .object({
+    field: zod
+      .union([
+        zod
+          .object({
+            field: zod
+              .enum(['username', 'password'])
+              .describe('Login item fields an agent may select.'),
+            kind: zod.enum(['login']),
+          })
+          .describe('A login item field.'),
+        zod
+          .object({
+            field: zod
+              .enum(['key', 'secret'])
+              .describe('API credential fields an agent may select.'),
+            kind: zod.enum(['api']),
+          })
+          .describe('An API credential field.'),
+      ])
+      .describe(
+        'Closed kind-aware selector of exactly one stored slot. Notes, custom fields\nand TOTP seeds are never selectable.'
+      ),
+    use: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            hosts: zod
+              .array(zod.string())
+              .describe(
+                'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+              ),
+            scheme: zod
+              .union([
+                zod
+                  .enum(['bearer'])
+                  .describe('`Authorization: Bearer <value>`.'),
+                zod
+                  .object({
+                    header: zod
+                      .string()
+                      .describe(
+                        'The value as the whole value of this header, for example `X-Api-Key`.'
+                      ),
+                  })
+                  .describe(
+                    'The value as the whole value of this header, for example `X-Api-Key`.'
+                  ),
+              ])
+              .describe(
+                'How the runtime injects the value into an outbound request.'
+              ),
+          })
+          .describe(
+            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+          ),
+      ])
+      .optional(),
+  })
+  .describe("The runtime's fetch of one field for use as a credential.");
+
+export const passwordsAgentFetchCredentialResponse = zod
+  .object({
+    use: zod
+      .object({
+        hosts: zod
+          .array(zod.string())
+          .describe(
+            'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+          ),
+        scheme: zod
+          .union([
+            zod.enum(['bearer']).describe('`Authorization: Bearer <value>`.'),
+            zod
+              .object({
+                header: zod
+                  .string()
+                  .describe(
+                    'The value as the whole value of this header, for example `X-Api-Key`.'
+                  ),
+              })
+              .describe(
+                'The value as the whole value of this header, for example `X-Api-Key`.'
+              ),
+          ])
+          .describe(
+            'How the runtime injects the value into an outbound request.'
+          ),
+      })
+      .describe(
+        "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+      ),
+    value: zod
+      .string()
+      .describe(
+        'Owned sensitive text. Deliberately does not implement Debug or Display.'
+      ),
+    version: zod
+      .number()
+      .describe(
+        'Committed item version it was read from; a cache is valid only for it.'
+      ),
+  })
+  .describe(
+    "A fetched credential value, for the runtime's in-memory cache only."
+  );
 
 /**
  * @summary Disclose one selected field to the agent's capability.
@@ -82717,6 +83032,42 @@ export const passwordsListResponseItem = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      credentialUse: zod
+        .union([
+          zod.null(),
+          zod
+            .object({
+              hosts: zod
+                .array(zod.string())
+                .describe(
+                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                ),
+              scheme: zod
+                .union([
+                  zod
+                    .enum(['bearer'])
+                    .describe('`Authorization: Bearer <value>`.'),
+                  zod
+                    .object({
+                      header: zod
+                        .string()
+                        .describe(
+                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                        ),
+                    })
+                    .describe(
+                      'The value as the whole value of this header, for example `X-Api-Key`.'
+                    ),
+                ])
+                .describe(
+                  'How the runtime injects the value into an outbound request.'
+                ),
+            })
+            .describe(
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+            ),
+        ])
+        .optional(),
       sharedWithTeam: zod
         .boolean()
         .describe(
@@ -82894,6 +83245,42 @@ export const passwordsCreateResponse = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      credentialUse: zod
+        .union([
+          zod.null(),
+          zod
+            .object({
+              hosts: zod
+                .array(zod.string())
+                .describe(
+                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                ),
+              scheme: zod
+                .union([
+                  zod
+                    .enum(['bearer'])
+                    .describe('`Authorization: Bearer <value>`.'),
+                  zod
+                    .object({
+                      header: zod
+                        .string()
+                        .describe(
+                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                        ),
+                    })
+                    .describe(
+                      'The value as the whole value of this header, for example `X-Api-Key`.'
+                    ),
+                ])
+                .describe(
+                  'How the runtime injects the value into an outbound request.'
+                ),
+            })
+            .describe(
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+            ),
+        ])
+        .optional(),
       sharedWithTeam: zod
         .boolean()
         .describe(
@@ -82997,6 +83384,42 @@ export const passwordsMatchResponseItem = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      credentialUse: zod
+        .union([
+          zod.null(),
+          zod
+            .object({
+              hosts: zod
+                .array(zod.string())
+                .describe(
+                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                ),
+              scheme: zod
+                .union([
+                  zod
+                    .enum(['bearer'])
+                    .describe('`Authorization: Bearer <value>`.'),
+                  zod
+                    .object({
+                      header: zod
+                        .string()
+                        .describe(
+                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                        ),
+                    })
+                    .describe(
+                      'The value as the whole value of this header, for example `X-Api-Key`.'
+                    ),
+                ])
+                .describe(
+                  'How the runtime injects the value into an outbound request.'
+                ),
+            })
+            .describe(
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+            ),
+        ])
+        .optional(),
       sharedWithTeam: zod
         .boolean()
         .describe(
@@ -83085,6 +83508,42 @@ export const passwordsDetailResponse = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      credentialUse: zod
+        .union([
+          zod.null(),
+          zod
+            .object({
+              hosts: zod
+                .array(zod.string())
+                .describe(
+                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                ),
+              scheme: zod
+                .union([
+                  zod
+                    .enum(['bearer'])
+                    .describe('`Authorization: Bearer <value>`.'),
+                  zod
+                    .object({
+                      header: zod
+                        .string()
+                        .describe(
+                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                        ),
+                    })
+                    .describe(
+                      'The value as the whole value of this header, for example `X-Api-Key`.'
+                    ),
+                ])
+                .describe(
+                  'How the runtime injects the value into an outbound request.'
+                ),
+            })
+            .describe(
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+            ),
+        ])
+        .optional(),
       sharedWithTeam: zod
         .boolean()
         .describe(
@@ -83262,6 +83721,42 @@ export const passwordsUpdateResponse = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      credentialUse: zod
+        .union([
+          zod.null(),
+          zod
+            .object({
+              hosts: zod
+                .array(zod.string())
+                .describe(
+                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                ),
+              scheme: zod
+                .union([
+                  zod
+                    .enum(['bearer'])
+                    .describe('`Authorization: Bearer <value>`.'),
+                  zod
+                    .object({
+                      header: zod
+                        .string()
+                        .describe(
+                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                        ),
+                    })
+                    .describe(
+                      'The value as the whole value of this header, for example `X-Api-Key`.'
+                    ),
+                ])
+                .describe(
+                  'How the runtime injects the value into an outbound request.'
+                ),
+            })
+            .describe(
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+            ),
+        ])
+        .optional(),
       sharedWithTeam: zod
         .boolean()
         .describe(
@@ -83400,6 +83895,42 @@ export const passwordsPatchResponse = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      credentialUse: zod
+        .union([
+          zod.null(),
+          zod
+            .object({
+              hosts: zod
+                .array(zod.string())
+                .describe(
+                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                ),
+              scheme: zod
+                .union([
+                  zod
+                    .enum(['bearer'])
+                    .describe('`Authorization: Bearer <value>`.'),
+                  zod
+                    .object({
+                      header: zod
+                        .string()
+                        .describe(
+                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                        ),
+                    })
+                    .describe(
+                      'The value as the whole value of this header, for example `X-Api-Key`.'
+                    ),
+                ])
+                .describe(
+                  'How the runtime injects the value into an outbound request.'
+                ),
+            })
+            .describe(
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+            ),
+        ])
+        .optional(),
       sharedWithTeam: zod
         .boolean()
         .describe(
@@ -83667,6 +84198,19 @@ export const passwordsCopyResponse = zod
     version: zod.number().describe('Committed provider value version.'),
   })
   .describe('Secret response used only by explicit reveal\/copy routes.');
+
+/**
+ * @summary Clear the hosts and scheme an agent pinned for using the item as a
+credential, with normal human-session edit access. Idempotent.
+ */
+export const passwordsClearCredentialUseParams = zod.object({
+  team: zod.uuid(),
+  item: zod.uuid(),
+});
+
+export const passwordsClearCredentialUseHeader = zod.object({
+  'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
+});
 
 /**
  * @summary Change only the authenticated viewer's private preference.
@@ -91545,7 +92089,8 @@ export const discardTimerBody = zod
 
 /**
  * @summary Start timing a task. A timer running on another task stops and is saved in
-the same call, unless it ran past the limit (`timer_over_limit`).
+the same call, or is dropped when it ran under half a minute, unless it ran
+past the limit (`timer_over_limit`).
  */
 export const startTimerBody = zod
   .object({
@@ -91650,9 +92195,10 @@ export const startTimerResponse = zod
   .describe('A started timer, and the entry saved for the timer it replaced.');
 
 /**
- * @summary Stop the caller's timer and save its entry. A timer past the limit needs
-`endedAt` or `logAll`. Stopping a timer that already stopped returns its
-entry; one that was discarded returns `logged: null`.
+ * @summary Stop the caller's timer and save its entry; one that ran under half a minute
+saves none. A timer past the limit needs `endedAt` or `logAll`. Stopping a
+timer that already stopped returns its entry; one that was discarded returns
+`logged: null`.
  */
 export const stopTimerBody = zod
   .object({
@@ -91739,7 +92285,9 @@ export const stopTimerResponse = zod
       ])
       .optional(),
   })
-  .describe('The entry a stop saved, or none when the timer was discarded.');
+  .describe(
+    'The entry a stop saved; none when the timer was discarded or ran under half a minute.'
+  );
 
 /**
  * @summary List the caller's API keys.

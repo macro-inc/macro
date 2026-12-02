@@ -147,7 +147,8 @@ async fn search_query_excludes_consumed_filters_without_losing_the_topic() {
             "search channels for messages from user@example.com in #team",
             None,
             "user@example.com",
-            Some("#team"),
+            // The channel's name: `#` only marks it, and clients strip it.
+            Some("team"),
         ),
         (
             "search channels for messages from user@example.com about budget",

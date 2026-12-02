@@ -3,6 +3,11 @@
  * browser to put a page in front. Built once; every call's sharing is made
  * from them.
  */
+
+import {
+  waitForDisplay,
+  waitForSound,
+} from '../../../context/desktop-ready.ts';
 import type { Base } from '../../../context/index.ts';
 import { browserPorts } from '../../browser/context.ts';
 import { makeShare, type SharePorts } from '../share.ts';
@@ -22,13 +27,19 @@ export const sharePorts = (base: Base): SharePorts => {
         await tab.goto(url);
         await tab.fullscreen();
       }),
+    // The image may still be starting the desktop (see desktop-ready.ts).
+    ready: () => waitForDisplay(display),
     frames: () => {
       if (display === '') throw new Error('no DISPLAY to share');
       return workerFrames(display);
     },
     // LiveKit's native library loads with the first share, never in the agent's main process.
-    sound: async (room) =>
-      (await import('./share-sound.ts')).recordSound(desktop(display))(room),
+    sound: async (room) => {
+      await waitForSound(process.env.PULSE_SERVER);
+      return (await import('./share-sound.ts')).recordSound(desktop(display))(
+        room
+      );
+    },
     trace: base.trace,
   };
 };
