@@ -56,7 +56,9 @@ calendar account metadata and other conferencing providers keep their original U
 - Resizing preserves the period and last visible hour. One fixed phone time column
   sits beside the pager; hour labels retain their geometry during horizontal motion.
   The current-time marker starts at the boundary between that column and the days.
-  Midnight and the current-time label remain readable.
+  Midnight and the current-time label remain readable: an hour label the
+  current-time label would overlap (10am just before and after 10) is hidden
+  until the time moves clear of it, in Day, 3-day and Week.
 - Phone Week reserves two all-day rows even when empty; extra events use the existing
   `+N` overflow. Phone 3-day uses 64px hours (32px half-hour slots); Day and Week
   retain their existing hour spacing, and desktop is unchanged.
@@ -830,9 +832,9 @@ search. Typing keeps focus in the input as async rows arrive, and ArrowDown move
 into the checkbox rows. Desktop/phone coverage uses the production filters and
 query/lookup state over stand-in services in
 `src/lib/core/internal/browser-test/playwright.config.ts`. Filter selections apply immediately, and only these filters
-mark the filter button, not Exact mode. Search opens a calendar-search hint
-until at least three characters are entered; searches show skeleton rows while
-loading. Empty results show an illustrated empty state. Result titles show a calendar-color
+mark the filter button, not Exact mode. The calendar search page shows a
+hint while its field is empty; both it and the header search search from the
+first character, as every search does; searches show skeleton rows while loading. Empty results show an illustrated empty state. Result titles show a calendar-color
 swatch when the event is loaded in the visible range, falling back to the
 default calendar color otherwise. A result shows its location after the
 date/time when available. Each result offers at most one rounded Join action:
@@ -1307,8 +1309,8 @@ the error. Uncached windows and placeholder data never borrow absences from anot
 account or range; identity failures and explicit permission-change invalidation
 still clear affected selections.
 
-To mention an event, press `Copy event` in its details and paste, or type `@` and at least
-three characters of its title in a composer that offers event mentions (message, comment and
+To mention an event, press `Copy event` in its details and paste, or type `@` and part of
+its title, from the first character, in a composer that offers event mentions (message, comment and
 document composers; spreadsheet and database cells and typed reference fields do not): where calendar search is on
 (`enable-calendar-search-ui`), the menu lists matches under `Calendar events` (all of them in
 one list on phones), one row per event with when it starts, and picking one inserts the same
