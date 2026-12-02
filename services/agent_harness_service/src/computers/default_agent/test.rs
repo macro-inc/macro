@@ -11,9 +11,7 @@ use hosted_runtimes::domain::lifecycle::ComputerState;
 use hosted_runtimes::domain::models::{Computer, ComputerName};
 use hosted_runtimes::domain::ports::ComputerRepo;
 use hosted_runtimes::domain::ports::Harnesses;
-use hosted_runtimes::domain::size::{
-    CatalogEntryId, ComputerResources, ComputerSize, DiskGib, MemoryGib, Vcpus,
-};
+use hosted_runtimes::domain::spec::{CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus};
 use hosted_runtimes::outbound::pg::PgComputerRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker::NoopMacroEventBroker;
@@ -109,10 +107,10 @@ async fn team_computer(pool: &PgPool, team_id: Uuid) -> (ComputerId, HarnessId) 
     sqlx::query!(
         r#"
         INSERT INTO hosted_runtime (
-            id, team_id, name, size, vcpus, memory_gib, disk_gib, catalog_entry,
+            id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry,
             purchase_key, host_id, state, harness_id, created_by
         )
-        VALUES ($1, $2, 'Ada', 'standard', 4, 8, 100, 'standard@2026-11', 'buy-ada', $3, '{}', $4, $5)
+        VALUES ($1, $2, 'Ada', 4, 8, 100, 'standard@2026-11', 'buy-ada', $3, '{}', $4, $5)
         "#,
         computer_id.as_uuid(),
         team_id,
@@ -270,7 +268,6 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
         id: computer_id,
         team_id,
         name: ComputerName::try_new("Ada").unwrap(),
-        size: ComputerSize::Standard,
         resources: ComputerResources {
             vcpus: Vcpus::new(4),
             memory_gib: MemoryGib::new(8),
@@ -299,6 +296,7 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
             failure: None,
             awaiting_agent: false,
             first_start_failures: 0,
+            agent_handed_over: false,
             refund: None,
         },
         harness_id: Some(harness_id),

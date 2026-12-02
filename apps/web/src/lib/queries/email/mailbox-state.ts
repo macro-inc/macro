@@ -1,7 +1,20 @@
+import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
-import { optimisticMutationDispositionOf } from '@graphql-cache/exchange/optimistic';
-import { Telemetry, type TraceContext } from '@macro-inc/observability';
+import { fireAndForget } from '@core/util/fireAndForget';
 import {
+  optimisticMutationContext,
+  optimisticMutationDispositionOf,
+} from '@graphql-cache/exchange/optimistic';
+import {
+  readRecordsByKeys,
+  selectRecords,
+} from '@graphql-cache/exchange/record-selection';
+import type { CacheHost } from '@graphql-cache/host/types';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
+import { onEmailTrashAcknowledged } from '@service-storage/email-mailbox-effects-exchange';
+import {
+  type EmailTrashRestoreFieldsFragment,
+  EmailTrashRestoreFieldsFragmentDoc,
   GroupSoupDocument,
   MailFolderSoupDocument,
   SetEmailThreadFolderStatesDocument,
@@ -9,11 +22,21 @@ import {
   SoupDocument,
   SoupPreviewPageDocument,
 } from '@service-storage/graphql/generated/graphql';
-import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
+import {
+  getGraphqlCacheHost,
+  getGraphqlSoupClient,
+} from '@service-storage/graphql-soup';
+import { queryAccountSession } from '../auth/account-scope';
 import { getActiveGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
 import { holdEmailTrash, releaseEmailTrashHolds } from './trash-visibility';
 
 const FOLDER_BATCH_SIZE = 32;
+/** How long a Trash waits for its restore point before it is sent without. */
+const RESTORE_POINT_BUDGET_MS = 250;
+
+const TRASH_RESTORE_SELECTION = selectRecords(
+  EmailTrashRestoreFieldsFragmentDoc
+);
 
 const mailListDocuments = new Set([
   SoupDocument,
@@ -22,24 +45,59 @@ const mailListDocuments = new Set([
   MailFolderSoupDocument,
 ]);
 
+/** Each thread's Mail membership before a Trash, by thread id, with the
+ * authority it was read under: a Trash fills it, and a restore given it
+ * predicts the threads back as they were. */
+export type EmailTrashRestorePoint = {
+  threads: Map<string, EmailTrashRestoreFieldsFragment>;
+  authorizationEpoch?: string;
+};
+
+export function emailTrashRestorePoint(): EmailTrashRestorePoint {
+  return { threads: new Map() };
+}
+
+/** Whether a folder write made now goes through the cache's ordered queue;
+ * otherwise it goes straight to the network, ahead of writes still queued. */
+export function emailFolderWritesQueued(): boolean {
+  return getGraphqlCacheHost() !== undefined;
+}
+
+type FolderStateOptions = {
+  /** Every batch is in the cache's queue: a later write runs after them. */
+  onDispatched?: () => void;
+  restorePoint?: EmailTrashRestorePoint;
+  /** A restore the queue admitted was refused later, wholly or in part. */
+  onRestoreRefused?: () => void;
+};
+
 export async function setEmailMailboxFolderStates(
   threadIds: readonly string[],
   field: SetEmailThreadFolderStatesInput['field'],
-  value: boolean
+  value: boolean,
+  options?: FolderStateOptions
 ): Promise<PromiseSettledResult<void>[]> {
   // Undo and Restore show every thread again at once, not batch by batch.
   if (field === 'TRASHED' && !value) releaseEmailTrashHolds(threadIds);
   const context = Telemetry.captureContext();
+  // The client's exchange routes through this host; they are made together.
   const client = getGraphqlSoupClient();
+  const host = getGraphqlCacheHost();
   const outcomes: PromiseSettledResult<void>[] = [];
   for (let start = 0; start < threadIds.length; start += FOLDER_BATCH_SIZE) {
     const batch = threadIds.slice(start, start + FOLDER_BATCH_SIZE);
+    const last = start + FOLDER_BATCH_SIZE >= threadIds.length;
     try {
       const settled = await context.run(() =>
         setEmailMailboxFolderState(
           client,
+          host,
           { threadIds: batch, field, value },
-          context
+          context,
+          {
+            ...options,
+            onDispatched: last ? options?.onDispatched : undefined,
+          }
         )
       );
       outcomes.push(...settled);
@@ -56,38 +114,72 @@ export async function setEmailMailboxFolderStates(
  * including the list-keyed Spam and Trash pages, revalidate after replay too. */
 async function setEmailMailboxFolderState(
   client: ReturnType<typeof getGraphqlSoupClient>,
+  host: CacheHost | undefined,
   input: SetEmailThreadFolderStatesInput,
-  trace: TraceContext
+  trace: TraceContext,
+  { restorePoint, onDispatched, onRestoreRefused }: FolderStateOptions
 ): Promise<PromiseSettledResult<void>[]> {
-  const uuid =
-    input.field === 'TRASHED' && input.value ? crypto.randomUUID() : undefined;
-  const hold = uuid && holdEmailTrash(uuid, input.threadIds);
+  const trashing = input.field === 'TRASHED' && input.value;
+  const restoring = input.field === 'TRASHED' && !input.value;
+  const uuid = trashing || restoring ? crypto.randomUUID() : undefined;
+  const hold = trashing && uuid && holdEmailTrash(uuid, input.threadIds);
+  // Listen before sending: a fast replay can settle before "queued" returns.
+  const refusal =
+    restoring && uuid && host && onRestoreRefused
+      ? observeRestoreRefusal(host, uuid, input.threadIds)
+      : undefined;
   let queued = false;
   let committed: SetEmailThreadFolderStatesInput['threadIds'] = [];
   try {
+    // The hold already hides the rows; read them before the Trash's own
+    // prediction takes their Mail membership away.
+    if (trashing && restorePoint && host)
+      await keepTrashRestorePoint(host, restorePoint, input.threadIds);
+    const revalidations = getActiveGraphqlSoupRevalidations(client, {
+      unmaintainedOnly: true,
+    }).filter(({ document }) => mailListDocuments.has(document));
+    const restored =
+      restoring && restorePoint
+        ? restorePrediction(input.threadIds, restorePoint)
+        : undefined;
+    // A write the cache queued runs before any it queues later. A disabled
+    // or retired cache also reports its writes as queued, but sends them on
+    // side by side: it is this client's host that must still be enabled.
+    const onEnqueued = onDispatched
+      ? () => {
+          if (host && !host.disabled) onDispatched();
+        }
+      : undefined;
     const result = await client
       .mutation(
         SetEmailThreadFolderStatesDocument,
         { input },
         {
           [TRACE_PARENT_CONTEXT_KEY]: trace,
-          optimisticMutation: {
-            uuid,
-            revalidations: getActiveGraphqlSoupRevalidations(client, {
-              unmaintainedOnly: true,
-            }).filter(({ document }) => mailListDocuments.has(document)),
-          },
+          ...(restored
+            ? optimisticMutationContext(restored, {
+                uuid,
+                revalidations,
+                authorizationEpoch: restorePoint?.authorizationEpoch,
+              })
+            : { optimisticMutation: { uuid, revalidations, onEnqueued } }),
         }
       )
       .toPromise();
     const disposition = optimisticMutationDispositionOf(result);
     queued = disposition?.kind === 'queued';
     // Admission is the caller's receipt. Replay settles each thread independently.
-    if (queued)
+    if (queued) {
+      if (refusal && onRestoreRefused)
+        fireAndForget(
+          reportRestoreRefusal(refusal.refused, onRestoreRefused),
+          'email.trash.restore_refusal'
+        );
       return input.threadIds.map(() => ({
         status: 'fulfilled',
         value: undefined,
       }));
+    }
     if (disposition?.kind === 'permanently-failed') throw disposition.error;
     if (result.error) throw result.error;
     const acknowledged = new Map(
@@ -114,5 +206,148 @@ async function setEmailMailboxFolderState(
   } finally {
     // A queued Trash settles through the cache host's mutation settlement.
     if (!queued && hold) hold.settle(committed);
+    if (!queued) refusal?.stop();
   }
+}
+
+/** Which threads a queued restore's answer refused: all of them when the
+ * write failed for good, none when it is unknown (the queue was reset, a
+ * newer write replaced it, or the account changed). */
+function observeRestoreRefusal(
+  host: CacheHost,
+  uuid: string,
+  threadIds: SetEmailThreadFolderStatesInput['threadIds']
+) {
+  const session = queryAccountSession();
+  const ids = threadIds.map(String);
+  let accepted: ReadonlySet<string> | undefined;
+  let finish!: (refused: readonly string[]) => void;
+  const refused = new Promise<readonly string[]>((resolve) => {
+    finish = (result) => {
+      unsubscribeSettlement();
+      unsubscribeGeneration();
+      unsubscribeAcknowledged();
+      resolve(queryAccountSession() === session ? result : []);
+    };
+  });
+  // The answer names the threads it accepted; the settlement follows it.
+  const unsubscribeAcknowledged = onEmailTrashAcknowledged((answer) => {
+    if (answer.mutationUuid === uuid) accepted = new Set(answer.threadIds);
+  });
+  const unsubscribeSettlement = host.onMutationSettled((settlement) => {
+    if (settlement.mutationUuid !== uuid) return;
+    if (settlement.status === 'permanently-failed') finish(ids);
+    else if (settlement.status === 'committed')
+      finish(accepted ? ids.filter((id) => !accepted?.has(id)) : []);
+    else finish([]);
+  });
+  const unsubscribeGeneration = host.onCacheGenerationChanged((change) => {
+    if (change.queue === 'reset') finish([]);
+  });
+  return { refused, stop: () => finish([]) };
+}
+
+async function reportRestoreRefusal(
+  refused: Promise<readonly string[]>,
+  onRefused: () => void
+): Promise<void> {
+  if ((await refused).length > 0) onRefused();
+}
+
+function keepTrashRestorePoint(
+  host: CacheHost,
+  restorePoint: EmailTrashRestorePoint,
+  threadIds: SetEmailThreadFolderStatesInput['threadIds']
+): Promise<void> {
+  const authority = crmSnapshotAuthorization();
+  if (authority.paused) return Promise.resolve();
+  // Batches read under another authority are left out, not mixed in.
+  restorePoint.authorizationEpoch ??= authority.epoch;
+  if (restorePoint.authorizationEpoch !== authority.epoch)
+    return Promise.resolve();
+  return Telemetry.span('email.trash.restore_point', async (span) => {
+    span.setAttr('email.thread_count', threadIds.length);
+    let kept = 0;
+    try {
+      // The Trash is not durable until it is queued, so it never waits long.
+      const records = await withinBudget(
+        readRecordsByKeys(
+          host,
+          TRASH_RESTORE_SELECTION,
+          threadIds.map((id) => `GraphqlSoupEmailThread:${id}`)
+        ),
+        RESTORE_POINT_BUDGET_MS
+      );
+      span.setAttr('email.restore_point.late', !records);
+      for (const { record } of records?.records ?? [])
+        restorePoint.threads.set(record.id, record);
+      kept = records?.records.length ?? 0;
+    } catch (error: unknown) {
+      // Without it Undo shows the threads again once the restore is answered.
+      console.error('Reading the threads before a Trash failed', error);
+    }
+    span.setAttr('email.restore_point.kept', kept);
+  });
+}
+
+/** The read's answer, or undefined once `budgetMs` has passed without one. */
+async function withinBudget<T>(
+  read: Promise<T>,
+  budgetMs: number
+): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), budgetMs);
+  });
+  try {
+    return await Promise.race([read, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Undo predicts each thread back to its Mail membership before the Trash;
+ * the server's answer settles a thread it puts elsewhere. */
+function restorePrediction(
+  threadIds: SetEmailThreadFolderStatesInput['threadIds'],
+  restorePoint: EmailTrashRestorePoint
+) {
+  const { threads } = restorePoint;
+  if (!threadIds.some((id) => threads.has(String(id)))) return undefined;
+  return {
+    setEmailThreadFolderStates: threadIds.map((id) => {
+      const threadId = String(id);
+      return {
+        threadId,
+        error: null,
+        effect: restoredThread(threads.get(threadId)) ?? {
+          __typename: 'GraphqlSoupEmailThread' as const,
+          id: threadId,
+        },
+      };
+    }),
+  };
+}
+
+/**
+ * The thread as it was before the Trash, less what the Mail projection reads
+ * as a sort cleared: a predicted empty inbox time, or a capsule without an
+ * outbound time, leaves the thread's Mail facts unknown, so it would list only
+ * while a server page still does.
+ */
+function restoredThread(thread: EmailTrashRestoreFieldsFragment | undefined) {
+  if (!thread) return undefined;
+  const {
+    cacheProjection,
+    latestInboundMessageTs,
+    latestOutboundMessageTs,
+    ...restored
+  } = thread;
+  return {
+    ...restored,
+    ...(latestInboundMessageTs ? { latestInboundMessageTs } : {}),
+    ...(latestOutboundMessageTs && cacheProjection
+      ? { latestOutboundMessageTs, cacheProjection }
+      : {}),
+  };
 }

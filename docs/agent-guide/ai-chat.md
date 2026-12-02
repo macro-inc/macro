@@ -851,17 +851,9 @@ the shimmer.
   ones first, each with
   **Connected** or **Offline**, **Share**, **Options** and **Remove**),
   **Teammates' machines**, **Built-in machines**, and **New machine**.
-  On the desktop app, **Machines** opens with a **This computer** card that sets
-  up the bundled macrod daemon in one click: **Set up** detects installed agents,
-  then **Start running agents here** configures, pairs (auto-approved, no code),
-  and starts it. Before this computer is paired, a dismissible **Run agents on
-  this computer** invitation appears above the Home input and the Agents
-  new-conversation and active-session inputs. Clicking it opens Machines;
-  dismissing it affects only this desktop installation and signed-in user.
   Machines is available on desktop even when the newer Agents view is still
   rolling out. Each paired computer keeps its own machine identity and appears
-  separately under Your machines. The manual flow below remains for pairing
-  other machines. In the agent form, a machine that is away is labelled
+  separately under Your machines. In the agent form, a machine that is away is labelled
   **· Offline** but stays selectable: binding an agent to a sleeping computer is
   normal.
   **New machine** shows three steps: install macrod with the shown `curl … |
@@ -2411,6 +2403,15 @@ refresh the durable history while preserving live events arriving during the rea
 so a session that has already resumed stays active. Verify that a transient history
 read failure retries automatically while live messages continue, and that closing
 the chat cancels pending retries.
+
+A turn starting or ending does not refetch the log: its update carries
+`logLive`, and its frames arrive over the live follow. Only an update without it
+(crash recovery) rereads the durable log. While a reply streams, the cached log
+is written once the follow has been quiet for five seconds, the fold reports each
+changed message once per run, and the reply's markdown re-renders only its last
+section (`StaticMarkdown`'s `sections`). To check, open a long session beside a
+channel, start a long reply, and type in the channel two minutes in: keystrokes
+should not stall each time a run lands (about every 1.5 s).
 
 When a session reconnects using ACP load, the last committed conversation stays
 visible while history is reconstructed. A successful load replaces the transcript

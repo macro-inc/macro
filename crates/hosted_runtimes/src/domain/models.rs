@@ -13,7 +13,8 @@ use crate::domain::ids::ComputerId;
 use crate::domain::lifecycle::{
     Billing, BillingPolicy, ComputerState, HostId, Phase, Power, SubscriptionItemId,
 };
-use crate::domain::size::{CatalogEntryId, ComputerResources, ComputerSize};
+use crate::domain::size::ComputerSize;
+use crate::domain::spec::{CatalogEntryId, ComputerResources};
 
 mod host;
 pub use host::{
@@ -67,8 +68,6 @@ pub struct Computer {
     pub team_id: Uuid,
     /// Display name.
     pub name: ComputerName,
-    /// Purchased catalog size.
-    pub size: ComputerSize,
     /// Resource limits saved at purchase.
     pub resources: ComputerResources,
     /// Versioned catalog entry saved at purchase.
@@ -127,8 +126,6 @@ pub enum ComputerRecord {
 pub struct ComputerDisplayMetadata {
     /// Stored display name.
     pub name: String,
-    /// Purchased catalog size.
-    pub size: ComputerSize,
     /// Recorded virtual CPU count.
     pub vcpus: i64,
     /// Recorded memory in GiB.
@@ -147,7 +144,6 @@ impl From<&Computer> for ComputerDisplayMetadata {
     fn from(computer: &Computer) -> Self {
         Self {
             name: computer.name.as_str().to_owned(),
-            size: computer.size,
             vcpus: i64::from(computer.resources.vcpus.get()),
             memory_gib: i64::from(computer.resources.memory_gib.get()),
             disk_gib: i64::from(computer.resources.disk_gib.get()),
@@ -285,8 +281,6 @@ pub struct NewReservation {
     pub purchase_key: PurchaseKey,
     /// Display name.
     pub name: ComputerName,
-    /// Purchased catalog size.
-    pub size: ComputerSize,
     /// Resource limits saved at purchase.
     pub resources: ComputerResources,
     /// Versioned catalog entry saved at purchase.
@@ -316,8 +310,6 @@ pub struct Reservation {
     pub purchase_key: PurchaseKey,
     /// Display name.
     pub name: ComputerName,
-    /// Purchased catalog size.
-    pub size: ComputerSize,
     /// Resource limits saved at purchase.
     pub resources: ComputerResources,
     /// Versioned catalog entry saved at purchase.
@@ -357,7 +349,6 @@ impl Reservation {
         ComputerStatus {
             id: self.id,
             name: self.name.as_str().to_owned(),
-            size: self.size,
             vcpus: i64::from(self.resources.vcpus.get()),
             memory_gib: i64::from(self.resources.memory_gib.get()),
             disk_gib: i64::from(self.resources.disk_gib.get()),
@@ -436,8 +427,6 @@ pub struct PurchaseRequest {
     pub team_id: Uuid,
     /// The admin or owner buying it.
     pub created_by: MacroUserIdStr<'static>,
-    /// Purchased catalog size.
-    pub size: ComputerSize,
     /// Display name; defaults to "Macro computer".
     pub name: Option<String>,
     /// Additional subscription items included in the purchase.
@@ -481,12 +470,18 @@ pub enum BillingInterval {
     Year,
 }
 
-/// What one computer of a size costs the team.
+/// The only size a computer is priced at.
+fn priced_size() -> ComputerSize {
+    ComputerSize::Standard
+}
+
+/// What one computer costs the team.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Quote {
-    /// Purchased catalog size.
+    /// The pricing key it was priced at, always Standard; never sent.
+    #[serde(skip, default = "priced_size")]
     pub size: ComputerSize,
     /// Stripe price saved for billing replay.
     #[cfg_attr(feature = "inbound", schema(value_type = String))]
@@ -499,13 +494,11 @@ pub struct Quote {
     pub interval: BillingInterval,
 }
 
-/// A size with its resources, price and whether it can be bought now.
+/// The computer on sale: its resources, price and whether it can be bought now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
-pub struct SizeOffer {
-    /// Purchased catalog size.
-    pub size: ComputerSize,
+pub struct ComputerOffer {
     /// Virtual CPU count.
     pub vcpus: u32,
     /// Memory in GiB.
@@ -514,39 +507,30 @@ pub struct SizeOffer {
     pub disk_gb: u32,
     /// Price for one computer.
     pub quote: Quote,
-    /// Whether no host can currently sell this size.
+    /// Whether no host can sell one now.
     pub sold_out: bool,
 }
 
-/// What the buy dialog shows before a purchase: each size with what buying
+/// What the buy dialog shows before a purchase: the computer, what buying
 /// it charges today, when the full price bills from, and the card charged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
-pub struct PurchaseOffers {
-    /// Every size some host can run awake.
-    pub sizes: Vec<PurchaseSizeOffer>,
-    /// When the current billing period ends: each computer bills its full
-    /// `quote.amount` every `quote.interval` from then.
-    pub renews_at: DateTime<Utc>,
-    /// The card purchases are charged to; `None` when there is no card on
-    /// file, the team pays another way, or it is comped.
-    pub card: Option<PaymentCard>,
-}
-
-/// A size on sale and what buying it charges today.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct PurchaseSizeOffer {
-    /// The size, its price and availability, as `/team/computers/offers` lists it.
+pub struct PurchaseOffer {
+    /// The computer, its price and availability, as `/team/computers/offer` gives it.
     #[serde(flatten)]
-    pub offer: SizeOffer,
+    pub offer: ComputerOffer,
     /// The prorated rest of the current period, invoiced at purchase, in the
     /// currency's smallest unit, less the team's credit balance; 0 when the
     /// team is comped. The charge itself is prorated to the second it is
     /// bought.
     pub due_today: i64,
+    /// When the current billing period ends: the computer bills its full
+    /// `quote.amount` every `quote.interval` from then.
+    pub renews_at: DateTime<Utc>,
+    /// The card purchases are charged to; `None` when there is no card on
+    /// file, the team pays another way, or it is comped.
+    pub card: Option<PaymentCard>,
 }
 
 /// A card as its owner recognizes it: "Visa ending 4242".
@@ -618,7 +602,7 @@ pub enum PurchaseRefusalCode {
     TeamOnTrial,
     /// The card was declined; nothing was bought.
     PaymentDeclined,
-    /// No host has room for the size, checked before any charge; nothing
+    /// No host has room for a computer, checked before any charge; nothing
     /// was bought.
     NoRoom,
     /// An earlier request with the same purchase key is still under way;
@@ -745,8 +729,6 @@ pub struct ComputerStatus {
     /// Display name.
     #[cfg_attr(feature = "inbound", schema(value_type = String))]
     pub name: String,
-    /// Purchased catalog size.
-    pub size: ComputerSize,
     /// Virtual CPU count.
     pub vcpus: i64,
     /// Memory limit saved at purchase.
@@ -891,7 +873,6 @@ impl Computer {
         ComputerStatus {
             id: self.id,
             name: self.name.as_str().to_owned(),
-            size: self.size,
             vcpus: i64::from(self.resources.vcpus.get()),
             memory_gib: i64::from(self.resources.memory_gib.get()),
             disk_gib: i64::from(self.resources.disk_gib.get()),
@@ -955,7 +936,6 @@ impl ComputerRecord {
                 id: *id,
                 status: ComputerStatusKind::NeedsAttention,
                 name: display.name.clone(),
-                size: display.size,
                 vcpus: display.vcpus,
                 memory_gib: display.memory_gib,
                 disk_gib: display.disk_gib,

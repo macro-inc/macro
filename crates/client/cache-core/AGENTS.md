@@ -156,6 +156,11 @@ with another shape (or none) is a new specification and the view resets.
   `created_at_ms` as the current time.
 - Patches structural query changes in place instead of resending full results
   (#7825); a new query shape change needs a patch path, not just a resend.
+- Nix builds compile this crate from filtered sources that keep only Rust and
+  Cargo files plus listed inputs. A new non-`.rs` file the library embeds
+  (`include_bytes!`, `include_str!`) goes in the desktop app's `extraFileset`
+  in `nix/tauri-desktop.nix` and must match `assetFilter` in
+  `nix/cloud-storage.nix`, or the release AppImage build fails.
 
 ## Related
 

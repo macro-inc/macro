@@ -1,5 +1,6 @@
 import { toaster } from '@kobalte/core/toast';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { toast } from './Toast';
 import { ToastRegion } from './ToastRegion';
@@ -13,6 +14,9 @@ vi.mock('@core/component/UploadProgress/UploadProgressIndicator', () => ({
 beforeEach(() => {
   mobile.value = false;
   vi.useFakeTimers();
+  // jsdom has no pointer capture, which the toast reads as a press ends.
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.releasePointerCapture = () => undefined;
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -134,6 +138,82 @@ it('keeps keyboard-focused actions alive until focus leaves the list', () => {
       .closest('[data-macro-toast]')
       ?.hasAttribute('data-closed')
   ).toBe(true);
+});
+
+it('leaves the keyboard where it was when an action that keeps it is clicked', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  const field = screen.getByRole('textbox', { name: 'Draft' });
+  field.focus();
+  const undo = vi.fn();
+  toast.success('Marked as done', {
+    stack: true,
+    actions: [{ label: 'Undo', onClick: undo, keepFocus: true }],
+  });
+
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(undo).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(field);
+});
+
+it('leaves the keyboard where it was when a notice is closed with its ×', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  const field = screen.getByRole('textbox', { name: 'Draft' });
+  field.focus();
+  toast.success('Marked as done', {
+    stack: true,
+    dismissStyle: 'icon',
+    actions: [{ label: 'Undo', onClick: vi.fn() }],
+  });
+
+  await user.click(screen.getByRole('button', { name: 'Close' }));
+  expect(
+    screen
+      .getByText('Marked as done')
+      .closest('[data-macro-toast]')
+      ?.hasAttribute('data-closed')
+  ).toBe(true);
+  expect(document.activeElement).toBe(field);
+});
+
+it('leaves the keyboard where it was when a notice is dismissed', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  const field = screen.getByRole('textbox', { name: 'Draft' });
+  field.focus();
+  toast.custom(
+    {
+      title: 'Action required',
+      content: () => 'Reconnect to continue syncing.',
+      actions: [{ label: 'Reconnect', onClick: vi.fn() }],
+    },
+    { persistent: true }
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+  expect(
+    screen
+      .getByText('Action required')
+      .closest('[data-macro-toast]')
+      ?.hasAttribute('data-closed')
+  ).toBe(true);
+  expect(document.activeElement).toBe(field);
 });
 
 it('preserves actions and only reports explicit dismissal as a user dismissal', () => {

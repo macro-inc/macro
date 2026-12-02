@@ -21,6 +21,7 @@ function item(id: string, name: string, kind: PasswordKind): PasswordItem {
     sharedWithTeam: true,
     canManage: true,
     canEdit: true,
+    credentialUse: null,
     createdAt: '',
     updatedAt: '',
     lastUsedAt: null,

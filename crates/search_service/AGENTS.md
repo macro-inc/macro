@@ -113,10 +113,14 @@ per-entity-type search plus a unified search across them — mounted into
   keep trashed items until a purge (projects leave the index on trash).
   Enrichment drops a document, chat or project hit whose row has `deletedAt`,
   as it drops a hit whose row is gone, so the SDK, the API, the AI tools and
-  the web app get the same results. The web mapper still checks
-  `metadata.deleted_at`: saved AI chats render their stored search results
-  through it, and older ones hold trashed hits. `/search/simple` returns hits
-  unenriched and is not covered.
+  the web app get the same results. It drops an email thread whose latest
+  message is in the trash (`get_thread_summary_info`): a Gmail TRASH label,
+  an Outlook Deleted Items folder, or an Outlook trash Macro accepted and the
+  provider has not confirmed (`email_pending_mailbox_state`), so a thread
+  trashed in Macro leaves results before the indexer removes it. The web
+  mapper still checks `metadata.deleted_at`: saved AI chats render their
+  stored search results through it, and older ones hold trashed hits.
+  `/search/simple` returns hits unenriched and is not covered.
 - A phrase is quoted with straight or curly double quotes
   (`terms::is_phrase_quote`), since phones and Macs type `“ ”` and `„ “` for
   `"`. The web app reads a query's quotes too, to gate empty searches and pick
@@ -243,8 +247,14 @@ per-entity-type search plus a unified search across them — mounted into
   `type:email`, `-from:`, `-in:`) both stay Mail's, which
   the email operators read. A sender makes channel and call names stop
   matching (a name says nothing of who posted or spoke). Alone, with no
-  word, a sender or an `in:` name searches the mail it reaches and channels
-  and calls drop out (`read_query`), as Mail's operators alone do. People
+  word, an `in:` name searches the mail it reaches and channels and calls
+  drop out (`read_query`), as Mail's operators alone do; a sender
+  (`SearchOperators::names_sender`) also keeps channels and calls, which list
+  what they sent or said with a filter-only query: the channel builder's
+  `lists_senders_alone` and the call builder's speaker-only `has_child`
+  (their segments as inner hits, at most `INNER_HITS_PER_RESULT`), both within
+  the caller's own channels and calls (`ids_only`), newest first, their text
+  from the start of the message or segment (`no_match_size`). People
   are `me`, an address, or a name (`Person::Named`: a letter or digit and
   no `@`), which names any of the people in the caller's directory it names
   by the contacts "named by" rule, up to `MAX_PEOPLE_NAMED` (20) per name:
@@ -304,12 +314,25 @@ per-entity-type search plus a unified search across them — mounted into
   no operators. The web Search field waits for a word while every word is a
   minus word, and leaves local name matches that hold one out
   (`apps/web/src/features/next-soup/core/search-operators.ts`).
+- `simple_unified.rs` merges its sources (chat and channel names, content,
+  CRM) into one page with `merge_unified_page`: a stable sort by time alone,
+  so results of one time keep the order their own search gave them (content by
+  entity id then message id ascending, the name searches by id descending),
+  cut at the first hit of the first entity past the page size. Each source
+  resumes after the last of its hits on the page, or where its own search left
+  off when the page kept them all (counted in hits). Keep both: a tiebreak of
+  the merge's own reorders a source's ties, so its cursor resumes after the
+  wrong one and a result repeats or is skipped; and keeping a later hit of an
+  entity already on the page (a channel's next message) past a cut result
+  moves its source's cursor past that result for good.
+  `simple_unified/test/paging.rs` pages through simulated sources that sort as
+  their searches do.
 - Find in a channel reads `from:` in the web app and sends its people as
   `/search/channel`'s `sender_ids`. With `sender_ids` the endpoint needs no
   query (`channel_search_terms`), and its builder opts in with
   `ChannelMessageQueryBuilder::lists_senders_alone` to a filter-only query
-  over the requested channel ids (`ids_only`). Unified search does not opt
-  in: a sender there still needs a word.
+  over the requested channel ids (`ids_only`). Unified search opts in too,
+  over the caller's channels, so a sender alone lists their messages there.
 - The typed conditions that are not thread states run in OpenSearch: text
   matches, labels and tags (`labels` terms or the nested tag filter, each name
   resolved for the caller in Postgres; a required name naming nothing matches

@@ -9,7 +9,7 @@ const bash = (
   command: string,
   environment: Readonly<Record<string, string | undefined>> = noIdentity,
   cwd = '/home/owner/agent'
-) => ghIdentity({ tool: 'Bash', input: { command }, cwd, environment });
+) => ghIdentity({ tool: 'bash', input: { command }, cwd, environment });
 
 test("without its token, the agent's sessions don't use gh or push", () => {
   for (const command of [
@@ -46,7 +46,7 @@ test('other git, and text that only mentions gh or push, pass', () => {
   expect(bash("git commit -m 'git push later'")).toBeUndefined();
   expect(bash('echo "gh pr merge 3"')).toBeUndefined();
   expect(
-    ghIdentity({ tool: 'Edit', input: {}, cwd: '/w', environment: noIdentity })
+    ghIdentity({ tool: 'edit', input: {}, cwd: '/w', environment: noIdentity })
   ).toBeUndefined();
 });
 
@@ -59,7 +59,7 @@ test('it is one of the guards', () => {
   expect(ghIdentityGuard.name).toBe('gh-identity');
   expect(
     refusal(guards, {
-      tool: 'Bash',
+      tool: 'bash',
       input: { command: 'git push' },
       cwd: '/w',
       environment: noIdentity,
