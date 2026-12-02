@@ -5,7 +5,6 @@ import {
   isCurrentQueryAccount,
 } from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
-import { notifyPullRequestSoupUpdated } from '@queries/soup/graphql/pr-update';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
 import { getForeignEntityResponse } from '@service-storage/generated/zod';
 import { z } from 'zod';
@@ -79,7 +78,7 @@ export async function handlePullRequestUpdated(
   });
 
   // Preserve lookups for newer snapshots that this push will not replace.
-  // Typed detail, checks, and stats reads drain independently below.
+  // Typed detail, checks, and stats reads cancel and refresh independently below.
   await Promise.all(
     keys
       .filter((_, index) => {
@@ -113,7 +112,6 @@ export async function handlePullRequestUpdated(
     });
   }
   if (!published) return;
-  notifyPullRequestSoupUpdated();
   await Promise.all([
     invalidateActivePrDetail(queryClient, entity.id, entity.foreignEntityId),
     ...mergeabilityQueries.map((query) =>

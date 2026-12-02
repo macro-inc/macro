@@ -9,13 +9,25 @@ import {
   CredentialUse,
   ErrorBody,
   ItemKind,
+  SecretFieldSchema,
 } from '../secrets/wire.ts';
 import type {
   Credential,
   CredentialItem,
+  HttpMethod,
   HttpRequest,
   SocketRequest,
 } from './runtime.ts';
+
+/** The methods a request with a credential can use, exactly `HttpMethod`. */
+const HttpMethodSchema = z.enum({
+  GET: 'GET',
+  HEAD: 'HEAD',
+  POST: 'POST',
+  PUT: 'PUT',
+  PATCH: 'PATCH',
+  DELETE: 'DELETE',
+} as const satisfies { readonly [Method in HttpMethod]: Method });
 
 const Item: z.ZodType<CredentialItem> = z.object({
   teamId: z.string(),
@@ -27,7 +39,7 @@ const Item: z.ZodType<CredentialItem> = z.object({
 
 export const CredentialSchema: z.ZodType<Credential> = z.object({
   item: Item,
-  field: z.enum(['username', 'password', 'key', 'secret']),
+  field: SecretFieldSchema,
   scheme: CredentialScheme.optional(),
 });
 
@@ -36,7 +48,7 @@ const HeaderMap = z.record(z.string(), z.string());
 export const HttpRequestSchema: z.ZodType<HttpRequest> = z.object({
   credential: CredentialSchema,
   url: z.string(),
-  method: z.string().optional(),
+  method: HttpMethodSchema.optional(),
   headers: HeaderMap.optional(),
   json: z.unknown().optional(),
   body: z.string().optional(),
@@ -54,7 +66,7 @@ export type ListenerOpen =
       readonly credential: Credential;
       /** The https call that answers a one-time socket URL. */
       readonly url: string;
-      readonly method?: string;
+      readonly method?: HttpMethod;
       readonly headers?: Readonly<Record<string, string>>;
       readonly json?: unknown;
       /** The dotted path of the socket's wss URL in that call's JSON answer (`url`). */
@@ -86,7 +98,7 @@ const ListenerOpenSchema: z.ZodType<ListenerOpen> = z.union([
   z.object({
     credential: CredentialSchema,
     url: z.string(),
-    method: z.string().optional(),
+    method: HttpMethodSchema.optional(),
     headers: HeaderMap.optional(),
     json: z.unknown().optional(),
     urlFrom: z.string(),

@@ -371,6 +371,8 @@ test('Task list header offers no column sort while searching', async ({
     header.getByRole('columnheader', { name }).locator('svg:visible');
   await expect(arrows('Updated')).toHaveCount(1);
   await expect(arrows('Due date')).toHaveCount(0);
+  await expect(arrows('Task')).toHaveCount(0);
+  await header.getByText('Task', { exact: true }).click();
   await header.getByText('Due date').click();
   await header.getByText('Updated').click();
   await expect(sort).toHaveText(
@@ -378,7 +380,11 @@ test('Task list header offers no column sort while searching', async ({
   );
 
   await page.getByRole('button', { name: 'Clear search' }).click();
-  await expect(header.getByRole('button')).toHaveText(['Due date', 'Updated']);
+  await expect(header.getByRole('button')).toHaveText([
+    'Task',
+    'Due date',
+    'Updated',
+  ]);
   await expect(sort).toHaveText(
     '[{"id":"due_date_earliest","reversed":false}]'
   );

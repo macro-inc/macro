@@ -149,17 +149,19 @@ all lists. This includes check runs, submitted reviews, head pushes
 (`pull_request.synchronize`), merge, close, and reopen. GraphQL Soup owns list
 membership and pending-page reconciliation. The existing
 `github_pull_request_updated` gateway message keeps matching cached REST PR
-records current and refreshes matching PR details and mergeability batches;
-unrelated lists and details stay untouched.
+records current. Loaded Soup rows observe only their PR's cached metadata, so
+one PR update does not reproject unrelated rows; older page responses cannot
+replace a newer `updatedAt`. Only matching open PR details and mergeability
+batches refresh; unrelated lists and details stay untouched.
 Freshness is compared per stored record, so a newer personal copy does not suppress
 an update to a team copy of the same GitHub pull request.
 
-Detail and mergeability reads coalesce independently, so slow mergeability never
-holds up live checks. Each running read has at most one pending refresh; pushes
-received during a trailing read queue one more read rather than losing that
-update. Drain every pre-push read, including replacement reads, before the next
-invalidation. The push itself never replaces detail data, since typed columns and
-current linked people are only returned by the detail read.
+Detail and mergeability queries cancel in-flight reads and invalidate
+independently through TanStack, including first loads without cached data, so
+slow mergeability never holds up live checks and a superseded read cannot replace
+its newer response. Inactive queries become stale without refetching.
+The push itself never replaces detail data, since typed columns and current
+linked people are only returned by the detail read.
 Auto-merge enabled/disabled deliveries use the same PR update path. The PR-page
 integration reads repository merge options and native auto-merge/queue state as a
 separate viewer-authenticated snapshot, never a Macro preference or a new poll.
@@ -173,9 +175,10 @@ missed updates. Existing mergeability and agent-review polling are unchanged.
 
 Reviews items include the latest review per reviewer, the aggregate review
 decision, and requested reviewers' stable GitHub IDs (compare with the linked
-viewer's GitHub ID). Visible list rows share the board's batched live
-mergeability lookup. A known conflict appears as a **Conflicts** pill on the
-list row. `hasConflicts` stays unknown until GitHub answers and has no
+viewer's GitHub ID). Unknown review collections remain unknown rather than
+implying no reviews or review requests. Visible list rows share the board's
+batched live mergeability lookup. A known conflict appears as a **Conflicts**
+pill on the list row. `hasConflicts` stays unknown until GitHub answers and has no
 conflicting-file list. Merge/close actors and times live in existing PR metadata;
 older PRs have no actor name until one is received. Only a confirmed reopen
 clears the four closing fields; sparse comment updates retain the last known

@@ -20,7 +20,11 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
-import { QueryClientProvider, QueryObserver } from '@tanstack/solid-query';
+import {
+  isCancelledError,
+  QueryClientProvider,
+  QueryObserver,
+} from '@tanstack/solid-query';
 import { confirmDialog } from '@ui';
 import { err, ok } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
@@ -663,55 +667,37 @@ describe('MergePullRequestButton', () => {
     }
   });
 
-  it('coalesces PR pushes into one current read and one trailing read, including after failure', async () => {
+  it('cancels a superseded PR push before its old response settles', async () => {
     for (const failFirst of [false, true]) {
       const id = '019a5faa-d2cd-7c55-8e8a-23aac4f0bc88';
-      let releaseFirst: (() => void) | undefined;
-      let releaseTrailing: (() => void) | undefined;
-      let firstStarted: (() => void) | undefined;
-      let trailingStarted: (() => void) | undefined;
-      const firstGate = new Promise<void>((resolve) => {
-        releaseFirst = resolve;
-      });
-      const trailingGate = new Promise<void>((resolve) => {
-        releaseTrailing = resolve;
+      let release!: () => void;
+      let firstSignal: AbortSignal | undefined;
+      let started!: () => void;
+      const oldGate = new Promise<void>((resolve) => {
+        release = resolve;
       });
       const firstRead = new Promise<void>((resolve) => {
-        firstStarted = resolve;
-      });
-      const trailingRead = new Promise<void>((resolve) => {
-        trailingStarted = resolve;
+        started = resolve;
       });
       const read = vi
         .fn()
-        .mockImplementationOnce(async () => {
-          firstStarted?.();
-          await firstGate;
-          if (failFirst) throw new Error('Read failed');
-          return 'first';
+        .mockImplementationOnce(async ({ signal }: { signal: AbortSignal }) => {
+          firstSignal = signal;
+          started();
+          await oldGate;
+          if (failFirst) throw new Error('Old read failed');
+          return 'before-push';
         })
-        .mockImplementationOnce(async () => {
-          trailingStarted?.();
-          await trailingGate;
-          return 'latest';
-        })
-        .mockResolvedValue('next');
-      const readMergeability = vi.fn().mockResolvedValue('mergeable');
-      const detailObserver = new QueryObserver(queryClient, {
-        queryKey: prForeignEntityQueryKey(id),
+        .mockResolvedValue('latest');
+      const key = prForeignEntityQueryKey(id);
+      const observer = new QueryObserver(queryClient, {
+        queryKey: key,
         queryFn: read,
         initialData: 'old',
         staleTime: Infinity,
         retry: false,
       });
-      const mergeObserver = new QueryObserver(queryClient, {
-        queryKey: prMergeabilityQueryKey(id),
-        queryFn: readMergeability,
-        initialData: 'unknown',
-        staleTime: Infinity,
-      });
-      const unsubscribeDetail = detailObserver.subscribe(() => {});
-      const unsubscribeMerge = mergeObserver.subscribe(() => {});
+      const unsubscribe = observer.subscribe(() => {});
       const payload = {
         id,
         foreignEntityId: 'example/repo/pull/7',
@@ -722,31 +708,24 @@ describe('MergePullRequestButton', () => {
         createdAt: '2026-11-01T10:00:00Z',
         updatedAt: '2026-11-02T10:00:00Z',
       };
+      const first = handlePullRequestUpdated(payload);
       try {
-        const pushed = handlePullRequestUpdated(payload);
         await firstRead;
-        await handlePullRequestUpdated(payload);
-        await handlePullRequestUpdated(payload);
-        expect(read).toHaveBeenCalledTimes(1);
-        expect(readMergeability).toHaveBeenCalled();
-        releaseFirst?.();
-        await trailingRead;
+        await handlePullRequestUpdated({
+          ...payload,
+          updatedAt: '2026-11-02T10:01:00Z',
+        });
+        expect(firstSignal?.aborted).toBe(true);
         expect(read).toHaveBeenCalledTimes(2);
-        expect(readMergeability).toHaveBeenCalled();
-        releaseTrailing?.();
-        await pushed;
-        expect(queryClient.getQueryData(prForeignEntityQueryKey(id))).toBe(
-          'latest'
-        );
-        await handlePullRequestUpdated(payload);
-        expect(read).toHaveBeenCalledTimes(3);
+        expect(queryClient.getQueryData(key)).toBe('latest');
+        release();
+        await first;
+        expect(queryClient.getQueryData(key)).toBe('latest');
       } finally {
-        releaseFirst?.();
-        releaseTrailing?.();
-        unsubscribeDetail();
-        unsubscribeMerge();
-        detailObserver.destroy();
-        mergeObserver.destroy();
+        release();
+        await first;
+        unsubscribe();
+        observer.destroy();
         queryClient.clear();
       }
     }
@@ -793,167 +772,187 @@ describe('MergePullRequestButton', () => {
     }
   });
 
-  it('does not let a read started before a push erase active or inactive invalidation', async () => {
-    for (const active of [true, false]) {
-      const id = 'earlier-read';
-      let release: (() => void) | undefined;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      const read = vi
-        .fn()
-        .mockImplementationOnce(async () => {
-          await gate;
-          return 'before-push';
-        })
-        .mockResolvedValue('after-push');
-      const options = {
-        queryKey: prForeignEntityQueryKey(id),
-        queryFn: read,
-        initialData: 'old',
-        staleTime: Infinity,
-      };
-      const observer = active
-        ? new QueryObserver(queryClient, options)
-        : undefined;
-      const unsubscribe = observer?.subscribe(() => {});
-      try {
-        const earlier = queryClient.fetchQuery({ ...options, staleTime: 0 });
-        const pushed = invalidateActivePrDetail(queryClient, id);
-        expect(read).toHaveBeenCalledTimes(1);
-        release?.();
-        await earlier;
-        await pushed;
-        expect(read).toHaveBeenCalledTimes(active ? 2 : 1);
-        expect(
-          queryClient.getQueryState(prForeignEntityQueryKey(id))?.isInvalidated
-        ).toBe(!active);
-        expect(queryClient.getQueryData(prForeignEntityQueryKey(id))).toBe(
-          active ? 'after-push' : 'before-push'
-        );
-      } finally {
-        release?.();
-        unsubscribe?.();
-        observer?.destroy();
-        queryClient.clear();
-      }
+  it('keeps an inactive query stale when its pre-push read completes', async () => {
+    const id = 'inactive-pending';
+    const key = prForeignEntityQueryKey(id);
+    queryClient.setQueryData(key, 'old');
+    let release!: (value: string) => void;
+    const earlier = queryClient.fetchQuery({
+      queryKey: key,
+      queryFn: () =>
+        new Promise<string>((resolve) => {
+          release = resolve;
+        }),
+      staleTime: 0,
+    });
+    const settled = earlier.catch((error: unknown) => {
+      expect(isCancelledError(error)).toBe(true);
+    });
+    await invalidateActivePrDetail(queryClient, id);
+    release('before-push');
+    await settled;
+    expect(queryClient.getQueryData(key)).toBe('old');
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+  it('cancels an active read started before invalidation', async () => {
+    const id = 'earlier-read';
+    let release!: () => void;
+    let signal: AbortSignal | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const read = vi
+      .fn()
+      .mockImplementationOnce(async (context: { signal: AbortSignal }) => {
+        signal = context.signal;
+        await gate;
+        return 'before-push';
+      })
+      .mockResolvedValue('after-push');
+    const key = prForeignEntityQueryKey(id);
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: read,
+      initialData: 'old',
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const earlier = observer.refetch();
+    try {
+      const pushed = invalidateActivePrDetail(queryClient, id);
+      expect(signal?.aborted).toBe(true);
+      await pushed;
+      expect(read).toHaveBeenCalledTimes(2);
+      release();
+      await earlier;
+      expect(queryClient.getQueryData(key)).toBe('after-push');
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    } finally {
+      release();
+      unsubscribe();
+      observer.destroy();
     }
   });
 
-  it('drains a replacement read before the next push invalidates it', async () => {
+  it('cancels a replacement read when a newer push arrives', async () => {
     const id = 'replacement-read';
-    let releaseOld: (() => void) | undefined;
-    let releaseReplacement: (() => void) | undefined;
-    let replacementStarted: (() => void) | undefined;
+    let releaseOld!: () => void;
+    let releaseReplacement!: () => void;
     const oldGate = new Promise<void>((resolve) => {
       releaseOld = resolve;
     });
     const replacementGate = new Promise<void>((resolve) => {
       releaseReplacement = resolve;
     });
+    let replacementStarted!: () => void;
     const replacementStart = new Promise<void>((resolve) => {
       replacementStarted = resolve;
     });
+    const signals: AbortSignal[] = [];
     const read = vi
       .fn()
-      .mockImplementationOnce(async () => {
+      .mockImplementationOnce(async ({ signal }: { signal: AbortSignal }) => {
+        signals.push(signal);
         await oldGate;
         return 'before-push';
       })
-      .mockImplementationOnce(async () => {
-        replacementStarted?.();
+      .mockImplementationOnce(async ({ signal }: { signal: AbortSignal }) => {
+        signals.push(signal);
+        replacementStarted();
         await replacementGate;
         return 'first-push';
       })
       .mockResolvedValue('second-push');
     const key = prForeignEntityQueryKey(id);
-    const options = {
+    const observer = new QueryObserver(queryClient, {
       queryKey: key,
       queryFn: read,
       initialData: 'old',
       staleTime: Infinity,
-    };
-    const observer = new QueryObserver(queryClient, options);
+    });
     const unsubscribe = observer.subscribe(() => {});
+    const old = observer.refetch();
     try {
-      const old = observer.refetch();
       const first = invalidateActivePrDetail(queryClient, id);
-      const replacement = observer.refetch({ cancelRefetch: true });
-      const second = invalidateActivePrDetail(queryClient, id);
       await replacementStart;
+      const second = invalidateActivePrDetail(queryClient, id);
+      expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
       await second;
-      expect(read).toHaveBeenCalledTimes(2);
-      releaseReplacement?.();
-      await replacement;
-      await first;
       expect(read).toHaveBeenCalledTimes(3);
       expect(queryClient.getQueryData(key)).toBe('second-push');
-      releaseOld?.();
-      await old;
+      releaseOld();
+      releaseReplacement();
+      await Promise.all([old, first]);
+      expect(queryClient.getQueryData(key)).toBe('second-push');
     } finally {
-      releaseOld?.();
-      releaseReplacement?.();
+      releaseOld();
+      releaseReplacement();
       unsubscribe();
       observer.destroy();
     }
   });
 
-  it('retains one pending read when a new push arrives during a trailing read', async () => {
-    const id = 'rolling-push';
-    let releaseFirst: (() => void) | undefined;
-    let releaseSecond: (() => void) | undefined;
-    let secondStarted: (() => void) | undefined;
+  it('starts each newer active read without a trailing queue', async () => {
+    const id = 'successive-pushes';
+    let releaseFirst!: () => void;
+    let releaseSecond!: () => void;
     const firstGate = new Promise<void>((resolve) => {
       releaseFirst = resolve;
     });
     const secondGate = new Promise<void>((resolve) => {
       releaseSecond = resolve;
     });
-    const secondRead = new Promise<void>((resolve) => {
+    let firstStarted!: () => void;
+    let secondStarted!: () => void;
+    const firstStart = new Promise<void>((resolve) => {
+      firstStarted = resolve;
+    });
+    const secondStart = new Promise<void>((resolve) => {
       secondStarted = resolve;
     });
     const read = vi
       .fn()
       .mockImplementationOnce(async () => {
+        firstStarted();
         await firstGate;
         return 'first';
       })
       .mockImplementationOnce(async () => {
-        secondStarted?.();
+        secondStarted();
         await secondGate;
         return 'second';
       })
       .mockResolvedValue('latest');
+    const key = prForeignEntityQueryKey(id);
     const observer = new QueryObserver(queryClient, {
-      queryKey: prForeignEntityQueryKey(id),
+      queryKey: key,
       queryFn: read,
       initialData: 'old',
       staleTime: Infinity,
     });
     const unsubscribe = observer.subscribe(() => {});
     try {
-      const pushed = invalidateActivePrDetail(queryClient, id);
-      await invalidateActivePrDetail(queryClient, id);
-      expect(read).toHaveBeenCalledTimes(1);
-      releaseFirst?.();
-      await secondRead;
-      await invalidateActivePrDetail(queryClient, id);
-      expect(read).toHaveBeenCalledTimes(2);
-      releaseSecond?.();
-      await pushed;
+      const first = invalidateActivePrDetail(queryClient, id);
+      await firstStart;
+      const second = invalidateActivePrDetail(queryClient, id);
+      await secondStart;
+      const latest = invalidateActivePrDetail(queryClient, id);
+      await latest;
       expect(read).toHaveBeenCalledTimes(3);
-      expect(queryClient.getQueryData(prForeignEntityQueryKey(id))).toBe(
-        'latest'
-      );
+      expect(queryClient.getQueryData(key)).toBe('latest');
+      releaseFirst();
+      releaseSecond();
+      await Promise.all([first, second]);
+      expect(queryClient.getQueryData(key)).toBe('latest');
     } finally {
-      releaseFirst?.();
-      releaseSecond?.();
+      releaseFirst();
+      releaseSecond();
       unsubscribe();
       observer.destroy();
     }
   });
 
-  it('refreshes detail independently of existing and trailing mergeability reads', async () => {
+  it('refreshes detail independently of slow mergeability reads', async () => {
     for (const existingMergeRead of [true, false]) {
       const id = 'independent-push';
       let releaseMerge: (() => void) | undefined;
@@ -975,13 +974,10 @@ describe('MergePullRequestButton', () => {
           secondDetailStarted?.();
           return 'detail-newer';
         });
-      const readMerge = vi
-        .fn()
-        .mockImplementationOnce(async () => {
-          await mergeGate;
-          return 'old-mergeability';
-        })
-        .mockResolvedValue('mergeable');
+      const readMerge = vi.fn().mockImplementation(async () => {
+        await mergeGate;
+        return 'mergeable';
+      });
       const detailObserver = new QueryObserver(queryClient, {
         queryKey: prForeignEntityQueryKey(id),
         queryFn: read,
@@ -999,17 +995,15 @@ describe('MergePullRequestButton', () => {
         if (result.data === 'detail-current') detailReady?.();
       });
       const unsubscribeMerge = mergeObserver.subscribe(() => {});
-      const earlier = existingMergeRead
-        ? queryClient.fetchQuery({ ...mergeOptions, staleTime: 0 })
-        : undefined;
+      const earlier = existingMergeRead ? mergeObserver.refetch() : undefined;
       try {
         const firstPush = invalidateActivePrDetail(queryClient, id);
         await firstDetail;
-        expect(readMerge).toHaveBeenCalledTimes(1);
+        expect(readMerge).toHaveBeenCalledTimes(existingMergeRead ? 2 : 1);
         const nextPush = invalidateActivePrDetail(queryClient, id);
         await secondDetail;
         expect(read).toHaveBeenCalledTimes(2);
-        expect(readMerge).toHaveBeenCalledTimes(1);
+        expect(readMerge).toHaveBeenCalledTimes(existingMergeRead ? 3 : 2);
         releaseMerge?.();
         await earlier;
         await firstPush;
