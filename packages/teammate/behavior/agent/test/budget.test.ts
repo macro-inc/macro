@@ -8,14 +8,28 @@ import {
   type Caps,
   capped,
   capsOf,
+  creditsRefused,
   defaultCaps,
+  fileCreditsTold,
   fileLedger,
+  outOfCreditsLine,
   recordSpend,
 } from '../budget.ts';
+import { passthrough } from '../trace.ts';
 
 const timeZone = 'America/New_York';
 const directory = '/agent/state/run/budget';
 const caps: Caps = { perRunUsd: 5, perDayUsd: 10 };
+
+/** Credits, and an owner who hears every line: for tests that don't look at them. */
+const quiet = (disk: ReturnType<typeof memoryDisk>) => ({
+  credits: fileCreditsTold({ disk, join, directory }),
+  owner: {
+    tell: async () => ({ outcome: 'sent' as const }),
+    log: async () => undefined,
+    trace: passthrough,
+  },
+});
 
 const wakeContext = (name = 'conversations'): WakeContext => ({
   request: 'hi',
@@ -44,7 +58,14 @@ const setup = (start = '2026-11-09T15:00:00Z') => {
       return { kind: 'done', reply: 'ok' };
     },
   };
-  const agent = budgeted({ agent: inner, ledger, caps, clock, timeZone });
+  const agent = budgeted({
+    agent: inner,
+    ledger,
+    caps,
+    clock,
+    timeZone,
+    ...quiet(disk),
+  });
   return { disk, clock, ledger, record, woken, agent };
 };
 
@@ -140,6 +161,7 @@ test('the ledger and the notice survive a restart: a new process neither forgets
     caps,
     clock,
     timeZone,
+    ...quiet(disk),
   });
   const refused = await first.wake(wakeContext());
   expect(refused.kind === 'failed' && budgetNotice(refused.error)).toBeTruthy();
@@ -149,6 +171,7 @@ test('the ledger and the notice survive a restart: a new process neither forgets
     caps,
     clock,
     timeZone,
+    ...quiet(disk),
   });
   const later = await again.wake(wakeContext());
   expect(later.kind).toBe('failed');
@@ -176,4 +199,133 @@ test('a ledger line that does not parse is skipped, not counted', async () => {
     'garbage\n{"at":"2026-11-09T15:00:00Z","event":"x","costUsd":2}\n'
   );
   expect(await ledger.spent(Temporal.PlainDate.from('2026-11-09'))).toBe(2);
+});
+
+/**
+ * What a Pi wake ends with when the brain gateway refused a model call for
+ * credits: the provider's message, with the gateway's code first, after Pi's
+ * own prefix.
+ */
+const outOfCreditsWake =
+  'provider_error: 403 {"type":"error","error":{"type":"permission_error","message":"out_of_ai_credits: You\'ve used this period\'s included AI. Add credits or turn on automatic reload to keep going."}}';
+
+const credited = () => {
+  const setup0 = setup();
+  const told: string[] = [];
+  const logged: object[] = [];
+  const spans: Record<string, unknown>[] = [];
+  let sending: 'sent' | 'failed' | 'timed_out' = 'sent';
+  let ending: Woke = { kind: 'done', reply: 'ok' };
+  const agent = budgeted({
+    agent: {
+      wake: async ({ event }): Promise<Woke> => {
+        setup0.woken.push(event.name);
+        return ending;
+      },
+    },
+    ledger: setup0.ledger,
+    caps,
+    clock: setup0.clock,
+    timeZone,
+    credits: fileCreditsTold({ disk: setup0.disk, join, directory }),
+    owner: {
+      tell: async (text) => {
+        if (sending === 'failed')
+          return { outcome: 'failed', error: 'TypeError' };
+        // A line that timed out may still arrive.
+        told.push(text);
+        return { outcome: sending };
+      },
+      log: async (entry) => {
+        logged.push(entry);
+      },
+      trace: (_name, run) => {
+        const span: Record<string, unknown> = {};
+        spans.push(span);
+        return run({
+          set: (key, value) => {
+            span[key] = value;
+          },
+          traceparent: () => undefined,
+        });
+      },
+    },
+  });
+  return {
+    ...setup0,
+    agent,
+    told,
+    logged,
+    spans,
+    end: (next: Woke) => {
+      ending = next;
+    },
+    chat: (next: 'sent' | 'failed' | 'timed_out') => {
+      sending = next;
+    },
+  };
+};
+
+test('a wake that ends out of AI credits keeps the provider error, and the owner hears it once a day', async () => {
+  const { agent, told, end, spans, clock, disk } = credited();
+  end({ kind: 'failed', error: outOfCreditsWake });
+  const first = await agent.wake(wakeContext());
+  const second = await agent.wake(wakeContext());
+  for (const woke of [first, second]) {
+    if (woke.kind !== 'failed') throw new Error('expected a failure');
+    expect(creditsRefused(woke.error)).toBe(true);
+    // The wake ran: not a budget refusal, and no notice of the daily cap.
+    expect(budgetRefused(woke.error)).toBe(false);
+    expect(budgetNotice(woke.error)).toBeUndefined();
+    expect(woke.error.endsWith(outOfCreditsWake)).toBe(true);
+  }
+  expect(told).toEqual([outOfCreditsLine]);
+  expect(spans.at(-1)).toEqual({ 'agent.credits.told': 'already' });
+  // What it told is bookkeeping in the budget's run bucket.
+  expect(await disk.read(`${directory}/told-credits`)).toBe('2026-11-09\n');
+  // The next day is news again.
+  clock.advance(24 * 60 * 60 * 1000);
+  await agent.wake(wakeContext());
+  expect(told).toEqual([outOfCreditsLine, outOfCreditsLine]);
+});
+
+test('a line to the owner that failed is logged, and sent on the next such wake', async () => {
+  const { agent, told, end, chat, logged, spans } = credited();
+  end({ kind: 'failed', error: outOfCreditsWake });
+  chat('failed');
+  await agent.wake(wakeContext());
+  expect(told).toEqual([]);
+  expect(logged).toEqual([
+    { credits_line: 'out', outcome: 'failed', error: 'TypeError' },
+  ]);
+  expect(spans[0]).toEqual({ 'agent.credits.told': 'failed' });
+  chat('sent');
+  await agent.wake(wakeContext());
+  expect(told).toEqual([outOfCreditsLine]);
+});
+
+test('a line to the owner that timed out is kept as told, so a late send is never said twice', async () => {
+  const { agent, told, end, chat, logged } = credited();
+  end({ kind: 'failed', error: outOfCreditsWake });
+  chat('timed_out');
+  await agent.wake(wakeContext());
+  chat('sent');
+  await agent.wake(wakeContext());
+  expect(told).toEqual([outOfCreditsLine]);
+  expect(logged).toEqual([{ credits_line: 'out', outcome: 'timed_out' }]);
+});
+
+test('only the code means out of credits: other failures, and the prose alone, pass through', async () => {
+  const { agent, told, end } = credited();
+  for (const error of [
+    'provider_error: 403 {"type":"error","error":{"type":"permission_error","message":"agent teammates are off"}}',
+    "provider_error: 403 You've used this period's included AI. Add credits or turn on automatic reload to keep going.",
+    'provider_error: not_out_of_ai_credits: lookalike',
+  ]) {
+    end({ kind: 'failed', error });
+    expect(await agent.wake(wakeContext())).toEqual({ kind: 'failed', error });
+  }
+  end({ kind: 'done', reply: 'ok' });
+  expect((await agent.wake(wakeContext())).kind).toBe('done');
+  expect(told).toEqual([]);
 });

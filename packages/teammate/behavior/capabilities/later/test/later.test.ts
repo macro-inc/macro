@@ -504,6 +504,27 @@ test('a run that ends without its final word has one said for it', async () => {
   });
 });
 
+test('a run that ends out of AI credits fails quietly: the owner is told, not whoever asked', async () => {
+  const context = area({
+    wake: async () => ({
+      kind: 'failed',
+      error:
+        'out of AI credits: provider_error: 403 {"error":{"message":"out_of_ai_credits: Add credits."}}',
+    }),
+  });
+  await context.work.start({
+    task: 't',
+    label: 'tidy up',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  const digest = await digestOf(context, 'j1');
+  expect(digest.status).toBe('failed');
+  expect(digest.run?.fallback).toBeUndefined();
+  expect(context.posted.map(({ text }) => text)).toEqual(['On it.']);
+});
+
 test('a run that ends on an open blocker waits for an answer, says nothing over it, and frees the slot', async () => {
   const context = area({
     wake: async (text) => {

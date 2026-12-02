@@ -148,6 +148,13 @@ Paths under `behavior/capabilities/`.
 | Suggested skills (into any wake) | `skills/routing.ts` `suggestion`, section `showSkills`, last in `sectionsInOrder` | main wake | 30 + ~15 per skill (≤2) | The skills that may fit, as `name: { input } → { output }`; by hand on blocked or failed |
 | Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets, telemetry, vaultCredentials, mcp) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
 
+### Lines the runtime says itself (no model)
+
+| Line | Source | When |
+|---|---|---|
+| "I'm out of AI credits, so I've stopped. Add credits or turn on automatic reload in Settings, under Usage." | `agent/budget.ts` `outOfCreditsLine`, in the owner's DM | once a day, when a model call is refused for credits |
+| "I'm paused: my owner is out of AI credits." | `agent/paused.ts` `pausedLine`, posted by `events/handlers/paused.ts` in the conversation | once per conversation and day, to a DM or mention from someone other than the owner whose run ended out of credits with nothing posted |
+
 ### Findings
 
 **Duplication** (same rule, several places, drifting wording):
