@@ -53,8 +53,8 @@ function accessRequestStateOptions(
     enabled: !!target && enabled,
     ...ACCESS_REQUEST_STATE_READS[read],
     refetchOnWindowFocus: 'always' as const,
+    // The access_requests_changed push keeps it current; nothing polls it.
     refetchOnReconnect: 'always' as const,
-    refetchInterval: 30_000,
     throwOnError: false,
   };
 }
