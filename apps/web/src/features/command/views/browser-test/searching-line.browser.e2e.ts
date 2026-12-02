@@ -101,21 +101,18 @@ test('an answer landing as the line appears never shows it', async ({
   expect(errors).toEqual([]);
 });
 
-test('a line dropped late by a busy thread still fades out', async ({
+test('a busy thread after the answer never lets the line fade in fully', async ({
   page,
 }) => {
   const errors = collectErrors(page);
 
-  // The answer lands inside the fade, but the thread is busy until the fade
-  // has finished, so the line is dropped fully shown.
-  const { settledAt } = await searchAnsweringAfterTheLine(page, 100, 10);
+  // The answer lands inside the fade and the thread then stays busy past the
+  // fade's end; the line fades back from where it was when the answer landed.
+  await searchAnsweringAfterTheLine(page, 100, 10);
   await expect(page.getByText('Searching…')).toHaveCount(0);
 
   const frames = await page.evaluate(() => window.lineFrames);
-  const fadingOut = frames.filter(
-    (frame) => frame.at > settledAt && frame.opacity > 0 && frame.opacity < 1
-  );
-  expect(fadingOut.length).toBeGreaterThanOrEqual(2);
+  expect(Math.max(...frames.map((frame) => frame.opacity))).toBeLessThan(0.9);
   expect(errors).toEqual([]);
 });
 

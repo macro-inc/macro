@@ -26,8 +26,9 @@ vi.mock('../CommandItem', () => ({
   CommandItem: () => <div role="option" aria-selected="false" />,
 }));
 
-/** The Web Animations API on the fake clock: plays at its rate from where it
- * is, and reports finishing as the browser does. */
+/** The Web Animations API on the fake clock, with Chromium's two quirks the
+ * line works around: a finished animation does not resume on a new rate, and
+ * `reverse()` on one that has not advanced yet jumps to its far end. */
 class FakeAnimation {
   playState: AnimationPlayState = 'running';
   playbackRate = 1;
@@ -39,29 +40,40 @@ class FakeAnimation {
     this.schedule();
   }
   get currentTime() {
+    if (this.playState !== 'running') return this.position;
     const at = this.position + this.playbackRate * (Date.now() - this.since);
     return Math.min(this.duration, Math.max(0, at));
   }
   updatePlaybackRate(rate: number) {
-    this.position = this.currentTime;
-    this.since = Date.now();
-    this.playbackRate = rate;
-    this.playState = 'running';
-    this.schedule();
+    if (this.playState === 'finished') {
+      this.playbackRate = rate;
+      return;
+    }
+    this.play(this.currentTime, rate);
   }
   reverse() {
-    if (this.playState === 'finished') this.position = this.duration;
-    this.updatePlaybackRate(-this.playbackRate);
+    const rewinds =
+      this.playbackRate > 0 &&
+      (this.playState === 'finished' || this.currentTime <= 0);
+    this.play(rewinds ? this.duration : this.currentTime, -this.playbackRate);
   }
   cancel() {
     clearTimeout(this.timer);
     this.playState = 'idle';
   }
+  private play(position: number, rate: number) {
+    this.position = position;
+    this.since = Date.now();
+    this.playbackRate = rate;
+    this.playState = 'running';
+    this.schedule();
+  }
   private schedule() {
     clearTimeout(this.timer);
-    const left =
-      this.playbackRate > 0 ? this.duration - this.position : this.position;
+    const forward = this.playbackRate > 0;
+    const left = forward ? this.duration - this.position : this.position;
     this.timer = setTimeout(() => {
+      this.position = forward ? this.duration : 0;
       this.playState = 'finished';
       this.onfinish?.();
     }, left);
@@ -131,11 +143,11 @@ it('keeps a line that has faded in for the hold, then removes it at once', async
   const results = renderResults();
   await vi.advanceTimersByTimeAsync(301);
 
-  // Answered once the line had faded in: held until 500 ms after it
+  // Answered just after the line had faded in: held until 500 ms after it
   // appeared, then gone at once rather than fading out.
-  await vi.advanceTimersByTimeAsync(250);
+  await vi.advanceTimersByTimeAsync(160);
   results.setSearching(false);
-  await vi.advanceTimersByTimeAsync(246);
+  await vi.advanceTimersByTimeAsync(336);
   expect(lineShown()).toBe(true);
   await vi.advanceTimersByTimeAsync(4);
   expect(lineShown()).toBe(false);
@@ -178,5 +190,32 @@ it('keeps the full hold without the Web Animations API, as it cannot fade', asyn
   await vi.advanceTimersByTimeAsync(456);
   expect(lineShown()).toBe(true);
   await vi.advanceTimersByTimeAsync(4);
+  expect(lineShown()).toBe(false);
+});
+
+it('fades the line back when the answer lands just after rows listed late brought it in', async () => {
+  const results = renderResults([]);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(lineShown()).toBe(false);
+
+  // The flag has been on for 200 ms, but the line only appears with the rows.
+  results.setItems([ROW]);
+  expect(lineShown()).toBe(true);
+  await vi.advanceTimersByTimeAsync(20);
+  results.setSearching(false);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(lineShown()).toBe(true);
+  await vi.advanceTimersByTimeAsync(11);
+  expect(lineShown()).toBe(false);
+});
+
+it('never shows a line whose search answers the moment it appears', async () => {
+  const results = renderResults();
+  while (!lineShown()) await vi.advanceTimersByTimeAsync(1);
+
+  // Its fade has not advanced: turned around, it ends at once; reversed, it
+  // would jump to fully shown and play back.
+  results.setSearching(false);
+  await vi.advanceTimersByTimeAsync(1);
   expect(lineShown()).toBe(false);
 });
