@@ -203,6 +203,7 @@ function Viewer(props: { phone: boolean }) {
     setContainerSize: setSize,
     driverName: () => session.store.server?.driver?.name ?? undefined,
     retry: () => session.retry(),
+    close: undefined,
     // As the route does around the power call.
     turnOn: () =>
       scenario === 'asleep'

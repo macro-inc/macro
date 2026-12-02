@@ -43,8 +43,8 @@ export const hasCredential = (
  *
  * Not for you to call: your credentials come from your computer's enrollment
  * and your scripts never hold one, so this refuses; ask your owner to add a
- * credential instead. Where credentials can be stored (a self-hosted agent's
- * own process), the only way a password or key is stored. Give exactly one of:
+ * credential instead. Where a credentials store takes one, the only way a
+ * password or key is stored. Give exactly one of:
  * - `generate: true`: a new 32-character password, which nobody ever sees.
  * - `fromCommand`: a program and its arguments; what it prints is stored (a
  *   JSON string is unwrapped). Use it to take a key straight from where it

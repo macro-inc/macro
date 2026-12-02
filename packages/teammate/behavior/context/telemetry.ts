@@ -6,7 +6,8 @@
 import { createHash } from 'node:crypto';
 import { type Span, Telemetry } from '@macro-inc/observability/core';
 import { createServerTracingProvider } from '@macro-inc/observability/server';
-import type { Trace } from '../agent/claude.ts';
+import type { Trace, TraceSpan } from '../agent/claude.ts';
+import { maskSecrets } from '../redaction/index.ts';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -126,12 +127,34 @@ export const startTelemetryAs = async ({
   await Telemetry.flush();
 };
 
-/** The agent's `Trace` port over the facade. */
+/** How many secrets were masked out of a span's own attributes; never which. */
+export const maskedAttributesAttribute = 'telemetry.secrets_masked';
+
+type SetAttribute = TraceSpan['set'];
+
+/**
+ * One span's `set`, with a text value masked (`redaction`) before it is set,
+ * and the span's count of masked secrets beside it: spans carry ids and
+ * counts, but one that picks up a token by mistake doesn't export it.
+ */
+export const maskingSet = (set: SetAttribute): SetAttribute => {
+  let masked = 0;
+  return (key, value) => {
+    if (typeof value !== 'string') return set(key, value);
+    const clean = maskSecrets(value);
+    set(key, clean.value);
+    if (clean.count === 0) return;
+    masked += clean.count;
+    set(maskedAttributesAttribute, masked);
+  };
+};
+
+/** The agent's `Trace` port over the facade, its attributes masked (`maskingSet`). */
 export const trace: Trace = (name, run, parent) => {
   const start = () =>
     Telemetry.span(name, (span) =>
       run({
-        set: (key, value) => span.setAttr(key, value),
+        set: maskingSet((key, value) => span.setAttr(key, value)),
         traceparent: () => span.traceparent(),
         fail: (category) => span.error(new Error(category)),
       })
