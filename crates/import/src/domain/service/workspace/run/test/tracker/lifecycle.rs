@@ -62,7 +62,13 @@ async fn a_linear_plan_ignores_a_trashed_teammate_task(pool: PgPool) {
         .plan_tracker(
             &importer,
             NotionSharing::Team,
-            &JobControl::new(CancellationToken::new()),
+            &JobControl::new(
+                CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                },
+            ),
         )
         .await
         .unwrap();

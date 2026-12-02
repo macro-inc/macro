@@ -33,7 +33,7 @@ use crate::domain::models::{
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, ImportError, ImportRepo, ImportVisibility, NotionPlanRepo,
-    NotionRunRepo, Result, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    NotionRunRepo, Result, RunLease, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 use connectors::McpConnectionsService;
 use object::{Outcome, Target};
@@ -221,24 +221,26 @@ where
                 "A workspace import is already being planned or written. Check its status, or cancel it first.",
             ));
         }
-        self.hold_new_run(
-            user,
-            RunStatus::Running,
-            &if self.workspace_source == ImportSource::Notion {
-                NotionJob::Plan {
-                    scope: scope.clone(),
-                    sharing,
-                }
-            } else {
-                NotionJob::TrackerPlan { sharing }
-            },
-        )
-        .await?;
+        let lease = self
+            .hold_new_run(
+                user,
+                RunStatus::Running,
+                &if self.workspace_source == ImportSource::Notion {
+                    NotionJob::Plan {
+                        scope: scope.clone(),
+                        sharing,
+                    }
+                } else {
+                    NotionJob::TrackerPlan { sharing }
+                },
+            )
+            .await?;
         self.notify(user).await;
         let service = self.clone();
         let owner = user.clone();
         let job = self.jobs.tracker.spawn(
-            async move { service.plan_workspace(&owner, scope, sharing).await }.in_current_span(),
+            async move { service.plan_workspace(&owner, lease, scope, sharing).await }
+                .in_current_span(),
         );
         // The job keeps going if the wait runs out or the caller goes away.
         let _ = tokio::time::timeout(wait, job).await;
@@ -357,9 +359,9 @@ where
         user: &MacroUserIdStr<'static>,
         status: RunStatus,
         job: &NotionJob,
-    ) -> Result<()> {
-        if self.take_run(user, job).await? {
-            return Ok(());
+    ) -> Result<RunLease> {
+        if let Some(lease) = self.take_run(user, job).await? {
+            return Ok(lease);
         }
         self.repo
             .transition_reviewed_run(
@@ -380,6 +382,7 @@ where
     pub(super) fn plan_workspace<'a>(
         &'a self,
         user: &'a MacroUserIdStr<'static>,
+        lease: RunLease,
         scope: ImportScope,
         sharing: NotionSharing,
     ) -> futures::future::BoxFuture<'a, ()> {
@@ -397,7 +400,7 @@ where
             stopped = tracing::field::Empty,
         );
         async move {
-            let (control, _held) = self.hold_run(user);
+            let (control, _held) = self.hold_run(user, lease);
             let outcome = tokio::select! {
                 outcome = Importer::plan(self, user, scope, sharing, &control) => Some(outcome),
                 () = control.stopped() => None,
@@ -411,7 +414,7 @@ where
                 None if control.handed_over() => {
                     tracing::Span::current().record("outcome", "handed_over");
                     if control.reason() == Some(Stop::Shutdown) {
-                        self.release_run(user).await;
+                        self.release_run(user, lease).await;
                     }
                     return;
                 }
@@ -589,8 +592,13 @@ where
         ),
         name = "workspace_import.write"
     )]
-    pub(super) async fn write_plan(&self, user: &MacroUserIdStr<'static>, set: WriteSet) {
-        let (control, _held) = self.hold_run(user);
+    pub(super) async fn write_plan(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        lease: RunLease,
+        set: WriteSet,
+    ) {
+        let (control, _held) = self.hold_run(user, lease);
         let outcome = Importer::write(self, user, set.review_id, &control).await;
         if let Some(reason) = control.reason() {
             tracing::Span::current().record("stopped", reason.as_ref());
@@ -598,7 +606,7 @@ where
         // The rows still `importing` belong to whoever resumes the write.
         if control.handed_over() {
             if control.reason() == Some(Stop::Shutdown) {
-                self.release_run(user).await;
+                self.release_run(user, lease).await;
             }
             return;
         }

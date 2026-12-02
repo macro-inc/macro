@@ -230,12 +230,13 @@ where
             .approve_reviewed_write(user, self.workspace_source, review, &approval)
             .await
             .map_err(ImportError::not_started)?;
-        self.hold_new_run(
-            user,
-            RunStatus::Importing,
-            &NotionJob::Write { review_id: review },
-        )
-        .await?;
+        let lease = self
+            .hold_new_run(
+                user,
+                RunStatus::Importing,
+                &NotionJob::Write { review_id: review },
+            )
+            .await?;
         let service = self.clone();
         let owner = user.clone();
         self.jobs.tracker.spawn(
@@ -243,6 +244,7 @@ where
                 service
                     .write_plan(
                         &owner,
+                        lease,
                         WriteSet {
                             review_id: review,
                             ..WriteSet::default()

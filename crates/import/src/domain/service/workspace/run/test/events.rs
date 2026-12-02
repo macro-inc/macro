@@ -119,7 +119,13 @@ async fn a_fresh_review_reopens_a_previously_discarded_explicit_root(pool: PgPoo
             futures::stream::iter([[(key, verdict)].into_iter().collect()]),
             NotionSharing::Personal,
             false,
-            &JobControl::new(tokio_util::sync::CancellationToken::new()),
+            &JobControl::new(
+                tokio_util::sync::CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                },
+            ),
         )
         .await
         .unwrap();

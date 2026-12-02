@@ -27,7 +27,8 @@ impl PgImportRepo {
                   AND EXISTS (
                       SELECT 1 FROM import_run AS run
                       WHERE run.user_id = entity.user_id AND run.source = entity.source
-                        AND run.lease_owner = $7 AND run.lease_expires_at > NOW()
+                        AND run.status = 'importing' AND run.lease_owner = $7
+                        AND run.adoptions = $8 AND run.lease_expires_at > NOW()
                   )
                 FOR SHARE OF entity
             ),
@@ -44,7 +45,8 @@ impl PgImportRepo {
             object.object,
             object.macro_id,
             held.team,
-            held.worker,
+            held.lease.owner,
+            held.lease.epoch,
         )
         .fetch_one(&self.pool)
         .await?;
@@ -54,7 +56,8 @@ impl PgImportRepo {
     /// Move one `importing` row to `imported` with the entity it became,
     /// recording `team_id` when given, then link the rows waiting on it.
     /// With `held`, the row moves only while it still holds that team claim
-    /// and the writer's run its live lease, and the claim is kept as it is.
+    /// and the writer's run is `importing` under its live lease (same owner,
+    /// same adoption count), and the claim is kept as it is.
     pub(in crate::outbound::pg_import_repo) async fn finish_importing(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -80,7 +83,8 @@ impl PgImportRepo {
                   AND EXISTS (
                       SELECT 1 FROM import_run AS run
                       WHERE run.user_id = $1 AND run.source = import_entity.source
-                        AND run.lease_owner = $6 AND run.lease_expires_at > NOW()
+                        AND run.status = 'importing' AND run.lease_owner = $6
+                        AND run.adoptions = $7 AND run.lease_expires_at > NOW()
                   )
               ))
             RETURNING id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,
@@ -92,7 +96,8 @@ impl PgImportRepo {
             entity_id,
             entity_type,
             team_id,
-            held.map(|held| held.worker),
+            held.map(|held| held.lease.owner),
+            held.map(|held| held.lease.epoch),
         )
         .fetch_optional(&mut *transaction)
         .await?;

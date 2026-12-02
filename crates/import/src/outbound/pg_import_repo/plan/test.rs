@@ -103,6 +103,7 @@ async fn writing(repo: &PgImportRepo, user: &MacroUserIdStr<'static>, lease: Dur
         repo.take_run(user, Uuid::now_v7(), lease, &job)
             .await
             .unwrap()
+            .is_some()
     );
 }
 

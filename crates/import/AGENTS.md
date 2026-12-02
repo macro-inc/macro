@@ -217,7 +217,10 @@ from this import's other databases into it are not linked.
   whose lease lapsed is adopted (`FOR UPDATE SKIP LOCKED`) by the next report
   read for that user or by the harness's sweeper (`agent_harness_service::cognition`): planning
   restarts, writing continues with the rows still `importing`. After five
-  adoptions the run fails. Stale-run and stale-row reapers skip Notion
+  adoptions the run fails. A job's lease is a `RunLease`: the owner and the
+  run's `adoptions` when the job took it. Every adoption bumps that count, so
+  renewing, releasing and the fenced CRM ledger writes match both, and a job
+  whose run its own process adopted again loses the lease (`LeaseLost`). Stale-run and stale-row reapers skip Notion
   workspace imports for this reason.
 - Resumed documents, row bodies and tasks use UUIDv5 ids from their ledger
   generation. Databases, starter tables, title columns and saved views also
@@ -684,9 +687,9 @@ build staged names no team and is written for the user's team at write
 start.
 A held object's `CrmRecord` marker and its finish go through
 `record_held_written` and `mark_held_imported` with a `HeldClaim` (the team and
-the process's lease owner, `WorkspaceJobs::instance`): each statement checks
-that the row still holds the team claim and the run still holds a live lease
-for that worker, and never restores the claim. A write fenced out by a
+the job's `RunLease`): each statement checks that the row still holds the team
+claim and the run is still `importing` under a live lease for that lease, and
+never restores the claim. A write fenced out by a
 teammate's takeover or a lapsed lease leaves the row importing (`fenced_out`)
 and files nothing; the teammate's write replays the same request.
 CRM keeps the receipts forever (`crates/crm/AGENTS.md`). A record recorded

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE import_entity\n            SET status = 'imported', entity_id = $3, entity_type = $4,\n                team_id = COALESCE($5, team_id), waiting_on = NULL,\n                last_error = NULL, updated_at = NOW()\n            WHERE user_id = $1 AND id = $2 AND status = 'importing'\n              AND ($6::uuid IS NULL OR (\n                  team_id = $5\n                  AND EXISTS (\n                      SELECT 1 FROM import_run AS run\n                      WHERE run.user_id = $1 AND run.source = import_entity.source\n                        AND run.lease_owner = $6 AND run.lease_expires_at > NOW()\n                  )\n              ))\n            RETURNING id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,\n                      initiator, metadata, entity_id, entity_type, last_error, waiting_on, created_at,\n                      updated_at\n            ",
+  "query": "\n            UPDATE import_entity\n            SET status = 'imported', entity_id = $3, entity_type = $4,\n                team_id = COALESCE($5, team_id), waiting_on = NULL,\n                last_error = NULL, updated_at = NOW()\n            WHERE user_id = $1 AND id = $2 AND status = 'importing'\n              AND ($6::uuid IS NULL OR (\n                  team_id = $5\n                  AND EXISTS (\n                      SELECT 1 FROM import_run AS run\n                      WHERE run.user_id = $1 AND run.source = import_entity.source\n                        AND run.status = 'importing' AND run.lease_owner = $6\n                        AND run.adoptions = $7 AND run.lease_expires_at > NOW()\n                  )\n              ))\n            RETURNING id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,\n                      initiator, metadata, entity_id, entity_type, last_error, waiting_on, created_at,\n                      updated_at\n            ",
   "describe": {
     "columns": [
       {
@@ -96,7 +96,8 @@
         "Text",
         "Text",
         "Uuid",
-        "Uuid"
+        "Uuid",
+        "Int2"
       ]
     },
     "nullable": [
@@ -119,5 +120,5 @@
       false
     ]
   },
-  "hash": "689aa1fea2246dc0f3b39c533962cc610e3f538f03af6fa6c46e5ff7c001593e"
+  "hash": "f16008f3efc9c9fcc87fdc7144bfc78d45ee64a75a53ed3cb85b1c3e3f09d283"
 }

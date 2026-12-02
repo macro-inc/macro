@@ -905,16 +905,28 @@ impl ImportVisibility {
     }
 }
 
-/// A team object's claim as one write holds it: the team, and the lease
-/// owner (the worker id [`NotionRunRepo::take_run`] took the run with). A
-/// teammate taking the claim over, or the run's lease lapsing, fences that
-/// write out of the row's ledger.
+/// One job's hold on a run's lease: the worker that took it and the run's
+/// adoption count when it did. Every adoption bumps the count, so a job
+/// whose run was adopted again, even by its own process, no longer matches
+/// and is fenced out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunLease {
+    /// The worker holding the run's lease.
+    pub owner: Uuid,
+    /// `import_run.adoptions` as this job took the lease.
+    pub epoch: i16,
+}
+
+/// A team object's claim as one write holds it: the team, and the run's
+/// lease as the write took it. A teammate taking the claim over, or the
+/// run's lease lapsing or being adopted again, fences that write out of the
+/// row's ledger.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeldClaim {
     /// The team whose claim the row holds.
     pub team: Uuid,
-    /// The worker holding the run's lease.
-    pub worker: Uuid,
+    /// The write's lease on its run.
+    pub lease: RunLease,
 }
 
 /// The physical app entity recorded by an import generation.
@@ -1454,30 +1466,32 @@ pub trait NotionRunRepo: Send + Sync + 'static {
 
     /// Take the user's Notion run for `owner` until `lease` from now and
     /// record `job` on it. Only a run that just started (`running` or
-    /// `importing`, held by nobody) can be taken. Returns whether it was.
+    /// `importing`, held by nobody) can be taken. Returns the lease it
+    /// took, if it did.
     fn take_run(
         &self,
         user: &MacroUserIdStr<'static>,
         owner: Uuid,
         lease: Duration,
         job: &NotionJob,
-    ) -> impl Future<Output = Result<bool>> + Send;
+    ) -> impl Future<Output = Result<Option<RunLease>>> + Send;
 
-    /// Extend `owner`'s lease on the user's Notion run to `lease` from now.
-    /// Returns `false` once the run stopped or another process holds it.
+    /// Extend `held` on the user's Notion run to `lease` from now. Returns
+    /// `false` once the run stopped, or another job (another process, or
+    /// this one after adopting the run again) holds it.
     fn renew_lease(
         &self,
         user: &MacroUserIdStr<'static>,
-        owner: Uuid,
+        held: RunLease,
         lease: Duration,
     ) -> impl Future<Output = Result<bool>> + Send;
 
-    /// Give up `owner`'s lease, so another process adopts the run at once.
-    /// Returns whether `owner` held it.
+    /// Give up `held`, so another process adopts the run at once. Returns
+    /// whether it was still held.
     fn release_lease(
         &self,
         user: &MacroUserIdStr<'static>,
-        owner: Uuid,
+        held: RunLease,
     ) -> impl Future<Output = Result<bool>> + Send;
 
     /// Adopt up to `limit` Notion runs (only `user`'s, when given) still

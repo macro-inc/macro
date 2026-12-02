@@ -971,6 +971,7 @@ async fn a_plan_presented_while_planning_fills_in_batch_by_batch_and_restages_on
             )
             .await
             .unwrap()
+            .is_some()
     );
     // The agent presents the plan before planning has staged anything.
     let (review, _) = approved(&pool, &owner, &[]).await;
@@ -1009,7 +1010,13 @@ async fn a_plan_presented_while_planning_fills_in_batch_by_batch_and_restages_on
             },
         )
     };
-    let control = JobControl::new(tokio_util::sync::CancellationToken::new());
+    let control = JobControl::new(
+        tokio_util::sync::CancellationToken::new(),
+        crate::domain::ports::RunLease {
+            owner: Uuid::nil(),
+            epoch: 0,
+        },
+    );
 
     // Planning: the tree is staged undecided, then one batch at a time.
     for attempt in ["first", "resumed"] {

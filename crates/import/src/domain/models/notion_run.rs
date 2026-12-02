@@ -42,6 +42,8 @@ pub struct AdoptedRun {
     pub job: Option<NotionJob>,
     /// How many times the run has been adopted, this time included.
     pub adoptions: u16,
+    /// The lease this adoption took.
+    pub lease: crate::domain::ports::RunLease,
 }
 
 /// A Notion run as a transition left it, with the review presenting it.

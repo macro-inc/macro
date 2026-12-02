@@ -16,7 +16,7 @@ use crate::domain::models::{
     AdoptedRun, ImportSource, NotionJob, NotionSharing, ReviewedRun, RunErrorKind, RunReview,
     RunStatus, WrittenKind, WrittenObject,
 };
-use crate::domain::ports::{ImportError, NotionRunRepo, Result, WrittenObjects};
+use crate::domain::ports::{ImportError, NotionRunRepo, Result, RunLease, WrittenObjects};
 
 mod outage;
 
@@ -62,7 +62,7 @@ impl NotionRunRepo for PgImportRepo {
         owner: Uuid,
         lease: Duration,
         job: &NotionJob,
-    ) -> Result<bool> {
+    ) -> Result<Option<RunLease>> {
         let (scope, sharing, review_id) = match job {
             NotionJob::Plan { scope, sharing } => (
                 Some(serde_json::to_value(scope)?),
@@ -76,7 +76,7 @@ impl NotionRunRepo for PgImportRepo {
             ),
             NotionJob::Write { review_id } => (None, None, Some(*review_id)),
         };
-        let result = sqlx::query!(
+        let epoch = sqlx::query_scalar!(
             r#"
             UPDATE import_run
             SET lease_owner = $2,
@@ -84,6 +84,7 @@ impl NotionRunRepo for PgImportRepo {
                 scope = $4, review_id = $5, sharing = $6, updated_at = NOW()
             WHERE user_id = $1 AND source = $7 AND status IN ('running', 'importing')
               AND lease_owner IS NULL AND lease_expires_at IS NULL
+            RETURNING adoptions
             "#,
             user.as_ref(),
             owner,
@@ -93,16 +94,16 @@ impl NotionRunRepo for PgImportRepo {
             sharing,
             self.workspace_source.as_ref(),
         )
-        .execute(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
-        Ok(result.rows_affected() > 0)
+        Ok(epoch.map(|epoch| RunLease { owner, epoch }))
     }
 
     #[tracing::instrument(skip(self, user), err)]
     async fn renew_lease(
         &self,
         user: &MacroUserIdStr<'static>,
-        owner: Uuid,
+        held: RunLease,
         lease: Duration,
     ) -> Result<bool> {
         let result = sqlx::query!(
@@ -111,12 +112,13 @@ impl NotionRunRepo for PgImportRepo {
             SET lease_expires_at = NOW() + ($3::double precision * interval '1 second'),
                 updated_at = NOW()
             WHERE user_id = $1 AND source = $4 AND status IN ('running', 'importing')
-              AND lease_owner = $2
+              AND lease_owner = $2 AND adoptions = $5
             "#,
             user.as_ref(),
-            owner,
+            held.owner,
             seconds(lease),
             self.workspace_source.as_ref(),
+            held.epoch,
         )
         .execute(&self.pool)
         .await?;
@@ -124,17 +126,18 @@ impl NotionRunRepo for PgImportRepo {
     }
 
     #[tracing::instrument(skip(self, user), err)]
-    async fn release_lease(&self, user: &MacroUserIdStr<'static>, owner: Uuid) -> Result<bool> {
+    async fn release_lease(&self, user: &MacroUserIdStr<'static>, held: RunLease) -> Result<bool> {
         // Lapsed as of now, so the next adopter takes it straight away.
         let result = sqlx::query!(
             r#"
             UPDATE import_run
             SET lease_owner = NULL, lease_expires_at = NOW()
-            WHERE user_id = $1 AND source = $3 AND lease_owner = $2
+            WHERE user_id = $1 AND source = $3 AND lease_owner = $2 AND adoptions = $4
             "#,
             user.as_ref(),
-            owner,
+            held.owner,
             self.workspace_source.as_ref(),
+            held.epoch,
         )
         .execute(&self.pool)
         .await?;
@@ -214,6 +217,10 @@ impl NotionRunRepo for PgImportRepo {
                 status,
                 job,
                 adoptions: u16::try_from(row.adoptions).unwrap_or(0),
+                lease: RunLease {
+                    owner,
+                    epoch: row.adoptions,
+                },
             });
         }
         Ok(adopted)

@@ -546,7 +546,7 @@ where
         // finishes the object alone, and this write files nothing under it.
         let held = HeldClaim {
             team,
-            worker: self.jobs.instance,
+            lease: control.lease(),
         };
         // A record created before a crash is reused as CRM holds it now,
         // never created again.

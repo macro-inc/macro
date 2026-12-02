@@ -361,7 +361,13 @@ async fn audit_reservations_run_four_sources_at_once_with_a_fixed_bound(pool: Pg
         pending: all.clone(),
         all,
     };
-    let control = JobControl::new(CancellationToken::new());
+    let control = JobControl::new(
+        CancellationToken::new(),
+        crate::domain::ports::RunLease {
+            owner: Uuid::nil(),
+            epoch: 0,
+        },
+    );
     let (result, ()) = tokio::join!(service.try_write_plan(&owner, &set, &control), async {
         // A timeout detects deadlock under the old serial scheduler; no sleep or polling.
         tokio::time::timeout(Duration::from_secs(20), started.acquire_many(4))
@@ -483,7 +489,17 @@ async fn audit_adopted_dependency_cannot_use_another_reviews_inclusion_marker(po
         all,
     };
     let failed = service
-        .try_write_plan(&owner, &set, &JobControl::new(CancellationToken::new()))
+        .try_write_plan(
+            &owner,
+            &set,
+            &JobControl::new(
+                CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                },
+            ),
+        )
         .await
         .unwrap();
     assert_eq!(failed, 1);

@@ -26,7 +26,7 @@ use crate::domain::models::{
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, ImportRepo, NotionPlanRepo, NotionRunRepo, Result,
-    SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    RunLease, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 #[cfg(test)]
@@ -68,16 +68,24 @@ pub(in crate::domain::service) struct JobControl {
     stopped: CancellationToken,
     /// Set together with `stopped`, for the write's checkpoints.
     pub cancel: Arc<write::Cancel>,
+    /// The job's lease on its run, which its fenced ledger writes name.
+    lease: RunLease,
 }
 
 impl JobControl {
-    fn new(shutdown: CancellationToken) -> Self {
+    fn new(shutdown: CancellationToken, lease: RunLease) -> Self {
         Self {
             reason: OnceLock::new(),
             stopped: shutdown.child_token(),
             shutdown,
             cancel: Arc::new(write::Cancel::default()),
+            lease,
         }
+    }
+
+    /// The job's lease on its run.
+    pub fn lease(&self) -> RunLease {
+        self.lease
     }
 
     fn stop(&self, reason: Stop) {
@@ -134,7 +142,7 @@ where
         &self,
         user: &MacroUserIdStr<'static>,
         job: &NotionJob,
-    ) -> Result<bool> {
+    ) -> Result<Option<RunLease>> {
         self.repo
             .take_run(user, self.jobs.instance, LEASE, job)
             .await
@@ -145,8 +153,9 @@ where
     pub(in crate::domain::service) fn hold_run(
         &self,
         user: &MacroUserIdStr<'static>,
+        lease: RunLease,
     ) -> (Arc<JobControl>, AbortOnDrop) {
-        let control = Arc::new(JobControl::new(self.jobs.shutdown.clone()));
+        let control = Arc::new(JobControl::new(self.jobs.shutdown.clone(), lease));
         let service = self.clone();
         let user = user.clone();
         let watched = Arc::clone(&control);
@@ -170,7 +179,7 @@ where
                             }
                         }
                         _ = beat.tick() => {
-                            match service.repo.renew_lease(&user, service.jobs.instance, LEASE).await {
+                            match service.repo.renew_lease(&user, lease, LEASE).await {
                                 Ok(true) => {}
                                 Ok(false) => {
                                     let reason = if service.cancelled(&user).await {
@@ -196,8 +205,12 @@ where
     }
 
     /// Give the run up so another process adopts it straight away.
-    pub(in crate::domain::service) async fn release_run(&self, user: &MacroUserIdStr<'static>) {
-        match self.repo.release_lease(user, self.jobs.instance).await {
+    pub(in crate::domain::service) async fn release_run(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        lease: RunLease,
+    ) {
+        match self.repo.release_lease(user, lease).await {
             Ok(released) => tracing::info!(released, "workspace import handed over"),
             Err(error) => tracing::warn!(error = ?error, "workspace import lease was not released"),
         }
@@ -275,12 +288,12 @@ where
             match run.job {
                 Some(NotionJob::TrackerPlan { sharing }) if run.adoptions <= MAX_ADOPTIONS => {
                     let service = self.clone();
-                    self.jobs.tracker.spawn(async move { service.plan_workspace(&user, import_notion::domain::model::ImportScope::Everything, sharing).await }.in_current_span());
+                    self.jobs.tracker.spawn(async move { service.plan_workspace(&user, run.lease, import_notion::domain::model::ImportScope::Everything, sharing).await }.in_current_span());
                 }
                 Some(NotionJob::Plan { scope, sharing }) if run.adoptions <= MAX_ADOPTIONS => {
                     let service = self.clone();
                     self.jobs.tracker.spawn(
-                        async move { service.plan_workspace(&user, scope, sharing).await }
+                        async move { service.plan_workspace(&user, run.lease, scope, sharing).await }
                             .in_current_span(),
                     );
                 }
@@ -295,7 +308,7 @@ where
                             span.record("done", writes.saturating_sub(pending));
                             let service = self.clone();
                             self.jobs.tracker.spawn(
-                                async move { service.write_plan(&user, set).await }
+                                async move { service.write_plan(&user, run.lease, set).await }
                                     .in_current_span(),
                             );
                         }
