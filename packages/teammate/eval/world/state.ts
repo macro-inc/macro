@@ -19,7 +19,10 @@ import type {
   EmailLine,
   Line,
 } from '../../behavior/capabilities/chat/macro.ts';
-import type { Priority } from '../../behavior/capabilities/jobs/digest.ts';
+import type {
+  Priority,
+  Role,
+} from '../../behavior/capabilities/jobs/digest.ts';
 
 /** A message in the fixture's Macro, with where it is. */
 export type Message = Line & {
@@ -41,6 +44,8 @@ export type Handed = {
   readonly priority?: Priority;
   /** Whether the agent said it needs the computer. */
   readonly computer?: boolean;
+  /** The model role it asked for. */
+  readonly role?: Role;
 };
 
 /** The Macro a fixture starts from. */
