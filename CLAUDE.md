@@ -12,7 +12,9 @@ Unless the user says otherwise, before writing any code:
 2. Find the affected app, service, or crate in the map below and read its
    `AGENTS.md`.
 3. Read the task-relevant guides below, not every linked document.
-4. Explore the code you will change and its callers until you know how it works.
+4. Find the `*-pattern` skills that fit the change and follow their role model.
+   If the change starts a new repeating shape, see the `pattern-pattern` skill.
+5. Explore the code you will change and its callers until you know how it works.
 
 Rules in `.agents/rules/` load when you touch matching files. Prefer them over
 patterns in older code.
@@ -51,16 +53,17 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 
 | Task | Guide |
 | --- | --- |
+| Any repeated code shape (the full list of pattern skills) | `pattern-pattern` skill |
 | Rust crate layout: domain, inbound, outbound, ports | `hex-pattern` skill |
 | Postgres tables, queries, repos, migrations, the `.sqlx` cache | `sqlx-pattern` skill, [Database development](docs/development/database.md) |
 | SQS queues, Kafka events, workers, DLQs | `queues-pattern` skill |
 | Authentication, entity access, receipts, grants | `permissions-pattern` skill |
-| Config values, secrets, service URLs, queue names | `config-pattern` skill |
-| HTTP endpoints and clients; GraphQL fields | `http-pattern`, `graphql-pattern` skills |
+| Config values, secrets, service URLs, queue names; URL types | `config-pattern`, `typed-urls-pattern` skills |
+| HTTP endpoints and clients; GraphQL fields; service-to-service calls | `http-pattern`, `graphql-pattern`, `rpc-pattern` skills |
 | Live updates, websockets, subscriptions | `realtime-pattern` skill |
 | Redis: rate limits, caches, streams | `redis-pattern` skill |
 | Workers, schedules, leases, outboxes; Lambdas; Cloudflare Workers | `background-jobs-pattern`, `lambda-pattern`, `cloudflare-worker-pattern` skills |
-| AI tools | `ai-tool-pattern` skill |
+| AI tools and attachments; paid provider calls and usage metering | `ai-tool-pattern`, `attachment-pattern`, `metered-gateway-pattern` skills |
 | Writing or fixing tests | `testing-pattern` skill |
 | Web queries, mutations, GraphQL documents, the normalized cache | `web-data-pattern` skill |
 | Reusing database storage or separating it from an app entity | `database-pattern` skill |
@@ -181,6 +184,7 @@ Put it in exactly one place, the narrowest that fits:
 | A convention for certain paths (Rust, web, DB, infra) | `.agents/rules/<area>/`, from the [rule template](.agents/templates/rule.md) |
 | Something checkable by a tool | An ast-grep rule in `rules/ast-grep/`, a script in `checks/`, or a lint, instead of prose |
 | Navigation, recipes, or gotchas for one directory | That directory's `AGENTS.md`, from the [template](.agents/templates/AGENTS.md) |
+| How a repeated code shape is done here, and the crate to copy | A `<topic>-pattern` skill in `.agents/skills/` (see `pattern-pattern`) |
 | A repeatable multi-step task | A skill in `.agents/skills/` |
 | An end-to-end walkthrough of a change | `docs/guides/` |
 | How a system works | `docs/architecture/` |

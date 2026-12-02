@@ -1,6 +1,6 @@
 ---
 name: collab-surface-pattern
-description: Use when adding collaborative markdown, notes, or descriptions to a feature with collab surfaces. Covers parent entities, service entry points, authorization, content storage, and lifecycle.
+description: How collaborative markdown inside a feature is done here — collab surfaces with their own Loro session, owned by a parent entity that decides naming, sharing, authorization and lifecycle. Load before adding notes, descriptions or other collaborative markdown to a feature, or a new collab surface parent type.
 ---
 
 # Collab surface pattern
