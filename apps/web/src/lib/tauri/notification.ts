@@ -1,4 +1,5 @@
 import type {
+  PlatformNotificationData,
   PlatformNotificationHandle,
   PlatformNotificationInterface,
 } from '@notifications';
@@ -98,37 +99,72 @@ export function createTauriNotificationInterface(
           }
           throw error;
         }
-        // Native activation carries the ID through the startup-safe navigation
-        // bridge. It also works after this webview (and its callbacks) is gone.
-        return {
-          onClick: () => {},
-          onDismiss: () => {},
-          close: () => {},
-        };
+        return NATIVE_ACTIVATION_HANDLE;
       }
 
       if (platform === 'linux') {
         return await showLinuxNotification(data.title, data.options);
       }
 
-      if (!data.options) {
-        sendNotification(data.title);
-        return createTauriNotification();
+      if (platform === 'windows') {
+        return await showWindowsNotification(data);
       }
-      const { body, icon, ...rest } = data.options;
 
-      sendNotification({
-        title: data.title,
-        body,
-        icon,
-        extra: {
-          ...rest,
-        },
-      });
-      return createTauriNotification();
+      return showPluginNotification(data);
     },
     unregisterNotifications: setDisabled,
   };
+}
+
+/** Native activation carries the ID through the startup-safe navigation
+ * bridge. It also works after this webview (and its callbacks) is gone. */
+const NATIVE_ACTIVATION_HANDLE: PlatformNotificationHandle = {
+  onClick: () => {},
+  onDismiss: () => {},
+  close: () => {},
+};
+
+/** A click on the toast opens its `macro://` launch URI, which reaches the
+ * app, running or not, through the deep-link bridge. */
+async function showWindowsNotification(
+  data: PlatformNotificationData
+): Promise<PlatformNotificationHandle> {
+  try {
+    await invoke<void>('send_windows_notification', {
+      title: data.title,
+      body: data.options?.body,
+      notificationId: data.notificationId,
+      silent: data.options?.silent,
+    });
+  } catch (error) {
+    // OTA frontend updates can reach an older native app. Its plugin toast
+    // still shows, but a click on it opens nothing.
+    if (error !== 'Command send_windows_notification not found') {
+      throw error;
+    }
+    return showPluginNotification(data);
+  }
+  return NATIVE_ACTIVATION_HANDLE;
+}
+
+function showPluginNotification(
+  data: PlatformNotificationData
+): PlatformNotificationHandle {
+  if (!data.options) {
+    sendNotification(data.title);
+    return createTauriNotification();
+  }
+  const { body, icon, ...rest } = data.options;
+
+  sendNotification({
+    title: data.title,
+    body,
+    icon,
+    extra: {
+      ...rest,
+    },
+  });
+  return createTauriNotification();
 }
 
 function createTauriNotification(): PlatformNotificationHandle {

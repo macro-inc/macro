@@ -4,6 +4,8 @@ import {
   type ListView,
 } from '@app/constants/list-views';
 import { SearchState } from '@app/features/command/mobile/mobileSearchState';
+import { advanceEmptyPages } from '@app/features/email-view/queries/advance-empty-pages';
+import type { SearchIndexId } from '@app/features/next-soup/core/search-filters';
 import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
@@ -20,6 +22,7 @@ import {
   type SearchOperatorBinding,
   searchBindingsIn,
   searchQueryParts,
+  searchTypeToken,
 } from '@app/features/next-soup/core/search-operators';
 import { SEARCH_INDEX_SEEDS } from '@app/features/next-soup/core/search-query';
 import {
@@ -41,7 +44,10 @@ import {
   type Query,
   type QueryStore,
 } from '@app/features/next-soup/filters/filter-store/query-store';
-import { useFeaturedDocuments } from '@app/features/next-soup/queries/featured-documents';
+import {
+  featuredRowReads,
+  useFeaturedRows,
+} from '@app/features/next-soup/queries/featured-rows';
 import {
   getViewPreset,
   type SoupViewSortMethod,
@@ -49,10 +55,9 @@ import {
 } from '@app/features/next-soup/sidebar/soup-filter-presets';
 import { createSearchState } from '@app/features/next-soup/soup-view/create-search-state';
 import {
-  featuredDocumentIds,
   featureSearchResults,
   rankBestMatches,
-  withFeaturedDocumentData,
+  withFeaturedRowData,
 } from '@app/features/next-soup/soup-view/featured-search-results';
 import {
   createTagFilter,
@@ -109,6 +114,7 @@ import type {
 } from '@queries/soup/grouped/types';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import { soupKeys } from '@queries/soup/keys';
+import { searchWantsAWord } from '@queries/soup/search-refusal';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import { createLazyMemo } from '@solid-primitives/memo';
 import { makePersisted } from '@solid-primitives/storage';
@@ -125,6 +131,7 @@ import {
   onCleanup,
   type Setter,
   Suspense,
+  untrack,
   useContext,
 } from 'solid-js';
 import { unwrap } from 'solid-js/store';
@@ -153,6 +160,14 @@ type DataSource<T> = {
   isPlaceholderData: Accessor<boolean>;
   isFetchingNextPage: Accessor<boolean>;
   hasNextPage: Accessor<boolean>;
+  /** A load read its pages without finding a row, or failed on the way, and
+   * more pages remain. */
+  stoppedShort?: Accessor<boolean>;
+  /** Reading on through pages that held no row. */
+  readingOn?: Accessor<boolean>;
+  /** The request the read-on reads for: its text sent, bound tokens and
+   * filters. */
+  readScope?: Accessor<string>;
   fetchNextPage: () => Promise<void>;
   /**
    * Full refresh (e.g. mobile pull-to-refresh): starts invalidation of every
@@ -198,6 +213,8 @@ export interface SoupViewContextValues {
   extensions?: CollectionExtensions;
   soup: SoupState;
   initialize: (options?: SoupViewInitializeOptions) => void;
+  /** A row the last search left on screen while Search's next one loads. */
+  isKeptSearchRow: (id: string) => boolean;
   source: DataSource<EntityData>;
   searchText: Accessor<string>;
   /** The Search view's field reads search operators (`type:`, `from:`). */
@@ -910,11 +927,27 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     const lookup = operatorLookup();
     return lookup ? lookup() : NO_SEARCH_OPERATOR_NAMES;
   };
+  // The types picked from Search's filter row go to the service as typed
+  // search sends them, so the service narrows the kinds itself: the filters'
+  // query can't leave tasks out of the documents. Two of them are
+  // alternatives, as two typed `type:` are.
+  const pickedTypeTokens = () => {
+    if (activeListView() !== 'search') return '';
+    return soup.predicates
+      .orIds()
+      .filter((id): id is SearchIndexId => id in SEARCH_INDEX_SEEDS)
+      .flatMap((type) => searchTypeToken(type) ?? [])
+      .join(' ');
+  };
   // Words a minus leaves out need a word beside them, so until one is typed
   // nothing goes to the service.
   const serviceText = () => {
     const parts = searchParts();
-    if (!parts) return searchText();
+    if (!parts) {
+      const text = searchText();
+      const tokens = pickedTypeTokens();
+      return tokens && text.trim() ? `${tokens} ${text}` : text;
+    }
     return parts.waitsForWord ? '' : searchServiceText(parts, operatorNames());
   };
   const provideOperatorLookup = (
@@ -931,8 +964,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     return searchOperatorFilters(parts.read, lookup());
   });
   // The feed can't check channel senders or call speakers, the only senders
-  // `from:` names here, so a sender alone waits for a word rather than
-  // listing every channel.
+  // `from:` names here: a sender alone goes to the service, which lists what
+  // they sent, and otherwise waits rather than listing every channel.
   const listsOperators = () => {
     const parts = searchParts();
     return (
@@ -1007,15 +1040,16 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // Search lists nothing until there is something to search for.
   const searchAwaitingInput = () =>
     activeListView() === 'search' &&
-    searchAwaitsInput({
-      // Half-typed operators alone, or words a minus leaves out alone,
-      // search for nothing yet.
-      text: listsOperators() ? searchText() : serviceText(),
-      state: queryFilters.state,
-      activeFilterIds: soup.predicates.activeIds(),
-      assigneeCount: assigneeFilter().length,
-      preset: activePreset(),
-    });
+    (searchWantsAWord(search.searchQuery.error) ||
+      searchAwaitsInput({
+        // Half-typed operators alone, or words a minus leaves out alone,
+        // search for nothing yet.
+        text: listsOperators() ? searchText() : serviceText(),
+        state: queryFilters.state,
+        activeFilterIds: soup.predicates.activeIds(),
+        assigneeCount: assigneeFilter().length,
+        preset: activePreset(),
+      }));
 
   const initialize = (options: SoupViewInitializeOptions = {}) => {
     initializing = true;
@@ -1150,13 +1184,14 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
   // The Soup query facade owns GraphQL eligibility and its error state. Its
   // urql implementation keeps loaded pages subscribed to the normalized cache.
+  const itemsInput = () =>
+    soupViewSoupInput({
+      ...soupFilters(),
+      ...soupSort(),
+      groupBy: serverGroupByField(),
+    });
   const itemsQuery = useSoupItemsQuery(
-    () =>
-      soupViewSoupInput({
-        ...soupFilters(),
-        ...soupSort(),
-        groupBy: serverGroupByField(),
-      }),
+    () => itemsInput(),
     () => {
       const view = activeListView();
       // The clientFilters predicates can't separate signal from noise emails
@@ -1210,10 +1245,25 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
   const itemsSource = () => soupItemsSource;
 
-  const featuredDocuments = ENABLE_FEATURED_SEARCH_RESULTS
-    ? useFeaturedDocuments(() =>
-        featuredDocumentIds(search.localFuzzyResults())
-      )
+  const [chatsShownFor, setChatsShownFor] = createSignal<string>();
+  const chatsFolded = () =>
+    chatsShownFor() !== search.localSearchText() &&
+    !soup.predicates.orIds().some((id) => id in SEARCH_INDEX_SEEDS) &&
+    operatorFilters()?.indexes?.length !== 1;
+
+  const featuredRows = ENABLE_FEATURED_SEARCH_RESULTS
+    ? (() => {
+        const reads = createMemo(() =>
+          featuredRowReads(search.localFuzzyResults(), {
+            searchView: activeListView() === 'search',
+            text: search.localSearchText(),
+            chatsFolded: chatsFolded(),
+          })
+        );
+        const listed = useFeaturedRows(() => reads().listed);
+        const unfolded = useFeaturedRows(() => reads().unfolded);
+        return () => [...listed(), ...unfolded()];
+      })()
     : () => [];
 
   const localDrafts = createLocalDraftSource(() => true);
@@ -1226,6 +1276,91 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         .filter((draft) => localDraftMatchesFilters(draft, filters))
     ).map((entity) => attachNotifications(entity)) as SoupEntity[];
   };
+  const { searchQuery } = search;
+  // A page can come back without a row but with a cursor: the service checks
+  // a page of candidates and may keep none (`has:attachment` alone, when
+  // recent mail has no attachment). Search reads on through such pages, a
+  // few a load as Mail does, so it says it found nothing only at the end.
+  // Each request reads on afresh: the text the service gets, the tokens bound
+  // to ids, and the filters both lists go by.
+  const searchPagesScope = createMemo(() => {
+    const bound = boundFilters();
+    let listInput: unknown = null;
+    try {
+      listInput = itemsInput();
+    } catch {
+      // The list reports a filter it can't read, and has no pages to read on.
+    }
+    return JSON.stringify([
+      serviceText().trim(),
+      bound ? searchOperatorQuery(bound) : null,
+      listInput,
+    ]);
+  });
+  const searchPages = advanceEmptyPages({
+    scope: searchPagesScope,
+    enabled: () =>
+      enabled() &&
+      activeListView() === 'search' &&
+      !searchAwaitingInput() &&
+      !operatorNamesPending(),
+    ready: () =>
+      search.isSearching()
+        ? !search.isSearchServiceLoading() &&
+          searchQuery.isSuccess &&
+          !searchQuery.isPlaceholderData &&
+          !searchQuery.isFetching
+        : itemsQueryHasData() && !itemsQuery.isFetching && !itemsQuery.error,
+    // The server's own rows: a page client filters empty is not one the
+    // service cut short.
+    rows: () =>
+      (search.isSearching()
+        ? search.serviceSearchResults()
+        : (itemsQueryData()?.entities ?? [])
+      ).map((entity) => entity.id),
+    hasNextPage: () => searchPagesLeft(),
+    loadMore: () =>
+      search.isSearching()
+        ? searchQuery.fetchNextPage()
+        : itemsQuery.fetchNextPage(),
+  });
+  function searchPagesLeft() {
+    return search.isSearching()
+      ? searchQuery.isEnabled && searchQuery.hasNextPage
+      : itemsQuery.isEnabled && itemsQuery.hasNextPage;
+  }
+  const readsOnEmptyPages = () => enabled() && activeListView() === 'search';
+  // A page that fails on the way leaves pages to read: Search further
+  // retries it rather than the list ending at nothing found.
+  const searchPageFailed = () =>
+    !!searchPages.error() ||
+    (search.isSearching()
+      ? searchQuery.isFetchNextPageError
+      : itemsQuery.isFetchNextPageError);
+  const searchStoppedShort = () =>
+    readsOnEmptyPages() &&
+    (searchPages.stoppedShort() || (searchPageFailed() && searchPagesLeft()));
+
+  // While a new search reads on through pages that held none of its rows,
+  // the last search's rows stay on screen, as they do while it loads.
+  const readsOnWithoutRows = () =>
+    readsOnEmptyPages() &&
+    search.isSearching() &&
+    searchPages.isFetching() &&
+    search.serviceSearchResults().length === 0;
+  // The operators and the request of the search whose rows are on screen,
+  // set below once a search's rows are current.
+  const [foundWith, setFoundWith] = createSignal(untrack(searchParts));
+  const [foundScope, setFoundScope] = createSignal(untrack(searchPagesScope));
+  // Only another search's rows stay: the same search reading on again (its
+  // last row deleted) shows none.
+  const readsOnForNewSearch = () =>
+    readsOnWithoutRows() && foundScope() !== searchPagesScope();
+  const shownServiceRows = createMemo<EntityData[]>((shown) => {
+    const rows = search.serviceSearchResults();
+    return rows.length === 0 && readsOnForNewSearch() ? shown : rows;
+  }, []);
+
   const items = createMemo<SoupEntity[]>(
     (prev) => {
       const searching = search.isSearching();
@@ -1270,11 +1405,11 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         ];
       }
 
-      const local = withFeaturedDocumentData(
+      const local = withFeaturedRowData(
         search.localFuzzyResults(),
-        featuredDocuments()
+        featuredRows()
       );
-      const service = search.serviceSearchResults();
+      const service = shownServiceRows();
 
       const needle = search.searchText().toLowerCase();
       const recovery = localDraftRows().filter((entity) =>
@@ -1333,6 +1468,57 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     return { scope, ids };
   });
 
+  const predicatesFor = (indexes: readonly string[] | undefined) =>
+    (indexes ?? []).flatMap((id) =>
+      soup.predicates.available.filter((candidate) => candidate.id === id)
+    );
+  // While the next search loads, Search keeps the last search's rows
+  // (`keepRowsWhileSearching`). They stay filtered by the operators they were
+  // found with, so a new `type:` doesn't empty the list before its own rows
+  // arrive; the name matches for the new text go by the new operators.
+  // The operators are taken once the service's rows are the current search's
+  // (settled, not pending, not a placeholder; a cached search refetching in
+  // the background is current), in an effect, after the query has taken in
+  // the update that changed the search.
+  const searchResultsCurrent = () =>
+    search.isSearching() &&
+    search.isServiceDebounceSettled() &&
+    !search.searchQuery.isPending &&
+    !search.searchQuery.isPlaceholderData &&
+    !readsOnForNewSearch();
+  createEffect(() => {
+    if (!searchResultsCurrent()) return;
+    setFoundWith(() => searchParts());
+    setFoundScope(searchPagesScope());
+  });
+  // The rows the last search left on screen while the next one loads.
+  const keptRowIds = createMemo(() => {
+    if (
+      activeListView() !== 'search' ||
+      !search.isSearching() ||
+      searchResultsCurrent()
+    )
+      return undefined;
+    const kept = new Set(shownServiceRows().map((entity) => entity.id));
+    // The new text's own name matches are the new search's.
+    if (!search.isLocalSearchSettling()) {
+      for (const entity of search.localFuzzyResults()) kept.delete(entity.id);
+    }
+    return kept;
+  });
+  const isKeptSearchRow = (id: string) => keptRowIds()?.has(id) ?? false;
+  const keptSearchRows = () => {
+    // The current search's rows go by its own operators at once, before the
+    // effect records them.
+    if (searchResultsCurrent()) return;
+    const found = foundWith();
+    if (!search.isSearching() || !found || found === searchParts()) return;
+    return {
+      ids: new Set(shownServiceRows().map((entity) => entity.id)),
+      predicates: predicatesFor(searchResultIndexes(found.read)),
+    };
+  };
+
   const baseEntities = () => {
     let transformed = items();
     const ctx = getFilterContext();
@@ -1360,9 +1546,10 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         : operators?.matchesNothing || operatorNamesPending()
     )
       return [];
-    const operatorPredicates = (operatorIndexes ?? []).flatMap((id) =>
-      soup.predicates.available.filter((candidate) => candidate.id === id)
-    );
+    const operatorPredicates = predicatesFor(operatorIndexes);
+    const kept = keptSearchRows();
+    const typedFor = (entity: SoupEntity) =>
+      kept?.ids.has(entity.id) ? kept.predicates : operatorPredicates;
 
     const next = [];
     for (const entity of transformed) {
@@ -1370,11 +1557,10 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         continue;
       }
       // The types `type:` and the other operators leave are alternatives.
+      const typed = typedFor(entity);
       if (
-        operatorPredicates.length > 0 &&
-        !operatorPredicates.some((candidate) =>
-          candidate.predicate(entity, ctx)
-        )
+        typed.length > 0 &&
+        !typed.some((candidate) => candidate.predicate(entity, ctx))
       ) {
         continue;
       }
@@ -1407,7 +1593,6 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // Search leads with its best few name matches and folds the other chats
   // behind one row, unless it is narrowed to one kind; other views feature
   // every name match.
-  const [chatsShownFor, setChatsShownFor] = createSignal<string>();
   const featuredSearch = createLazyMemo(() => {
     if (!ENABLE_FEATURED_SEARCH_RESULTS || !search.isSearching()) return;
     const entities = baseEntities();
@@ -1421,11 +1606,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       search.localFuzzyResults().filter((entity) => shown.has(entity.id)),
       search.localSearchText()
     );
-    const fold =
-      chatsShownFor() !== search.localSearchText() &&
-      !soup.predicates.orIds().some((id) => id in SEARCH_INDEX_SEEDS) &&
-      operatorFilters()?.indexes?.length !== 1;
-    if (!fold)
+    if (!chatsFolded())
       return {
         ...featureSearchResults(
           entities,
@@ -1796,13 +1977,14 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     return result;
   });
 
-  const { searchQuery } = search;
   const searchSourceHasData = () =>
     (searchQuery.data !== undefined && !searchQuery.isPlaceholderData) ||
     (!searchQuery.isPlaceholderData && entities().length > 0);
   const searchSourceError = () =>
-    (searchQuery.error as Error | null) ??
-    nativeOfflineLoadError(searchSourceHasData);
+    searchWantsAWord(searchQuery.error)
+      ? null
+      : ((searchQuery.error as Error | null) ??
+        nativeOfflineLoadError(searchSourceHasData));
   const hasLocalRecoveryRows = () => {
     const ids = new Set(localDraftRows().map((entity) => entity.id));
     return entities().some(
@@ -1814,6 +1996,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     extensions: props.extensions,
     soup,
     initialize,
+    isKeptSearchRow,
     source: {
       data: entities,
       deferRowInteractions: () => !search.isSearching(),
@@ -1836,11 +2019,17 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       isFetching: () =>
         itemsSource().isFetching() ||
         searchQuery.isFetching ||
-        operatorNamesPending(),
+        operatorNamesPending() ||
+        searchPages.isFetching(),
       isPlaceholderData: () =>
         itemsSource().isPlaceholderData() && !search.isSearching(),
+      // Pages read for a search with no rows yet are its search, not more of
+      // a list.
       isFetchingNextPage: () =>
-        itemsSource().isFetchingNextPage() || searchQuery.isFetchingNextPage,
+        !readsOnWithoutRows() &&
+        (itemsSource().isFetchingNextPage() ||
+          searchQuery.isFetchingNextPage ||
+          searchPages.isFetching()),
       hasNextPage: () => {
         if (!enabled()) return false;
 
@@ -1849,8 +2038,15 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           (searchQuery.isEnabled && searchQuery.hasNextPage)
         );
       },
+      stoppedShort: searchStoppedShort,
+      readingOn: () => readsOnEmptyPages() && searchPages.isFetching(),
+      readScope: searchPagesScope,
       fetchNextPage: async () => {
         if (!enabled()) return;
+        if (readsOnEmptyPages()) {
+          await searchPages.loadMore();
+          return;
+        }
 
         await Promise.all([
           itemsSource().isEnabled() ? itemsSource().fetchNextPage() : undefined,
@@ -1904,7 +2100,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     focusSearchField: () => searchFieldFocus?.(),
     provideSearchFieldFocus,
     showMoreChats,
-    isSearchServiceLoading: search.isSearchServiceLoading,
+    isSearchServiceLoading: () =>
+      search.isSearchServiceLoading() || readsOnWithoutRows(),
     isLocalSearchSettling: search.isLocalSearchSettling,
     queryFilters,
     restorePersistedQueryFilters,

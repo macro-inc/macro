@@ -82,7 +82,10 @@ impl IntoResponse for InputApiError {
             InputError::InvalidText
             | InputError::InvalidTimeZone
             | InputError::InvalidProperties => StatusCode::BAD_REQUEST,
-            InputError::Unavailable | InputError::Extraction => StatusCode::SERVICE_UNAVAILABLE,
+            InputError::Unavailable
+            | InputError::Extraction
+            | InputError::Timeout
+            | InputError::RateLimited => StatusCode::SERVICE_UNAVAILABLE,
             InputError::Admission(error) => return (*error).into_response(),
         };
         (

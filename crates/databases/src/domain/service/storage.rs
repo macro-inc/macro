@@ -438,10 +438,40 @@ where
 {
     type Transaction = C::Transaction;
 
-    #[tracing::instrument(name = "database.storage.apply_in", skip_all, fields(database_id = %id, ops = batch.ops.len()), err)]
+    /// The span records only the kind of a failure: a refused op's message
+    /// quotes the cell value it refused (an imported URL, say), so `err`
+    /// would put source text in telemetry (CS-22).
+    #[tracing::instrument(name = "database.storage.apply_in", skip_all, fields(database_id = %id, ops = batch.ops.len(), error.kind = tracing::field::Empty))]
     async fn apply_storage_ops_in(
         &self,
         transaction: &mut Self::Transaction,
+        id: DatabaseId,
+        viewer: Viewer,
+        batch: OpBatch,
+    ) -> Result<AppliedOps, DatabaseError> {
+        let applied = self
+            .apply_storage_ops_in_untraced(transaction, id, viewer, batch)
+            .await;
+        if let Err(error) = &applied {
+            tracing::Span::current().record("error.kind", error.kind());
+            tracing::error!(error.kind = error.kind(), "the storage batch was refused");
+        }
+        applied
+    }
+}
+
+impl<R, D, C, E, A, B> DatabasesServiceImpl<R, D, C, E, A, B>
+where
+    R: DatabasesRepo,
+    D: ColumnDefinitionStore,
+    C: CellStore + DatabaseStorageProvisioner,
+    E: TableEventPublisher,
+    A: AccessDirectory,
+    B: MacroEventBroker,
+{
+    async fn apply_storage_ops_in_untraced(
+        &self,
+        transaction: &mut C::Transaction,
         id: DatabaseId,
         viewer: Viewer,
         batch: OpBatch,

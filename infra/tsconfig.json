@@ -1,7 +1,7 @@
 {
 	"compilerOptions": {
 		"module": "esnext",
-		"moduleResolution": "node",
+		"moduleResolution": "bundler",
 		"target": "ESNext",
 		"lib": [
 			"ESNext"
@@ -19,8 +19,7 @@
 		"forceConsistentCasingInFileNames": true,
 		"types": [
 			"node"
-		],
-		"baseUrl": "."
+		]
 	},
 	"include": [
 		"./stacks/**/*",
