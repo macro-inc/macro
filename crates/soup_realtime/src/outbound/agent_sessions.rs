@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use crate::domain::models::{Patch, SoupRealtimePatch};
 use crate::domain::ports::{PullRequestSessions, SoupRealtimeService, UserAccessExpander};
@@ -14,6 +14,7 @@ use agent_session::domain::work_registration::{SessionListSignal, WorkRegistrati
 use macro_user_id::user_id::MacroUserIdStr;
 use model_entity::{Entity, EntityType};
 use rootcause::prelude::{Report, ResultExt as _};
+use tokio_retry::Retry;
 
 /// Uses the owning session repository to look up links without duplicating its SQL.
 pub struct AgentSessionPullRequestLookup<R>(pub R);
@@ -49,6 +50,19 @@ impl<S, A> Clone for SoupWorkRegistrationSignal<S, A> {
     }
 }
 
+impl<S: SoupRealtimeService, A> SoupWorkRegistrationSignal<S, A> {
+    async fn notify_session(&self, patch: SoupRealtimePatch) -> Result<(), Report> {
+        // A transport failure can follow partial delivery. Duplicates are safe
+        // because Updates hydrate current state and Deleted is terminal.
+        Retry::start(
+            [Duration::from_millis(250), Duration::from_secs(1)].into_iter(),
+            || self.service.notify_users(vec![patch.clone()]),
+        )
+        .await
+        .map(drop)
+    }
+}
+
 impl<S: SoupRealtimeService, A: UserAccessExpander> WorkRegistrationSignal
     for SoupWorkRegistrationSignal<S, A>
 {
@@ -66,15 +80,13 @@ impl<S: SoupRealtimeService, A: UserAccessExpander> SessionListSignal
         session: AgentSessionId,
         viewers: SessionViewers,
     ) -> Result<(), Report> {
-        self.service
-            .notify_users(vec![
-                SoupRealtimePatch::for_entity(Patch::Updated(
-                    EntityType::AgentSession.with_entity_string(session.to_string()),
-                ))
-                .with_named_recipients(viewers),
-            ])
-            .await
-            .map(drop)
+        self.notify_session(
+            SoupRealtimePatch::for_entity(Patch::Updated(
+                EntityType::AgentSession.with_entity_string(session.to_string()),
+            ))
+            .with_named_recipients(viewers),
+        )
+        .await
     }
 
     #[tracing::instrument(skip(self), fields(agent.session.id = %session), err)]
@@ -98,12 +110,10 @@ impl<S: SoupRealtimeService, A: UserAccessExpander> SessionListSignal
         session: AgentSessionId,
         viewers: Vec<MacroUserIdStr<'static>>,
     ) -> Result<(), Report> {
-        self.service
-            .notify_users(vec![SoupRealtimePatch::only_for(
-                Patch::Deleted(EntityType::AgentSession.with_entity_string(session.to_string())),
-                viewers,
-            )])
-            .await
-            .map(drop)
+        self.notify_session(SoupRealtimePatch::only_for(
+            Patch::Deleted(EntityType::AgentSession.with_entity_string(session.to_string())),
+            viewers,
+        ))
+        .await
     }
 }

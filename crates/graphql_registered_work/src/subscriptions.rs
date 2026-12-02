@@ -123,11 +123,14 @@ fn session_triggers(mut patches: Receiver<Patch<Entity<'static>>>) -> Receiver<F
             let Some(patch) = patch else {
                 break;
             };
-            let entity = patch.value();
-            if entity.entity_type != EntityType::AgentSession {
+            if patch.value().entity_type != EntityType::AgentSession {
                 continue;
             }
-            let trigger = FeedTrigger::Changed(vec![entity.clone()]);
+            let trigger = match patch {
+                Patch::Updated(entity) => FeedTrigger::Changed(vec![entity]),
+                // The delete already cascaded the rows needed for a recompute.
+                Patch::Deleted(_) => FeedTrigger::Invalidated,
+            };
             if sender.send(trigger).await.is_err() {
                 return;
             }
@@ -189,4 +192,18 @@ async fn session_patches<E: SoupEntityEdges>(
         patches.push(GraphqlRegisteredWorkPatch::invalidate());
     }
     Ok(patches)
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[tokio::test]
+    async fn deleted_session_invalidates_registered_work_without_a_recompute() {
+        let (source, patches) = mpsc::channel(1);
+        let mut triggers = session_triggers(patches);
+        let session = EntityType::AgentSession.with_entity_string(Uuid::now_v7().to_string());
+        source.send(Patch::Deleted(session)).await.unwrap();
+        assert_eq!(triggers.recv().await, Some(FeedTrigger::Invalidated));
+    }
 }

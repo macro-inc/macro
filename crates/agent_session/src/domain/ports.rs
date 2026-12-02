@@ -1052,7 +1052,8 @@ pub trait AgentSessionRealtime {
         event: LogAppended,
     ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
 
-    /// Tell viewers to refetch changed session metadata and the durable log, returning the audience.
+    /// Signal changed session metadata and the durable log. The resolved
+    /// audience is available to other transports even if gateway delivery fails.
     fn publish_updated(
         &self,
         _session: AgentSessionId,
@@ -1060,7 +1061,7 @@ pub trait AgentSessionRealtime {
         async { Ok(Vec::new()) }
     }
 
-    /// Publish a user-facing name change, returning the audience.
+    /// Signal a persisted rename. Keep its resolved audience available to other transports.
     fn publish_renamed(
         &self,
         _event: AgentSessionRenamed,

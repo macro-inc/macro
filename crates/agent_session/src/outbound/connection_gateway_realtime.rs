@@ -47,10 +47,14 @@ use crate::domain::model::{
 };
 use crate::domain::ports::{AgentSessionQueueChanged, AgentSessionRealtime, SessionViewers};
 use connection_gateway_client::ConnectionGatewayClient;
+use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_entity::EntityType as GatewayEntityType;
 use serde::Serialize;
 use std::sync::Arc;
+
+#[cfg(all(test, feature = "inbound"))]
+mod test;
 
 /// The realtime message type carrying a run of appended log frames.
 ///
@@ -230,6 +234,31 @@ impl<Participants> ConnectionGatewayAgentSessionRealtime<Participants> {
             participants,
         }
     }
+
+    #[tracing::instrument(skip_all, err, fields(%message_type, viewer_count = recipients.len()))]
+    async fn send_metadata(
+        &self,
+        message_type: &str,
+        payload: impl Serialize + Send,
+        recipients: &[MacroUserIdStr<'static>],
+    ) -> Result<(), rootcause::Report> {
+        if recipients.is_empty() {
+            return Ok(());
+        }
+        let payload = serde_json::to_value(payload).map_err(|error| rootcause::report!(error))?;
+        self.client
+            .batch_send_message(
+                message_type.to_owned(),
+                payload,
+                recipients
+                    .iter()
+                    .map(|user| GatewayEntityType::User.with_entity_str(user.as_ref()))
+                    .collect(),
+            )
+            .await
+            .map_err(|error| rootcause::report!(error))?;
+        Ok(())
+    }
 }
 
 pub use crate::domain::audience::SessionAudience;
@@ -332,24 +361,21 @@ where
         session: AgentSessionId,
     ) -> Result<SessionViewers, rootcause::Report> {
         let recipients = self.participants.viewers(session).await?;
-        if recipients.is_empty() {
-            return Ok(recipients);
-        }
-        let payload = serde_json::to_value(AgentSessionUpdatedEvent {
-            agent_session_id: session.as_uuid(),
-        })
-        .map_err(|error| rootcause::report!(error))?;
-        self.client
-            .batch_send_message(
-                "agent_session_updated".to_owned(),
-                payload,
-                recipients
-                    .iter()
-                    .map(|user| GatewayEntityType::User.with_entity_str(user.as_ref()))
-                    .collect(),
+        if let Err(error) = self
+            .send_metadata(
+                "agent_session_updated",
+                AgentSessionUpdatedEvent {
+                    agent_session_id: session.as_uuid(),
+                },
+                &recipients,
             )
             .await
-            .map_err(|error| rootcause::report!(error))?;
+        {
+            tracing::warn!(
+                ?error,
+                "gateway session update failed; retaining resolved audience"
+            );
+        }
         Ok(recipients)
     }
 
@@ -412,29 +438,43 @@ where
         self.participants.viewers(session).await
     }
 
+    #[tracing::instrument(skip(self, viewers), err, fields(agent.session.id = %session))]
+    async fn publish_deleted(
+        &self,
+        session: AgentSessionId,
+        viewers: SessionViewers,
+    ) -> Result<(), rootcause::Report> {
+        // Existing gateway clients use this event to refresh their list when
+        // they have no Soup subscription. The session is already gone.
+        self.send_metadata(
+            "agent_session_updated",
+            AgentSessionUpdatedEvent {
+                agent_session_id: session.as_uuid(),
+            },
+            &viewers,
+        )
+        .await
+    }
+
+    #[tracing::instrument(skip_all, err, fields(agent.session.id = %event.agent_session_id))]
     async fn publish_renamed(
         &self,
         event: AgentSessionRenamed,
     ) -> Result<SessionViewers, rootcause::Report> {
         let recipients = self.participants.viewers(event.agent_session_id).await?;
-        if recipients.is_empty() {
-            return Ok(recipients);
-        }
-
-        let payload = serde_json::to_value(AgentSessionRenamedEvent::from(event))
-            .map_err(|error| rootcause::report!(error))?;
-        self.client
-            .batch_send_message(
-                AGENT_SESSION_RENAMED.to_string(),
-                payload,
-                recipients
-                    .iter()
-                    .map(|user| GatewayEntityType::User.with_entity_str(user.as_ref()))
-                    .collect(),
+        if let Err(error) = self
+            .send_metadata(
+                AGENT_SESSION_RENAMED,
+                AgentSessionRenamedEvent::from(event),
+                &recipients,
             )
             .await
-            .map_err(|error| rootcause::report!(error))?;
-
+        {
+            tracing::warn!(
+                ?error,
+                "gateway session rename failed; retaining resolved audience"
+            );
+        }
         Ok(recipients)
     }
 }

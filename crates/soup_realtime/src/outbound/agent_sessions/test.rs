@@ -1,8 +1,11 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use super::*;
 use crate::domain::{
-    models::{SharedAccess, SoupRealtimeMessage},
+    models::{Delivery, SharedAccess, SoupRealtimeMessage},
     ports::SoupRealtimePublisher,
     service::SoupRealtimeServiceImpl,
 };
@@ -87,4 +90,32 @@ async fn session_updates_and_deletion_reach_each_grant_holder_once() {
             SoupRealtimeMessage::new(viewer, Patch::Deleted(entity.clone())),
         ]
     );
+}
+
+#[derive(Default)]
+struct FlakyDelivery(AtomicUsize);
+
+impl SoupRealtimeService for FlakyDelivery {
+    async fn notify_users(&self, _: Vec<SoupRealtimePatch>) -> Result<Delivery, Report> {
+        if self.0.fetch_add(1, Ordering::Relaxed) == 0 {
+            return Err(rootcause::report!("transient failure"));
+        }
+        Ok(Delivery::default())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn session_signal_retries_transient_publish_failure() {
+    let session = AgentSessionId::new();
+    let delivery = Arc::new(FlakyDelivery::default());
+    let signal = SoupWorkRegistrationSignal::new(
+        delivery.clone(),
+        Arc::new(Arc::new(SessionAccess {
+            entity: EntityType::AgentSession.with_entity_string(session.to_string()),
+            viewers: Mutex::new(Vec::new()),
+        })),
+    );
+
+    signal.session_changed_for(session, vec![]).await.unwrap();
+    assert_eq!(delivery.0.load(Ordering::Relaxed), 2);
 }

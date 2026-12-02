@@ -47,6 +47,9 @@ viewer and the `registeredWorkUpdates` subscription. Not Home's work feed
   accessors. The stream invalidates every `REFRESH_INTERVAL` to bound how long a
   revoked entry stays shown, and it covers channel and team membership changes
   no event reports.
+- A session tombstone invalidates immediately. Its registration rows were
+  removed with the session, so recomputing those rows cannot identify entries
+  the client needs to remove.
 - Never name a registration the viewer cannot view, even to remove it: such a
   session yields `Invalidate`, and the client's refetch drops it.
 

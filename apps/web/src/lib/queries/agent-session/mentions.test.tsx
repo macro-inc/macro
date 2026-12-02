@@ -26,6 +26,7 @@ vi.mock('@service-agent-harness/client', () => ({
   agentHarnessServiceClient: { rename: mocks.rename, delete: mocks.delete },
 }));
 vi.mock('@queries/soup/cache', () => ({ invalidateAllSoup: vi.fn() }));
+vi.mock('./list-sync', () => ({ refreshAgentSessionLists: async () => {} }));
 vi.mock('@queries/client', () => ({
   queryClient: {
     invalidateQueries: async () => {},

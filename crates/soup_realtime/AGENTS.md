@@ -92,9 +92,10 @@ tasks itself.
   its bot, after which the DM cannot be reopened.
 - The agent harness sends committed name and metadata changes through
   `SessionMetadataRealtime` and `outbound/agent_sessions.rs`. The adapter
-  sends an update to current session grant holders and authorized gateway
-  viewers. Deletion captures both audiences before the row is removed and
-  publishes their deletion after the commit. Channel references, linked pull requests, and work registration
+  sends an update to session and live-parent grant holders and authorized
+  gateway viewers. Deletion captures that audience before the row is removed
+  and publishes after the commit. Session Soup publication retries transient
+  failures. Channel references, linked pull requests, and work registration
   mutations also use the same Soup stream.
 - Every `macro.time_entries` event refreshes its task's document row, which
   carries the new Time logged property; the event itself is not a property

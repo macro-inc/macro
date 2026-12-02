@@ -2737,7 +2737,7 @@ async fn pull_request_waiting_on_takeover_cannot_overwrite_successor(pool: PgPoo
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_document_session_preserves_its_origin_and_inherits_live_document_access(pool: PgPool) {
-    use entity_access::domain::ports::EntityAccessService as _;
+    use entity_access::domain::ports::{EntityAccessService as _, EntityAudienceLookup as _};
     use messages::domain::{
         models::PostMessage,
         ports::{CreateMessage, MessageRepository},
@@ -2825,6 +2825,11 @@ async fn a_document_session_preserves_its_origin_and_inherits_live_document_acce
     // Bind owned values across the async lookup.
     let collaborator_id = user_id(collaborator);
     let session_id = session.id.to_string();
+    let list_audience = access
+        .get_entity_audiences(EntityType::AgentSession, &[&session_id])
+        .await
+        .unwrap();
+    assert!(list_audience[0].users.contains(&collaborator_id));
     assert_eq!(
         access
             .get_access_level(

@@ -605,16 +605,23 @@ where
                     })
                     .unwrap_or_default()
             })
-            .collect();
-        Ok(viewers)
+            .collect::<std::collections::HashSet<_>>();
+        Ok(viewers.into_iter().collect())
     }
 
-    fn publish_deleted(
+    async fn publish_deleted(
         &self,
         session: AgentSessionId,
         viewers: Vec<MacroUserIdStr<'static>>,
-    ) -> impl Future<Output = std::result::Result<(), Report>> + Send {
-        self.signal.session_deleted(session, viewers)
+    ) -> std::result::Result<(), Report> {
+        let (gateway, soup) = tokio::join!(
+            self.inner.publish_deleted(session, viewers.clone()),
+            self.signal.session_deleted(session, viewers),
+        );
+        if let Err(error) = gateway {
+            tracing::warn!(?error, %session, "gateway session deletion failed");
+        }
+        soup
     }
 
     fn publish_activity_summarized(

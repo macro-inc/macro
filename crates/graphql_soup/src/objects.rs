@@ -3126,6 +3126,11 @@ impl<E: SoupEntityEdges> SoupPatch<E> {
     /// Missing items are logged and omitted; service failures remain errors.
     /// Neither outcome is interpreted as a deletion. Entity kinds Soup does not
     /// represent, such as databases, have no record to patch and are omitted.
+    #[tracing::instrument(
+        name = "soup.update.hydrate",
+        skip_all,
+        fields(entity_type = %entity.entity_type, entity_id = %entity.entity_id)
+    )]
     pub async fn hydrate_updated(
         user_id: MacroUserIdStr<'static>,
         entity: Entity<'static>,
@@ -3139,12 +3144,11 @@ impl<E: SoupEntityEdges> SoupPatch<E> {
             async_graphql::Error::new("SoupItemDataLoader is required to hydrate Soup updates")
         })?;
         let item = loader
-            .load_one((user_id.clone(), entity.clone()))
+            .load_one((user_id, entity.clone()))
             .await
             .inspect_err(|error| {
                 tracing::error!(
                     error = ?error,
-                    user_id = %user_id,
                     entity_type = %entity.entity_type,
                     entity_id = %entity.entity_id,
                     "failed to hydrate Soup update"
@@ -3154,7 +3158,6 @@ impl<E: SoupEntityEdges> SoupPatch<E> {
             Some(item) => Ok(Some(Self::updated(item))),
             None => {
                 tracing::warn!(
-                    user_id = %user_id,
                     entity_type = %entity.entity_type,
                     entity_id = %entity.entity_id,
                     "Soup update hydration returned no visible item; omitting update"

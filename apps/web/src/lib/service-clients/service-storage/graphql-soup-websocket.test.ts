@@ -693,7 +693,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
   /** A client whose subscriptions hand their result callbacks to `receive`. */
   function subscriptionClient() {
     const receive: Array<
-      (result: { error?: unknown; hasNext?: boolean }) => void
+      (result: { data?: unknown; error?: unknown; hasNext?: boolean }) => void
     > = [];
     const client = {
       query: vi.fn(),
@@ -717,6 +717,37 @@ describe('GraphQL Soup subscription lifecycle', () => {
     lifecycle.socketClosed();
     lifecycle.socketConnected();
   }
+
+  it('catches up only session lists after the Soup subscription registers again', async () => {
+    vi.useFakeTimers();
+    const { client, receive } = subscriptionClient();
+    const sessions = mountList({
+      filters: { agentSessionFilter: { literal: { include: true } } },
+    });
+    const unrelated = mountList({
+      filters: { documentFilter: { literal: { subType: 'TASK' } } },
+    });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+    const ready = { data: { soupUpdates: [] }, hasNext: true };
+    receive[1](ready);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sessions.refresh).not.toHaveBeenCalled();
+
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sessions.refresh).not.toHaveBeenCalled();
+    sessions.refresh.mockRejectedValueOnce(new Error('temporary outage'));
+    receive[1](ready);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sessions.refresh).toHaveBeenCalledTimes(2);
+    expect(unrelated.refresh).not.toHaveBeenCalled();
+    receive[1](ready);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sessions.refresh).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+  });
 
   it('reads the first page of each mounted mail list once the server listens after a reconnect', async () => {
     vi.useFakeTimers();

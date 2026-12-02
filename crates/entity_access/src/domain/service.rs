@@ -1274,7 +1274,22 @@ impl<R: AccessRepository> EntityAudienceLookup for EntityAccessServiceImpl<R> {
         // A single entity keeps its cached per-entity lookup.
         if let [id] = ids.as_slice() {
             let canonical_id = id.to_string();
-            let users = self.get_users_by_entity(&canonical_id, entity_type).await?;
+            let mut users = self.get_users_by_entity(&canonical_id, entity_type).await?;
+            // Agent-session metadata and hard deletes also reach the stored
+            // grant holders on the session's live document or call thread.
+            // Soup rechecks viewer access when hydrating the session.
+            if entity_type == EntityType::AgentSession
+                && let Some(parent) = self.repo.get_agent_session_parent(&canonical_id).await?
+            {
+                let parent: Entity = parent.into();
+                if let Ok(parent_id) = Uuid::parse_str(parent.entity_id.as_ref()) {
+                    users.extend(
+                        self.repo
+                            .get_entity_users(&parent_id, parent.entity_type)
+                            .await?,
+                    );
+                }
+            }
             return Ok(vec![EntityAudience {
                 entity_ids: spelled(vec![canonical_id]),
                 users,

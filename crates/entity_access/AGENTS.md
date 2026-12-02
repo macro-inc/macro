@@ -61,6 +61,8 @@ the entity-access domain service.
 
 ## Gotchas
 
+- A single session's Soup audience includes stored grants on its live parent
+  document or call. This serves session metadata and pre-delete snapshots.
 - `#![deny(missing_docs)]`.
 - `EntityAccessReceipt<R: RequiredPermission>` is the only proof a caller
   checked access at the right level; domain code downstream (e.g.

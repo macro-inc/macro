@@ -150,7 +150,11 @@ sessions and catches up on the rest, in one guarded statement that is safe acros
 `SessionMetadataRealtime` wraps the gateway to send Soup list updates for
 committed turn, rename, archive, and other session metadata changes. It takes
 an audience snapshot before deletion and signals that audience after the
-commit. Registration-only writes use the same Soup adapter
+commit, through both Soup and the gateway. Limit parallel ACL checks for
+gateway watchers, and keep their resolved IDs when a gateway send fails.
+The web client keeps the gateway row refresh during mixed versions and
+catches up mounted session lists after Soup registration on reconnect.
+Registration-only writes use the same Soup adapter
 (`soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal`).
 GraphQL is `graphql_registered_work`.
 

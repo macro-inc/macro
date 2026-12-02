@@ -1540,27 +1540,30 @@ describe('normalizedCacheExchange', () => {
     });
   });
 
-  it('deletes the exact normalized key from subscription patches', async () => {
-    const data = {
-      soupUpdates: [
-        {
-          __typename: 'GraphqlCacheDeletion',
-          graphqlTypeName: 'GraphqlSoupDocument',
-          entityId: 'document-1',
-        },
-      ],
-    };
-    const { ops, results } = harness(host, (op) =>
-      op.kind === 'subscription' ? { data } : {}
-    );
+  it.each(['GraphqlSoupDocument', 'GraphqlSoupAgentSession'])(
+    'deletes the exact %s normalized key from subscription patches',
+    async (graphqlTypeName) => {
+      const data = {
+        soupUpdates: [
+          {
+            __typename: 'GraphqlCacheDeletion',
+            graphqlTypeName,
+            entityId: 'row-1',
+          },
+        ],
+      };
+      const { ops, results } = harness(host, (op) =>
+        op.kind === 'subscription' ? { data } : {}
+      );
 
-    ops.next(makeSubscriptionOp(22));
-    await tick();
+      ops.next(makeSubscriptionOp(22));
+      await tick();
 
-    expect(host.invalidations).toEqual([['GraphqlSoupDocument:document-1']]);
-    expect(host.writes).toHaveLength(0);
-    expect(results[0]?.data).toBe(data);
-  });
+      expect(host.invalidations).toEqual([[`${graphqlTypeName}:row-1`]]);
+      expect(host.writes).toHaveLength(0);
+      expect(results[0]?.data).toBe(data);
+    }
+  );
 
   it('applies buffered mixed patches in order', async () => {
     const deleteDocument = (id: string) => ({

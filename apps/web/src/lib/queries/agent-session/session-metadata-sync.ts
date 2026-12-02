@@ -2,7 +2,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { queryClient } from '@queries/client';
 import { refreshActiveGraphqlPreviewQueries } from '../preview/active-queries';
 import { agentSessionKeys } from './keys';
-import { revalidateAgentSessionListsWithoutSoup } from './list-sync';
+import { refreshAgentSessionLists } from './list-sync';
 import type {
   AgentSessionRenamedEvent,
   AgentSessionUpdatedEvent,
@@ -17,12 +17,12 @@ export function handleAgentSessionRenamed(
 ): void {
   for (const listener of renameListeners) listener(event);
   fireAndForget(
-    revalidateAgentSessionListsWithoutSoup(),
+    refreshActiveGraphqlPreviewQueries(event.agentSessionId),
     'agent-session-lists'
   );
   fireAndForget(
-    refreshActiveGraphqlPreviewQueries(event.agentSessionId),
-    'agent-session-preview'
+    refreshAgentSessionLists(event.agentSessionId),
+    'agent-session-lists'
   );
 }
 
@@ -54,7 +54,7 @@ export async function handleAgentSessionUpdated(
   await queryClient.cancelQueries(filters);
   await Promise.all([
     queryClient.invalidateQueries(filters),
-    revalidateAgentSessionListsWithoutSoup(),
+    refreshAgentSessionLists(event.agentSessionId),
     refreshActiveGraphqlPreviewQueries(event.agentSessionId),
   ]);
 }

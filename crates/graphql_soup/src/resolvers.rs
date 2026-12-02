@@ -89,6 +89,9 @@ where
     let mut buf = Vec::with_capacity(BUFFER_SIZE);
 
     Ok(async_stream::stream! {
+        // Connection acknowledgement precedes subscription registration.
+        // The first result confirms this viewer is listening before catch-up.
+        yield Ok(Vec::new());
         while let x @ 1.. = receiver.recv_many(&mut buf, BUFFER_SIZE).await {
             let patches = drain_soup_patches(&mut buf, x);
             let hydrated = futures::future::try_join_all(patches.into_iter().map(|patch| {
