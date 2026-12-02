@@ -146,4 +146,6 @@ pub enum EmailPolicyAuditAction {
     /// An admin merged records the rules named, so the rules were rewritten
     /// to share the same mail (or, at the admin's choice, to stop sharing it).
     RecordsMerged,
+    /// A team admin stopped the mailbox sharing, to remove what it added.
+    StoppedByAdmin,
 }

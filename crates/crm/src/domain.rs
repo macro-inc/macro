@@ -94,6 +94,9 @@ pub mod record_import;
 /// Merging duplicate companies or contacts into the one that stays.
 #[cfg(feature = "ports")]
 pub mod record_merge;
+/// Removing what one mailbox alone added, and the CRM Trash.
+#[cfg(feature = "ports")]
+pub mod mailbox_removal;
 
 /// Pipeline outcome and per-amount currency fields.
 #[cfg(feature = "ports")]

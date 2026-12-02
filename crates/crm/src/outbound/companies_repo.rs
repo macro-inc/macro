@@ -15,6 +15,7 @@ mod contact_update;
 mod email_policy;
 mod email_privacy;
 mod import_requests;
+mod mailbox_removal;
 #[cfg(feature = "merge")]
 pub(crate) mod merge;
 #[cfg(feature = "merge")]
