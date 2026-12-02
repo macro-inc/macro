@@ -16,7 +16,7 @@ import {
   type WakeStatus,
 } from '../../agent/claude.ts';
 import { desktopAction } from '../../agent/computer.ts';
-import { type Base, macroKey } from '../../context/index.ts';
+import { type AgentSide, type Base, macroKey } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
 import { Conversation } from '../chat/entry.ts';
 import type { JobStore } from '../jobs/store.ts';
@@ -120,11 +120,7 @@ type Made = {
   readonly need: (needs: StatusNeeds) => void;
 };
 
-const agentSide = (
-  base: Base,
-  serve: NonNullable<Base['serve']>,
-  brain: NonNullable<Base['brain']>
-): Made => {
+const agentSide = (base: Base, { serve, brain }: AgentSide): Made => {
   let needs: StatusNeeds | undefined;
   let running: Publisher | undefined;
   const board: Board = makeBoard({
@@ -383,11 +379,10 @@ const made = new WeakMap<Base, Made>();
 const statusOf = (base: Base): Made => {
   const known = made.get(base);
   if (known !== undefined) return known;
-  const { serve, brain } = base;
   const built =
-    serve === undefined || brain === undefined
-      ? scriptSide(base, process.env[wakeVariable])
-      : agentSide(base, serve, brain);
+    base.side.kind === 'agent'
+      ? agentSide(base, base.side)
+      : scriptSide(base, process.env[wakeVariable]);
   made.set(base, built);
   return built;
 };

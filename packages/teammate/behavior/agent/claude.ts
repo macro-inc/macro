@@ -163,7 +163,7 @@ export const agentClaude = ({
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
   readonly shownInRequest?: readonly string[];
   /** Told as each wake starts and ends, and of its tool calls, for the status line. */
-  readonly status?: WakeStatus;
+  readonly status: WakeStatus;
 }): Agent => {
   const wakeOnce = async (
     { request, systemPrompt, event, state }: WakeContext,
@@ -273,7 +273,7 @@ export const agentClaude = ({
                       })
                     );
                     if (reason === undefined)
-                      status?.tool(id, input.tool_name, input.tool_input);
+                      status.tool(id, input.tool_name, input.tool_input);
                     return reason === undefined
                       ? {}
                       : {
@@ -367,7 +367,7 @@ export const agentClaude = ({
       trace(wakeSpan, async (span) => {
         const id = wakeId();
         started?.(wake.event, id);
-        status?.started(id, wake.event, wake.request);
+        status.started(id, wake.event, wake.request);
         span.set('agent.event', wake.event.name);
         span.set('agent.wake_id', id);
         try {
@@ -375,7 +375,7 @@ export const agentClaude = ({
           span.set('agent.outcome', woke.kind);
           return woke;
         } finally {
-          status?.ended(id);
+          status.ended(id);
         }
       }),
   };

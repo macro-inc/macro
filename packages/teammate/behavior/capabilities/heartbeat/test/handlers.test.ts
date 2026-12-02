@@ -92,6 +92,7 @@ const setup = (trace: Trace = passthrough) => {
     trace,
     sandbox: [],
     browserEndpoint: 'http://127.0.0.1:9223',
+    side: { kind: 'script' },
   };
   const lock = { held: false };
   const heartbeat: HeartbeatContext['heartbeat'] = {

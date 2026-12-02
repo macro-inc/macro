@@ -173,6 +173,11 @@ const agent = ({
     }),
     environment: async () => ({}),
     after: () => () => undefined,
+    status: {
+      started: () => undefined,
+      tool: () => undefined,
+      ended: () => undefined,
+    },
     record: async () => undefined,
     wakeId: () => '0190e3b0-0000-7000-8000-00000000000f',
   });

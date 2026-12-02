@@ -95,20 +95,26 @@ export type Base = {
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
   readonly browserEndpoint: string;
   /**
-   * Serves `handler` to this agent's scripts at `/local/<name>/...` on its
-   * relay, behind the relay's capability. Only the process that owns the
-   * relay (the agent's) has it; a script's or a call's process reaches those
-   * routes through `relay()` instead.
+   * Which process this is: the agent's own, which owns the relay and holds
+   * the Macro key, or a script's (or a call's), which reaches both through
+   * `relay()`.
    */
-  readonly serve?: (
+  readonly side: AgentSide | { readonly kind: 'script' };
+};
+
+/** What only the agent's own process has. */
+export type AgentSide = {
+  readonly kind: 'agent';
+  /**
+   * Serves `handler` to this agent's scripts at `/local/<name>/...` on its
+   * relay, behind the relay's capability.
+   */
+  readonly serve: (
     name: string,
     handler: (request: Request) => Promise<Response>
   ) => void;
-  /**
-   * The harness's brain routes (`Addresses.brain`), which take the agent's
-   * Macro key: only the agent's own process, which holds the key, has it.
-   */
-  readonly brain?: () => Promise<string>;
+  /** The harness's brain routes (`Addresses.brain`), which take the agent's Macro key. */
+  readonly brain: () => Promise<string>;
 };
 
 /** A relay's address and the capability it takes. */
@@ -504,17 +510,16 @@ export const base = (
       trace,
       sandbox: startup.sandbox,
       browserEndpoint: startup.browserEndpoint,
-      ...(given === undefined
-        ? {
-            serve: (
-              name: string,
-              handler: (request: Request) => Promise<Response>
-            ) => {
-              served.set(name, handler);
-            },
-            brain: async () => (await addresses()).brain,
-          }
-        : {}),
+      side:
+        given === undefined
+          ? {
+              kind: 'agent',
+              serve: (name, handler) => {
+                served.set(name, handler);
+              },
+              brain: async () => (await addresses()).brain,
+            }
+          : { kind: 'script' },
     },
     wiring: {
       addresses,

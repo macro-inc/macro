@@ -63,6 +63,11 @@ const agentOptions: Omit<Parameters<typeof agentClaude>[0], 'query'> = {
   screenDriver: async () => 'agent',
   record: async () => undefined,
   wakeId: () => '0190e3b0-0000-7000-8000-00000000000f',
+  status: {
+    started: () => undefined,
+    tool: () => undefined,
+    ended: () => undefined,
+  },
 };
 
 const agentWith = (query: ReturnType<typeof recording>['query']) =>

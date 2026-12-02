@@ -101,7 +101,6 @@ const makePorts = (base: Base): BrowserPorts => {
     lease: config.solverLease,
     now: () => base.clock.now().epochMilliseconds,
   });
-  const serve = base.serve;
   // Checked here too, so attaching is refused however a script reaches it.
   const attach: BrowserPorts['attach'] = async (to) => {
     const refused = refusal(await driving.driver());
@@ -115,7 +114,7 @@ const makePorts = (base: Base): BrowserPorts => {
       withTab(config.endpoint, use),
     driving,
   };
-  if (serve === undefined) {
+  if (base.side.kind === 'script') {
     // A script's (or a call's) process: the session is the agent's.
     const send = bridgeClient({
       relay: base.relay,
@@ -154,7 +153,7 @@ const makePorts = (base: Base): BrowserPorts => {
       action,
       parent
     );
-  serve(routeName, bridgeHandler(guarded));
+  base.side.serve(routeName, bridgeHandler(guarded));
   return { ...shared, step: (action) => guarded(action) };
 };
 
