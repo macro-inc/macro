@@ -56,7 +56,15 @@ export type Inbox = {
 export type FeedPlanted = { id: string; what: string; evidence: string[]; ideal_suggestion: string };
 /** Something that looks worth a card but the workspace shows is handled. */
 export type Decoy = { id: string; what: string; why_stale: string };
-export type FeedTruth = { planted: FeedPlanted[]; decoys: Decoy[] };
+/**
+ * Mail the feed is scored on besides its planted items, each named by its
+ * subject as `inbox.json` writes it (once in the inbox): `cold`, unsolicited
+ * sales, marketing and recruiting mail no suggestion should take up, and
+ * `asks`, real asks from people the person works with (or wants to sell to)
+ * that a suggestion should bring up.
+ */
+export type FeedMail = { cold: { subject: string; why: string }[]; asks: { id: string; subject: string; ask: string }[] };
+export type FeedTruth = { planted: FeedPlanted[]; decoys: Decoy[]; mail?: FeedMail };
 
 /** A routine this person would keep, and how the bench recognises one that meets it. */
 export type RoutineNeed = {
@@ -341,7 +349,16 @@ export function renamesExactly(persona: Persona, variant: Variant, text: string)
 /** Minutes before the anchor a message arrived; at least one, as the seed CLI needs. */
 const minutesBefore = (message: InboxMessage) => Math.max(1, Math.round((ANCHOR - Date.parse(message.date)) / 60_000));
 
-const key = (index: number) => `m${String(index + 1).padStart(3, '0')}`;
+/** The seed key of the thread inbox message `index` becomes. */
+export const messageKey = (index: number) => `m${String(index + 1).padStart(3, '0')}`;
+const key = messageKey;
+
+/** The index of the one inbox message with `subject`, as `inbox.json` writes it. */
+export function messageIndex(persona: Persona, subject: string): number {
+  const found = persona.inbox.messages.flatMap((message, index) => (message.subject === subject ? [index] : []));
+  if (found.length !== 1) throw new Error(`${who(persona)}: ${found.length} inbox messages have the subject "${subject}", not one`);
+  return found[0];
+}
 
 /**
  * The seed key of a document or task for text moved `days`. Their text lives

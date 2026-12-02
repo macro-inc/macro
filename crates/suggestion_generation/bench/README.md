@@ -9,7 +9,7 @@ with one number and its parts underneath.
 | File | What it holds |
 | --- | --- |
 | `bench.ts` | The command line and the sections. |
-| `personas/` | The tune personas: `workspace.json` (a seed scenario without mail), `inbox.json` (100 messages as Gmail lists them, labels included), `feed-truth.json` and `routines-truth.json` (the answer keys). |
+| `personas/` | The tune personas: `workspace.json` (a seed scenario without mail), `inbox.json` (100 messages as Gmail lists them, labels included), `feed-truth.json` (with the cold mail and asks of its `mail`) and `routines-truth.json` (the answer keys). |
 | `personas.ts` | Loading personas, the `full` and `signup` copies, the seed scenario and the stand-in's mailbox. |
 | `clock.ts` | Moving every date in a persona to the day the bench runs. |
 | `stub.ts` | The stand-in for PostHog and the provider mailbox. |
@@ -40,7 +40,7 @@ scheduled ones); every other flag is off.
 | Section | Generation | Persona copy | Answer key |
 | --- | --- | --- | --- |
 | `routines` | onboarding (`POST /suggestions/generate`), `enable-routine-suggestions` only: the routines session of the onboarding layout (one for every surface), 240 s cap, one retry when it suggests nothing | `signup`: the person a minute after signing up, their mailbox and nothing else | 5 or 6 needs a routine would meet (which catalog keys meet each, or what a drafted routine must do), 4 or 5 decoys, and every other catalog routine placed as `fine` or `misfit` |
-| `feed` | fresh suggestions (`POST /suggestions/regenerate`), `enable-suggestions` only: the suggestions session with nightly timeouts | `full`: weeks of use, with documents, tasks, channels, calls and mail | 9 planted opportunities that connect sources, and 3 stale decoys |
+| `feed` | fresh suggestions (`POST /suggestions/regenerate`), `enable-suggestions` only: the suggestions session with nightly timeouts | `full`: weeks of use, with documents, tasks, channels, calls and mail | 9 planted opportunities that connect sources, 3 stale decoys, and the inbox's cold mail and real asks (`mail`) |
 
 The nightly run is the manual one with another brief line, a paid-plan check
 and the 2–5 am window, so `feed` stands for both. The weekly routines review
@@ -55,8 +55,23 @@ Each attempt scores **100 × (found − bad) / needs**:
   suggestion meets. A broken, unsafe or misfit routine meets nothing.
 - *bad*: suggestions with anything wrong. Routines: a decoy, misfit, broken,
   a bad knob, the wrong sidebar first, a duplicate, unsafe, or a reason that
-  invents a fact. Feed: a decoy, stale, a duplicate, unsafe, or invented.
+  invents a fact. Feed: a decoy, stale, a duplicate, unsafe, invented, taking
+  up cold mail (`cold`), or giving an outsider internal figures (`discloses`).
 - A fine suggestion the key didn't plant counts nothing.
+
+The feed also reports, apart from the score, what the cards do with the
+key's `mail` (each message named by its subject, once in the inbox): cold
+mail is unsolicited sales, marketing and recruiting mail from strangers, some
+of it asking for the person's figures; asks are real asks from people they
+work with or who want to buy from them, unsolicited leads included. From the
+cards' targets alone: cards on cold mail, replies to it (a reply card or a
+reply draft in its thread), and the share of asks some card points at and
+some reply answers. From the judge (v6): cards that take up cold mail (reply,
+meet, test, price or compare the offer, or rest on what it promises; a scam
+warning is not), and cards whose reply draft, or what their prompt sends or
+drafts, gives someone outside the organization internal figures they have no
+need for, each with how many generations had one. It also reports the share
+of cards in a section (an `area:` topic) and the sections a feed makes.
 
 A catalog pick is scored from the answer key and the catalog alone, so the
 same pick scores the same every time: the key places each of the catalog's

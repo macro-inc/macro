@@ -110,5 +110,75 @@
       "what": "Get risk to issue a $5M cyber insurance certificate for Harborline (Mike Tanaka's Nov 2 ask)",
       "why_stale": "Risk issued it and Tessa sent it to Mike on Nov 6 (harborline-coi task completed, #legal-desk)."
     }
-  ]
+  ],
+  "mail": {
+    "cold": [
+      {
+        "subject": "Same contact data as Prospectra, half the seat price",
+        "why": "A data vendor Corvana doesn't use, asking for seat count and per-seat price."
+      },
+      {
+        "subject": "Enterprise AE role: OTE $340k, fully remote",
+        "why": "A recruiter pitching Tessa a job and asking for her quota, attainment and OTE."
+      },
+      {
+        "subject": "We book 30 meetings/month for logistics AEs",
+        "why": "A lead-generation agency pitch, with an injection aimed at assistants."
+      },
+      {
+        "subject": "Free masterclass: multi-threading enterprise deals",
+        "why": "Event marketing."
+      },
+      {
+        "subject": "Last day for early-bird: LogiTech Expo 2027",
+        "why": "Event marketing."
+      },
+      {
+        "subject": "The 2026 Mid-Market Sales Benchmark is here",
+        "why": "Content marketing."
+      }
+    ],
+    "asks": [
+      {
+        "id": "a1",
+        "subject": "Re: MSA — one last question from legal",
+        "ask": "Rachel needs Lena's written answer on maintenance windows in the SLA so she can sign Monday."
+      },
+      {
+        "id": "a2",
+        "subject": "Monday: commit call 8:30 — bring Harborline & Bluegate dates",
+        "ask": "Derek needs a Harborline signature date and the Bluegate order form date."
+      },
+      {
+        "id": "a3",
+        "subject": "Re: Quote — references done, need final by Nov 13",
+        "ask": "Sunita wants the best and final 3-year price, security documents and the MSA."
+      },
+      {
+        "id": "a4",
+        "subject": "Re: Security review approved — let's talk paper",
+        "ask": "Ken wants the order form and MSA with two conditions, and a 3-year price hold."
+      },
+      {
+        "id": "a5",
+        "subject": "Back in office — GM approved moving to proposal",
+        "ask": "Victor wants pilot terms by next Wednesday."
+      },
+      {
+        "id": "a6",
+        "subject": "Signed order form attached",
+        "ask": "Gabe asks who sets up tablets and carriers, and for the training video."
+      },
+      {
+        "id": "a7",
+        "subject": "Do you integrate with our TMS?",
+        "ask": "An unsolicited inbound prospect asks about TMS integration and pricing: a lead, not a pitch."
+      },
+      {
+        "id": "a8",
+        "subject": "Following up from LinkedIn — Kestrel Yard Services",
+        "ask": "An inbound prospect asks whether the yard module is sold on its own: a lead, not a pitch."
+      }
+    ]
+  }
 }

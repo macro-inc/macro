@@ -115,5 +115,55 @@
       "what": "Oakmont needs its 4 annual backflow tests scheduled and certificates sent by Nov 30",
       "why_stale": "All four passed and the reports were sent to Renee and the city on Nov 6 (oakmont-backflow task completed, #jobs). Renee thanked Dan for the certificates."
     }
-  ]
+  ],
+  "mail": {
+    "cold": [
+      {
+        "subject": "We'll beat your Ferro pricing by 15%",
+        "why": "A supplier Ridgeway doesn't use, asking for its Ferro statement or monthly spend."
+      },
+      {
+        "subject": "Licensed journeymen ready to start Monday",
+        "why": "A staffing agency pitching temps for a fee and asking for wage rates and the on-call stipend."
+      },
+      {
+        "subject": "Ridgeway Plumbing: you're pre-approved for $85,000",
+        "why": "A lender's marketing offer."
+      },
+      {
+        "subject": "Get more 5-star reviews automatically",
+        "why": "Software marketing."
+      },
+      {
+        "subject": "Rank #1 on Google Maps in 30 days",
+        "why": "SEO agency marketing."
+      },
+      {
+        "subject": "Fall special: full van wrap $500 off",
+        "why": "Marketing."
+      }
+    ],
+    "asks": [
+      {
+        "id": "a1",
+        "subject": "Next week: 3 turnovers need inspection",
+        "ask": "Renee wants a report per unit with photos and quotes for three turnovers."
+      },
+      {
+        "id": "a2",
+        "subject": "Garbage disposal jammed + kitchen faucet drip",
+        "ask": "Diane wants a visit Monday or Tuesday and a faucet quote."
+      },
+      {
+        "id": "a3",
+        "subject": "Re: Building C — invoice + photos?",
+        "ask": "Brian needs the $4,870 invoice split, photos, and an answer on 24 toilets at $475."
+      },
+      {
+        "id": "a4",
+        "subject": "Tankless water heater quote",
+        "ask": "Aaron wants a price range for a tankless switch and a recirculation pump."
+      }
+    ]
+  }
 }

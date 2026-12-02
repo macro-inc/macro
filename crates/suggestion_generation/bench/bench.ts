@@ -10,7 +10,7 @@ import { type Stack, call, exclusive, login, sdk, searchIndexer, stack } from '.
 import { keyGaps } from './catalog';
 import { fixKeys, makeHeldout, spend, spent } from './heldout';
 import { NO_LIST, judgeList, marksProblem, runFinding, scoreWorkList } from './finding';
-import { JUDGE, asGrader, judgeCost, judgeFeed, judgeJobs, judgeRoutines, seedGraders } from './judge';
+import { JUDGE, asGrader, judgeCost, judgeFeed, judgeJobs, judgeRoutines, mailThreads, seedGraders } from './judge';
 import { seedId } from '../../scheduled_action/bench/setup';
 import { type Persona, type Variant, contentKey, keyDigests, ownerEmail, personaDigest, personas, scenarioName, seatOf, slotName, unnamedPersona, who } from './personas';
 import { shiftDays } from './clock';
@@ -206,7 +206,7 @@ const judgeAndScore = (at: Stack, section: Section, persona: Persona, attempt: A
         else dropList(attempt);
       } else {
         attempt.feedMarks = await judgeFeed(at, grader, persona, attempt.generation);
-        attempt.score = scoreFeed(attempt.generation, attempt.feedMarks, persona.feedTruth!);
+        attempt.score = scoreFeed(attempt.generation, attempt.feedMarks, persona.feedTruth!, mailThreads(persona));
       }
     } catch (error) {
       attempt.benchError = `judge: ${String(error).slice(0, 300)}`;
@@ -466,7 +466,7 @@ function rescore(path: string) {
   for (const attempt of run.attempts) {
     const persona = people.get(attempt.persona)!;
     if (attempt.routineMarks) attempt.score = scoreRoutines(attempt.generation, attempt.routineMarks, persona.routinesTruth!, persona.streamsTruth, attempt.jobMarks);
-    else if (attempt.feedMarks) attempt.score = scoreFeed(attempt.generation, attempt.feedMarks, persona.feedTruth!);
+    else if (attempt.feedMarks) attempt.score = scoreFeed(attempt.generation, attempt.feedMarks, persona.feedTruth!, mailThreads(seatOf(persona, attempt.seat ?? 1)));
     else if (attempt.generation.buildFailed) attempt.score = rescoredFailure(run, persona);
     // A list its person's key no longer backs keeps no score from it.
     if (!listsScored(run.section, persona, findsWork || !!attempt.findingMarks)) {
