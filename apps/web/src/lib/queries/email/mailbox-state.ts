@@ -9,13 +9,9 @@ import {
   SoupDocument,
   SoupPreviewPageDocument,
 } from '@service-storage/graphql/generated/graphql';
-import {
-  getGraphqlCacheHost,
-  getGraphqlSoupClient,
-} from '@service-storage/graphql-soup';
-import { ReactiveMap } from '@solid-primitives/map';
-import { queryAccountSession } from '../auth/account-scope';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { getActiveGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
+import { holdEmailTrash, releaseEmailTrashHolds } from './trash-visibility';
 
 const FOLDER_BATCH_SIZE = 32;
 
@@ -26,51 +22,13 @@ const mailListDocuments = new Set([
   MailFolderSoupDocument,
 ]);
 
-const pendingTrash = new ReactiveMap<
-  string,
-  { session: number; keys: string[] }
->();
-
-export function pendingEmailTrashKeys(): ReadonlySet<string> {
-  const session = queryAccountSession();
-  return new Set(
-    [...pendingTrash.values()]
-      .filter((entry) => entry.session === session)
-      .flatMap((entry) => entry.keys)
-  );
-}
-
-/** Keep older network pages from showing a thread while its trash is pending.
- * The normalized reply owns membership once the write settles. */
-function holdTrashVisibility(
-  uuid: string,
-  threadIds: SetEmailThreadFolderStatesInput['threadIds']
-) {
-  const host = getGraphqlCacheHost();
-  pendingTrash.set(uuid, {
-    session: queryAccountSession(),
-    keys: threadIds.map((id) => `GraphqlSoupEmailThread:${id}`),
-  });
-
-  const release = () => {
-    unsubscribeSettlement?.();
-    unsubscribeGeneration?.();
-    pendingTrash.delete(uuid);
-  };
-  const unsubscribeSettlement = host?.onMutationSettled((settlement) => {
-    if (settlement.mutationUuid === uuid) release();
-  });
-  const unsubscribeGeneration = host?.onCacheGenerationChanged((change) => {
-    if (change.queue === 'reset') release();
-  });
-  return release;
-}
-
 export async function setEmailMailboxFolderStates(
   threadIds: readonly string[],
   field: SetEmailThreadFolderStatesInput['field'],
   value: boolean
 ): Promise<PromiseSettledResult<void>[]> {
+  // Undo and Restore show every thread again at once, not batch by batch.
+  if (field === 'TRASHED' && !value) releaseEmailTrashHolds(threadIds);
   const context = Telemetry.captureContext();
   const client = getGraphqlSoupClient();
   const outcomes: PromiseSettledResult<void>[] = [];
@@ -103,8 +61,9 @@ async function setEmailMailboxFolderState(
 ): Promise<PromiseSettledResult<void>[]> {
   const uuid =
     input.field === 'TRASHED' && input.value ? crypto.randomUUID() : undefined;
-  const release = uuid && holdTrashVisibility(uuid, input.threadIds);
+  const hold = uuid && holdEmailTrash(uuid, input.threadIds);
   let queued = false;
+  let committed: SetEmailThreadFolderStatesInput['threadIds'] = [];
   try {
     const result = await client
       .mutation(
@@ -137,6 +96,10 @@ async function setEmailMailboxFolderState(
         thread,
       ])
     );
+    committed = input.threadIds.filter((id) => {
+      const thread = acknowledged.get(String(id));
+      return thread && !thread.error;
+    });
     return input.threadIds.map((id) => {
       const thread = acknowledged.get(String(id));
       if (!thread || thread.error)
@@ -149,6 +112,7 @@ async function setEmailMailboxFolderState(
       return { status: 'fulfilled', value: undefined };
     });
   } finally {
-    if (!queued && release) release();
+    // A queued Trash settles through the cache host's mutation settlement.
+    if (!queued && hold) hold.settle(committed);
   }
 }

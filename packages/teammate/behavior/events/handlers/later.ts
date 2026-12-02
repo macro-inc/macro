@@ -36,17 +36,7 @@ import {
   pick,
   resumed,
 } from '../../capabilities/jobs/digest.ts';
-import {
-  fromLegacy,
-  LegacyRun,
-  LegacyTask,
-} from '../../capabilities/jobs/legacy.ts';
-import {
-  legacyPrefix,
-  legacyQuietPrefix,
-  quietPrefix,
-  scanSchedule,
-} from '../../capabilities/jobs/names.ts';
+import { quietPrefix, scanSchedule } from '../../capabilities/jobs/names.ts';
 import {
   fallbackText,
   lastActivity,
@@ -63,10 +53,8 @@ import tasksText from '../../capabilities/later/handed.md' with {
   type: 'text',
 };
 import { deliver, type LaterContext } from '../../capabilities/later/index.ts';
-import { type Disk, readJson } from '../../context/disk.ts';
 import type { Log } from '../../context/log.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
-import type { State } from '../../context/state.ts';
 import { fill } from '../../prompt/fill.ts';
 import type { chatSources } from '../sources/chat.ts';
 import { recordOutcome, wakeOutcome } from './outcome.ts';
@@ -102,19 +90,6 @@ export type Runner = Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
   /** What was done to each job's Macro task. */
   readonly synced: Map<string, Synced>;
 };
-
-/** What moving old jobs into digests reads. */
-export type Legacy = {
-  readonly disk: Pick<Disk, 'read' | 'remove'>;
-  readonly join: (...parts: readonly string[]) => string;
-  readonly state: Pick<State, 'run'>;
-};
-
-/** Where the old records were: the later area's run directory. */
-const legacyOwner = 'later';
-const legacyTasks = 'tasks';
-const legacyTaskFile = 'task.json';
-const legacyRunFile = 'run.json';
 
 /** How a run's wake ended, for the job. */
 export const wokeAs = (woke: Woke): 'done' | 'failed' | 'timed_out' => {
@@ -508,43 +483,6 @@ export const rescue = async (
 };
 
 /**
- * Moves jobs from before digests (one-off `later-` schedules and their
- * records) into digests, once: each that isn't over keeps its place in
- * line; the old schedules and records go.
- */
-export const migrateLegacy = async (
-  context: Runner & Legacy
-): Promise<number> => {
-  const { schedules, jobs, disk, join, state, clock } = context;
-  const old = join(state.run(legacyOwner), legacyTasks);
-  let moved = 0;
-  for (const { name, schedule } of await schedules.list()) {
-    if (name.startsWith(legacyQuietPrefix)) {
-      await schedules.remove(name);
-      continue;
-    }
-    if (!name.startsWith(legacyPrefix)) continue;
-    const folder = join(old, name);
-    const digest = fromLegacy({
-      name,
-      why: schedule.why,
-      data: schedule.data,
-      task: await readJson(disk, join(folder, legacyTaskFile), LegacyTask),
-      run: await readJson(disk, join(folder, legacyRunFile), LegacyRun),
-      now: clock.now(),
-    });
-    if (digest !== undefined) {
-      await jobs.change(digest.id, (now) => now ?? digest);
-      ask(context, digest, 'moved into the repository', true);
-      moved += 1;
-    }
-    await schedules.remove(name);
-  }
-  await disk.remove(old);
-  return moved;
-};
-
-/**
  * What changed among the digests since the runner last looked, as commits
  * to ask for: a job handed over, a report, a status change. The runner's own
  * changes ask for theirs where they are made; asking twice only joins a
@@ -611,24 +549,21 @@ export const seedSynced = (
 };
 
 /**
- * What a boot does before any job runs: move old jobs into digests, settle
- * runs the restart cut off, and bring the Macro tasks level. Until it has
+ * What a boot does before any job runs: settle runs the restart cut off,
+ * and bring the Macro tasks level. Until it has
  * all worked, it stays pending and the scan tries it again, so a run cut
  * off is never left on record as running.
  */
 export const startUp = async (
-  context: Runner &
-    Legacy & {
-      readonly wake: (request: string) => Promise<Woke>;
-      readonly startup: { pending?: Pick<Started, 'bootId'> };
-    }
+  context: Runner & {
+    readonly wake: (request: string) => Promise<Woke>;
+    readonly startup: { pending?: Pick<Started, 'bootId'> };
+  }
 ): Promise<void> => {
   const started = context.startup.pending;
   if (started === undefined) return;
   try {
     await ensureScan(context.schedules);
-    const moved = await migrateLegacy(context);
-    if (moved > 0) await context.log.event(laterLog, { moved });
     await recover(context, started);
     // What is on disk now is what the runner has seen.
     const { digests } = await context.jobs.list();
@@ -664,8 +599,7 @@ export const laterHandlers = (
 ) =>
   behavior<
     LaterContext &
-      Runner &
-      Legacy & {
+      Runner & {
         readonly history: Pick<History, 'answered'>;
         readonly config: { readonly me: string };
         readonly startup: { pending?: Pick<Started, 'bootId'> };

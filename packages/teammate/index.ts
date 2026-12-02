@@ -319,7 +319,12 @@ export const assistant = (): Promise<Assistant> => {
         load: (path) => import(path),
       }),
       restart,
-      wakeIds
+      wakeIds,
+      // So the Macro computer it runs on is awake for its schedules.
+      async (at) =>
+        (await base.macro()).me.setNextScheduledWake(
+          at === null ? undefined : new Date(at)
+        )
     ))();
   return assembled;
 };

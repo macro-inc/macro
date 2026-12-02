@@ -1,7 +1,7 @@
 import { registerHotkey, useHotKeyRoot } from '@core/hotkey/hotkeys';
 import { setActiveScope, setPressedKeys } from '@core/hotkey/state';
 import { fireEvent, render, screen, within } from '@solidjs/testing-library';
-import { ok } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 import { createRoot, type JSX } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ScreenCapabilities } from '../context/screen-context';
@@ -118,15 +118,25 @@ function capabilities(connections: Connection[]): ScreenCapabilities {
 
 function renderView(
   View: (props: { model: AgentScreenModel }) => JSX.Element,
-  connections: Connection[]
+  connections: Connection[],
+  route: {
+    deleted?: () => boolean;
+    requestTicket?: ScreenCapabilities['requestTicket'];
+    close?: () => void;
+    agentName?: string;
+  } = {}
 ) {
   return render(() => {
     const session = createScreenSession({
       harnessId: 'harness-1',
       canDrive: () => true,
       accessKnown: () => true,
+      deleted: route.deleted,
       transport: () => 'vnc',
-      capabilities: capabilities(connections),
+      capabilities: {
+        ...capabilities(connections),
+        ...(route.requestTicket ? { requestTicket: route.requestTicket } : {}),
+      },
     });
     const input = createScreenInput({
       frame: () => session.store.frame,
@@ -141,13 +151,14 @@ function renderView(
       <View
         model={{
           harnessId: 'harness-1',
-          agentName: () => 'Scout',
+          agentName: () => route.agentName ?? 'Scout',
           canDrive: () => true,
           session,
           input,
           setContainerSize: () => {},
           driverName: () => 'Alice',
           retry: () => session.retry(),
+          close: route.close,
           turnOn: () => undefined,
         }}
       />
@@ -529,6 +540,58 @@ describe('a revoked drive', () => {
     fireEvent.click(screen.getByRole('button', { name: 'View screen again' }));
     await vi.advanceTimersByTimeAsync(0);
     expect(connections).toHaveLength(2);
+    unmount();
+  });
+});
+
+describe('a deleted computer', () => {
+  it.each([
+    ['desktop', AgentScreen],
+    ['phone', MobileAgentScreen],
+  ])(
+    '%s: says so without a ticket when the harness list no longer has it, and Close closes the pane',
+    async (_device, View) => {
+      vi.useFakeTimers();
+      const requestTicket = vi.fn(async () =>
+        ok({ socketUrl: 'wss://screen.test/ws?ticket=t1', expiresAt: '' })
+      );
+      const close = vi.fn();
+      const connections: Connection[] = [];
+      const { unmount } = renderView(View, connections, {
+        deleted: () => true,
+        requestTicket,
+        close,
+        // A deleted computer's owner is no longer in the list.
+        agentName: '',
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(screen.getByText('This computer was deleted')).toBeTruthy();
+      // The picture is named for the computer, not "’s desktop".
+      expect(screen.getByLabelText('Computer')).toBeTruthy();
+      expect(screen.queryByText('’s desktop')).toBeNull();
+      expect(requestTicket).not.toHaveBeenCalled();
+      expect(connections).toEqual([]);
+      expect(screen.queryByRole('button', { name: /Take over/ })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(close).toHaveBeenCalledOnce();
+      unmount();
+    }
+  );
+
+  it('says so when its ticket comes back not found, and does not try again', async () => {
+    vi.useFakeTimers();
+    const requestTicket = vi.fn(async () => err('notFound' as const));
+    const connections: Connection[] = [];
+    const { unmount } = renderView(AgentScreen, connections, {
+      requestTicket,
+      close: () => {},
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(screen.getByText('This computer was deleted')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    expect(requestTicket).toHaveBeenCalledOnce();
     unmount();
   });
 });
