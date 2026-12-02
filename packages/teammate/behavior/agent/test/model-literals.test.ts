@@ -5,14 +5,23 @@ import ts from 'typescript';
 
 const root = join(import.meta.dir, '../../..');
 const modelId =
-  /^(?:(?:anthropic|openai|google)\/)?(?:claude-|gpt-|gemini-)|^macro\/jev$/;
+  /^(?:anthropic|openai|google|macro)\/[\w./-]+$|^(?:claude-(?:opus|sonnet|haiku|\d)|gpt-|gemini-)/;
 
 test('production model IDs come from the shipped role map', () => {
   const literals: string[] = [];
-  const files = new Bun.Glob(
-    '{index,cli,behavior/**/*,eval/**/*,skills/**/*}.ts'
-  );
-  for (const file of files.scanSync({ cwd: root })) {
+  const typescriptFiles = new Bun.Glob('**/*.ts');
+  const files = [
+    'index.ts',
+    'cli.ts',
+    'commands.ts',
+    ...['behavior', 'eval', 'skills'].flatMap((directory) =>
+      Array.from(
+        typescriptFiles.scanSync({ cwd: join(root, directory) }),
+        (file) => join(directory, file)
+      )
+    ),
+  ];
+  for (const file of files) {
     if (file.split('/').includes('test')) continue;
     const source = readFileSync(join(root, file), 'utf8');
     const scanner = ts.createScanner(

@@ -9,6 +9,7 @@ import type { Guard } from '../behavior/agent/guard.ts';
 import { agentPi } from '../behavior/agent/pi/index.ts';
 import { modelName } from '../behavior/agent/pi/models.ts';
 import {
+  type ModelRole,
   type Roles,
   resolveRoles,
   roles,
@@ -119,17 +120,22 @@ const pi =
     };
   };
 
-export const arm = (name: ArmName, overrides?: unknown): Arm => {
+export const arm = (
+  name: ArmName,
+  overrides?: unknown,
+  wakeRole: ModelRole = 'brain'
+): Arm => {
   if (name !== defaultArm && overrides === undefined)
     throw new Error(`no arm ${name}`);
   const on = resolveRoles(
     overrides === undefined ? {} : overrides,
     `arm ${name}`
   );
+  const wake = on[wakeRole];
   return {
     name,
     brain: 'pi',
-    model: `${modelName(on.brain.model)} (${on.brain.thinking})`,
-    build: pi(on),
+    model: `${modelName(wake.model)} (${wake.thinking})`,
+    build: pi({ ...on, brain: wake }),
   };
 };

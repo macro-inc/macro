@@ -253,6 +253,13 @@ test('an arm uses the package roles with the named replacements', () => {
       quick: { model: 'openai/gpt-test', thinking: 'off' },
     }).model
   ).toBe('anthropic/claude-test (high)');
+  expect(
+    arm(
+      'candidate',
+      { quick: { model: 'openai/gpt-test', thinking: 'off' } },
+      'quick'
+    ).model
+  ).toBe('openai/gpt-test (off)');
   expect(() => arm('A')).toThrow('no arm A');
   expect(() =>
     arm('candidate', { fast: { model: 'openai/gpt-test', thinking: 'off' } })

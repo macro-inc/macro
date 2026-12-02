@@ -188,7 +188,7 @@ export const assistant = (
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);
-  const browser = browserContext(base);
+  const browser = browserContext(base, side);
   const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const mailbox = mailboxContext(base);

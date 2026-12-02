@@ -21,9 +21,10 @@ version it was made for. The repository's `cli.ts` imports this package's.
   woken through each arm's real brain, charter, requests and guards, in a world
   of stand-in Macro capabilities. Each stand-in is checked against the real
   function with `mirror` (`eval/world/mirror.ts`), so a changed signature fails
-  the typecheck: change the stand-in with it. Runs need no teammate
-  environment; arm A uses the machine's Claude Code login, browser tasks need
-  `EVAL_CHROMIUM` or `chromium` on PATH. Results land in `results.md`.
+  the typecheck: change the stand-in with it. Pi runs on the configured arm's
+  model roles, using an existing teammate relay or `MUPPET_CREDENTIALS_FILE`.
+  Browser tasks need `EVAL_CHROMIUM` or `chromium` on PATH. Results land in
+  `results.md`.
 
 ## Prompts
 

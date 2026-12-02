@@ -59,17 +59,34 @@ export const judge = async (
   fixture: Fixture,
   run: RunResult,
   ask: (spent: (costUsd: number) => void) => Side
-): Promise<{ readonly verdict: Verdict; readonly costUsd: number }> => {
+): Promise<{
+  readonly verdict: Verdict;
+  readonly costUsd: number;
+  readonly judged: boolean;
+}> => {
   let costUsd = 0;
-  const text = await ask((cost) => {
-    costUsd += cost;
-  })({
-    prompt: blind(fixture, run),
-    system: instructions,
-    role: 'deep',
-    timeoutMs: judgeTimeoutMs,
-    purpose: 'eval-judge',
-  });
+  let text: string;
+  try {
+    text = await ask((cost) => {
+      costUsd += cost;
+    })({
+      prompt: blind(fixture, run),
+      system: instructions,
+      role: 'deep',
+      timeoutMs: judgeTimeoutMs,
+      purpose: 'eval-judge',
+    });
+  } catch (error) {
+    return {
+      verdict: {
+        pass: false,
+        score: 0,
+        reason: `the judge failed: ${error instanceof Error ? error.message : String(error)}`,
+      },
+      costUsd,
+      judged: false,
+    };
+  }
   const parsed = Graded.safeParse(jsonIn(text));
   return {
     verdict: parsed.success
@@ -80,5 +97,6 @@ export const judge = async (
           reason: `unreadable verdict: ${text.slice(0, 200)}`,
         },
     costUsd,
+    judged: true,
   };
 };

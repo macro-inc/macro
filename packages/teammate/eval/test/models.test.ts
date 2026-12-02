@@ -108,3 +108,17 @@ test('a judge answer that is not a verdict fails the run, quoting it', async () 
   expect(verdict.pass).toBe(false);
   expect(verdict.reason).toBe('unreadable verdict: no idea');
 });
+
+test('a failed judge retains the usage the gateway reported', async () => {
+  const fixture = fixtures[0];
+  if (fixture === undefined) throw new Error('no fixtures');
+  const result = await judge(fixture, run, (spent) => async () => {
+    spent(0.02);
+    throw new Error('provider stopped');
+  });
+  expect(result).toMatchObject({
+    costUsd: 0.02,
+    judged: false,
+    verdict: { pass: false, reason: 'the judge failed: provider stopped' },
+  });
+});

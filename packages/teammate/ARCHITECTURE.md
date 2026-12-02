@@ -49,11 +49,12 @@ state/
 ## Model roles
 
 `behavior/agent/roles.json` ships with the runtime. Pi uses `brain` for
-wakes, `deep` to retry a job after two failed runs, `quick` for short side
-questions, and `vision` for image reasoning. The wake span records the
-role, model, and thinking level. `decide` is the platform's Jev decision
-endpoint. Voice calls use the separate `call` role while they run on the
-Claude Agent SDK.
+wakes, `quick` for short side questions, and `vision` for image reasoning.
+The adapter selects `deep` for a job session after two failed runs. The job
+lane integration supplies that session in production. The wake span records
+the role, model, and thinking level. `decide` is fixed to the platform's Jev
+decision endpoint. Voice calls use the separate `call` role while they run
+on the Claude Agent SDK.
 
 A teammate can replace whole role entries in `config/models.json`.
 Each entry has a provider-qualified `model` and a `thinking` level. The
@@ -64,7 +65,9 @@ The eval can use the same overrides without changing a teammate's
 repository. `bin/agent eval --role-maps arms.json --arms pi,candidate`
 compares the shipped roles with the `candidate` overrides in the JSON
 file. The file maps arm names to objects in the same format as
-`config/models.json`.
+`config/models.json`. Fixtures run independent wakes on `brain` by default.
+Use `--wake-role quick`, `vision`, or `deep` to run the same fixtures with
+that role's model and thinking level. The judge uses a separate model.
 
 `chat` is the worked example of an area. Read these before writing another:
 `behavior/capabilities/chat/*`, `behavior/events/sources/chat.ts`,

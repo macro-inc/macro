@@ -13,10 +13,12 @@ import { type Page, chromium as playwright } from 'playwright-core';
 import { waitForBrowser } from '../../context/desktop-ready.ts';
 import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
+import type { Side } from '../../context/side.ts';
 import { bridgeClient, bridgeHandler, routeName } from './bridge.ts';
 import { type Step, type Stepped, step } from './browse.ts';
 import { type BrowserConfig, browserConfig } from './config.ts';
 import { type DriverPorts, driverPorts, refusal } from './driver.ts';
+import { writeField } from './fast/platform.ts';
 import { browserSession } from './session.ts';
 
 /** A connection of a script's own to the current tab, for `withPage`. */
@@ -179,7 +181,10 @@ export const browserPorts = (base: Base): BrowserPorts => {
 };
 
 /** What the browser adds to the agent's context. */
-export const browserContext = (base: Base) =>
-  behavior<Base>().decorate({ browser: browserPorts(base) });
+export const browserContext = (base: Base, side: Side) =>
+  behavior<Base>().decorate({
+    browser: browserPorts(base),
+    writeBrowserField: writeField(side),
+  });
 
 export type BrowserContext = ContextOf<ReturnType<typeof browserContext>>;

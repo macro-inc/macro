@@ -18,7 +18,7 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { modelChoice, modelName } from '../behavior/agent/pi/models.ts';
-import type { Roles } from '../behavior/agent/roles.ts';
+import { modelRoles, type Roles } from '../behavior/agent/roles.ts';
 import { sideCalls } from '../behavior/context/side.ts';
 import { type Arm, arm as armNamed, defaultArm, packageRoles } from './arms.ts';
 import { coreFixtures } from './core.ts';
@@ -31,7 +31,7 @@ import { runOnce } from './run.ts';
 import { FAKED } from './world/index.ts';
 
 const usage =
-  'usage: bin/agent eval [--fixtures id,kind,...|core] [--arms pi,candidate] [--role-maps file] [--runs 3] [--out dir] [--concurrency 2] [--principles PRINCIPLES.md] [--budget usd] [--judge <provider>/<model>]\n       bin/agent eval --report results.jsonl[,more.jsonl] --out dir';
+  'usage: bin/agent eval [--fixtures id,kind,...|core] [--arms pi,candidate] [--role-maps file] [--wake-role brain|quick|vision|deep] [--runs 3] [--out dir] [--concurrency 2] [--principles PRINCIPLES.md] [--budget usd] [--judge <provider>/<model>]\n       bin/agent eval --report results.jsonl[,more.jsonl] --out dir';
 
 const flags = (argv: readonly string[]): Readonly<Record<string, string>> => {
   const found: Record<string, string> = {};
@@ -50,6 +50,7 @@ const known = new Set([
   'fixtures',
   'arms',
   'role-maps',
+  'wake-role',
   'runs',
   'out',
   'concurrency',
@@ -187,12 +188,13 @@ export const evaluate = async (argv: readonly string[]): Promise<void> => {
     given['role-maps'] === undefined
       ? {}
       : RoleMaps.parse(await Bun.file(given['role-maps']).json());
+  const wakeRole = z.enum(modelRoles).parse(given['wake-role'] ?? 'brain');
   const available = [
-    armNamed(defaultArm),
+    armNamed(defaultArm, undefined, wakeRole),
     ...Object.entries(roleMaps).map(([name, config]) => {
       if (name === defaultArm)
         throw new Error(`arm ${name} is reserved for the package defaults`);
-      return armNamed(name, config);
+      return armNamed(name, config, wakeRole);
     }),
   ];
   const onArms: readonly Arm[] = chosen(
@@ -257,17 +259,7 @@ export const evaluate = async (argv: readonly string[]): Promise<void> => {
         models: models.runtime,
       });
       // A judge that fails leaves the run ungraded, and the rest go on.
-      const { verdict, costUsd, judged } = await judge(fixture, run, judging)
-        .then((graded) => ({ ...graded, judged: true }))
-        .catch((error: unknown) => ({
-          verdict: {
-            pass: false,
-            score: 0,
-            reason: `the judge failed: ${error instanceof Error ? error.message : String(error)}`,
-          },
-          costUsd: 0,
-          judged: false,
-        }));
+      const { verdict, costUsd, judged } = await judge(fixture, run, judging);
       const done: Graded = {
         ...run,
         verdict,
