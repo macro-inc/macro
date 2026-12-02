@@ -728,7 +728,11 @@ export {
   type TaskTemplateProperty,
   type UpdateTaskTemplateOptions,
 } from './entities/task-templates/task-template';
-export type { TaskStatus, TaskSummary } from './entities/tasks/task';
+export type {
+  TaskPriority,
+  TaskStatus,
+  TaskSummary,
+} from './entities/tasks/task';
 export { TeamInvite } from './entities/teams/invite';
 export {
   NotTimeEntryAuthorError,
