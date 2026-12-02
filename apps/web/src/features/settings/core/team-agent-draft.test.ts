@@ -2,39 +2,46 @@ import { describe, expect, it } from 'vitest';
 import { addBlocker, teamAgentRequest } from './team-agent-draft';
 
 describe('team agent draft', () => {
-  it('sends the trimmed name and size, with the role left to the agent', () => {
+  it('sends the trimmed name, with the role left to the agent', () => {
     expect(
       teamAgentRequest({
         name: '  Ada ',
-        size: 'large',
+        computerOnSale: true,
         purchaseKey: 'purchase-1',
       })
     ).toEqual({
       name: 'Ada',
       jobDescription: '',
       personality: '',
-      size: 'large',
       avatarUrl: null,
       purchaseKey: 'purchase-1',
     });
   });
 
-  it('asks for a name first, then a shorter one, then a size', () => {
+  it('asks for a name first, then a shorter one, then a computer on sale', () => {
     expect(
-      addBlocker({ name: '  ', size: undefined, purchaseKey: 'purchase-1' })
+      addBlocker({
+        name: '  ',
+        computerOnSale: false,
+        purchaseKey: 'purchase-1',
+      })
     ).toBe('name');
     expect(
       addBlocker({
         name: 'a'.repeat(65),
-        size: 'standard',
+        computerOnSale: true,
         purchaseKey: 'purchase-1',
       })
     ).toBe('name_too_long');
     expect(
-      addBlocker({ name: 'Ada', size: undefined, purchaseKey: 'purchase-1' })
-    ).toBe('size');
+      addBlocker({
+        name: 'Ada',
+        computerOnSale: false,
+        purchaseKey: 'purchase-1',
+      })
+    ).toBe('computer');
     expect(
-      teamAgentRequest({ name: 'Ada', size: undefined, purchaseKey: 'p' })
+      teamAgentRequest({ name: 'Ada', computerOnSale: false, purchaseKey: 'p' })
     ).toBeUndefined();
   });
 
@@ -42,7 +49,7 @@ describe('team agent draft', () => {
     expect(
       addBlocker({
         name: '🤖'.repeat(64),
-        size: 'standard',
+        computerOnSale: true,
         purchaseKey: 'purchase-1',
       })
     ).toBeUndefined();

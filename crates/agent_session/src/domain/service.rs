@@ -2107,7 +2107,7 @@ where
         }
 
         if turn_state.is_some()
-            && let Err(error) = self.realtime.publish_updated(session).await
+            && let Err(error) = self.realtime.publish_turn_updated(session).await
         {
             tracing::error!(error = ?error, %session, "failed to publish agent session turn update");
         }

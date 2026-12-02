@@ -1,9 +1,10 @@
 # Packaged skills
 
 Agent Skills (`skills/<name>/SKILL.md`) that ship inside `@macro-inc/teammate`,
-so a runtime update delivers them. Claude Code loads this directory as a local
-plugin (`plugins` in `behavior/agent/claude.ts`; no setting sources). Pi loads
-`skills/` through its resource loader's `skillPaths`.
+so a runtime update delivers them. Every Pi session, wakes and calls, loads
+`skills/` through its resource loader's `additionalSkillPaths`
+(`behavior/context/pi.ts`, from `behavior/agent/skills.ts`); nothing else is
+discovered.
 
 | Skill | Use it for | Never for |
 |---|---|---|

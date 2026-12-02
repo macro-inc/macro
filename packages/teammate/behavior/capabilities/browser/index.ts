@@ -14,7 +14,7 @@ import { onPage, type Stepped, type Target } from './browse.ts';
 import type { BrowserContext, Saved, SaveToVault } from './context.ts';
 import { type Outcome, runSubgoal as runFast } from './fast/loop.ts';
 import { beginMail } from './fast/mailbox.ts';
-import { decideThroughMacro, writeThroughMacro } from './fast/platform.ts';
+import { decideThroughMacro } from './fast/platform.ts';
 import docs from './prompt.md' with { type: 'text' };
 
 type Needs = Pick<BrowserContext, 'browser' | 'trace' | 'join' | 'clock'>;
@@ -23,7 +23,7 @@ type Needs = Pick<BrowserContext, 'browser' | 'trace' | 'join' | 'clock'>;
 type SolverNeeds = Parameters<typeof solveCaptcha>[0];
 
 type FastNeeds = Needs &
-  Pick<BrowserContext, 'macro'> &
+  Pick<BrowserContext, 'macro' | 'writeBrowserField'> &
   MailboxContext &
   SolverNeeds;
 
@@ -48,7 +48,7 @@ export const runSubgoal = (
     {
       step: needs.browser.step,
       decide: decideThroughMacro(needs.macro),
-      write: writeThroughMacro(needs.macro),
+      write: needs.writeBrowserField,
       mail: () =>
         beginMail({
           mailbox: needs.mailbox,

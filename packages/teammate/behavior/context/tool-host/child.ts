@@ -1,7 +1,7 @@
 /**
  * The tool host: the one process a Pi wake's `bash`, `read`, `write` and
  * `edit` run in. The teammate's process starts it under the sandbox
- * (`Startup.sandbox`), so it sees the computer the way Claude Code did:
+ * (`Startup.sandbox`), so it sees the computer as every child does:
  * without the enrollment's credentials. It does only what it is asked on
  * stdin (`protocol.ts`) and answers on stdout; it decides nothing. Each
  * command runs in a process group of its own, killed whole on cancel.

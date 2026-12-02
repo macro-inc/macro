@@ -10,8 +10,8 @@ use rootcause::Report;
 use super::*;
 use crate::domain::browser_network::{BrowserCountry, ProxyCountry};
 use crate::domain::models::{
-    AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerSize, ComputerState,
-    MAX_NAME_CHARS, RepoToken, VoiceModel,
+    AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerState, MAX_NAME_CHARS, RepoToken,
+    VoiceModel,
 };
 
 mod finish_removal;
@@ -35,7 +35,6 @@ fn request() -> CreateTeamAgent {
         name: "  Sam Rivera ".to_owned(),
         job_description: "Runs vendor relations.".to_owned(),
         personality: "Dry, direct, kind.".to_owned(),
-        size: ComputerSize::Standard,
         avatar_url: None,
         voice: None,
     }
@@ -343,7 +342,7 @@ impl Computers for FakeComputers {
         ));
         if self.refuse_purchase {
             return Err(TeamAgentError::ComputerUnavailable(
-                "this computer size is sold out".to_owned(),
+                "computers are sold out".to_owned(),
             ));
         }
         let mut links = self.links.lock().unwrap();

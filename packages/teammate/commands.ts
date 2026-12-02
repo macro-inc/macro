@@ -6,7 +6,6 @@
  *   bin/agent describe <name>...      full docs of capabilities, or of single functions
  *   bin/agent <function> [json|-]     call a function of a capability; its output is printed as JSON
  *   bin/agent exec <file|->           type-check and run a code-mode script, as RunCapabilityScript does
- *   bin/agent guard                   a Claude Code PreToolUse hook: hold a tool call to the agent's guards
  *
  * A function called here runs in its own process, with the same context and
  * state as the running agent, so anything it can do in a wake, or a
@@ -35,10 +34,7 @@ import {
 import { calling, execute, resultLine } from '@macro-inc/muppet/core/code';
 import { parallel } from '@macro-inc/muppet/runtimes/parallel';
 import { sourceHash } from '@macro-inc/muppet/utilities/scripts';
-import { z } from 'zod';
 import { checkDesktop } from './behavior/agent/desktop-doctor.ts';
-import { refusal } from './behavior/agent/guard.ts';
-import { guards } from './behavior/agent/guards/index.ts';
 import {
   onlineRoute,
   reportsOnline,
@@ -64,7 +60,6 @@ import {
   checkedVariable,
   checkScriptsOnThread,
   childSandbox,
-  claude,
   launcherFiles,
   loadScript,
   mcpServers,
@@ -78,8 +73,7 @@ import {
 // Imports are evaluated before this line runs: loading the code ends here.
 const loadedAt = Date.now();
 
-const usage =
-  'usage: bin/agent <run|list|describe|exec|guard|function> [input]';
+const usage = 'usage: bin/agent <run|list|describe|exec|function> [input]';
 const presenceLog = 'presence';
 /** How long a boot may take to hear Macro before it counts as failed. */
 const listeningDeadlineMs = 3 * 60_000;
@@ -113,12 +107,6 @@ const fail = (message: string): never => {
   process.exit(1);
 };
 
-const Hook = z.object({
-  tool_name: z.string(),
-  tool_input: z.unknown(),
-  cwd: z.string(),
-});
-
 const run = async (): Promise<void> => {
   // This process lives long: its script checks go on a thread of their own.
   checkScriptsOnThread();
@@ -138,7 +126,6 @@ const run = async (): Promise<void> => {
           // belongs to the start, so Macro's side joins the setup trace.
           const startContext = Telemetry.captureContext();
           await phase('agent.start.checks', async () => {
-            await configured(claude);
             await configured(sandboxProgram);
           });
           // The desktop server's readiness, beside the start rather than in
@@ -336,27 +323,6 @@ switch (command) {
     if (marked) process.stdout.write(resultLine(executed));
     else printMasked(executed);
     process.exit(executed.kind === 'succeeded' ? 0 : 1);
-    break;
-  }
-  case 'guard': {
-    const hook = Hook.safeParse(JSON.parse(await Bun.stdin.text()));
-    const reason = hook.success
-      ? refusal(guards, {
-          tool: hook.data.tool_name,
-          input: hook.data.tool_input,
-          cwd: hook.data.cwd,
-          environment: process.env,
-        })
-      : undefined;
-    if (reason !== undefined)
-      print({
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: 'deny',
-          permissionDecisionReason: reason,
-        },
-      });
-    process.exit(0);
     break;
   }
   default: {
