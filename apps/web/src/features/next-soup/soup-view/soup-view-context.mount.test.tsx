@@ -502,6 +502,18 @@ describe('Search without typed search', () => {
       serviceQuery(true, (view) => view.setSearchText('type:doc pr'))
     );
     expect(serviceQuery(false, (view) => view.setSearchText('pr'))).toBe('pr');
+    // Two types picked are alternatives, as two typed type: are.
+    const both = serviceQuery(false, (view) => {
+      view.soup.predicates.set(({ andIds }) => ({
+        and: andIds,
+        or: ['document-or-file', 'task'],
+      }));
+      view.setSearchText('pr');
+    });
+    expect(both).toBe('type:doc type:task pr');
+    expect(both).toBe(
+      serviceQuery(true, (view) => view.setSearchText('type:doc type:task pr'))
+    );
   });
 
   it('opens on the filters it was given, as its filter row picks them', () => {

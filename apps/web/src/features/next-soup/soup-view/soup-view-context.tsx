@@ -922,15 +922,17 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     const lookup = operatorLookup();
     return lookup ? lookup() : NO_SEARCH_OPERATOR_NAMES;
   };
-  // A type picked from Search's filter row goes to the service as typed
-  // search sends it, so the service narrows the kinds itself: the filters'
-  // query can't leave tasks out of the documents.
-  const pickedTypeToken = () => {
-    if (activeListView() !== 'search') return undefined;
-    const type = soup.predicates
+  // The types picked from Search's filter row go to the service as typed
+  // search sends them, so the service narrows the kinds itself: the filters'
+  // query can't leave tasks out of the documents. Two of them are
+  // alternatives, as two typed `type:` are.
+  const pickedTypeTokens = () => {
+    if (activeListView() !== 'search') return '';
+    return soup.predicates
       .orIds()
-      .find((id): id is SearchIndexId => id in SEARCH_INDEX_SEEDS);
-    return type ? searchTypeToken(type) : undefined;
+      .filter((id): id is SearchIndexId => id in SEARCH_INDEX_SEEDS)
+      .flatMap((type) => searchTypeToken(type) ?? [])
+      .join(' ');
   };
   // Words a minus leaves out need a word beside them, so until one is typed
   // nothing goes to the service.
@@ -938,8 +940,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     const parts = searchParts();
     if (!parts) {
       const text = searchText();
-      const token = pickedTypeToken();
-      return token && text.trim() ? `${token} ${text}` : text;
+      const tokens = pickedTypeTokens();
+      return tokens && text.trim() ? `${tokens} ${text}` : text;
     }
     return parts.waitsForWord ? '' : searchServiceText(parts, operatorNames());
   };

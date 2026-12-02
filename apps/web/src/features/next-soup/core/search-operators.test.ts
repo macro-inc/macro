@@ -714,5 +714,9 @@ describe('searchTypeToken', () => {
       expect(searchOperatorIndexes(read(`${token} launch`))).toEqual([type]);
     }
     expect(searchTypeToken('document-or-file')).toBe('type:doc');
+    // Two of them read as alternatives, as typed search reads them.
+    expect(
+      searchOperatorIndexes(read('type:doc type:task launch')).sort()
+    ).toEqual(['document-or-file', 'task']);
   });
 });
