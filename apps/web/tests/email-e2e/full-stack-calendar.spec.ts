@@ -637,9 +637,7 @@ test.describe('first calendar sync from email', { tag: '@full-stack' }, () => {
       await expect(
         composer.getByRole('status').filter({ hasText: syncing })
       ).toBeVisible();
-      await expect(
-        composer.getByRole('button', { name: 'Calendar', exact: true })
-      ).toHaveCount(0);
+      await expect(composer.getByText('Choose calendar')).toHaveCount(0);
       await expect(
         composer.getByRole('button', { name: 'Create event' })
       ).toHaveCount(0);
