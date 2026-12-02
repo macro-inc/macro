@@ -1662,6 +1662,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   opens. Keep email mailbox writes in `queries/email/read-state.ts` with the
   owning inbox, and keep channel/external-message visibility policies separate.
   Ready document/chat/PR/email details mark read on mount for direct links.
+  A host that shows an email thread before the reader opened it (a card of
+  the Notifications feed) passes `EmailThreadLoadGate` `holdRead`: its read
+  marker waits until the hold clears.
   Calendar grid selections and links mark the canonical event, excluding team projections.
 - Target modern projects as `initiative` / `INITIATIVE` for entity-wide
   notification writes; reserve `project` / `PROJECT` for legacy Drive folders.

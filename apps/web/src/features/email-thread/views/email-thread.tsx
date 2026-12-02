@@ -17,6 +17,11 @@ import { MessageList } from './message-list';
 import { MobileEmailCompose } from './mobile-email-compose';
 export type EmailThreadViewProps = {
   title: string;
+  /**
+   * The host names the thread itself (a card's header): no subject, tags or
+   * participants above the messages.
+   */
+  hideSubject?: boolean;
   /** Host control after the subject's last word, in place of Copy subject. */
   titleTrailing?: JSX.Element;
   threadId: Accessor<string>;
@@ -139,7 +144,9 @@ export function EmailThreadView(props: EmailThreadViewProps) {
               >
                 {/* Desktop keeps the subject, tags and participants still
                     while the messages scroll up under them. */}
-                <Show when={!isTouchDevice() && props.title}>
+                <Show
+                  when={!isTouchDevice() && !props.hideSubject && props.title}
+                >
                   {(title) => (
                     <div class="shrink-0 w-full flex justify-center">
                       <div class="macro-message-width macro-message-padding w-full pt-2 pb-3.5">
