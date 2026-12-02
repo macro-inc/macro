@@ -25,7 +25,14 @@ export async function focusRestoredRow({ listed, cursor, focus }: RestoredRow) {
     return;
   }
   const cursorAtUndo = untrack(cursor);
-  const rowId = await raceTimeout(until(listed), RESTORED_ROW_WAIT_MS);
-  if (rowId === undefined || untrack(cursor) !== cursorAtUndo) return;
-  focus(rowId);
+  const restored = await raceTimeout(
+    until(() => {
+      if (cursor() !== cursorAtUndo) return { moved: true } as const;
+      const rowId = listed();
+      return rowId === undefined ? undefined : { rowId };
+    }),
+    RESTORED_ROW_WAIT_MS
+  );
+  if (restored === undefined || 'moved' in restored) return;
+  focus(restored.rowId);
 }

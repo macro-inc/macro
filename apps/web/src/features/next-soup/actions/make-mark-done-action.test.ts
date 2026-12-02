@@ -549,6 +549,7 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
     });
     const refocus = vi.fn(() => {
       controller.focus.set('yew', { reason: 'programmatic', force: true });
+      controller.selection.setAnchor('yew');
     });
     const list = toEntityActionListState({
       controller,
@@ -847,6 +848,20 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
     });
   });
 
+  it('leaves a cursor moved away and back before the row is listed again', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, relist, ...done } = await markOpenRowDoneThenUndo();
+
+      controller.focus.set('spruce', { reason: 'keyboard' });
+      controller.focus.set('teak', { reason: 'keyboard' });
+      relist();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(controller.focus.key()).toBe('teak');
+      done.dispose();
+      dispose();
+    });
+  });
+
   it('stops waiting for a restored row the list never shows again', async () => {
     vi.useFakeTimers();
     try {
@@ -863,6 +878,21 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('starts a Shift selection from the open row after a done takes a selected row', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list } = createOpenRowList('spruce');
+      controller.selection.select('spruce');
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[2]], list);
+      expect(controller.selection.isSelected('spruce')).toBe(false);
+      expect(controller.focus.key()).toBe('yew');
+      expect(controller.selection.anchor()).toBe('yew');
+      disposeAction();
+      dispose();
+    });
   });
 
   it('keeps a selection the done leaves alone and clears one it takes', async () => {
