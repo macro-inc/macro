@@ -4,7 +4,7 @@ import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
 import { useUnifiedModelSelector } from '../../components/unified-model-selector/root';
 import { ThinkingSlider } from '../../components/unified-model-selector/thinking-slider';
-import { speedChoices } from '../../core/model-selection';
+import { isAutoModel, speedChoices } from '../../core/model-selection';
 import { MACRO_PERSONA_ID } from '../../core/roster';
 import { ModelSelectorIdentity } from './model-selector-identity';
 import { ModelSelectorModelRow } from './model-selector-model-row';
@@ -17,7 +17,7 @@ export function ModelSelectorCard(props: {
 }) {
   const state = useUnifiedModelSelector();
   const custom = () => state.agent && state.agent.id !== MACRO_PERSONA_ID;
-  const controls = () => state.model?.toLowerCase() !== 'auto';
+  const controls = () => !isAutoModel(state.model);
   const thinking = () =>
     controls() && (!custom() || (state.effort?.options.length ?? 0) > 1);
   const speed = () => controls() && speedChoices(state.speeds ?? []).length > 1;

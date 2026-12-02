@@ -9,6 +9,11 @@ import {
 } from '@core/component/AI/constant/speed';
 import type { RosterAgent } from './roster';
 
+/** Macro's Auto, which lets the backend choose the model for each turn. */
+export function isAutoModel(id: string | undefined): boolean {
+  return id?.toLowerCase() === 'auto';
+}
+
 export function modelSelection(
   options: CatalogModelOption[],
   agents: RosterAgent[],
@@ -30,7 +35,7 @@ export function modelSelection(
     }))
     .filter((provider) => provider.options.length > 0);
   const allModels = allProviders.flatMap((provider) => provider.options);
-  const auto = allModels.find((option) => option.id.toLowerCase() === 'auto');
+  const auto = allModels.find((option) => isAutoModel(option.id));
   return {
     suggested: (search ? options : suggested).filter((option) =>
       matchesModelQuery(option, search)

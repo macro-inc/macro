@@ -1,5 +1,6 @@
 import { batch, createEffect, onCleanup, untrack } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { isAutoModel } from '../core/model-selection';
 
 export type ModelSelectorPage =
   | 'card'
@@ -23,7 +24,7 @@ export function createModelSelectorNavigation(
     if (open === state.open) return;
     // Choose the entry once; model updates must not reroute an open selector.
     const page: ModelSelectorPage = open
-      ? untrack(() => (model?.()?.toLowerCase() === 'auto' ? 'list' : 'card'))
+      ? untrack(() => (isAutoModel(model?.()) ? 'list' : 'card'))
       : 'card';
     batch(() => {
       setState(open ? { open, page } : { open, query: '', page });
