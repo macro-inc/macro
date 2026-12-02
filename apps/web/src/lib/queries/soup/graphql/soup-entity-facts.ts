@@ -7,9 +7,11 @@ import type {
   ChatEntity,
   CrmCompanyEntity,
   CrmContactEntity,
+  DatabaseEntity,
   DocumentEntity,
   EmailEntity,
   ForeignEntity,
+  FormEntity,
   HarnessEntity,
   InitiativeEntity,
   Notification,
@@ -34,6 +36,8 @@ export type GraphqlSoupEntity =
   | CrmCompanyEntity
   | CrmContactEntity
   | CalendarEventEntity
+  | DatabaseEntity
+  | FormEntity
   | ForeignEntity
   | HarnessEntity
   | TeamEntity;
