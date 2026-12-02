@@ -223,7 +223,7 @@ export function EntityPropertyEditor(props: {
     return match(typed)
       .with({ t: 'pending' }, () => t('common.loadingOptions'))
       .with({ t: 'no-account' }, ({ address }) =>
-        t('viewMenus.addressWithoutAccount', { email: address })
+        t('viewMenus.addressWithoutAccountDescription', { email: address })
       )
       .with({ t: 'failed' }, ({ address }) =>
         t('viewMenus.addressLookupFailed', { email: address })
@@ -384,6 +384,14 @@ export function EntityPropertyEditor(props: {
               ? t('viewMenus.loadingTeamMembers')
               : t('viewMenus.teamMembersUnavailable')}
           </div>
+        </Show>
+        {/* Only Clear all is left, so the typed address needs its answer. */}
+        <Show when={orderedEntities().length === 0 && addressStatus()}>
+          {(status) => (
+            <div role="status" class="px-3 py-2 text-sm text-ink-muted">
+              {status()}
+            </div>
+          )}
         </Show>
         <CommandMenuList
           items={rows()}

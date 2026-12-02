@@ -665,7 +665,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     if (email) {
       return {
         email,
-        label: `Add ${email}`,
+        label: t('viewMenus.addAddress', { email }),
         checkbox: true,
         choose: () => {
           const entity = customEmailEntity();
@@ -695,7 +695,9 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       return t('viewMenus.addressLookupFailed', { email: typed.address });
     }
     if (typed?.t === 'no-account') {
-      return t('viewMenus.addressWithoutAccount', { email: typed.address });
+      return t('viewMenus.addressWithoutAccountDescription', {
+        email: typed.address,
+      });
     }
     return undefined;
   };

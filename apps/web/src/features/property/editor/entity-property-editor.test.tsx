@@ -254,4 +254,15 @@ describe('assigning by a whole address', () => {
     ).toBeTruthy();
     expect(onSave).not.toHaveBeenCalled();
   });
+
+  it('says an address has no account beside Clear all', async () => {
+    const { onSave, setSearchValue } = renderEditor(property);
+
+    setSearchValue('new@example.com');
+    expect(
+      await screen.findByText(/new@example\.com isn’t on Macro yet/)
+    ).toBeTruthy();
+    expect(screen.getByText(/Clear all/)).toBeTruthy();
+    expect(onSave).not.toHaveBeenCalled();
+  });
 });
