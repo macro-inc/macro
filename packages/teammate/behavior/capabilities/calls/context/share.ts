@@ -6,7 +6,6 @@
 import type { Base } from '../../../context/index.ts';
 import { browserPorts } from '../../browser/context.ts';
 import { refusal } from '../../browser/driver.ts';
-import { screenPorts } from '../../screen/context.ts';
 import { makeShare, type SharePorts } from '../share.ts';
 import type { MakeShare } from '../types.ts';
 import { desktop } from './desktop.ts';
@@ -22,14 +21,8 @@ export const sharePorts = (base: Base): SharePorts => {
     // Opening a page drives the browser: not while a person has the screen.
     // Sharing the desktop as it is (frames, sound) only reads it.
     show: async (url) => {
-      const driver = await browser.driving.driver();
-      const refused = refusal(driver);
-      if (refused !== undefined) {
-        // A page a take-over kept from opening: the hand-back wakes the agent.
-        if (driver.kind === 'owner' && driver.driveId !== undefined)
-          await screenPorts(base).interrupt(driver.driveId);
-        throw new Error(refused);
-      }
+      const refused = refusal(await browser.driving.driver());
+      if (refused !== undefined) throw new Error(refused);
       await browser.withTab(async (tab) => {
         await tab.goto(url);
         await tab.fullscreen();
