@@ -531,7 +531,10 @@ fn checking_service(
         grants(&repo),
     )
     .with_event_routines(Rollout(Some(false)))
-    .with_code(checker, Arc::new(crate::domain::code_upgrade::NoCodeUpgrades));
+    .with_code(
+        checker,
+        Arc::new(crate::domain::code_upgrade::NoCodeUpgrades),
+    );
     (service, repo)
 }
 
@@ -620,7 +623,10 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
     };
     assert!(at >= chrono::SubsecRound::trunc_subsecs(before, 0) + chrono::Duration::minutes(60));
     let task = &child.task;
-    assert_eq!(task["inputs"], json!([{ "name": "threadId", "type": "text", "value": "t1" }]));
+    assert_eq!(
+        task["inputs"],
+        json!([{ "name": "threadId", "type": "text", "value": "t1" }])
+    );
     assert_eq!(task["steps"][0]["id"], "look_for_replies");
     assert_eq!(task["sdk"], parent.task["sdk"]);
     assert!(task.get("sub_routines").is_none());
@@ -642,7 +648,9 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
     assert_eq!(updated.name, "Check t1");
     assert_eq!(
         updated.trigger,
-        ActionTrigger::Once { at: at.parse().unwrap() }
+        ActionTrigger::Once {
+            at: at.parse().unwrap()
+        }
     );
     assert_eq!(checker.checked.lock().unwrap().len(), 1);
 }
@@ -661,7 +669,9 @@ async fn a_spawn_names_what_it_got_wrong_and_only_a_run_may_spawn() {
         service
             .spawn_sub_routine(
                 &user_principal(),
-                spawn_request(json!({ "subRoutine": "check_replies", "inputs": { "threadId": "t" } })),
+                spawn_request(
+                    json!({ "subRoutine": "check_replies", "inputs": { "threadId": "t" } }),
+                ),
                 from_code(&parent),
             )
             .await,
@@ -705,7 +715,8 @@ async fn saving_refuses_a_sub_routine_whose_schedule_or_look_a_routine_cant_have
     let checker = Arc::new(crate::domain::code_check::test::Checker::default());
     let (service, _) = checking_service(checker);
     let mut nowhere = check_replies();
-    nowhere["trigger"] = json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "Mars/Base" });
+    nowhere["trigger"] =
+        json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "Mars/Base" });
     assert_policy(
         service
             .create_action(&user_principal(), defining(json!([nowhere])))
@@ -729,8 +740,9 @@ async fn saving_refuses_a_sub_routine_whose_schedule_or_look_a_routine_cant_have
     );
 
     let mut broken = check_replies();
-    broken["steps"][0]["source"] =
-        json!("export async function main({ inputs, knobs }: StepContext) { bad(inputs.threadId, knobs.label); }");
+    broken["steps"][0]["source"] = json!(
+        "export async function main({ inputs, knobs }: StepContext) { bad(inputs.threadId, knobs.label); }"
+    );
     let error = service
         .create_action(&user_principal(), defining(json!([broken])))
         .await

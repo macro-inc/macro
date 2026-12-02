@@ -747,7 +747,10 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
             "await subRoutines.check_replies.spawn({ inputs: { days: 2 } });",
             "await subRoutines.nope.spawn({});",
         ] {
-            let failing = code.check_program(&routine(spawn, read_fine)).await.unwrap();
+            let failing = code
+                .check_program(&routine(spawn, read_fine))
+                .await
+                .unwrap();
             assert_eq!(failing.len(), 1, "{spawn}: {failing:?}");
             assert_eq!(failing[0].sub_routine, None, "{spawn}");
         }
@@ -763,9 +766,18 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
             failing[0].sub_routine.as_ref().map(|id| id.as_str()),
             Some("check_replies")
         );
-        assert_eq!((failing[0].index, failing[0].title.as_str()), (0, "Look for replies"));
-        assert!(failing[0].problems[0].contains("Property 'thread' does not exist"), "{failing:?}");
-        assert!(failing[0].problems[0].contains("sub_check_replies_0.ts"), "{failing:?}");
+        assert_eq!(
+            (failing[0].index, failing[0].title.as_str()),
+            (0, "Look for replies")
+        );
+        assert!(
+            failing[0].problems[0].contains("Property 'thread' does not exist"),
+            "{failing:?}"
+        );
+        assert!(
+            failing[0].problems[0].contains("sub_check_replies_0.ts"),
+            "{failing:?}"
+        );
     }
 
     /// A channel message is typed, so a field the event doesn't carry fails

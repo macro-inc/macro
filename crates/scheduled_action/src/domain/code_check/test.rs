@@ -29,13 +29,16 @@ impl RoutineCode for Checker {
             return Err(CodeUnavailable("checker is down".into()));
         }
         // The routine's own code steps, then each sub-routine's.
-        let mut steps: Vec<(Option<routine_program::SubRoutineId>, usize, routine_program::CodeStep)> =
-            program
-                .code_steps()
-                .into_iter()
-                .enumerate()
-                .map(|(index, step)| (None, index, step.clone()))
-                .collect();
+        let mut steps: Vec<(
+            Option<routine_program::SubRoutineId>,
+            usize,
+            routine_program::CodeStep,
+        )> = program
+            .code_steps()
+            .into_iter()
+            .enumerate()
+            .map(|(index, step)| (None, index, step.clone()))
+            .collect();
         for definition in &program.sub_routines {
             steps.extend(
                 definition
@@ -46,10 +49,12 @@ impl RoutineCode for Checker {
                     .map(|(index, step)| (Some(definition.id.clone()), index, step.clone())),
             );
         }
-        self.checked
-            .lock()
-            .unwrap()
-            .push(steps.iter().map(|(_, _, step)| step.source.clone()).collect());
+        self.checked.lock().unwrap().push(
+            steps
+                .iter()
+                .map(|(_, _, step)| step.source.clone())
+                .collect(),
+        );
         Ok(steps
             .into_iter()
             .filter(|(_, _, step)| step.source.contains("bad"))
@@ -211,11 +216,9 @@ async fn a_sub_routines_code_is_checked_with_the_routines_and_named_when_it_fail
         steps[0].sub_routine.as_ref().map(|id| id.as_str()),
         Some("check_replies")
     );
-    assert!(
-        error
-            .to_string()
-            .starts_with("code step \"Look for replies\" of sub-routine `check_replies` doesn't type-check")
-    );
+    assert!(error.to_string().starts_with(
+        "code step \"Look for replies\" of sub-routine `check_replies` doesn't type-check"
+    ));
 
     parent["sub_routines"][0]["steps"][0]["source"] = json!("fine");
     let checked = checked_task(&checker, &parent, None).await.unwrap();

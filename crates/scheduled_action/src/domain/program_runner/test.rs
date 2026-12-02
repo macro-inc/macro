@@ -254,7 +254,11 @@ async fn a_spawned_routines_agent_is_told_the_inputs_it_was_spawned_with() {
     }));
     let mut handle = ExecutionHandle::default();
     fixture.runner.prepare(&action, &mut handle).await.unwrap();
-    fixture.runner.run(&action, &mut handle, manual()).await.unwrap();
+    fixture
+        .runner
+        .run(&action, &mut handle, manual())
+        .await
+        .unwrap();
     let prompts = fixture.agents.prompts.lock().unwrap();
     assert!(
         prompts[0].contains(

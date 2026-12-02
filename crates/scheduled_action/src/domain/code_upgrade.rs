@@ -206,10 +206,9 @@ async fn rewrite(
             Step::Agent(_) => None,
         });
         for (index, step) in code_steps.enumerate() {
-            let Some(failure) = failing
-                .iter()
-                .find(|failure| failure.sub_routine.as_ref() == Some(&id) && failure.index == index)
-            else {
+            let Some(failure) = failing.iter().find(|failure| {
+                failure.sub_routine.as_ref() == Some(&id) && failure.index == index
+            }) else {
                 continue;
             };
             let steps = step_context(&outputs, Some(&id), index);

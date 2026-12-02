@@ -688,7 +688,10 @@ async fn a_drafted_routine_keeps_its_sub_routines_and_their_problems_apart() {
             let mut routine = configuration(
                 "Watch threads",
                 message_posted(&[]),
-                json!([code_step("Spawn checks", "export async function main() { return 1; }")]),
+                json!([code_step(
+                    "Spawn checks",
+                    "export async function main() { return 1; }"
+                )]),
             );
             routine.task["sub_routines"] = json!([{
                 "id": "check_replies",

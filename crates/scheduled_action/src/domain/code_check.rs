@@ -237,7 +237,12 @@ pub async fn check(code: &impl RoutineCode, steps: &Value) -> anyhow::Result<Cod
     let nested = program.sub_routines.iter().map(|definition| {
         (
             Some(definition.id.to_string()),
-            definition.program().code_steps().into_iter().cloned().collect(),
+            definition
+                .program()
+                .code_steps()
+                .into_iter()
+                .cloned()
+                .collect(),
         )
     });
     let owned: Vec<(Option<String>, Vec<routine_program::CodeStep>)> = own

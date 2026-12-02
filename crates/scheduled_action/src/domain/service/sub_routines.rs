@@ -76,11 +76,7 @@ where
         caller: RunCaller,
     ) -> Result<SavedAction> {
         let span = tracing::Span::current();
-        let key = request
-            .key
-            .as_deref()
-            .map(SubRoutineKey::new)
-            .transpose()?;
+        let key = request.key.as_deref().map(SubRoutineKey::new).transpose()?;
         let Some(run) = self.creating_run(principal, caller).await? else {
             span.record("routine.spawn.outcome", "refused_outside_run");
             return Err(ActionPolicyError::SpawnOutsideRun.into());

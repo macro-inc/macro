@@ -601,9 +601,9 @@ describe('routines with steps', () => {
     const parsed = draftFromSchedule(parent)!;
     expect(parsed.subRoutines).toEqual([checkReplies]);
     // Unchanged, it writes back what is stored.
-    expect(
-      isUnchangedUpdate(draftToUpdateBody(parsed, parent)!, parent)
-    ).toBe(true);
+    expect(isUnchangedUpdate(draftToUpdateBody(parsed, parent)!, parent)).toBe(
+      true
+    );
     // An edit to the routine's steps sends its definitions with them: an
     // update without them would delete them.
     const edited = draftToUpdateBody(

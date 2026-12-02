@@ -133,7 +133,10 @@ fn a_definitions_steps_follow_a_routines_rules() {
     let mut bad_default = check_replies();
     bad_default["inputs"][1]["value"] = json!("three");
     assert_eq!(
-        parent(json!([bad_default])).validate().unwrap_err().to_string(),
+        parent(json!([bad_default]))
+            .validate()
+            .unwrap_err()
+            .to_string(),
         "sub-routine `check_replies`: input `days` must be a number"
     );
 
@@ -216,9 +219,7 @@ fn inputs_with_defaults_may_be_left_out_of_a_spawn() {
     let mut optional = check_replies();
     optional["inputs"][0]["value"] = json!("t0");
     let files = parent(json!([optional])).check_files();
-    assert!(
-        files[0]
-            .source
-            .contains("check_replies: RoutineSubRoutine<{ inputs?: { threadId?: string; days?: number } }>")
-    );
+    assert!(files[0].source.contains(
+        "check_replies: RoutineSubRoutine<{ inputs?: { threadId?: string; days?: number } }>"
+    ));
 }

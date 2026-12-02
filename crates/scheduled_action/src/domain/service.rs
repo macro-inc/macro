@@ -41,9 +41,9 @@ use super::ports::{
 use super::routine_limit::RoutineLimit;
 
 mod sub_routines;
-use sub_routines::check_definitions;
 use super::run_stops::RunStops;
 use super::target_validation::{ModelOnlyTargets, require_explicit_selection};
+use sub_routines::check_definitions;
 
 #[cfg(test)]
 pub(crate) mod test;
@@ -1101,14 +1101,16 @@ pub(crate) fn step_positions(
     failing
         .into_iter()
         .map(|step| {
-            let steps = program.as_ref().and_then(|program| match &step.sub_routine {
-                None => Some(program.steps.as_slice()),
-                Some(id) => program
-                    .sub_routines
-                    .iter()
-                    .find(|definition| definition.id == *id)
-                    .map(|definition| definition.steps.as_slice()),
-            });
+            let steps = program
+                .as_ref()
+                .and_then(|program| match &step.sub_routine {
+                    None => Some(program.steps.as_slice()),
+                    Some(id) => program
+                        .sub_routines
+                        .iter()
+                        .find(|definition| definition.id == *id)
+                        .map(|definition| definition.steps.as_slice()),
+                });
             let positions = steps.map(code_positions).unwrap_or_default();
             CheckedStepProblems {
                 index: positions.get(step.index).copied().unwrap_or(step.index),
