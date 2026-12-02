@@ -4,7 +4,7 @@ import { createEffect, onCleanup, Suspense } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { startPendingSession } from '../block-agent/context/pending-session';
 import { modeForKind } from './core/agent-kind';
-import type { ComposerMode } from './core/mode';
+import type { AgentsMode } from './core/mode';
 import { mobileAgentRequest } from './primitives/mobile-agent-request';
 import { openAgentsPage } from './primitives/open-page';
 import { createAgentRosterSource } from './queries/agent-roster-source';
@@ -20,7 +20,7 @@ function Composer() {
   const [modeChoice, setModeChoice] = createStore<{
     userId?: string;
     request?: string;
-    mode?: ComposerMode;
+    mode?: AgentsMode;
   }>({});
   const requestedMode = () => {
     const selection = requested();

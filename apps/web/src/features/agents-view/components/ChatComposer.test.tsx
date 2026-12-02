@@ -673,11 +673,11 @@ describe('Chat session input', () => {
           selector={<button>Model</button>}
           settingsPlacement="below"
           drawerOpen
-          drawer={<button>Auto / Chat / Code</button>}
+          drawer={<button>Chat / Code</button>}
         />
       ));
       const surface = container.querySelector('[data-agent-composer]');
-      const modes = screen.getByRole('button', { name: 'Auto / Chat / Code' });
+      const modes = screen.getByRole('button', { name: 'Chat / Code' });
       expect(surface?.contains(modes)).toBe(false);
       expect(
         (surface?.compareDocumentPosition(modes) ?? 0) &

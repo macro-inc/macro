@@ -448,7 +448,7 @@ vi.mock('../queries/agent-roster-source', () => ({
     availabilityLoading: () => false,
   }),
 }));
-vi.mock('../tour', () => ({ agentsTour: {} }));
+vi.mock('../tour', () => ({ agentsTour: {}, unifiedAgentsTour: {} }));
 vi.mock('./NewChatPage', () => ({
   NewChatPage: (props: {
     draft?: string;

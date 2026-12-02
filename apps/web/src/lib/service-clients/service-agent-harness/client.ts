@@ -271,7 +271,7 @@ export const agentHarnessServiceClient = {
     });
   },
 
-  /** Whether the composer's Auto mode sends `prompt` to a chat or a coding agent. */
+  /** Whether the composer's Auto sends `prompt` to a chat or a coding agent. */
   chooseMode(prompt: string) {
     return fetchWithToken<AgentModeChoiceResponse>(
       `${agentHarnessHost}/agent-mode-choice`,

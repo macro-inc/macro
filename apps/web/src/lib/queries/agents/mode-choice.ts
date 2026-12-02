@@ -3,7 +3,7 @@ import { agentHarnessServiceClient } from '@service-agent-harness/client';
 import type { AgentMode } from '@service-agent-harness/generated/schemas';
 
 /**
- * Whether the composer's Auto mode sends `prompt` to a chat or a coding agent.
+ * Whether the composer's Auto sends `prompt` to a chat or a coding agent.
  * Any failure (classifier unconfigured, slow, or out of quota) means Chat, so
  * a send never stalls on the choice.
  */

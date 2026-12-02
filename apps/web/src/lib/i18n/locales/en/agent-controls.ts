@@ -5,6 +5,8 @@ export default {
   shortUsageFast: '2×',
   shortUsageUltrafast: '6×',
   modelSelector: 'Choose an agent or model',
+  autoDescription: 'Picks chat or code and the model for you',
+  workInRepository: 'Work in a repository',
   models: 'Models',
   seeAll: 'See all',
   moreModels: 'More models',
