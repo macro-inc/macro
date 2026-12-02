@@ -1,20 +1,15 @@
+import type { DatabaseEntity } from '@entity';
 import { useFavoritesData } from '@queries/favorites/favorites';
-import { useDatabasesQuery } from '@queries/storage/databases';
-import { useFormsQuery } from '@queries/storage/forms';
+import {
+  QUICK_ACCESS_FEED_OPTIONS,
+  useSoupItemsQuery,
+} from '@queries/soup/items';
 import { createGraphqlFoldersQuery } from '@queries/storage/graphql-folders';
-import { type Accessor, createMemo } from 'solid-js';
+import { createMemo } from 'solid-js';
 import type { DriveSidebarSource } from '../context/drive-source';
-import { selectSidebarDatabases } from './drive-databases';
-import { hiddenFormDatabases } from './drive-forms';
+import { buildDriveSidebarDatabasesInput } from './drive-query';
 
-type DriveSidebarOptions = {
-  databasesEnabled: Accessor<boolean>;
-  formsEnabled: Accessor<boolean>;
-};
-
-export function createDriveSidebarSource(
-  options: DriveSidebarOptions
-): DriveSidebarSource {
+export function createDriveSidebarSource(): DriveSidebarSource {
   const folders = createGraphqlFoldersQuery();
 
   return {
@@ -25,7 +20,7 @@ export function createDriveSidebarSource(
       await folders.refetch({ requestPolicy: 'network-only' });
     },
     favorites: createSidebarFavorites(),
-    databases: createSidebarDatabases(options),
+    databases: createSidebarDatabases(),
   };
 }
 
@@ -45,19 +40,16 @@ function createSidebarFavorites() {
   );
 }
 
-function createSidebarDatabases(options: DriveSidebarOptions) {
-  const databases = useDatabasesQuery();
-  const forms = useFormsQuery();
-  return createMemo(() => {
-    if (!options.databasesEnabled() || databases.isPending) return [];
-    // The forms list names the databases made for polls; without it, show none.
-    const formsEnabled = options.formsEnabled();
-    if (formsEnabled && forms.isPending) return [];
-    const listedForms = formsEnabled ? forms.data : [];
-    if (!listedForms) return [];
-    return selectSidebarDatabases(
-      databases.data ?? [],
-      hiddenFormDatabases(listedForms)
-    );
-  });
+function createSidebarDatabases() {
+  const query = useSoupItemsQuery(buildDriveSidebarDatabasesInput, () => ({
+    ...QUICK_ACCESS_FEED_OPTIONS,
+    meta: { itemFilter: (entity) => entity.type === 'database' },
+  }));
+  return createMemo(() =>
+    query.isPending || query.isPlaceholderData
+      ? []
+      : (query.data?.entities ?? []).filter(
+          (entity): entity is DatabaseEntity => entity.type === 'database'
+        )
+  );
 }

@@ -13,14 +13,10 @@ import {
 import type { EntityData } from '@entity';
 import type { NotificationSource } from '@notifications';
 import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
-import { useDatabasesQuery } from '@queries/storage/databases';
-import { useFormsQuery } from '@queries/storage/forms';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { type Accessor, createMemo } from 'solid-js';
 import type { DriveListSource, DriveSelection } from '../context/drive-source';
 import { DRIVE_FACETS } from '../filters/drive-facets';
-import { selectDriveDatabases } from './drive-databases';
-import { hiddenFormDatabases, selectDriveForms } from './drive-forms';
 import { buildDriveSoupInput } from './drive-query';
 import {
   driveEntityMatchesLocation,
@@ -50,8 +46,6 @@ function driveItemFilter(
 /** Query, local/service search and row assembly owned by Drive. */
 export function createDriveDataSource(options: {
   selection: Accessor<DriveSelection>;
-  databasesEnabled: Accessor<boolean>;
-  formsEnabled: Accessor<boolean>;
   userId: Accessor<string | undefined>;
   tagSets: Accessor<readonly TagSetResponse[]>;
   tagSetsReady: Accessor<boolean>;
@@ -62,38 +56,6 @@ export function createDriveDataSource(options: {
   const entityPool = useOptionalSearchContext()?.entityPool(() =>
     Boolean(selection().search.trim())
   );
-  const databasesQuery = useDatabasesQuery();
-  // Databases and forms come from their own lists, in file tabs and in the
-  // folder they are filed in.
-  const listsDatabasesAndForms = () => {
-    const { location, scope } = selection();
-    if (scope === 'attachments') return false;
-    return location.kind === 'tab'
-      ? location.tab !== 'recent'
-      : Boolean(location.id);
-  };
-  const includesDatabases = () =>
-    options.databasesEnabled() && listsDatabasesAndForms();
-  const formsQuery = useFormsQuery();
-  const includesForms = () =>
-    options.formsEnabled() && listsDatabasesAndForms();
-  // Wait for the forms list, which names the databases made for polls.
-  const databaseEntities = () =>
-    includesDatabases() &&
-    !databasesQuery.isPending &&
-    !(includesForms() && formsQuery.isPending)
-      ? selectDriveDatabases(
-          databasesQuery.data ?? [],
-          selection(),
-          userId(),
-          hiddenFormDatabases(formsQuery.data ?? [])
-        )
-      : [];
-  const formEntities = () =>
-    includesForms() && formsQuery.isSuccess
-      ? selectDriveForms(formsQuery.data, selection(), userId())
-      : [];
-
   const facetContext = createMemo(() =>
     createTagFacetContext(options.tagSets())
   );
@@ -177,6 +139,19 @@ export function createDriveDataSource(options: {
       }),
   });
 
+  // Search indexes no databases or forms: while searching, match the ones
+  // this location's pages already loaded by name.
+  const catalogMatches = () => {
+    const text = selection().search.trim().toLocaleLowerCase();
+    if (!text || query.isPlaceholderData) return [];
+
+    return (queryData()?.entities ?? []).filter(
+      (entity) =>
+        (entity.type === 'database' || entity.type === 'form') &&
+        entity.name.toLocaleLowerCase().includes(text)
+    );
+  };
+
   const rawEntities = createMemo<EntityData[]>((previous) => {
     if (!search.isSearching()) {
       if (query.isPlaceholderData) return [];
@@ -188,19 +163,13 @@ export function createDriveDataSource(options: {
 
     if (results.length === 0 && search.isLocalSearchSettling()) return previous;
 
-    return results;
+    return [...results, ...catalogMatches()];
   }, []);
 
   const entities = createMemo(() => {
     if (!facetsReady()) return [];
 
-    const matching = [
-      ...rawEntities().filter(
-        (entity) => entity.type !== 'database' && entity.type !== 'form'
-      ),
-      ...databaseEntities(),
-      ...formEntities(),
-    ].filter((entity) => {
+    const matching = rawEntities().filter((entity) => {
       const matchesLocation = driveEntityMatchesLocation(
         entity,
         selection(),
@@ -231,37 +200,20 @@ export function createDriveDataSource(options: {
   const error = () =>
     search.isSearching() ? search.error() : (query.error ?? undefined);
 
-  // Databases and forms come from their own REST lists beside the Soup query.
-  const databaseError = () =>
-    (includesDatabases() ? databasesQuery.error : undefined) ??
-    (includesForms() ? formsQuery.error : undefined) ??
-    undefined;
-
   return {
     items,
 
     isLoading: () => {
       if (items().length > 0) return false;
       if (!facetsReady()) return true;
-      if (search.isSearching())
-        return (
-          isFetching() ||
-          (includesDatabases() && databasesQuery.isPending) ||
-          (includesForms() && formsQuery.isPending)
-        );
+      if (search.isSearching()) return isFetching();
 
-      return (
-        query.isLoading ||
-        query.isFetching ||
-        (includesDatabases() && databasesQuery.isPending) ||
-        (includesForms() && formsQuery.isPending)
-      );
+      return query.isLoading || query.isFetching;
     },
 
     isFetching,
 
     error,
-    databaseError,
 
     hasData: () => {
       if (search.isSearching())
@@ -269,8 +221,7 @@ export function createDriveDataSource(options: {
 
       return (
         items().length > 0 ||
-        (queryData() !== undefined && !query.isPlaceholderData) ||
-        (includesDatabases() && databasesQuery.isSuccess)
+        (queryData() !== undefined && !query.isPlaceholderData)
       );
     },
 
@@ -294,11 +245,7 @@ export function createDriveDataSource(options: {
     },
 
     refresh: async () => {
-      await Promise.all([
-        search.isSearching() ? search.refresh() : query.refresh(),
-        includesDatabases() ? databasesQuery.refetch() : Promise.resolve(),
-        includesForms() ? formsQuery.refetch() : Promise.resolve(),
-      ]);
+      await (search.isSearching() ? search.refresh() : query.refresh());
     },
 
     featuredIds: search.featuredIds,

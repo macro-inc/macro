@@ -49,6 +49,7 @@ import {
 } from './primitives/drive-route-state';
 import { createDriveState } from './primitives/drive-state';
 import { createDriveDataSource } from './queries/drive-data-source';
+import { createDriveShareProvenanceSource } from './queries/drive-share-provenance';
 import { createDriveSidebarSource } from './queries/drive-sidebar-source';
 import { documentsTour } from './tour';
 import { DriveLoading, DriveWorkspace } from './views/drive-workspace';
@@ -74,10 +75,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
   const viewState = view.value;
   const searchText = () => view.value().search;
   const selection = () => ({ ...viewState(), search: searchText() });
-  const sidebar = createDriveSidebarSource({
-    databasesEnabled: () => true,
-    formsEnabled: () => true,
-  });
+  const sidebar = createDriveSidebarSource();
   // Rows show their folder's path from the folders the sidebar already holds.
   const knownFolders = createMemo(
     () =>
@@ -96,8 +94,6 @@ function DriveComposition(props: { route: DriveRouteState }) {
   const source = withSplitPanelOwner(listOwnedSlotName('data-source'), () =>
     createDriveDataSource({
       selection,
-      databasesEnabled: () => true,
-      formsEnabled: () => true,
       userId,
       tagSets,
       tagSetsReady,
@@ -105,6 +101,13 @@ function DriveComposition(props: { route: DriveRouteState }) {
     })
   );
   usePending('drive.items', source.isLoading);
+  const shareProvenance = createDriveShareProvenanceSource({
+    enabled: () => {
+      const location = selection().location;
+      return location.kind === 'tab' && location.tab === 'shared';
+    },
+    entities: () => source.items().map((row) => row.entity),
+  });
   const actions = createDriveHostActions({
     projectId: () => state.projectId(),
     selectFolder: (id) => state.selectFolder(id),
@@ -211,6 +214,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
         source,
         list,
         sidebar,
+        shareProvenance,
         actions,
         tutorials,
       }}
