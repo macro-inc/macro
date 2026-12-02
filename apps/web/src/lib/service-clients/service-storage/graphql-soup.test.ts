@@ -199,7 +199,6 @@ vi.mock('@queries/email/local-drafts', () => ({
 vi.mock('@core/util/platformFetch', () => ({
   platformFetch: mocks.platformFetch,
 }));
-// Permission-owner binding and HTTP proofs use their real adapters in crm-access-cache.test.ts.
 vi.mock('./crm-access-cache', () => ({
   installCrmCacheHost: vi.fn(),
   initializeCrmCacheOwner: mocks.initializeCrmCacheOwner,
