@@ -213,7 +213,7 @@ fn map_error(read: AttioRead, error: TrackerError, granted: Option<&Granted>) ->
                 read.scopes()
                     .iter()
                     .copied()
-                    .find(|scope| !granted.contains(<&str>::from(*scope)))
+                    .find(|scope| !grants(granted, *scope))
             });
             match missing {
                 Some(scope) => AttioError::MissingScope(scope),
@@ -259,6 +259,13 @@ fn attio_code(body: &str) -> Option<AttioCode> {
 /// The scopes the connection's token was granted, as `GET /v2/self` lists
 /// them.
 type Granted = HashSet<String>;
+
+/// Whether `granted` allows `scope`'s reads: Attio's `<scope>-write` grant
+/// (`record_permission:read-write`) allows reading too.
+fn grants(granted: &Granted, scope: Scope) -> bool {
+    let read = <&str>::from(scope);
+    granted.contains(read) || granted.contains(&format!("{read}-write"))
+}
 
 /// Opens Attio inventories through users' Attio connections that give API
 /// access.

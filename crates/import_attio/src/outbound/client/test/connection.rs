@@ -164,6 +164,36 @@ async fn a_records_refusal_names_whichever_records_scope_is_missing() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_read_write_grant_counts_as_its_read_scope() {
+    let mut responses: Vec<ApiResponse> = [
+        OBJECTS_WITHOUT_DEALS,
+        WORKSPACE_MEMBERS,
+        ATTRIBUTES_COMPANIES,
+        ATTRIBUTES_PEOPLE,
+    ]
+    .into_iter()
+    .map(ok)
+    .collect();
+    responses.insert(
+        0,
+        self_with_scopes(
+            "object_configuration:read-write user_management:read record_permission:read-write",
+        ),
+    );
+    responses.push(answer(StatusCode::FORBIDDEN, FORBIDDEN));
+    let (_, service) = connected(responses);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(error, AttioError::Forbidden { code: None }),
+        "{error:?}"
+    );
+}
+
 #[test]
 fn an_error_keeps_no_provider_text_or_proxy_url() {
     const BODY_SENTINEL: &str = "sentinel-body-ada@example.org";
