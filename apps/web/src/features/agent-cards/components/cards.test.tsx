@@ -165,7 +165,7 @@ describe('an item card', () => {
     );
   });
 
-  it('says when an artifact\'s routines last refreshed its data', () => {
+  it("says when an artifact's routines last refreshed its data", () => {
     mocks.lastRunAt = new Date(2026, 9, 1, 9, 30).toISOString();
     setPreview({
       loading: false,

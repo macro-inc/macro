@@ -100,10 +100,7 @@ it('shows an artifact alone, without its database and the routines that feed it'
       ]}
     />
   ));
-  expect(shown(view)).toEqual([
-    `document ${ARTIFACT}`,
-    'routine unrelated',
-  ]);
+  expect(shown(view)).toEqual([`document ${ARTIFACT}`, 'routine unrelated']);
 });
 
 it('never shows a database card it would take back once the artifact loads', () => {

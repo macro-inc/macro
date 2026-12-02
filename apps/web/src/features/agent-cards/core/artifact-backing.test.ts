@@ -53,7 +53,10 @@ describe('the cards a widget draws', () => {
       items,
       new Map([['artifact-1', known(ARTIFACT)]]),
       new Map([
-        ['refresh-routine', known(codeRoutine('export async function main() {}'))],
+        [
+          'refresh-routine',
+          known(codeRoutine('export async function main() {}')),
+        ],
         [
           'feeding-routine',
           known(
