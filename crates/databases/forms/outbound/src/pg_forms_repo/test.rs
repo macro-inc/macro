@@ -16,6 +16,7 @@ mod anonymous;
 mod booking;
 mod drafts;
 mod folders;
+mod form_ids;
 mod names;
 mod protections;
 mod races;

@@ -12702,7 +12702,6 @@ dependencies = [
  "activity_core",
  "bot_id",
  "chrono",
- "collab_surface_core",
  "databases_core",
  "databases_types",
  "entity_access_core",

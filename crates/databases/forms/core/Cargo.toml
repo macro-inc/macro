@@ -52,7 +52,6 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }
-collab_surface_core = { workspace = true, default-features = false, features = ["ports"] }
 entity_access_core = { workspace = true, default-features = false }
 properties_types = { workspace = true }
 serde_json = { workspace = true }

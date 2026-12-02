@@ -1,18 +1,14 @@
 //! A purged form's collaborative surface: retired only once the form row is
 //! gone, so a form that stays restorable keeps a live surface; and the form
-//! ids collab surfaces keep off-limits to callers.
+//! rows collab surfaces read to keep form ids off-limits to callers.
 
 use std::sync::Arc;
 
-#[cfg(feature = "outbound")]
-use collab_surface_core::ports::FormIds;
 use entity_access_core::models::OwnerAccessLevel;
 
 use super::*;
 use crate::drafts::{FormDraftError, FormDraftStore};
-#[cfg(feature = "outbound")]
-use crate::form_ids::RepositoryFormIds;
-use crate::ports::FormsService;
+use crate::ports::{FormsRepo, FormsService};
 
 /// Drafts that note, at each retirement, whether the form row still existed.
 #[derive(Clone)]
@@ -107,19 +103,25 @@ async fn a_purge_whose_surface_retirement_fails_still_purges_the_form() {
     assert_eq!(world.event_types(), vec!["form.trashed", "form.purged"]);
 }
 
-#[cfg(feature = "outbound")]
+/// Collab surfaces keep a form's id off-limits while its row can be read.
 #[tokio::test]
-async fn live_and_trashed_forms_keep_their_ids_from_collab_surfaces_until_purged() {
+async fn live_and_trashed_forms_keep_their_rows_until_purged() {
     let world = world();
     seed_rsvp(&world, Audience::Members);
-    let ids = RepositoryFormIds::new(Arc::new(FakeRepo(world.clone())));
+    let repository = FakeRepo(world.clone());
     let forms = service(&world);
 
     // Live, before its builder ever opened: no surface holds the id yet.
-    assert!(ids.is_form_id(RSVP_FORM.into_uuid()).await.unwrap());
+    assert!(repository.form(RSVP_FORM).await.unwrap().is_some());
     forms.trash_form(owner()).await.unwrap();
-    assert!(ids.is_form_id(RSVP_FORM.into_uuid()).await.unwrap());
+    assert!(repository.form(RSVP_FORM).await.unwrap().is_some());
     forms.delete_form_permanently(owner()).await.unwrap();
-    assert!(!ids.is_form_id(RSVP_FORM.into_uuid()).await.unwrap());
-    assert!(!ids.is_form_id(Uuid::from_u128(0xabba)).await.unwrap());
+    assert!(repository.form(RSVP_FORM).await.unwrap().is_none());
+    assert!(
+        repository
+            .form(FormId::from_uuid(Uuid::from_u128(0xabba)))
+            .await
+            .unwrap()
+            .is_none()
+    );
 }
