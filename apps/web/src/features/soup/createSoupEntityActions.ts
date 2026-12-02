@@ -744,7 +744,8 @@ export function createSoupEntityActions(
         id: 'share',
         icon: ShareIcon,
         label: t('entityActions.share'),
-        onClick: handle(shareAction.executeWithSoup),
+        onClick: async () =>
+          refocusListAfter(await shareAction.executeWithSoup(entities, soup)),
       });
     } else if (singleProject) {
       middleItems.push({
