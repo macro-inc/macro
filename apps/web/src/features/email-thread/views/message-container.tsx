@@ -49,7 +49,8 @@ export function MessageContainer(props: MessageContainerProps) {
 
   const showReply = () =>
     showReplyInternal() ||
-    context.messages.replyingToMessageId() === props.message.db_id;
+    context.messages.replyingToMessageId() === props.message.db_id ||
+    context.messages.bottomReplyMessageId() === props.message.db_id;
 
   const showInlineReplyInput = createMemo(() => {
     if (isTouchDevice()) return false;
@@ -91,6 +92,11 @@ export function MessageContainer(props: MessageContainerProps) {
     // reply input (the inline reply only renders for non-last messages).
     if (props.isLastMessage) {
       context.messages.setBottomReplyOpen(newValue);
+    } else if (
+      !newValue &&
+      context.messages.bottomReplyMessageId() === props.message.db_id
+    ) {
+      context.messages.setBottomReplyOpen(false);
     }
   };
 

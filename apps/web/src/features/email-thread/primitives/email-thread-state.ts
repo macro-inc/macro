@@ -70,6 +70,9 @@ export type EmailThreadState = {
     replyingToMessageId: Accessor<string | undefined>;
     setReplyingToMessageId: (id: string | undefined) => void;
     bottomReplyOpen: Accessor<boolean>;
+    /** The message the open bottom reply answers. It keeps the reply after
+     *  newer mail arrives, until the reply is sent or closed. */
+    bottomReplyMessageId: Accessor<string | undefined>;
     setBottomReplyOpen: (open: boolean) => void;
     // Sender emails (lowercased) with a CATEGORY_PERSONAL message in the thread
     personalSenders: Accessor<Set<string>>;
@@ -195,6 +198,12 @@ export function createEmailThreadState(
       target.threadId === thread?.db_id &&
       target.messageId === thread.filtered.at(-1)?.db_id
     );
+  };
+  const bottomReplyMessageId = () => {
+    const target = bottomReplyTarget();
+    return target?.threadId === selected()?.db_id
+      ? target?.messageId
+      : undefined;
   };
   const setBottomReplyOpen = (open: boolean) => {
     const thread = selected();
@@ -381,6 +390,7 @@ export function createEmailThreadState(
       replyingToMessageId,
       setReplyingToMessageId,
       bottomReplyOpen,
+      bottomReplyMessageId,
       setBottomReplyOpen,
     },
     mobileReplyComposer: {
