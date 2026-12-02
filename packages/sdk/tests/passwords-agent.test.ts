@@ -144,8 +144,9 @@ describe('agent vault credentials', () => {
     // @ts-expect-error The run-attributed vault has no search.
     const search = () => vault.search();
 
-    expect(typeof refused).toBe('function');
-    expect(typeof search).toBe('function');
+    // `bun run check` enforces the expected errors; these are never called.
+    void refused;
+    void search;
   });
 
   test('pins a use on create and reads it back from the hit', async () => {

@@ -239,7 +239,12 @@ enforced by the ordinary backend APIs.
   `X-Macro-Agent-Run-Id`. `fetchCredential(item, field, use?)` also sends
   `X-Macro-Credential-Delivery: 1`, which the agent's relay strips, so only
   the agent's own process can fetch a credential. `use` on `create`/`update`
-  pins an item's credential hosts; hits carry `credentialUse`. Its classes are
+  pins an item's credential hosts; hits carry `credentialUse`. `PasswordItem`
+  and `AgentVault` are typed by their attribution, so a run-attributed handle
+  has no wake-only method. `macro.events` delivers `passwords.credential.changed`
+  (sent only to the agent that may use the item, for its runtime's cache) and
+  no other vault event. `VaultRefusalCode` and `VaultItemKind` are exported for
+  the runtime's own parsing. Its classes are
   `@mcp-exclude` and stay out of the code-mode catalog: disclosed values,
   codes and credentials go to the agent's own runtime, never to model context.
 - Keep WhatsApp pairing, passkeys, connection setup/disconnect and rollout configuration out of the handwritten public SDK; operate on accounts linked in the app, with personal bearer sessions for account/access controls. External chat sends/uploads accept the connection owner's session or own API token; bots never send.
