@@ -131,6 +131,18 @@ fn validate_handle(handle: &str) -> Result<(), BotError> {
     Ok(())
 }
 
+/// Refuse a first-party bot's handle or former handle (`@build`, `@cursor`,
+/// `@macro`...), which mentions written as text resolve to that bot. A bot
+/// that already holds one, from before it was reserved, may keep it.
+fn reject_system_handle(handle: &str, current: Option<&str>) -> Result<(), BotError> {
+    if current == Some(handle) || bot_id::system_bot_by_handle(handle).is_none() {
+        return Ok(());
+    }
+    Err(BotError::BadRequest(format!(
+        "handle {handle} is reserved for a built-in agent"
+    )))
+}
+
 /// The fields create and update requests share, borrowed for validation so
 /// both paths run the exact same checks without repeating the field list.
 struct AgentFields<'a> {
@@ -574,6 +586,7 @@ where
         req: CreateAgentRequest,
     ) -> Result<Agent, BotError> {
         validate_agent_request(&req)?;
+        reject_system_handle(&req.handle, None)?;
         reject_unknown_mcp_apps(&self.mcp_apps, &req.mcp, &[]).await?;
         if req.channel_scope == AgentChannelScope::Selected
             && !self
@@ -643,6 +656,7 @@ where
             .ok_or_else(|| BotError::NotFound("agent not found".to_string()))?;
         validate_runtime(&req.harness, req.harness_id)?;
         validate_update_agent_request(&req)?;
+        reject_system_handle(&req.handle, Some(current.handle.as_str()))?;
         reject_unknown_mcp_apps(&self.mcp_apps, &req.mcp, existing.mcp.servers()).await?;
         self.replace_agent(caller, &current, req).await
     }
@@ -678,6 +692,7 @@ where
         }
         let update = req.apply_to(&agent);
         validate_update_agent_request(&update)?;
+        reject_system_handle(&update.handle, Some(current.handle.as_str()))?;
         reject_unknown_mcp_apps(&self.mcp_apps, &update.mcp, agent.mcp.servers()).await?;
         self.replace_agent(caller, &current, update).await
     }
@@ -695,6 +710,7 @@ where
         req: CreateBotRequest,
     ) -> Result<Bot, BotError> {
         validate_handle(&req.handle)?;
+        reject_system_handle(&req.handle, None)?;
         let owner = self.owner_for_request(caller.clone(), req.team_id).await?;
         let created_by_user_id = caller.clone();
 
@@ -727,6 +743,7 @@ where
         req: CreateChannelScopedBotRequest,
     ) -> Result<CreateChannelScopedBotResponse, BotError> {
         validate_handle(&req.handle)?;
+        reject_system_handle(&req.handle, None)?;
         let owner = self.owner_for_request(caller.clone(), req.team_id).await?;
         let created_by_user_id = caller.clone();
         let generated_token = tokens::generate_token();
@@ -818,9 +835,10 @@ where
         bot_id: BotId,
         req: PatchBotRequest,
     ) -> Result<Bot, BotError> {
-        self.ensure_manageable(caller.clone(), bot_id).await?;
+        let current = self.ensure_manageable(caller.clone(), bot_id).await?;
         if let Some(handle) = &req.handle {
             validate_handle(handle)?;
+            reject_system_handle(handle, Some(current.handle.as_str()))?;
         }
         let requested_name = req.name.clone();
         let requested_handle = req.handle.clone();

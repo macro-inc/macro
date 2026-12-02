@@ -87,3 +87,18 @@ fn persona_cannot_bypass_a_harness_that_requires_prompts() {
         assert!(validate_permission_bypass(true, choice).is_ok());
     }
 }
+
+#[test]
+fn a_new_bot_cannot_take_grok_builds_handle_or_its_former_one() {
+    for handle in ["build", "cursor", "macro", "codex"] {
+        let error = reject_system_handle(handle, None).expect_err(handle);
+        assert!(matches!(error, BotError::BadRequest(_)), "{handle}");
+    }
+    assert!(reject_system_handle("builder", None).is_ok());
+}
+
+#[test]
+fn a_bot_that_already_holds_a_reserved_handle_keeps_it() {
+    assert!(reject_system_handle("build", Some("build")).is_ok());
+    assert!(reject_system_handle("cursor", Some("build")).is_err());
+}

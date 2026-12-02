@@ -117,5 +117,46 @@ fn equality_and_hash_ignore_uuid_case() {
 #[test]
 fn macro_agent_session_bot_is_mentioned_as_macro() {
     assert_eq!(mention_handle(MACRO_NEW_BOT_ID, MACRO_NEW_HANDLE), "macro");
-    assert_eq!(mention_handle(CURSOR_BOT_ID, CURSOR_HANDLE), "cursor");
+    assert_eq!(mention_handle(CURSOR_BOT_ID, CURSOR_HANDLE), "build");
+}
+
+#[test]
+fn grok_build_is_found_by_its_handle_and_its_former_handle() {
+    for handle in ["build", "cursor", "Build", "CURSOR"] {
+        assert_eq!(
+            system_bot_by_handle(handle).map(|bot| bot.id),
+            Some(CURSOR_BOT_ID),
+            "{handle}"
+        );
+    }
+    assert_eq!(system_bot_by_handle("grok"), None);
+}
+
+#[test]
+fn grok_build_mentions_read_as_its_handle() {
+    assert_eq!(CURSOR_MENTION_LABEL, format!("@{CURSOR_HANDLE}"));
+}
+
+#[test]
+fn system_bot_handles_and_aliases_are_unique() {
+    let mut seen = std::collections::HashSet::new();
+    for bot in SYSTEM_BOTS {
+        for handle in std::iter::once(bot.handle).chain(bot.aliases.iter().copied()) {
+            assert!(seen.insert(handle), "{handle} is taken twice");
+        }
+    }
+}
+
+#[test]
+fn only_grok_build_answers_to_its_handle_in_plain_text() {
+    assert_eq!(
+        system_bot_by_text_handle("build").map(|bot| bot.id),
+        Some(CURSOR_BOT_ID)
+    );
+    assert_eq!(
+        system_bot_by_text_handle("cursor").map(|bot| bot.id),
+        Some(CURSOR_BOT_ID)
+    );
+    assert_eq!(system_bot_by_text_handle("macro"), None);
+    assert_eq!(system_bot_by_text_handle("codex"), None);
 }
