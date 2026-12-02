@@ -13,6 +13,7 @@ import {
   type Finding,
   findingKey,
   grew,
+  type StuckKind,
   stuck,
   stuckSection,
 } from './stuck.ts';
@@ -23,13 +24,10 @@ export const Cursor = z.object({
   hash: z.string(),
   /** When a tick last woke the agent, if one has. */
   lastRun: z.string().optional(),
-  /**
-   * The hash of the snapshot without its stuck section. A cursor from
-   * before there was one has only `hash`, which was that.
-   */
-  restHash: z.string().optional(),
+  /** The hash of the snapshot without its stuck section: what decides a tick. */
+  restHash: z.string(),
   /** The stuck findings last seen, by `findingKey`. */
-  stuck: z.array(z.string()).optional(),
+  stuck: z.array(z.string()),
 });
 export type Cursor = z.infer<typeof Cursor>;
 
@@ -167,7 +165,7 @@ export type Beat = {
 
 /** What a check is about: the kinds of stale work, and how many findings are new or older. */
 export type Stale = {
-  readonly kinds: readonly string[];
+  readonly kinds: readonly StuckKind[];
   readonly fresh: number;
 };
 
@@ -216,7 +214,7 @@ export const beat = async (deps: Beat): Promise<Beaten> => {
   // Only the rest of the snapshot decides a tick; the stuck section rides along.
   const reason = wakeReason({
     hash: restHash,
-    lastHash: cursor?.restHash ?? cursor?.hash,
+    lastHash: cursor?.restHash,
     snapshot: rest,
   });
   const remembered = (lastRun: string | undefined): Cursor => ({
@@ -248,8 +246,7 @@ export const beat = async (deps: Beat): Promise<Beaten> => {
     if (fresh.length > 0) {
       // Something got more stuck, and nothing else changed: a check. If the
       // rest went empty meanwhile, that is remembered as on the quiet path.
-      if (restHash !== (cursor?.restHash ?? cursor?.hash))
-        await deps.last.write('');
+      if (restHash !== cursor?.restHash) await deps.last.write('');
       const kinds = [...new Set(findings.map(({ kind }) => kind))];
       return {
         kind: 'woke',
@@ -266,8 +263,7 @@ export const beat = async (deps: Beat): Promise<Beaten> => {
     // Gone empty, or only less stuck: remembered, so the same thing coming
     // back is a change again.
     if (hash !== cursor?.hash) {
-      if (restHash !== (cursor?.restHash ?? cursor?.hash))
-        await deps.last.write('');
+      if (restHash !== cursor?.restHash) await deps.last.write('');
       await deps.cursor.write(remembered(cursor?.lastRun));
     }
     await deps.log({ woke: false });

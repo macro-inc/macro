@@ -131,6 +131,8 @@ const tick = (
 
 const quiet = (snapshot: string): Cursor => ({
   hash: snapshotHash(digest, snapshot),
+  restHash: snapshotHash(digest, snapshot),
+  stuck: [],
   lastRun: '2026-11-03T09:00:00Z',
 });
 

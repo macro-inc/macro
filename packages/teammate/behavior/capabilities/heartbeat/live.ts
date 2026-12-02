@@ -31,7 +31,7 @@ import {
 import { stuckRequest, tickRequest } from './prompt.ts';
 import { prune, type Rule } from './prune.ts';
 import { gitCommand, githubRepo, type Repository } from './repository.ts';
-import { watched } from './schedules.ts';
+import { watchedFile } from './schedules.ts';
 import { type Misplaced, misplaced } from './state.ts';
 import {
   commitFindings,
@@ -42,15 +42,17 @@ import {
 } from './stuck.ts';
 import { type Beat, Cursor, mentionedIds, type Stale } from './tick.ts';
 
-/** What the heartbeat needs from the rest of the agent: the scheduler, Macro (from chat), and people's cards if the people area is there. */
-export type Needs = HeartbeatContext & {
+/** What the repository's adapters need: the heartbeat's context, the scheduler and Macro (from chat). */
+export type RepositoryNeeds = HeartbeatContext & {
   readonly schedules: Schedules;
   readonly chat: Pick<Chat, 'dm'>;
   readonly people?: People;
-  /** The job runner's digests, when the later area is there. */
-  readonly jobs?: Pick<JobStore, 'list'>;
-  /** The library's committer, when the agent has one. */
-  readonly commits?: Pick<Committer, 'failingSince'>;
+};
+
+/** What the heartbeat needs from the rest of the agent: the above, the job runner's jobs, and the library's committer. */
+export type Needs = RepositoryNeeds & {
+  readonly jobs: Pick<JobStore, 'list'>;
+  readonly commits: Pick<Committer, 'failingSince'>;
 };
 
 /** Chat's history of each channel: its owner and directory, as chat's context names them. */
@@ -76,7 +78,7 @@ export const needsGithub = (what: string): Error =>
     `${what} needs GitHub: ask your owner to add the ${githubToken} credential (a token for your GitHub account) to your credentials; you can't store one yourself.`
   );
 
-export const repositoryOf = (context: Needs): Repository => {
+export const repositoryOf = (context: RepositoryNeeds): Repository => {
   const { config, heartbeat, disk, clock, log, chat } = context;
   // Commits are the agent's own whether or not it has a GitHub account: its
   // name and email come from its settings. The remote authenticates through
@@ -337,23 +339,23 @@ export const mergedPr = async (
 
 const FirstSeen = z.record(z.string(), z.string());
 
-/** When the oldest commit the remote's main doesn't have was made, if there is one. */
+/**
+ * When the oldest commit the remote's main doesn't have was made, if there
+ * is one. Throws when git can't say: the tick logs it, and the rest of the
+ * snapshot goes on.
+ */
 const oldestUnpushed = async (
   repository: Repository
 ): Promise<Temporal.Instant | undefined> => {
   if (!(await repository.hasRemote())) return undefined;
-  const log = await repository.git([
-    'log',
-    '--format=%cI',
-    `${repository.remote}/${repository.main}..${repository.main}`,
-  ]);
-  const oldest = log.code === 0 ? log.stdout.trim().split('\n').at(-1) : '';
-  if (oldest === undefined || oldest === '') return undefined;
-  try {
-    return Temporal.Instant.from(oldest);
-  } catch {
-    return undefined;
-  }
+  const range = `${repository.remote}/${repository.main}..${repository.main}`;
+  const log = await repository.git(['log', '--format=%cI', range]);
+  if (log.code !== 0)
+    throw new Error(
+      `git log ${range} failed: ${log.stderr.trim().slice(0, 300)}`
+    );
+  const oldest = log.stdout.trim().split('\n').at(-1) ?? '';
+  return oldest === '' ? undefined : Temporal.Instant.from(oldest);
 };
 
 /**
@@ -366,7 +368,7 @@ export const stuckNow = async (context: Needs): Promise<readonly Finding[]> => {
   const now = clock.now();
   const statuses = await schedules.list();
   const watches = statuses.flatMap(({ name, schedule }) => {
-    const file = watched({ name, due: '', data: schedule.data });
+    const file = watchedFile(schedule.data);
     return file === undefined ? [] : [{ name, file }];
   });
   const seen = (await readJson(disk, heartbeat.paths.watches, FirstSeen)) ?? {};
@@ -390,12 +392,15 @@ export const stuckNow = async (context: Needs): Promise<readonly Finding[]> => {
     ...scheduleFindings(statuses),
     ...commitFindings({
       oldestUnpushed: await oldestUnpushed(repositoryOf(context)),
-      failingSince: commits?.failingSince(),
+      failingSince: commits.failingSince(),
     }),
     ...watchFindings(
       watches,
       Object.fromEntries(
-        watches.map((watch) => [watch.name, firstSeen[keyOf(watch)] ?? ''])
+        watches.flatMap((watch) => {
+          const at = firstSeen[keyOf(watch)];
+          return at === undefined ? [] : [[watch.name, at]];
+        })
       )
     ),
   ];
@@ -415,7 +420,7 @@ export const requestOf =
 export const beatOf = (
   context: Needs,
   wake: (prompt: string) => Promise<Woke>,
-  check: (prompt: string, stale: Stale) => Promise<Woke> = wake
+  check: (prompt: string, stale: Stale) => Promise<Woke>
 ): Beat => {
   const { config, heartbeat, disk, clock, log, people } = context;
   const repository = repositoryOf(context);

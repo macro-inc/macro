@@ -90,14 +90,9 @@ export const findingKey = (finding: Finding, now: Temporal.Instant): string =>
       : ageBucket(ageOf(now, finding.since))
   }`;
 
-const instant = (text: string | undefined): Temporal.Instant | undefined => {
-  if (text === undefined) return undefined;
-  try {
-    return Temporal.Instant.from(text);
-  } catch {
-    return undefined;
-  }
-};
+/** An instant the records hold; one that isn't throws, and the tick logs it. */
+const instant = (text: string | undefined): Temporal.Instant | undefined =>
+  text === undefined ? undefined : Temporal.Instant.from(text);
 
 const quoted = (label: string): string => JSON.stringify(label.slice(0, 80));
 
