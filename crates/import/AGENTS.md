@@ -687,9 +687,12 @@ build staged names no team and is written for the user's team at write
 start.
 A held object's `CrmRecord` marker and its finish go through
 `record_held_written` and `mark_held_imported` with a `HeldClaim` (the team and
-the job's `RunLease`): each statement checks that the row still holds the team
-claim and the run is still `importing` under a live lease for that lease, and
-never restores the claim. A write fenced out by a
+the job's `RunLease`): each first share-locks the run row and checks there
+that the run is still `importing` under that lease and not past its expiry
+by the clock, then locks the ledger row and checks the team claim, and never
+restores the claim. Adoption skips a run row held that way, and renewal,
+release, cancellation and settlement wait for it, so no lease change lands
+between the check and the write. A write fenced out by a
 teammate's takeover or a lapsed lease leaves the row importing (`fenced_out`)
 and files nothing; the teammate's write replays the same request.
 CRM keeps the receipts forever (`crates/crm/AGENTS.md`). A record recorded

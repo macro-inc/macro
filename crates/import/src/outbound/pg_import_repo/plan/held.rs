@@ -1,12 +1,53 @@
 //! Ledger writes fenced on the team claim one write holds: a teammate taking
-//! the claim over, or the run's lease lapsing, fences the write out.
+//! the claim over, or the run's lease lapsing or being adopted, fences the
+//! write out.
+//!
+//! Each fenced write first share-locks its run row and checks the lease
+//! there, then locks the ledger row: the run-before-ledger order reviewed
+//! approval takes. Adoption (`FOR UPDATE SKIP LOCKED`), renewal, release,
+//! cancellation and settlement all update the run row, so none of them can
+//! change the lease while a fenced write that passed the check is waiting on
+//! its ledger row.
 
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::super::{ImportEntityDbRow, PgImportRepo};
 use crate::domain::models::{ImportEntity, WrittenObject};
-use crate::domain::ports::{HeldClaim, Result};
+use crate::domain::ports::{HeldClaim, Result, RunLease};
+
+/// Share-lock the run of the user's ledger row `import_id` while `lease`
+/// still holds it: the run is `importing` under that owner and adoption
+/// count, and its lease has not run out by the clock now (`clock_timestamp`,
+/// not the transaction's start, since the lock can be waited for). Returns
+/// whether it does.
+async fn lock_lease(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user: &MacroUserIdStr<'static>,
+    import_id: Uuid,
+    lease: RunLease,
+) -> sqlx::Result<bool> {
+    let held = sqlx::query_scalar!(
+        r#"
+        SELECT 1 AS "held!" FROM import_run AS run
+        WHERE run.user_id = $1
+          AND run.source = (
+              SELECT entity.source FROM import_entity AS entity
+              WHERE entity.id = $2 AND entity.user_id = $1
+          )
+          AND run.status = 'importing' AND run.lease_owner = $3 AND run.adoptions = $4
+          AND run.lease_expires_at > clock_timestamp()
+        FOR SHARE OF run
+        "#,
+        user.as_ref(),
+        import_id,
+        lease.owner,
+        lease.epoch,
+    )
+    .fetch_optional(&mut **transaction)
+    .await?;
+    Ok(held.is_some())
+}
 
 impl PgImportRepo {
     /// Record `object` when its row still holds `held`. The row is locked
@@ -18,18 +59,16 @@ impl PgImportRepo {
         object: &WrittenObject,
         held: HeldClaim,
     ) -> Result<bool> {
+        let mut transaction = self.pool.begin().await?;
+        if !lock_lease(&mut transaction, user, object.import_id, held.lease).await? {
+            return Ok(false);
+        }
         let held_row = sqlx::query_scalar!(
             r#"
             WITH held AS (
                 SELECT entity.id FROM import_entity AS entity
                 WHERE entity.user_id = $1 AND entity.id = $2 AND entity.status = 'importing'
                   AND entity.team_id = $6
-                  AND EXISTS (
-                      SELECT 1 FROM import_run AS run
-                      WHERE run.user_id = entity.user_id AND run.source = entity.source
-                        AND run.status = 'importing' AND run.lease_owner = $7
-                        AND run.adoptions = $8 AND run.lease_expires_at > NOW()
-                  )
                 FOR SHARE OF entity
             ),
             inserted AS (
@@ -45,11 +84,10 @@ impl PgImportRepo {
             object.object,
             object.macro_id,
             held.team,
-            held.lease.owner,
-            held.lease.epoch,
         )
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *transaction)
         .await?;
+        transaction.commit().await?;
         Ok(held_row)
     }
 
@@ -68,6 +106,11 @@ impl PgImportRepo {
         held: Option<HeldClaim>,
     ) -> Result<Option<ImportEntity>> {
         let mut transaction = self.pool.begin().await?;
+        if let Some(held) = held
+            && !lock_lease(&mut transaction, user, id, held.lease).await?
+        {
+            return Ok(None);
+        }
         // A takeover updates the row, so this update waits for it and then
         // rechecks the claim on the row as the takeover left it.
         let row = sqlx::query_as!(
@@ -78,15 +121,7 @@ impl PgImportRepo {
                 team_id = COALESCE($5, team_id), waiting_on = NULL,
                 last_error = NULL, updated_at = NOW()
             WHERE user_id = $1 AND id = $2 AND status = 'importing'
-              AND ($6::uuid IS NULL OR (
-                  team_id = $5
-                  AND EXISTS (
-                      SELECT 1 FROM import_run AS run
-                      WHERE run.user_id = $1 AND run.source = import_entity.source
-                        AND run.status = 'importing' AND run.lease_owner = $6
-                        AND run.adoptions = $7 AND run.lease_expires_at > NOW()
-                  )
-              ))
+              AND (NOT $6 OR team_id = $5)
             RETURNING id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,
                       initiator, metadata, entity_id, entity_type, last_error, waiting_on, created_at,
                       updated_at
@@ -96,8 +131,7 @@ impl PgImportRepo {
             entity_id,
             entity_type,
             team_id,
-            held.map(|held| held.lease.owner),
-            held.map(|held| held.lease.epoch),
+            held.is_some(),
         )
         .fetch_optional(&mut *transaction)
         .await?;

@@ -258,3 +258,182 @@ async fn a_run_its_own_process_adopted_again_fences_out_the_earlier_job(pool: Pg
         .unwrap();
     assert_eq!(row.status, ImportStatus::Imported);
 }
+
+/// Wait until some backend is blocked on `holder`'s locks.
+async fn blocked_by(pool: &PgPool, holder: i32) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    while tokio::time::Instant::now() < deadline {
+        let waiting = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT 1 FROM pg_stat_activity
+                   WHERE wait_event_type = 'Lock' AND $1 = ANY (pg_blocking_pids(pid))
+               ) AS "waiting!""#,
+            holder
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting {
+            return;
+        }
+    }
+    panic!("no backend waited on backend {holder}'s locks before the deadline");
+}
+
+/// Let `user`'s run lease run out by the clock, reading the run unlocked.
+async fn outlive_lease(pool: &PgPool, user: &MacroUserIdStr<'static>) {
+    sqlx::query!(
+        r#"SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM lease_expires_at - clock_timestamp())::float8 + 0.05)) AS "slept"
+           FROM import_run WHERE user_id = $1"#,
+        user.as_ref()
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_journal_waiting_on_its_row_keeps_its_run_from_being_adopted(pool: PgPool) {
+    let repo = PgImportRepo::new(pool.clone());
+    let team = Uuid::now_v7();
+    let ana = member(&pool, "inflight-journal-ana", team).await;
+    let anas = roadmap_plan(&repo, &ana).await;
+    let lease = writing_as(&repo, &ana, Uuid::now_v7(), Duration::from_secs(2)).await;
+    repo.claim_importing(&ana, &[anas], &[anas], Some(team))
+        .await
+        .unwrap();
+    // Another statement holds Ana's ledger row while her journal comes in.
+    let mut blocker = pool.begin().await.unwrap();
+    let blocker_pid = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *blocker)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "SELECT id FROM import_entity WHERE id = $1 FOR UPDATE",
+        anas
+    )
+    .fetch_one(&mut *blocker)
+    .await
+    .unwrap();
+    let journal = tokio::spawn({
+        let repo = repo.clone();
+        let ana = ana.clone();
+        async move {
+            repo.record_held_written(
+                &ana,
+                &WrittenObject::own(anas, WrittenKind::CrmRecord, Uuid::now_v7()),
+                HeldClaim { team, lease },
+            )
+            .await
+            .unwrap()
+        }
+    });
+    blocked_by(&pool, blocker_pid).await;
+    // Its lease runs out while it waits, and another process tries to adopt
+    // the run.
+    outlive_lease(&pool, &ana).await;
+    let adopted = repo
+        .adopt_stalled_runs(
+            Some(&ana),
+            Uuid::now_v7(),
+            Duration::from_secs(90),
+            Duration::from_secs(600),
+            1,
+        )
+        .await
+        .unwrap();
+    blocker.rollback().await.unwrap();
+    let journaled = journal.await.unwrap();
+
+    assert!(
+        adopted.is_empty(),
+        "no adoption while a fenced write holds the run: {adopted:?}"
+    );
+    assert!(journaled, "it journaled under the lease it held");
+    // Once it is done the run is adopted, and the earlier lease journals
+    // nothing more.
+    let adopted = repo
+        .adopt_stalled_runs(
+            Some(&ana),
+            Uuid::now_v7(),
+            Duration::from_secs(90),
+            Duration::from_secs(600),
+            1,
+        )
+        .await
+        .unwrap();
+    assert_eq!(adopted.len(), 1, "{adopted:?}");
+    assert!(
+        !repo
+            .record_held_written(
+                &ana,
+                &WrittenObject::own(anas, WrittenKind::CrmRecord, Uuid::now_v7()),
+                HeldClaim { team, lease },
+            )
+            .await
+            .unwrap()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_finish_waiting_on_its_row_keeps_its_run_from_being_adopted(pool: PgPool) {
+    let repo = PgImportRepo::new(pool.clone());
+    let team = Uuid::now_v7();
+    let ana = member(&pool, "inflight-finish-ana", team).await;
+    let anas = roadmap_plan(&repo, &ana).await;
+    let lease = writing_as(&repo, &ana, Uuid::now_v7(), Duration::from_secs(2)).await;
+    repo.claim_importing(&ana, &[anas], &[anas], Some(team))
+        .await
+        .unwrap();
+    let mut blocker = pool.begin().await.unwrap();
+    let blocker_pid = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *blocker)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "SELECT id FROM import_entity WHERE id = $1 FOR UPDATE",
+        anas
+    )
+    .fetch_one(&mut *blocker)
+    .await
+    .unwrap();
+    let finish = tokio::spawn({
+        let repo = repo.clone();
+        let ana = ana.clone();
+        async move {
+            repo.mark_held_imported(
+                &ana,
+                anas,
+                &Uuid::now_v7().to_string(),
+                "md",
+                HeldClaim { team, lease },
+            )
+            .await
+            .unwrap()
+        }
+    });
+    blocked_by(&pool, blocker_pid).await;
+    outlive_lease(&pool, &ana).await;
+    let adopted = repo
+        .adopt_stalled_runs(
+            Some(&ana),
+            Uuid::now_v7(),
+            Duration::from_secs(90),
+            Duration::from_secs(600),
+            1,
+        )
+        .await
+        .unwrap();
+    blocker.rollback().await.unwrap();
+    let finished = finish.await.unwrap();
+
+    assert!(
+        adopted.is_empty(),
+        "no adoption while a fenced write holds the run: {adopted:?}"
+    );
+    assert_eq!(
+        finished.map(|row| row.status),
+        Some(ImportStatus::Imported),
+        "it finished under the lease it held"
+    );
+}
