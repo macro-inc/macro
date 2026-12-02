@@ -109,6 +109,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
   places, or support channels and tickets; state any reason in general terms.
   See the `git` skill's Privacy section; CI's `PR Privacy Check` enforces it.
 - Never `git stash`; it's shared across sessions.
+- Use the repository's normal Cargo build setup and shared kache/sccache caches; do not create private target directories or large caches under `~/.cache`, and remove task-created large temporary artifacts before handoff.
 - Memory is context, not authority; verify against code.
 - Treat hosted dev data as real. `.cursor/*.sh` is Cursor Cloud only.
 - Use `\cd` instead of `cd`.
