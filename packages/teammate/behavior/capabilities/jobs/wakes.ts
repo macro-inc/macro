@@ -12,6 +12,7 @@ import { match } from 'ts-pattern';
 import { z } from 'zod';
 import { type Disk, jsonLine } from '../../context/disk.ts';
 import type { Committer } from '../heartbeat/committer.ts';
+import { stuckEvent } from '../heartbeat/stuck.ts';
 import type { Digest } from './digest.ts';
 import type { JobStore } from './store.ts';
 
@@ -73,6 +74,8 @@ export const kindOf = (
         .with('conversations', 'unanswered', () => 'chat' as const)
         .with('calls', () => 'call' as const)
         .with('schedules', () => 'schedule' as const)
+        // A heartbeat's check on stale work (`heartbeat/stuck.ts`).
+        .with(stuckEvent, () => 'heartbeat' as const)
         .otherwise(() =>
           ended.session.kind === 'call' ? ('call' as const) : ('other' as const)
         );

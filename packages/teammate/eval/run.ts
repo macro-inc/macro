@@ -232,6 +232,15 @@ const agentEnvironment = (
     )
   );
 
+/** A reply run's conversation, from its event: the chat then holds it to one answer per place. */
+const replyingIn = (
+  event: Fixture['event']
+): { readonly replying?: string } => {
+  if (event.name !== 'conversations') return {};
+  const channelId: unknown = Reflect.get(Object(event.payload), 'channelId');
+  return typeof channelId === 'string' ? { replying: channelId } : {};
+};
+
 const crashed = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
@@ -304,6 +313,7 @@ export const runOnce = async (
     const built = world({
       seed: {
         ...fixture.seed,
+        ...replyingIn(fixture.event),
         handed: [
           ...fixture.seed.handed,
           ...(fixture.task === undefined ? [] : [fixture.task(site)]),

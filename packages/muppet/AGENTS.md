@@ -25,7 +25,9 @@ fails isn't run.
   of typed functions, and how scripts run (in the agent's process, or each in
   its own with `inSubprocess`).
 - `utilities/scripts/index.ts`: the type checker and loader for
-  scripts.
+  scripts; checking a script apart from running it (`scriptCheck`,
+  `sourceHash`); and a checker served on another thread
+  (`serveChecker`, `checkerClient`).
 - `utilities/greeting/index.ts`: a new agent's first hello, and the model
   for a utility that is a behavior with every port injected.
 - `examples/`: two small agents that run without credentials.

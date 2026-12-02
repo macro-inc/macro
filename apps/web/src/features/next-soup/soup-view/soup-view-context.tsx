@@ -44,7 +44,10 @@ import {
   type Query,
   type QueryStore,
 } from '@app/features/next-soup/filters/filter-store/query-store';
-import { useFeaturedDocuments } from '@app/features/next-soup/queries/featured-documents';
+import {
+  featuredRowReads,
+  useFeaturedRows,
+} from '@app/features/next-soup/queries/featured-rows';
 import {
   getViewPreset,
   type SoupViewSortMethod,
@@ -52,10 +55,9 @@ import {
 } from '@app/features/next-soup/sidebar/soup-filter-presets';
 import { createSearchState } from '@app/features/next-soup/soup-view/create-search-state';
 import {
-  featuredDocumentIds,
   featureSearchResults,
   rankBestMatches,
-  withFeaturedDocumentData,
+  withFeaturedRowData,
 } from '@app/features/next-soup/soup-view/featured-search-results';
 import {
   createTagFilter,
@@ -1243,10 +1245,25 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
   const itemsSource = () => soupItemsSource;
 
-  const featuredDocuments = ENABLE_FEATURED_SEARCH_RESULTS
-    ? useFeaturedDocuments(() =>
-        featuredDocumentIds(search.localFuzzyResults())
-      )
+  const [chatsShownFor, setChatsShownFor] = createSignal<string>();
+  const chatsFolded = () =>
+    chatsShownFor() !== search.localSearchText() &&
+    !soup.predicates.orIds().some((id) => id in SEARCH_INDEX_SEEDS) &&
+    operatorFilters()?.indexes?.length !== 1;
+
+  const featuredRows = ENABLE_FEATURED_SEARCH_RESULTS
+    ? (() => {
+        const reads = createMemo(() =>
+          featuredRowReads(search.localFuzzyResults(), {
+            searchView: activeListView() === 'search',
+            text: search.localSearchText(),
+            chatsFolded: chatsFolded(),
+          })
+        );
+        const listed = useFeaturedRows(() => reads().listed);
+        const unfolded = useFeaturedRows(() => reads().unfolded);
+        return () => [...listed(), ...unfolded()];
+      })()
     : () => [];
 
   const localDrafts = createLocalDraftSource(() => true);
@@ -1388,9 +1405,9 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         ];
       }
 
-      const local = withFeaturedDocumentData(
+      const local = withFeaturedRowData(
         search.localFuzzyResults(),
-        featuredDocuments()
+        featuredRows()
       );
       const service = shownServiceRows();
 
@@ -1576,7 +1593,6 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // Search leads with its best few name matches and folds the other chats
   // behind one row, unless it is narrowed to one kind; other views feature
   // every name match.
-  const [chatsShownFor, setChatsShownFor] = createSignal<string>();
   const featuredSearch = createLazyMemo(() => {
     if (!ENABLE_FEATURED_SEARCH_RESULTS || !search.isSearching()) return;
     const entities = baseEntities();
@@ -1590,11 +1606,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       search.localFuzzyResults().filter((entity) => shown.has(entity.id)),
       search.localSearchText()
     );
-    const fold =
-      chatsShownFor() !== search.localSearchText() &&
-      !soup.predicates.orIds().some((id) => id in SEARCH_INDEX_SEEDS) &&
-      operatorFilters()?.indexes?.length !== 1;
-    if (!fold)
+    if (!chatsFolded())
       return {
         ...featureSearchResults(
           entities,

@@ -9,6 +9,7 @@ import {
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { invalidateAiBillingSummary } from '../auth';
+import { userNameCache } from '../auth/user-name-cache-runtime';
 import { queryClient } from '../client';
 import { computerKeys } from '../computers/keys';
 import { invalidateHarnesses } from '../harnesses/harnesses';
@@ -182,8 +183,12 @@ export function useRemoveTeamAgentMutation() {
     gcTime: 0,
     retry: false,
     mutationFn: removeTeamAgent,
-    onSuccess: (_data: void, vars: RemoveTeamAgentArgs) =>
-      forgetAgent(vars.teamId, vars.userId),
+    onSuccess: (_data: void, vars: RemoveTeamAgentArgs) => {
+      forgetAgent(vars.teamId, vars.userId);
+      // Its account is now deactivated: read its name again, so its DM says
+      // Removed at once rather than when the cached name goes stale.
+      userNameCache().control(vars.userId).refetch();
+    },
     onSettled: (
       _data: void | undefined,
       _error: Error | null,

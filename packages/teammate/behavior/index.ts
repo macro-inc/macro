@@ -22,6 +22,8 @@ import {
 } from './capabilities/captcha/index.ts';
 import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
+import { credentialsContext } from './capabilities/credentials/context.ts';
+import { credentialsCapabilities } from './capabilities/credentials/index.ts';
 import { gitCapabilities } from './capabilities/git/index.ts';
 import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
@@ -44,7 +46,8 @@ import { laterCapabilities } from './capabilities/later/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
 import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
 import { memoryCapabilities } from './capabilities/memory/index.ts';
-import type { PeopleClaude } from './capabilities/people/ask.ts';
+import { migrationsContext } from './capabilities/migrations/context.ts';
+import { migrationsCapabilities } from './capabilities/migrations/index.ts';
 import {
   type PeopleContext,
   peopleContext,
@@ -54,6 +57,7 @@ import { secretsContext } from './capabilities/secrets/context.ts';
 import {
   type Needs as SecretsNeeds,
   secretsCapabilities,
+  storeSecret,
 } from './capabilities/secrets/index.ts';
 import { selfCapabilities } from './capabilities/self/index.ts';
 import { skillsContext } from './capabilities/skills/context.ts';
@@ -74,20 +78,24 @@ import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
+import type { Side } from './context/side.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
+import { credentialsHandlers } from './events/handlers/credentials.ts';
 import { diagnosisHandlers } from './events/handlers/diagnose.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
 import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
+import { migrationsHandlers } from './events/handlers/migrations.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
 import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
+import { credentialsSources } from './events/sources/credentials.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
@@ -100,8 +108,8 @@ const cleanStopFile = 'clean-stop.json';
 export const assistant = (
   base: Base,
   agent: Agent,
-  /** How areas other than the wake run Claude Code: as a wake does. */
-  claude: PeopleClaude,
+  /** How areas ask a model one question, outside a wake (`context/side.ts`). */
+  side: Side,
   /** The agent's own capabilities, from its repository (`context/own.ts`). */
   own: readonly Module[],
   /** Restarts the agent onto code that landed; none outside a supervisor. */
@@ -148,20 +156,19 @@ export const assistant = (
     restart,
   });
   // The one committer of what the library writes to the repository (jobs,
-  // sessions): batched and paced, under the same git lock as every commit.
+  // digests, each area's records; never the agent's own changes, which it
+  // commits with git's commit): batched and paced, under the same git lock
+  // as every commit.
   // Only the agent's own process asks it: a script's process ends too soon.
+  const repository = () =>
+    repositoryOf({
+      ...base,
+      ...heartbeat.decorations,
+      schedules: scheduled.decorations.schedules,
+      chat: chat.decorations.chat,
+    });
   const commits = committer({
-    commit: (message) =>
-      commit(
-        repositoryOf({
-          ...base,
-          ...heartbeat.decorations,
-          schedules: scheduled.decorations.schedules,
-          chat: chat.decorations.chat,
-        }),
-        message,
-        limits.commitLockWait
-      ),
+    commit: (message) => commit(repository(), message, limits.commitLockWait),
     clock: base.clock,
     // The log is where the committer reports; a line that can't be written
     // has nowhere else to go, and must not reject unobserved.
@@ -177,18 +184,26 @@ export const assistant = (
     heartbeat.decorations.heartbeat.lock,
     bootRecord
   );
-  const people = peopleContext(base, chat.decorations, claude);
+  const people = peopleContext(base, chat.decorations, side);
   const calls = callsContext(base, {
     chat: chat.decorations.chat,
     work: later.decorations.work,
     people: people.decorations.people,
+    side,
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);
-  const browser = browserContext(base);
-  const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
+  // A value the browser reads in this process (saveToVault) is stored here.
+  const browser = browserContext(base, (input) =>
+    storeSecret({ ...base, ...secrets.decorations }, input)
+  );
+  const captcha = captchaContext(base, browser.decorations.browser);
+  const credentials = credentialsContext(base);
+  const credentialsEvents = credentialsSources(credentials.decorations);
   const mailbox = mailboxContext(base);
+  // Answers to brain migrations are committed under the same git lock.
+  const migrations = migrationsContext(base, repository);
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
   const skills = skillsContext(base, {
@@ -202,7 +217,7 @@ export const assistant = (
       );
       return answer.outcome === 'solved' || answer.outcome === 'noChallenge';
     },
-    claude,
+    side,
     decide: chat.decorations.chat.decide,
     schedules: scheduled.decorations.schedules,
   });
@@ -241,7 +256,7 @@ export const assistant = (
     .use(heartbeatCapabilities)
     .use(gitCapabilities)
     .use(selfCapabilities)
-    .use(heartbeatHandlers(scheduled))
+    .use(heartbeatHandlers(scheduled, heartbeat))
     .use(tools)
     .use(toolsCapabilities)
     .use(calls)
@@ -255,8 +270,21 @@ export const assistant = (
     .use(secrets)
     .use(secretsCapabilities)
     .use(secretsHandlers(scheduled))
+    .use(credentials)
+    .use(credentialsEvents)
+    .use(credentialsCapabilities)
+    .use(credentialsHandlers(credentialsEvents))
     .use(mailbox)
     .use(mailboxCapabilities)
+    .use(migrations)
+    .use(migrationsCapabilities)
+    .use(
+      migrationsHandlers(
+        scheduled,
+        booted,
+        migrations.sources.migrationsAvailable
+      )
+    )
     .use(skills)
     .use(skillsCapabilities)
     .use(telemetry)

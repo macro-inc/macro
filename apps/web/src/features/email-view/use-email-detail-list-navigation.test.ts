@@ -10,10 +10,21 @@ const mocks = vi.hoisted(() => ({
   failure: vi.fn(),
   loadMore: vi.fn(),
   focus: vi.fn(),
-  requestReaderFocus: vi.fn(),
   setAnchor: vi.fn(),
+  readerScopeActive: vi.fn(),
+  splitActive: vi.fn(),
 }));
 vi.mock('./email-view-context', () => ({ useEmailView: mocks.view }));
+vi.mock('@components/app/split-layout/layoutUtils', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@components/app/split-layout/layoutUtils')
+  >()),
+  useSplitPanel: () => ({ isPanelActive: mocks.splitActive }),
+}));
+vi.mock('@core/hotkey/utils', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@core/hotkey/utils')>()),
+  isScopeInActiveBranch: mocks.readerScopeActive,
+}));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: mocks.failure },
 }));
@@ -22,7 +33,10 @@ vi.mock(
   async () => await import('@app/components/list/use-list-detail-navigation')
 );
 const disposals: (() => void)[] = [];
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.splitActive.mockReturnValue(true);
+});
 afterEach(() => {
   for (const dispose of disposals.splice(0)) dispose();
 });
@@ -54,6 +68,7 @@ function setup(
       error: () => undefined,
     },
     openThread: mocks.open,
+    threadShownElsewhere: () => true,
     list: {
       focus: { set: mocks.focus, key: cursor },
       selection: { setAnchor: mocks.setAnchor },
@@ -66,13 +81,7 @@ function setup(
     if (!options.inPane) return useEmailDetailListNavigation(threadId);
     let inPane!: ReturnType<typeof useEmailDetailListNavigation>;
     EmailReaderPaneContext.Provider({
-      value: {
-        hotkeyScope: 'email-reader',
-        focusList: () => {},
-        focusRequest: () => undefined,
-        requestFocus: mocks.requestReaderFocus,
-        clearFocusRequest: () => {},
-      },
+      value: { hotkeyScope: 'email-reader', focusList: () => {} },
       get children() {
         inPane = useEmailDetailListNavigation(threadId);
         return null;
@@ -212,7 +221,7 @@ describe('email reminder navigation', () => {
 });
 
 describe('Undo of a done from a thread that replaced the list', () => {
-  it('reopens the thread and puts the cursor back on its row', async () => {
+  it('reopens the thread with the keyboard and puts the cursor back on its row', async () => {
     const { navigation, setRows, setThreadId, disposeNavigation } = setup([
       'a',
       'b',
@@ -232,7 +241,7 @@ describe('Undo of a done from a thread that replaced the list', () => {
 
     expect(mocks.open).toHaveBeenLastCalledWith(
       { id: 'b', fallbackName: 'b' },
-      { replace: false }
+      { replace: false, takeKeyboard: true, keepActive: false }
     );
     setRows(['a', 'b', 'c']);
     await vi.waitFor(() =>
@@ -243,6 +252,30 @@ describe('Undo of a done from a thread that replaced the list', () => {
     );
     expect(mocks.setAnchor).toHaveBeenLastCalledWith('row:b');
   });
+
+  it('leaves the keyboard in the split an Undo was made from', async () => {
+    const { navigation, setRows, setThreadId, disposeNavigation } = setup([
+      'a',
+      'b',
+      'c',
+    ]);
+    let navigateBack: (() => void) | undefined;
+    await navigation.markDone?.((options) => {
+      navigateBack = options?.navigateBack;
+      setRows(['a', 'c']);
+      return true;
+    });
+    setThreadId('c');
+    disposeNavigation();
+    mocks.splitActive.mockReturnValue(false);
+
+    navigateBack?.();
+
+    expect(mocks.open).toHaveBeenLastCalledWith(
+      { id: 'b', fallbackName: 'b' },
+      { replace: false, takeKeyboard: false, keepActive: true }
+    );
+  });
 });
 
 describe('thread navigation in the reading pane', () => {
@@ -252,7 +285,7 @@ describe('thread navigation in the reading pane', () => {
     await vi.waitFor(() =>
       expect(mocks.open).toHaveBeenLastCalledWith(
         { id: 'c', fallbackName: 'c' },
-        { replace: true, keepActive: true }
+        { replace: true, keepActive: true, takeKeyboard: true }
       )
     );
     expect(mocks.focus).toHaveBeenLastCalledWith('row:c', {
@@ -295,9 +328,8 @@ describe('thread navigation in the reading pane', () => {
 
     expect(mocks.open).toHaveBeenLastCalledWith(
       { id: 'b', fallbackName: 'b' },
-      { replace: true }
+      { replace: true, takeKeyboard: true, keepActive: false }
     );
-    expect(mocks.requestReaderFocus).toHaveBeenCalledWith('b');
     expect(mocks.focus).not.toHaveBeenCalled();
     setRows(['a', 'b', 'c']);
     await vi.waitFor(() =>
@@ -326,7 +358,6 @@ describe('thread navigation in the reading pane', () => {
     setRows(['a', 'b', 'c']);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(mocks.requestReaderFocus).not.toHaveBeenCalled();
     expect(mocks.focus).not.toHaveBeenCalled();
   });
 
@@ -346,5 +377,80 @@ describe('thread navigation in the reading pane', () => {
     setRows(['a', 'b', 'c']);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(mocks.focus).not.toHaveBeenCalled();
+  });
+
+  it('hands the keyboard to the thread j opens', async () => {
+    const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
+    navigation.next();
+    await vi.waitFor(() =>
+      expect(mocks.open).toHaveBeenCalledExactlyOnceWith(
+        { id: 'c', fallbackName: 'c' },
+        expect.objectContaining({ takeKeyboard: true })
+      )
+    );
+  });
+
+  it('hands the keyboard to the thread a done moves on to', async () => {
+    const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
+    const archiveThread = vi.fn(() => true);
+
+    await expect(navigation.markDone(archiveThread)).resolves.toBe(true);
+
+    expect(mocks.open).toHaveBeenCalledExactlyOnceWith(
+      { id: 'c', fallbackName: 'c' },
+      { replace: true, keepActive: true, takeKeyboard: true }
+    );
+  });
+
+  it('leaves the keyboard where it went while the step waited', async () => {
+    const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
+    const elsewhere = document.body.appendChild(
+      document.createElement('input')
+    );
+    disposals.push(() => elsewhere.remove());
+    elsewhere.focus();
+    mocks.readerScopeActive.mockReturnValue(false);
+
+    navigation.next();
+
+    await vi.waitFor(() =>
+      expect(mocks.open).toHaveBeenCalledExactlyOnceWith(
+        { id: 'c', fallbackName: 'c' },
+        expect.objectContaining({ takeKeyboard: false })
+      )
+    );
+  });
+
+  it('leaves the keyboard to the split that was clicked while the step waited', async () => {
+    const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
+    mocks.splitActive.mockReturnValue(false);
+
+    navigation.next();
+
+    await vi.waitFor(() =>
+      expect(mocks.open).toHaveBeenCalledExactlyOnceWith(
+        { id: 'c', fallbackName: 'c' },
+        expect.objectContaining({ takeKeyboard: false })
+      )
+    );
+  });
+
+  it('hands the keyboard on while the reader still has it', async () => {
+    const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
+    const button = document.body.appendChild(document.createElement('button'));
+    disposals.push(() => button.remove());
+    button.focus();
+    mocks.readerScopeActive.mockImplementation(
+      (scope: string) => scope === 'email-reader'
+    );
+
+    navigation.next();
+
+    await vi.waitFor(() =>
+      expect(mocks.open).toHaveBeenCalledExactlyOnceWith(
+        { id: 'c', fallbackName: 'c' },
+        expect.objectContaining({ takeKeyboard: true })
+      )
+    );
   });
 });

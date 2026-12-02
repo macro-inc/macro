@@ -92,6 +92,9 @@ export const variables = {
   webAppUrl: 'MUPPET_WEB_APP_URL',
   /** The computer's Chromium's DevTools, which the browser capability drives. */
   browser: 'MUPPET_BROWSER_CDP_URL',
+  /** Set only in a script's process: the wake it runs in, and the tool call that ran it. */
+  wake: 'MUPPET_WAKE_ID',
+  invocation: 'MUPPET_INVOCATION_ID',
 } as const;
 
 /**
@@ -132,6 +135,11 @@ export type Startup = {
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser. */
   readonly browserEndpoint: string;
+  /** In a script's process run by a wake's tool call: which, so its side effects are recorded in that run's session. */
+  readonly invocation?: {
+    readonly wakeId: string;
+    readonly invocationId: string;
+  };
 };
 
 /** Set by systemd when the unit loads credentials (`LoadCredential=`). */
@@ -303,8 +311,19 @@ export const startup = (
           ? []
           : hiding(hidden, harnessd),
       browserEndpoint: browser,
+      ...invocationOf(environment),
     },
   };
+};
+
+const invocationOf = (
+  environment: Environment
+): Pick<Startup, 'invocation'> => {
+  const wakeId = given(environment, variables.wake);
+  const invocationId = given(environment, variables.invocation);
+  return wakeId === undefined || invocationId === undefined
+    ? {}
+    : { invocation: { wakeId, invocationId } };
 };
 
 /** The files the running agent tells its launcher through: only `cli.ts run` needs them. */

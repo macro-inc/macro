@@ -33,13 +33,13 @@ import {
   type Target,
   wrapped,
 } from './browse.ts';
+import type { BrowserEvent } from './events.ts';
 import {
   type FieldKind,
   fieldRefs,
   type Observed,
   observe,
 } from './fast/observe.ts';
-import type { BrowserEvent } from './events.ts';
 import { readWithin, writeWithin } from './files.ts';
 
 /** How long an action waits for its element before it fails with the page as it is. */
@@ -129,6 +129,9 @@ const unlessNavigated = (error: unknown): void => {
     throw error;
 };
 
+/** What a snapshot shows in place of a hidden value: the code the fast loop typed. */
+const hiddenValue = '…[hidden: the code from your mailbox]';
+
 /** What a field takes, from its `type`, `autocomplete` and `inputmode`: never typed by a model when a password. */
 const fieldKind = async (field: Locator): Promise<FieldKind | undefined> => {
   const [type, autocomplete, inputMode] = await Promise.all([
@@ -155,6 +158,9 @@ const ViewportSchema = z.object({ width: z.number(), height: z.number() });
 
 /** A role the snapshot named, as Playwright's getByRole takes it. */
 const RoleSchema = z.custom<AriaRole>((value) => typeof value === 'string');
+
+/** Elements whose value is their `value`, not their text. */
+const formFields: readonly string[] = ['input', 'textarea', 'select'];
 
 /** Opens the session; nothing connects until the first step. */
 export const browserSession = ({
@@ -362,10 +368,13 @@ export const browserSession = ({
     {
       snapshot = true,
       from = live.page,
+      hidden = [],
     }: {
       readonly snapshot?: boolean;
       /** The tab the result describes: the one its data came from. */
       readonly from?: Page;
+      /** Values the snapshot shows as `hiddenValue`. */
+      readonly hidden?: readonly string[];
     } = {}
   ): Promise<Seen> => {
     const page = from;
@@ -392,7 +401,11 @@ export const browserSession = ({
       return seen(live, more, { snapshot: false, from: page });
     // Masked before it is cut or written: a cut can't split a token, and the
     // file the agent reads has none either. `step` counts them on its span.
-    const { value: full, count: snapshotMasked } = maskSecrets(taken);
+    const { value: masked, count: snapshotMasked } = maskSecrets(taken);
+    const full = hidden.reduce(
+      (text, value) => text.replaceAll(value, hiddenValue),
+      masked
+    );
     live.snapshots++;
     if (full.length <= mostSnapshot)
       return { ...base, ...events(), snapshot: full, snapshotMasked };
@@ -622,9 +635,8 @@ export const browserSession = ({
       const same = await node
         .and(
           page.getByRole(role, {
-            ...(act.expect.name === ''
-              ? {}
-              : { name: act.expect.name, exact: true }),
+            name: act.expect.name,
+            exact: true,
           })
         )
         .count();
@@ -699,7 +711,7 @@ export const browserSession = ({
           page.goto(action.url, { timeout: navigationTimeoutMs })
         );
       case 'snapshot':
-        return seen(live);
+        return seen(live, {}, { hidden: action.hidden ?? [] });
       case 'click':
         return act(live, (page) =>
           action.double === true
@@ -853,27 +865,49 @@ export const browserSession = ({
   // One step at a time: two scripts' steps on one tab would take each other's
   // events, dialogs and current tab.
   let queue: Promise<unknown> = Promise.resolve();
-  const one = async (
-    action: Step,
+  const inTurn = <Value>(
+    work: (live: Live) => Promise<Value>,
     ready?: () => Promise<void>
-  ): Promise<Seen> => {
-    const live = await session();
-    await current(live);
-    // Its turn has come: who drives may have changed while it waited.
-    await ready?.();
-    return run(live, action);
+  ): Promise<Value> => {
+    const one = async (): Promise<Value> => {
+      const live = await session();
+      await current(live);
+      // Its turn has come: who drives may have changed while it waited.
+      await ready?.();
+      return work(live);
+    };
+    const next = queue.then(one, one);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+
+  /**
+   * The value of a field (an input's value, else its text) on the current
+   * tab: for the agent's own process to store in the vault, never to return
+   * to a script or the model.
+   */
+  const fieldValue = async (live: Live, target: Target): Promise<string> => {
+    await refuseWhileDialog(live);
+    const locator = locate(live.page, target);
+    // A form field holds its value; anything else (a token shown as text)
+    // holds it as its text.
+    const element = await locator.evaluate(
+      (found: { readonly localName: string }) => found.localName,
+      undefined,
+      { timeout: actionTimeoutMs }
+    );
+    return formFields.includes(element)
+      ? locator.inputValue({ timeout: actionTimeoutMs })
+      : locator.innerText({ timeout: actionTimeoutMs });
   };
 
   return {
     /** Does one step on the current tab, after any step already running. */
-    step: (action: Step, ready?: () => Promise<void>): Promise<Seen> => {
-      const next = queue.then(
-        () => one(action, ready),
-        () => one(action, ready)
-      );
-      queue = next.catch(() => undefined);
-      return next;
-    },
+    step: (action: Step, ready?: () => Promise<void>): Promise<Seen> =>
+      inTurn((live) => run(live, action), ready),
+    /** Reads one element's value, in turn with the steps. Never for a script or the model. */
+    read: (target: Target, ready?: () => Promise<void>): Promise<string> =>
+      inTurn((live) => fieldValue(live, target), ready),
     /** Disconnects; the browser keeps running. */
     close: async () => {
       const current = live;
