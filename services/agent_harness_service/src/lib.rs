@@ -2404,6 +2404,10 @@ pub async fn run() -> anyhow::Result<()> {
         feature_flags.clone(),
     )
     .await?;
+    let teammate_rate = computers::billing::rate_router(
+        pool.clone(),
+        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+    );
     let screen_router = computer_operator.as_ref().map(|operator| {
         computers::screen::router(computers::screen::ScreenRoutes {
             screens: Arc::clone(&screens),
@@ -2453,12 +2457,13 @@ pub async fn run() -> anyhow::Result<()> {
             .with_coding_agents(coding_agents)
             .with_claude_access(match &computer_operator {
                 Some(operator) => computer_claude
+                    .merge(teammate_rate)
                     .merge(computers::moves::router(
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
                     .merge(screen_router.unwrap_or_default()),
-                None => computer_claude,
+                None => computer_claude.merge(teammate_rate),
             })
             .with_capabilities(capabilities)
             .with_voices(voices)

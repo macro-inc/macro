@@ -848,6 +848,7 @@ dependencies = [
  "unfurl_service",
  "universal_input",
  "url",
+ "usage_ledger",
  "user_api_key",
  "utoipa",
  "utoipa-swagger-ui",
@@ -23000,6 +23001,7 @@ dependencies = [
  "strum 0.27.2",
  "thiserror 2.0.18",
  "tracing",
+ "utoipa",
  "uuid",
  "workspace-hack",
 ]

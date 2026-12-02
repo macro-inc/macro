@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use super::{FakeError, FakeRepo};
 use crate::domain::ids::ComputerId;
 use crate::domain::ports::UsageHistory;
-use crate::domain::usage::{StoredSample, UsageSample, minute_of};
+use crate::domain::usage::{StoredSample, TeammateComputer, UsageSample, minute_of};
 
 impl UsageHistory for FakeRepo {
     type Err = FakeError;
@@ -40,20 +40,24 @@ impl UsageHistory for FakeRepo {
         Ok(kept)
     }
 
-    async fn record_awake(
+    async fn teammate_computers(
         &self,
-        sampled_at: DateTime<Utc>,
         computers: &[ComputerId],
-    ) -> Result<(), FakeError> {
-        let minute = minute_of(sampled_at);
+    ) -> Result<Vec<TeammateComputer>, FakeError> {
         let known = self.computers.lock().unwrap();
-        let mut awake = self.awake.lock().unwrap();
-        for computer_id in computers {
-            if known.contains_key(computer_id) {
-                awake.insert((*computer_id, minute));
-            }
-        }
-        Ok(())
+        let agents = self.agents.lock().unwrap();
+        let mut teammates: Vec<TeammateComputer> = computers
+            .iter()
+            .filter_map(|computer_id| {
+                Some(TeammateComputer {
+                    computer_id: *computer_id,
+                    team_id: known.get(computer_id)?.team_id,
+                    agent: agents.get(computer_id)?.clone(),
+                })
+            })
+            .collect();
+        teammates.sort_by_key(|teammate| teammate.computer_id.as_uuid());
+        Ok(teammates)
     }
 
     async fn usage_since(

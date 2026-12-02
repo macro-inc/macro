@@ -1,6 +1,8 @@
 use super::*;
 use crate::domain::ports::UsageHistory;
-use crate::domain::usage::{StoredSample, UsageSample};
+use crate::domain::usage::{StoredSample, TeammateComputer, UsageSample};
+use macro_user_id::cowlike::CowLike;
+use macro_user_id::user_id::MacroUserIdStr;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_computer_keeps_one_reading_per_minute_and_old_ones_are_pruned(pool: PgPool) {
@@ -104,41 +106,33 @@ async fn a_computer_keeps_one_reading_per_minute_and_old_ones_are_pruned(pool: P
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn awake_minutes_are_kept_once_per_minute_per_hour(pool: PgPool) {
+async fn only_computers_that_run_a_teammate_are_billed_for_being_awake(pool: PgPool) {
     insert_team(&pool).await;
     let repo = PgComputerRepo::new(pool.clone(), policy());
     host(&repo, "awake-test", 64, 0, 2).await;
-    let first = bought(&repo, 1).await.id;
-    let second = bought(&repo, 2).await.id;
+    let teammate = bought(&repo, 1).await.id;
+    let person = bought(&repo, 2).await.id;
     let unknown = ComputerId::new_from_uuid(Uuid::from_u128(99));
-    let noon = now();
-
-    // Two replicas in the same minute, then the next minute, then the next hour.
-    for at in [
-        noon + Duration::seconds(5),
-        noon + Duration::seconds(15),
-        noon + Duration::seconds(65),
-        noon + Duration::minutes(61),
-    ] {
-        repo.record_awake(at, &[first, unknown]).await.unwrap();
-    }
-    repo.record_awake(noon + Duration::seconds(5), &[second])
-        .await
-        .unwrap();
-
-    let rows = sqlx::query!(
-        r#"SELECT computer_id, hour, bit_count(minutes) AS "awake!" FROM hosted_runtime_awake_hour ORDER BY computer_id, hour"#
+    sqlx::query!(
+        "UPDATE hosted_runtime SET agent_user_id = 'macro|owner@example.com' WHERE id = $1",
+        teammate.as_uuid(),
     )
-    .fetch_all(&pool)
+    .execute(&pool)
     .await
     .unwrap();
-    let of = |computer: ComputerId| -> Vec<i64> {
-        rows.iter()
-            .filter(|row| row.computer_id == computer.as_uuid())
-            .map(|row| row.awake)
-            .collect()
-    };
-    assert_eq!(of(first), vec![2, 1]);
-    assert_eq!(of(second), vec![1]);
-    assert!(of(unknown).is_empty(), "the unknown guest is skipped");
+
+    let teammates = repo
+        .teammate_computers(&[person, teammate, unknown])
+        .await
+        .unwrap();
+    assert_eq!(
+        teammates,
+        vec![TeammateComputer {
+            computer_id: teammate,
+            team_id: TEAM,
+            agent: MacroUserIdStr::parse_from_str("macro|owner@example.com")
+                .unwrap()
+                .into_owned(),
+        }]
+    );
 }

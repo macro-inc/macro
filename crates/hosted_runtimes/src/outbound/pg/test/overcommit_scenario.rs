@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use crate::domain::enrollment::EnrollmentGeneration;
-use crate::domain::fakes::{FakeSetupNotices, FixedDeployment, MovingClock};
+use crate::domain::fakes::{FakeAwakeMeter, FakeSetupNotices, FixedDeployment, MovingClock};
 use crate::domain::image::GuestImage;
 use crate::domain::models::{ControlPlaneId, HostName, HostRecord};
 use crate::domain::operator::{ComputerOperator, Wake};
@@ -420,6 +420,7 @@ async fn a_purchase_burst_spreads_over_hosts_and_pressure_hibernates_only_idle_c
             .unwrap();
     }
     let in_use = Arc::new(InUse::default());
+    let meter = Arc::new(FakeAwakeMeter::default());
     let operator: Operator = ComputerOperator::start(
         repo.clone(),
         fleets,
@@ -427,6 +428,7 @@ async fn a_purchase_burst_spreads_over_hosts_and_pressure_hibernates_only_idle_c
         FakeSetupNotices::default(),
         Arc::clone(&clock),
         Arc::new(FixedDeployment),
+        Arc::clone(&meter) as Arc<dyn crate::domain::ports::AwakeMeter>,
     )
     .await
     .unwrap()
@@ -489,6 +491,14 @@ async fn a_purchase_burst_spreads_over_hosts_and_pressure_hibernates_only_idle_c
     // Host a's guests grow to 4 GiB each: 4 + 12 * 4 = 52 GiB, over its
     // 51.2 GiB (80%) high watermark. Two of them are in use.
     let pressured = &placed[&hosts["sim-a"]];
+    // The first of them runs a teammate: its awake minutes are billed.
+    sqlx::query!(
+        "UPDATE hosted_runtime SET agent_user_id = 'macro|owner@example.com' WHERE id = $1",
+        pressured[0].as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     in_use
         .0
         .lock()
@@ -509,6 +519,11 @@ async fn a_purchase_burst_spreads_over_hosts_and_pressure_hibernates_only_idle_c
     // Sixteen quiet minutes later relief hibernates the idlest until a is
     // under its 44.8 GiB (70%) low watermark: two 4 GiB guests.
     clock.advance(Duration::minutes(16));
+    // The ledger is down for this pass: readings are still kept, and the
+    // teammate's minute waits for the next pass.
+    meter
+        .failing
+        .store(true, std::sync::atomic::Ordering::SeqCst);
     a.grow(4 * GIB, 1);
     b.grow(2 * GIB, 1);
     c.grow(2 * GIB, 1);
@@ -528,6 +543,10 @@ async fn a_purchase_burst_spreads_over_hosts_and_pressure_hibernates_only_idle_c
         .unwrap();
         assert_eq!(marked, Some(clock.now()));
     }
+    assert!(meter.billed.lock().unwrap().is_empty());
+    meter
+        .failing
+        .store(false, std::sync::atomic::Ordering::SeqCst);
     // The next pass measures 44 GiB: no more relief, and a admits again.
     operator.overcommit().await.unwrap();
     assert_eq!(a.state.lock().unwrap().hibernated.len(), 2);
@@ -553,16 +572,18 @@ async fn a_purchase_burst_spreads_over_hosts_and_pressure_hibernates_only_idle_c
                 && reading.cpu_usage_microseconds == 2_000_000),
         "{readings:?}"
     );
-    // And kept those guests' awake minutes for billing: at least the minutes
-    // they were read in.
-    let awake = sqlx::query_scalar!(
-        r#"SELECT COALESCE(sum(bit_count(minutes)), 0)::bigint AS "awake!" FROM hosted_runtime_awake_hour WHERE computer_id = ANY($1)"#,
-        &pressured.iter().map(|id| id.as_uuid()).collect::<Vec<_>>(),
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert!(awake >= 12, "{awake}");
+    // And billed the teammate's awake minute once, on the pass after the
+    // failed one, for the minute it was awake; the others run no teammate.
+    assert_eq!(
+        meter
+            .billed
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(minute, computer)| (*minute, computer.computer_id, computer.team_id))
+            .collect::<Vec<_>>(),
+        vec![(clock.now(), pressured[0], TEAM)]
+    );
 
     // Its team powers one on: it wakes through the admission it freed.
     assert_eq!(
@@ -633,6 +654,7 @@ async fn a_wake_storm_restores_through_the_hosts_bounded_queue(pool: PgPool) {
             FakeSetupNotices::default(),
             Arc::clone(&clock),
             Arc::new(FixedDeployment),
+            Arc::new(FakeAwakeMeter::default()),
         )
         .await
         .unwrap(),

@@ -6,7 +6,9 @@ use chrono::{DateTime, Utc};
 use super::{PgComputerError, PgComputerRepo};
 use crate::domain::ids::ComputerId;
 use crate::domain::ports::UsageHistory;
-use crate::domain::usage::{StoredSample, UsageSample, minute_of};
+use crate::domain::usage::{StoredSample, TeammateComputer, UsageSample, minute_of};
+use macro_user_id::cowlike::CowLike;
+use macro_user_id::user_id::MacroUserIdStr;
 
 impl UsageHistory for PgComputerRepo {
     type Err = PgComputerError;
@@ -54,35 +56,41 @@ impl UsageHistory for PgComputerRepo {
         Ok(kept)
     }
 
-    #[tracing::instrument(name = "computer.usage.record_awake", skip_all, fields(computers = computers.len()), err)]
-    async fn record_awake(
+    #[tracing::instrument(name = "computer.usage.teammate_computers", skip_all, fields(computers = computers.len(), teammates = tracing::field::Empty), err)]
+    async fn teammate_computers(
         &self,
-        sampled_at: DateTime<Utc>,
         computers: &[ComputerId],
-    ) -> Result<(), PgComputerError> {
-        let minute = minute_of(sampled_at);
+    ) -> Result<Vec<TeammateComputer>, PgComputerError> {
         let computer_ids: Vec<uuid::Uuid> = computers
             .iter()
             .map(|computer_id| computer_id.as_uuid())
             .collect();
-        // One bit per minute of the hour: setting it again changes nothing.
-        // The join skips guests this database has no computer for.
-        sqlx::query!(
+        let rows = sqlx::query!(
             r#"
-            INSERT INTO hosted_runtime_awake_hour (computer_id, hour, minutes)
-            SELECT hosted_runtime.id, date_trunc('hour', $1::timestamptz),
-                   set_bit(B'0'::bit(60), extract(minute FROM $1::timestamptz)::int, 1)
-            FROM UNNEST($2::uuid[]) AS awake(computer_id)
-            JOIN hosted_runtime ON hosted_runtime.id = awake.computer_id
-            ON CONFLICT (computer_id, hour)
-            DO UPDATE SET minutes = hosted_runtime_awake_hour.minutes | EXCLUDED.minutes
+            SELECT id, team_id, agent_user_id AS "agent_user_id!"
+            FROM hosted_runtime
+            WHERE id = ANY($1) AND agent_user_id IS NOT NULL
+            ORDER BY id
             "#,
-            minute,
             &computer_ids,
         )
-        .execute(&self.pool)
+        .fetch_all(&self.pool)
         .await?;
-        Ok(())
+        tracing::Span::current().record("teammates", rows.len());
+        rows.into_iter()
+            .map(|row| {
+                let agent = MacroUserIdStr::parse_from_str(&row.agent_user_id)
+                    .map_err(|_| {
+                        PgComputerError::Corrupt("a computer's agent id is malformed".to_owned())
+                    })?
+                    .into_owned();
+                Ok(TeammateComputer {
+                    computer_id: ComputerId::new_from_uuid(row.id),
+                    team_id: row.team_id,
+                    agent,
+                })
+            })
+            .collect()
     }
 
     #[tracing::instrument(name = "computer.usage.read", skip_all, fields(computers = computers.len(), samples = tracing::field::Empty), err)]

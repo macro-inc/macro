@@ -328,6 +328,7 @@ async fn unavailable_host_does_not_abort_startup_and_registration_retries_with_b
         FakeSetupNotices::default(),
         TestClock(Mutex::new(now())),
         std::sync::Arc::new(crate::domain::fakes::FixedDeployment),
+        std::sync::Arc::new(crate::domain::fakes::FakeAwakeMeter::default()),
     )
     .await
     .unwrap();
@@ -453,6 +454,7 @@ async fn operator(
         FakeSetupNotices::default(),
         FixedClock,
         std::sync::Arc::new(crate::domain::fakes::FixedDeployment),
+        std::sync::Arc::new(crate::domain::fakes::FakeAwakeMeter::default()),
     )
     .await
     .unwrap()
