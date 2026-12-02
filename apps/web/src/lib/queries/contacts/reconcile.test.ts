@@ -4,6 +4,7 @@ import { unsupportedPeopleTransport } from '@graphql-cache/people/test-support';
 import { INITIAL_CACHE_REVISION } from '@graphql-cache/protocol';
 import type { fetchContactDirectoryByIds } from '@service-storage/graphql-contacts';
 import { expect, it, vi } from 'vitest';
+import fixtures from '../../../../../../crates/contacts/src/domain/models/contact/identity-fixtures.json';
 import { contactRecordKey } from './contact-key';
 import { reconcileContactPage } from './reconcile';
 
@@ -159,4 +160,14 @@ it('preserves empty continuations and reports malformed local membership without
   ).toEqual({ nextCursor: 'next', incomplete: true });
   expect(f.fetch).not.toHaveBeenCalled();
   expect(f.reconcile).not.toHaveBeenCalled();
+});
+
+it('derives only the requested viewer-scoped keys using the backend identity contract', () => {
+  for (const fixture of fixtures)
+    expect(contactRecordKey(fixture.viewer, fixture.user)).toBe(
+      `GraphqlContact:${fixture.id}`
+    );
+  expect(contactRecordKey(fixtures[0].viewer, fixtures[0].user)).not.toBe(
+    contactRecordKey(fixtures[1].viewer, fixtures[1].user)
+  );
 });
