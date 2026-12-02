@@ -143,7 +143,10 @@ and cells. The core storage adapter purges its journal in the same transaction.
    are computed again in the copy from its own columns. Grants, the team share, forms,
    webhooks, synced tables' syncs (the copied tables keep their rows but stop
    syncing), saved queries, column protections and the journal stay behind; the
-   copy's history starts empty.
+   copy's history starts empty. A caller that wants some of the saved queries
+   asks `DatabaseDuplicateService::duplicate_queries` for them by id: each one
+   saved against the source is saved again, unchanged, against the copy, by the
+   copy's owner (an artifact's remix does this for its shared reads).
 
 SQL lives outside this crate. The browser compiles statements with the
 `database_sql` engine and posts the ops it emits; agents run the same engine
