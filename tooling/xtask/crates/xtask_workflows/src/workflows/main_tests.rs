@@ -19,7 +19,9 @@
 //! ([`main_guard`](super::main_guard)), which bisects to the culprit and opens
 //! a pull request that reverts or fixes it; see `docs/development/ci.md`.
 
-use gh_workflow::expr::typed::{JobHandle, JobOutput, StepHandle, StepOutput, Str, github};
+use gh_workflow::expr::typed::{
+    JobHandle, JobOutput, StepHandle, StepOutput, Str, cancelled, github,
+};
 use gh_workflow::{
     Event, Job, Level, Permissions, Push, Schedule, Step, Workflow, WorkflowDispatch,
 };
@@ -172,12 +174,16 @@ pub(crate) const GUARD: JobHandle<()> = JobHandle::new("guard", ());
 /// last green one and this run. A dispatch runs the workflow file on `main`,
 /// so it only works once `main_guard.yml` is there.
 fn guard() -> Job {
-    let turned = email_e2e_alert::TURN
-        .outputs
-        .turned_red
-        .read()
-        .is_set()
-        .and(email_e2e_alert::TURN.outputs.last_green.read().ne(""));
+    // `!cancelled()`, not the implicit `success()`, which also needs every
+    // job before the alert to have passed, and on a turn to red one has not.
+    let turned = (!cancelled()).and(
+        email_e2e_alert::TURN
+            .outputs
+            .turned_red
+            .read()
+            .is_set()
+            .and(email_e2e_alert::TURN.outputs.last_green.read().ne("")),
+    );
     Job::default()
         .name("Start the main guard")
         .add_needs(email_e2e_alert::TURN)

@@ -153,8 +153,12 @@ check	ios-release-watch.yml	watch	Re-run the iOS Native Check once Apple approve
 check	ios_preview.yml	preview	Build iOS simulator app and publish to Appetize
 check	ios_preview.yml	cleanup	Delete the PR's Appetize app
 check	main_guard.yml	triage	Find the suites to bisect
-check	main_guard.yml	web	Bisect the web suite
-check	main_guard.yml	cloud	Bisect the cloud suite
+check	main_guard.yml	find_web	Find the culprit in the web suite
+check	main_guard.yml	agent_web	Try a fix for the web suite
+check	main_guard.yml	propose_web	Propose a fix for the web suite
+check	main_guard.yml	find_cloud	Find the culprit in the cloud suite
+check	main_guard.yml	agent_cloud	Try a fix for the cloud suite
+check	main_guard.yml	propose_cloud	Propose a fix for the cloud suite
 check	main_guard.yml	report	Open the pull request
 check	main_tests.yml	base	Find the last pass
 check	main_tests.yml	web-app/path-check	Web App / path-check

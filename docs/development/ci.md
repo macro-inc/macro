@@ -98,7 +98,7 @@ the message then names only the job and step.
 
 1. Read what `Main Guard` (below) found: it posts to Macro Alerts when it
    finishes, naming a flake or the culprit, with the pull request that
-   reverts or fixes it. Review and merge that pull request as any other.
+   reverts or fixes it, and comments on the culprit's pull request. Review and merge that pull request as any other.
 2. Otherwise open the run and the failed job's log.
 3. Run the failing test locally: `bun run test <file>` in `apps/web`,
    `bun run test:functional`, the browser suite's `just test-*-browser`
@@ -115,53 +115,65 @@ the message then names only the job and step.
 
 When `Main Tests` turns red, its `Start the main guard` job dispatches
 `Main Guard` (`main_guard.yml`) with the red commit, the commit it last
-passed at, and the red run. For each suite whose JUnit report names a
-failed test, a guard job:
+passed at, and the red run. Its triage job checks that the run is a
+`Main Tests` run on `main` that failed at that commit. Then, for each suite
+whose JUnit report names a failed test it can rerun (Vitest, and the main
+nextest run; not the Deno or OpenSearch runs), up to three jobs:
 
-1. Runs only the failed tests twice at the red commit. If either run passes,
-   it reports a flake and changes nothing.
-2. Checks that they pass at the last green commit, then runs `git bisect`
-   over the first-parent commits between the two, running only those tests
-   at each, to the first commit that fails them. A commit the suite cannot
-   be set up at is skipped.
-3. Never reverts a culprit that changes a migration, `infra/`,
-   `.github/workflows/` or `.github/services-config.json`: a revert cannot
-   undo a migration already run or a stack already applied. It tells
-   Macro Alerts, naming the author, who fixes forward.
-4. Otherwise, when an agent is configured, gives it 20 minutes to fix
-   forward: it may edit only files the culprit changed, never a test, and
-   may add no skip; a fix that breaks these rules or leaves the tests
-   failing is thrown away.
-5. Without a fix, reverts the culprit on `main-guard/revert-<sha>` off
-   `main`. A revert that conflicts is abandoned and the author fixes
-   forward.
+1. **Find** runs only the failed tests twice at the red commit. If either
+   run passes, it reports a flake and changes nothing.
+2. **Find** checks that they pass at the last green commit, then runs
+   `git bisect` over the first-parent commits between the two, running only
+   those tests at each, to the first commit that fails them. Each run starts
+   from a clean tree (and, for the workspace suite, an empty Postgres); a
+   commit the suite cannot be set up or built at is skipped.
+3. **Find** never lets a culprit be reverted that changes a migration,
+   `infra/`, `.github/workflows/`, `.github/services-config.json` or a
+   Worker's `wrangler` config: a revert cannot undo a migration already run
+   or a stack already applied. It comments on the culprit's pull request,
+   whose author fixes forward.
+4. **Agent**, only when one is configured, gives it 20 minutes to fix
+   forward and keeps what it changed as a patch.
+5. **Propose** sets the suite up again on `main`. If the failed tests pass
+   there now, it proposes nothing. It keeps the agent's fix only if it
+   edits only files the culprit changed, no test or test config, adds no
+   skip, removes no assertion, and the failed tests pass with exactly that
+   tree. Otherwise it reverts the culprit on `main-guard/revert-<sha>` off
+   `main` and keeps the revert only if the failed tests pass with it. A
+   revert that conflicts is abandoned and the author fixes forward.
 
-The report job then pushes the branch, opens a pull request labelled
-`run-ci`, and tells Macro Alerts. Nothing merges or pushes to `main`
+The report job then checks the proposed commit again (its branch name, that
+it is one commit on `main`, no protected path), pushes the branch without
+forcing, opens a pull request labelled `run-ci`, comments on the culprit's
+pull request, and tells Macro Alerts. Nothing merges or pushes to `main`
 without review: the pull request goes through `CI gate`, review and branch
 protection like any other. A failure no report names (the functional or
-browser suites, a job that failed before its tests) is not bisected; the
-message says so.
+browser suites, the Deno or OpenSearch runs, a job that failed before its
+tests) is not bisected; the message says so.
 
 It needs, set by a repository admin:
 
 | Setting | Kind | What for |
 | --- | --- | --- |
-| `MAIN_GUARD_TOKEN` | secret | Pushes the branch and opens the pull request. A GitHub App or bot account token with contents and pull requests write on this repository, and no workflows scope. Not `GITHUB_TOKEN`: its pull requests start no workflow. Unset, the guard reports the branch it would have pushed. |
-| `MAIN_GUARD_AGENT` | variable, optional | The fix-forward agent's command, run in the checkout. It reads its task from `MAIN_GUARD_TASK`, edits files and exits. Unset, the guard reverts. |
-| `MAIN_GUARD_AGENT_KEY` | secret, optional | The agent's API key, which its command reads. The tests run without it. |
+| `MAIN_GUARD_TOKEN` | secret | Pushes the branch, opens and labels the pull request, and comments on the culprit's. A GitHub App or bot account token with contents and pull requests write on this repository, no workflows scope, and no bypass of branch protection; rotate it like any bot token. Not `GITHUB_TOKEN`: events it causes start no workflow (other than `workflow_dispatch` and `repository_dispatch`), so its pull requests would get no `PR CI`. Unset, the guard reports the branch it would have pushed. |
+| `MAIN_GUARD_AGENT` | variable, optional | The fix-forward agent's command, run in a checkout of `main` on a plain runner. It reads its task from `MAIN_GUARD_TASK`, edits files and exits. Unset, the guard reverts. |
+| `MAIN_GUARD_AGENT_KEY` | secret, optional | The agent's API key, which its command reads. Only the agent job has it; no job that runs the tests does. |
 | `MACRO_BUILD_ALERT_WEBHOOK_URL`, `MACRO_BUILD_ALERT_BOT_TOKEN` | existing | Macro Alerts. |
 
-The guard jobs check out `main` without credentials, read the red run's
-artifacts with `actions: read`, and mount no cache pull request jobs write.
-Only the report job holds `MAIN_GUARD_TOKEN`, and it runs no code from the
-repository. `Start the main guard` needs `actions: write` to dispatch.
+The find and propose jobs check out `main` without credentials, hold no
+secret, and mount no volume pull request jobs write: their runners have the
+`main-guard` cache tag. The workspace suite's jobs share the Rust compile
+cache (sccache) with `PR CI`, as `Main Tests` and the release builds do.
+The agent job holds only the agent's key. Only the report job holds
+`MAIN_GUARD_TOKEN`, and it runs no code from the repository. `Start the
+main guard` needs `actions: write` to dispatch.
 
-`workflow_dispatch` runs the workflow file on `main`, so `Main Guard` can
-only start once `main_guard.yml` is on `main`, and a change to it takes
-effect when it merges. Run it by hand on a past failure with `gh workflow
-run main_guard.yml --ref main -f red_sha=<sha> -f green_sha=<sha> -f
-run_id=<run id>`.
+`workflow_dispatch` only starts a workflow whose file is on the default
+branch, so `Main Guard` can only start once `main_guard.yml` is on `main`.
+`Main Tests` dispatches it with `--ref main`, so a change to it takes effect
+when it merges. Run it by hand on a past failure with `gh workflow run
+main_guard.yml --ref main -f red_sha=<sha> -f green_sha=<sha> -f
+run_id=<run id>`. One run per red commit runs at a time.
 
 ## Email end-to-end suites
 

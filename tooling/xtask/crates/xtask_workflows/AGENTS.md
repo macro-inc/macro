@@ -34,10 +34,13 @@ to YAML, plus the files derived from them (`checks.lock`,
   PR checks `web_app_check_main.rs` and `code_check_cloud_storage.rs`, over
   the changes since `main` last passed (`scripts/main_tests_base.sh`).
 - `main_guard.rs` runs when `Main Tests` turns red: `scripts/main_guard.ts`
-  bisects the failed tests to a culprit and leaves a revert or fix commit,
-  and `scripts/main_guard_report.sh` opens its pull request. Its dry runs in
-  throwaway repositories are `scripts/main_guard.test.ts`. Keep the guard
-  jobs free of write tokens and of PR-written caches.
+  bisects the failed tests to a culprit (find job), takes an optional
+  agent's patch (agent job) and leaves a tested revert or fix commit
+  (propose job), and `scripts/main_guard_report.sh` checks and pushes it and
+  opens its pull request. Its dry runs in throwaway repositories are
+  `scripts/main_guard.test.ts`. Keep every secret out of the jobs that run
+  the tests (the agent's key stays in the agent job, the write token in the
+  report job), and keep those jobs off PR-written caches.
 - `teammate_runtime_release.rs` publishes the teammate runtime release catalog
   from `main`, numbering patches itself; it embeds
   `scripts/agent_runtime_bundle.sh`, which the rollout shares, ahead of its

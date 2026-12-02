@@ -954,7 +954,7 @@ jobs:
   guard:
     needs:
       - email-e2e-alert
-    if: needs.email-e2e-alert.outputs.turned_red == 'true' && needs.email-e2e-alert.outputs.last_green != ''
+    if: '!cancelled() && (needs.email-e2e-alert.outputs.turned_red == ''true'' && needs.email-e2e-alert.outputs.last_green != '''')'
     name: Start the main guard
     runs-on: namespace-profile-linux-tiny-no-cache
     permissions:

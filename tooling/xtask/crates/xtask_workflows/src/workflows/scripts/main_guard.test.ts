@@ -2,31 +2,40 @@
 // over a real git history stands in for the suites.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
 import {
+  agentPatch,
+  agentStep,
   bisect,
   describe,
+  find,
   fixViolations,
-  flakePasses,
   git,
-  guard,
-  type Inputs,
+  inputProblem,
   junitTargets,
   main,
+  probe,
+  probeCommand,
+  propose,
+  proposeStep,
   protectedPaths,
-  revert,
+  rerun,
+  suiteReports,
+  type Target,
   testCommand,
   triage,
 } from './main_guard.ts';
 
-/** A repository on `main` with `origin/main` pointing at its tip. */
+const temp = (name: string) => mkdtempSync(join(tmpdir(), `main-guard-${name}-`));
+
+/** A repository on `main`. */
 function repo(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'main-guard-'));
+  const dir = temp('repo');
   git(dir, 'init', '--quiet', '--initial-branch=main');
   git(dir, 'config', 'user.name', 'test');
   git(dir, 'config', 'user.email', 'test@example.com');
@@ -41,7 +50,7 @@ function commit(dir: string, subject: string, files: Record<string, string>): st
     writeFileSync(join(dir, path), content);
   }
   git(dir, 'add', '--all');
-  git(dir, 'commit', '--quiet', '-m', subject);
+  git(dir, 'commit', '--quiet', '--allow-empty', '-m', subject);
   return git(dir, 'rev-parse', 'HEAD');
 }
 
@@ -54,6 +63,7 @@ function publish(dir: string): string {
 
 /** The "test": `value` must read `ok`. */
 const CHECK = 'test "$(cat value)" = ok';
+const TARGETS: Target[] = [{ file: 'src/value.test.ts', test: 'reads ok' }];
 
 /**
  * A history: green, three unrelated commits, the culprit that breaks `value`,
@@ -71,160 +81,207 @@ function history(culpritFiles: Record<string, string> = {}) {
   return { dir, green, culprit, red };
 }
 
-function inputs(dir: string, green: string, red: string, extra: Partial<Inputs> = {}): Inputs {
-  return {
-    cwd: dir,
-    suite: 'web',
-    red,
-    green,
-    onto: git(dir, 'rev-parse', 'origin/main'),
-    targets: [{ file: 'src/value.test.ts', test: 'reads ok' }],
-    prepare: '',
-    // Stands in for the suite.
-    command: CHECK,
-    agentMinutes: 1,
-    task: () => 'fix it',
-    ...extra,
-  };
+function findIn(dir: string, green: string, red: string, run = CHECK, prepare = '') {
+  return find({ cwd: dir, suite: 'web', red, green, targets: TARGETS, command: probeCommand('web', prepare, run) });
 }
 
-test('the failing tests come from the JUnit reports of both suites', () => {
+const context = (red: string, green: string, subject?: string) => ({
+  suite: 'web' as const,
+  red,
+  green,
+  runUrl: 'https://example.com/run',
+  subject,
+  targets: TARGETS,
+});
+
+test('the failing tests come from the reports the guard can reproduce', () => {
   const vitest = `<testsuites><testsuite name="src/a.test.ts">
     <testcase classname="src/a.test.ts" name="a &gt; passes" time="0.1"/>
     <testcase classname="src/a.test.ts" name="a &gt; fails" time="0.1"><failure message="x"/></testcase>
   </testsuite></testsuites>`;
   const nextest = `<testsuite name="email_service::integration">
     <testcase name="threads::sorts" classname="email_service::integration"><failure type="test failure"/></testcase>
-    <testcase name="threads::loads" classname="email_service::integration"><error/></testcase>
+    <testcase name="threads::loads" classname="email_service"><error/></testcase>
   </testsuite>`;
   assert.deepEqual(junitTargets(vitest), [{ file: 'src/a.test.ts', test: 'a > fails' }]);
   const targets = junitTargets(nextest);
-  assert.equal(targets.length, 2);
   assert.equal(
     testCommand('cloud', targets),
-    "cargo nextest run --all-features --no-tests=pass -p 'email_service' -E '(package(email_service) & test(=threads::sorts)) | (package(email_service) & test(=threads::loads))'",
+    "cargo nextest run --all-features --no-tests=fail -p 'email_service' -E '(binary_id(=email_service::integration) & test(=threads::sorts)) | (binary_id(=email_service) & test(=threads::loads))'",
   );
   assert.equal(
     testCommand('web', [...junitTargets(vitest), { file: "src/it's.test.ts", test: 'x' }]),
     `cd apps/web && bunx vitest run 'src/a.test.ts' 'src/it'\\''s.test.ts'`,
   );
+  // The Deno and OpenSearch runs need services the guard does not set up.
+  const reports = temp('suite-reports');
+  for (const name of ['nextest.xml', 'deno.xml', 'opensearch.xml']) {
+    writeFileSync(join(reports, name), nextest);
+  }
+  assert.deepEqual(suiteReports(reports, 'cloud'), [join(reports, 'nextest.xml')]);
+  assert.equal(suiteReports(reports, 'web').length, 3);
+});
+
+test('a probe starts from a clean tree, and maps setup, build and signal exits for bisect', () => {
+  const dir = repo();
+  commit(dir, 'start', { value: 'ok' });
+  // A run that leaves files behind, and fails when one is there, passes every time.
+  const leaves = '! test -e leftover && touch leftover && printf x >> value';
+  assert.equal(probe(probeCommand('web', '', leaves), dir), 0);
+  assert.equal(probe(probeCommand('web', '', leaves), dir), 0);
+  assert.equal(readFileSync(join(dir, 'value'), 'utf8'), 'okx');
+  assert.equal(probe(probeCommand('web', 'false', 'true'), dir), 125, 'setup fails: untestable');
+  assert.equal(probe(probeCommand('cloud', '', 'exit 101'), dir), 125, 'build fails: untestable');
+  assert.equal(probe(probeCommand('cloud', '', 'exit 100'), dir), 100, 'a test fails');
+  assert.equal(probe(probeCommand('web', '', 'kill -9 $$'), dir), 1, 'killed: a failure, not an abort');
 });
 
 test('a test that passes on either re-run is a flake, and nothing is reverted', () => {
   const { dir, green, red } = history();
+  const counter = join(temp('flaky'), 'runs');
   // Fails every other run, like a flaky test.
-  const flaky = `n=$(cat ${dir}/.runs 2>/dev/null || echo 0); echo $((n + 1)) > ${dir}/.runs; [ $((n % 2)) = 1 ]`;
-  assert.equal(flakePasses(dir, red, flaky), 1);
-  const outcome = guard(inputs(dir, green, red, { command: flaky }));
-  assert.equal(outcome.kind, 'flake');
+  const flaky = `n=$(cat ${counter} 2>/dev/null || echo 0); echo $((n + 1)) > ${counter}; [ $((n % 2)) = 1 ]`;
+  assert.deepEqual(rerun(dir, red, probeCommand('web', '', flaky)), [1, 0]);
+  assert.deepEqual(findIn(dir, green, red, flaky), { kind: 'flake', passes: 1 });
   assert.equal(git(dir, 'branch', '--list', 'main-guard/*'), '');
 });
 
 test('bisect names exactly the commit that broke the tests', () => {
   const { dir, green, culprit, red } = history();
-  assert.equal(flakePasses(dir, red, CHECK), 0);
-  assert.deepEqual(bisect(dir, green, red, CHECK), { culprit });
+  assert.deepEqual(bisect(dir, green, red, probeCommand('web', '', CHECK)), { culprit });
   // The repository is left as it was found: no bisect in progress.
   assert.throws(() => git(dir, 'bisect', 'log'));
+  assert.deepEqual(findIn(dir, green, red), { kind: 'culprit', culprit });
+});
+
+test('bisect follows main: a merge that broke the tests is the culprit, not a commit inside it', () => {
+  const dir = repo();
+  const green = commit(dir, 'feat: start (#1)', { value: 'ok' });
+  git(dir, 'checkout', '--quiet', '-b', 'topic');
+  commit(dir, 'wip: break', { value: 'broken' });
+  commit(dir, 'wip: more', { 'src/x.ts': 'x' });
+  git(dir, 'checkout', '--quiet', 'main');
+  commit(dir, 'feat: other (#2)', { 'src/y.ts': 'y' });
+  git(dir, 'merge', '--quiet', '--no-ff', '-m', 'Merge topic (#3)', 'topic');
+  const merge = git(dir, 'rev-parse', 'HEAD');
+  const red = commit(dir, 'feat: after (#4)', { 'src/z.ts': 'z' });
+  publish(dir);
+  assert.deepEqual(findIn(dir, green, red), { kind: 'culprit', culprit: merge });
+  const outcome = propose({ cwd: dir, culprit: merge, onto: red, command: probeCommand('web', '', CHECK) });
+  assert.equal(outcome.kind, 'revert');
+  assert.equal(git(dir, 'show', `${outcome.kind === 'revert' ? outcome.branch : ''}:value`), 'ok');
 });
 
 test('a failure that fails at the last green commit too names no culprit', () => {
   const { dir, green, red } = history();
-  const outcome = guard(inputs(dir, green, red, { command: 'false' }));
-  assert.equal(outcome.kind, 'inconclusive');
+  assert.equal(findIn(dir, green, red, 'false').kind, 'inconclusive');
+  assert.equal(findIn(dir, green, red, CHECK, 'false').kind, 'inconclusive', 'cannot be set up at red');
 });
 
 test('a culprit touching a migration is never reverted', () => {
   const { dir, green, culprit, red } = history({
     'crates/macro_db_client/migrations/20260101000000_add.sql': 'ALTER TABLE t ADD c int;',
   });
-  assert.deepEqual(protectedPaths(dir, culprit), ['crates/macro_db_client/migrations/20260101000000_add.sql']);
-  const outcome = guard(inputs(dir, green, red));
-  assert.deepEqual(outcome, {
-    kind: 'protected',
-    culprit,
-    paths: ['crates/macro_db_client/migrations/20260101000000_add.sql'],
-  });
+  const paths = ['crates/macro_db_client/migrations/20260101000000_add.sql'];
+  assert.deepEqual(findIn(dir, green, red), { kind: 'protected', culprit, paths });
   assert.equal(git(dir, 'branch', '--list', 'main-guard/*'), '');
-  const { message, title } = describe(outcome, {
-    suite: 'web',
-    red,
-    green,
-    runUrl: 'https://example.com/run',
-    subject: 'feat: break it (#4)',
-    targets: [],
-  });
+  const { message, title } = describe({ kind: 'protected', culprit, paths }, context(red, green, 'feat: break it (#4)'));
   assert.equal(title, undefined, 'no pull request');
   assert.match(message, /Not reverting: its author fixes forward/);
 });
 
-test('infrastructure and workflow changes are protected too', () => {
+test('infrastructure, workflows, Worker configs, renames and unusual names are protected too', () => {
   const dir = repo();
-  commit(dir, 'start', { a: '1' });
+  commit(dir, 'start', { 'crates/x/migrations/1_a.sql': 'a', 'src/a.ts': 'a' });
   const sha = commit(dir, 'infra', {
     'infra/stacks/x/index.ts': '1',
     '.github/workflows/x.yml': '1',
+    'services/w/wrangler.toml': '1',
+    'services/v/wrangler.docker.jsonc': '1',
+    'crates/y/migrations/2_é tab\t.sql': '1',
     'src/migrations.ts': 'not a migration',
   });
-  assert.deepEqual(protectedPaths(dir, sha), ['.github/workflows/x.yml', 'infra/stacks/x/index.ts']);
+  assert.deepEqual(protectedPaths(dir, sha), [
+    '.github/workflows/x.yml',
+    'crates/y/migrations/2_é tab\t.sql',
+    'infra/stacks/x/index.ts',
+    'services/v/wrangler.docker.jsonc',
+    'services/w/wrangler.toml',
+  ]);
+  // Moving a migration out of its directory changes the directory.
+  git(dir, 'mv', 'crates/x/migrations/1_a.sql', 'src/1_a.sql');
+  git(dir, 'commit', '--quiet', '-m', 'move');
+  assert.deepEqual(protectedPaths(dir, git(dir, 'rev-parse', 'HEAD')), ['crates/x/migrations/1_a.sql']);
 });
 
 test('the culprit is reverted cleanly on a branch off main, and the tests pass there', () => {
   const { dir, green, culprit, red } = history();
-  const outcome = guard(inputs(dir, green, red));
-  assert.deepEqual(outcome, { kind: 'revert', culprit, branch: `main-guard/revert-${culprit.slice(0, 10)}`, agent: undefined });
-  git(dir, 'checkout', '--quiet', outcome.kind === 'revert' ? outcome.branch : '');
-  assert.equal(readFileSync(join(dir, 'value'), 'utf8'), 'ok');
-  assert.equal(git(dir, 'rev-parse', 'HEAD~1'), red, 'one commit on top of main');
-  assert.match(git(dir, 'log', '-1', '--format=%s'), /^Revert "feat: break it \(#4\)"$/);
+  const outcome = propose({ cwd: dir, culprit, onto: red, command: probeCommand('web', '', CHECK) });
+  const branch = `main-guard/revert-${culprit.slice(0, 10)}`;
+  assert.deepEqual(outcome, { kind: 'revert', culprit, branch, agent: undefined });
+  assert.equal(git(dir, 'show', `${branch}:value`), 'ok');
+  assert.equal(git(dir, 'rev-parse', `${branch}~1`), red, 'one commit on top of main');
+  assert.match(git(dir, 'log', '-1', '--format=%s', branch), /^Revert "feat: break it \(#4\)"$/);
   // Everything after the culprit is kept.
-  assert.equal(readFileSync(join(dir, 'src/e.ts'), 'utf8'), 'e');
-  const { title, body } = describe(outcome, {
-    suite: 'web',
-    red,
-    green,
-    runUrl: 'https://example.com/run',
-    subject: 'feat: break it (#4)',
-    targets: [{ file: 'src/value.test.ts', test: 'reads ok' }],
-  });
+  assert.equal(git(dir, 'show', `${branch}:src/e.ts`), 'e');
+  const { title, body } = describe(outcome, context(red, green, 'feat: break it (#4)'));
   assert.equal(title, 'revert: feat: break it (#4)');
   assert.match(body ?? '', /Reverts \w{10} \(#4\) cleanly/);
 });
 
+test('nothing is proposed when main is green again, or a revert would not make it green', () => {
+  const { dir, culprit, red } = history();
+  const command = probeCommand('web', '', CHECK);
+  const fixed = commit(dir, 'fix: value (#7)', { value: 'ok' });
+  publish(dir);
+  assert.deepEqual(propose({ cwd: dir, culprit, onto: fixed, command }), { kind: 'recovered', culprit });
+  // Another commit breaks the tests too: reverting the culprit is not enough.
+  git(dir, 'checkout', '--quiet', '-B', 'main', red);
+  const other = commit(dir, 'feat: break more (#8)', { 'src/a.ts': 'broken' });
+  const both = probeCommand('web', '', `${CHECK} && test "$(cat src/a.ts)" = a`);
+  const outcome = propose({ cwd: dir, culprit, onto: other, command: both });
+  assert.equal(outcome.kind, 'unresolved');
+  assert.equal(git(dir, 'branch', '--list', 'main-guard/*'), '', 'no branch left');
+});
+
 test('a revert that conflicts with later commits is abandoned', () => {
   const dir = repo();
-  const green = commit(dir, 'start', { value: 'ok' });
+  commit(dir, 'start', { value: 'ok' });
   const culprit = commit(dir, 'break', { value: 'broken' });
   const red = commit(dir, 'build on it', { value: 'broken\nmore' });
   publish(dir);
-  assert.equal(revert(dir, culprit, red, 'main-guard/revert-x'), false);
-  assert.equal(git(dir, 'status', '--porcelain'), '', 'nothing left half-reverted');
-  const outcome = guard(inputs(dir, green, red, { command: 'grep -qx ok value' }));
+  const outcome = propose({ cwd: dir, culprit, onto: red, command: probeCommand('web', '', 'grep -qx ok value') });
   assert.deepEqual(outcome, { kind: 'conflict', culprit });
+  assert.equal(git(dir, 'status', '--porcelain'), '', 'nothing left half-reverted');
+  assert.equal(git(dir, 'branch', '--list', 'main-guard/*'), '');
 });
 
-test('an agent fix inside the rules replaces the revert', () => {
-  const { dir, green, culprit, red } = history();
-  const outcome = guard(inputs(dir, green, red, { agent: 'printf ok > value' }));
-  assert.deepEqual(outcome, { kind: 'fix', culprit, branch: `main-guard/fix-${culprit.slice(0, 10)}` });
-  assert.equal(readFileSync(join(dir, 'value'), 'utf8'), 'ok');
-  assert.equal(git(dir, 'rev-parse', 'HEAD~1'), red);
+test('an agent fix inside the rules replaces the revert, as exactly the tree it tested', () => {
+  const { dir, culprit, red } = history();
+  const fix = agentPatch(dir, 'printf ok > value', 1, red, 'fix it');
+  assert.ok('patch' in fix);
+  const outcome = propose({ cwd: dir, culprit, onto: red, command: probeCommand('web', '', CHECK), agent: fix });
+  const branch = `main-guard/fix-${culprit.slice(0, 10)}`;
+  assert.deepEqual(outcome, { kind: 'fix', culprit, branch });
+  assert.equal(git(dir, 'show', `${branch}:value`), 'ok');
+  assert.equal(git(dir, 'rev-parse', `${branch}~1`), red);
+  assert.equal(git(dir, 'diff', '--name-only', red, branch), 'value');
 });
 
-test('an agent fix that edits a test, or another file, falls back to the revert', () => {
-  for (const agent of [
-    'mkdir -p tests && printf x > tests/value.test.ts && printf ok > value',
-    'printf ok > value && printf x > src/a.ts',
-    'printf ok > value && printf "it.skip(1)\\n" >> value',
-    'true',
-    'sleep 600',
-  ]) {
-    const { dir, green, culprit, red } = history();
-    const minutes = agent === 'sleep 600' ? 0.02 : 1;
-    const outcome = guard(inputs(dir, green, red, { agent, agentMinutes: minutes }));
+test('an agent fix that breaks a rule, or does not fix the tests, falls back to the revert', () => {
+  for (const [agent, why] of [
+    ['mkdir -p tests && printf x > tests/value.test.ts && printf ok > value', /edits the test file tests\/value.test.ts/],
+    ['printf ok > value && printf x > src/a.ts', /edits src\/a.ts, which the culprit did not change/],
+    ['printf "ok" > value && printf "it.skip(1)\\n" >> value', /skips or weakens a test/],
+    ['printf broken2 > value', /still fail/],
+    ['true', /the agent changed nothing/],
+    ['sleep 600', /ran out of its/],
+  ] as const) {
+    const { dir, culprit, red } = history();
+    const fix = agentPatch(dir, agent, agent === 'sleep 600' ? 0.02 : 1, red, 'fix it');
+    const outcome = propose({ cwd: dir, culprit, onto: red, command: probeCommand('web', '', CHECK), agent: fix });
     assert.equal(outcome.kind, 'revert', agent);
-    assert.equal(outcome.kind === 'revert' && outcome.culprit, culprit);
-    assert.ok(outcome.kind === 'revert' && outcome.agent, agent);
+    assert.match((outcome.kind === 'revert' && outcome.agent) || '', why, agent);
   }
 });
 
@@ -234,12 +291,18 @@ test('the fix rules', () => {
   assert.deepEqual(fixViolations('+ok', ['crates/x/src/test.rs'], ['crates/x/src/test.rs']), [
     'edits the test file crates/x/src/test.rs',
   ]);
+  assert.deepEqual(fixViolations('+ok', ['apps/web/vitest.config.ts'], ['apps/web/vitest.config.ts']), [
+    'edits the test file apps/web/vitest.config.ts',
+  ]);
   assert.deepEqual(fixViolations('+#[ignore = "flaky"]', ['src/lib.rs'], ['src/lib.rs']), ['skips or weakens a test']);
+  assert.deepEqual(fixViolations('-    assert_eq!(a, b);', ['src/lib.rs'], ['src/lib.rs']), ['removes an assertion']);
+  assert.deepEqual(fixViolations('-  expect(a).toBe(b);', ['src/a.ts'], ['src/a.ts']), ['removes an assertion']);
+  assert.deepEqual(fixViolations('--- a/src/a.ts', ['src/a.ts'], ['src/a.ts']), [], 'a diff header is no assertion');
   assert.deepEqual(fixViolations('', [], []), ['the agent changed nothing']);
 });
 
-test('triage names the suites whose reports have a failed test', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'main-guard-reports-'));
+test('triage names the suites whose reproducible reports have a failed test', () => {
+  const dir = temp('reports');
   const failing = '<testcase classname="a" name="b"><failure/></testcase>';
   mkdirSync(join(dir, 'main-tests-report-web-1'));
   writeFileSync(join(dir, 'main-tests-report-web-1', 'vitest-junit.xml'), '<testcase classname="a" name="b"/>');
@@ -247,117 +310,26 @@ test('triage names the suites whose reports have a failed test', () => {
   writeFileSync(join(dir, 'main-tests-report-web-2', 'vitest-junit.xml'), failing);
   assert.deepEqual(triage(dir), { web: true, cloud: false });
   mkdirSync(join(dir, 'main-tests-report-cloud-storage'));
-  writeFileSync(join(dir, 'main-tests-report-cloud-storage', 'junit.xml'), failing);
+  writeFileSync(join(dir, 'main-tests-report-cloud-storage', 'deno.xml'), failing);
+  assert.deepEqual(triage(dir), { web: true, cloud: false }, 'a Deno failure is not bisected');
+  writeFileSync(join(dir, 'main-tests-report-cloud-storage', 'nextest.xml'), failing);
   assert.deepEqual(triage(dir), { web: true, cloud: true });
   assert.deepEqual(triage(join(dir, 'missing')), { web: false, cloud: false });
 });
 
-/** Runs the step in `dir` as the workflow does, writing to a new out dir. */
-function runStep(dir: string, red: string, green: string, reports: string): string {
-  const out = mkdtempSync(join(tmpdir(), 'main-guard-out-'));
-  const saved = { ...process.env };
-  const cwd = process.cwd();
-  Object.assign(process.env, {
-    MAIN_GUARD_SUITE: 'web',
-    MAIN_GUARD_OUT: join(out, 'web'),
-    MAIN_GUARD_REPORTS: reports,
-    MAIN_GUARD_RED: red,
-    MAIN_GUARD_GREEN: green,
-    MAIN_GUARD_PREPARE: 'mkdir -p apps/web',
-    MAIN_GUARD_RUN_URL: 'https://example.com/run',
-    GITHUB_STEP_SUMMARY: join(out, 'summary'),
-    GITHUB_REPOSITORY: 'owner/repo',
-    PATH: `${out}:${process.env.PATH}`,
-  });
-  // No `gh` answers: the author falls back to the git name.
-  writeFileSync(join(out, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  // The suite's runner, `bunx vitest run <files>` in apps/web, stands in for the tests.
-  writeFileSync(join(out, 'bunx'), `#!/bin/sh\n[ "$*" = "vitest run src/value.test.ts" ] && ${CHECK.replace('value', '../../value')}\n`, {
-    mode: 0o755,
-  });
-  try {
-    process.chdir(dir);
-    main();
-  } finally {
-    process.chdir(cwd);
-    process.env = saved;
-  }
-  return out;
-}
-
-test('the step leaves a patch the report job applies to main, and opens one pull request', () => {
-  const { dir, green, red } = history();
-  const reports = mkdtempSync(join(tmpdir(), 'main-guard-reports-'));
-  writeFileSync(
-    join(reports, 'junit.xml'),
-    '<testcase classname="src/value.test.ts" name="reads ok"><failure/></testcase>',
-  );
-  const out = runStep(dir, red, green, reports);
-  const web = join(out, 'web');
-  assert.equal(readFileSync(join(web, 'outcome'), 'utf8'), 'revert');
-  assert.match(readFileSync(join(web, 'message.md'), 'utf8'), /Culprit `\w{10}` feat: break it \(#4\) by test\. Revert/);
-
-  // The report job: a shallow clone of main, a fake `gh`, and the repo as origin.
-  const remote = mkdtempSync(join(tmpdir(), 'main-guard-remote-'));
-  git(remote, 'clone', '--quiet', '--bare', dir, '.');
-  const clone = mkdtempSync(join(tmpdir(), 'main-guard-clone-'));
-  git(clone, 'clone', '--quiet', '--depth=1', `file://${remote}`, '.');
-  git(clone, 'config', 'user.name', 'test');
-  git(clone, 'config', 'user.email', 'test@example.com');
-  const bin = mkdtempSync(join(tmpdir(), 'main-guard-bin-'));
-  writeFileSync(
-    join(bin, 'gh'),
-    `#!/bin/sh
-echo "$*" >> ${bin}/calls
-case "$1 $2" in
-  "pr list") cat ${bin}/open 2>/dev/null || true ;;
-  "pr create") echo https://example.com/pull/7 > ${bin}/open; cat ${bin}/open ;;
-esac
-`,
-    { mode: 0o755 },
-  );
-  const report = (results: string) =>
-    spawnSync('bash', ['-c', readFileSync(new URL('./main_guard_report.sh', import.meta.url), 'utf8')], {
-      cwd: clone,
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        PATH: `${bin}:${process.env.PATH}`,
-        GUARD: out,
-        MESSAGE: join(bin, 'message'),
-        RUN_URL: 'https://example.com/run',
-        GH_TOKEN: 'token',
-        RESULTS: results,
-      },
-    });
-  const first = report('web=success cloud=skipped');
-  assert.equal(first.status, 0, `${first.stdout}\n${first.stderr}`);
-  assert.match(first.stdout, /Pull request: https:\/\/example.com\/pull\/7/);
-  const branch = readFileSync(join(web, 'branch'), 'utf8');
-  git(remote, 'rev-parse', `refs/heads/${branch}`);
-  assert.equal(git(remote, 'show', `refs/heads/${branch}:value`), 'ok', 'the pushed branch reverts the culprit');
-  assert.equal(git(remote, 'rev-parse', `refs/heads/${branch}~1`), red, 'on top of main');
-  // A second run finds the open pull request and pushes nothing.
-  const second = report('web=success cloud=failure');
-  assert.equal(second.status, 0, `${second.stdout}\n${second.stderr}`);
-  assert.match(second.stdout, /The cloud guard job did not finish \(failure\)/);
-  const calls = readFileSync(join(bin, 'calls'), 'utf8');
-  assert.equal(calls.match(/^pr create/gm)?.length, 1, calls);
-  assert.match(calls, /^pr create --base main --head main-guard\/revert-\w{10} --title revert: feat: break it \(#4\) --body-file .* --label run-ci$/m);
-  assert.doesNotMatch(calls, /--admin|merge/);
-});
-
-test('without a token the branch is not pushed, and the message says so', () => {
-  const out = mkdtempSync(join(tmpdir(), 'main-guard-out-'));
-  mkdirSync(join(out, 'web'));
-  writeFileSync(join(out, 'web', 'message.md'), 'found it');
-  writeFileSync(join(out, 'web', 'branch'), 'main-guard/revert-x');
-  const run = spawnSync('bash', ['-c', readFileSync(new URL('./main_guard_report.sh', import.meta.url), 'utf8')], {
-    encoding: 'utf8',
-    env: { ...process.env, GUARD: out, MESSAGE: join(out, 'message'), RUN_URL: 'u', GH_TOKEN: '' },
-  });
-  assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stdout, /MAIN_GUARD_TOKEN is not set, so `main-guard\/revert-x` was not pushed/);
+test('the guard runs only for a Main Tests run on main that failed at the red commit', () => {
+  const red = 'a'.repeat(40);
+  const inputs = { red, green: 'b'.repeat(40), runId: '42' };
+  const run = { head_sha: red, path: '.github/workflows/main_tests.yml', head_branch: 'main', conclusion: null };
+  assert.equal(inputProblem(inputs, run), null, 'still finishing: its last job started the guard');
+  assert.equal(inputProblem(inputs, { ...run, conclusion: 'failure' }), null);
+  assert.match(inputProblem({ ...inputs, red: 'main' }, run) ?? '', /full commit shas/);
+  assert.match(inputProblem({ ...inputs, runId: '1; true' }, run) ?? '', /run id/);
+  assert.match(inputProblem(inputs, null) ?? '', /not found/);
+  assert.match(inputProblem(inputs, { ...run, path: '.github/workflows/deploy.yml' }) ?? '', /not a Main Tests run/);
+  assert.match(inputProblem(inputs, { ...run, head_branch: 'topic' }) ?? '', /not a Main Tests run/);
+  assert.match(inputProblem(inputs, { ...run, head_sha: 'c'.repeat(40) }) ?? '', /tested c{10}/);
+  assert.match(inputProblem(inputs, { ...run, conclusion: 'success' }) ?? '', /did not fail/);
 });
 
 test('a commit the suite cannot be set up at is skipped, and setup edits never reach a branch', () => {
@@ -371,14 +343,214 @@ test('a commit the suite cannot be set up at is skipped, and setup edits never r
   const red = commit(dir, 'feat: two (#6)', { 'src/y.ts': 'y' });
   publish(dir);
   // A setup step that edits a tracked file, as setup-reqs-web edits bunfig.toml.
-  writeFileSync(join(dir, 'config.toml'), 'a = 1\nedited = true\n');
-  const outcome = guard(
-    inputs(dir, green, red, {
-      prepare: 'test ! -e build-broken\necho "edited = true" >> config.toml',
-      command: `grep -q edited config.toml && ${CHECK}`,
-    }),
+  const prepare = 'test ! -e build-broken\necho "edited = true" >> config.toml';
+  const run = `grep -q edited config.toml && ${CHECK}`;
+  assert.deepEqual(findIn(dir, green, red, run, prepare), { kind: 'culprit', culprit });
+  const outcome = propose({ cwd: dir, culprit, onto: red, command: probeCommand('web', prepare, run) });
+  const branch = `main-guard/revert-${culprit.slice(0, 10)}`;
+  assert.deepEqual(outcome, { kind: 'revert', culprit, branch, agent: undefined });
+  assert.equal(git(dir, 'show', `${branch}:config.toml`), 'a = 1', 'the setup edit is not in the revert');
+});
+
+/** Runs `step` in `dir` as the workflow does, with `vars` set; returns what it wrote to GITHUB_OUTPUT. */
+function runStep(dir: string, step: () => void, vars: Record<string, string>): string {
+  const saved = { ...process.env };
+  const cwd = process.cwd();
+  const scratch = temp('step');
+  Object.assign(process.env, {
+    MAIN_GUARD_SUITE: 'web',
+    MAIN_GUARD_PREPARE: 'mkdir -p apps/web',
+    MAIN_GUARD_RUN_URL: 'https://example.com/run',
+    GITHUB_STEP_SUMMARY: join(scratch, 'summary'),
+    GITHUB_OUTPUT: join(scratch, 'output'),
+    GITHUB_REPOSITORY: 'owner/repo',
+    PATH: `${scratch}:${process.env.PATH}`,
+    ...vars,
+  });
+  // The suite's runner, `bunx vitest run <files>` in apps/web, stands in for the tests.
+  writeFileSync(
+    join(scratch, 'bunx'),
+    `#!/bin/sh\n[ "$*" = "vitest run src/value.test.ts" ] && test "$(cat ../../value)" = ok\n`,
+    { mode: 0o755 },
   );
-  assert.deepEqual(outcome, { kind: 'revert', culprit, branch: `main-guard/revert-${culprit.slice(0, 10)}`, agent: undefined });
-  assert.equal(git(dir, 'status', '--porcelain'), '', 'the tree is left clean');
-  assert.equal(git(dir, 'show', 'HEAD:config.toml'), 'a = 1', 'the setup edit is not in the revert');
+  try {
+    process.chdir(dir);
+    step();
+  } finally {
+    process.chdir(cwd);
+    process.env = saved;
+  }
+  return existsSync(join(scratch, 'output')) ? readFileSync(join(scratch, 'output'), 'utf8') : '';
+}
+
+/** A fake `gh` that records its calls in `<bin>/calls` and keeps pull requests and comments in files. */
+function fakeGh(compare = 'ahead'): string {
+  const bin = temp('bin');
+  writeFileSync(
+    join(bin, 'gh'),
+    `#!/bin/sh
+echo "$*" >> ${bin}/calls
+case "$1 $2" in
+  "pr list") cat ${bin}/open 2>/dev/null || true ;;
+  "pr create") echo https://example.com/pull/7 > ${bin}/open; cat ${bin}/open ;;
+  "pr comment") cat >> ${bin}/comments ;;
+  "api repos/owner/repo/compare/"*) echo ${compare} ;;
+  "api --paginate") cat ${bin}/comments 2>/dev/null || true ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  return bin;
+}
+
+/** Runs the report script over `guard` in a shallow clone of `remote`. */
+function report(remote: string, guard: string, bin: string, token = 'token', results = '') {
+  const clone = temp('clone');
+  git(clone, 'clone', '--quiet', '--depth=1', `file://${remote}`, '.');
+  return spawnSync('bash', ['-c', readFileSync(new URL('./main_guard_report.sh', import.meta.url), 'utf8')], {
+    cwd: clone,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      GUARD: guard,
+      MESSAGE: join(bin, 'message'),
+      RUN_URL: 'https://example.com/run',
+      GITHUB_REPOSITORY: 'owner/repo',
+      GH_TOKEN: token,
+      RESULTS: results,
+      GIT_COMMITTER_NAME: 'test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+    },
+  });
+}
+
+/** The find, agent and propose steps over a history, as the workflow's jobs run them. */
+function runJobs(agent?: string) {
+  const { dir, green, culprit, red } = history();
+  const reports = temp('reports');
+  writeFileSync(
+    join(reports, 'junit.xml'),
+    '<testcase classname="src/value.test.ts" name="reads ok"><failure/></testcase>',
+  );
+  const guard = temp('guard');
+  const found = join(guard, 'main-guard-found-web');
+  const agentOut = join(guard, 'main-guard-patch-web');
+  const out = join(guard, 'main-guard-web');
+  const common = { MAIN_GUARD_RED: red, MAIN_GUARD_GREEN: green };
+  const output = runStep(dir, main, { ...common, MAIN_GUARD_REPORTS: reports, MAIN_GUARD_OUT: found });
+  assert.equal(output, `culprit=${culprit}\n`);
+  assert.equal(readFileSync(join(found, 'outcome'), 'utf8'), 'culprit');
+  if (agent) {
+    runStep(dir, agentStep, { MAIN_GUARD_FOUND: found, MAIN_GUARD_OUT: agentOut, MAIN_GUARD_AGENT: agent });
+  }
+  runStep(dir, proposeStep, { ...common, MAIN_GUARD_FOUND: found, MAIN_GUARD_AGENT_OUT: agentOut, MAIN_GUARD_OUT: out });
+  const remote = temp('remote');
+  // The remote has `main` only, as GitHub does before the report job pushes.
+  git(remote, 'clone', '--quiet', '--bare', '--single-branch', '--branch', 'main', dir, '.');
+  return { culprit, red, guard, remote, out };
+}
+
+test('the jobs leave a commit the report job pushes onto main, with one pull request and one comment', () => {
+  const { culprit, red, guard, remote, out } = runJobs();
+  assert.equal(readFileSync(join(out, 'outcome'), 'utf8'), 'revert');
+  assert.equal(readFileSync(join(out, 'pr'), 'utf8'), '4');
+  assert.match(readFileSync(join(out, 'message.md'), 'utf8'), /Culprit `\w{10}` feat: break it \(#4\) by test\. Revert/);
+  const bin = fakeGh();
+  const first = report(remote, guard, bin, 'token', 'find-web=success propose-web=success');
+  assert.equal(first.status, 0, `${first.stdout}\n${first.stderr}`);
+  assert.match(first.stdout, /Pull request: https:\/\/example.com\/pull\/7/, first.stderr);
+  const branch = readFileSync(join(out, 'branch'), 'utf8');
+  assert.equal(git(remote, 'show', `refs/heads/${branch}:value`), 'ok', 'the pushed branch reverts the culprit');
+  assert.equal(git(remote, 'rev-parse', `refs/heads/${branch}~1`), red, 'on top of main');
+  // A second run finds the open pull request, pushes nothing and comments nothing new.
+  const second = report(remote, guard, bin, 'token', 'find-web=success propose-web=success find-cloud=failure');
+  assert.equal(second.status, 0, `${second.stdout}\n${second.stderr}`);
+  assert.match(second.stdout, /The find-cloud guard job did not finish \(failure\)/);
+  const calls = readFileSync(join(bin, 'calls'), 'utf8');
+  assert.ok(calls.indexOf('auth setup-git') < calls.indexOf('pr list'), 'git is authenticated before it fetches');
+  assert.equal(calls.match(/^pr create/gm)?.length, 1, calls);
+  assert.match(
+    calls,
+    /^pr create --base main --head main-guard\/revert-\w{10} --title revert: feat: break it \(#4\) --body-file \S+$/m,
+  );
+  assert.equal(calls.match(/^pr edit https:\/\/example.com\/pull\/7 --add-label run-ci$/gm)?.length, 2, calls);
+  assert.equal(calls.match(/^pr comment 4 --body-file -$/gm)?.length, 1, calls);
+  assert.match(
+    readFileSync(join(bin, 'comments'), 'utf8'),
+    new RegExp(`Pull request: https://example.com/pull/7\\n\\n<!-- main-guard ${culprit} -->`),
+  );
+  assert.doesNotMatch(calls, /--admin|merge|--force/);
+});
+
+test('an agent fix goes through the same jobs and report', () => {
+  const { red, guard, remote, out } = runJobs('printf ok > value');
+  assert.equal(readFileSync(join(out, 'outcome'), 'utf8'), 'fix');
+  const run = report(remote, guard, fakeGh());
+  assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
+  const branch = readFileSync(join(out, 'branch'), 'utf8');
+  assert.match(branch, /^main-guard\/fix-/);
+  assert.equal(git(remote, 'rev-parse', `refs/heads/${branch}~1`), red);
+});
+
+test('the report pushes nothing it cannot trust', () => {
+  const cases: [string, (out: string, remote: string) => void, RegExp, string][] = [
+    ['a branch name it did not make', (out) => writeFileSync(join(out, 'branch'), 'main'), /not a guard branch/, 'ahead'],
+    ['a base that is not on main', () => {}, /is not on main/, 'diverged'],
+    [
+      'a commit that touches a migration',
+      (out, remote) => {
+        const work = temp('tamper');
+        git(work, 'clone', '--quiet', remote, '.');
+        git(work, 'config', 'user.name', 'test');
+        git(work, 'config', 'user.email', 'test@example.com');
+        commit(work, 'sneak', { 'db/migrations/1.sql': 'DROP TABLE t;' });
+        writeFileSync(join(out, 'change.patch'), `${git(work, 'format-patch', '-1', '--stdout')}\n`);
+      },
+      /no revert can undo/,
+      'ahead',
+    ],
+  ];
+  for (const [name, tamper, why, compare] of cases) {
+    const { guard, remote, out } = runJobs();
+    tamper(out, remote);
+    const bin = fakeGh(compare);
+    const run = report(remote, guard, bin);
+    assert.equal(run.status, 0, `${name}: ${run.stderr}`);
+    assert.match(run.stderr, why, name);
+    assert.match(run.stdout, /Could not open the web suite's pull request/, name);
+    assert.doesNotMatch(readFileSync(join(bin, 'calls'), 'utf8'), /^pr create/m, name);
+    assert.equal(git(remote, 'branch', '--list', 'main-guard/*'), '', name);
+  }
+});
+
+test('without a token nothing is pushed, and the message says so', () => {
+  const { guard, remote, out } = runJobs();
+  const bin = fakeGh();
+  const run = report(remote, guard, bin, '');
+  assert.equal(run.status, 0, run.stderr);
+  const branch = readFileSync(join(out, 'branch'), 'utf8');
+  assert.ok(run.stdout.includes(`MAIN_GUARD_TOKEN is not set, so \`${branch}\` was not pushed`), run.stdout);
+  assert.equal(existsSync(join(bin, 'calls')), false);
+});
+
+test('a protected culprit is told on its pull request, and nothing is pushed', () => {
+  const guard = temp('guard');
+  const found = join(guard, 'main-guard-found-cloud');
+  mkdirSync(found);
+  writeFileSync(join(found, 'outcome'), 'protected');
+  writeFileSync(join(found, 'message.md'), 'Not reverting: its author fixes forward.');
+  writeFileSync(join(found, 'culprit'), 'f'.repeat(40));
+  writeFileSync(join(found, 'pr'), '12');
+  const work = repo();
+  commit(work, 'start', { a: '1' });
+  const remote = temp('remote');
+  git(remote, 'clone', '--quiet', '--bare', work, '.');
+  const bin = fakeGh();
+  const run = report(remote, guard, bin);
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /Not reverting/);
+  const calls = readFileSync(join(bin, 'calls'), 'utf8');
+  assert.match(calls, /^pr comment 12 --body-file -$/m);
+  assert.doesNotMatch(calls, /^pr (create|list)/m);
 });

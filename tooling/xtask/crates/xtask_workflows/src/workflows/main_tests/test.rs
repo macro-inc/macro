@@ -318,7 +318,7 @@ fn a_turn_to_red_starts_the_guard() {
     assert_eq!(guard["needs"][0], "email-e2e-alert");
     assert_eq!(
         guard["if"],
-        "needs.email-e2e-alert.outputs.turned_red == 'true' && needs.email-e2e-alert.outputs.last_green != ''"
+        "!cancelled() && (needs.email-e2e-alert.outputs.turned_red == 'true' && needs.email-e2e-alert.outputs.last_green != '')"
     );
     assert_eq!(guard["permissions"]["actions"], "write");
     assert!(guard["permissions"]["contents"].is_null(), "{guard:?}");
