@@ -3185,6 +3185,86 @@ async fn a_row_one_group_rewrites_and_a_later_group_moves_is_reported_on_the_one
     );
 }
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_row_two_groups_rewrite_is_reported_once_with_its_final_value(pool: PgPool) {
+    let world = World::new(pool).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    // Groups merge in the order of their first person: Pat's, then Lee's.
+    let pat = world.person(stays, "pat@shared.example.com", false).await;
+    let pat_twin = world.person(merged, "pat@shared.example.com", false).await;
+    let lee = world.person(stays, "lee@shared.example.com", false).await;
+    let lee_twin = world.person(merged, "lee@shared.example.com", false).await;
+    let sam = world.person(stays, "sam@stays.example.com", false).await;
+    let manager = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO property_definitions (id, display_name, data_type, is_multi_select, specific_entity_type, team_id)
+         VALUES ($1, 'Manager', 'ENTITY', true, 'CONTACT', $2)",
+    )
+    .bind(manager)
+    .bind(world.team)
+    .execute(&world.pool)
+    .await
+    .unwrap();
+    // Pat's merge points this at Pat, then Lee's points it at Lee too.
+    let both = world
+        .value(
+            &sam.to_string(),
+            "CONTACT",
+            manager,
+            contact_refs(&[pat_twin, lee_twin]),
+        )
+        .await;
+
+    let merge = targets(stays, &[merged]);
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    let committed = world
+        .merges
+        .commit(
+            &world.scope(),
+            &MergeCommand {
+                targets: merge,
+                revision: preview.revision.clone(),
+                request_key: Uuid::now_v7(),
+                sharing_rules: SharingRulesChoice::Keep,
+                people: people_of(&preview, SharingRulesChoice::Keep),
+            },
+        )
+        .await
+        .unwrap();
+
+    let reports: Vec<_> = committed
+        .changed_properties
+        .iter()
+        .filter(|change| change.entity_property_id == both)
+        .collect();
+    let [report] = reports.as_slice() else {
+        panic!("one update for the row both groups rewrote: {reports:?}");
+    };
+    let value = serde_json::to_value(&report.value)
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        value.contains(&pat.to_string()) && value.contains(&lee.to_string()),
+        "the update carries the final value: {value}"
+    );
+    assert!(
+        !value.contains(&pat_twin.to_string()) && !value.contains(&lee_twin.to_string()),
+        "the update names no one merged away: {value}"
+    );
+    let previous = serde_json::to_value(&report.previous_value)
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        previous.contains(&pat_twin.to_string()) && previous.contains(&lee_twin.to_string()),
+        "the update's previous value is the one before the commit: {previous}"
+    );
+}
+
 /// Pairs of people, one under each company, each pair sharing its own
 /// address.
 async fn shared_pairs(world: &World, stays: Uuid, merged: Uuid, pairs: usize) {

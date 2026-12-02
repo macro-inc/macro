@@ -397,8 +397,8 @@ pub struct PeopleMergeGroup {
     pub people: Vec<GroupedPerson>,
     /// The person kept: as chosen with `keepPeople`; else someone not
     /// archived, under the company that stays when the group has someone
-    /// there, else under the merged company named first, the lowest id among
-    /// equals.
+    /// there, else under the first merged company, in the order named, that
+    /// has someone in the group; the lowest id among equals.
     pub keep: Uuid,
     /// The people merge for `keep`; absent while the group is blocked.
     pub review: Option<PeopleMergeReview>,
@@ -450,7 +450,9 @@ pub struct MergePreview {
     /// For a company merge whose people share addresses across the
     /// companies: the people merges it runs in the same commit when the
     /// commit names one per group. `blocked` still says
-    /// `same_address_people`, which those people merges resolve.
+    /// `same_address_people`, which those people merges resolve only when
+    /// there is no `tooManyGroups` and no group is `blocked`; until then the
+    /// commit is refused.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub people_merges: Option<PeopleMerges>,
     /// The entries moving in each pipeline, so the review names and counts

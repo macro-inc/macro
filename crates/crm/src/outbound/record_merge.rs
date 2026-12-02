@@ -1601,8 +1601,12 @@ where
                 survivor_id: group_targets.survivor(),
                 merged_ids: group_targets.sources().to_vec(),
             });
-            drop_superseded(&mut written, group_targets.sources(), &folded.deleted);
-            written.extend(folded.written);
+            add_later_writes(
+                &mut written,
+                folded.written,
+                group_targets.sources(),
+                &folded.deleted,
+            );
             sharing_owners.extend(folded.sharing_owners);
         }
 
@@ -1657,8 +1661,12 @@ where
             )
             .await?;
         changes.extend(moved);
-        drop_superseded(&mut written, targets.sources(), &company_deleted);
-        written.extend(company_written);
+        add_later_writes(
+            &mut written,
+            company_written,
+            targets.sources(),
+            &company_deleted,
+        );
 
         let members = sqlx::query_scalar!(
             "SELECT user_id FROM team_user WHERE team_id = $1 ORDER BY user_id",
@@ -1935,18 +1943,47 @@ where
     }
 }
 
-/// What a merge's fold committed, for the commit to report.
-/// A row an earlier fold of the same commit wrote can belong to a record a
-/// later fold merged away: moved to the one kept, which the later fold
-/// reports again, or deleted. Publish no update naming the record merged
-/// away, nor any for a row that is gone.
-fn drop_superseded(written: &mut Vec<ChangedEntityProperty>, merged: &[Uuid], deleted: &[Uuid]) {
+/// Adds a later fold's writes to those of the earlier folds of the same
+/// commit. A row an earlier fold wrote can belong to a record the later fold
+/// merged away: moved to the one kept, which the later fold reports again, or
+/// deleted. A row both folds wrote is published once, with the later fold's
+/// value against the value before the commit. Publish no update naming the
+/// record merged away, nor any for a row that is gone.
+fn add_later_writes(
+    written: &mut Vec<ChangedEntityProperty>,
+    later: Vec<ChangedEntityProperty>,
+    merged: &[Uuid],
+    deleted: &[Uuid],
+) {
+    written.retain(|row| !deleted.contains(&row.entity_property_id));
+    let mut at: HashMap<Uuid, usize> = written
+        .iter()
+        .enumerate()
+        .map(|(index, row)| (row.entity_property_id, index))
+        .collect();
+    for row in later {
+        match at
+            .get(&row.entity_property_id)
+            .and_then(|&index| written.get_mut(index))
+        {
+            Some(earlier) => {
+                let previous_value = earlier.previous_value.take().or(row.previous_value);
+                *earlier = ChangedEntityProperty {
+                    previous_value,
+                    ..row
+                };
+            }
+            None => {
+                at.insert(row.entity_property_id, written.len());
+                written.push(row);
+            }
+        }
+    }
     let merged: Vec<String> = merged.iter().map(Uuid::to_string).collect();
-    written.retain(|row| {
-        !deleted.contains(&row.entity_property_id) && !merged.contains(&row.entity_id)
-    });
+    written.retain(|row| !merged.contains(&row.entity_id));
 }
 
+/// What a merge's fold committed, for the commit to report.
 struct Folded {
     outcome: MergeOutcome,
     written: Vec<ChangedEntityProperty>,

@@ -18,6 +18,8 @@ import type {
   MergeBlock,
   MergeCandidate,
   MergeCommands,
+  MergeConflict,
+  MergeGroupedPerson,
   MergePeopleGroup,
   MergeRecordType,
   MergeReview,
@@ -528,13 +530,37 @@ const SAME_ADDRESS: MergeBlock = {
   ],
 };
 
-/** A company review whose people share an address, keeping `keep`. */
+const PAT_PAIR: MergeGroupedPerson[] = [
+  {
+    contactId: 'pat-kept',
+    name: 'Pat Kept',
+    companyId: 'kept',
+    addresses: ['pat@shared.example.com'],
+    archived: false,
+  },
+  {
+    contactId: 'pat-old',
+    name: 'Pat Old',
+    companyId: 'old',
+    addresses: ['pat@shared.example.com', 'pat@home.example.com'],
+    archived: false,
+  },
+];
+
+/**
+ * A company review whose people share an address, keeping `keep`. The
+ * group's people merge keeps the group's `keep` and merges everyone else in
+ * the group into them.
+ */
 function sharedPeopleReview(
   keep: 'pat-kept' | 'pat-old',
-  group: Partial<MergePeopleGroup> = {}
+  group: Partial<MergePeopleGroup> = {},
+  conflicts: MergeConflict[] = []
 ): MergeReview {
-  const other = keep === 'pat-kept' ? 'pat-old' : 'pat-kept';
-  const name = (id: string) => (id === 'pat-kept' ? 'Pat Kept' : 'Pat Old');
+  const people = group.people ?? PAT_PAIR;
+  const kept = group.keep ?? keep;
+  const name = (id: string) =>
+    people.find((person) => person.contactId === id)?.name ?? id;
   return review({
     revision: `rev-${keep}`,
     sharingRules: null,
@@ -543,26 +569,16 @@ function sharedPeopleReview(
       groups: [
         {
           addresses: ['pat@shared.example.com'],
-          people: [
-            {
-              contactId: 'pat-kept',
-              name: 'Pat Kept',
-              companyId: 'kept',
-              addresses: ['pat@shared.example.com'],
-              archived: false,
-            },
-            {
-              contactId: 'pat-old',
-              name: 'Pat Old',
-              companyId: 'old',
-              addresses: ['pat@shared.example.com', 'pat@home.example.com'],
-              archived: false,
-            },
-          ],
-          keep,
+          people,
+          keep: kept,
           review: {
-            survivor: { id: keep, name: name(keep) },
-            sources: [{ id: other, name: name(other) }],
+            survivor: { id: kept, name: name(kept) },
+            sources: people
+              .filter((person) => person.contactId !== kept)
+              .map((person) => ({
+                id: person.contactId,
+                name: name(person.contactId),
+              })),
             identifiers: ['pat@shared.example.com', 'pat@home.example.com'],
             moves: {
               contacts: 0,
@@ -571,7 +587,7 @@ function sharedPeopleReview(
               discussionMessages: 0,
             },
             sharedPipelines: [],
-            conflicts: [],
+            conflicts,
             sharingRules: { teammates: 1, keepFits: true },
           },
           blocked: null,
@@ -708,7 +724,14 @@ it('asks to keep one person per group when a group grows between reviews', async
     .mockResolvedValueOnce({ ok: true, value: sharedPeopleReview('pat-kept') })
     .mockResolvedValueOnce({
       ok: true,
-      value: sharedPeopleReview('pat-old', { people }),
+      value: sharedPeopleReview('pat-old', { people }, [
+        {
+          propertyId: 'title',
+          propertyName: 'Title',
+          kept: 'Founder',
+          dropped: [{ recordId: 'pat-new', value: 'Buyer' }],
+        },
+      ]),
     })
     .mockResolvedValue({
       ok: true,
@@ -720,9 +743,14 @@ it('asks to keep one person per group when a group grows between reviews', async
 
   fireEvent.click(screen.getByRole('radio', { name: /Pat Old in Old Co/ }));
   // Someone else was filed with the address meanwhile: the group grows.
-  fireEvent.click(
-    await screen.findByRole('radio', { name: /Pat New in Old Co/ })
+  const grown = await screen.findByRole('radio', {
+    name: /Pat New in Old Co/,
+  });
+  // The review that came back merges Pat New into Pat Old too.
+  expect(screen.getByText('Title').parentElement?.textContent).toContain(
+    'Pat New'
   );
+  fireEvent.click(grown);
   expect(reviewMerge).toHaveBeenLastCalledWith({
     survivorId: 'kept',
     sourceIds: ['old'],

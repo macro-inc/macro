@@ -15133,7 +15133,8 @@ export type MergePreviewRequest = {
      * group keeps, one contact from each group (of several, the lowest id).
      * A group left out keeps its default `keep`: someone not archived,
      * under the company that stays when the group has someone there, else
-     * under the merged company named first.
+     * under the first merged company, in the order named, that has someone
+     * in the group.
      */
     keepPeople?: Array<string>;
     /**
@@ -18105,8 +18106,8 @@ export type PeopleMergeGroup = {
     /**
      * The person kept: as chosen with `keepPeople`; else someone not
      * archived, under the company that stays when the group has someone
-     * there, else under the merged company named first, the lowest id among
-     * equals.
+     * there, else under the first merged company, in the order named, that
+     * has someone in the group; the lowest id among equals.
      */
     keep: string;
     /**

@@ -20,8 +20,8 @@ export interface PeopleMergeGroup {
   blocked?: PeopleMergeGroupBlocked;
   /** The person kept: as chosen with `keepPeople`; else someone not
 archived, under the company that stays when the group has someone
-there, else under the merged company named first, the lowest id among
-equals. */
+there, else under the first merged company, in the order named, that
+has someone in the group; the lowest id among equals. */
   keep: string;
   /** Everyone in the group, in id order. */
   people: GroupedPerson[];

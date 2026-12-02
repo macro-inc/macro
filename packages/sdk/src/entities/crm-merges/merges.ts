@@ -34,7 +34,8 @@ export type CrmCompanyMerge = CrmCompanies & {
    * Whom groups of people sharing an address keep: one contact from each
    * group of the review's `peopleMerges`. A group left out keeps its
    * default: someone not archived, under the company that stays when the
-   * group has someone there, else under the merged company named first.
+   * group has someone there, else under the first merged company, in the
+   * order named, that has someone in the group.
    */
   keepPeople?: Contact[];
 };

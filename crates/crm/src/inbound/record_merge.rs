@@ -93,7 +93,8 @@ pub struct MergePreviewRequest {
     /// group keeps, one contact from each group (of several, the lowest id).
     /// A group left out keeps its default `keep`: someone not archived,
     /// under the company that stays when the group has someone there, else
-    /// under the merged company named first.
+    /// under the first merged company, in the order named, that has someone
+    /// in the group.
     #[serde(default)]
     pub keep_people: Vec<Uuid>,
 }

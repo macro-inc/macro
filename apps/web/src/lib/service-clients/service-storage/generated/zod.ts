@@ -11114,7 +11114,7 @@ export const previewCrmMergeBody = zod
       .array(zod.uuid())
       .optional()
       .describe(
-        'For a company merge whose review lists `peopleMerges`: whom each\ngroup keeps, one contact from each group (of several, the lowest id).\nA group left out keeps its default `keep`: someone not archived,\nunder the company that stays when the group has someone there, else\nunder the merged company named first.'
+        'For a company merge whose review lists `peopleMerges`: whom each\ngroup keeps, one contact from each group (of several, the lowest id).\nA group left out keeps its default `keep`: someone not archived,\nunder the company that stays when the group has someone there, else\nunder the first merged company, in the order named, that has someone\nin the group.'
       ),
     recordType: zod
       .enum(['company', 'contact'])
@@ -11359,7 +11359,7 @@ export const previewCrmMergeResponse = zod
                     keep: zod
                       .uuid()
                       .describe(
-                        'The person kept: as chosen with `keepPeople`; else someone not\narchived, under the company that stays when the group has someone\nthere, else under the merged company named first, the lowest id among\nequals.'
+                        'The person kept: as chosen with `keepPeople`; else someone not\narchived, under the company that stays when the group has someone\nthere, else under the first merged company, in the order named, that\nhas someone in the group; the lowest id among equals.'
                       ),
                     people: zod
                       .array(
