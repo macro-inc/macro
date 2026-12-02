@@ -124,6 +124,13 @@ pub(in crate::api::search::simple) async fn search_names<'a>(
         models_search_cursor::SearchCursorOption::NotDone(c) => c,
     };
 
+    // Filters that narrow the chats to none (a folder or owner without
+    // chats) match no chat names, as the content search drops the chats
+    // index for them.
+    if filter_chat_response.ids_only && filter_chat_response.chat_ids.is_empty() {
+        return Ok((vec![], models_search_cursor::SearchCursorOption::Done));
+    }
+
     let chat_uuids = filter_chat_response
         .chat_ids
         .iter()

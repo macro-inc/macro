@@ -56,7 +56,9 @@ calendar account metadata and other conferencing providers keep their original U
 - Resizing preserves the period and last visible hour. One fixed phone time column
   sits beside the pager; hour labels retain their geometry during horizontal motion.
   The current-time marker starts at the boundary between that column and the days.
-  Midnight and the current-time label remain readable.
+  Midnight and the current-time label remain readable: an hour label the
+  current-time label would overlap (10am just before and after 10) is hidden
+  until the time moves clear of it, in Day, 3-day and Week.
 - Phone Week reserves two all-day rows even when empty; extra events use the existing
   `+N` overflow. Phone 3-day uses 64px hours (32px half-hour slots); Day and Week
   retain their existing hour spacing, and desktop is unchanged.
@@ -147,7 +149,13 @@ including meetings in progress, rather than a separate unanswered-invitation lis
   or closes directly from Go to date and restores trigger focus.
 - Phone month/year wheels apply without dismissing. Months loop independently.
   Today navigates and closes. Back, scrim, or downward swipe dismisses.
-  Week navigation preserves the visible week's position.
+  The phone month island and its wheels name the desktop title's month: the
+  month of the date the calendar is on, not a week's first day. With weekends
+  hidden, a Day, 3 days or Week page on a weekend takes the nearest day it
+  shows instead. A month chosen on desktop or the wheels whose day is a hidden
+  weekend in a week showing only the next or previous month moves to that
+  month's nearest weekday.
+  Week navigation preserves that date's week of the month.
 - The app's Settings shortcut remains available from desktop composer text fields.
 - Pointer and touch focus do not add calendar, composer, or sheet focus rings.
   Keyboard focus remains visible through the component's standard `focus-visible`
@@ -820,9 +828,9 @@ search. Typing keeps focus in the input as async rows arrive, and ArrowDown move
 into the checkbox rows. Desktop/phone coverage uses the production filters and
 query/lookup state over stand-in services in
 `src/lib/core/internal/browser-test/playwright.config.ts`. Filter selections apply immediately, and only these filters
-mark the filter button, not Exact mode. Search opens a calendar-search hint
-until at least three characters are entered; searches show skeleton rows while
-loading. Empty results show an illustrated empty state. Result titles show a calendar-color
+mark the filter button, not Exact mode. The calendar search page shows a
+hint while its field is empty; both it and the header search search from the
+first character, as every search does; searches show skeleton rows while loading. Empty results show an illustrated empty state. Result titles show a calendar-color
 swatch when the event is loaded in the visible range, falling back to the
 default calendar color otherwise. A result shows its location after the
 date/time when available. Each result offers at most one rounded Join action:
@@ -998,8 +1006,14 @@ connection actions and the Busy calendars drill-in.
 
 On desktop, clicking or dragging empty grid time opens the event composer.
 While an event's details are open, a press on empty grid time closes them and
-does not start a new event; the next press creates one. Clicking another event
-switches the open details.
+does not start a new event; the next press creates one. The same holds for an
+open menu or popover beside the grid (Booking links, New, the month picker,
+the view switcher, settings, search), and for Add guests or Forward invitation
+open inside event details: that press closes the editor, the next closes the
+details. With a picker open in the event composer (date, start or end time,
+time zone, guests), it closes only the picker and leaves the draft's dates
+alone. Clicking another
+event switches the open details.
 Desktop event details stay inside the visible calendar grid, including Home
 previews and narrow splits. They overlap wide Day-view events when needed and
 shrink to fit the pane; long details scroll while the RSVP row stays visible.
@@ -1020,7 +1034,9 @@ tall and a short window (`?guests=add` or `?guests=forward`, with
 `?contacts=late` delivering the picker's contacts on
 `window.calendarPreview.deliverContacts()`) and their phone sheets. With `?addresses=long` it
 checks that a named guest's address and an address-only guest's address, neither with a space,
-wrap inside the popover and the phone drawer. CI runs it (`just test-calendar-details-browser`
+wrap inside the popover and the phone drawer. With `?grid` a selectable week sits under the
+event, and a click on empty time with either editor open closes only the editor, the next only
+the details, and the third starts an event. CI runs it (`just test-calendar-details-browser`
 in `apps/web`) when calendar details or the calendar queries change; its `preview-adapters.tsx`
 stands in for those queries, so give it every export and callback argument the components use.
 
@@ -1282,8 +1298,8 @@ the error. Uncached windows and placeholder data never borrow absences from anot
 account or range; identity failures and explicit permission-change invalidation
 still clear affected selections.
 
-To mention an event, press `Copy event` in its details and paste, or type `@` and at least
-three characters of its title in a composer that offers event mentions (message, comment and
+To mention an event, press `Copy event` in its details and paste, or type `@` and part of
+its title, from the first character, in a composer that offers event mentions (message, comment and
 document composers; spreadsheet and database cells and typed reference fields do not): where calendar search is on
 (`enable-calendar-search-ui`), the menu lists matches under `Calendar events` (all of them in
 one list on phones), one row per event with when it starts, and picking one inserts the same
@@ -1434,6 +1450,13 @@ booking link** in the dialog footer or Edit in either row menu. Closing details
 restores focus to the row; editing opens the unchanged five-step flow, including
 Review. Viewing details does not save changes or fetch another copy of the profile.
 Narrow panes wrap properties below the link text.
+An open Bookings list reads its bookings again whenever the host's calendar
+refreshes (`refresh_calendar` `synced`, which a guest's booking, move or cancel
+sends, since each writes the host's event) and when the connection websocket
+reconnects. While a booking is still `processing` it reads them every 2 seconds
+for half a minute, then once a minute: the calendar hears of the change before
+the booking's status is saved. A failed refresh keeps the bookings on screen
+without an error; the error shows only when there are none to show.
 Booking date filters remain below the topbar. Tab content aligns with the left
 content gutter instead of using automatic horizontal margins. The selected tab and
 owner survive reload through route search state (`tab` and `owner` in the

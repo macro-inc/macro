@@ -2,7 +2,8 @@
  * The wakes digest: one line per wake, `state/jobs/wakes/<yyyy-mm-dd>.jsonl`,
  * committed with the job digests, so the owner's Activity sees every wake
  * (a chat reply, a heartbeat tick, a job's run) with its outcome, cost and
- * session, not only jobs. The Pi runtime calls `ended(run)` once per wake,
+ * session, not only jobs. After two weeks a day's file is folded into the
+ * daily rollup (`telemetry/rollup.ts`) and removed. The Pi runtime calls `ended(run)` once per wake,
  * after its session is copied into the repository; a job's run also adds
  * its cost and session to the job's digest. Pure parts here; the IO is the
  * caller's.
@@ -11,6 +12,7 @@ import { match } from 'ts-pattern';
 import { z } from 'zod';
 import { type Disk, jsonLine } from '../../context/disk.ts';
 import type { Committer } from '../heartbeat/committer.ts';
+import { stuckEvent } from '../heartbeat/stuck.ts';
 import type { Digest } from './digest.ts';
 import type { JobStore } from './store.ts';
 
@@ -72,6 +74,8 @@ export const kindOf = (
         .with('conversations', 'unanswered', () => 'chat' as const)
         .with('calls', () => 'call' as const)
         .with('schedules', () => 'schedule' as const)
+        // A heartbeat's check on stale work (`heartbeat/stuck.ts`).
+        .with(stuckEvent, () => 'heartbeat' as const)
         .otherwise(() =>
           ended.session.kind === 'call' ? ('call' as const) : ('other' as const)
         );
