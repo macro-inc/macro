@@ -6,6 +6,7 @@ import { t } from '@app/lib/i18n';
 import { addUnique, removeValue } from '@app/lib/signals/store-array-updaters';
 import { EntityIcon } from '@core/component/EntityIcon';
 import StarIcon from '@icon/system/regular/star.svg';
+import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagFilterGroup } from '@property/tags/use-tag-filter-group';
 import { type Accessor, createMemo } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -179,7 +180,22 @@ function createEmailFilterModel(options: {
   filters: Accessor<EmailListFilters>;
   baseline: Accessor<EmailListFilters>;
   setFilters: (filters: Partial<EmailListFilters>) => void;
+  /** True while a saved view's own filters show, which keep deleted tags. */
+  savedViewActive?: Accessor<boolean>;
 }) {
+  // Read and written apart from the Tags group, which goes once no tag is left.
+  const tags = emailFilterField('tags');
+  useDropDeletedTags({
+    selected: () => tags.read(options.filters()),
+    remove: (deleted) =>
+      options.setFilters(
+        tags.write(
+          options.filters(),
+          tags.read(options.filters()).filter((id) => !deleted.includes(id))
+        )
+      ),
+    enabled: () => !options.savedViewActive?.(),
+  });
   const groupFor = (groupId: string) =>
     options.groups().find((group) => group.id === groupId);
   const fieldFor = (groupId: string) => {
@@ -292,7 +308,8 @@ function useParticipantOptions(chosen: Accessor<readonly string[]>) {
  * inboxes everywhere there is a choice.
  */
 export function useEmailFilters() {
-  const { state, setFilters, filterBaseline, inboxOptions } = useEmailView();
+  const { state, setFilters, filterBaseline, inboxOptions, savedViewActive } =
+    useEmailView();
   const tagGroup = useTagFilterGroup();
   const labelGroup = useLabelFilterGroup();
   const people = () =>
@@ -413,6 +430,7 @@ export function useEmailFilters() {
     filters: () => state,
     baseline: () => ({ ...filterBaseline(), inboxIds: undefined }),
     setFilters,
+    savedViewActive,
   });
   return model;
 }

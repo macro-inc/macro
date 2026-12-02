@@ -14,6 +14,7 @@ import { useUserId } from '@core/context/user';
 import { useContactFilterLabels } from '@core/user/use-contact-filter-options';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
+import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagFilterGroup } from '@property/tags/use-tag-filter-group';
 import { useQueryAccount } from '@queries/auth/use-query-account';
 import { batch, createMemo, createSignal, on, onCleanup } from 'solid-js';
@@ -70,6 +71,16 @@ export function useTaskFilters() {
   } = useTasksView();
   const currentUserId = useUserId();
   const tagGroup = useTagFilterGroup();
+  useDropDeletedTags({
+    selected: () => state.facets.tags ?? [],
+    remove: (deleted) =>
+      setState(
+        'facets',
+        'tags',
+        (tags) => tags?.filter((id) => !deleted.includes(id)) ?? []
+      ),
+    enabled: () => !state.savedViewActive,
+  });
   const startDates = useStartDateEnabled();
   const [customRange, setCustomRange] = createSignal<TaskDateRangeDraft>();
   const assigneePicker = useAssigneePicker(

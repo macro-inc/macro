@@ -1,5 +1,6 @@
 import type { ListFilterGroup } from '@app/components/view-shell';
 import { useContactFilterOptions } from '@core/user/use-contact-filter-options';
+import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagFilterGroup } from '@property/tags/use-tag-filter-group';
 import { createMemo } from 'solid-js';
 import { reconcile, type SetStoreFunction, type Store } from 'solid-js/store';
@@ -22,6 +23,14 @@ export function createCrmActivityFilters(
     );
   }
   const tags = useTagFilterGroup();
+  useDropDeletedTags({
+    selected: () => state.facets.tags ?? [],
+    remove: (deleted) =>
+      setState('facets', {
+        ...state.facets,
+        tags: (state.facets.tags ?? []).filter((id) => !deleted.includes(id)),
+      }),
+  });
   const groups = createMemo((): ListFilterGroup<string, string>[] => [
     ...(tab === 'notes'
       ? [
