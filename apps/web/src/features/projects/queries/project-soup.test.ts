@@ -25,7 +25,9 @@ const activity = vi.hoisted(() => ({
 }));
 vi.mock('@queries/activity/push-registry', () => ({
   registerActivityRevalidator: (entry: {
-    refresh: (entities: ReadonlySet<string> | null) => Promise<void> | undefined;
+    refresh: (
+      entities: ReadonlySet<string> | null
+    ) => Promise<void> | undefined;
   }) => {
     activity.listeners.add(entry.refresh);
     return () => activity.listeners.delete(entry.refresh);

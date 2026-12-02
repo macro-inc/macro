@@ -22,7 +22,7 @@ import { soupKeys } from '@queries/soup/keys';
 import { databasesKeys, entityKeys, formsKeys } from '@queries/storage/keys';
 import { systemStatusKeys } from '@queries/system-status/keys';
 import { whatsappLinkedKeys } from '@queries/whatsapp-linked/keys';
-import { QueryClient } from '@tanstack/solid-query';
+import type { QueryClient } from '@tanstack/solid-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({

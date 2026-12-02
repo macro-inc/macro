@@ -11,6 +11,7 @@ import {
 import { buildGraphqlEntitySoupInput } from '@queries/soup/graphql/entity-input';
 import { registerInitiativeListReader } from '@queries/soup/graphql/initiative-list-revalidation';
 import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
+import { createTrailingRefetch } from '@queries/trailing-refetch';
 import {
   type GraphqlCrmAssociation,
   type GraphqlFilterPropertiesExpr,
@@ -20,7 +21,6 @@ import {
   type ProjectSoupQueryVariables,
   type SoupInput,
 } from '@service-storage/graphql/generated/graphql';
-import { createTrailingRefetch } from '@queries/trailing-refetch';
 import type { Client } from '@urql/core';
 import { type Accessor, createMemo, onCleanup, untrack } from 'solid-js';
 import { match } from 'ts-pattern';

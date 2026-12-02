@@ -1,10 +1,10 @@
 import { type Client, createClient } from '@urql/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { registerActivityRevalidator } from '../activity/push-registry';
+import { harnessKeys } from '../harnesses/keys';
 import { registerActiveGraphqlPreviewQuery } from '../preview/active-queries';
 import { registerActiveGraphqlSoupQuery } from '../soup/graphql/active-queries';
 import { soupKeys } from '../soup/keys';
-import { harnessKeys } from '../harnesses/keys';
 import { databasesKeys } from '../storage/keys';
 import { accessRequestKeys } from './keys';
 import {

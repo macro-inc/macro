@@ -41,7 +41,10 @@ it('refreshes the entity an access_requests_changed push names', () => {
 });
 
 it('ignores other pushes and malformed payloads', () => {
-  push({ type: 'notification', data: { entityType: 'document', entityId: ID } });
+  push({
+    type: 'notification',
+    data: { entityType: 'document', entityId: ID },
+  });
   push({ type: 'access_requests_changed', data: { entityId: ID } });
   push({
     type: 'access_requests_changed',

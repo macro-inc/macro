@@ -1,11 +1,11 @@
 import { createUrqlQuery } from '@app/lib/urql-solid/create-urql-query';
+import { throttle } from '@core/util/debounce';
+import { fireAndForget } from '@core/util/fireAndForget';
 import {
   MyActivityOverviewDocument,
   type MyActivityOverviewQuery,
   type MyActivityOverviewQueryVariables,
 } from '@service-storage/graphql/generated/graphql';
-import { throttle } from '@core/util/debounce';
-import { fireAndForget } from '@core/util/fireAndForget';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import { registerActivityRevalidator } from '../../../lib/queries/activity/push-registry';
 import type { ActivityContext } from '../context/activity-context';

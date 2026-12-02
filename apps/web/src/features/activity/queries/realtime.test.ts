@@ -136,23 +136,19 @@ describe('activity pushes', () => {
   it("shows the viewer's own pushed events on top of their feed without a read", async () => {
     const { graphql, feed } = mountFeed('mine');
     await settle();
-    await revalidateActivityQueries(
-      graphql.client,
-      new Set(['doc-1']),
-      [
-        pushed('101'),
-        pushed('102', VIEWER, '2026-08-23T12:00:00.000Z'),
-        pushed('other', OTHER),
-        {
-          ...pushed('appearance'),
-          action: {
-            __typename: 'GraphqlActivityUnknownAction',
-            tag: 'appearance_changed',
-            payload: null,
-          },
+    await revalidateActivityQueries(graphql.client, new Set(['doc-1']), [
+      pushed('101'),
+      pushed('102', VIEWER, '2026-08-23T12:00:00.000Z'),
+      pushed('other', OTHER),
+      {
+        ...pushed('appearance'),
+        action: {
+          __typename: 'GraphqlActivityUnknownAction',
+          tag: 'appearance_changed',
+          payload: null,
         },
-      ]
-    );
+      },
+    ]);
     await settle();
     expect(reads(graphql, 'MyActivity')).toBe(1);
     expect(feed.data?.map((event) => event.id)).toEqual([

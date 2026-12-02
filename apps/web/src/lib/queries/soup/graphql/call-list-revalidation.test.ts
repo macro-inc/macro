@@ -144,7 +144,11 @@ describe('revalidateCallListsForSoupUpdates once the cache took the patch', () =
   });
 
   it('reads a list that filters calls by their fields again for any update', async () => {
-    const missedCalls = registerList(list({ callFilter: missed }), false, shown);
+    const missedCalls = registerList(
+      list({ callFilter: missed }),
+      false,
+      shown
+    );
     await revalidateCallListsForSoupUpdates(
       [updated('GraphqlSoupCall', CALL)],
       true

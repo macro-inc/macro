@@ -13,10 +13,9 @@ vi.mock('@service-storage/graphql-soup', () => ({
     throw new Error('The test must inject a client');
   },
 }));
-vi.mock(
-  '@app/features/entity-appearance/queries/pending-appearance',
-  () => ({ usePendingEntityAppearance: () => () => undefined })
-);
+vi.mock('@app/features/entity-appearance/queries/pending-appearance', () => ({
+  usePendingEntityAppearance: () => () => undefined,
+}));
 
 import { createProjectIdentityQuery } from './project-identity';
 

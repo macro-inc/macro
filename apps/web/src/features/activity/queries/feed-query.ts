@@ -1,11 +1,11 @@
 import { createUrqlInfiniteQuery } from '@app/lib/urql-solid/create-urql-infinite-query';
+import type { ActivityEventFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import {
   type ActivityFeedInput,
   MyActivityDocument,
   type MyActivityQuery,
   type MyActivityQueryVariables,
 } from '@service-storage/graphql/generated/graphql';
-import type { ActivityEventFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { type Accessor, createMemo, createSignal, onCleanup } from 'solid-js';
 import {
   type ActivityInvalidation,

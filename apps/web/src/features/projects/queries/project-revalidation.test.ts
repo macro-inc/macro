@@ -217,9 +217,15 @@ function soupCache() {
 it('refreshes a written project by id, reading only lists the cache cannot keep', async () => {
   const client = {} as Client;
   const { cache, invalidateQueries } = soupCache();
-  await refreshProjectQueries([PROJECT], client, cache, () => ({
-    disabled: false,
-  }) as never);
+  await refreshProjectQueries(
+    [PROJECT],
+    client,
+    cache,
+    () =>
+      ({
+        disabled: false,
+      }) as never
+  );
 
   expect(activity.refreshSoup).toHaveBeenCalledExactlyOnceWith({
     unmaintainedOnly: true,
