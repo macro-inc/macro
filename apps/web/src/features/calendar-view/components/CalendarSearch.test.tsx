@@ -30,9 +30,9 @@ vi.mock('@core/hotkey/hotkeys', () => ({
 vi.mock('./use-open-event-composer', () => ({
   useOpenEventComposer: () => async () => {},
 }));
-vi.mock('@queries/soup/search', () => ({
+vi.mock('@queries/soup/search', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@queries/soup/search')>()),
   useSearchSoupQuery: vi.fn(),
-  validateSearchServiceText: (text: string) => text.trim().length > 0,
 }));
 
 import { CalendarSearch } from './CalendarSearch';
@@ -56,7 +56,11 @@ it('searches events from the first character, as every other search does', () =>
   expect(screen.getByText("Type part of an event's title.")).toBeTruthy();
   expect(enabled.at(-1)?.()).toBe(false);
 
-  fireEvent.input(field, { target: { value: 'st' } });
+  fireEvent.input(field, { target: { value: '""' } });
+  expect(enabled.at(-1)?.()).toBe(false);
+  expect(screen.getByText("Type part of an event's title.")).toBeTruthy();
+
+  fireEvent.input(field, { target: { value: 's' } });
 
   expect(enabled.at(-1)?.()).toBe(true);
   expect(screen.queryByText("Type part of an event's title.")).toBeNull();
