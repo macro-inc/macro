@@ -13,13 +13,13 @@ import { type Page, chromium as playwright } from 'playwright-core';
 import { waitForBrowser } from '../../context/desktop-ready.ts';
 import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
-import { screenPorts } from '../screen/context.ts';
 import type {
   SecretFieldName,
   SecretTarget,
   StoredSecret,
   StoreSecret,
 } from '../../contracts.ts';
+import { screenPorts } from '../screen/context.ts';
 import {
   bridgeClient,
   bridgeHandler,

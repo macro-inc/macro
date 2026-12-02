@@ -97,8 +97,8 @@ import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
 import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
-import { screenSources } from './events/sources/screen.ts';
 import { credentialsSources } from './events/sources/credentials.ts';
+import { screenSources } from './events/sources/screen.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
