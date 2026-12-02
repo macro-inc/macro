@@ -53,11 +53,34 @@ type Thread = Extract<
   { __typename: 'GraphqlSoupEmailThread' }
 >;
 
+/** The Mail draft state of a thread holding `messageCount` received messages. */
+function draftState(
+  messageCount: number,
+  isRead: boolean
+): Thread['mailDraftState'] {
+  return {
+    baseline: {
+      messageCount,
+      inboxVisible: true,
+      isRead,
+      isSignal: true,
+      hasCalendarAttachment: false,
+      latestInboundMessageTs: '2026-11-03T15:00:00Z',
+      latestNonSpamMessageTs: '2026-11-03T15:00:00Z',
+      latestOutboundMessageTs: null,
+      previewTs: '2026-11-03T15:00:00Z',
+      preview: null,
+    },
+    drafts: [],
+  };
+}
+
 function thread(
   id: string,
   sender: string,
   subject: string,
-  isRead: boolean
+  isRead: boolean,
+  messageCount?: number
 ): Thread {
   return {
     __typename: 'GraphqlSoupEmailThread',
@@ -103,7 +126,8 @@ function thread(
     labels: [],
     properties: [],
     notifications: [],
-    mailDraftState: null,
+    mailDraftState:
+      messageCount === undefined ? null : draftState(messageCount, isRead),
     mailAllPreview: null,
     mailDraftPreview: null,
     mailSentPreview: null,
@@ -124,10 +148,10 @@ const ROWS = mapEmailFocus({
     id: VIEWER_ID,
     emailFocus: [
       thread('unread-1', 'Avery Stone', 'Contract redlines for Friday', false),
-      thread('unread-2', 'Blair Quinn', 'Can we move the review?', false),
+      thread('unread-2', 'Blair Quinn', 'Can we move the review?', false, 3),
       thread('read-1', 'Casey Moore', 'Notes from the offsite', true),
-      thread('unread-3', 'Drew Park', 'Invoice 4471 is ready', false),
-      thread('read-2', 'Emery Lane', 'Re: hiring plan', true),
+      thread('unread-3', 'Drew Park', 'Invoice 4471 is ready', false, 1),
+      thread('read-2', 'Emery Lane', 'Re: hiring plan', true, 2),
       thread('read-3', 'Finley Ross', 'Lunch next week?', true),
       thread('unread-4', 'Gray Ellis', 'Launch checklist', false),
       thread('read-4', 'Harper Vale', 'Weekly digest', true),
