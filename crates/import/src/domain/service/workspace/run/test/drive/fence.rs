@@ -841,11 +841,7 @@ async fn a_late_copy_after_its_review_finished_is_removed_later(pool: PgPool) {
                 let report = import(&pool, Arc::new(later), writer.clone(), &owner).await;
                 assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
             }
-            LateCleanup::Reaper => {
-                b.scoped(ImportSource::GoogleDrive)
-                    .sweep_stale_drive_copies()
-                    .await;
-            }
+            LateCleanup::Reaper => b.sweep_round().await,
             LateCleanup::Renewal => {
                 // The owner deletes the settled copy and imports again: the
                 // row is renewed, and A's copy is carried over for cleanup.

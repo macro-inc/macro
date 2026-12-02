@@ -257,23 +257,39 @@ where
         loop {
             tokio::select! {
                 () = shutdown.cancelled() => return,
-                _ = sweep.tick() => {
-                    let span = tracing::info_span!("workspace_import.sweep", adopted = tracing::field::Empty);
-                    let mut adopted = self.adopt_stalled(None).instrument(span.clone()).await;
-                    for source in [ImportSource::Linear, ImportSource::Jira, ImportSource::Asana, ImportSource::Clickup] {
-                        if self.trackers.contains_key(&source) {
-                            adopted += self.scoped(source).adopt_stalled(None).instrument(span.clone()).await;
-                        }
-                    }
-                    if self.drive.is_some() {
-                        let drive = self.scoped(ImportSource::GoogleDrive);
-                        adopted += drive.adopt_stalled(None).instrument(span.clone()).await;
-                        drive.sweep_stale_drive_copies().instrument(span.clone()).await;
-                    }
-                    span.record("adopted", adopted);
-                }
+                _ = sweep.tick() => self.sweep_round().await,
             }
         }
+    }
+
+    /// One round of [`sweep_stalled_notion_imports`](Self::sweep_stalled_notion_imports):
+    /// adopt every source's stalled runs, then sweep stale Drive copies.
+    pub(crate) async fn sweep_round(&self) {
+        let span = tracing::info_span!("workspace_import.sweep", adopted = tracing::field::Empty);
+        let mut adopted = self.adopt_stalled(None).instrument(span.clone()).await;
+        for source in [
+            ImportSource::Linear,
+            ImportSource::Jira,
+            ImportSource::Asana,
+            ImportSource::Clickup,
+        ] {
+            if self.trackers.contains_key(&source) {
+                adopted += self
+                    .scoped(source)
+                    .adopt_stalled(None)
+                    .instrument(span.clone())
+                    .await;
+            }
+        }
+        if self.drive.is_some() {
+            let drive = self.scoped(ImportSource::GoogleDrive);
+            adopted += drive.adopt_stalled(None).instrument(span.clone()).await;
+            drive
+                .sweep_stale_drive_copies()
+                .instrument(span.clone())
+                .await;
+        }
+        span.record("adopted", adopted);
     }
 
     /// Resume an adopted run in the background, or give it up when it has no
