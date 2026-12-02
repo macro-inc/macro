@@ -623,6 +623,9 @@ vi.mock('@core/util/createScrollTopFade', () => ({
 vi.mock('../../live-calls-sidebar', () => ({
   ChannelsLiveCallsSidebar: () => <section aria-label="Live calls" />,
 }));
+vi.mock('./TeammateAgentsSection', () => ({
+  TeammateAgentsSection: () => null,
+}));
 vi.mock('@app/features/slack-import/slack-import-sidebar', () => ({
   SlackImportSidebar: () => null,
 }));
