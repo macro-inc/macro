@@ -16,7 +16,7 @@ import { match, P } from 'ts-pattern';
 import { z } from 'zod';
 import { keyHeader, relayRefusalHeader } from '../../context/relay.ts';
 import { defaultRetryAfterMs } from './config.ts';
-import { serverKinds } from './guarded.ts';
+import { harnessKinds } from './guarded.ts';
 
 /** Where the harness is (the relay's `agent-harness` address, or the real one), and the key to present. */
 export type Endpoint = { readonly origin: string; readonly key: string };
@@ -28,7 +28,7 @@ export const wakeHeader = 'x-muppet-wake-id';
 // to the harness's generated wire types, so a change to its spec fails the
 // type-check here.
 export const ConnectedApp = z.object({
-  kind: z.enum(serverKinds),
+  kind: z.enum(harnessKinds),
   key: z.string().min(1),
   name: z.string(),
 }) satisfies z.ZodType<WireApp>;

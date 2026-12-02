@@ -69,7 +69,7 @@ harness's listing (span `agent.mcp.server_name`).
 - **Bounded reads.** An answer is read off the wire up to 4 MB; a longer one is given up
   (`upstream_failed`), never read whole. What is read is then cut to 256 KB as above.
 - **Checked at run time.** A script can get around the types with JSON it parsed, so `kind` must be
-  `app` or `custom` (`serverKinds` in `guarded.ts`; a new kind is one more member) and a key one path segment (not `.`, `..`, nor holding `/` or `\`).
+  `app` or `custom` (`harnessKinds` in `guarded.ts`, tied to the harness spec) or `own` (`serverKinds`; a new kind is one more member) and a key one path segment (not `.`, `..`, nor holding `/` or `\`).
 - **Spans:** `agent.mcp.servers`, `agent.mcp.tools`, `agent.mcp.search`, `agent.mcp.call`, with
   `mcp.server.kind`, `mcp.server.key`, `mcp.tool.name`, `mcp.outcome`, `mcp.duration_ms`,
   `mcp.result.bytes`, `mcp.truncated`; `agent.mcp.gate` with the server, the tool and its
