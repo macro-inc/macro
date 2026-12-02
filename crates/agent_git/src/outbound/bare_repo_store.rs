@@ -8,7 +8,7 @@ use tokio::io::AsyncWriteExt;
 use tracing::Instrument as _;
 use uuid::Uuid;
 
-use crate::domain::jobs::{DigestFile, DigestListing, JOB_FILE_SUFFIX, JOBS_DIRECTORY, is_job_id};
+use crate::domain::jobs::{JOB_FILE_SUFFIX, JOBS_DIRECTORY, JobFile, JobListing, is_job_id};
 use crate::domain::migrations::{
     MANIFEST_FILE, MIGRATIONS_DIRECTORY, ManifestFile, ManifestListing, MigrationNumber,
 };
@@ -548,11 +548,11 @@ impl RepoStore for BareRepoStore {
         Ok(Some(output.stdout))
     }
 
-    #[tracing::instrument(name = "agent_git.job_digests", skip_all, fields(files = tracing::field::Empty), err)]
-    async fn job_digests(
+    #[tracing::instrument(name = "agent_git.job_files", skip_all, fields(files = tracing::field::Empty), err)]
+    async fn job_files(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
-    ) -> Result<Option<DigestListing>, BareRepoStoreError> {
+    ) -> Result<Option<JobListing>, BareRepoStoreError> {
         let repo = self.directories.repo_path(agent_user_id);
         // A repo with no main yet has nothing to index.
         let Ok(commit_sha) = main_commit(&repo).await else {
@@ -570,9 +570,9 @@ impl RepoStore for BareRepoStore {
             ]);
         })
         .await?;
-        let files = digest_files(&listed);
+        let files = job_files_in(&listed);
         tracing::Span::current().record("files", files.len());
-        Ok(Some(DigestListing { commit_sha, files }))
+        Ok(Some(JobListing { commit_sha, files }))
     }
 
     async fn read_blob(
@@ -722,7 +722,7 @@ struct TreeEntry {
 /// not followed, so its children are missing.
 /// The job files in `ls-tree` output of `.jobs/`: regular files named
 /// `<job id>.md` directly in it, nothing nested and nothing else.
-fn digest_files(listed: &str) -> Vec<DigestFile> {
+fn job_files_in(listed: &str) -> Vec<JobFile> {
     let prefix = format!("{JOBS_DIRECTORY}/");
     listed
         .lines()
@@ -739,7 +739,7 @@ fn digest_files(listed: &str) -> Vec<DigestFile> {
                 return None;
             }
             let job_id = path.strip_prefix(&prefix)?.strip_suffix(JOB_FILE_SUFFIX)?;
-            is_job_id(job_id).then(|| DigestFile {
+            is_job_id(job_id).then(|| JobFile {
                 job_id: job_id.to_owned(),
                 blob_sha: object.to_owned(),
             })

@@ -301,7 +301,7 @@ async fn serve<Service: AgentGitService>(
     };
 
     // Once git is done with a push, the dashboard's job index catches up with
-    // the digests it brought. The push's answer never waits on it, and a
+    // the job files it brought. The push's answer never waits on it, and a
     // failed pass is healed by the next push.
     if let Some(pushed) = response.pushed.take() {
         let service = Arc::clone(service);

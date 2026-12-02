@@ -20,27 +20,27 @@ pub const JOBS_DIRECTORY: &str = ".jobs";
 pub const JOB_FILE_SUFFIX: &str = ".md";
 
 /// The job file format this index reads.
-const DIGEST_VERSION: u8 = 2;
+const JOB_FILE_VERSION: u8 = 2;
 
-/// A digest file on `main`: its job id (the file's stem) and git blob.
+/// A job file on `main`: its job id (the file's stem) and git blob.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DigestFile {
+pub struct JobFile {
     /// The job's id, from the file name.
     pub job_id: String,
     /// The file's git blob id.
     pub blob_sha: String,
 }
 
-/// The digests on `main` at one commit.
+/// The job files on `main` at one commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DigestListing {
+pub struct JobListing {
     /// The commit `main` pointed at.
     pub commit_sha: String,
-    /// Every digest file there.
-    pub files: Vec<DigestFile>,
+    /// Every job file there.
+    pub files: Vec<JobFile>,
 }
 
-/// A job's state, as its digest says.
+/// A job's state, as its file says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, strum::AsRefStr)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
@@ -72,10 +72,22 @@ pub enum ReportKind {
     Final,
 }
 
+impl ReportKind {
+    /// The word its section heading starts with.
+    fn heading(self) -> &'static str {
+        match self {
+            Self::Milestone => "Milestone",
+            Self::Blocker => "Blocker",
+            Self::Final => "Final",
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct Report {
     kind: ReportKind,
-    at: DateTime<Utc>,
+    at: String,
+    outcome: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -116,39 +128,55 @@ fn split(text: &str) -> Option<(&str, &str)> {
     }
 }
 
-/// A report heading's kind, time and outcome, if the line is one (and not an escaped one).
-fn report_heading(line: &str) -> Option<&str> {
-    let rest = line.strip_prefix("## ")?;
-    let (kind, rest) = rest.split_once(" · ")?;
-    if !matches!(kind, "Milestone" | "Blocker" | "Final") {
-        return None;
-    }
-    Some(rest)
+/// A report section's heading, as `file.ts` writes it: `## Milestone · <at>`,
+/// `## Blocker · <at>` or `## Final · <at> · <outcome>`.
+struct Heading<'a> {
+    kind: &'a str,
+    at: &'a str,
+    outcome: Option<&'a str>,
 }
 
-/// Whether a line, with any `\` taken off its front, is a report heading.
-fn looks_like_heading(line: &str) -> bool {
-    report_heading(line.trim_start_matches('\\')).is_some()
+/// The heading a line is, with the `\` escapes in front of it (none for a
+/// real heading), by the exact pattern `file.ts` writes and escapes.
+fn heading(line: &str) -> Option<(&str, Heading<'_>)> {
+    let (_, escapes, kind, at, outcome) = lazy_regex::regex_captures!(
+        r"^(\\*)## (Milestone|Blocker|Final) · (\S+)(?: · (\S+))?$",
+        line
+    )?;
+    Some((
+        escapes,
+        Heading {
+            kind,
+            at,
+            outcome: (!outcome.is_empty()).then_some(outcome),
+        },
+    ))
 }
 
-/// The text of each report section in the body, in order, as `file.ts`
-/// writes them: from the blank line after the heading to the blank line
-/// before the next one, with one escape taken off lines that look like a
-/// heading.
-fn report_texts(body: &str) -> Vec<String> {
+/// Each report section in the body, in order, with its text as `file.ts`
+/// writes it: from the blank line after the heading to the blank line before
+/// the next one, with one escape taken off lines that look like a heading.
+fn report_sections(body: &str) -> Vec<(Heading<'_>, String)> {
     let body = body.strip_suffix('\n').unwrap_or(body);
     let lines: Vec<&str> = body.split('\n').collect();
-    let starts: Vec<usize> = lines
+    let starts: Vec<(usize, Heading<'_>)> = lines
         .iter()
         .enumerate()
-        .filter(|(_, line)| report_heading(line).is_some())
-        .map(|(index, _)| index)
+        .filter_map(|(index, line)| match heading(line) {
+            Some(("", found)) => Some((index, found)),
+            _ => None,
+        })
+        .collect();
+    let ends: Vec<usize> = starts
+        .iter()
+        .skip(1)
+        .map(|(index, _)| *index)
+        .chain(std::iter::once(lines.len()))
         .collect();
     starts
-        .iter()
-        .enumerate()
-        .map(|(index, start)| {
-            let to = starts.get(index + 1).copied().unwrap_or(lines.len());
+        .into_iter()
+        .zip(ends)
+        .map(|((start, found), to)| {
             let mut part = &lines[start + 1..to];
             if part.first() == Some(&"") {
                 part = &part[1..];
@@ -156,13 +184,15 @@ fn report_texts(body: &str) -> Vec<String> {
             if to < lines.len() && part.last() == Some(&"") {
                 part = &part[..part.len() - 1];
             }
-            part.iter()
-                .map(|line| match line.strip_prefix('\\') {
-                    Some(rest) if looks_like_heading(line) => rest,
+            let text = part
+                .iter()
+                .map(|line| match heading(line) {
+                    Some((escapes, _)) if !escapes.is_empty() => &line[1..],
                     _ => line,
                 })
                 .collect::<Vec<_>>()
-                .join("\n")
+                .join("\n");
+            (found, text)
         })
         .collect()
 }
@@ -172,7 +202,7 @@ fn report_texts(body: &str) -> Vec<String> {
 pub struct IndexedJob {
     /// The job's id.
     pub job_id: String,
-    /// The digest's git blob.
+    /// The job file's git blob.
     pub blob_sha: String,
     /// The commit it was read at.
     pub commit_sha: String,
@@ -190,7 +220,7 @@ pub struct IndexedJob {
     pub cost_usd: Option<f64>,
     /// Its place in the queue.
     pub queued_at: DateTime<Utc>,
-    /// When the digest last changed.
+    /// When the job last changed.
     pub updated_at: DateTime<Utc>,
 }
 
@@ -207,7 +237,7 @@ pub struct LastReport {
 
 /// Why a job file was not indexed.
 #[derive(Debug, thiserror::Error)]
-pub enum DigestError {
+pub enum JobFileError {
     /// No YAML header at the top.
     #[error("not a job file: no header")]
     NoHeader,
@@ -240,33 +270,50 @@ fn clipped(text: String) -> String {
 
 /// The index row for a job file's contents.
 pub fn index_row(
-    file: &DigestFile,
+    file: &JobFile,
     commit_sha: &str,
     contents: &[u8],
-) -> Result<IndexedJob, DigestError> {
-    let text = std::str::from_utf8(contents).map_err(|_| DigestError::NotText)?;
-    let (header, body) = split(text).ok_or(DigestError::NoHeader)?;
+) -> Result<IndexedJob, JobFileError> {
+    let text = std::str::from_utf8(contents).map_err(|_| JobFileError::NotText)?;
+    let (header, body) = split(text).ok_or(JobFileError::NoHeader)?;
     let header: Header = serde_yaml::from_str(header)?;
-    if header.version != DIGEST_VERSION {
-        return Err(DigestError::UnknownVersion(header.version));
+    if header.version != JOB_FILE_VERSION {
+        return Err(JobFileError::UnknownVersion(header.version));
     }
     if header.id != file.job_id {
-        return Err(DigestError::IdMismatch);
+        return Err(JobFileError::IdMismatch);
     }
-    let texts = report_texts(body);
-    if texts.len() != header.reports.len() {
-        return Err(DigestError::SectionsMismatch);
+    let sections = report_sections(body);
+    let matches = sections.len() == header.reports.len()
+        && header
+            .reports
+            .iter()
+            .zip(&sections)
+            .all(|(report, (found, _))| {
+                found.kind == report.kind.heading()
+                    && found.at == report.at
+                    && found.outcome == report.outcome.as_deref()
+            });
+    if !matches {
+        return Err(JobFileError::SectionsMismatch);
     }
     let last_report = header
         .reports
         .into_iter()
-        .zip(texts)
-        .max_by_key(|(report, _)| report.at)
-        .map(|(report, text)| LastReport {
-            kind: report.kind,
-            text: clipped(text),
-            at: report.at,
-        });
+        .zip(sections)
+        .map(|(report, (_, text))| {
+            let at = DateTime::parse_from_rfc3339(&report.at)
+                .map_err(|_| JobFileError::SectionsMismatch)?
+                .with_timezone(&Utc);
+            Ok::<_, JobFileError>(LastReport {
+                kind: report.kind,
+                text: clipped(text),
+                at,
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .max_by_key(|report| report.at);
     Ok(IndexedJob {
         job_id: header.id,
         blob_sha: file.blob_sha.clone(),
@@ -295,11 +342,11 @@ pub fn is_job_id(name: &str) -> bool {
 /// What one indexing pass did.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct IndexOutcome {
-    /// Digests read and written to the index.
+    /// Job files read and written to the index.
     pub changed: usize,
-    /// Digests that didn't parse, left out.
+    /// Job files that didn't parse, left out.
     pub invalid: usize,
-    /// Rows whose digest is gone from `main`.
+    /// Rows whose job file is gone from `main`.
     pub removed: usize,
 }
 

@@ -329,10 +329,10 @@ impl RepoStore for FakeStore {
         Ok(self.size_bytes)
     }
 
-    async fn job_digests(
+    async fn job_files(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
-    ) -> Result<Option<crate::domain::jobs::DigestListing>, Infallible> {
+    ) -> Result<Option<crate::domain::jobs::JobListing>, Infallible> {
         if !self.repos.lock().unwrap().contains(agent_user_id.as_ref()) {
             return Ok(None);
         }
@@ -347,14 +347,14 @@ impl RepoStore for FakeStore {
                 let job_id = path
                     .strip_prefix(&prefix)?
                     .strip_suffix(crate::domain::jobs::JOB_FILE_SUFFIX)?;
-                Some(crate::domain::jobs::DigestFile {
+                Some(crate::domain::jobs::JobFile {
                     job_id: job_id.to_owned(),
                     blob_sha: fake_blob_sha(contents),
                 })
             })
             .collect();
         files.sort_by(|a, b| a.job_id.cmp(&b.job_id));
-        Ok(Some(crate::domain::jobs::DigestListing {
+        Ok(Some(crate::domain::jobs::JobListing {
             commit_sha: "fake-main".to_owned(),
             files,
         }))
@@ -1143,11 +1143,11 @@ impl RepoStore for PausedStore {
         self.store.read_file(agent, path).await
     }
 
-    async fn job_digests(
+    async fn job_files(
         &self,
         agent: &MacroUserIdStr<'_>,
-    ) -> Result<Option<crate::domain::jobs::DigestListing>, Self::Err> {
-        self.store.job_digests(agent).await
+    ) -> Result<Option<crate::domain::jobs::JobListing>, Self::Err> {
+        self.store.job_files(agent).await
     }
 
     async fn read_blob(
@@ -1594,7 +1594,7 @@ async fn a_failed_row_write_keeps_a_directory_that_was_already_there() {
     );
 }
 
-fn job_digest(id: &str, status: &str) -> Vec<u8> {
+fn job_file(id: &str, status: &str) -> Vec<u8> {
     format!(
         "---\nversion: 2\nid: {id}\nlabel: job {id}\nstatus: {status}\n\
          queued_at: 2026-12-01T12:00:00Z\nupdated_at: 2026-12-01T12:01:00Z\nattempts: 0\n\
@@ -1604,7 +1604,7 @@ fn job_digest(id: &str, status: &str) -> Vec<u8> {
 }
 
 #[tokio::test]
-async fn the_job_index_follows_the_digests_on_main_reading_only_what_changed() {
+async fn the_job_index_follows_the_job_files_on_main_reading_only_what_changed() {
     let store = FakeStore::default();
     let repos = FakeRepos::default();
     let service = AgentGitServiceImpl::new(
@@ -1641,8 +1641,8 @@ async fn the_job_index_follows_the_digests_on_main_reading_only_what_changed() {
             (contents, "agent".to_owned()),
         );
     };
-    put(".jobs/a.md", job_digest("a", "running"));
-    put(".jobs/b.md", job_digest("b", "queued"));
+    put(".jobs/a.md", job_file("a", "running"));
+    put(".jobs/b.md", job_file("b", "queued"));
     put(".jobs/bad.md", b"not a job".to_vec());
     put("state/memory/notes.md", b"not a job".to_vec());
 
@@ -1651,8 +1651,8 @@ async fn the_job_index_follows_the_digests_on_main_reading_only_what_changed() {
     let status = |job: &str| repos.jobs.lock().unwrap()[&(AGENT.to_owned(), job.to_owned())].status;
     assert_eq!(status("a"), crate::domain::jobs::JobStatus::Running);
 
-    // One digest changes and one goes: only those are touched.
-    put(".jobs/a.md", job_digest("a", "blocked"));
+    // One job file changes and one goes: only those are touched.
+    put(".jobs/a.md", job_file("a", "blocked"));
     store
         .files
         .lock()
@@ -1676,7 +1676,7 @@ async fn the_job_index_follows_the_digests_on_main_reading_only_what_changed() {
 
     // A pass waits while the repo's lock is held (a push, another pass).
     let held = repos.lock_repo(&agent).await.unwrap();
-    put(".jobs/c.md", job_digest("c", "queued"));
+    put(".jobs/c.md", job_file("c", "queued"));
     let waiting = service.index_jobs(&agent);
     tokio::pin!(waiting);
     assert!(
