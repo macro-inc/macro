@@ -78,7 +78,7 @@ CREATE TABLE public.agent_browser_network_events (
     id UUID PRIMARY KEY,
     agent_id TEXT NOT NULL REFERENCES public.team_agents (user_id) ON DELETE CASCADE,
     at TIMESTAMPTZ NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('leased', 'moved', 'released', 'direct')),
+    kind TEXT NOT NULL CHECK (kind IN ('leased', 'moved', 'released', 'direct', 'resumed')),
     -- BrowserNetworkEventReason, when it says more than the kind.
     reason TEXT CHECK (
         reason IN (

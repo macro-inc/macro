@@ -85,7 +85,8 @@ working the computer runs it directly and says why. It renews every few
 minutes (`POST /me/browser_network/renew` with the proxy and generation it
 holds, or neither while it has none, and `fallback`: `unreachable`,
 `probeFailed` or `forwarderExited` while it runs directly for its own
-reason, its lease kept): `kept` only when both match its current lease,
+reason, its lease kept): `kept` only when both match its current lease
+(with `validUntil`, the provider's expiry, when it gave one),
 `changed` (read the network again and restart the browser) when it leases
 another proxy or the same one at another generation, `none` with no lease.
 A generation (`agent_browser_proxies.generation`) is bumped by every new
@@ -93,19 +94,26 @@ lease and every import that replaces a sign-in, country or expiry, so a
 rotated password reaches the browser and a stale report or check is
 ignored. A lease is the agent's, not its computer's: a computer enrolled
 again or moved keeps it. It ends when renewals stop (`LEASE_STALE_AFTER`,
-15 min, or `PAUSED_GRACE`, 1 h, for a computer asleep or stopped), when the
+15 min, or `PAUSED_GRACE`, 1 h, for a computer asleep or stopped; a renewal
+past the grace window never keeps it: the lease ends and the agent gets in
+line, even before the sweep), when the
 agent moves to a free proxy in its preferred country, or when its proxy goes
 bad (three failed checks in a row, or one failed check after the computer
-reports it failing for its current generation, `POST
-/me/browser_network/failed` with `probeFailed` or `forwarderExited`) or
-passes its provider's expiry.
+reports it failing for its current generation while it still holds it,
+`POST /me/browser_network/failed` with `probeFailed` or `forwarderExited`)
+or passes its provider's expiry. A check whose tunnel fails while Macro's
+gateway doesn't answer directly either is inconclusive and counts for
+nothing, and bad proxies are checked like the rest: one that passes is
+healthy again at a new generation. These routes answer only an agent with a
+computer.
 
 The decisions are pure, synchronous functions of what the store read, in
 `domain/browser_proxies/lease.rs` (tested with plain values in its
 `test.rs`): `serve_line` (who gets which free proxy), `settle` (keep, move
 to the preferred country, or wait), `renewal`, `judge_check` (strikes),
 `round` (lapses and stale leases), `stale_action` (the grace window),
-`import_action` and `fallback_is_news`; they take the time and every fact
+`import_action`, `lease_age` (fresh, overdue, past the grace) and
+`observation_event` (what a computer's fallback or return writes); they take the time and every fact
 as arguments. Every change to leases or the line is one store operation in
 one transaction under the pool's advisory lock (`POOL_LOCK`) that reads the
 database's clock and the whole pool (bounded by its size), calls them and
@@ -113,8 +121,14 @@ writes what they decide: `settle` (each read and renewal: lapse expired proxies,
 stamp `team_agents.browser_network_asked_at`, get in line without a lease,
 serve the line, then swap to a free proxy in the preferred country, which no
 waiter ahead is owed since the line was just served, and renew the lease),
-`assign_waiting`, `record_check`, `lapse`, `release_stale`, and imports'
-`add`/`replace`/`revive`. An agent without a lease waits in line
+`assign_waiting`, `record_check`, `lapse`, `release_stale`, and
+`apply_import` (a whole list's writes, then the line, all or none). Any
+change that put an agent in line serves the line before it commits, so
+`none_free` is never written while a proxy is free. A lease that is simply
+kept (fresh, usable, in the preferred country) is renewed without the lock,
+in single-row statements, so it never holds a teammate's row and a proxy's
+at once. Waiters are locked as they are served, so a country change or a
+removal waits or is seen. An agent without a lease waits in line
 (`team_agents.browser_proxy_waiting_since`), first come first served across
 replicas, browsing directly meanwhile; a waiter whose computer hasn't asked
 within `LEASE_STALE_AFTER` keeps its place but isn't served. A waiter gets a
@@ -136,9 +150,11 @@ Every change writes an `agent_browser_network_events` row stamped with the
 database's clock (`leased`, `moved` with why, `released` with why, and
 `direct` with `none_free` once per wait, when an agent gets in line and no
 proxy serves it, or with the computer's `unreachable`, `probe_failed` or
-`forwarder_exited` once per fallback; each is also the log line `agent
-browser runs direct` with its `reason` and the counter
-`agent_browser_proxy.direct` by reason), which team admins and owners page newest first with
+`forwarder_exited` once per fallback, and `resumed` when it is back on its
+lease after one; a computer's report counts only for the lease it still
+holds. Each `direct` is also, once committed, the log line `agent browser
+runs direct` with its `reason` and the counter `agent_browser_proxy.direct`
+by reason), which team admins and owners page newest first with
 `GET /team_agents/{agent_user_id}/browser_network/events` (cursor
 `beforeAt` + `beforeId`). Spans: `team_agents.browser_network`
 (`.renew`, `.failed`, `.events`), `team_agents.browser_proxies.round`,
@@ -146,14 +162,17 @@ browser runs direct` with its `reason` and the counter
 counts, never hosts or sign-ins. The probe passes on any answer from
 Macro's gateway; to an `http://` gateway (local stacks) the proxy's own
 407/502/503/504 fail it (`failure` = `proxy_status`, the code in
-`proxy_status`; otherwise `timeout`, `connect`, `builder` or `request`). Gauges
+`proxy_status`; otherwise `timeout`, `connect`, `builder` or `request`;
+`verdict` is `passed`, `failed` or `inconclusive`). Gauges
 `agent_browser_proxy.{usable,leased,free,bad,lapsed,waiting,waiting_asking}`
 and the counter `agent_browser_proxy.rounds`; the log lines `agent browser
 proxy pool exhausted` (error: waiters whose computers are asking browse
-directly), `agent browser proxy pool running low` (warn: `LOW_WATER` of the
+directly and none is free), `agent browser proxy pool running low` (warn: `LOW_WATER` of the
 pool leased, or none free with nobody waiting) and `agent browser proxy
 marked bad` (warn) are what
-`infra/stacks/monitoring/monitors/agent-browser-proxies.ts` alerts on.
+`infra/stacks/monitoring/monitors/agent-browser-proxies.ts` alerts on; `agent
+browser proxy line not served` (error: asking waiters while proxies are free,
+so serving the line failed) has no monitor yet.
 
 `domain::admission::AgentAdmission::admit(agent, team)` answers whether an
 account is an agent the vault may admit, from current facts each call: its

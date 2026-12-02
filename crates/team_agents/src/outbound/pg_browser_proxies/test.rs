@@ -467,7 +467,13 @@ async fn a_check_started_before_a_rotation_doesnt_count(pool: PgPool) {
     );
 
     let recorded = store
-        .record_check(US_1, claimed[0].generation, false, CheckWeight::Conclusive)
+        .record_check(
+            US_1,
+            claimed[0].generation,
+            None,
+            false,
+            CheckWeight::Conclusive,
+        )
         .await
         .unwrap();
 
@@ -513,7 +519,7 @@ async fn the_third_failed_check_makes_a_proxy_bad_and_moves_its_agent(pool: PgPo
     for passed in [false, true, false, false] {
         checks.push(
             store
-                .record_check(US_1, leased.generation, passed, CheckWeight::Routine)
+                .record_check(US_1, leased.generation, None, passed, CheckWeight::Routine)
                 .await
                 .unwrap(),
         );
@@ -527,7 +533,7 @@ async fn the_third_failed_check_makes_a_proxy_bad_and_moves_its_agent(pool: PgPo
     );
 
     let bad = store
-        .record_check(US_1, leased.generation, false, CheckWeight::Routine)
+        .record_check(US_1, leased.generation, None, false, CheckWeight::Routine)
         .await
         .unwrap();
 
@@ -577,7 +583,7 @@ async fn an_identical_reimport_revives_a_bad_proxy_once(pool: PgPool) {
     );
     assert_eq!(
         store
-            .record_check(US_1, 0, false, CheckWeight::Conclusive)
+            .record_check(US_1, 0, None, false, CheckWeight::Conclusive)
             .await
             .unwrap(),
         CheckRecorded::MarkedBad { released: None }
@@ -630,7 +636,13 @@ async fn events_follow_the_database_clock_with_one_direct_per_wait(pool: PgPool)
     );
     let leased = store.settle(&agent(ANN)).await.unwrap().unwrap();
     store
-        .record_check(US_1, leased.generation, false, CheckWeight::Conclusive)
+        .record_check(
+            US_1,
+            leased.generation,
+            None,
+            false,
+            CheckWeight::Conclusive,
+        )
         .await
         .unwrap();
     assert_eq!(store.settle(&agent(ANN)).await.unwrap(), None);
@@ -878,4 +890,65 @@ async fn events_page_newest_first_from_a_cursor(pool: PgPool) {
         vec![BrowserNetworkEventKind::Direct]
     );
     assert!(store.events(&agent(BEN), None, 2).await.unwrap().is_empty());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_renewal_past_the_grace_window_never_resurrects_the_lease(pool: PgPool) {
+    insert_team_and_agents(&pool).await;
+    let store = PgBrowserProxyStore::new(pool.clone());
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
+            .await
+            .unwrap()
+    );
+    let leased = store.settle(&agent(ANN)).await.unwrap().unwrap();
+    sqlx::query!(
+        "UPDATE agent_browser_proxies SET lease_renewed_at = now() - interval '61 minutes' WHERE id = $1",
+        US_1,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // The lockless renewal declines it; the locked one ends it and serves
+    // the line, which gives the same proxy back as a new lease.
+    let renewed = store.settle(&agent(ANN)).await.unwrap().unwrap();
+    assert_eq!(renewed.proxy.id, US_1);
+    assert!(renewed.generation > leased.generation);
+    let events = newest_events(&pool, ANN).await;
+    assert_eq!(events[0].0, "leased");
+    assert_eq!(
+        (events[1].0.as_str(), events[1].1.as_deref()),
+        ("released", Some("paused_grace"))
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_import_that_loses_a_race_writes_nothing(pool: PgPool) {
+    insert_team_and_agents(&pool).await;
+    let store = PgBrowserProxyStore::new(pool.clone());
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
+            .await
+            .unwrap()
+    );
+    let applied = store
+        .apply_import(&[
+            ImportWrite::Add(proxy(US_2, 8002, ProxyCountry::US)),
+            // Someone else's generation: this write loses.
+            ImportWrite::Replace {
+                proxy: proxy(US_1, 8001, ProxyCountry::GB),
+                generation: 7,
+            },
+        ])
+        .await
+        .unwrap();
+    assert_eq!(applied, None);
+    let count = sqlx::query_scalar!(r#"SELECT count(*) AS "count!" FROM agent_browser_proxies"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
 }

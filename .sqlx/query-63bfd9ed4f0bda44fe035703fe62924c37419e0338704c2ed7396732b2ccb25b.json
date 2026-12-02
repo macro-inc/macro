@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            WITH asked AS (\n                UPDATE team_agents\n                SET browser_network_asked_at = clock_timestamp()\n                WHERE user_id = $1\n                RETURNING browser_proxy_country\n            )\n            UPDATE agent_browser_proxies p\n            SET lease_renewed_at = clock_timestamp()\n            FROM asked\n            WHERE p.lease_agent_id = $1\n              AND p.status = 'healthy'\n              AND p.country = asked.browser_proxy_country\n              AND (p.expires_at IS NULL OR p.expires_at > clock_timestamp())\n            RETURNING p.id, p.scheme, p.host, p.port, p.country, p.credentials_ciphertext,\n                      p.kms_key_id, p.encryption_version, p.expires_at, p.generation\n            ",
+  "query": "\n            UPDATE agent_browser_proxies p\n            SET last_checked_at = now()\n            FROM (\n                SELECT id\n                FROM agent_browser_proxies\n                WHERE status IN ('healthy', 'bad')\n                  AND (expires_at IS NULL OR expires_at > now())\n                  AND (\n                      last_checked_at IS NULL\n                      OR last_checked_at < now() - $1::bigint * interval '1 second'\n                  )\n                ORDER BY last_checked_at NULLS FIRST, id\n                LIMIT $2\n                FOR UPDATE SKIP LOCKED\n            ) due\n            WHERE p.id = due.id\n            RETURNING p.id, p.scheme, p.host, p.port, p.country, p.credentials_ciphertext,\n                      p.kms_key_id, p.encryption_version, p.expires_at, p.generation\n            ",
   "describe": {
     "columns": [
       {
@@ -56,7 +56,8 @@
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Int8",
+        "Int8"
       ]
     },
     "nullable": [
@@ -72,5 +73,5 @@
       false
     ]
   },
-  "hash": "fb4846276ab0c9e02d342778bb71cfdddb77de9babb055804d54aac15acc7d58"
+  "hash": "63bfd9ed4f0bda44fe035703fe62924c37419e0338704c2ed7396732b2ccb25b"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE agent_browser_proxies p\n            SET last_checked_at = now()\n            FROM (\n                SELECT id\n                FROM agent_browser_proxies\n                WHERE status = 'healthy'\n                  AND (expires_at IS NULL OR expires_at > now())\n                  AND (\n                      last_checked_at IS NULL\n                      OR last_checked_at < now() - $1::bigint * interval '1 second'\n                  )\n                ORDER BY last_checked_at NULLS FIRST, id\n                LIMIT $2\n                FOR UPDATE SKIP LOCKED\n            ) due\n            WHERE p.id = due.id\n            RETURNING p.id, p.scheme, p.host, p.port, p.country, p.credentials_ciphertext,\n                      p.kms_key_id, p.encryption_version, p.expires_at, p.generation\n            ",
+  "query": "\n            UPDATE agent_browser_proxies p\n            SET lease_renewed_at = clock_timestamp()\n            WHERE p.lease_agent_id = $1\n              AND p.status = 'healthy'\n              AND p.country = (SELECT browser_proxy_country FROM team_agents WHERE user_id = $1)\n              AND (p.expires_at IS NULL OR p.expires_at > clock_timestamp())\n              AND p.lease_renewed_at > clock_timestamp() - $2::bigint * interval '1 second'\n            RETURNING p.id, p.scheme, p.host, p.port, p.country, p.credentials_ciphertext,\n                      p.kms_key_id, p.encryption_version, p.expires_at, p.generation\n            ",
   "describe": {
     "columns": [
       {
@@ -56,7 +56,7 @@
     ],
     "parameters": {
       "Left": [
-        "Int8",
+        "Text",
         "Int8"
       ]
     },
@@ -73,5 +73,5 @@
       false
     ]
   },
-  "hash": "5aba9a95e9fa1021825ad312d2eb6a21a1b40a5e70f2da3f115c3d4fcf7340cb"
+  "hash": "a01d3e41603987070568d2e0ce769995af3bbd5c13d9e6beeca7f109d23b9692"
 }

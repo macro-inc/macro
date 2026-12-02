@@ -143,14 +143,83 @@ pub fn moved_for(newest: Option<NewestEvent>) -> Option<BrowserNetworkEventReaso
     }
 }
 
-/// Whether a computer's fallback to direct is news: once per fallback, so
-/// not when the agent's newest event already says it, for the same reason.
-pub fn fallback_is_news(newest: Option<NewestEvent>, reason: FallbackReason) -> bool {
-    newest
-        != Some(NewestEvent {
-            kind: BrowserNetworkEventKind::Direct,
-            reason: Some(reason.into()),
-        })
+/// What a computer says of its browser, about the lease it names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Observation {
+    /// It runs directly for its own reason.
+    Fallback(FallbackReason),
+    /// It runs on its lease's residential IP.
+    Residential,
+}
+
+/// The event a computer's observation writes, given the agent's newest
+/// event: a fallback once per fallback (not when the newest already says it,
+/// for the same reason), and `resumed` when the newest is a fallback it has
+/// left. `none` writes nothing. The store writes it only for the agent's
+/// current lease, so a stale observation writes nothing.
+pub fn observation_event(
+    newest: Option<NewestEvent>,
+    observation: Observation,
+) -> Option<NewestEvent> {
+    match observation {
+        Observation::Fallback(reason) => {
+            let event = NewestEvent {
+                kind: BrowserNetworkEventKind::Direct,
+                reason: Some(reason.into()),
+            };
+            (newest != Some(event)).then_some(event)
+        }
+        Observation::Residential => {
+            let fell_back = newest.is_some_and(|newest| {
+                newest.kind == BrowserNetworkEventKind::Direct
+                    && newest.reason.is_some_and(is_fallback_reason)
+            });
+            fell_back.then_some(NewestEvent {
+                kind: BrowserNetworkEventKind::Resumed,
+                reason: None,
+            })
+        }
+    }
+}
+
+/// Whether `reason` is one a computer falls back for (not Macro's own).
+fn is_fallback_reason(reason: BrowserNetworkEventReason) -> bool {
+    match reason {
+        BrowserNetworkEventReason::Unreachable
+        | BrowserNetworkEventReason::ProbeFailed
+        | BrowserNetworkEventReason::ForwarderExited => true,
+        BrowserNetworkEventReason::NoneFree
+        | BrowserNetworkEventReason::Country
+        | BrowserNetworkEventReason::Bad
+        | BrowserNetworkEventReason::Lapsed
+        | BrowserNetworkEventReason::Stale
+        | BrowserNetworkEventReason::PausedGrace => false,
+    }
+}
+
+/// How long ago a lease was last renewed, against its deadlines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeaseAge {
+    /// Renewed within [`LEASE_STALE_AFTER`]: a renewal keeps it.
+    Fresh,
+    /// Older, but within [`PAUSED_GRACE`]: its computer was asleep or
+    /// briefly away and asks again, so a renewal keeps it (the sweep may
+    /// still end it first).
+    Overdue,
+    /// Past [`PAUSED_GRACE`]: no renewal keeps it; it ends and the agent
+    /// gets in line.
+    PastGrace,
+}
+
+/// The age of a lease last renewed at `renewed_at`, at `now`.
+pub fn lease_age(renewed_at: DateTime<Utc>, now: DateTime<Utc>) -> LeaseAge {
+    if renewed_at >= now - LEASE_STALE_AFTER {
+        LeaseAge::Fresh
+    } else if renewed_at >= now - PAUSED_GRACE {
+        LeaseAge::Overdue
+    } else {
+        LeaseAge::PastGrace
+    }
 }
 
 /// An agent in line whose computer is asking, in line order.
@@ -255,6 +324,10 @@ pub fn renewal(asked: &RenewLease, lease: Option<(Uuid, i64)>) -> LeaseRenewal {
 pub enum CheckOutcome {
     /// Passed: its failures clear.
     Passed,
+    /// A bad proxy passed: it is healthy again at a new generation.
+    Revived,
+    /// A bad or lapsed proxy stays out (a lapsed one is never revived).
+    StillBad,
     /// Failed, not yet bad: `failures` in a row now.
     Failed {
         /// Failures in a row.
@@ -278,10 +351,21 @@ pub enum CheckWeight {
     Conclusive,
 }
 
-/// Judge a check.
-pub fn judge_check(failures: i16, passed: bool, weight: CheckWeight) -> CheckOutcome {
-    if passed {
-        return CheckOutcome::Passed;
+/// Judge a check of a proxy in `status` with `failures` in a row so far. A
+/// bad proxy is checked like the rest, so one a shared outage marked bad
+/// comes back. A lapsed one is never checked.
+pub fn judge_check(
+    status: ProxyStatus,
+    failures: i16,
+    passed: bool,
+    weight: CheckWeight,
+) -> CheckOutcome {
+    match (status, passed) {
+        (ProxyStatus::Bad, true) => return CheckOutcome::Revived,
+        (ProxyStatus::Bad | ProxyStatus::Lapsed, false) => return CheckOutcome::StillBad,
+        (ProxyStatus::Lapsed, true) => return CheckOutcome::StillBad,
+        (ProxyStatus::Healthy, true) => return CheckOutcome::Passed,
+        (ProxyStatus::Healthy, false) => {}
     }
     let failures = failures.saturating_add(1);
     match weight {

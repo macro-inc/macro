@@ -6,7 +6,10 @@
 //! the gateway answers it itself, so its own failure statuses (407, 502,
 //! 503, 504) fail too. To an `https://` gateway a refused `CONNECT` is
 //! already an error, and any status comes from the gateway through the
-//! tunnel, so a gateway outage doesn't mark the whole pool bad.
+//! tunnel, so a gateway outage doesn't mark the whole pool bad. A check
+//! that fails asks the gateway directly too: if that fails as well, the
+//! gateway (or Macro's own network) is down for everyone, and the check is
+//! inconclusive rather than a strike against the proxy.
 //!
 //! reqwest sets proxies per client, not per request, so each check builds a
 //! client for its proxy; a round checks a bounded few. Nothing here logs the
@@ -19,7 +22,7 @@ use macro_service_urls::{ApiGatewayUrl, Url};
 use reqwest::{Client, Proxy};
 
 use crate::domain::browser_network::{ProxyScheme, ProxyUpstream};
-use crate::domain::browser_proxies::ProxyProber;
+use crate::domain::browser_proxies::{ProbeVerdict, ProxyProber};
 
 #[cfg(test)]
 mod test;
@@ -33,12 +36,18 @@ pub enum HttpProxyProberError {
     /// The gateway's URL isn't configured or isn't a URL.
     #[error("the api gateway url is unusable")]
     GatewayUrl,
+    /// The direct client couldn't be built.
+    #[error("the direct http client couldn't be built")]
+    Client(#[source] reqwest::Error),
 }
 
 /// [`ProxyProber`] over HTTP to Macro's gateway.
 #[derive(Clone)]
 pub struct HttpProxyProber {
     gateway: Url,
+    /// Reaches the gateway without a proxy, to tell a proxy's failure from
+    /// the gateway's.
+    direct: Client,
 }
 
 impl HttpProxyProber {
@@ -48,7 +57,23 @@ impl HttpProxyProber {
             .map_err(|_| HttpProxyProberError::GatewayUrl)?
             .parse_url()
             .map_err(|_| HttpProxyProberError::GatewayUrl)?;
-        Ok(Self { gateway })
+        let direct = Client::builder()
+            .timeout(CHECK_TIMEOUT)
+            .build()
+            .map_err(HttpProxyProberError::Client)?;
+        Ok(Self { gateway, direct })
+    }
+
+    /// Whether the gateway answers without a proxy.
+    async fn gateway_answers(&self) -> bool {
+        let mut headers = reqwest::header::HeaderMap::new();
+        macro_tower_layers::inject_trace_headers(&mut headers);
+        self.direct
+            .get(self.gateway.clone())
+            .headers(headers)
+            .send()
+            .await
+            .is_ok()
     }
 
     fn client(upstream: &ProxyUpstream) -> Result<Client, reqwest::Error> {
@@ -114,12 +139,12 @@ impl ProxyProber for HttpProxyProber {
         skip_all,
         fields(
             scheme = %upstream.scheme,
-            passed = tracing::field::Empty,
+            verdict = tracing::field::Empty,
             failure = tracing::field::Empty,
             proxy_status = tracing::field::Empty,
         )
     )]
-    async fn passes(&self, upstream: &ProxyUpstream) -> bool {
+    async fn probe(&self, upstream: &ProxyUpstream) -> ProbeVerdict {
         let span = tracing::Span::current();
         let response = match Self::client(upstream) {
             Ok(client) => {
@@ -146,16 +171,18 @@ impl ProxyProber for HttpProxyProber {
             Err(error) => Err(ProbeFailure::from(&error)),
         };
 
-        match outcome {
-            Ok(()) => {
-                span.record("passed", true);
-                true
-            }
+        let verdict = match outcome {
+            Ok(()) => ProbeVerdict::Passed,
             Err(failure) => {
-                span.record("passed", false);
                 span.record("failure", tracing::field::display(failure));
-                false
+                if self.gateway_answers().await {
+                    ProbeVerdict::Failed
+                } else {
+                    ProbeVerdict::Inconclusive
+                }
             }
-        }
+        };
+        span.record("verdict", tracing::field::display(verdict));
+        verdict
     }
 }

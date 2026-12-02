@@ -410,6 +410,10 @@ pub struct RenewLease {
 pub struct LeaseRenewed {
     /// What the renewal found.
     pub lease: LeaseRenewal,
+    /// For a kept lease, when its provider stops serving the proxy, if it
+    /// said: the computer must not use it past then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// The computer's report that its proxy stopped working.

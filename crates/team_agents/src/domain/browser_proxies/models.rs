@@ -74,6 +74,29 @@ pub struct ProxyAtGeneration {
     pub generation: i64,
 }
 
+/// One write of an import, conditional on what the import read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportWrite {
+    /// A new proxy; loses if one appeared at its address.
+    Add(StoredProxy),
+    /// A changed sign-in, scheme, country or expiry; loses if the proxy
+    /// moved past `generation`.
+    Replace {
+        /// The proxy as listed now, under its stored id.
+        proxy: StoredProxy,
+        /// The generation the import read.
+        generation: i64,
+    },
+    /// A bad proxy listed again unchanged; loses if it isn't bad at
+    /// `generation` any more.
+    Revive {
+        /// The proxy.
+        proxy_id: Uuid,
+        /// The generation the import read.
+        generation: i64,
+    },
+}
+
 /// A proxy's standing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumString, strum::Display)]
 #[strum(serialize_all = "snake_case")]
@@ -158,6 +181,9 @@ pub enum BrowserNetworkEventKind {
     /// per wait), or its computer fell back for a local reason (once per
     /// fallback). It goes back to residential at a quiet point.
     Direct,
+    /// Its computer is back on its lease's residential IP after falling back
+    /// for its own reason.
+    Resumed,
 }
 
 /// Why an agent's browser network changed.
@@ -256,6 +282,8 @@ pub enum CheckRecorded {
         /// The agent that leased it.
         released: Option<MacroUserIdStr<'static>>,
     },
+    /// A bad proxy passed: healthy again at a new generation.
+    Revived,
     /// The proxy changed generation (leased again, rotated) or isn't healthy
     /// since the check started: it doesn't count.
     Superseded,
@@ -298,6 +326,8 @@ pub struct RoundReport {
     pub checked: u32,
     /// Proxies that went bad.
     pub marked_bad: u32,
+    /// Bad proxies that passed again.
+    pub revived: u32,
     /// Waiting agents that got a proxy.
     pub assigned: u32,
     /// Steps or items that failed and were logged; the rest still ran.

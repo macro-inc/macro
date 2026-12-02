@@ -40,8 +40,10 @@ pub(crate) mod cli;
 const ROUND_INTERVAL: Duration = Duration::from_secs(60);
 
 /// How long shutdown waits for a round in progress to commit its lease
-/// changes.
-pub(crate) const DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
+/// changes: a round checks at most 16 proxies, 8 at a time, each bounded to
+/// 15 s (twice, when the gateway is asked directly too), within the task's
+/// 120 s stop timeout.
+pub(crate) const DRAIN_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Agents' computers as the pool reads them: which computer is an agent's,
 /// and whether it sleeps. Computers are sold by authentication_service, so

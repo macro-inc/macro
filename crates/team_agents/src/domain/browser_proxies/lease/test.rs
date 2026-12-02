@@ -252,35 +252,45 @@ fn a_renewal_is_kept_only_for_the_lease_held_now() {
 #[test]
 fn a_proxy_goes_bad_after_its_strikes_or_one_conclusive_failure() {
     assert_eq!(
-        judge_check(2, true, CheckWeight::Routine),
+        judge_check(ProxyStatus::Healthy, 2, true, CheckWeight::Routine),
         CheckOutcome::Passed
     );
     assert_eq!(
-        judge_check(2, true, CheckWeight::Conclusive),
+        judge_check(ProxyStatus::Healthy, 2, true, CheckWeight::Conclusive),
         CheckOutcome::Passed
     );
     assert_eq!(
-        judge_check(0, false, CheckWeight::Routine),
+        judge_check(ProxyStatus::Healthy, 0, false, CheckWeight::Routine),
         CheckOutcome::Failed { failures: 1 }
     );
     assert_eq!(
-        judge_check(BAD_AFTER_FAILURES - 2, false, CheckWeight::Routine),
+        judge_check(
+            ProxyStatus::Healthy,
+            BAD_AFTER_FAILURES - 2,
+            false,
+            CheckWeight::Routine
+        ),
         CheckOutcome::Failed {
             failures: BAD_AFTER_FAILURES - 1
         }
     );
     assert_eq!(
-        judge_check(BAD_AFTER_FAILURES - 1, false, CheckWeight::Routine),
+        judge_check(
+            ProxyStatus::Healthy,
+            BAD_AFTER_FAILURES - 1,
+            false,
+            CheckWeight::Routine
+        ),
         CheckOutcome::Bad {
             failures: BAD_AFTER_FAILURES
         }
     );
     assert_eq!(
-        judge_check(0, false, CheckWeight::Conclusive),
+        judge_check(ProxyStatus::Healthy, 0, false, CheckWeight::Conclusive),
         CheckOutcome::Bad { failures: 1 }
     );
     assert_eq!(
-        judge_check(i16::MAX, false, CheckWeight::Routine),
+        judge_check(ProxyStatus::Healthy, i16::MAX, false, CheckWeight::Routine),
         CheckOutcome::Bad { failures: i16::MAX }
     );
 }
@@ -373,31 +383,92 @@ fn an_import_adds_revives_replaces_or_leaves_a_proxy() {
 }
 
 #[test]
-fn a_fallback_is_news_once() {
-    let direct = |reason| {
-        Some(NewestEvent {
-            kind: BrowserNetworkEventKind::Direct,
-            reason: Some(reason),
-        })
-    };
-    assert!(fallback_is_news(None, FallbackReason::Unreachable));
-    assert!(!fallback_is_news(
-        direct(BrowserNetworkEventReason::Unreachable),
-        FallbackReason::Unreachable
-    ));
-    assert!(fallback_is_news(
-        direct(BrowserNetworkEventReason::ProbeFailed),
-        FallbackReason::Unreachable
-    ));
-    assert!(fallback_is_news(
-        direct(BrowserNetworkEventReason::NoneFree),
-        FallbackReason::ForwarderExited
-    ));
-    assert!(fallback_is_news(
-        Some(NewestEvent {
-            kind: BrowserNetworkEventKind::Leased,
-            reason: None,
-        }),
-        FallbackReason::ProbeFailed
-    ));
+fn a_fallback_is_written_once_and_a_return_to_residential_once() {
+    let event = |kind, reason| Some(NewestEvent { kind, reason });
+    let direct = |reason| event(BrowserNetworkEventKind::Direct, Some(reason));
+    let fallback = Observation::Fallback(FallbackReason::Unreachable);
+
+    assert_eq!(
+        observation_event(None, fallback),
+        direct(BrowserNetworkEventReason::Unreachable)
+    );
+    assert_eq!(
+        observation_event(direct(BrowserNetworkEventReason::Unreachable), fallback),
+        None
+    );
+    assert_eq!(
+        observation_event(direct(BrowserNetworkEventReason::ProbeFailed), fallback),
+        direct(BrowserNetworkEventReason::Unreachable)
+    );
+    assert_eq!(
+        observation_event(direct(BrowserNetworkEventReason::NoneFree), fallback),
+        direct(BrowserNetworkEventReason::Unreachable)
+    );
+
+    let resumed = event(BrowserNetworkEventKind::Resumed, None);
+    for reason in [
+        BrowserNetworkEventReason::Unreachable,
+        BrowserNetworkEventReason::ProbeFailed,
+        BrowserNetworkEventReason::ForwarderExited,
+    ] {
+        assert_eq!(
+            observation_event(direct(reason), Observation::Residential),
+            resumed
+        );
+    }
+    // Macro's own direct ends with a lease, not a return.
+    assert_eq!(
+        observation_event(
+            direct(BrowserNetworkEventReason::NoneFree),
+            Observation::Residential
+        ),
+        None
+    );
+    assert_eq!(observation_event(resumed, Observation::Residential), None);
+    assert_eq!(
+        observation_event(
+            event(BrowserNetworkEventKind::Leased, None),
+            Observation::Residential
+        ),
+        None
+    );
+    assert_eq!(observation_event(None, Observation::Residential), None);
+    // After a return, the same fallback again is news.
+    assert_eq!(
+        observation_event(resumed, fallback),
+        direct(BrowserNetworkEventReason::Unreachable)
+    );
+}
+
+#[test]
+fn a_lease_is_fresh_then_overdue_then_past_the_grace() {
+    assert_eq!(lease_age(now(), now()), LeaseAge::Fresh);
+    assert_eq!(lease_age(now() - LEASE_STALE_AFTER, now()), LeaseAge::Fresh);
+    assert_eq!(
+        lease_age(now() - LEASE_STALE_AFTER - Duration::seconds(1), now()),
+        LeaseAge::Overdue
+    );
+    assert_eq!(lease_age(now() - PAUSED_GRACE, now()), LeaseAge::Overdue);
+    assert_eq!(
+        lease_age(now() - PAUSED_GRACE - Duration::seconds(1), now()),
+        LeaseAge::PastGrace
+    );
+}
+
+#[test]
+fn a_bad_proxy_that_passes_comes_back_and_a_lapsed_one_never_does() {
+    for weight in [CheckWeight::Routine, CheckWeight::Conclusive] {
+        assert_eq!(
+            judge_check(ProxyStatus::Bad, 3, true, weight),
+            CheckOutcome::Revived
+        );
+        assert_eq!(
+            judge_check(ProxyStatus::Bad, 3, false, weight),
+            CheckOutcome::StillBad
+        );
+        assert_eq!(
+            judge_check(ProxyStatus::Lapsed, 0, true, weight),
+            CheckOutcome::StillBad
+        );
+    }
 }

@@ -10,8 +10,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::super::lease::{
-    self, Assignment, CheckOutcome, CheckWeight, LeaseDecision, NewestEvent, PoolLease, PoolProxy,
-    RoundAction, StaleLease, Waiter,
+    self, Assignment, CheckOutcome, CheckWeight, LeaseAge, LeaseDecision, NewestEvent, Observation,
+    PoolLease, PoolProxy, RoundAction, StaleLease, Waiter,
 };
 use super::super::*;
 use crate::domain::browser_network::{Host, ProxyCountry};
@@ -204,6 +204,9 @@ impl PoolState {
 
     /// Tell agents who got in line and still wait that they browse directly.
     fn announce(&mut self, entered: Vec<MacroUserIdStr<'static>>) {
+        if !entered.is_empty() {
+            self.serve_line();
+        }
         for agent in entered {
             if self.waiting.iter().any(|(waiter, _)| waiter == &agent) {
                 self.event(
@@ -260,9 +263,23 @@ impl BrowserProxyStore for FakeStore {
         state.asked.retain(|(asker, _)| asker != &agent);
         state.asked.push((agent.clone(), now));
 
-        let current = state.leases(&agent);
-        if current.is_none() && state.get_in_line(&agent) {
-            entered.push(agent.clone());
+        match state.leases(&agent) {
+            None => {
+                if state.get_in_line(&agent) {
+                    entered.push(agent.clone());
+                }
+            }
+            Some(index) => {
+                let renewed_at = state.proxies[index].lease.as_ref().map(|(_, at)| *at);
+                if renewed_at.is_some_and(|at| lease::lease_age(at, now) == LeaseAge::PastGrace) {
+                    let proxy_id = state.proxies[index].proxy.id;
+                    state.proxies[index].lease = None;
+                    state.release(&agent, proxy_id, BrowserNetworkEventReason::PausedGrace);
+                    if state.get_in_line(&agent) {
+                        entered.push(agent.clone());
+                    }
+                }
+            }
         }
         state.serve_line();
 
@@ -294,13 +311,23 @@ impl BrowserProxyStore for FakeStore {
         Ok(Some(state.current(index)))
     }
 
-    async fn record_fallback(
+    async fn record_observation(
         &self,
         agent: &MacroUserIdStr<'_>,
-        reason: FallbackReason,
-    ) -> Result<bool, FakeError> {
+        lease: Option<(Uuid, i64)>,
+        observation: Observation,
+    ) -> Result<Option<NewestEvent>, FakeError> {
         let mut state = self.0.lock().unwrap();
         let agent = agent.clone().into_owned();
+        let current = state.leases(&agent).map(|index| {
+            (
+                state.proxies[index].proxy.id,
+                state.proxies[index].generation,
+            )
+        });
+        if current != lease {
+            return Ok(None);
+        }
         let newest = state
             .events
             .iter()
@@ -310,16 +337,84 @@ impl BrowserProxyStore for FakeStore {
                 kind: event.kind,
                 reason: event.reason,
             });
-        let news = lease::fallback_is_news(newest, reason);
-        if news {
-            state.event(
-                &agent,
-                BrowserNetworkEventKind::Direct,
-                Some(reason.into()),
-                None,
-            );
+        let written = lease::observation_event(newest, observation);
+        if let Some(event) = written {
+            state.event(&agent, event.kind, event.reason, None);
         }
-        Ok(news)
+        Ok(written)
+    }
+
+    async fn apply_import(
+        &self,
+        writes: &[ImportWrite],
+    ) -> Result<Option<Vec<Assignment>>, FakeError> {
+        let mut state = self.0.lock().unwrap();
+        let before = state.proxies.clone();
+        for write in writes {
+            let applied = match write {
+                ImportWrite::Add(proxy) => {
+                    if state
+                        .proxies
+                        .iter()
+                        .any(|row| row.proxy.host == proxy.host && row.proxy.port == proxy.port)
+                    {
+                        false
+                    } else {
+                        state.proxies.push(ProxyRow {
+                            proxy: proxy.clone(),
+                            status: ProxyStatus::Healthy,
+                            failures: 0,
+                            generation: 0,
+                            last_checked: None,
+                            lease: None,
+                        });
+                        true
+                    }
+                }
+                ImportWrite::Replace { proxy, generation } => {
+                    match state
+                        .proxies
+                        .iter_mut()
+                        .find(|row| row.proxy.id == proxy.id && row.generation == *generation)
+                    {
+                        Some(row) => {
+                            row.proxy = proxy.clone();
+                            row.status = ProxyStatus::Healthy;
+                            row.failures = 0;
+                            row.last_checked = None;
+                            row.generation += 1;
+                            true
+                        }
+                        None => false,
+                    }
+                }
+                ImportWrite::Revive {
+                    proxy_id,
+                    generation,
+                } => match state.proxies.iter_mut().find(|row| {
+                    row.proxy.id == *proxy_id
+                        && row.generation == *generation
+                        && row.status == ProxyStatus::Bad
+                }) {
+                    Some(row) => {
+                        row.status = ProxyStatus::Healthy;
+                        row.failures = 0;
+                        row.last_checked = None;
+                        row.generation += 1;
+                        true
+                    }
+                    None => false,
+                },
+            };
+            if !applied {
+                state.proxies = before;
+                return Ok(None);
+            }
+        }
+        let (_, entered) = state.lapse_due();
+        let assigned = state.serve_line();
+        state.announce(entered);
+        Ok(Some(assigned))
     }
 
     async fn lease_of(
@@ -448,7 +543,10 @@ impl BrowserProxyStore for FakeStore {
             .proxies
             .iter()
             .enumerate()
-            .filter(|(_, row)| state.usable(row))
+            .filter(|(_, row)| {
+                matches!(row.status, ProxyStatus::Healthy | ProxyStatus::Bad)
+                    && row.proxy.expires_at.is_none_or(|expiry| expiry > now)
+            })
             .filter(|(_, row)| row.last_checked.is_none_or(|at| at < now - CHECK_EVERY))
             .map(|(index, _)| index)
             .take(usize::from(limit))
@@ -463,6 +561,7 @@ impl BrowserProxyStore for FakeStore {
         &self,
         proxy_id: Uuid,
         generation: i64,
+        holder: Option<&MacroUserIdStr<'_>>,
         passed: bool,
         weight: CheckWeight,
     ) -> Result<CheckRecorded, FakeError> {
@@ -471,16 +570,30 @@ impl BrowserProxyStore for FakeStore {
         let Some(index) = state.proxies.iter().position(|row| {
             row.proxy.id == proxy_id
                 && row.generation == generation
-                && row.status == ProxyStatus::Healthy
+                && matches!(row.status, ProxyStatus::Healthy | ProxyStatus::Bad)
+                && holder.is_none_or(|holder| {
+                    row.lease
+                        .as_ref()
+                        .is_some_and(|(leaser, _)| leaser.as_ref() == holder.as_ref())
+                })
         }) else {
             state.announce(entered);
             return Ok(CheckRecorded::Superseded);
         };
         let row = &mut state.proxies[index];
-        match lease::judge_check(row.failures, passed, weight) {
+        match lease::judge_check(row.status, row.failures, passed, weight) {
             CheckOutcome::Passed => {
                 row.failures = 0;
                 return Ok(CheckRecorded::Counted);
+            }
+            CheckOutcome::StillBad => return Ok(CheckRecorded::Counted),
+            CheckOutcome::Revived => {
+                row.status = ProxyStatus::Healthy;
+                row.failures = 0;
+                row.generation += 1;
+                state.serve_line();
+                state.announce(entered);
+                return Ok(CheckRecorded::Revived);
             }
             CheckOutcome::Failed { failures } => {
                 row.failures = failures;

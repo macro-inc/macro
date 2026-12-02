@@ -421,7 +421,10 @@ export class AuthenticationService extends pulumi.ComponentResource {
     );
     this.codexOauthKmsKeyArn = codexOauthKmsKey.arn;
 
-    this.createAgentBrowserProxyKmsKey(accountRootArn, cursorApiKeyReaderRoleArns);
+    this.createAgentBrowserProxyKmsKey(
+      accountRootArn,
+      cursorApiKeyReaderRoleArns
+    );
 
     // ecr image
     const image = new EcrImage(

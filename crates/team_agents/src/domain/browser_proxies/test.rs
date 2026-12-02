@@ -99,8 +99,12 @@ impl ProxyCredentialsCipher for PlainCipher {
 struct Prober(Arc<AtomicBool>);
 
 impl ProxyProber for Prober {
-    async fn passes(&self, _: &ProxyUpstream) -> bool {
-        self.0.load(Ordering::SeqCst)
+    async fn probe(&self, _: &ProxyUpstream) -> ProbeVerdict {
+        if self.0.load(Ordering::SeqCst) {
+            ProbeVerdict::Passed
+        } else {
+            ProbeVerdict::Failed
+        }
     }
 }
 
@@ -1169,4 +1173,141 @@ fn one_endpoint_listed_twice_is_one_proxy_and_with_two_sign_ins_is_refused() {
         }
     );
     assert!(!error.to_string().contains("secret"));
+}
+
+#[tokio::test]
+async fn a_computer_back_on_residential_is_recorded_and_a_stale_fallback_is_not() {
+    let (pool, world, _) = pool();
+    pool.import(vec![
+        imported("one.gate.example", ProxyCountry::US, "pw"),
+        imported("two.gate.example", ProxyCountry::US, "pw"),
+    ])
+    .await
+    .unwrap();
+    let (proxy_id, generation) = lease(&pool.own_network(agent_receipt(ADA)).await.unwrap());
+    let renew = |fallback| RenewLease {
+        proxy_id: Some(proxy_id),
+        generation: Some(generation),
+        fallback,
+    };
+
+    pool.renew(agent_receipt(ADA), renew(Some(FallbackReason::Unreachable)))
+        .await
+        .unwrap();
+    pool.renew(agent_receipt(ADA), renew(None)).await.unwrap();
+    pool.renew(agent_receipt(ADA), renew(None)).await.unwrap();
+    // Back, then the same fallback again is news.
+    pool.renew(agent_receipt(ADA), renew(Some(FallbackReason::Unreachable)))
+        .await
+        .unwrap();
+    // A report of an older lease says nothing.
+    pool.renew(
+        agent_receipt(ADA),
+        RenewLease {
+            proxy_id: Some(proxy_id),
+            generation: Some(generation - 1),
+            fallback: Some(FallbackReason::ForwarderExited),
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        kinds(&world, ADA),
+        vec![
+            (BrowserNetworkEventKind::Leased, None),
+            (
+                BrowserNetworkEventKind::Direct,
+                Some(BrowserNetworkEventReason::Unreachable)
+            ),
+            (BrowserNetworkEventKind::Resumed, None),
+            (
+                BrowserNetworkEventKind::Direct,
+                Some(BrowserNetworkEventReason::Unreachable)
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_kept_lease_says_until_when_its_provider_serves_it() {
+    let (pool, _, _) = pool();
+    let mut expiring = imported("one.gate.example", ProxyCountry::US, "pw");
+    expiring.expires_at = Some(at(600));
+    pool.import(vec![expiring]).await.unwrap();
+    let (proxy_id, generation) = lease(&pool.own_network(agent_receipt(ADA)).await.unwrap());
+
+    let renewed = pool
+        .renew(
+            agent_receipt(ADA),
+            RenewLease {
+                proxy_id: Some(proxy_id),
+                generation: Some(generation),
+                fallback: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(renewed.lease, LeaseRenewal::Kept);
+    assert_eq!(renewed.valid_until, Some(at(600)));
+}
+
+#[tokio::test]
+async fn a_renewal_past_the_grace_window_ends_the_lease_and_the_agent_gets_in_line() {
+    let (pool, world, _) = pool();
+    pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
+        .await
+        .unwrap();
+    let (proxy_id, generation) = lease(&pool.own_network(agent_receipt(ADA)).await.unwrap());
+
+    // Asleep past the grace window, and the sweep hasn't run.
+    world.set_clock(at(61));
+    let renewed = pool
+        .renew(
+            agent_receipt(ADA),
+            RenewLease {
+                proxy_id: Some(proxy_id),
+                generation: Some(generation),
+                fallback: None,
+            },
+        )
+        .await
+        .unwrap();
+    // The line is served at once: the same proxy, as a new lease.
+    assert_eq!(renewed.lease, LeaseRenewal::Changed);
+    assert_eq!(
+        kinds(&world, ADA),
+        vec![
+            (BrowserNetworkEventKind::Leased, None),
+            (
+                BrowserNetworkEventKind::Released,
+                Some(BrowserNetworkEventReason::PausedGrace)
+            ),
+            (BrowserNetworkEventKind::Leased, None),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_bad_proxy_that_passes_its_check_again_comes_back() {
+    let (pool, world, prober) = pool();
+    pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
+        .await
+        .unwrap();
+    prober.0.store(false, Ordering::SeqCst);
+    for minutes in [0, 11, 22] {
+        world.set_clock(at(minutes));
+        pool.round().await;
+    }
+    assert_eq!(pool.counts().await.unwrap().bad, 1);
+
+    prober.0.store(true, Ordering::SeqCst);
+    world.set_clock(at(33));
+    let report = pool.round().await;
+    assert_eq!(report.revived, 1);
+    assert_eq!(pool.counts().await.unwrap().bad, 0);
+    assert!(matches!(
+        pool.own_network(agent_receipt(ADA)).await.unwrap(),
+        AgentBrowserNetwork::Residential { .. }
+    ));
 }
