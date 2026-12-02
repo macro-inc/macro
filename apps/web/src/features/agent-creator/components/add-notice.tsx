@@ -13,6 +13,8 @@ function refusalText(reason: AddRefusal): string {
     .with('on_trial', () => t('computers.trialBlocked'))
     .with('unavailable', () => t('teamAgents.computerUnavailable'))
     .with('in_progress', () => t('teamAgents.inviteInProgress'))
+    .with('confirming', () => t('teamAgents.purchaseConfirming'))
+    .with('has_computer', () => t('teamAgents.hasComputer'))
     .with('repository', () => t('teamAgents.repositoryFailed'))
     .with('unknown', () => t('teamAgents.failed'))
     .exhaustive();
