@@ -744,6 +744,23 @@ it("offers Retry when a conversation's members fail to load", async () => {
   });
 });
 
+it("reads a conversation's members again on Retry while their read is still unanswered", async () => {
+  vi.useFakeTimers();
+  const retry = vi.fn(async () => {});
+  await createRoot(async (dispose) => {
+    const mention = useUsersMention({
+      searchTerm: () => 'se',
+      users: () => ({ kind: 'conversation', members: undefined, retry }),
+    });
+    expect(mention.waitingForPeople()).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mention.peopleFailed()).toBe(true);
+    await mention.retryPeople();
+    expect(retry).toHaveBeenCalledOnce();
+    dispose();
+  });
+  vi.useRealTimers();
+});
 it("says only a conversation's people can be mentioned when none has the typed name", () => {
   mocks.users = () => [userItem(eve)];
   const [searchTerm, setSearchTerm] = createSignal('');
@@ -751,6 +768,7 @@ it("says only a conversation's people can be mentioned when none has the typed n
     const mention = useUsersMention({
       searchTerm,
       users: () => ({ kind: 'conversation', members: [sean, reviewCodex] }),
+      isChannelBlock: true,
     });
     expect(mention.noMemberMatches()).toBe(false);
     setSearchTerm('sea');
@@ -760,6 +778,10 @@ it("says only a conversation's people can be mentioned when none has the typed n
     setSearchTerm('eve');
     expect(mention.users().map((item) => item.id)).not.toContain(eve.id);
     expect(mention.noMemberMatches()).toBe(true);
+    // @here is someone to mention, so nothing needs explaining.
+    setSearchTerm('here');
+    expect(mention.groups().map((group) => group.id)).toEqual(['here']);
+    expect(mention.noMemberMatches()).toBe(false);
     dispose();
   });
 });

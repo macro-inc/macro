@@ -340,6 +340,7 @@ export function useUsersMention(
     enabled() &&
     conversation()?.members !== undefined &&
     searchTerm().trim() !== '' &&
+    groups().length === 0 &&
     !listing().rows.some((item) => !isBotMentionUser(item));
 
   function orderedUsers(
@@ -442,9 +443,12 @@ export function useUsersMention(
       setRestarting(true);
       setAttempt((value) => value + 1);
       setRestarting(false);
-      const members = conversation();
-      if (members?.failed) await members.retry?.();
-      else await workspace.retry?.();
+      // A conversation's members are read again whether their read failed
+      // or is still unanswered after the wait.
+      const scope = conversation();
+      if (scope) {
+        if (scope.members === undefined) await scope.retry?.();
+      } else await workspace.retry?.();
     },
     noMemberMatches,
     isLoadingMore: () => usesDirectory() && workspace.isLoadingMore(),
