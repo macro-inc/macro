@@ -13,8 +13,6 @@ export default {
   humanSeats: 'Human seats',
   paidSeats: { one: '{{count}} paid seat', other: '{{count}} paid seats' },
   computer: 'Computer',
-  sizedComputer: '{{size}} computer',
-  computerName: '{{name}} · {{size}}',
   included: 'Included for Macro',
   alive: 'Alive',
   settingUp: 'Setting up…',

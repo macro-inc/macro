@@ -1,6 +1,8 @@
 use super::*;
 use crate::domain::models::NotionDecision;
-use crate::domain::ports::{CrmTeam, PlanRow};
+use crate::domain::ports::{
+    CrmCreateRequest, CrmCreated, CrmRecordKind, CrmRequested, CrmTeam, PlanRow,
+};
 use import_hubspot::domain::{
     Company, CompanyLink, CustomProperties, Deal, DealPipeline, Inventory, ObjectType, Owner,
     PipelineKey, Portal, RecordId, Stage,
@@ -41,7 +43,8 @@ impl CrmImportWriter for Rules {
         _: &MacroUserIdStr<'static>,
         _: &str,
         _: Option<&str>,
-    ) -> anyhow::Result<Uuid> {
+        _: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
         unimplemented!()
     }
     async fn contact_by_email(
@@ -55,7 +58,8 @@ impl CrmImportWriter for Rules {
         &self,
         _: &MacroUserIdStr<'static>,
         _: &NewCrmContact,
-    ) -> anyhow::Result<Uuid> {
+        _: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
         unimplemented!()
     }
     async fn create_deal_pipeline(
@@ -63,7 +67,8 @@ impl CrmImportWriter for Rules {
         _: &MacroUserIdStr<'static>,
         _: &str,
         _: &[String],
-    ) -> anyhow::Result<Uuid> {
+        _: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
         unimplemented!()
     }
     async fn deal_entries(
@@ -79,7 +84,17 @@ impl CrmImportWriter for Rules {
         _: &MacroUserIdStr<'static>,
         _: Uuid,
         _: &NewDealEntry,
-    ) -> anyhow::Result<Uuid> {
+        _: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        unimplemented!()
+    }
+    async fn requested(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: CrmRecordKind,
+        _: CrmCreateRequest,
+        _: Option<Uuid>,
+    ) -> anyhow::Result<CrmRequested> {
         unimplemented!()
     }
 }

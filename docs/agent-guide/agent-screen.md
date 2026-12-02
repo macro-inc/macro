@@ -113,7 +113,14 @@ the harness list.
    then pastes. Text outside Western European characters is refused with a
    notice; type it instead. Only the driver's socket gets the computer's
    clipboard; watchers never do.
-5. **Stop watching** closes the stream (handing back first when driving) and
+5. Copy with Ctrl+C or Cmd+C (or cut with X): the computer copies, and what
+   its clipboard holds within 2 s of that press is written to this
+   computer's clipboard (a `ClipboardItem` made inside the key press, filled
+   when the text arrives). Nothing else the computer copies reaches it, and
+   nothing does while a vault secret is on the computer's clipboard (the
+   agent's secrets capability marks it; the harness drops the clipboard
+   meanwhile, and fails closed if it can't check).
+6. **Stop watching** closes the stream (handing back first when driving) and
    shows "You stopped watching" with **View screen again**.
 
 When a drive ends without the driver letting go (the lease lapsed for lack of

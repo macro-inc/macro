@@ -1,4 +1,4 @@
-import type { ModelChoice } from '../../agent/pi/models.ts';
+import type { ModelRole } from '../../agent/roles.ts';
 
 /** The people area's settings: where its records are, and which model reads an exchange. */
 
@@ -8,11 +8,8 @@ export const owner = 'people';
 /** The log stream: every proposal's fate, and who each run was shown, never what. */
 export const logStream = 'people';
 
-/** The model that appraises an exchange and writes reflections: a cheap one, not the agent's own. */
-export const appraiseModel: ModelChoice = {
-  provider: 'anthropic',
-  id: 'claude-sonnet-5-5',
-};
+/** The role that appraises an exchange and writes reflections: a cheap one, not the agent's own. */
+export const appraiseRole: ModelRole = 'quick';
 
 /** How long one appraisal or reflection may take. */
 export const askTimeoutMs = 120_000;

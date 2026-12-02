@@ -830,19 +830,19 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Every size with its price and availability.
+     * The computer on sale, with its price and availability.
      */
-    public listTeamComputerOffers<ThrowOnError extends boolean = false>(options?: Options<ListTeamComputerOffersData, ThrowOnError>): RequestResult<ListTeamComputerOffersResponses, ListTeamComputerOffersErrors, ThrowOnError> {
-        return (options?.client ?? this.client).get<ListTeamComputerOffersResponses, ListTeamComputerOffersErrors, ThrowOnError>({ url: '/team/computers/offers', ...options });
+    public getTeamComputerOffer<ThrowOnError extends boolean = false>(options?: Options<GetTeamComputerOfferData, ThrowOnError>): RequestResult<GetTeamComputerOfferResponses, GetTeamComputerOfferErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<GetTeamComputerOfferResponses, GetTeamComputerOfferErrors, ThrowOnError>({ url: '/team/computers/offer', ...options });
     }
 
     /**
-     * Every size with its price and availability, what buying it charges
+     * The computer with its price and availability, what buying it charges
      * today, the renewal date and the card charged: what the buy dialog shows.
      * For the team's owner and admins, who may buy: it names the team's card.
      */
-    public listTeamComputerPurchaseOffers<ThrowOnError extends boolean = false>(options?: Options<ListTeamComputerPurchaseOffersData, ThrowOnError>): RequestResult<ListTeamComputerPurchaseOffersResponses, ListTeamComputerPurchaseOffersErrors, ThrowOnError> {
-        return (options?.client ?? this.client).get<ListTeamComputerPurchaseOffersResponses, ListTeamComputerPurchaseOffersErrors, ThrowOnError>({ url: '/team/computers/purchase-offers', ...options });
+    public getTeamComputerPurchaseOffer<ThrowOnError extends boolean = false>(options?: Options<GetTeamComputerPurchaseOfferData, ThrowOnError>): RequestResult<GetTeamComputerPurchaseOfferResponses, GetTeamComputerPurchaseOfferErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<GetTeamComputerPurchaseOfferResponses, GetTeamComputerPurchaseOfferErrors, ThrowOnError>({ url: '/team/computers/purchase-offer', ...options });
     }
 
     /**

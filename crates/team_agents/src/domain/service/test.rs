@@ -9,8 +9,8 @@ use rootcause::Report;
 
 use super::*;
 use crate::domain::models::{
-    AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerSize, ComputerState,
-    MAX_NAME_CHARS, RepoToken, VoiceModel,
+    AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerState, MAX_NAME_CHARS, RepoToken,
+    VoiceModel,
 };
 
 mod finish_removal;
@@ -34,7 +34,6 @@ fn request() -> CreateTeamAgent {
         name: "  Sam Rivera ".to_owned(),
         job_description: "Runs vendor relations.".to_owned(),
         personality: "Dry, direct, kind.".to_owned(),
-        size: ComputerSize::Standard,
         avatar_url: None,
         voice: None,
     }
@@ -252,6 +251,21 @@ impl AgentRepos for FakeRepos {
         })
     }
 
+    async fn seed(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Uuid,
+        seed: &PersonaSeed,
+    ) -> Result<(), TeamAgentError> {
+        self.0.record(format!("repo.seed {}", seed.name));
+        if seed.name == LOST_REPO_ANSWER {
+            return Err(TeamAgentError::RepoUnavailable(
+                rootcause::Report::new(std::io::Error::other("answer lost")).into_dynamic(),
+            ));
+        }
+        Ok(())
+    }
+
     async fn delete(&self, _: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
         self.0.record("repo.delete");
         Ok(())
@@ -311,7 +325,7 @@ impl Computers for FakeComputers {
         ));
         if self.refuse_purchase {
             return Err(TeamAgentError::ComputerUnavailable(
-                "this computer size is sold out".to_owned(),
+                "computers are sold out".to_owned(),
             ));
         }
         let mut links = self.links.lock().unwrap();
@@ -537,7 +551,7 @@ fn service_with_flags(flag: bool, computers: FakeComputers) -> (Service, Journal
 }
 
 #[tokio::test]
-async fn inviting_an_agent_creates_its_account_seat_repo_and_computer_in_order() {
+async fn inviting_an_agent_creates_its_account_then_its_repo_beside_its_seat_and_computer() {
     let (service, journal) = service(true, FakeComputers::default());
 
     let agent = service
@@ -553,12 +567,15 @@ async fn inviting_an_agent_creates_its_account_seat_repo_and_computer_in_order()
     let entries = journal.entries();
     assert_eq!(entries.len(), 4);
     assert!(entries[0].starts_with("account.create sam-rivera-"));
-    assert_eq!(entries[1], "team.add");
-    assert_eq!(entries[2], "repo.create Sam Rivera");
-    assert_eq!(
-        entries[3],
-        "computer.purchase Sam Rivera by macro|admin@example.com"
+    // The repo is seeded beside the join and the purchase, which stay in
+    // that order.
+    let position = |entry: &str| entries.iter().position(|made| made == entry);
+    assert!(position("repo.seed Sam Rivera").is_some(), "{entries:?}");
+    assert!(
+        position("team.add") < position("computer.purchase Sam Rivera by macro|admin@example.com"),
+        "{entries:?}"
     );
+    assert!(position("team.add").is_some(), "{entries:?}");
 }
 
 #[tokio::test]
@@ -585,7 +602,7 @@ async fn a_retried_invite_returns_the_first_agent_without_a_second_account() {
     };
     assert_eq!(made("account.create"), 1);
     assert_eq!(made("team.add"), 1);
-    assert_eq!(made("repo.create"), 1);
+    assert_eq!(made("repo.seed"), 1);
     assert_eq!(made("computer.purchase"), 1);
 }
 
@@ -663,11 +680,13 @@ async fn a_refused_purchase_takes_back_the_repo_seat_and_account() {
     assert!(service.repository.agents.lock().unwrap().is_empty());
 }
 
+/// The repo made beside the invite is only a head start: enrollment
+/// creates it when it is missing, so a failed create doesn't fail the invite.
 #[tokio::test]
-async fn a_repo_create_whose_answer_is_lost_is_still_undone() {
+async fn an_invite_whose_repo_create_fails_still_buys_the_computer() {
     let (service, journal) = service(true, FakeComputers::default());
 
-    let result = service
+    let agent = service
         .create(
             receipt(),
             CreateTeamAgent {
@@ -675,17 +694,17 @@ async fn a_repo_create_whose_answer_is_lost_is_still_undone() {
                 ..request()
             },
         )
-        .await;
+        .await
+        .expect("the invite succeeds");
 
-    assert!(matches!(result, Err(TeamAgentError::RepoUnavailable(_))));
+    assert_eq!(agent.computer_id, Some(ComputerId::new_from_uuid(COMPUTER)));
     let entries = journal.entries();
     assert_eq!(
-        entries[entries.len() - 4..],
+        entries[1..],
         [
-            format!("repo.create {LOST_REPO_ANSWER}"),
-            "repo.delete".to_owned(),
-            "team.undo".to_owned(),
-            "account.delete".to_owned(),
+            format!("repo.seed {LOST_REPO_ANSWER}"),
+            "team.add".to_owned(),
+            format!("computer.purchase {LOST_REPO_ANSWER} by macro|admin@example.com"),
         ]
     );
 }

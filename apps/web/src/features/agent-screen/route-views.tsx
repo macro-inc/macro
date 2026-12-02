@@ -30,6 +30,7 @@ import {
   useScreenCapabilities,
 } from './context/screen-context';
 import { harnessListing } from './core/harness-listing';
+import { createGuestClipboard } from './primitives/guest-clipboard';
 import { createScreenInput } from './primitives/screen-input';
 import { createScreenSession } from './primitives/screen-session';
 import { createTakeOverPrompt } from './primitives/take-over-prompt';
@@ -98,6 +99,7 @@ function AgentScreenModelProvider(props: {
   if (props.ownsSplit) useSplitDisplayName(agentName);
 
   const flow = useFlow();
+  const guestClipboard = createGuestClipboard();
   const session = createScreenSession({
     harnessId: props.harnessId,
     canDrive,
@@ -107,6 +109,7 @@ function AgentScreenModelProvider(props: {
     parentSpan: () => flow.span,
     transport: () => 'vnc',
     capabilities,
+    onGuestClipboard: (text) => guestClipboard.received(text),
   });
 
   const takeOverPrompt = createTakeOverPrompt({
@@ -129,6 +132,7 @@ function AgentScreenModelProvider(props: {
     onHandBackHold: () => session.handBack(null),
     onPasteRefused: () =>
       session.showNotice({ code: 'pasteUnsupported', message: '' }),
+    onCopy: () => guestClipboard.copied(),
     offersTakeOver: session.offersTakeOver,
     onWatcherInput: () => takeOverPrompt.request(),
   });

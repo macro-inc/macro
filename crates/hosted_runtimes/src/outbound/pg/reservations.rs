@@ -18,7 +18,7 @@ impl PgComputerRepo {
         Ok(sqlx::query_as!(
             ComputerRow,
             r#"
-            SELECT id, team_id, host_id, name, size AS "size: ComputerSize", vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, state, harness_id, created_by,
+            SELECT id, team_id, host_id, name, vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, state, harness_id, created_by,
                    created_at, enrolled_at, enrollment_generation, setup_completed_at, default_agent_id, image, hibernated_at
             FROM hosted_runtime
             WHERE purchase_key = $1
@@ -37,7 +37,7 @@ impl PgComputerRepo {
         sqlx::query_as!(
             ReservationRow,
             r#"
-            SELECT id, team_id, host_id, size AS "size: ComputerSize", vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, name,
+            SELECT id, team_id, host_id, vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, name,
                    purchase_key, created_by, extra_items, provision_traceparent, expires_at, created_at, agent_user_id
             FROM computer_reservation
             WHERE purchase_key = $1
@@ -126,15 +126,14 @@ impl PgComputerRepo {
         sqlx::query!(
             r#"
             INSERT INTO computer_reservation
-                (id, team_id, host_id, size, vcpus, memory_gib, disk_gib, catalog_entry, price_id,
+                (id, team_id, host_id, vcpus, memory_gib, disk_gib, catalog_entry, price_id,
                  comp_reason, name, purchase_key, created_by, extra_items, provision_traceparent,
                  expires_at, created_at, agent_user_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
             "#,
             reservation.id.as_uuid(),
             reservation.team_id,
             host,
-            reservation.size as ComputerSize,
             int(reservation.resources.vcpus.get())?,
             int(reservation.resources.memory_gib.get())?,
             int(reservation.resources.disk_gib.get())?,
@@ -162,7 +161,6 @@ impl PgComputerRepo {
             host: HostId::new(host),
             purchase_key: reservation.purchase_key,
             name: reservation.name,
-            size: reservation.size,
             resources: reservation.resources,
             catalog_entry: reservation.catalog_entry,
             funding: reservation.funding,

@@ -19,7 +19,7 @@
 
 use crate::domain::ingestion::LogCursor;
 use crate::domain::log::{AgentSessionId, AgentSessionLog, Message};
-use crate::domain::model::SessionMetadata;
+use crate::domain::model::{FoldEvent, SessionMetadata, coalesce};
 use crate::domain::speculation::{FoldInput, Speculation, SpeculativeFold};
 use crate::inbound::wire::{FoldedMessage, FoldedStreamEvent};
 use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
@@ -75,19 +75,23 @@ impl FoldStream {
         let inputs: Vec<WireInput> = serde_wasm_bindgen::from_value(inputs).map_err(|error| {
             JsValue::from_str(&format!("fold inputs are not readable: {error}"))
         })?;
-        let mut events = Vec::new();
+        let mut changes = Vec::new();
         for input in inputs {
             let input = input.into_input(self.session)?;
-            let changes = self
-                .fold
-                .push(input)
-                .map_err(|error| JsValue::from_str(&error.to_string()))?;
-            events.extend(
-                changes
+            changes.extend(
+                self.fold
+                    .push(input)
+                    .map_err(|error| JsValue::from_str(&error.to_string()))?
                     .into_iter()
-                    .map(|event| FoldedStreamEvent::new(self.session, event)),
+                    .map(FoldEvent::into_owned),
             );
         }
+        // One copy of each changed message per run, not one per frame: the
+        // browser deserializes and reconciles every event on its main thread.
+        let events: Vec<FoldedStreamEvent> = coalesce(changes)
+            .into_iter()
+            .map(|event| FoldedStreamEvent::new(self.session, event))
+            .collect();
         encode(&events)
             .map_err(|error| JsValue::from_str(&format!("fold events are not encodable: {error}")))
     }
