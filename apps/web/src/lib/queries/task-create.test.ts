@@ -37,12 +37,18 @@ vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: () => mock.cacheHost.current,
   graphqlSoupSessionActive: () => true,
 }));
-vi.mock('./properties/graphql/mutation-settlements', () => ({
-  observePropertyMutationSettlements: () => ({
-    waitForCommit: mock.waitForCommit,
-    dispose: mock.dispose,
-  }),
-}));
+vi.mock(
+  './properties/graphql/mutation-settlements',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('./properties/graphql/mutation-settlements')
+    >()),
+    observePropertyMutationSettlements: () => ({
+      waitForCommit: mock.waitForCommit,
+      dispose: mock.dispose,
+    }),
+  })
+);
 vi.mock('./auth/cached-user-id', () => ({ cachedUserId: () => 'owner' }));
 vi.mock('./soup/cache', () => ({ refetchSoupEntity: mock.refetch }));
 vi.mock('./soup/graphql/active-queries', () => ({
@@ -50,6 +56,7 @@ vi.mock('./soup/graphql/active-queries', () => ({
   getUnmaintainedGraphqlSoupRevalidations: () => mock.unmaintained,
 }));
 
+import { QueuedMutationFailed } from './properties/graphql/mutation-settlements';
 import {
   createTask,
   groupedTaskLinks,
@@ -278,6 +285,18 @@ describe('createTask', () => {
     });
     expect(mock.refetch).not.toHaveBeenCalled();
     expect(mock.dispose).toHaveBeenCalledOnce();
+  });
+
+  it('carries the reason the server refused a queued create', async () => {
+    answer({}, { kind: 'queued', transactionId: 'tx' });
+    mock.waitForCommit.mockRejectedValue(
+      new QueuedMutationFailed('in use', 'CONFLICT')
+    );
+    expect((await createTask(task()))._unsafeUnwrapErr()).toEqual({
+      kind: 'refused',
+      code: 'CONFLICT',
+      message: 'in use',
+    });
   });
 
   it('stops waiting for a queued create once its cache stops', async () => {

@@ -46,7 +46,10 @@ import {
 import { queryAccountSession } from './auth/account-scope';
 import { cachedUserId } from './auth/cached-user-id';
 import { whileWaitHolds } from './properties/catalog/settle';
-import { observePropertyMutationSettlements } from './properties/graphql/mutation-settlements';
+import {
+  observePropertyMutationSettlements,
+  QueuedMutationFailed,
+} from './properties/graphql/mutation-settlements';
 import {
   apiValuesToGraphqlPropertyValue,
   temporaryGraphqlPropertyId,
@@ -107,7 +110,7 @@ export type TaskCreateOutcome =
 
 /** Why a create did not land; the optimistic task is gone by then. */
 export type TaskCreateError =
-  /** The server refused it; `code` is its reason (`FORBIDDEN`, `INVALID`, `CONFLICT`). */
+  /** The server refused it; `code` is its reason (`FORBIDDEN`, `INVALID`, `CONFLICT`, or `CREATE_IN_PROGRESS` once its retries ran out). */
   | { kind: 'refused'; code: string | undefined; message: string }
   /** The request did not complete. */
   | { kind: 'failed'; error: Error };
@@ -459,6 +462,14 @@ export function createTask(
               () => settlements.waitForCommit(disposition.transactionId)
             );
           } catch (error: unknown) {
+            // A refusal reported through the queue keeps its code, so a
+            // queued create the server refused as `CONFLICT` spends its id.
+            if (error instanceof QueuedMutationFailed && error.code)
+              return fail({
+                kind: 'refused',
+                code: error.code,
+                message: error.message,
+              });
             return fail({
               kind: 'failed',
               error: error instanceof Error ? error : new Error(String(error)),
