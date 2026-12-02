@@ -2441,6 +2441,8 @@ export * from './passwordAgentUseBasis';
 export * from './passwordAgentWriteResult';
 export * from './passwordCreateFolderBody';
 export * from './passwordCreateFolderBodyParentId';
+export * from './passwordCredentialHeader';
+export * from './passwordCredentialHost';
 export * from './passwordCredentialScheme';
 export * from './passwordCredentialSchemeOneOf';
 export * from './passwordCredentialUse';

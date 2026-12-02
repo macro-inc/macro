@@ -1013,6 +1013,9 @@ pub(crate) type DssSseStreamService = WebhookEventStreamServiceImpl<
     EntityAccessService,
     PgWebhookRepo,
     crate::outbound::stream_contacts::ContactsStreamChecker<DssContactReads>,
+    crate::outbound::stream_team_agents::TeamAgentStreamChecker<
+        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    >,
 >;
 
 /// Type alias for the webhook-event SSE router state.

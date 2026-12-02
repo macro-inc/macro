@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import type { Trace } from '../../../agent/claude.ts';
+import type { Trace } from '../../../agent/trace.ts';
 import { hostOf, type Seen, type Step, step, untrusted } from '../browse.ts';
 import type { Driver } from '../driver.ts';
 import { eventLine } from '../events.ts';

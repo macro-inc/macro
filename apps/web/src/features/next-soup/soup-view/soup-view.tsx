@@ -671,6 +671,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     showMoreChats,
     isSearchServiceLoading,
     isLocalSearchSettling,
+    isKeptSearchRow,
     activeTab,
     clientSort,
     fetchNextGroupPage,
@@ -884,6 +885,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     fetchNextGroupPage,
     onOpenProject: props.onOpenProject,
     onOpenEntity: props.onOpenEntity,
+    isKeptRow: isKeptSearchRow,
   });
 
   // Create markDone action for swipe/click handlers
@@ -1174,6 +1176,12 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     return source.refresh().finally(() => setIsPullRefreshing(false));
   };
 
+  // Search says it is searching until a new search's rows arrive, rather
+  // than handing over to the blank loading block once its request is out.
+  const searchingWithoutRows = () =>
+    currentView() === 'search' &&
+    (isSearchServiceLoading() || isLocalSearchSettling());
+
   // Shared by the empty-state <Match> and the pull-to-refresh target so the
   // gesture always attaches to whichever element is actually mounted.
   const showEmptyState = () =>
@@ -1343,7 +1351,10 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                 </Match>
                 <Match
                   when={
-                    source.isFetching() && !rows().length && !isPullRefreshing()
+                    source.isFetching() &&
+                    !rows().length &&
+                    !isPullRefreshing() &&
+                    !searchingWithoutRows()
                   }
                 >
                   {/* Non-list states pad the chrome top themselves — the

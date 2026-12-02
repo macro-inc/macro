@@ -23,15 +23,102 @@ use super::{
     crm_csv::imported_domain,
     crm_transfer::TransferError,
     generic_email_domains::is_generic_email_domain,
+    import_requests::{ImportRecordKind, ImportRequest, ImportedRecord},
     model::CrmError,
     pipeline_commercial::CURRENCIES,
     pipeline_workflows::{
-        EntryAddition, FieldInput, FieldValue, NewField, NewFieldKind, NewPipeline,
-        PipelineWorkflowService, RecordTarget,
+        EntryAddition, FieldInput, FieldValue, ImportedEntry, ImportedPipelineOverview, NewField,
+        NewFieldKind, NewPipeline, PipelineWorkflowService, RecordTarget,
     },
     pipelines::{PipelineRecordType, PipelineSharing},
-    service::CrmService,
+    service::{CrmService, ImportContactParent},
 };
+
+/// Record a failed import write's kind on the current span. An error's
+/// message can quote the imported record's name, address or stage, so only
+/// its kind is recorded; the caller still gets the whole error.
+fn traced<T>(result: Result<T, TransferError>) -> Result<T, TransferError> {
+    if let Err(error) = &result {
+        let kind = error.import_error_kind();
+        tracing::Span::current().record("error.kind", kind);
+        tracing::error!(error.kind = kind, "the CRM import call failed");
+    }
+    result
+}
+
+/// The viewer's receipt for `team`, the membership just read.
+fn team_receipt(
+    viewer: &Viewer,
+    team: entity_access::domain::models::UserTeamInfo,
+) -> Result<CrmTeamReceipt<MemberTeamRole>, TransferError> {
+    let receipt = EntityAccessReceipt::try_new_authenticated_user(
+        viewer.user_id.clone(),
+        Entity {
+            entity_id: team.team_id.to_string(),
+            entity_type: EntityType::Team,
+        },
+        EntityPermission::TeamRole { role: team.role },
+    )?;
+    Ok(CrmTeamReceipt::from_team_receipt(receipt)?)
+}
+
+/// What an import request made before, read ahead of any natural key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Requested {
+    /// Nothing yet: look for an existing record, then create.
+    Fresh,
+    /// A contact whose further addresses were not all added: create again to
+    /// finish it.
+    Unfinished(Uuid),
+    /// The record it made, as it is now (its merge survivor).
+    Made(Uuid),
+    /// The record it made was deleted since; it is not made again.
+    Unavailable,
+}
+
+/// What an import create got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Imported {
+    /// The record this call made.
+    Created(Uuid),
+    /// The record the request made before, as it is now (its merge
+    /// survivor).
+    Replayed(Uuid),
+    /// The contact the request made before but did not finish, finished now.
+    Resumed(Uuid),
+    /// A company: the one already holding its domain.
+    Matched(Uuid),
+    /// The record the request made before was deleted since, or the viewer
+    /// can no longer see it; it is not made again.
+    Unavailable,
+}
+
+impl Imported {
+    /// The record, unless it is unavailable.
+    pub fn record(self) -> Option<Uuid> {
+        match self {
+            Imported::Created(id)
+            | Imported::Replayed(id)
+            | Imported::Resumed(id)
+            | Imported::Matched(id) => Some(id),
+            Imported::Unavailable => None,
+        }
+    }
+}
+
+impl From<ImportedRecord> for Imported {
+    fn from(made: ImportedRecord) -> Self {
+        match made {
+            ImportedRecord::Live {
+                id,
+                replayed: false,
+                ..
+            } => Imported::Created(id),
+            ImportedRecord::Live { id, .. } => Imported::Replayed(id),
+            ImportedRecord::Unavailable => Imported::Unavailable,
+        }
+    }
+}
 
 #[cfg(test)]
 mod test;
@@ -128,9 +215,9 @@ pub fn entries_by_link<'a>(
 }
 
 /// The pipeline a source CRM's deal pipeline becomes. Its stages become the
-/// options of its Stage field, which is set only after the pipeline exists,
-/// so a stage the database would refuse is refused here, before anything is
-/// created: a pipeline left behind would be made again on the next import.
+/// options of its Stage field, made with the pipeline in one transaction; a
+/// stage the database would refuse is refused here, before anything is
+/// written, with a message that names it.
 fn new_deal_pipeline(name: &str, stages: &[String]) -> Result<NewPipeline, TransferError> {
     let mut seen = std::collections::HashSet::new();
     for stage in stages {
@@ -196,15 +283,22 @@ where
             .ok_or_else(|| {
                 TransferError::Invalid("The user is not in a team, so they have no CRM.".into())
             })?;
-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
-            viewer.user_id.clone(),
-            Entity {
-                entity_id: team.team_id.to_string(),
-                entity_type: EntityType::Team,
-            },
-            EntityPermission::TeamRole { role: team.role },
-        )?;
-        Ok(CrmTeamReceipt::from_team_receipt(receipt)?)
+        team_receipt(viewer, team)
+    }
+
+    /// The viewer's team for an import request, from one read of their
+    /// membership: a viewer in no team any more left the request's team,
+    /// which is a team change, not a refusal.
+    async fn import_team(
+        &self,
+        viewer: &Viewer,
+    ) -> Result<CrmTeamReceipt<MemberTeamRole>, TransferError> {
+        let team = self
+            .access
+            .get_user_team(&viewer.user_id)
+            .await?
+            .ok_or(CrmError::ImportTeamChanged)?;
+        team_receipt(viewer, team)
     }
 
     /// The viewer's team, when they may use its CRM.
@@ -232,31 +326,139 @@ where
             .map(|company| company.company.id))
     }
 
-    /// Create a company. A company made meanwhile for the same domain is
-    /// returned instead; one the viewer cannot see is refused.
-    #[tracing::instrument(skip_all, err)]
+    /// What an import `request` made of a record of `kind`, when it made one
+    /// (a deal entry's in `pipeline`): read before any natural key, so a
+    /// record the request made is found again, and a contact whose further
+    /// addresses were not all added is finished, never mistaken for an
+    /// existing contact with that address. A record the viewer cannot see
+    /// (hidden, or under a hidden company) is unavailable. Pipelines need no
+    /// lookup: [`Self::create_deal_pipeline`] returns the one the request
+    /// made.
+    #[tracing::instrument(name = "crm.import.requested", skip_all, fields(request_id = %request.id, kind = kind.as_ref(), error.kind = tracing::field::Empty))]
+    pub async fn requested(
+        &self,
+        viewer: &Viewer,
+        kind: ImportRecordKind,
+        request: ImportRequest,
+        pipeline: Option<Uuid>,
+    ) -> Result<Requested, TransferError> {
+        traced(
+            async {
+                match kind {
+                    ImportRecordKind::Company | ImportRecordKind::Contact => {
+                        let team = self.import_team(viewer).await?;
+                        let found = self.crm.imported_record(&team, request, kind).await?;
+                        Ok(match found {
+                            None => Requested::Fresh,
+                            Some(ImportedRecord::Unavailable) => Requested::Unavailable,
+                            Some(ImportedRecord::Live { id, completed, .. }) => {
+                                if !self.visible(viewer, id, kind).await? {
+                                    Requested::Unavailable
+                                } else if completed {
+                                    Requested::Made(id)
+                                } else {
+                                    Requested::Unfinished(id)
+                                }
+                            }
+                        })
+                    }
+                    ImportRecordKind::DealEntry => {
+                        let pipeline = pipeline.ok_or_else(|| {
+                            TransferError::Invalid(
+                                "A deal entry is looked up in its pipeline.".into(),
+                            )
+                        })?;
+                        Ok(
+                            match self
+                                .workflows
+                                .imported_entry(viewer, pipeline, request)
+                                .await?
+                            {
+                                None => Requested::Fresh,
+                                Some(ImportedEntry::Live { row, .. }) => Requested::Made(row),
+                                Some(ImportedEntry::Unavailable) => Requested::Unavailable,
+                            },
+                        )
+                    }
+                    ImportRecordKind::Pipeline => Ok(Requested::Fresh),
+                }
+            }
+            .await,
+        )
+    }
+
+    /// Whether the viewer can see company or contact `id` now.
+    async fn visible(
+        &self,
+        viewer: &Viewer,
+        id: Uuid,
+        kind: ImportRecordKind,
+    ) -> Result<bool, TransferError> {
+        let entity_type = match kind {
+            ImportRecordKind::Company => EntityType::CrmCompany,
+            ImportRecordKind::Contact => EntityType::CrmContact,
+            ImportRecordKind::Pipeline | ImportRecordKind::DealEntry => {
+                return Err(TransferError::Invalid(
+                    "Only companies and contacts are checked here.".into(),
+                ));
+            }
+        };
+        Ok(self.permission(viewer, id, entity_type).await?.is_some())
+    }
+
+    /// A record the request made before, as the viewer may see it.
+    async fn replayed(
+        &self,
+        viewer: &Viewer,
+        id: Uuid,
+        kind: ImportRecordKind,
+    ) -> Result<Imported, TransferError> {
+        Ok(if self.visible(viewer, id, kind).await? {
+            Imported::Replayed(id)
+        } else {
+            Imported::Unavailable
+        })
+    }
+
+    /// Create a company for an import `request`, or return the company the
+    /// request made before (its merge survivor), or unavailable once that was
+    /// deleted or the viewer can no longer see it. A company made meanwhile
+    /// for the same domain is returned instead; one the viewer cannot see is
+    /// refused.
+    #[tracing::instrument(name = "crm.import.create_company", skip_all, fields(request_id = %request.id, error.kind = tracing::field::Empty))]
     pub async fn create_company(
         &self,
         viewer: &Viewer,
         name: &str,
         domain: Option<&str>,
-    ) -> Result<Uuid, TransferError> {
-        let team = self.team(viewer).await?;
-        match self.crm.create_company(&team, name, domain).await {
-            Ok(company) => Ok(company.company.id),
-            Err(CrmError::CompanyAlreadyExistsForTeam) => {
-                let existing = match domain {
-                    Some(domain) => self.crm.get_company_by_domain(&team, domain).await?,
-                    None => None,
-                };
-                existing.map(|company| company.company.id).ok_or_else(|| {
-                    TransferError::Invalid(
-                        "A company the user cannot see already has this domain.".into(),
-                    )
-                })
+        request: ImportRequest,
+    ) -> Result<Imported, TransferError> {
+        traced(
+            async {
+                let team = self.import_team(viewer).await?;
+                match self.crm.import_company(&team, request, name, domain).await {
+                    Ok(ImportedRecord::Live {
+                        id, replayed: true, ..
+                    }) => self.replayed(viewer, id, ImportRecordKind::Company).await,
+                    Ok(made) => Ok(made.into()),
+                    Err(CrmError::CompanyAlreadyExistsForTeam) => {
+                        let existing = match domain {
+                            Some(domain) => self.crm.get_company_by_domain(&team, domain).await?,
+                            None => None,
+                        };
+                        existing
+                            .map(|company| Imported::Matched(company.company.id))
+                            .ok_or_else(|| {
+                                TransferError::Invalid(
+                                    "A company the user cannot see already has this domain.".into(),
+                                )
+                            })
+                    }
+                    Err(error) => Err(error.into()),
+                }
             }
-            Err(error) => Err(error.into()),
-        }
+            .await,
+        )
     }
 
     /// The team's contact holding `email` as any of its addresses.
@@ -320,79 +522,232 @@ where
 
     /// Create a contact named `name` with `emails`, primary first, under
     /// `company` or, without one, filed by its address as CRM files new
-    /// contacts. Further addresses another contact already holds are left off.
-    #[tracing::instrument(skip_all, fields(emails = emails.len()), err)]
+    /// contacts, for an import `request`. Further addresses another contact
+    /// already holds are left off. The create finishes only once every
+    /// further address of this call was tried. A contact the request made
+    /// before is found by its receipt first, wherever it is filed now: one
+    /// left unfinished gets this call's further addresses, without resolving
+    /// `company` again.
+    #[tracing::instrument(name = "crm.import.create_contact", skip_all, fields(request_id = %request.id, emails = emails.len(), error.kind = tracing::field::Empty))]
     pub async fn create_contact(
         &self,
         viewer: &Viewer,
         name: &str,
         emails: &[String],
         company: Option<Uuid>,
-    ) -> Result<Uuid, TransferError> {
-        let primary = emails.first().map(String::as_str);
-        // A company the viewer cannot see is refused, never dropped: filing the
-        // contact elsewhere would lose the association silently.
-        let company = match company {
-            Some(company) => Some(
-                self.permission(viewer, company, EntityType::CrmCompany)
+        request: ImportRequest,
+    ) -> Result<Imported, TransferError> {
+        traced(
+            async {
+                let further = emails.get(1..).unwrap_or_default();
+                let team = self.import_team(viewer).await?;
+                if let Some(made) = self
+                    .crm
+                    .imported_record(&team, request, ImportRecordKind::Contact)
                     .await?
-                    .ok_or_else(|| {
-                        TransferError::Invalid("Its company is not visible to the user.".into())
-                    })?,
-            ),
-            None => None,
-        };
-        let contact = match company {
-            Some((receipt, team_id, team_role)) => {
-                let receipt = CrmCompanyReceipt::new(receipt, team_id, team_role);
-                self.crm.create_contact(&receipt, name, primary).await?
-            }
-            None => {
-                let team = self.team(viewer).await?;
-                self.crm.create_team_contact(&team, name, primary).await?
-            }
-        };
-        if emails.len() > 1 {
-            let (receipt, team_id, team_role) = self
-                .permission(viewer, contact.id, EntityType::CrmContact)
-                .await?
-                .ok_or_else(|| {
-                    TransferError::Invalid("The new contact is not visible to the user.".into())
-                })?;
-            let receipt: EntityAccessReceipt<EditAccessLevel> =
-                receipt.try_into_requirement().map_err(|_| {
-                    TransferError::Invalid("The user cannot edit the new contact.".into())
-                })?;
-            let receipt = CrmContactReceipt::new(receipt, team_id, team_role);
-            for email in &emails[1..] {
-                match self.crm.add_contact_email(&receipt, email).await {
-                    Ok(_) => {}
-                    Err(
-                        CrmError::ContactAlreadyExistsForTeam
-                        | CrmError::ContactAlreadyExistsForCompany
-                        | CrmError::InvalidRequest(_),
-                    ) => {}
-                    Err(error) => return Err(error.into()),
+                {
+                    return self
+                        .made_contact(viewer, &team, request, made, further)
+                        .await;
+                }
+                // A company the viewer cannot see is refused, never dropped:
+                // filing the contact elsewhere would lose the association
+                // silently. Unless another write made the request's contact
+                // meanwhile, under the company as it was then.
+                let company = match company {
+                    Some(company) => match self
+                        .permission(viewer, company, EntityType::CrmCompany)
+                        .await?
+                    {
+                        Some(permission) => Some(permission),
+                        // No second membership check: the refusal keeps this
+                        // call's one classification.
+                        None => {
+                            return match self
+                                .crm
+                                .replayed_record(&team, request, ImportRecordKind::Contact)
+                                .await?
+                            {
+                                Some(made) => {
+                                    self.made_contact(viewer, &team, request, made, further)
+                                        .await
+                                }
+                                None => Err(TransferError::Invalid(
+                                    "Its company is not visible to the user.".into(),
+                                )),
+                            };
+                        }
+                    },
+                    None => None,
+                };
+                let primary = emails.first().map(String::as_str);
+                let completed = further.is_empty();
+                let made = match company {
+                    Some((receipt, team_id, team_role)) => {
+                        let receipt = CrmCompanyReceipt::new(receipt, team_id, team_role);
+                        self.crm
+                            .import_contact(
+                                ImportContactParent::Company {
+                                    company: &receipt,
+                                    team: &team,
+                                },
+                                request,
+                                name,
+                                primary,
+                                completed,
+                            )
+                            .await?
+                    }
+                    None => {
+                        self.crm
+                            .import_contact(
+                                ImportContactParent::Team(&team),
+                                request,
+                                name,
+                                primary,
+                                completed,
+                            )
+                            .await?
+                    }
+                };
+                match made {
+                    ImportedRecord::Live {
+                        id,
+                        replayed: false,
+                        completed: true,
+                    } => Ok(Imported::Created(id)),
+                    ImportedRecord::Live {
+                        id,
+                        replayed: false,
+                        completed: false,
+                    } => Ok(
+                        match self
+                            .finish_contact(viewer, &team, request, id, further)
+                            .await?
+                        {
+                            Imported::Unavailable => Imported::Unavailable,
+                            _ => Imported::Created(id),
+                        },
+                    ),
+                    replayed => {
+                        self.made_contact(viewer, &team, request, replayed, further)
+                            .await
+                    }
                 }
             }
+            .await,
+        )
+    }
+
+    /// A contact the request made before, as it is now: finished with
+    /// `further` addresses when it was left unfinished.
+    async fn made_contact(
+        &self,
+        viewer: &Viewer,
+        team: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        made: ImportedRecord,
+        further: &[String],
+    ) -> Result<Imported, TransferError> {
+        match made {
+            ImportedRecord::Unavailable => Ok(Imported::Unavailable),
+            ImportedRecord::Live {
+                id,
+                completed: false,
+                ..
+            } => Ok(
+                match self
+                    .finish_contact(viewer, team, request, id, further)
+                    .await?
+                {
+                    Imported::Unavailable => Imported::Unavailable,
+                    _ => Imported::Resumed(id),
+                },
+            ),
+            ImportedRecord::Live { id, .. } => {
+                self.replayed(viewer, id, ImportRecordKind::Contact).await
+            }
         }
-        Ok(contact.id)
+    }
+
+    /// Add `further` addresses to the request's unfinished contact `contact`
+    /// (its id now), then finish the request. A contact the viewer can no
+    /// longer see or edit is unavailable.
+    async fn finish_contact(
+        &self,
+        viewer: &Viewer,
+        team: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        contact: Uuid,
+        further: &[String],
+    ) -> Result<Imported, TransferError> {
+        let Some((receipt, team_id, team_role)) = self
+            .permission(viewer, contact, EntityType::CrmContact)
+            .await?
+        else {
+            return Ok(Imported::Unavailable);
+        };
+        let Ok(receipt) = receipt.try_into_requirement::<EditAccessLevel>() else {
+            return Ok(Imported::Unavailable);
+        };
+        let receipt = CrmContactReceipt::new(receipt, team_id, team_role);
+        for email in further {
+            match self.crm.add_contact_email(&receipt, email).await {
+                Ok(_) => {}
+                // Held by another contact, already on this one (an earlier
+                // call added it before stopping), or not an address.
+                Err(
+                    CrmError::ContactAlreadyExistsForTeam
+                    | CrmError::ContactAlreadyExistsForCompany
+                    | CrmError::InvalidRequest(_),
+                ) => {}
+                // The contact's team, the request's, was deleted since.
+                Err(CrmError::CrmDisabledForTeam) => {
+                    return Err(CrmError::ImportTeamChanged.into());
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        self.crm.complete_import(team, request).await?;
+        Ok(Imported::Resumed(contact))
     }
 
     /// Create a team-editable pipeline tracking companies, with `stages` in
-    /// order and the fields imported deals fill.
-    #[tracing::instrument(skip_all, fields(stages = stages.len()), err)]
+    /// order and the fields imported deals fill, all in one transaction, for
+    /// an import `request`; or return the pipeline the request made before,
+    /// untouched (whatever was edited since, and whatever the source's stages
+    /// are now), or unavailable once it was deleted or trashed.
+    #[tracing::instrument(name = "crm.import.create_pipeline", skip_all, fields(request_id = %request.id, stages = stages.len(), error.kind = tracing::field::Empty))]
     pub async fn create_deal_pipeline(
         &self,
         viewer: &Viewer,
         name: &str,
         stages: &[String],
-    ) -> Result<Uuid, TransferError> {
-        let created = self
-            .workflows
-            .create(viewer, new_deal_pipeline(name, stages)?)
-            .await?;
-        Ok(created.pipeline.pipeline.id)
+        request: ImportRequest,
+    ) -> Result<Imported, TransferError> {
+        traced(
+            async {
+                let imported = match self.workflows.imported_pipeline(viewer, request).await? {
+                    Some(imported) => imported,
+                    None => {
+                        self.workflows
+                            .import_pipeline(viewer, new_deal_pipeline(name, stages)?, request)
+                            .await?
+                    }
+                };
+                Ok(match imported {
+                    ImportedPipelineOverview::Live {
+                        overview,
+                        replayed: false,
+                    } => Imported::Created(overview.pipeline.pipeline.id),
+                    ImportedPipelineOverview::Live { overview, .. } => {
+                        Imported::Replayed(overview.pipeline.pipeline.id)
+                    }
+                    ImportedPipelineOverview::Unavailable => Imported::Unavailable,
+                })
+            }
+            .await,
+        )
     }
 
     /// The entries of `pipeline` tracking `company`, by source link. Read
@@ -422,14 +777,18 @@ where
         Ok(found)
     }
 
-    /// Add one deal as an entry of `pipeline`.
-    #[tracing::instrument(skip_all, fields(%pipeline), err)]
+    /// Add one deal as an entry of `pipeline` for an import `request`, or
+    /// return the entry the request added before, or unavailable once that
+    /// row was deleted. Each deal has its own request, so a company can have
+    /// several entries.
+    #[tracing::instrument(name = "crm.import.add_deal_entry", skip_all, fields(%pipeline, request_id = %request.id, error.kind = tracing::field::Empty))]
     pub async fn add_deal_entry(
         &self,
         viewer: &Viewer,
         pipeline: Uuid,
         deal: &ImportedDeal,
-    ) -> Result<Uuid, TransferError> {
+        request: ImportRequest,
+    ) -> Result<Imported, TransferError> {
         let one = |value: &str| FieldInput::One(value.to_owned());
         let mut set = vec![
             (DEAL_FIELD.to_owned(), one(&deal.name)),
@@ -449,22 +808,27 @@ where
         if let Some(owner) = &deal.owner {
             set.push((OWNER_FIELD.to_owned(), one(owner)));
         }
-        let added = self
-            .workflows
-            .add(
-                viewer,
-                pipeline,
-                vec![EntryAddition {
-                    record: Some(RecordTarget::Id(deal.company)),
-                    set,
-                }],
-                true,
-            )
-            .await?;
-        added
-            .added
-            .first()
-            .map(|entry| entry.entry_id.into_uuid())
-            .ok_or_else(|| TransferError::Invalid("The pipeline added no entry.".into()))
+        traced(
+            self.workflows
+                .import_entry(
+                    viewer,
+                    pipeline,
+                    EntryAddition {
+                        record: Some(RecordTarget::Id(deal.company)),
+                        set,
+                    },
+                    request,
+                )
+                .await
+                .map_err(TransferError::from)
+                .map(|entry| match entry {
+                    ImportedEntry::Live {
+                        row,
+                        replayed: false,
+                    } => Imported::Created(row),
+                    ImportedEntry::Live { row, .. } => Imported::Replayed(row),
+                    ImportedEntry::Unavailable => Imported::Unavailable,
+                }),
+        )
     }
 }

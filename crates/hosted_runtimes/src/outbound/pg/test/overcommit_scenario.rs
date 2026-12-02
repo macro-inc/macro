@@ -456,7 +456,7 @@ async fn a_purchase_burst_spreads_over_hosts_and_pressure_hibernates_only_idle_c
                 guest_memory_max_mib: 58_982,
                 squeeze_above_mib: 45_875,
                 squeeze_below_mib: 52_428,
-                home_disk_gib: crate::domain::image::sold_home_disk_gib(),
+                home_disk_gib: crate::domain::image::sold_home_disk_gib([]),
             }),
             "{}",
             host.name

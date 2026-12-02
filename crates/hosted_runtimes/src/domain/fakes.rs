@@ -25,7 +25,7 @@ use crate::domain::ports::{
     Applied, ComputerRepo, DueTimer, GuestProcess, PendingEffect, ReserveError,
 };
 use crate::domain::service::Clock;
-use crate::domain::size::ComputerResources;
+use crate::domain::spec::ComputerResources;
 
 mod image_upgrades;
 pub use image_upgrades::StoredUpgrade;
@@ -327,7 +327,6 @@ impl ComputerRepo for FakeRepo {
             host: HOST,
             purchase_key: reservation.purchase_key,
             name: reservation.name,
-            size: reservation.size,
             resources: reservation.resources,
             catalog_entry: reservation.catalog_entry,
             funding: reservation.funding,
@@ -383,7 +382,6 @@ impl ComputerRepo for FakeRepo {
             id: reservation.id,
             team_id: reservation.team_id,
             name: reservation.name,
-            size: reservation.size,
             resources: reservation.resources,
             catalog_entry: reservation.catalog_entry,
             funding: reservation.funding,

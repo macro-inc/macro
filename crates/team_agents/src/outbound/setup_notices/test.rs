@@ -136,6 +136,7 @@ fn ada(created_by: Option<&str>) -> TeamAgentRecord {
         },
         created_at: chrono::DateTime::UNIX_EPOCH,
         first_online_at: None,
+        activity: None,
     }
 }
 
@@ -180,6 +181,7 @@ async fn an_agent_invited_before_online_reports_is_still_told_about_when_macrod_
     // ready notice is the only one it gets.
     let legacy = TeamAgentRecord {
         first_online_at: Some(chrono::DateTime::UNIX_EPOCH),
+        activity: None,
         ..ada(Some("macro|inviter@example.com"))
     };
 

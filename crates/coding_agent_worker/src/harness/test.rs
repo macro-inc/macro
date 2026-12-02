@@ -209,3 +209,168 @@ for line in sys.stdin:
         serde_json::json!({"type": "text", "text": "hello"})
     );
 }
+
+/// A stand-in for codex-acp under a host sandbox policy: it opens sessions in
+/// its default "agent" (workspace-write) mode and, per prompt, reads the
+/// allowed set from `FIXTURE_POLICY`. A forbidden mode is refused the way
+/// codex-acp relays Codex's refusal; an allowed one "calls the model", which
+/// it records in `FIXTURE_MODEL_CALLS`. A prompt saying `crash` fails without
+/// any policy involved.
+const SANDBOX_POLICY_AGENT: &str = r#"
+import json, os, sys
+sessions = 0
+for line in sys.stdin:
+    request = json.loads(line)
+    method = request["method"]
+    if method == "session/new":
+        sessions += 1
+        result = {"sessionId": f"acp-{sessions}", "modes": {"currentModeId": "agent", "availableModes": [
+            {"id": "read-only", "name": "Ask for approval"},
+            {"id": "agent", "name": "Approve for me"},
+            {"id": "agent-full-access", "name": "Full access"}]}}
+        print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}), flush=True)
+        continue
+    text = request["params"]["prompt"][-1]["text"]
+    if text == "crash":
+        error = {"code": -32603, "message": "Internal error", "data": {"details": "app-server exited"}}
+        print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "error": error}), flush=True)
+        continue
+    allowed = open(os.environ["FIXTURE_POLICY"]).read().strip()
+    if "WorkspaceWrite" not in allowed.split(", "):
+        details = ("invalid thread settings override: invalid value for `sandbox_mode`: `WorkspaceWrite` "
+                   f"is not in the allowed set [{allowed}] (set by /etc/codex/requirements.toml)")
+        error = {"code": -32603, "message": "Internal error", "data": {"details": details}}
+        print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "error": error}), flush=True)
+        continue
+    with open(os.environ["FIXTURE_MODEL_CALLS"], "a") as calls:
+        calls.write(request["params"]["sessionId"] + "\n")
+    print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": {"stopReason": "end_turn"}}), flush=True)
+"#;
+
+#[tokio::test]
+async fn relay_explains_a_host_sandbox_policy_refusal() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let policy = scratch.path().join("policy");
+    let model_calls = scratch.path().join("model-calls");
+    std::fs::write(&policy, "ReadOnly, DangerFullAccess").expect("write the policy");
+    std::fs::write(&model_calls, "").expect("create the model call log");
+    let agent = Harness {
+        command: "python3".to_owned(),
+        args: vec!["-c".to_owned(), SANDBOX_POLICY_AGENT.to_owned()],
+        env: [
+            ("FIXTURE_POLICY".to_owned(), policy.display().to_string()),
+            (
+                "FIXTURE_MODEL_CALLS".to_owned(),
+                model_calls.display().to_string(),
+            ),
+        ]
+        .into(),
+    };
+    let (runtime, service) = Channel::duplex();
+    let ServerChannel {
+        tx: to_bridge,
+        rx: mut from_bridge,
+    } = service;
+    let send = |value: serde_json::Value| {
+        to_bridge
+            .send(ToRuntimeMessage::Acp(AcpMessage(
+                serde_json::from_value(value).expect("a valid JSON-RPC message"),
+            )))
+            .expect("the bridge is running");
+    };
+    let mut handoffs = Handoffs::channel().0;
+    let turns = ActiveTurns::default();
+    let agents_changed = tokio::sync::Notify::new();
+    let bridge = bridge(
+        &agent,
+        std::path::Path::new("/"),
+        runtime,
+        None,
+        &turns,
+        None,
+        &mut handoffs,
+        None,
+        &agents_changed,
+    );
+    let model_calls_read = || std::fs::read_to_string(&model_calls).expect("read the model calls");
+    let conversation = async {
+        let mut next_answer = async || loop {
+            match from_bridge.recv().await.expect("the bridge is running") {
+                ToServerMessage::Acp(AcpMessage(frame)) => {
+                    break serde_json::to_value(frame).expect("a serializable message");
+                }
+                ToServerMessage::Event { .. } => {}
+                other => panic!("unexpected message {other:?}"),
+            }
+        };
+        let mut request_id = 0;
+        let mut ask = async |method: &str, params: serde_json::Value| {
+            request_id += 1;
+            send(serde_json::json!({
+                "jsonrpc": "2.0", "id": request_id, "method": method, "params": params
+            }));
+            next_answer().await
+        };
+        let prompt = |session: &str, text: &str| serde_json::json!({"sessionId": session, "prompt": [{"type": "text", "text": text}]});
+        let new_session = serde_json::json!({"cwd": "/home/operator/code", "mcpServers": []});
+
+        // Launch: the default mode is advertised and passes through as is.
+        let opened = ask("session/new", new_session.clone()).await;
+        assert_eq!(opened["result"]["modes"]["currentModeId"], "agent");
+
+        // The first prompt is refused by the policy: a notice, no details.
+        let refused = ask("session/prompt", prompt("acp-1", "hello")).await;
+        let assert_explained = |answer: &serde_json::Value| {
+            assert_eq!(answer["error"]["code"], -32603, "got {answer}");
+            assert_eq!(
+                answer["error"]["data"]["kind"], "sandbox_mode_not_allowed",
+                "got {answer}"
+            );
+            let body = answer["error"]["data"]["body"]
+                .as_str()
+                .expect("a notice body");
+            assert!(body.contains("allow workspace-write"), "got {answer}");
+            assert!(
+                body.contains("read-only, danger-full-access"),
+                "got {answer}"
+            );
+            let text = answer.to_string();
+            assert!(!text.contains("requirements.toml"), "got {answer}");
+            assert!(!text.contains("details"), "got {answer}");
+        };
+        assert_explained(&refused);
+
+        // Retrying on the same session is refused the same way.
+        let retried = ask("session/prompt", prompt("acp-1", "hello again")).await;
+        assert_explained(&retried);
+        assert_eq!(
+            model_calls_read(),
+            "",
+            "a refused prompt never reaches the model"
+        );
+
+        // A failure that is not the policy keeps its own shape.
+        let crashed = ask("session/prompt", prompt("acp-1", "crash")).await;
+        assert_eq!(
+            crashed["error"],
+            serde_json::json!({"code": -32603, "message": "Internal error", "data": {"details": "app-server exited"}})
+        );
+
+        // The administrator allows workspace-write: the next session works,
+        // with nothing remembered from the refusals.
+        std::fs::write(&policy, "ReadOnly, WorkspaceWrite, DangerFullAccess")
+            .expect("change the policy");
+        ask("session/new", new_session).await;
+        let answered = ask("session/prompt", prompt("acp-2", "hello")).await;
+        assert_eq!(
+            answered["result"]["stopReason"], "end_turn",
+            "got {answered}"
+        );
+        assert_eq!(model_calls_read(), "acp-2\n");
+    };
+
+    tokio::select! {
+        () = conversation => {}
+        ended = bridge => panic!("the bridge ended early: {ended:?}"),
+    }
+}

@@ -31,6 +31,16 @@ template in both full and per-service filtered Nix sources. The template is
 only the agent's own repository; its code is `packages/teammate`, which the
 image places in `node_modules`.
 
+Brain migrations (`docs/design/brain-migrations.md`) ship in the teammate
+runtime (`packages/teammate/.migrations`); the teammate asks its owner, then
+applies, adapts or declines each and records its answer in its repository as
+`.migrations/<NN>/MIGRATION.md`. This crate never runs or asks for them: after
+every accepted push, `IndexAfterPush` re-reads the records whose blob changed
+into `teammate_repo_migration` (an index of the repos). Internal, read-only
+routes: `/internal/repos/{id}/migrations` and
+`/internal/brain-migrations/{n}/unanswered`; the operator CLI is
+`cargo run -p agent_git --features cli --bin brain-migrations`.
+
 ## Start here
 
 - `src/domain/service.rs`: every access and limit decision.
@@ -38,7 +48,8 @@ image places in `node_modules`.
 
 ## Scope
 
-- Owns: `agent_repos`, the repo directories, repo tokens.
+- Owns: `agent_repos`, `agent_job_index`, `teammate_repo_migration`, the
+  repo directories, repo tokens.
 - Not here: creating the agent account → `crates/team_agents`; team roles →
   `crates/teams` (read through `TeamRepository`).
 

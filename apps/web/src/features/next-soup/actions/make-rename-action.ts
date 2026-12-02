@@ -66,13 +66,19 @@ export const makeRenameAction = (options: MakeRenameOptions) => {
         if (firstEntity) {
           soup.focus.set(firstEntity.id);
         }
-        fireAndForget(restoreSoupFocus(firstEntity?.id), 'entity-actions');
+        fireAndForget(
+          (soup.restoreFocus ?? restoreSoupFocus)(firstEntity?.id),
+          'entity-actions'
+        );
       },
       onCancel: () => {
         if (firstEntity) {
           soup.focus.set(firstEntity.id);
         }
-        fireAndForget(restoreSoupFocus(firstEntity?.id), 'entity-actions');
+        fireAndForget(
+          (soup.restoreFocus ?? restoreSoupFocus)(firstEntity?.id),
+          'entity-actions'
+        );
       },
     });
   };

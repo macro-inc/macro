@@ -38,6 +38,11 @@ the Soup-backed thread list, and saved email views.
   tags (`ListEntity.labels`), named from the viewer's label list once per list
   through `@queries/email/label-names`, which the open thread's pill and side
   panel share.
+- `primitives/create-email-open-thread.ts`: the reading pane following the
+  keyboard cursor, and the thread it shows as the list's open entity, so Mark
+  Done or Remind me on another row keeps that thread, its row and any
+  selection they leave out (Home's `home-open-row.ts` is the same for its
+  preview). While a follow is due, actions move on from focus.
 - `primitives/create-search-scroll-reset.ts`: a new search starts at the top
   once its own results replace the rows kept on screen.
 - `search/`: the `in:<view>` filter (`email-search-scope.ts`: parsing, the

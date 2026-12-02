@@ -581,6 +581,15 @@ where
         published
     }
 
+    async fn publish_turn_updated(
+        &self,
+        session: AgentSessionId,
+    ) -> std::result::Result<(), Report> {
+        let published = self.inner.publish_turn_updated(session).await;
+        self.signal_registered(session);
+        published
+    }
+
     async fn publish_renamed(&self, event: AgentSessionRenamed) -> std::result::Result<(), Report> {
         let session = event.agent_session_id;
         let published = self.inner.publish_renamed(event).await;
