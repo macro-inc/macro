@@ -14,25 +14,25 @@ first through the databases API)
 creates the table and its columns in one op batch under ids derived from the
 client-minted sync id, then stores the sync, due at once. The harness worker
 (`inbound::worker::run_worker`) leases a due sync, re-checks the creator's edit
-access, reads the source, reconciles columns (`domain/columns.rs`), plans rows
-(`domain/plan.rs`), then writes 500-row batches, recording each batch in
+access, reads the source, reconciles columns (`core/src/columns.rs`), plans rows
+(`core/src/plan.rs`), then writes 500-row batches, recording each batch in
 `database_sync_rows`. Granola imports mark the owner's Granola syncs due
 (`inbound::call_imports::SyncOnCallImport`); otherwise Granola runs every 15
 minutes and Notion every 30.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/service/run.rs`: create flows and a run.
-- `src/domain/plan.rs`, `src/domain/columns.rs`: the pure row and column plans.
-- `src/outbound/pg_syncs_repo.rs`: leases (`due_at = 'infinity'` while leased).
+- `core/src/service.rs` + `core/src/service/run.rs`: create flows and a run.
+- `core/src/plan.rs`, `core/src/columns.rs`: the pure row and column plans.
+- `outbound/src/pg_syncs_repo.rs`: leases (`due_at = 'infinity'` while leased).
 
 ## Scope
 
 - Owns: `database_syncs`, `database_sync_rows`, the `/databases/syncs` routes
   (served by `agent_harness_service` cognition, not the document storage
   service), the worker.
-- Not here: Notion reading and its column/cell mapping → `crates/import_notion`;
-  Granola ingestion → `crates/granola_sync`; table writes → `crates/databases`.
+- Not here: Notion reading and its column/cell mapping → `crates/integrations/import_notion`;
+  Granola ingestion → `crates/integrations/granola_sync`; table writes → `crates/databases/databases`.
 
 ## Boundaries
 
@@ -44,7 +44,7 @@ minutes and Notion every 30.
 
 ## Checks
 
-- `cargo test -p database_syncs --all-features` (`SQLX_OFFLINE` unset; needs a
+- `cargo test -p database_syncs -p database_syncs_core -p database_syncs_inbound -p database_syncs_outbound --all-features` (`SQLX_OFFLINE` unset; needs a
   migrated local MacroDB)
 
 ## Gotchas
