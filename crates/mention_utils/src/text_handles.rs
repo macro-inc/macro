@@ -2,7 +2,9 @@
 //! someone in Slack or GitHub without picking a mention chip.
 
 use crate::parse::{ParsedXmlText, TextSegment};
-use nom::{IResult, Parser, bytes::complete::take_while1, character::complete::char, sequence::preceded};
+use nom::{
+    IResult, Parser, bytes::complete::take_while1, character::complete::char, sequence::preceded,
+};
 
 #[cfg(test)]
 mod test;
