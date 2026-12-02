@@ -693,8 +693,9 @@ impl<T: GroupName> KafkaEventConsumer<T> {
     /// Marks every record of `topic`'s `partition` before `next_offset`
     /// handled, for a consumer that finishes records out of order and tracks
     /// which ones itself. The same rules as [`Self::mark_handled`] apply:
-    /// never mark a partition lower than this member marked it before.
-    /// Returns whether the mark was stored.
+    /// never mark a partition lower than this member marked it since it was
+    /// last assigned it ([`Self::take_revoked`]), nor from records received
+    /// before it was lost. Returns whether the mark was stored.
     pub fn mark_position(&self, topic: &str, partition: i32, next_offset: i64) -> bool {
         // `store_offsets` stores the next offset as given, so offset 0 (nothing
         // handled yet on a new partition) can be marked too; `store_offset`
