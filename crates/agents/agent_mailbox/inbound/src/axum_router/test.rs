@@ -8,9 +8,9 @@ use rootcause::Report;
 use tower::ServiceExt;
 
 use super::*;
-use crate::domain::models::VendorMode;
-use crate::domain::service::MailboxAddress;
 use crate::wire::FAKE_VENDOR_NOTICE;
+use agent_mailbox_core::models::VendorMode;
+use agent_mailbox_core::service::MailboxAddress;
 use uuid::Uuid;
 
 const AGENT: &str = "macro|ada-1@agents.macro.invalid";

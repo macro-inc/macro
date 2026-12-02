@@ -24,5 +24,5 @@ mailbox's `max_sends_per_hour` guardrail with a `429`.
 
 ## Gotchas
 
-- Keep its shapes in step with `agent_mailbox/src/outbound/deadsimple.rs`; the
+- Keep its shapes in step with `agent_mailbox/outbound/src/deadsimple.rs`; the
   tests run that adapter against it.

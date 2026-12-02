@@ -1,0 +1,28 @@
+[package]
+edition = "2024"
+name = "agent_mailbox_core"
+publish = false
+version = "0.1.0"
+
+[features]
+inbound = ["dep:utoipa", "macro_user_id/schema", "wire"]
+wire = ["dep:serde", "uuid/serde"]
+outbound = ["dep:serde"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+chrono = { workspace = true, features = ["serde"] }
+email_validator = { workspace = true }
+lazy-regex = { workspace = true }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true, optional = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+unicode-normalization = { workspace = true }
+utoipa = { workspace = true, optional = true, features = ["chrono", "uuid"] }
+uuid = { workspace = true, features = ["v5", "v7"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

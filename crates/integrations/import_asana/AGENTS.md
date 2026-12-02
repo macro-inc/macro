@@ -8,10 +8,10 @@ Pipedream Asana connection. Used by the reviewed workspace importer in
 
 ## Start here
 
-- `import_tracker::domain::model`: the re-exported typed inventory and read port.
-- `src/outbound/client.rs`: the closed `AsanaRead` enum, pagination and the
+- `import_tracker::domain::model`: the typed inventory and read port this crate implements.
+- `src/client.rs`: the closed `AsanaRead` enum, pagination and the
   mapping into the tracker inventory.
-- `src/outbound/client/fixtures/`: response fixtures, each naming the
+- `src/client/fixtures/`: response fixtures, each naming the
   developers.asana.com reference page its shape comes from.
 
 ## Boundaries

@@ -3,7 +3,7 @@ use connectors::ApiResponse;
 use connectors::fake::{FakeConnection, FakeConnectors};
 use http::StatusCode;
 use serde_json::json;
-#[path = "../../../../import_tracker/test_support.rs"]
+#[path = "../../../import_tracker/test_support.rs"]
 mod support;
 
 /// An Asana `200` answer with `json` as its body.

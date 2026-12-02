@@ -20,9 +20,9 @@ in their home List.
 
 - `SPEC.md`: every request, parameter, paging rule and field, with the
   reference page it follows.
-- `src/outbound/client.rs`: `ClickupRead` (the closed set of GETs) and the
+- `src/client.rs`: `ClickupRead` (the closed set of GETs) and the
   inventory walk.
-- `src/outbound/client/wire.rs`: the response shapes.
+- `src/client/wire.rs`: the response shapes.
 
 ## Boundaries
 

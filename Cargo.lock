@@ -1670,36 +1670,44 @@ dependencies = [
 name = "agent_mailbox"
 version = "0.1.0"
 dependencies = [
- "agent_credentials",
  "agent_mailbox",
+ "agent_mailbox_core",
  "agent_mailbox_fake_vendor",
+ "agent_mailbox_inbound",
+ "agent_mailbox_outbound",
  "axum",
- "chrono",
- "email_validator",
- "feature_flags",
- "http 1.4.0",
- "lazy-regex",
  "macro_authorization",
  "macro_db_migrator",
- "macro_service_urls",
- "macro_tower_layers",
  "macro_user_id",
  "model_user",
  "reqwest 0.13.4",
  "rootcause",
- "serde",
  "serde_json",
  "sqlx",
+ "tokio",
+ "tower 0.5.3",
+ "urlencoding",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_mailbox_core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "email_validator",
+ "lazy-regex",
+ "macro_user_id",
+ "rootcause",
+ "serde",
  "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
- "tower 0.5.3",
  "tracing",
  "unicode-normalization",
- "urlencoding",
  "utoipa",
  "uuid",
- "wiremock",
  "workspace-hack",
 ]
 
@@ -1716,6 +1724,56 @@ dependencies = [
  "serde_json",
  "tokio",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_mailbox_inbound"
+version = "0.1.0"
+dependencies = [
+ "agent_mailbox_core",
+ "axum",
+ "chrono",
+ "macro_authorization",
+ "macro_user_id",
+ "model_user",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_mailbox_outbound"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_mailbox_core",
+ "chrono",
+ "feature_flags",
+ "http 1.4.0",
+ "macro_db_migrator",
+ "macro_service_urls",
+ "macro_tower_layers",
+ "macro_user_id",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "urlencoding",
+ "uuid",
+ "wiremock",
  "workspace-hack",
 ]
 

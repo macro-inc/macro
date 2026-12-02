@@ -1,0 +1,32 @@
+[package]
+edition = "2024"
+name = "agent_mailbox_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_credentials = { workspace = true }
+agent_mailbox_core = { workspace = true, default-features = false, features = ["outbound"] }
+chrono = { workspace = true, features = ["serde"] }
+feature_flags = { workspace = true }
+http = { workspace = true }
+macro_service_urls = { workspace = true }
+macro_tower_layers = { workspace = true }
+macro_user_id = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+urlencoding = { workspace = true }
+uuid = { workspace = true, features = ["v5", "v7"] }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+reqwest = { workspace = true, features = ["json"] }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+urlencoding = { workspace = true }
+wiremock = { workspace = true }

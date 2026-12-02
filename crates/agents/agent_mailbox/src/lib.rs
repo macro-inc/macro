@@ -1,21 +1,22 @@
 #![deny(missing_docs)]
-//! Agent mailboxes: an email inbox and address of its own for each agent
-//! teammate, which the agent reads, sends and replies from through tools
-//! restricted to that inbox.
-//!
-//! Mail is hosted by a provider behind a provider-neutral port
-//! ([`domain::ports::MailProvider`]), called with one server-side credential.
-//!
-//! # Architecture
-//!
-//! - **domain**: models, ports, and the service.
-//! - **inbound**: the Axum routes (feature `inbound`).
-//! - **outbound**: Postgres and provider adapters (feature `outbound`).
+//! Facade over the split `agent_mailbox` crates, kept so imports such as
+//! `agent_mailbox::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `agent_mailbox_core`: the domain: models, ports and services. No I/O.
+//! - `agent_mailbox_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `agent_mailbox_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`agent_mailbox_core`).
+pub use agent_mailbox_core as domain;
+
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`agent_mailbox_inbound`).
 #[cfg(feature = "inbound")]
-pub mod inbound;
+pub use agent_mailbox_inbound as inbound;
+
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`agent_mailbox_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
-#[cfg(feature = "wire")]
-pub mod wire;
+pub use agent_mailbox_outbound as outbound;
+
+/// Request and response bodies of the agent mailbox routes.
+#[cfg(feature = "inbound")]
+pub use agent_mailbox_inbound::wire;
