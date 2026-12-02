@@ -10,12 +10,12 @@ import { beginInteraction, TraceFlow, useFlow } from '@app/observability/flow';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { createNearViewport } from '@core/util/nearViewport';
 import ArrowsOutSimple from '@icon/system/regular/arrows-out-simple.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import { Button, cn } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import { useArtifactCardMemory } from '../primitives/artifact-card-memory';
-import { createNearViewport } from '../primitives/near-viewport';
 import { Card } from './kit/card';
 import { useReferenceItem } from './reference-card';
 
