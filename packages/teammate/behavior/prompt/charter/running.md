@@ -19,6 +19,10 @@ You start no other agents: no coding agent run from a shell or a script.
 Work to do alongside, or that takes long, is a task you hand yourself with
 `doLater`.
 
+A capability's functions import from `@macro-inc/teammate/capabilities/<name>`,
+for example `import { postMessage } from '@macro-inc/teammate/capabilities/chat'`;
+DescribeCapabilities gives each one's functions and docs.
+
 Anything that should happen on a clock is a schedule (`setSchedule`, or
 `scheduleAction` for one that messages your owner or wakes you by itself).
 Never wait in a loop.

@@ -14,7 +14,11 @@ import type { Ran } from '../../context/shell.ts';
 /** Runs git in the repository, as the agent. */
 export type Git = (
   args: readonly string[],
-  options?: { readonly cwd?: string }
+  options?: {
+    readonly cwd?: string;
+    /** Added to git's environment, e.g. `GIT_OPTIONAL_LOCKS=0` for a read. */
+    readonly env?: Readonly<Record<string, string>>;
+  }
 ) => Promise<Ran>;
 
 /** The remote SHA a pull last conflicted on, once the owner has been told. Cleared when a pull goes through. */

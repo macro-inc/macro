@@ -147,7 +147,13 @@ including meetings in progress, rather than a separate unanswered-invitation lis
   or closes directly from Go to date and restores trigger focus.
 - Phone month/year wheels apply without dismissing. Months loop independently.
   Today navigates and closes. Back, scrim, or downward swipe dismisses.
-  Week navigation preserves the visible week's position.
+  The phone month island and its wheels name the desktop title's month: the
+  month of the date the calendar is on, not a week's first day. With weekends
+  hidden, a Day, 3 days or Week page on a weekend takes the nearest day it
+  shows instead. A month chosen on desktop or the wheels whose day is a hidden
+  weekend in a week showing only the next or previous month moves to that
+  month's nearest weekday.
+  Week navigation preserves that date's week of the month.
 - The app's Settings shortcut remains available from desktop composer text fields.
 - Pointer and touch focus do not add calendar, composer, or sheet focus rings.
   Keyboard focus remains visible through the component's standard `focus-visible`
@@ -994,8 +1000,14 @@ connection actions and the Busy calendars drill-in.
 
 On desktop, clicking or dragging empty grid time opens the event composer.
 While an event's details are open, a press on empty grid time closes them and
-does not start a new event; the next press creates one. Clicking another event
-switches the open details.
+does not start a new event; the next press creates one. The same holds for an
+open menu or popover beside the grid (Booking links, New, the month picker,
+the view switcher, settings, search), and for Add guests or Forward invitation
+open inside event details: that press closes the editor, the next closes the
+details. With a picker open in the event composer (date, start or end time,
+time zone, guests), it closes only the picker and leaves the draft's dates
+alone. Clicking another
+event switches the open details.
 Desktop event details stay inside the visible calendar grid, including Home
 previews and narrow splits. They overlap wide Day-view events when needed and
 shrink to fit the pane; long details scroll while the RSVP row stays visible.
@@ -1016,7 +1028,9 @@ tall and a short window (`?guests=add` or `?guests=forward`, with
 `?contacts=late` delivering the picker's contacts on
 `window.calendarPreview.deliverContacts()`) and their phone sheets. With `?addresses=long` it
 checks that a named guest's address and an address-only guest's address, neither with a space,
-wrap inside the popover and the phone drawer. CI runs it (`just test-calendar-details-browser`
+wrap inside the popover and the phone drawer. With `?grid` a selectable week sits under the
+event, and a click on empty time with either editor open closes only the editor, the next only
+the details, and the third starts an event. CI runs it (`just test-calendar-details-browser`
 in `apps/web`) when calendar details or the calendar queries change; its `preview-adapters.tsx`
 stands in for those queries, so give it every export and callback argument the components use.
 
