@@ -1216,3 +1216,85 @@ fn replay_deduplicates_a_resource_link_and_its_fetched_image() {
     assert_eq!(messages.len(), 1);
     assert_eq!(messages[0].parts.len(), 1);
 }
+
+/// A prompt whose delivery failed is sent again under the same id once the
+/// session reconnects. The log holds both sends, but they are one request:
+/// the person asked once, so the transcript shows the question once, and the
+/// reply answers it in the turn the first send opened.
+#[test]
+fn a_prompt_resent_after_a_reconnect_is_one_message() {
+    let log = parse_log(concat!(
+        r#"{"direction":"to_server","content":{"type":"event","event":"acp_ready"}}"#,
+        "\n",
+        r#"{"direction":"to_runtime","content":{"type":"acp","jsonrpc":"2.0","id":"c0:0","method":"initialize","params":{"protocolVersion":1}}}"#,
+        "\n",
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"c0:0","result":{"protocolVersion":1}}}"#,
+        "\n",
+        r#"{"direction":"to_runtime","content":{"type":"acp","jsonrpc":"2.0","id":"c0:1","method":"session/new","params":{"cwd":"/workspace","mcpServers":[]}}}"#,
+        "\n",
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"c0:1","result":{"sessionId":"s"}}}"#,
+        "\n",
+        r#"{"direction":"to_runtime","user_id":"macro|user@example.com","content":{"type":"acp","jsonrpc":"2.0","id":"01a23774-c6dd-7555-9774-7441c21594ee","method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"who is this customer?"}]}}}"#,
+        "\n",
+        r#"{"direction":"to_server","content":{"type":"event","event":"disconnected"}}"#,
+        "\n",
+        r#"{"direction":"to_server","content":{"type":"event","event":"acp_ready"}}"#,
+        "\n",
+        r#"{"direction":"to_runtime","content":{"type":"acp","jsonrpc":"2.0","id":"c1:0","method":"initialize","params":{"protocolVersion":1}}}"#,
+        "\n",
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"c1:0","result":{"protocolVersion":1}}}"#,
+        "\n",
+        r#"{"direction":"to_runtime","content":{"type":"acp","jsonrpc":"2.0","id":"c1:1","method":"session/resume","params":{"sessionId":"s","cwd":"/workspace","mcpServers":[]}}}"#,
+        "\n",
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"c1:1","result":{}}}"#,
+        "\n",
+        r#"{"direction":"to_runtime","user_id":"macro|user@example.com","content":{"type":"acp","jsonrpc":"2.0","id":"01a23774-c6dd-7555-9774-7441c21594ee","method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"who is this customer?"}]}}}"#,
+        "\n",
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Let me look into that."}}}}}"#,
+        "\n",
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"01a23774-c6dd-7555-9774-7441c21594ee","result":{"stopReason":"end_turn"}}}"#,
+    ));
+
+    let (messages, warnings) = fold_capturing_warnings(log);
+    assert_eq!(warnings, vec![]);
+    assert_eq!(
+        messages
+            .iter()
+            .map(|message| (message.id, matches!(message.author, Author::Agent)))
+            .collect::<Vec<_>>(),
+        vec![(TurnId(0), false), (TurnId(0), true)],
+        "one prompt and its reply, in the turn the first send opened: {messages:#?}"
+    );
+    assert_eq!(messages[1].stop, Some(StopReason::EndTurn));
+}
+
+/// A runtime's own request ids restart with each connection, so a prompt
+/// that reuses one after a reconnect is a new prompt, not a resend.
+#[test]
+fn a_reused_runtime_request_id_after_a_reconnect_is_a_new_prompt() {
+    let log = parse_log(concat!(
+        r#"{"direction":"to_runtime","user_id":"macro|user@example.com","content":{"type":"acp","jsonrpc":"2.0","id":2,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"first"}]}}}"#,
+        "\n",
+        r#"{"direction":"to_server","content":{"type":"event","event":"disconnected"}}"#,
+        "\n",
+        r#"{"direction":"to_server","content":{"type":"event","event":"acp_ready"}}"#,
+        "\n",
+        r#"{"direction":"to_runtime","user_id":"macro|user@example.com","content":{"type":"acp","jsonrpc":"2.0","id":2,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"second"}]}}}"#,
+    ));
+
+    let messages = fold(log);
+    assert_eq!(
+        messages
+            .iter()
+            .map(|message| message.parts.as_slice())
+            .collect::<Vec<_>>(),
+        vec![
+            &[MessagePart::Text {
+                text: "first".to_owned()
+            }][..],
+            &[MessagePart::Text {
+                text: "second".to_owned()
+            }][..],
+        ]
+    );
+}

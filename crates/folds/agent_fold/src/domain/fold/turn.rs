@@ -88,6 +88,10 @@ impl FoldState {
         user_id: Option<MacroUserIdStr<'static>>,
         logged_at: Option<DateTime<Utc>>,
     ) -> Vec<Changed> {
+        if self.reopen_resent_turn(prompt_id) {
+            return Vec::new();
+        }
+
         // A speculative prompt behind a stop is the queue head, dispatching
         // once the cancel lands. The turn it follows can only end one way,
         // so that end is predicted here rather than leaving the turn open
@@ -225,6 +229,67 @@ impl FoldState {
         });
 
         closed.into_iter().chain(changed).collect()
+    }
+
+    /// Take a prompt sent again as the one it repeats, reopening the turn the
+    /// first send opened. Whether it did.
+    ///
+    /// When a prompt's delivery fails, the session closes, and the harness
+    /// reconnects and sends the same action under the same id. The log holds
+    /// both sends, and the disconnect between them closed the first send's
+    /// turn without an answer. They are still one request: the person asked
+    /// once, so the transcript shows the question once and the reply answers
+    /// it in that turn.
+    ///
+    /// Only an action id identifies a resend: it is unique, while a runtime's
+    /// own request ids restart with every connection. And only while that
+    /// turn is the latest and was never answered; a turn after it, or a stop
+    /// reason on its reply, makes the prompt something new. Prompts that
+    /// render no user message (system turns) keep their own turns.
+    fn reopen_resent_turn(&mut self, prompt_id: &RequestId) -> bool {
+        let Some(action) = AgentActionId::from_request_id(prompt_id) else {
+            return false;
+        };
+        if let Some(open) = &self.turn {
+            // Resent while its turn is still open: already where it belongs.
+            return open.prompt_id.as_ref() == Some(prompt_id);
+        }
+        let Some(turn) = self
+            .messages
+            .iter()
+            .rev()
+            .find(|message| matches!(message.author, Author::User { .. }))
+            .filter(|message| message.request_id == Some(action))
+            .map(|message| message.id)
+        else {
+            return false;
+        };
+        if self.turns_opened.checked_sub(1) != Some(turn.0) {
+            return false;
+        }
+        let agent = self
+            .messages
+            .iter()
+            .position(|message| message.id == turn && matches!(message.author, Author::Agent));
+        let answered = agent
+            .and_then(|agent| self.messages.get(agent))
+            .is_some_and(|reply| reply.stop.is_some());
+        if answered {
+            return false;
+        }
+        self.turn = Some(Turn {
+            id: turn,
+            notification: false,
+            noop_buffer: String::new(),
+            pending_thought: String::new(),
+            can_noop: false,
+            prompt_pending: self.speculative,
+            stop_requested: false,
+            prompt_id: Some(prompt_id.clone()),
+            agent,
+            plan_position: None,
+        });
+        true
     }
 
     /// Handle the response to `session/prompt`: close the turn.
