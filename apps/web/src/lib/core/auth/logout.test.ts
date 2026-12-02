@@ -71,6 +71,7 @@ vi.mock('@graphql-cache/lifecycle', async (importOriginal) => {
   };
 });
 vi.mock('@service-storage/graphql-soup', () => ({
+  closeGraphqlSoupWebSockets: vi.fn(),
   getGraphqlSoupClient: () => soup.client,
   getGraphqlSoupCacheHost: () => soup.host,
   recordGraphqlMutationQueueCleared: vi.fn(async () => {}),
@@ -88,9 +89,18 @@ vi.mock('@queries/soup/sync/sync-debug', () => ({
 vi.mock('@queries/storage/document-cache', () => ({
   clearDocumentQueryCache: vi.fn(),
 }));
-vi.mock('@service-auth/client', () => ({
-  authServiceClient: { logout: vi.fn() },
-}));
+vi.mock('@service-auth/client', async () => {
+  const { ok } = await import('neverthrow');
+  return { authServiceClient: { logout: vi.fn(async () => ok({})) } };
+});
+vi.mock('./session-refresh', async () => {
+  const { ok } = await import('neverthrow');
+  return {
+    suspendSessionRefresh: vi.fn(async () => {}),
+    resumeSessionRefresh: vi.fn(),
+    refreshSessionForSignOut: vi.fn(async () => ok(undefined)),
+  };
+});
 vi.mock('./push-registration-lifecycle', () => ({
   unregisterPushRegistrationsForLogout: vi.fn(async () => {}),
 }));
@@ -109,9 +119,23 @@ import {
 import { readEmailSendIntents } from '@queries/email/send-queue';
 import { clearSyncDebug } from '@queries/soup/sync/sync-debug';
 import { authServiceClient } from '@service-auth/client';
-import { setGraphqlSoupSessionActive } from '@service-storage/graphql-soup';
+import {
+  closeGraphqlSoupWebSockets,
+  setGraphqlSoupSessionActive,
+} from '@service-storage/graphql-soup';
 import { confirmDialog } from '@ui';
-import { clearLocalAuthSession, useLogout } from './logout';
+import { err } from 'neverthrow';
+import {
+  clearLocalAuthSession,
+  endServerSession,
+  signOutDevice,
+  useLogout,
+} from './logout';
+import {
+  refreshSessionForSignOut,
+  resumeSessionRefresh,
+  suspendSessionRefresh,
+} from './session-refresh';
 
 describe('logout GraphQL session teardown', () => {
   it('ends the GraphQL session only after the cache wipe', async () => {
@@ -472,4 +496,84 @@ it('starts local and server sign-out while a write is held, and waits for physic
     vi.unstubAllGlobals();
     client.current.clear();
   }
+});
+
+describe('signing the device out of the server', () => {
+  const unauthorized = () =>
+    err([{ code: 'UNAUTHORIZED' as const, message: 'jwt expired' }]);
+
+  it('stops refreshes and closes the Soup websockets before telling the server', async () => {
+    client.current = new QueryClient();
+    const order: string[] = [];
+    vi.mocked(suspendSessionRefresh).mockImplementationOnce(async () => {
+      order.push('suspend refresh');
+    });
+    vi.mocked(closeGraphqlSoupWebSockets).mockImplementationOnce(() => {
+      order.push('close websockets');
+    });
+    vi.mocked(authServiceClient.logout).mockImplementationOnce(async () => {
+      order.push('server logout');
+      return ok({});
+    });
+    try {
+      await signOutDevice();
+      expect(order).toEqual([
+        'suspend refresh',
+        'close websockets',
+        'server logout',
+      ]);
+      expect(resumeSessionRefresh).not.toHaveBeenCalled();
+    } finally {
+      vi.mocked(authServiceClient.logout).mockClear();
+      client.current.clear();
+    }
+  });
+
+  it('refreshes once and retries when an older auth service answers 401', async () => {
+    vi.mocked(authServiceClient.logout)
+      .mockImplementationOnce(async () => unauthorized())
+      .mockImplementationOnce(async () => ok({}));
+    try {
+      await endServerSession();
+      expect(refreshSessionForSignOut).toHaveBeenCalledOnce();
+      expect(authServiceClient.logout).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.mocked(authServiceClient.logout).mockClear();
+      vi.mocked(refreshSessionForSignOut).mockClear();
+    }
+  });
+
+  it('does not retry when the refresh fails, or for another error', async () => {
+    vi.mocked(refreshSessionForSignOut).mockImplementationOnce(async () =>
+      err([{ code: 'UNAUTHORIZED', message: 'invalid refresh token' }])
+    );
+    vi.mocked(authServiceClient.logout)
+      .mockImplementationOnce(async () => unauthorized())
+      .mockImplementationOnce(async () =>
+        err([{ code: 'NETWORK_ERROR', message: 'offline' }])
+      );
+    try {
+      await endServerSession();
+      await endServerSession();
+      expect(refreshSessionForSignOut).toHaveBeenCalledOnce();
+      expect(authServiceClient.logout).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.mocked(authServiceClient.logout).mockClear();
+      vi.mocked(refreshSessionForSignOut).mockClear();
+    }
+  });
+
+  it('lets the session refresh again when signing out fails', async () => {
+    client.current = new QueryClient();
+    vi.mocked(closeGraphqlSoupWebSockets).mockImplementationOnce(() => {
+      throw new Error('teardown failed');
+    });
+    try {
+      await expect(signOutDevice()).rejects.toThrow('teardown failed');
+      expect(resumeSessionRefresh).toHaveBeenCalledOnce();
+    } finally {
+      vi.mocked(resumeSessionRefresh).mockClear();
+      client.current.clear();
+    }
+  });
 });

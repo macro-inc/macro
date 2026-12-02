@@ -379,7 +379,6 @@ function createGraphqlSoupWebSocketClient(
     replacing: sessionAccountReplacing,
     hashAccount: (account) => contentHash(new TextEncoder().encode(account)),
   });
-  accountGates.add(notificationGate);
   const client = createGraphqlWsClient({
     url: resolveWebSocketUrl,
     connectionParams: () =>
@@ -418,13 +417,26 @@ function createGraphqlSoupWebSocketClient(
     },
     shouldRetry: shouldRetryGraphqlSoupWebSocket,
   });
-  return { client, notificationGate };
+  const websocket = { client, notificationGate };
+  liveWebsockets.add(websocket);
+  return websocket;
 }
 
 function disposeGraphqlSoupWebSocket(websocket: GraphqlSoupWebSocket): void {
-  accountGates.delete(websocket.notificationGate);
+  if (!liveWebsockets.delete(websocket)) return;
   websocket.notificationGate.dispose();
   fireAndForget(websocket.client.dispose(), 'graphql-soup-client');
+}
+
+/**
+ * Closes this tab's Soup websockets and stops them reconnecting, leaving the
+ * clients and their cache in place. Signing out calls it before telling the
+ * server: a reconnect refreshes the session's cookies, and one landing after
+ * the sign-out would write the signed-out account's back.
+ */
+export function closeGraphqlSoupWebSockets(): void {
+  for (const websocket of [...liveWebsockets])
+    disposeGraphqlSoupWebSocket(websocket);
 }
 
 let uncachedRealtimeClient: Client | undefined;
@@ -613,14 +625,19 @@ let sessionAccount: string | undefined;
 const sessionAccountWaiters = new Set<(accountId: string) => void>();
 // A login is replacing the session: the account was taken away, not unread.
 let sessionAccountReplacing = false;
-// The identity gates of this tab's live websockets, told when it changes.
-const accountGates = new Set<SocketIdentityGate>();
+// The last account the session reported, kept through a login's pending
+// window, so a login as another account is told apart from a cold start.
+let lastSessionAccount: string | undefined;
+// This tab's live websockets, whose identity gates hear account changes.
+const liveWebsockets = new Set<GraphqlSoupWebSocket>();
 
 /**
- * Records the signed-in account's Macro user id, once the app has read it. A
- * new account under an open websocket has that socket checked again: a login
- * can replace a session without a sign-out, and a socket checked before the
- * account was known was released unchecked.
+ * Records the signed-in account's Macro user id, once the app has read it.
+ * The websockets are keyed on it, like the connection gateway's: a login as
+ * another account, which can replace a session without a sign-out, closes
+ * them so they reopen with the new account's cookies. A new account under an
+ * open websocket also has that socket checked again, as does a socket
+ * checked before the account was known.
  */
 export function setGraphqlSoupSessionAccount(
   accountId: string | undefined
@@ -633,7 +650,17 @@ export function setGraphqlSoupSessionAccount(
   if (accountId) {
     for (const wake of [...sessionAccountWaiters]) wake(accountId);
   }
-  for (const gate of accountGates) gate.accountChanged(accountId);
+  const switched =
+    accountId !== undefined &&
+    lastSessionAccount !== undefined &&
+    accountId !== lastSessionAccount;
+  if (accountId !== undefined) lastSessionAccount = accountId;
+  for (const websocket of liveWebsockets) {
+    // Before the gate hears of it, so it checks the reopened socket rather
+    // than the one being closed.
+    if (switched) websocket.client.terminate();
+    websocket.notificationGate.accountChanged(accountId);
+  }
 }
 
 /** The signed-in account, waiting for the app to read it if it hasn't yet. */
@@ -665,6 +692,7 @@ export function setGraphqlSoupSessionActive(active: boolean): void {
     // Flip first, or a reactive reader woken by the teardown rebuilds the client.
     setSessionActive(false);
     sessionAccount = undefined;
+    lastSessionAccount = undefined;
     sessionAccountReplacing = false;
     disposeSessionClients();
     return;

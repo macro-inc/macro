@@ -75,6 +75,7 @@ const mocks = vi.hoisted(() => {
     };
   }> = [];
   const websocketTerminations = vi.fn();
+  const websocketDisposals = vi.fn(async () => {});
   // The live notification handlers each client's receipt exchange was given.
   const notificationPatchHandlers: Array<
     (patch: unknown, span: { error: () => void; setAttr: () => void }) => void
@@ -136,6 +137,7 @@ const mocks = vi.hoisted(() => {
     websocketHandlers,
     websocketQueries,
     websocketTerminations,
+    websocketDisposals,
     notificationPatchHandlers,
     initializeCrmCacheOwner: vi.fn(async () => {}),
     cachedQuery: vi.fn(),
@@ -324,7 +326,7 @@ vi.mock('graphql-ws', () => ({
         }
       ),
       terminate: mocks.websocketTerminations,
-      dispose: vi.fn(),
+      dispose: mocks.websocketDisposals,
     };
   },
 }));
@@ -1983,6 +1985,61 @@ describe('GraphQL Soup browser cache session gate', () => {
     }
   );
 
+  it.each([
+    [
+      'a login as another account',
+      ['macro|a@example.com', 'macro|b@example.com'],
+      1,
+    ],
+    [
+      'a login as another account after a pending login',
+      ['macro|a@example.com', undefined, 'macro|b@example.com'],
+      1,
+    ],
+    [
+      'the first account read at startup',
+      [undefined, 'macro|a@example.com'],
+      0,
+    ],
+    [
+      'the same account signing in again',
+      ['macro|a@example.com', undefined, 'macro|a@example.com'],
+      0,
+    ],
+  ] as const)('reopens the websocket for %s', async (_, accounts, reopened) => {
+    try {
+      const soup = await import('./graphql-soup');
+      soup.getGraphqlSoupClient();
+      mocks.websocketHandlers.at(-1)?.connected?.({});
+      for (const account of accounts)
+        soup.setGraphqlSoupSessionAccount(account);
+      expect(mocks.websocketTerminations).toHaveBeenCalledTimes(reopened);
+    } finally {
+      mocks.websocketTerminations.mockReset();
+    }
+  });
+
+  it('closes the websockets for a sign-out and stops checking them', async () => {
+    try {
+      const soup = await import('./graphql-soup');
+      soup.setGraphqlSoupSessionAccount('macro|a@example.com');
+      soup.getGraphqlSoupClient();
+      soup.closeGraphqlSoupWebSockets();
+      expect(mocks.websocketDisposals).toHaveBeenCalledOnce();
+
+      // Closed sockets are no longer told of account changes, and a second
+      // close (the sign-out's later teardown) disposes nothing again.
+      soup.setGraphqlSoupSessionAccount('macro|b@example.com');
+      soup.closeGraphqlSoupWebSockets();
+      soup.setGraphqlSoupSessionActive(false);
+      expect(mocks.websocketTerminations).not.toHaveBeenCalled();
+      expect(mocks.websocketDisposals).toHaveBeenCalledOnce();
+    } finally {
+      mocks.websocketDisposals.mockClear();
+      mocks.websocketTerminations.mockReset();
+    }
+  });
+
   it('keeps a check started from an effect waiting for the account when the effect runs again', async () => {
     vi.useFakeTimers();
     const { createEffect, createRoot, createSignal } = await import('solid-js');
@@ -2000,7 +2057,9 @@ describe('GraphQL Soup browser cache session gate', () => {
       first?.sink.complete();
       await vi.advanceTimersByTimeAsync(0);
 
-      // A login replaces the session; the hook reports from its effect.
+      // A login replaces the session, signing the same account in again (a
+      // new account would reopen the socket instead); the hook reports from
+      // its effect.
       const [account, setAccount] = createSignal<string | undefined>(undefined);
       createRoot((dispose) => {
         disposeRoot = dispose;
@@ -2011,13 +2070,14 @@ describe('GraphQL Soup browser cache session gate', () => {
       mocks.notificationPatchHandlers.at(-1)?.(patch, span);
       const check = mocks.websocketQueries.at(-1);
       expect(check).not.toBe(first);
-      check?.sink.next({ data: { user: { id: 'macro|old@example.com' } } });
+      // By now the socket answers for another account.
+      check?.sink.next({ data: { user: { id: 'macro|other@example.com' } } });
       check?.sink.complete();
 
-      setAccount('macro|new@example.com');
+      setAccount('macro|old@example.com');
       await vi.advanceTimersByTimeAsync(0);
 
-      // Compared with the new account, not released as a failed check.
+      // Compared with the account, not released as a failed check.
       expect(publishNotificationPatch).not.toHaveBeenCalled();
       expect(mocks.websocketTerminations).toHaveBeenCalledOnce();
     } finally {

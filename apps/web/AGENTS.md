@@ -1424,6 +1424,19 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   failed or lost a cache write since),
   for readers that must not trust a cached record read before then to still
   exist: its removal may never have reached the cache.
+- Signing out (`signOutDevice` in `core/auth/logout.ts`) first stops session
+  refreshes (`suspendSessionRefresh`, which waits for one under way) and
+  closes the Soup websockets (`closeGraphqlSoupWebSockets`), whose reconnects
+  refresh: a refresh landing after `POST /logout` cleared the cookies would
+  write the signed-out account's back. `endServerSession` checks the logout's
+  result and, on a 401 from an auth service that predates optional-auth
+  logout, refreshes once (`refreshSessionForSignOut`) and retries. A sign-out
+  that throws resumes refreshes.
+- The Soup websockets are keyed on the signed-in account, like the connection
+  gateway's: `setGraphqlSoupSessionAccount` terminates them when a login
+  reports another account than the last one (through a pending login too), so
+  they reopen with the new account's cookies. The cache clients stay: the
+  login's cache swap still needs their host.
 - On every connect, and whenever the signed-in account changes under an open
   socket, the Soup GraphQL websocket reads `user { id }` over itself
   (`SocketViewer`) and compares it with the signed-in account

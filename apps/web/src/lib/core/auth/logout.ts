@@ -35,6 +35,7 @@ import { clearDocumentQueryCache } from '@queries/storage/document-cache';
 import { clearOfflineDocumentContexts } from '@queries/storage/documentLoad/offline-context-runtime';
 import { authServiceClient } from '@service-auth/client';
 import {
+  closeGraphqlSoupWebSockets,
   recordGraphqlMutationQueueCleared,
   setGraphqlSoupSessionActive,
 } from '@service-storage/graphql-soup';
@@ -44,6 +45,11 @@ import { confirmDialog } from '@ui';
 import { getOwner } from 'solid-js';
 import { clearComposerStorage } from './clear-composer-storage';
 import { unregisterPushRegistrationsForLogout } from './push-registration-lifecycle';
+import {
+  refreshSessionForSignOut,
+  resumeSessionRefresh,
+  suspendSessionRefresh,
+} from './session-refresh';
 
 const unauthenticatedUserInfo: UserInfoData = {
   id: '',
@@ -173,6 +179,51 @@ function clearLocalSession(
   });
 }
 
+/**
+ * Tells the auth service to clear this device's session cookies and revoke its
+ * refresh token. An auth service that predates optional-auth logout answers
+ * 401 to an expired access token without clearing anything, so a 401 gets
+ * one refresh and one retry.
+ */
+export function endServerSession(): Promise<void> {
+  return Telemetry.span('auth.logout.server', async (span) => {
+    let result = await authServiceClient.logout();
+    if (
+      result.isErr() &&
+      result.error.some((error) => error.code === 'UNAUTHORIZED')
+    ) {
+      span.setAttr('auth.logout.retried', true);
+      const refreshed = await refreshSessionForSignOut();
+      if (refreshed.isOk()) result = await authServiceClient.logout();
+    }
+    span.setAttr('auth.logout.server_ok', result.isOk());
+    if (result.isErr()) {
+      span.setAttr(
+        'auth.logout.server_error',
+        result.error[0]?.code ?? 'UNKNOWN_ERROR'
+      );
+    }
+  });
+}
+
+/**
+ * Signs this device out of the server and clears what it kept locally. First
+ * nothing may refresh the session: a refresh or a Soup websocket reconnect
+ * (which refreshes) finishing after the server cleared the cookies would put
+ * the signed-out account's back.
+ */
+export async function signOutDevice(): Promise<void> {
+  try {
+    await suspendSessionRefresh();
+    closeGraphqlSoupWebSockets();
+    await Promise.all([clearLocalAuthSession(), endServerSession()]);
+  } catch (error) {
+    // Still signed in: let the session refresh again.
+    resumeSessionRefresh();
+    throw error;
+  }
+}
+
 export function useLogout() {
   const analytics = useAnalytics();
   const owner = getOwner();
@@ -230,7 +281,7 @@ export function useLogout() {
     // Must run before the session is torn down — the unregister call is
     // authenticated. Time-boxed so a hung request can't block logout.
     await raceTimeout(unregisterPushRegistrationsForLogout(), 3000);
-    await Promise.all([clearLocalAuthSession(), authServiceClient.logout()]);
+    await signOutDevice();
     analytics.track('sign_out');
     analytics.reset();
 
