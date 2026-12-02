@@ -921,6 +921,12 @@ async fn search_unified_sources(
     }
     let _turn = take_search_turn(&ctx.search_lanes, caller).await?;
 
+    // Calendar events are searched only where the flag allows, so an
+    // organizer `me` reads no inboxes for a search that reaches no event.
+    search_filters.should_include_calendar_events = calendar_events_searchable(
+        search_filters.should_include_calendar_events,
+        ctx.calendar_search_enabled,
+    );
     // Tag, inbox, channel and people's names resolve for the caller in their turn.
     let typed_names = typed.names_reaching(&search_filters);
     let named = if typed_names.is_empty() {
@@ -987,10 +993,7 @@ async fn search_unified_sources(
     let should_include_projects = search_filters.should_include_projects;
     let should_include_emails = search_filters.should_include_emails;
     let should_include_call_records = search_filters.should_include_call_records;
-    let should_include_calendar_events = calendar_events_searchable(
-        search_filters.should_include_calendar_events,
-        ctx.calendar_search_enabled,
-    );
+    let should_include_calendar_events = search_filters.should_include_calendar_events;
     let email_terms = search_terms.clone();
 
     // Term matching only applies to document content, so a search that leaves
