@@ -25,13 +25,15 @@ pub(crate) const BASE_INPUT: &str = "base";
 pub fn cloud_storage_tests() -> Workflow {
     Workflow::new("Cloud Storage Tests")
         .on(Event::default().workflow_call(
-            WorkflowCall::default().add_input(
-                BASE_INPUT,
-                WorkflowInput::string()
-                    .description("The commit main last passed at; empty runs every test")
-                    .required(false)
-                    .default(""),
-            ),
+            WorkflowCall::default()
+                .add_input(
+                    BASE_INPUT,
+                    WorkflowInput::string()
+                        .description("The commit main last passed at; empty runs every test")
+                        .required(false)
+                        .default(""),
+                )
+                .add_input(vars::MAIN_CACHES_INPUT, vars::main_caches_input()),
         ))
         .map(vars::with_global_env)
         .add_job(

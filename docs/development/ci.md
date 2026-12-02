@@ -57,8 +57,10 @@ A push tests the changes since the newest commit `Main Tests` passed at that
 `main` still descends from (its first job, `Find the last pass`), not just
 the pushed commit: the path filters and the nextest package selection read
 that range, so the pushes it skipped or replaced, and the failing ones until
-a run passes, are covered. A range that changes the test workflows, their
-generator or a composite action runs every suite. The nightly run, a run by
+a run passes, are covered. A range that changes a suite's workflow
+(`web-app-tests.yml` or `cloud_storage_tests.yml`) runs all of that suite;
+one that changes `main_tests.yml`, the workflow generator or a composite
+action runs every suite. The nightly run, a run by
 hand, a push with no pass to compare with, and a run that cannot read its
 own history run every suite.
 
@@ -67,8 +69,12 @@ request cannot leave files there that `main`'s verdict reads: runner volumes
 and remote sccaches of their own (`main-tests` and `main-tests-web`),
 code-mode assets built on that volume, and a nextest package selector built
 from the tested tree. They skip the Nix seed and wasm package HTTP cache.
-Namespace's cache token can write any cache in the workspace, so this keeps
-pull request builds out by name, not by permission.
+Only a run of `main` itself uses them: the base job compares the ref
+case-sensitively, since an expression's `==` would also match a branch
+named `Main`. This keeps pull request builds out by name, not by
+permission: Namespace's cache token can write any remote cache in the
+workspace, and any job naming a volume's cache tag can update it. A hard
+boundary needs Namespace's restriction of cache updates to `main`.
 
 A run by hand on a branch (`gh workflow run main_tests.yml --ref <branch>`)
 tests everything on that branch and posts nothing; use it before merging a

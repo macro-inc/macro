@@ -4060,6 +4060,13 @@ impl CallCloudStorageTests {
         self.with("base", value)
     }
 
+    /// true when the caller runs on main itself: use main's caches
+    ///
+    /// Default: `false`.
+    pub fn main_caches(self, value: impl Into<Value>) -> Self {
+        self.with("main_caches", value)
+    }
+
     /// Passes every secret the caller can read (`secrets: inherit`).
     pub fn inherit_secrets(self) -> Self {
         Self(self.0.inherit_secrets())
@@ -4779,6 +4786,13 @@ impl CallWebAppTests {
     /// Default: ``.
     pub fn base(self, value: impl Into<Value>) -> Self {
         self.with("base", value)
+    }
+
+    /// true when the caller runs on main itself: use main's caches
+    ///
+    /// Default: `false`.
+    pub fn main_caches(self, value: impl Into<Value>) -> Self {
+        self.with("main_caches", value)
     }
 
     /// Passes every secret the caller can read (`secrets: inherit`).

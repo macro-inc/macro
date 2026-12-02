@@ -11,7 +11,7 @@ use gh_workflow::expr::typed::{Bool, Expr, Flag, StepOutput, Str, input};
 use gh_workflow::{Event, Job, Workflow, WorkflowCall, WorkflowInput, ZizmorRule};
 
 use crate::workflows::actions::ActionsCheckout;
-use crate::workflows::{runners, web_app_check_main};
+use crate::workflows::{runners, vars, web_app_check_main};
 
 #[cfg(test)]
 mod test;
@@ -24,13 +24,15 @@ pub(crate) const BASE_INPUT: &str = "base";
 pub fn web_app_tests() -> Workflow {
     Workflow::new("Web App Tests")
         .on(Event::default().workflow_call(
-            WorkflowCall::default().add_input(
-                BASE_INPUT,
-                WorkflowInput::string()
-                    .description("The commit main last passed at; empty runs every suite")
-                    .required(false)
-                    .default(""),
-            ),
+            WorkflowCall::default()
+                .add_input(
+                    BASE_INPUT,
+                    WorkflowInput::string()
+                        .description("The commit main last passed at; empty runs every suite")
+                        .required(false)
+                        .default(""),
+                )
+                .add_input(vars::MAIN_CACHES_INPUT, vars::main_caches_input()),
         ))
         .add_job(web_app_check_main::PATH_CHECK, tests_path_check())
         .add_job(web_app_check_main::TEST, web_app_check_main::test())

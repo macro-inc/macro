@@ -190,8 +190,9 @@ pub(crate) fn path_check_against(base: Option<Expr<Str>>) -> Job {
     // `Main Tests` builds the selector from the tested tree rather than take a
     // build or cargo metadata from the remote cache pull requests write.
     let selector = match &base {
-        Some(_) => compute_nextest_filter()
-            .add_env(("SUITE_CHANGED", FILTER.outputs.suite_changed.read())),
+        Some(_) => {
+            compute_nextest_filter().add_env(("SUITE_CHANGED", FILTER.outputs.suite_changed.read()))
+        }
         None => compute_nextest_filter(),
     };
     let sccache = match &base {
@@ -363,12 +364,10 @@ pub(crate) fn test() -> Job {
                 .and(PATH_CHECK.outputs.rust_packages.read().ne("none"))
                 .and(PATH_CHECK.outputs.skip_tests.read().is_unset()),
         )
-        .runs_on(
-            runners::Runner::Large.with_cache_tag(&vars::on_main_or(
-                vars::MAIN_TESTS_CACHE_TAG,
-                vars::CI_CACHE_TAG,
-            )),
-        )
+        .runs_on(runners::Runner::Large.with_cache_tag(&vars::on_main_or(
+            vars::MAIN_TESTS_CACHE_TAG,
+            vars::CI_CACHE_TAG,
+        )))
         .add_env(("CARGO_TARGET_REBUILD_ALL", rebuild_all_reason()))
         .add_env(("RUST_PACKAGES", PATH_CHECK.outputs.rust_packages.read()))
         .add_env(("NEXTEST_TEST_THREADS", vars::NEXTEST_TEST_THREADS))

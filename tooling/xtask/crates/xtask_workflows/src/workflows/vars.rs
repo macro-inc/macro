@@ -145,14 +145,28 @@ pub const MAIN_TESTS_WEB_CACHE_TAG: &str = "main-tests-web";
 /// `main`, which no pull request job writes.
 pub const MAIN_TESTS_CACHE_TAG: &str = "main-tests";
 
-/// `main` when the workflow runs on `main`, else `branch`: the cache a `Main
-/// Tests` job uses. A run by hand on another branch tests that branch's code,
-/// so it uses the caches pull requests write, and only `main`'s code writes
-/// the caches `main`'s verdict reads.
+/// The input of `Main Tests`' suite workflows that is `true` only when the
+/// run is of `main` itself. `Main Tests`' base job sets it from a
+/// case-sensitive comparison: an expression's `github.ref ==
+/// 'refs/heads/main'` ignores case, so it would hold for a branch named
+/// `Main` too.
+pub const MAIN_CACHES_INPUT: &str = "main_caches";
+
+/// The definition of [`MAIN_CACHES_INPUT`].
+pub fn main_caches_input() -> gh_workflow::WorkflowInput {
+    gh_workflow::WorkflowInput::string()
+        .description("true when the caller runs on main itself: use main's caches")
+        .required(false)
+        .default("false")
+}
+
+/// `main` when the run is of `main` ([`MAIN_CACHES_INPUT`]), else
+/// `branch`: the cache a `Main Tests` job uses. A run by hand on another
+/// branch tests that branch's code, so it uses the caches pull requests
+/// write, and only `main`'s code writes the caches `main`'s verdict reads.
 pub fn on_main_or(main: &str, branch: &str) -> String {
-    gh_workflow::expr::typed::github()
-        .git_ref()
-        .eq("refs/heads/main")
+    gh_workflow::expr::typed::input::<gh_workflow::expr::typed::Str>(MAIN_CACHES_INPUT)
+        .eq("true")
         .then_else(main.to_owned(), branch.to_owned())
         .to_string()
 }

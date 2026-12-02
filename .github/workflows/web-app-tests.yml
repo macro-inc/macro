@@ -9,6 +9,11 @@ on:
         required: false
         type: string
         default: ''
+      main_caches:
+        description: 'true when the caller runs on main itself: use main''s caches'
+        required: false
+        type: string
+        default: 'false'
 jobs:
   path-check:
     runs-on: namespace-profile-linux-tiny-no-cache
@@ -155,7 +160,7 @@ jobs:
       - path-check
     if: needs.path-check.outputs.should_run == 'true'
     name: Test (${{ matrix.shard }}/3)
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ github.ref == 'refs/heads/main' && 'main-tests-web' || 'web-ci' }}
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
     timeout-minutes: 30
     strategy:
       matrix:
@@ -221,7 +226,7 @@ jobs:
             echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
           fi
         env:
-          NAMESPACE_SCCACHE_NAME: ${{ github.ref == 'refs/heads/main' && 'main-tests-web' || 'web-ci' }}
+          NAMESPACE_SCCACHE_NAME: ${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
       - name: Build agent-fold WASM for tests
         run: just build-agent-fold-wasm
         env:
@@ -258,7 +263,7 @@ jobs:
       - path-check
     if: needs.path-check.outputs.should_run == 'true'
     name: Functional Tests
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ github.ref == 'refs/heads/main' && 'main-tests-web' || 'web-ci' }}
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
     timeout-minutes: 15
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
@@ -318,7 +323,7 @@ jobs:
             echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
           fi
         env:
-          NAMESPACE_SCCACHE_NAME: ${{ github.ref == 'refs/heads/main' && 'main-tests-web' || 'web-ci' }}
+          NAMESPACE_SCCACHE_NAME: ${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
       - name: Start sccache server
         run: sccache --start-server
       - name: Build wasm packages
@@ -348,7 +353,7 @@ jobs:
       - path-check
     if: needs.path-check.outputs.should_run == 'true'
     name: Browser Tests
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ github.ref == 'refs/heads/main' && 'main-tests-web' || 'web-ci' }}
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
     timeout-minutes: 20
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
@@ -409,7 +414,7 @@ jobs:
             echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
           fi
         env:
-          NAMESPACE_SCCACHE_NAME: ${{ github.ref == 'refs/heads/main' && 'main-tests-web' || 'web-ci' }}
+          NAMESPACE_SCCACHE_NAME: ${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
       - name: Build agent-fold WASM for tests
         run: just build-agent-fold-wasm
         env:

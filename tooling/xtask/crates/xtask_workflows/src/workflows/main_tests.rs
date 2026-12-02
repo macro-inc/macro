@@ -81,6 +81,9 @@ pub(crate) struct BaseOutputs {
     /// every event; empty when there is none. The alert and the main guard
     /// read the range from it.
     pub(crate) last_green: JobOutput<Str>,
+    /// `true` only when the run is of `main` itself, compared case-sensitively
+    /// ([`crate::workflows::vars::MAIN_CACHES_INPUT`]).
+    pub(crate) main_caches: JobOutput<Str>,
 }
 
 /// The job that finds the commit to test the changes since.
@@ -89,12 +92,14 @@ pub(crate) const BASE: JobHandle<BaseOutputs> = JobHandle::new(
     BaseOutputs {
         sha: JobOutput::new("base", "sha"),
         last_green: JobOutput::new("base", "last_green"),
+        main_caches: JobOutput::new("base", "main_caches"),
     },
 );
 
 struct FindOutputs {
     sha: StepOutput<Str>,
     last_green: StepOutput<Str>,
+    main_caches: StepOutput<Str>,
 }
 
 const FIND: StepHandle<FindOutputs> = StepHandle::new(
@@ -102,6 +107,7 @@ const FIND: StepHandle<FindOutputs> = StepHandle::new(
     FindOutputs {
         sha: StepOutput::new("find", "sha"),
         last_green: StepOutput::new("find", "last_green"),
+        main_caches: StepOutput::new("find", "main_caches"),
     },
 );
 
@@ -132,6 +138,7 @@ pub fn main_tests() -> Workflow {
             WEB,
             CallWebAppTests::new()
                 .base(BASE.outputs.sha.read())
+                .main_caches(BASE.outputs.main_caches.read())
                 .job()
                 .name("Web App")
                 .add_needs(BASE),
@@ -140,6 +147,7 @@ pub fn main_tests() -> Workflow {
             CLOUD,
             CallCloudStorageTests::new()
                 .base(BASE.outputs.sha.read())
+                .main_caches(BASE.outputs.main_caches.read())
                 .job()
                 .name("Cloud Storage")
                 .add_needs(BASE),
@@ -170,6 +178,10 @@ fn base() -> Job {
         .add_output(
             BASE.outputs.last_green.name(),
             FIND.outputs.last_green.read(),
+        )
+        .add_output(
+            BASE.outputs.main_caches.name(),
+            FIND.outputs.main_caches.read(),
         )
         .add_step(
             Step::new("Find the commit main last passed at")

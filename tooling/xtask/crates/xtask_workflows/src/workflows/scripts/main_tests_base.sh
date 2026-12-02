@@ -7,6 +7,15 @@ set -euo pipefail
 # skipped or the queue replaced, and the failing ones, until a run passes
 # again), and empty for the nightly sweep and a run by hand, which run every
 # suite. Both are empty when no pass is found, which runs every suite.
+# `main_caches`: whether the suites use the caches only `main` writes, for a
+# run of `main` itself. Compared here because an expression's `==` ignores
+# case, and a branch named `Main` is not `main`.
+if [ "$GITHUB_REF" = refs/heads/main ]; then
+  echo "main_caches=true" >> "$GITHUB_OUTPUT"
+else
+  echo "main_caches=false" >> "$GITHUB_OUTPUT"
+fi
+
 last_green=""
 # Without the history every suite runs and the alert names no range.
 if ! passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_FILE/runs?branch=main&status=success&per_page=50" \

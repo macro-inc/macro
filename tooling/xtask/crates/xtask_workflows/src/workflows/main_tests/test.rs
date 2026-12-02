@@ -95,6 +95,10 @@ fn suites_get_the_last_pass_and_the_alert_follows_them() {
         let call = &jobs[id];
         assert_eq!(call["uses"], file);
         assert_eq!(call["with"]["base"], "${{ needs.base.outputs.sha }}");
+        assert_eq!(
+            call["with"]["main_caches"],
+            "${{ needs.base.outputs.main_caches }}"
+        );
         assert!(call["secrets"].is_null(), "{id} gets no secret: {call:?}");
     }
     let alert = &jobs["email-e2e-alert"];
@@ -147,9 +151,25 @@ const UNAVAILABLE: &str = "unavailable";
 
 /// Runs `scripts/main_tests_base.sh` with `gh` faked by `runs` (the shas of
 /// passing runs, newest first) and `statuses` (the compare API's status for
-/// each sha; a missing sha fails, like an unknown commit). Returns what it
-/// wrote to its outputs and its log.
+/// each sha; a missing sha fails, like an unknown commit), on `main`. Returns
+/// what it wrote to its outputs, but `main_caches`, and its log.
 fn find_base(event: &str, runs: &[&str], statuses: &[(&str, &str)]) -> (String, String) {
+    let (output, log) = run_base(event, runs, statuses, "refs/heads/main");
+    let output = output
+        .lines()
+        .filter(|line| !line.starts_with("main_caches="))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    (output, log)
+}
+
+/// [`find_base`] on `git_ref`, with every output.
+fn run_base(
+    event: &str,
+    runs: &[&str],
+    statuses: &[(&str, &str)],
+    git_ref: &str,
+) -> (String, String) {
     let dir = tempfile::tempdir().expect("temp dir");
     let fake = dir.path().join("gh");
     let statuses: String = statuses
@@ -199,6 +219,7 @@ esac
         .env("GITHUB_OUTPUT", &output_file)
         .env("GITHUB_REPOSITORY", "owner/repo")
         .env("GITHUB_SHA", "head")
+        .env("GITHUB_REF", git_ref)
         .env("WORKFLOW_FILE", FILE)
         .output()
         .expect("script runs");
@@ -257,5 +278,23 @@ fn without_the_history_every_suite_runs() {
     for event in ["push", "schedule", "workflow_dispatch"] {
         let (output, _) = find_base(event, &[UNAVAILABLE], &[]);
         assert_eq!(output, "last_green=\nsha=\n", "{event}");
+    }
+}
+
+/// Only a run of `main` itself uses `main`'s caches: an expression's `==`
+/// ignores case, so the base job compares the ref.
+#[test]
+fn only_main_itself_uses_mains_caches() {
+    for (git_ref, main_caches) in [
+        ("refs/heads/main", "true"),
+        ("refs/heads/Main", "false"),
+        ("refs/heads/MAIN", "false"),
+        ("refs/heads/topic", "false"),
+    ] {
+        let (output, _) = run_base("workflow_dispatch", &[UNAVAILABLE], &[], git_ref);
+        assert!(
+            output.starts_with(&format!("main_caches={main_caches}\n")),
+            "{git_ref}: {output}"
+        );
     }
 }

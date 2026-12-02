@@ -16,9 +16,14 @@ on:
         required: false
         type: string
         default: ''
+      main_caches:
+        description: 'true when the caller runs on main itself: use main''s caches'
+        required: false
+        type: string
+        default: 'false'
 jobs:
   path-check:
-    runs-on: namespace-profile-linux-small;overrides.cache-tag=${{ github.ref == 'refs/heads/main' && 'main-tests' || 'sccache-ci' }}
+    runs-on: namespace-profile-linux-small;overrides.cache-tag=${{ inputs.main_caches == 'true' && 'main-tests' || 'sccache-ci' }}
     outputs:
       should_run: ${{ (inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true') && 'true' || 'false' }}
       doppler_candidates: ${{ steps.filter.outputs.doppler_candidates }}
@@ -321,7 +326,7 @@ jobs:
     needs:
       - path-check
     if: needs.path-check.outputs.should_run == 'true' && needs.path-check.outputs.rust_packages != 'none' && needs.path-check.outputs.skip_tests != 'true'
-    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=${{ github.ref == 'refs/heads/main' && 'main-tests' || 'sccache-ci' }}
+    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=${{ inputs.main_caches == 'true' && 'main-tests' || 'sccache-ci' }}
     env:
       CARGO_TARGET_REBUILD_ALL: ${{ needs.path-check.outputs.query_data == 'true' && 'the pull request changes query data' || '' }}
       RUST_PACKAGES: ${{ needs.path-check.outputs.rust_packages }}
@@ -730,7 +735,7 @@ jobs:
             echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
           fi
         env:
-          NAMESPACE_SCCACHE_NAME: ${{ github.ref == 'refs/heads/main' && 'main-tests' || 'sccache-ci' }}
+          NAMESPACE_SCCACHE_NAME: ${{ inputs.main_caches == 'true' && 'main-tests' || 'sccache-ci' }}
       - name: Start sccache server
         run: sccache --start-server
       - name: Build code-mode assets
@@ -799,7 +804,7 @@ jobs:
             echo "::warning::Could not save code-mode assets to the remote cache"
           fi
         env:
-          CODE_MODE_ASSETS_LOCAL: ${{ github.ref == 'refs/heads/main' && 'true' || '' }}
+          CODE_MODE_ASSETS_LOCAL: ${{ inputs.main_caches == 'true' && 'true' || '' }}
       - name: configure postgres for concurrent tests
         run: |
           postgres_container="$(docker ps --format '{{.ID}} {{.Image}}' | awk '$2 == "pgvector/pgvector:pg14" { print $1; exit }')"

@@ -88,7 +88,7 @@ fn test_job_reads_no_cache_a_pull_request_writes() {
     );
     assert_eq!(
         tag,
-        "cache-tag=${{ github.ref == 'refs/heads/main' && 'main-tests' || 'sccache-ci' }}"
+        "cache-tag=${{ inputs.main_caches == 'true' && 'main-tests' || 'sccache-ci' }}"
     );
     for id in ["path-check", "test"] {
         let job = serde_yaml::to_string(&workflow["jobs"][id]).expect("job");
@@ -148,7 +148,10 @@ fn a_change_to_the_suite_runs_all_of_it() {
 #[test]
 fn reports_are_kept_only_after_their_run() {
     let workflow = workflow();
-    let steps = workflow["jobs"]["test"]["steps"].as_sequence().expect("steps").clone();
+    let steps = workflow["jobs"]["test"]["steps"]
+        .as_sequence()
+        .expect("steps")
+        .clone();
     let at = |name: &str| {
         steps
             .iter()
