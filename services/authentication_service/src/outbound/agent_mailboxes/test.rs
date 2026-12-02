@@ -244,3 +244,26 @@ async fn a_refused_cursor_is_an_invalid_page() {
 
     assert!(matches!(page, Err(TeamAgentError::InvalidMailPage)));
 }
+
+/// A message the index holds without a body is read from the provider on its
+/// first open; when the provider is down that read is an outage, never a
+/// message with an empty body.
+#[tokio::test]
+async fn a_message_whose_body_the_provider_cannot_fill_is_unavailable() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/internal/agent-mailboxes/user/macro%7Cada-1%40agents.macro.invalid/messages/msg-1",
+        ))
+        .respond_with(ResponseTemplate::new(503).set_body_json(serde_json::json!({
+            "code": "provider_unavailable",
+            "message": "provider unavailable",
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let message = mailboxes(&server).await.message(&ada(), "msg-1").await;
+
+    assert!(matches!(message, Err(TeamAgentError::MailUnavailable(_))));
+}

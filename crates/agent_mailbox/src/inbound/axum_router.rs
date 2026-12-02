@@ -526,8 +526,9 @@ fn refresh_in_background<Service: AgentMailboxUseCases>(
     );
 }
 
-/// One of the agent's messages from the index, with its body. For
-/// team_agents only.
+/// One of the agent's messages from the index, with its body; a body the
+/// index lacks is read from the provider on first open. For team_agents
+/// only.
 #[utoipa::path(
     get,
     tag = "Agent mailbox (internal)",
@@ -538,6 +539,7 @@ fn refresh_in_background<Service: AgentMailboxUseCases>(
         (status = 200, body = IndexedMessage),
         (status = 404, body = AgentMailboxErrorBody, description = "Not in the agent's index"),
         (status = 500, body = AgentMailboxErrorBody, description = "The index could not be read"),
+        (status = 503, body = AgentMailboxErrorBody, description = "A body the index lacks could not be read from the provider; retry"),
     )
 )]
 #[tracing::instrument(

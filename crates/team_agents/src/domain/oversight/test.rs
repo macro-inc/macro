@@ -150,6 +150,11 @@ impl AgentMailboxReader for Mailbox {
             .lock()
             .unwrap()
             .push(format!("message {agent} {message_id}"));
+        if message_id == "msg-down" {
+            return Err(TeamAgentError::MailUnavailable(rootcause::report!(
+                "provider down"
+            )));
+        }
         Ok((message_id == "msg-1").then(ada_mail))
     }
 }
@@ -218,6 +223,9 @@ async fn an_admin_reads_their_agents_mail_as_the_mailbox_host_lists_it() {
         .await
         .unwrap();
     let missing = oversight.mail_message(receipt(TEAM), &agent, "msg-2").await;
+    let down = oversight
+        .mail_message(receipt(TEAM), &agent, "msg-down")
+        .await;
 
     assert_eq!(mailbox.address.as_deref(), Some("ada@example.net"));
     assert_eq!(
@@ -237,6 +245,8 @@ async fn an_admin_reads_their_agents_mail_as_the_mailbox_host_lists_it() {
             .contains(&format!("messages {AGENT} Some(\"after\")"))
     );
     assert!(matches!(missing, Err(TeamAgentError::MessageNotFound)));
+    // A body the provider couldn't fill is an outage, not a bodiless message.
+    assert!(matches!(down, Err(TeamAgentError::MailUnavailable(_))));
 }
 
 /// An admin of another team, or a request naming an account that isn't an
