@@ -609,6 +609,10 @@ placeholders retain diagonal stripes.
 
 Shift-click on content links requests a new split wherever splits are supported,
 including mentions, references, folder links, and list rows with a linked preview.
+The new split stays active with the keyboard: the split focus tracker lets only a
+focus change made after the latest activation claim it, so the press's own focus
+in the list, however late it is handled, doesn't take activation back
+(`tests/splitFocusTracker-order.test.ts`).
 Unmodified clicks keep each surface’s default (same split, preview, or new split).
 Existing-content deduplication and split-capacity limits still apply; touch devices
 continue to navigate in place. When another split already shows the target, even

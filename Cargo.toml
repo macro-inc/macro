@@ -7,6 +7,7 @@ exclude = ["vendor", "crates/password_import/fuzz"]
 members = [
   "crates/passwords",
   "crates/password_events",
+  "crates/agent_mail_events",
   "crates/password_import",
   "crates/password_import_wasm",
   "crates/stripe_inbox",
@@ -17,6 +18,9 @@ members = [
   "crates/agent_credentials",
   "crates/agent_git",
   "crates/team_agents",
+  "crates/agent_wake",
+  "crates/teammate_billing",
+  "crates/teammate_work_log",
   "crates/agent_mailbox",
   "crates/agent_mailbox_fake_vendor",
   "crates/routines",

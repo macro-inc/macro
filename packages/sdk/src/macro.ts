@@ -444,6 +444,7 @@ export {
   type AgentMailReplyOptions,
 } from './entities/agent-mailbox/message';
 export type {
+  AgentMailArrival,
   AgentMailPage,
   AgentMailSendOptions,
 } from './entities/agent-mailbox/namespace';

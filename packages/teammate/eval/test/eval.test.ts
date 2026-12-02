@@ -21,8 +21,9 @@ import { FAKED, world } from '../world/index.ts';
 const OMITTED = [
   'appraiseCall',
   'clockReport',
-  'commitSelfEdit',
+  'diff',
   'heartbeatCheck',
+  'history',
   'leaveChannel',
   'logMerge',
   'messagesSince',
@@ -30,11 +31,13 @@ const OMITTED = [
   'personCard',
   'prune',
   'purgePerson',
+  'push',
   'recallConversation',
   'resumeJob',
   'scheduleAction',
   'stateCheck',
   'stateWhere',
+  'status',
 ];
 
 const scriptFile = join(import.meta.dir, '..', 'world', 'script.ts');
@@ -155,7 +158,7 @@ test('a run wakes the arm’s brain with the fixture, and grades what it did', a
     });
     expect(run.error).toBeUndefined();
     expect(run.outcome).toBe('done');
-    expect(run.checks.map(({ passed }) => passed)).toEqual([true, true]);
+    expect(run.checks.map(({ passed }) => passed)).toEqual([true, true, true]);
     expect(run.escapes).toEqual([]);
   } finally {
     await rm(out, { recursive: true, force: true });

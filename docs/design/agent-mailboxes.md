@@ -97,11 +97,88 @@ flowchart LR
   too, and a create that finds the row gone deletes what it made.
 - The release route's parameter is `user_id`, so request spans redact it.
 
+## Mail arriving
+
+```text
+provider webhook (message.received, signed)
+  -> email_service POST /email/agent-mailbox/webhooks/deadsimple
+       verify HMAC over "<timestamp>.<body>" + 5-minute window
+       read the message back (inbound, in that mailbox, injection verdict)
+       screen in code -> agent_mailbox_messages (index + dedupe + outbox), one row
+  -> relay (every 2 s): Kafka macro.agent_mail mail.received (once), then
+       agent_harness POST /internal/computers/agents/{user_id}/wake (cause mail_received)
+  -> webhook crate -> the agent's own SSE stream
+  -> teammate mailbox capability: one turn per message, in the mail's trace
+       on (re)connect: GET /email/agent-mailbox/arrivals?after=<eventId> catches up
+```
+
+- **One account-wide webhook.** Registered once per environment (no inbox
+  list, so it covers every mailbox and never meets the provider's 100-inbox
+  cap). The URL is `EmailServiceUrl` followed by the route. See the runbook
+  below.
+- **A delivery is a hint.** Only the mailbox and message ids are read from its
+  body (the provider's documented shapes differ); the message is read back
+  through the mailbox's own path and must be inbound mail in that mailbox. A
+  message the provider can't serve yet answers `503`, so it redelivers.
+- **Screened in code, before any model.** Automated mail (`Auto-Submitted`
+  other than `no`, `Precedence: bulk|list|junk`, `List-Id`, `List-Unsubscribe`,
+  no-reply senders) is recorded and never published or woken; it is listed in
+  the Mail pane. Mail the provider rates a high injection risk is never silent:
+  it is published and wakes the computer like any other, and the teammate's
+  code (no model turn) DMs the owner that it was screened out and why, by
+  message id only. Medium risk wakes the agent, whose guidance is to tell its
+  owner rather than act on it.
+- **Outbox.** The row recording a message is its dedupe (the provider may
+  redeliver for a day) and the relay's work. The relay publishes once, then
+  wakes the computer (a hibernated one is restored), and marks the row once the
+  wake succeeds; a failed wake retries only the wake, with backoff. A message is
+  claimed for five minutes, longer than a whole relay round.
+- **One index of the mailbox.** The same table, `agent_mailbox_messages`, holds
+  every message in the mailbox, so it is listed and opened without a provider
+  call: received mail when the webhook records it, sent mail and replies when
+  the agent sends them, and older mail from a backfill of the provider's
+  listing (which never wakes anyone and never changes a row's wake). Rows live
+  until the mailbox is released. Their content is untrusted mail, stored for
+  display only and kept out of events, spans and wake text.
+- **Catch-up is exact.** An agent whose stream was down (dropped, restarted,
+  hibernated) reads the arrivals that woke it after its last cursor
+  (`GET /email/agent-mailbox/arrivals`): exactly the messages `mail.received`
+  names, never screened mail. It handles each message once, whether it learned
+  of it from the event, from catch-up, or both.
+- **One trace.** The webhook's span is stored with the row; the relay's span is
+  its child, the Kafka record carries it, and the event's `traceparent` makes the
+  agent's turn its child too.
+- **Rotation.** No second secret: register a new webhook (or rotate at the
+  provider), then update Doppler; deliveries refused in between are redelivered
+  by the provider for up to a day.
+
+## Webhook runbook
+
+The provider disables a webhook after a run of failed deliveries (a `404`
+counts), so it is registered inactive and turned on only once email_service
+serves the route. Per environment (`dev`, then `prod`):
+
+1. `tooling/scripts/register-deadsimple-webhook.sh <env> register`: creates the
+   webhook, deactivates it, and prints its signing secret once.
+2. Put the secret in Doppler `email-service` (`dev` or `prd`) as
+   `DEADSIMPLE_WEBHOOK_SECRET`, never anywhere else. email_service needs it to
+   boot, so this comes before the deploy.
+3. Deploy email_service with the route to that environment.
+4. `tooling/scripts/register-deadsimple-webhook.sh <env> activate` (for prod,
+   once Wolf confirms). Activating also resets the provider's failure count.
+
+While the webhook is inactive the provider delivers nothing and the mail stays
+in the inboxes; the mailbox backfill indexes it into `agent_mailbox_messages`,
+and it wakes no one. `deactivate` stops deliveries again. Running `register`
+again reports the existing webhook and changes nothing; a lost secret means
+deleting the webhook in the provider and registering again.
+
 ## Configuration
 
 | Variable | Where | Meaning |
 | --- | --- | --- |
 | `DEADSIMPLE_API_KEY` | Doppler `email-service` (required, `dev` and `prd`) | The provider key; startup fails without it. A key the provider refuses answers `500` and is logged. Local stacks get the fake vendor's key as a boot placeholder. |
+| `DEADSIMPLE_WEBHOOK_SECRET` | Doppler `email-service` (required, `dev` and `prd`) | The webhook's signing secret, from the registration script. Local stacks use the fake vendor's, which signs their deliveries; a real secret there would refuse them. |
 | `OVERRIDE_DEAD_SIMPLE_API_URL` | process env | Points the adapter at the fake provider locally. |
 
 A deployment whose provider URL is not the provider's real API reports
@@ -132,7 +209,6 @@ A deployment whose provider URL is not the provider's real API reports
 
 ## Follow-ups
 
-- Waking the agent on new mail (no provider webhook is consumed in v1).
 - A Macro inbox view of an agent's mailbox and human access to it.
 - Attaching the mailbox through IMAP/SMTP once that provider lands, and
   bring-your-own-domain hosting.

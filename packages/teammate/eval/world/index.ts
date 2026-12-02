@@ -35,6 +35,7 @@ import { browserModule } from '../../behavior/capabilities/browser/index.ts';
 import { browserSession } from '../../behavior/capabilities/browser/session.ts';
 import { captchaModule as realCaptcha } from '../../behavior/capabilities/captcha/index.ts';
 import { chatModule as realChat } from '../../behavior/capabilities/chat/index.ts';
+import { gitModule as realGit } from '../../behavior/capabilities/git/index.ts';
 import { heartbeatModule as realHeartbeat } from '../../behavior/capabilities/heartbeat/index.ts';
 import { identityModule as realIdentity } from '../../behavior/capabilities/identity/index.ts';
 import { laterModule as realLater } from '../../behavior/capabilities/later/index.ts';
@@ -44,7 +45,7 @@ import { keyHeader } from '../../behavior/context/relay.ts';
 import { captchaModule } from './captcha.ts';
 import { chatModule } from './chat.ts';
 import { mailboxModule } from './mailbox.ts';
-import { heartbeatModule } from './repository.ts';
+import { gitModule, heartbeatModule } from './repository.ts';
 import { identityModule, laterModule, peopleModule } from './self.ts';
 import {
   makeWorld,
@@ -67,6 +68,7 @@ const standIns: readonly (readonly [Module, Module])[] = [
   [peopleModule, realPeople],
   [identityModule, realIdentity],
   [heartbeatModule, realHeartbeat],
+  [gitModule, realGit],
   [captchaModule, realCaptcha],
   [mailboxModule, realMailbox],
 ];

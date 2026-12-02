@@ -391,6 +391,11 @@ export type SplitManager = {
 
   /** Set a split as active by its split id  */
   activateSplit: (id: SplitId) => void;
+  /**
+   * When the active split last changed, in `performance.now()` time, recorded
+   * as it happens. The split focus tracker orders focus changes against it.
+   */
+  lastActivatedAt: () => number;
 
   spotlightSplit: (id: SplitId) => void;
 
@@ -629,6 +634,8 @@ export function createSplitLayout(
 ): SplitManager {
   const { router, toLocation, toContent, defaultSplitContent } = options;
   const stacked = () => options.stacked?.() ?? false;
+  // When the active split last changed (see `lastActivatedAt`).
+  let lastActivatedAt = 0;
   const [state, setState] = createStore<{
     splits: SplitState[];
     /** Splits whose panes the router parked: mounted elsewhere, off screen. */
@@ -1206,6 +1213,7 @@ export function createSplitLayout(
       setState('parked', (splits) => splits.filter((s) => s.id !== id));
       const front = state.splits.at(-1);
       if (stacked() && state.activeSplitId === id && front) {
+        lastActivatedAt = performance.now();
         setState('activeSplitId', front.id);
         viewState.activate(front.id);
       }
@@ -1249,7 +1257,10 @@ export function createSplitLayout(
 
   function setActiveSplit(id: SplitId) {
     const current = state.activeSplitId;
-    if (current !== id) setState('lastActiveSplitId', current);
+    if (current !== id) {
+      lastActivatedAt = performance.now();
+      setState('lastActiveSplitId', current);
+    }
     if (state.spotlightId && state.spotlightId !== id) {
       setState('spotlightId', undefined);
     }
@@ -2030,6 +2041,7 @@ export function createSplitLayout(
     adjacentSplit,
     createNewSplit,
     activateSplit,
+    lastActivatedAt: () => lastActivatedAt,
     hasSplit,
     getSplitByContent,
     spotlightSplit,

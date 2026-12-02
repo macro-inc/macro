@@ -60,12 +60,15 @@ const setup = (trace: Trace = passthrough) => {
     run: async (argv, options) => {
       const line = argv.join(' ');
       ran.push(line);
-      if (line.includes('commit -qm'))
+      if (line.includes('commit -q -m'))
         authors.push(
           `${options?.env?.GIT_AUTHOR_NAME} <${options?.env?.GIT_AUTHOR_EMAIL}>`
         );
       if (line.includes('remote get-url')) return no;
       if (line.includes('diff --cached --quiet')) return no;
+      // The library wrote a job: its commit takes it.
+      if (line.includes('diff --cached --name-only'))
+        return ok('state/jobs/j1.json\0');
       return ok();
     },
     start: () => {
@@ -196,7 +199,7 @@ const setup = (trace: Trace = passthrough) => {
       .filter((line) => line !== '')
       .map((line): unknown => JSON.parse(line));
   const commits = () =>
-    ran.flatMap((line) => line.match(/commit -qm (.*)$/)?.[1] ?? []);
+    ran.flatMap((line) => line.match(/commit -q -m (.*?) -- /)?.[1] ?? []);
   return {
     disk,
     watched,
@@ -217,7 +220,7 @@ const setup = (trace: Trace = passthrough) => {
   };
 };
 
-test('a tick wakes the agent without waiting for it, holds the next tick while it runs, and commits when it is done', async () => {
+test("a tick commits the library's records, wakes the agent without waiting for it, holds the next tick while it runs, and commits nothing of the wake's", async () => {
   const box = setup();
   box.watched.section = '## Leftovers\n- a';
   await box.fire(tick);
@@ -225,7 +228,7 @@ test('a tick wakes the agent without waiting for it, holds the next tick while i
   expect(box.wakes[0]?.request).toContain(
     '## Why you woke: snapshot changed\n## Snapshot now\n## Leftovers\n- a'
   );
-  expect(box.commits()).toEqual(['sync: changes made outside a run']);
+  expect(box.commits()).toEqual(['teammate: sync']);
 
   // The next half hour comes while it is still working.
   await box.fire(tick);
@@ -236,7 +239,8 @@ test('a tick wakes the agent without waiting for it, holds the next tick while i
 
   box.wakes[0]?.end({ kind: 'done', reply: 'done' });
   await box.settle();
-  expect(box.commits().at(-1)).toBe('tick: ok (snapshot changed)');
+  // The wake's own changes are the agent's to commit, not the heartbeat's.
+  expect(box.commits()).toEqual(['teammate: sync']);
   expect(box.heartbeat.awake.size).toBe(0);
   expect(await box.disk.read(box.heartbeat.paths.cursor)).toContain(
     '"lastRun": "2026-11-09T15:00:00Z"'
@@ -256,14 +260,11 @@ test('with nothing watched and a healthy repository, a tick commits and wakes no
   await box.fire(tick);
   await box.settle();
   expect(box.wakes).toHaveLength(0);
-  expect(box.commits()).toEqual([
-    'sync: changes made outside a run',
-    'sync: changes made outside a run',
-  ]);
+  expect(box.commits()).toEqual(['teammate: sync', 'teammate: sync']);
   await box.stop();
 });
 
-test("with no remote nothing is pulled or pushed, nothing is asked of GitHub, and the commit is still the agent's", async () => {
+test("with no remote nothing is pulled or pushed, nothing is asked of GitHub, and the library's commit is the agent's", async () => {
   const box = setup();
   await box.fire(tick);
   await box.settle();
@@ -324,16 +325,6 @@ test('a wake refused for the budget tells the owner once, and commits nothing', 
   await box.stop();
 });
 
-test('a run that fails is still committed, and says so', async () => {
-  const box = setup();
-  box.watched.section = '## Leftovers\n- a';
-  await box.fire(tick);
-  box.wakes[0]?.end({ kind: 'failed', error: 'timed out' });
-  await box.settle();
-  expect(box.commits().at(-1)).toBe('tick: failed (snapshot changed)');
-  await box.stop();
-});
-
 test('schedules that say what they do: a line to the owner, a wake, a watch; other names are left to their owners', async () => {
   const box = setup();
   await box.schedules.set('nudge', { at: '2026-11-09T15:00:00Z' });
@@ -365,7 +356,6 @@ test('schedules that say what they do: a line to the owner, a wake, a watch; oth
   expect(box.wakes.map(({ request }) => request)).toEqual(['check the deploy']);
   box.wakes[0]?.end({ kind: 'done', reply: '' });
   await box.settle();
-  expect(box.commits().at(-1)).toBe('standing: ok');
   await box.stop();
 });
 

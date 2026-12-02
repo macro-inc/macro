@@ -7,13 +7,29 @@ import type {
   EmailThreadListNavigation,
 } from '@app/features/email-thread/context/email-thread-context';
 import { focusRestoredRow } from '@app/features/next-soup/actions/restore-row-focus';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
+import { isScopeInActiveBranch } from '@core/hotkey/utils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
 import type { Accessor } from 'solid-js';
 import { useEmailView } from './email-view-context';
 import type { EmailDataSourceItem } from './queries/use-email-query';
-import { useEmailReaderPane } from './reader-pane';
+import { type EmailReaderPane, useEmailReaderPane } from './reader-pane';
+
+/**
+ * The reader still has the keyboard, or nothing has taken it and its split
+ * is still the active one.
+ */
+function readerKeepsKeyboard(
+  pane: EmailReaderPane,
+  splitActive: boolean
+): boolean {
+  const active = document.activeElement;
+  if (!active || active === document.body) return splitActive;
+  if (active === document.documentElement) return splitActive;
+  return isScopeInActiveBranch(pane.hotkeyScope);
+}
 
 /** Keeps thread triage inside the Email view's filtered navigation stack. */
 export function useEmailDetailListNavigation(
@@ -24,6 +40,7 @@ export function useEmailDetailListNavigation(
   // Beside the list, the reader steps like the list cursor: the cursor moves
   // with it and each step replaces history instead of adding an entry.
   const pane = useEmailReaderPane();
+  const split = useSplitPanel();
   const inPane = pane !== undefined;
   const rowOf = (threadId: string) =>
     source
@@ -66,15 +83,23 @@ export function useEmailDetailListNavigation(
     open: (entity) => {
       if (entity.type !== 'email') return;
       const thread = { id: entity.id, fallbackName: entity.name };
-      if (!inPane) {
+      if (!pane) {
         openThread(thread, { keepActive: true });
         return;
       }
+      const keepsKeyboard = readerKeepsKeyboard(
+        pane,
+        split?.isPanelActive() ?? true
+      );
       const rowId = rowOf(entity.id);
       if (rowId !== undefined) {
         list.focus.set(rowId, { reason: 'programmatic' });
       }
-      openThread(thread, { replace: true, keepActive: true });
+      // The step was taken in the thread, whose view the next one replaces,
+      // so the next thread takes the keyboard as a row opened from the list
+      // does, unless it went elsewhere while the step waited (a send, a load).
+      const opened = openThread(thread, { replace: true, keepActive: true });
+      if (opened && keepsKeyboard) pane.requestFocus(entity.id);
     },
     onError: () => toast.failure('Unable to open the next or previous email'),
   });

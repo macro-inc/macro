@@ -12,8 +12,20 @@ const mocks = vi.hoisted(() => ({
   focus: vi.fn(),
   requestReaderFocus: vi.fn(),
   setAnchor: vi.fn(),
+  readerScopeActive: vi.fn(),
+  splitActive: vi.fn(),
 }));
 vi.mock('./email-view-context', () => ({ useEmailView: mocks.view }));
+vi.mock('@components/app/split-layout/layoutUtils', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@components/app/split-layout/layoutUtils')
+  >()),
+  useSplitPanel: () => ({ isPanelActive: mocks.splitActive }),
+}));
+vi.mock('@core/hotkey/utils', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@core/hotkey/utils')>()),
+  isScopeInActiveBranch: mocks.readerScopeActive,
+}));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: mocks.failure },
 }));
@@ -22,7 +34,10 @@ vi.mock(
   async () => await import('@app/components/list/use-list-detail-navigation')
 );
 const disposals: (() => void)[] = [];
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.splitActive.mockReturnValue(true);
+});
 afterEach(() => {
   for (const dispose of disposals.splice(0)) dispose();
 });
@@ -320,6 +335,7 @@ describe('thread navigation in the reading pane', () => {
       return true;
     });
     mocks.focus.mockClear();
+    mocks.requestReaderFocus.mockClear();
     mocks.open.mockReturnValue(false);
 
     navigateBack?.();
@@ -346,5 +362,76 @@ describe('thread navigation in the reading pane', () => {
     setRows(['a', 'b', 'c']);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(mocks.focus).not.toHaveBeenCalled();
+  });
+
+  it('hands the keyboard to the thread j opens', async () => {
+    const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
+    navigation.next();
+    await vi.waitFor(() =>
+      expect(mocks.requestReaderFocus).toHaveBeenCalledExactlyOnceWith('c')
+    );
+  });
+
+  it('hands the keyboard to the thread a done moves on to', async () => {
+    const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
+    const archiveThread = vi.fn(() => true);
+
+    await expect(navigation.markDone(archiveThread)).resolves.toBe(true);
+
+    expect(mocks.open).toHaveBeenCalledExactlyOnceWith(
+      { id: 'c', fallbackName: 'c' },
+      { replace: true, keepActive: true }
+    );
+    expect(mocks.requestReaderFocus).toHaveBeenCalledExactlyOnceWith('c');
+  });
+
+  it('leaves the keyboard where it went while the step waited', async () => {
+    const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
+    const elsewhere = document.body.appendChild(
+      document.createElement('input')
+    );
+    disposals.push(() => elsewhere.remove());
+    elsewhere.focus();
+
+    navigation.next();
+
+    await vi.waitFor(() => expect(mocks.open).toHaveBeenCalledOnce());
+    expect(mocks.requestReaderFocus).not.toHaveBeenCalled();
+  });
+
+  it('leaves the keyboard to the split that was clicked while the step waited', async () => {
+    const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
+    mocks.splitActive.mockReturnValue(false);
+
+    navigation.next();
+
+    await vi.waitFor(() => expect(mocks.open).toHaveBeenCalledOnce());
+    expect(mocks.requestReaderFocus).not.toHaveBeenCalled();
+  });
+
+  it('hands the keyboard on while the reader still has it', async () => {
+    const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
+    const button = document.body.appendChild(document.createElement('button'));
+    disposals.push(() => button.remove());
+    button.focus();
+    mocks.readerScopeActive.mockImplementation(
+      (scope: string) => scope === 'email-reader'
+    );
+
+    navigation.next();
+
+    await vi.waitFor(() =>
+      expect(mocks.requestReaderFocus).toHaveBeenCalledExactlyOnceWith('c')
+    );
+  });
+
+  it('leaves the keyboard alone when the pane cannot show the thread', async () => {
+    const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
+    mocks.open.mockReturnValue(false);
+
+    await navigation.navigate(1);
+
+    expect(mocks.open).toHaveBeenCalledOnce();
+    expect(mocks.requestReaderFocus).not.toHaveBeenCalled();
   });
 });
