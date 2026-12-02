@@ -27,8 +27,9 @@ const REFRESH: Duration = Duration::from_secs(60);
 /// PostHog's US ingestion origin, used when `POSTHOG_HOST` is unset.
 const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 
-/// The PostHog client this service's flags (the Outlook sync's and
-/// `contacts-list-writes`) are read with, or `None` without a project key,
+/// The PostHog client this service's flags (the Outlook sync's,
+/// `contacts-list-writes`, and agent mailboxes' `enable-agent-teammates`) are
+/// read with, or `None` without a project key,
 /// which leaves every flag off.
 pub fn posthog(config: &Config) -> anyhow::Result<Option<PostHogFeatureFlags>> {
     posthog_client(

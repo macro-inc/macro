@@ -7,7 +7,6 @@ import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import {
   changesSince,
   checkQuiet,
-  migrateLegacy,
   recover,
   rescue,
   resumeOn,
@@ -87,7 +86,7 @@ const area = (
   const jobs = jobStore({
     disk,
     join,
-    directory: 'state/jobs',
+    directory: '.jobs',
     locks: 'run/jobs',
     lock: freeLock,
   });
@@ -673,7 +672,11 @@ test('the acknowledgement leaves a receipt under the wake that handed the job ov
       join,
       trace: (_name, run) =>
         run({ set: () => undefined, traceparent: () => undefined }),
-      state: { run: (owner: string) => `run/${owner}`, jobs: 'state/jobs' },
+      state: {
+        run: (owner: string) => `run/${owner}`,
+        jobs: 'state/jobs',
+        jobFiles: '.jobs',
+      },
       macro: async () => {
         throw new Error('no Macro in this test');
       },
@@ -701,56 +704,14 @@ test('what a wake is shown says where each job stands, in line', async () => {
     ack: 'On it.',
   });
   await context.work.start({ task: 't', label: 'b' });
-  await context.disk.write('state/jobs/broken.json', '{');
+  await context.disk.write('.jobs/broken.md', '---\nid: [\n---\n');
   expect(await context.work.inFlight()).toBe(
     [
       '- j1 "a" (for channel dm1): queued, 1st in line; no update yet',
       '- j2 "b" (nobody waiting): queued, 2nd in line; no update yet',
-      '- unreadable job files, not run: broken',
+      "- job file .jobs/broken.md can't be read, so it isn't run: the header isn't YAML: YAML Parse error: Unexpected token. Fix the file so it is a job again.",
     ].join('\n')
   );
-});
-
-test('jobs from before digests move into digests once, in their place, and their schedules go', async () => {
-  const context = area();
-  await context.schedules.set('later-old1', {
-    at: start,
-    why: 'old one',
-    data: { wake: 'do the old thing', traceparent: context.spans.traceparent },
-  });
-  await context.schedules.set('quiet-later-old1', { at: start });
-  await context.schedules.set('later-done', {
-    at: start,
-    data: { wake: 'finished already' },
-  });
-  await context.schedules.set('standup', { every: '1d' });
-  await context.disk.write(
-    'run/later/tasks/later-old1/task.json',
-    JSON.stringify({
-      id: 'later-old1',
-      label: 'old one',
-      channelId: 'dm1',
-      queuedAt: '2026-01-05T09:00:00Z',
-    })
-  );
-  await context.disk.write(
-    'run/later/tasks/later-done/run.json',
-    JSON.stringify({ status: 'finished' })
-  );
-  expect(await migrateLegacy(context)).toBe(1);
-  const moved = await digestOf(context, 'later-old1');
-  expect(moved.status).toBe('queued');
-  expect(moved.request).toBe('do the old thing');
-  expect(moved.asker).toEqual({ channelId: 'dm1' });
-  expect(moved.queuedAt).toBe('2026-01-05T09:00:00Z');
-  expect((await context.schedules.list()).map(({ name }) => name)).toEqual([
-    'standup',
-  ]);
-  expect(
-    await context.disk.exists('run/later/tasks/later-old1/task.json')
-  ).toBe(false);
-  // Once: nothing is left to move.
-  expect(await migrateLegacy(context)).toBe(0);
 });
 
 test('what changed among the digests becomes commits to ask for', async () => {
@@ -983,11 +944,17 @@ test('a task write that fails is tried again next time; at boot, ended jobs are 
 test('a job file whose digest names another job is unreadable, never run', async () => {
   const context = area();
   await context.work.start({ task: 't', label: 'a' });
-  const text = context.disk.files.get('state/jobs/j1.json') ?? '';
-  await context.disk.write('state/jobs/j9.json', text);
+  const text = context.disk.files.get('.jobs/j1.md') ?? '';
+  await context.disk.write('.jobs/j9.md', text);
   const { digests, invalid } = await context.jobs.list();
   expect(digests.map(({ id }) => id)).toEqual(['j1']);
-  expect(invalid).toEqual(['j9']);
+  expect(invalid).toEqual([
+    { id: 'j9', error: 'its header names job j1, not j9' },
+  ]);
+  // Never overwritten: a change to it says why it can't.
+  expect(context.jobs.change('j9', (digest) => digest)).rejects.toThrow(
+    "its file can't be read"
+  );
 });
 
 test('after a restart, a run that had given a final "failed" is failed, not run again', async () => {
@@ -1064,20 +1031,6 @@ test('an answer to an older blocker never resumes a job now waiting on a newer o
   });
   expect(answered).toBeUndefined();
   expect((await digestOf(context, 'j1')).answers).toEqual([]);
-});
-
-test('an old job whose place in line cannot be read still moves, queued now', async () => {
-  const context = area();
-  await context.schedules.set('later-old2', {
-    at: start,
-    data: { wake: 'do it' },
-  });
-  await context.disk.write(
-    'run/later/tasks/later-old2/task.json',
-    JSON.stringify({ id: 'later-old2', label: 'old', queuedAt: 'unknown' })
-  );
-  expect(await migrateLegacy(context)).toBe(1);
-  expect((await digestOf(context, 'later-old2')).queuedAt).toBe(start);
 });
 
 test('a boot whose start-up work failed tries again until it has all worked', async () => {

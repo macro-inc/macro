@@ -8,7 +8,11 @@ import {
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
 import { openCodeConfig } from '../../capabilities/captcha/opencode.ts';
 import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
-import { tickRequest } from '../../capabilities/heartbeat/prompt.ts';
+import {
+  lateLine,
+  lateRequest,
+  tickRequest,
+} from '../../capabilities/heartbeat/prompt.ts';
 import {
   introduce,
   known,
@@ -90,6 +94,16 @@ test('wake requests', () => {
   expect(
     tickRequest({ notes: 'state/memory/shared/notes.md', repository: false })
   ).toMatchSnapshot('heartbeat tick, repository fine');
+  const late = {
+    due: '2026-11-09T11:40:00Z',
+    now: Temporal.Instant.from('2026-11-09T15:00:00Z'),
+  };
+  expect(
+    lateRequest({ request: 'Call the dentist back.', ...late })
+  ).toMatchSnapshot('late scheduled wake');
+  expect(lateLine({ text: 'The twilio thing.', ...late })).toMatchSnapshot(
+    'late line to the owner'
+  );
   expect(
     request(
       { task: 'Summarize the launch doc.', label: 'launch summary' },

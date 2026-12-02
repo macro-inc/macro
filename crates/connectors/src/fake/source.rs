@@ -323,6 +323,15 @@ impl Source for FakeSource {
 
         Ok(())
     }
+
+    /// Closing is removing: the fake holds no provider grant.
+    async fn close(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), rootcause::Report> {
+        self.remove(user, key).await
+    }
 }
 
 #[async_trait::async_trait]

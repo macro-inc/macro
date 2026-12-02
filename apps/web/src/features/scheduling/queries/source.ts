@@ -8,6 +8,7 @@ import type { Accessor } from 'solid-js';
 import type { SchedulingSource } from '../context/scheduling-context';
 import { bookingAbandoned } from '../core/booking-list';
 import {
+  type Booking,
   newDefaultBookingLink,
   newSchedule,
   type SchedulingProfile,
@@ -26,6 +27,28 @@ function schedulingProfileQueryOptions(
       (await throwOnErr(() => schedulingClient.settings(teamId))).profile,
     retry: false,
   });
+}
+
+const SETTLING_MS = 30_000;
+const processingSince = new WeakMap<object, number>();
+
+/**
+ * The host's calendar hears of a booking's change before the booking's own
+ * status is saved, so a read it prompts can still find the booking processing:
+ * read again until it settles, as its receipt does. One still processing after
+ * that is stuck until recovery, whose calendar write refreshes the list again,
+ * so it is read only once a minute.
+ */
+function bookingsRefetchInterval(query: {
+  state: { data?: Booking[] };
+}): number | false {
+  if (!query.state.data?.some((booking) => booking.status === 'processing')) {
+    processingSince.delete(query);
+    return false;
+  }
+  const since = processingSince.get(query) ?? Date.now();
+  processingSince.set(query, since);
+  return Date.now() - since < SETTLING_MS ? 2000 : 60_000;
 }
 
 /**
@@ -69,6 +92,9 @@ function schedulingBookingsQueryOptions(
       (await throwOnErr(() => schedulingClient.bookings(teamId, { from, to })))
         .bookings,
     retry: false,
+    // Calendar refreshes read the list again under open rows and menus.
+    reconcile: 'id',
+    refetchInterval: bookingsRefetchInterval,
   });
 }
 
@@ -137,10 +163,12 @@ export function createSchedulingSource(
   };
   return {
     profile: () => (profile.isSuccess ? profile.data : undefined),
-    bookings: () => (bookings.isSuccess ? bookings.data : []),
+    bookings: () => (bookings.isPending ? [] : (bookings.data ?? [])),
     loading: () => profile.isPending || (loadBookings() && bookings.isPending),
+    // A failed background refresh leaves the bookings it read before on screen.
     error: () =>
-      profile.isError || (loadBookings() && bookings.isError)
+      profile.isError ||
+      (loadBookings() && bookings.isError && bookings.data === undefined)
         ? profile.isError
           ? 'Calendar scheduling could not be loaded. Check your connection and try again.'
           : 'Bookings could not be loaded. Try a shorter date range or check your connection.'
