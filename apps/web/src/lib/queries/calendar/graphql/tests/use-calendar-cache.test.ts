@@ -165,6 +165,66 @@ describe('useCalendarCache sync status', () => {
   });
 });
 
+describe('useCalendarCache on becoming visible', () => {
+  let visibility: DocumentVisibilityState = 'visible';
+  const show = async (state: DocumentVisibilityState) => {
+    visibility = state;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  beforeEach(() => {
+    visibility = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  it('resyncs nothing after a short hidden spell; pokes kept it current', async () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.markStale.mockClear();
+
+    await show('hidden');
+    await vi.advanceTimersByTimeAsync(60_000);
+    await show('visible');
+    // A second visible event without hiding first changes nothing either.
+    await show('visible');
+    expect(mocks.markStale).not.toHaveBeenCalled();
+    expect(mocks.fetchPage).toHaveBeenCalledOnce();
+  });
+
+  it('resyncs once after the tab was hidden for five minutes', async () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.markStale.mockClear();
+
+    await show('hidden');
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await show('visible');
+    expect(mocks.markStale).toHaveBeenCalledExactlyOnceWith('visible');
+    expect(mocks.fetchPage).toHaveBeenCalledTimes(2);
+
+    await show('visible');
+    expect(mocks.markStale).toHaveBeenCalledOnce();
+  });
+
+  it('counts a tab that mounts hidden as hidden since then', async () => {
+    visibility = 'hidden';
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    mocks.markStale.mockClear();
+    await show('visible');
+    expect(mocks.markStale).toHaveBeenCalledExactlyOnceWith('visible');
+  });
+});
+
 it('keeps hearing creates settle while the cache is paused', () => {
   mocks.fetchPage.mockResolvedValue(page('READY'));
   const paused = host();
