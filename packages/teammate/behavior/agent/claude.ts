@@ -17,22 +17,23 @@ import {
   type ScreenDriver,
 } from './computer.ts';
 import type { Guard } from './guard.ts';
+import { packagedPlugin } from './skills.ts';
 import { passthrough, type Trace } from './trace.ts';
 import {
+  capabilityServer,
   capabilityTools,
   endedEntry,
   mainLoopHeader,
   type Profile,
   spannedWakes,
   startedEntry,
+  timedOutPrefix,
   toolGate,
   toolMaskedAttribute,
   type WakeTool,
   wakePrompt,
 } from './wake.ts';
 
-/** The name of the agent's own MCP server, which no server it is given may take. */
-export const capabilityServer = 'agent';
 const server = capabilityServer;
 
 /**
@@ -149,7 +150,7 @@ export const agentClaude = ({
   /** How many times this process was stopped so far (`processStops`), so a desktop call that a take-over froze says so. */
   readonly processStopped?: () => number;
   /** Told each wake's id as it starts, with its event (`wakes.ts`). */
-  readonly started?: (event: EventContext, id: string) => void;
+  readonly started?: (event: EventContext, id: string) => void | Promise<void>;
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
   readonly shownInRequest?: readonly string[];
 }): Agent =>
@@ -165,7 +166,8 @@ export const agentClaude = ({
         tools: [sdkTool(runScript), sdkTool(describe)],
       });
 
-      const { budgetUsd, timeoutMs, cwd, directories } = profile(event);
+      const { budgetUsd, timeoutMs, maxTurns, cwd, directories } =
+        profile(event);
       const env = mainLoop(
         Object.fromEntries(
           Object.entries(await environment()).flatMap(([name, value]) =>
@@ -199,6 +201,7 @@ export const agentClaude = ({
             cwd,
             additionalDirectories: [...directories],
             maxBudgetUsd: budgetUsd,
+            ...(maxTurns === undefined ? {} : { maxTurns }),
             abortController: abort,
             env,
             pathToClaudeCodeExecutable: claude(),
@@ -218,6 +221,8 @@ export const agentClaude = ({
             },
             // Only what is passed here: the machine's own Claude settings belong to its user's sessions.
             settingSources: [],
+            // Skills the package ships, and nothing from the machine's or the repository's own.
+            plugins: [{ type: 'local', path: packagedPlugin }],
             hooks: {
               PreToolUse: [
                 {
@@ -323,7 +328,7 @@ export const agentClaude = ({
             ms: timeoutMs,
           })
         );
-        return { kind: 'failed', error: `timed out after ${timeoutMs}ms` };
+        return { kind: 'failed', error: `${timedOutPrefix}${timeoutMs}ms` };
       } finally {
         cancel();
         await gate.settle();

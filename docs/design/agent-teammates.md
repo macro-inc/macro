@@ -20,7 +20,7 @@ memory).
 | Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and, in Macro-credits mode, its Anthropic gateway access. The key and repo token rotate with each generation. |
 | Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). Deleted when the agent is removed; the account stays deactivated. |
 | Runtime | `packages/muppet` | Behaviors, event sources, typed capability modules, the code mode, the Claude Code agent. Pure: IO comes from an injected context. |
-| The agent's code | `packages/teammate`, in the agent's `node_modules` | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, mailbox (its own email). |
+| The agent's code | `packages/teammate`, in the agent's `node_modules` | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, vaultCredentials (vault items as API tokens), mailbox (its own email), telemetry (its own recent spans). |
 | Image | `nix/macro-box` | The agent service (a hardened system unit), its launcher, Claude Code, Chromium, Xvnc, ffmpeg, PulseAudio, bubblewrap, xclip, computer-use-linux, OpenCode (the CAPTCHA solver). |
 
 ## The repo
@@ -36,8 +36,15 @@ create/ensure/delete, holds a per-repo Postgres advisory lock (a session of
 its own, released when it closes), so two replicas never write one repo at
 once. git lockfiles on EFS stay as a second guard.
 
-The agent commits after every wake, pulls with `--rebase`, and pushes `main`.
-A rebase conflict aborts, keeps the local commits and tells the owner once.
+The agent commits its own changes itself, often, with Conventional Commit
+messages (the `git` capability's `commit` and `push`, under the repository's
+git lock). The library commits only what it writes (jobs, digests, each
+area's records under `state/`, and `.migrations/`, the brain migrations it staged or answered, an adapted `main.ts` with them; never the agent's other notes or code), in paced
+batches. Syncing `main` fetches, replays local commits onto the remote's in a
+worktree of its own and moves the live checkout with `reset --keep`, so the
+agent's uncommitted work stays put. A replay that conflicts, or an owner's
+change to a file the agent hasn't committed, keeps the local commits and
+tells the owner once. Nothing is ever force-pushed or stashed.
 `state/memory/` and `state/private/` are committed; `state/run/` is volatile
 and ignored, and `state/log/` stays on the computer (traces keep the record).
 Team admins and owners can read the repo with their Macro credential.
@@ -121,22 +128,49 @@ by polling. Items the agent created are usable at once; shared ones need the
 owner's approval once. No value reaches the model, logs, traces or disk. Each
 call carries the wake id as `X-Macro-Agent-Session-Id`.
 
+The `vaultCredentials` capability lets the agent's own code use an item as
+an API token without holding it. It needs `enable-agent-teammates` and
+`enable-passwords-v1` on the agent's creator (enforced by the vault).
+`httpRequest`, `socketConnect` and `socketListen` run in the agent's own process,
+which fetches the value with its key (`POST …/items/{item}/credential` with
+`X-Macro-Credential-Delivery: 1`, which the relay strips from scripts),
+keeps it in memory for at most 60 s, and sends it only over https or wss to
+the item's pinned hosts, following no redirect. An item is pinned when the
+agent stores it (`use`) or on its first use; only a person can clear a pin.
+A fetch between wakes (a listener's) carries the run id the process mints at
+start as `X-Macro-Agent-Run-Id`. Listeners are declared in the agent's
+memory, ack each message and wake the agent per message (at most 3 per
+agent, 200 wakes each per day); `passwords.credential.changed` drops a cached
+value at once, and a revoked item stops its listener. The browser's
+`saveToVault` reads a field by its snapshot ref in the agent's process and
+stores it, so a token a page shows never reaches the model.
+
 ## Telemetry
 
-`@macro-inc/observability/server` exports OTLP when the computer sets the
-standard `OTEL_EXPORTER_OTLP_*` variables. The start is an `agent.start`
+The teammate's own tracer provider (`behavior/context/telemetry.ts`, under
+`@macro-inc/observability`'s `Telemetry` facade) exports OTLP when the
+computer sets the standard `OTEL_EXPORTER_OTLP_*` variables (its own spans,
+and what the agent keeps of them, are below). The start is an `agent.start`
 span from the image's `start-agent` (its steps, which it times in
 `MACRO_LAUNCH_TIMINGS`, are `agent.launch.*`) to a healthy boot, with a
 child per step, in the computer's setup trace when the image passes
 `MACRO_SETUP_TRACEPARENT`; wakes stay traces of their own. A wake is an
 `agent.wake` span (event, wake id, outcome, cost, turns); each script is an
 `agent.capability_script` span whose context reaches the script's process.
-There, `agent.capability_script.exec` (outcome, and on failure why:
-`type_errors`, `no_main`, `load_failed` or `threw`) has a child for
-building the context (`agent.capability_script.context`) and one for the
-script's type check (`agent.capability_script.check`: passed or type
-errors, and how many), whose `agent.script_checker.build` child is the
-cold start every script pays before its first call.
+Its first child is the script's type check (`agent.capability_script.check`:
+passed or type errors, and how many), done in the agent's process by a
+checker on a thread of its own, built and warmed after the start
+(`agent.script_checker.build` and `.warm`), so a check costs only the
+script. A script with type errors never starts a process. One that passes
+runs in the script's process unchecked, if its text hashes to what was
+checked (`MUPPET_SCRIPT_CHECKED`); otherwise that process checks it, cold,
+as it does when the agent's check fails or takes over a minute (that
+checker is then stopped, and the next check makes another). The check and
+the run share the script's timeout.
+There, `agent.capability_script.exec` (outcome, whether it was checked
+before, and on failure why: `type_errors`, `no_main`, `load_failed` or
+`threw`) has a child for building the context
+(`agent.capability_script.context`).
 A message the screen queues keeps the screen span's `traceparent`, and its
 reply run is a `chat.turn` span in that trace (last message and channel
 ids, DM or thread, messages, how long they waited, `posted` or
@@ -161,11 +195,45 @@ authentication service beside the intake (`dev`, `prod`, `local`).
 Each message the listener screens is a `chat.screen` span (message and
 channel ids, verdict and its reason category (`own`, `bot`, `no_sender`,
 `dm`, `mention`, `screen`, `screen_failed`), and each probability by
-question, never the text), and each drop of the events
-stream a `chat.events.reconnect` span from the drop until the stream reopens
+question, never the text). A message from the live events stream carries
+a `traceparent` in the trace of the request that posted it (the stream sends
+one only to agent teammates, from a `webhook.stream.deliver` span), so its
+`chat.screen` joins the sender's trace and one trace runs from the send to the
+reply; one caught up from history, or whose trace isn't sampled, starts its
+own. Each drop of the events
+stream is a `chat.events.reconnect` span from the drop until the stream reopens
 (at most a minute, `chat.events.reopened` false if it is still down), with the
 process's running count.
 The agent's account appears only as a hash.
+
+The agent's process also keeps a summary of each of its finished spans
+(ids, timings, outcomes, a failure's class, never its message, and only
+id-like attributes: a string with whitespace in it, or over 256 characters,
+is content and is left out) in a ring of the last 30 minutes, which the agent reads with the `telemetry` capability;
+a script reads the agent's ring over the relay. The ring holds the agent
+process's spans: a script's own (its exec, its calls) stay in the script's
+process for now. A failure the ring sees (a script's run that failed: its
+class on `agent.capability_script`), and a handler or wake that threw or ran
+out of time (a wake the budget refused isn't one), is recorded in a file a
+day under `state/memory/telemetry/failures/`: what failed, its class, our
+own fixed words for it, its trace, span and wake ids, never the error's
+text. A span the ring can't copy, or a watcher of it that throws, goes to
+the failures log; neither ever fails the work the span was around.
+
+A failed script may then wake the agent to diagnose it (`capabilityFailures`,
+a short wake: $0.50 and 8 turns; each decision is an `agent.diagnosis` span,
+a child of the span that failed, and the wake it starts is under it, as
+`agent.diagnosis.wake`, so the failure and its diagnosis are one trace): once the wake it happened in has ended (or no wake could still be
+running), and only if that wake didn't go on to run a script that worked;
+at most once an hour per kind and class (every script is
+`RunCapabilityScript`) and six times a day; never once the day has spent 80%
+of its cap; never for a diagnosis's own failure. What came of each failure
+is a line beside it, dated when it was decided. After two weeks, the
+heartbeat's prune folds the failures' day files, and the wakes digest's,
+into one line per day and kind in `state/memory/telemetry/daily.jsonl`
+(counts by what and outcome, and the wakes' cost), and removes them. A day
+whose fold fails keeps its detail for the next prune, the rest of the prune
+still runs, and the prune then fails, which the tick logs.
 
 ## Defaults, for review
 

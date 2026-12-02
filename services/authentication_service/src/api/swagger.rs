@@ -70,8 +70,8 @@ use model::authentication::{
 };
 use model::response::{EmptyResponse, ErrorResponse, UserTokensResponse};
 use model::user::{
-    Language, ProfilePictureQueryParams, ProfilePictures, PutUserNameQueryParams, UserLanguage,
-    UserName, UserNames, UserProfilePicture,
+    AccountStatus, Language, ProfilePictureQueryParams, ProfilePictures, PutUserNameQueryParams,
+    UserLanguage, UserName, UserNames, UserProfilePicture,
 };
 
 #[derive(OpenApi)]
@@ -274,6 +274,7 @@ use model::user::{
                         crate::api::user::agent_setup::AgentSetupResponse,
                         PutUserNameQueryParams,
                         UserName,
+                        AccountStatus,
                         UserLanguage,
                         Language,
                         UserNames,
@@ -391,6 +392,8 @@ use model::user::{
                         team_agents::domain::models::TeamAgent,
                         team_agents::domain::models::TeamAgents,
                         team_agents::domain::models::TeamAgentStatus,
+                        team_agents::domain::activity::Activity,
+                        team_agents::domain::activity::ActivityKind,
                         team_agents::domain::models::CreateTeamAgent,
                         team_agents::domain::voice::AgentVoice,
                         hosted_runtimes::domain::models::ComputerStatusKind,

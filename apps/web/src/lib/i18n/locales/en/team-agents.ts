@@ -65,6 +65,7 @@ export default {
   statusSetupFailed: 'Setup failed',
   statusOffline: 'Offline',
   statusNotRunning: 'Not running',
+  statusRemoved: 'Removed',
   retrySetup: 'Retry',
   retryFailed: "Couldn't retry setting up {{name}}. Try again.",
   readyNotice: '{{name}} is ready',
@@ -79,9 +80,12 @@ export default {
   dmSetupFailed: "{{name}} isn't running: setup failed.",
   dmOffline: "{{name}} isn't running: its computer is offline.",
   dmNotRunning: "{{name}} isn't running right now.",
+  dmRemoved:
+    "This agent was removed from the team. It won't answer messages here.",
   remove: 'Remove agent',
   removeTitle: 'Remove {{name}}?',
-  removeBody: "Its computer and files are deleted. This can't be undone.",
+  removeBody:
+    "Its computer, mailbox and workspace are deleted, and its connected apps are disconnected. What it shared stays. This can't be undone.",
   removeConfirm: 'Remove',
   removeFailed: "Couldn't remove {{name}}. Try again.",
   connectClaudeTitle: 'Connect {{name}} to your Claude plan',

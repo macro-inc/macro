@@ -14,6 +14,7 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { passthrough, type Trace } from '../../agent/trace.ts';
 import type { Acknowledged, Work, WorkRequest } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
+import { AlreadyAnswered } from '../chat/receipts.ts';
 import type { Committer } from '../heartbeat/committer.ts';
 import {
   acknowledged,
@@ -70,7 +71,9 @@ export const deliver = async (
       text
     );
     return { status: 'posted', messageId };
-  } catch {
+  } catch (error) {
+    // A reply run that already answered there: that answer was the one.
+    if (error instanceof AlreadyAnswered) return { status: 'none' };
     return { status: 'failed' };
   }
 };
@@ -201,16 +204,20 @@ export const later = ({
  * once. You work on one task at a time: a task handed over while another
  * runs waits its turn, and `listLater` says where it is in line.
  *
- * Use it for anything longer than a lookup, and for anything on your
- * computer (the browser, a CAPTCHA, the desktop): a reply run or a call only
- * talks, and is ended after a few minutes. `task` must stand alone (what
- * was asked, by whom, the facts you found, what done looks like), because
- * the run that does it won't remember this one. `label` is a few words
+ * Use it for anything longer than a few quick reads, first, before looking
+ * anything up, and for anything on your computer (the browser, a CAPTCHA,
+ * the desktop): a reply run or a call only talks, and is ended after a few
+ * minutes. `task` must stand alone (what was asked, by whom, the facts you
+ * already have, what done looks like), because the run that does it won't
+ * remember this one. `label` is a few words
  * naming it. With `channelId`, and `root` for a thread, the run reports back
  * there, and `ack` is required: the line saying you're on it (or that it is
  * next, after what you are doing now), which is posted there for you only
- * once the task is saved. Don't post your own. `ack` in the result says
- * whether it got there.
+ * once the task is saved. Don't post your own: a reply run answers once, so
+ * a post of yours after it is refused, and an ack after yours is not posted.
+ * `ack` in the result says whether it got there ('none' when you had
+ * already answered there). Handing over several tasks in one place, name
+ * them all in the first one's `ack`: only that one is posted.
  */
 export const doLater = async (
   { work }: Pick<LaterContext, 'work'>,

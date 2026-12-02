@@ -41,8 +41,9 @@ pub trait TeamAgentRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Delete the agent's `team_agents` row, so nothing admits it as an
-    /// agent any more. Its account and everything it owns stay; nothing
-    /// references the row.
+    /// agent any more, and mark its account deactivated (`"User"."deactivatedAt"`,
+    /// which names lists show as `deactivated`). Its account and everything it
+    /// owns stay; nothing references the row.
     fn remove_seat(
         &self,
         user_id: &MacroUserIdStr<'_>,

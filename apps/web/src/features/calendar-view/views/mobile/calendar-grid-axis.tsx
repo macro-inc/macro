@@ -37,6 +37,7 @@ export function MobileCalendarGridAxis(props: {
               {(label) => (
                 <div
                   class="absolute inset-x-0 text-right"
+                  classList={{ invisible: axis.coveredByNow(label()) }}
                   style={{
                     top: `${label().top}px`,
                     height: `${label().height}px`,

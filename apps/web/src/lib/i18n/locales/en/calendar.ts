@@ -79,7 +79,7 @@ export default {
   searchLoading: 'Searching events…',
   searchUntitled: 'Untitled event',
   searchFind: 'Find an event',
-  searchHint: 'Type at least 3 characters to search events.',
+  searchHint: "Type part of an event's title.",
   searchEmpty: 'No matching events',
   searchNoResults: 'No calendar events found for “{{query}}”.',
   searchFailed: 'Could not search events.',
