@@ -95,6 +95,11 @@ choices `runSchedule` replays it from.
 - **A known violation it no longer finds.** The change fixed it: delete its
   entry.
 
+The exploration parts run in separate files and can't see each other's
+findings, so the scripts are what prove a known violation is still there: give
+every entry that isn't `deep` a script that shows it. A `deep` entry is checked
+by hand, from a `HANDOVER_CHECKER_DEEP` run's report.
+
 A violation is known when an entry has the same symptom and no more faults. A
 fault is named with whether it hit a page with an engine (`owner`) and counted
 as often as it happened, but a listed symptom still hides the same symptom under
