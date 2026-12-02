@@ -270,21 +270,6 @@ export const upcoming = ({
   ),
 ];
 
-const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
 const twoDigits = (value: number): string => value.toString().padStart(2, '0');
 
 /** When, on the owner's clock: `soon`, `at 14:30`, `tomorrow 09:00`, `Tue 09:00` or `Dec 9`. */
@@ -300,8 +285,13 @@ export const whenText = (
   const days = today.until(then.toPlainDate(), { largestUnit: 'days' }).days;
   if (days === 0) return `at ${time}`;
   if (days === 1) return `tomorrow ${time}`;
-  if (days < 7) return `${weekdays[then.dayOfWeek - 1] ?? ''} ${time}`;
-  return `${months[then.month - 1] ?? ''} ${then.day}`;
+  if (days < 7)
+    return `${at.toLocaleString('en-US', { weekday: 'short', timeZone })} ${time}`;
+  return at.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone,
+  });
 };
 
 /** How many words of a label the idle line keeps, so its time always fits. */

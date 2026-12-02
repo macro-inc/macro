@@ -248,6 +248,23 @@ test('idle, the line says what is next: a queued job or an owner’s schedule, n
       guard
     )
   ).toBe('Next: book, at 15:30');
+  // Further out, the weekday and then the date, on the agent's clock.
+  expect(
+    idleLine(
+      [{ label: 'Book', at: Temporal.Instant.from('2026-12-04T23:30:00Z') }],
+      now,
+      'America/New_York',
+      guard
+    )
+  ).toBe('Next: book, Fri 18:30');
+  expect(
+    idleLine(
+      [{ label: 'Book', at: Temporal.Instant.from('2026-12-20T03:00:00Z') }],
+      now,
+      'America/New_York',
+      guard
+    )
+  ).toBe('Next: book, Dec 19');
 });
 
 /** A publisher against fakes: every post, model call, spend and span is kept. */
