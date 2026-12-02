@@ -3,7 +3,12 @@ import { throwOnErr } from '@core/util/result';
 import { notificationServiceClient } from '@service-notification/client';
 import type { AgentSessionNotificationKind } from '@service-notification/generated/schemas/agentSessionNotificationKind';
 import type { AgentSessionNotificationSettingsResponse } from '@service-notification/generated/schemas/agentSessionNotificationSettingsResponse';
-import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
+import {
+  queryOptions,
+  useIsMutating,
+  useMutation,
+  useQuery,
+} from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { queryClient } from '../client';
 import { notificationKeys } from './keys';
@@ -19,6 +24,9 @@ export const ALL_AGENT_SESSION_NOTIFICATION_KINDS = [
 // offline change must fail and roll back instead of waiting.
 const SETTINGS_NETWORK_MODE = 'always';
 const MUTATION_KEY = ['notification', 'agent-session-settings'] as const;
+// Writes run one at a time, in the order chosen, so a slow earlier write
+// never lands after a later one.
+const MUTATION_SCOPE = { id: 'notification-agent-session-settings' };
 
 async function fetchAgentSessionSettings() {
   const response = await throwOnErr(() =>
@@ -93,10 +101,38 @@ async function saveAgentSessionSettings({
   );
 }
 
+function isWriteFor(variables: unknown, sessionId: string) {
+  return (
+    typeof variables === 'object' &&
+    variables !== null &&
+    'sessionId' in variables &&
+    variables.sessionId === sessionId
+  );
+}
+
+/**
+ * Whether a later write for the session is still on its way. Its optimistic
+ * value is newer than this write's answer, so this write leaves the cache be.
+ */
+function laterWriteFor(sessionId: string) {
+  return (
+    queryClient.isMutating({
+      mutationKey: MUTATION_KEY,
+      predicate: (mutation) => isWriteFor(mutation.state.variables, sessionId),
+    }) > 1
+  );
+}
+
+/** How many settings writes are on their way, from any menu. */
+export function useAgentSessionNotificationSettingsWrites() {
+  return useIsMutating(() => ({ mutationKey: MUTATION_KEY }));
+}
+
 /** Replace one session's enabled kinds, optimistically. */
 export function useAgentSessionNotificationSettingsMutation() {
   return useMutation(() => ({
     mutationKey: MUTATION_KEY,
+    scope: MUTATION_SCOPE,
     networkMode: SETTINGS_NETWORK_MODE,
     mutationFn: saveAgentSessionSettings,
     onMutate: async ({ sessionId, enabled }: AgentSessionSettingsVariables) => {
@@ -108,9 +144,11 @@ export function useAgentSessionNotificationSettingsMutation() {
       return { previous };
     },
     onError: (_error, { sessionId }, context) => {
+      if (laterWriteFor(sessionId)) return;
       writeSessionSettings(sessionId, context?.previous);
     },
     onSuccess: (settings, { sessionId }) => {
+      if (laterWriteFor(sessionId)) return;
       writeSessionSettings(sessionId, settings);
     },
     onSettled: () => {

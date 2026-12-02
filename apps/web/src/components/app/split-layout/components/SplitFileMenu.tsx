@@ -623,7 +623,6 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
   const favoriteAction = makeFavoriteAction();
   const notificationSource = useGlobalNotificationSource();
   const channelSettings = useChannelNotificationSettings();
-  const agentSessionSettings = createAgentSessionNotificationSettings();
   const muteAction = makeMuteAction({
     notificationSource: () => notificationSource,
     channelSettings,
@@ -655,6 +654,10 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
       name: props.name,
       blockName: props.entityKind,
     });
+  });
+  // Only a session's own menu needs its settings; other blocks never load them.
+  const agentSessionSettings = createAgentSessionNotificationSettings({
+    active: () => menuEntity()?.type === 'agent_session',
   });
   const appearanceMenuItem = () => (
     <Show when={menuEntity()}>

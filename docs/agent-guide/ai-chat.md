@@ -1814,8 +1814,10 @@ people's notifications from this one, are unaffected. To verify, choose **Only
 when it needs me** on a session, prompt it and let the turn end: no `agent_session_settled` row reaches the inbox, while an
 `/ask` question in the same session still does. The choice is stored on the
 server (`GET /notification_settings/agent_sessions` lists them, `PUT
-/notification_settings/agent_sessions/{session_id}` sets one), so it shows the
-same after a reload or on another device. Programs read and set it with
+/notification_settings/agent_sessions/{session_id}` sets one, for a session
+you can see; any other answers 404), so it shows the same after a reload or on
+another device. The entry stays disabled while the settings load or while a
+change from any menu is saving. Programs read and set it with
 `AgentSession.notificationSettings()` and `setNotificationSettings()`.
 
 ## Tool calls waiting for the session owner

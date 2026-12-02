@@ -20,7 +20,8 @@ worker that sends email/mobile-push/websocket notifications.
   list, update to its own full set of kinds or back to inheriting, and reset;
   `sections.rs` for Chat section settings, `agent_sessions.rs` for a
   user's per-session agent notification settings: list, and replace one
-  session's enabled kinds),
+  session's enabled kinds, only for a session the user can see, checked by
+  `ping::outbound::entity_access::EntityAccessLinks`),
   `health.rs`.
 - The ingress worker reads Chat section membership through
   `channel_labels::outbound::section_membership`, wired in `main.rs`.

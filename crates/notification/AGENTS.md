@@ -44,7 +44,9 @@ through the same service.
   `agent_session_waiting_for_input`, and `ping` when the ping links to the
   session), stored as the kinds turned off in
   `user_agent_session_notification_setting`; a session with everything on
-  keeps no row. Ingress drops a recipient whose setting turns the kind off
+  keeps no row. A write is only for a session the user can see
+  (`AgentSessionVisibility` port); any other answers `UnknownSession`, as a
+  missing one does. Ingress drops a recipient whose setting turns the kind off
   (`ExclusionReason::DisabledForAgentSession`); it only narrows, since the
   account-level type preference and mute are separate exclusions. A tool
   approval request is a `agent_session_waiting_for_input` notification, so it

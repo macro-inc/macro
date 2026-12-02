@@ -2,15 +2,17 @@ import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { enableAgentSessionNotificationSettings } from '@core/constant/featureFlags';
+import { useIsAuthenticated } from '@core/context/user';
 import { catchToResult } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import { queryReadyGate } from '@queries/gate';
 import {
   useAgentSessionNotificationSettingsMutation,
   useAgentSessionNotificationSettingsQuery,
+  useAgentSessionNotificationSettingsWrites,
 } from '@queries/notification/agent-session-settings';
 import type { AgentSessionNotificationKind } from '@service-notification/generated/schemas/agentSessionNotificationKind';
-import { createMemo } from 'solid-js';
+import { type Accessor, createMemo } from 'solid-js';
 import {
   AGENT_SESSION_NOTIFICATION_KINDS,
   AGENT_SESSION_PRESET_KINDS,
@@ -23,6 +25,15 @@ export type AgentSessionNotificationView = {
   preset: NotificationPreset;
 };
 
+type AgentSessionNotificationSettingsOptions = {
+  /**
+   * Whether the caller may show a session's settings now, such as a menu
+   * whose subject is an agent session. The settings load only while it is
+   * true; without it they load whenever the feature is on.
+   */
+  active?: Accessor<boolean>;
+};
+
 const EVERYTHING: AgentSessionNotificationView = {
   enabled: new Set(AGENT_SESSION_NOTIFICATION_KINDS),
   preset: 'all',
@@ -32,11 +43,18 @@ const EVERYTHING: AgentSessionNotificationView = {
  * The viewer's notification settings for agent sessions, for menus, with
  * their writes. Each kind is on until turned off for a session.
  */
-export function createAgentSessionNotificationSettings() {
+export function createAgentSessionNotificationSettings(
+  options: AgentSessionNotificationSettingsOptions = {}
+) {
   const flag = useFeatureFlag(enableAgentSessionNotificationSettings);
-  const enabled = () => flag().enabled;
-  const query = useAgentSessionNotificationSettingsQuery(enabled);
+  const authenticated = useIsAuthenticated();
+  // The settings are the account's own: signed out, there are none to show.
+  const enabled = () => flag().enabled && authenticated() === true;
+  const query = useAgentSessionNotificationSettingsQuery(
+    () => enabled() && (options.active?.() ?? true)
+  );
   const mutation = useAgentSessionNotificationSettingsMutation();
+  const writes = useAgentSessionNotificationSettingsWrites();
 
   const sessions = createMemo(() => {
     const settings = new Map<string, AgentSessionNotificationView>();
@@ -83,7 +101,8 @@ export function createAgentSessionNotificationSettings() {
     enabled,
     /** Whether the stored settings have loaded; until then nothing is editable. */
     loaded: () => queryReadyGate(query),
-    pending: () => mutation.isPending,
+    /** A write from any menu is on its way; another waits until it lands. */
+    pending: () => writes() > 0,
     session,
     setSessionKinds,
     setSessionPreset: (

@@ -219,7 +219,13 @@ export function createSoupEntityActions(
   const copyAction = makeCopyAction();
   const favoriteAction = makeFavoriteAction();
   const channelSettings = useChannelNotificationSettings();
-  const agentSessionSettings = createAgentSessionNotificationSettings();
+  // A menu for chosen rows loads session settings only when one is a session.
+  const agentSessionSettings = createAgentSessionNotificationSettings({
+    active: () =>
+      options
+        .selectedEntities?.()
+        .some((entity) => entity.type === 'agent_session') ?? true,
+  });
   const muteAction = makeMuteAction({
     notificationSource: () => notificationSource,
     channelSettings,
