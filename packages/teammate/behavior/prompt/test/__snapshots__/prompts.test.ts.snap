@@ -441,6 +441,10 @@ Owner: "use the work email instead"
 If it changes what to do, change course. If it asks something, answer it where this task reports back."
 `;
 
+exports[`notes for a running wake: control taken 1`] = `"Ada took over your computer at 2026-11-30T12:00:00Z. Until they hand it back, your desktop and browser steps are refused. Carry on with what doesn't need the computer, or wait; don't reach the screen another way."`;
+
+exports[`notes for a running wake: control returned 1`] = `"The person who took over handed your computer back at 2026-11-30T12:05:00Z. They left a note: "logged you in". Look at the screen before you act on it: they may have changed what is open. Then carry on."`;
+
 exports[`notes for a running wake: tasks running now 1`] = `
 "## Tasks running now
 
@@ -731,18 +735,4 @@ doesn't depend on the answer.
 
 Prefer actions that can be undone. When you can't do something with what you
 have, say so plainly instead of guessing."
-`;
-
-exports[`a hand-back after a take-over cut work short: screen returned, wake 1`] = `
-"Alex Rivera has handed your computer back. While they had it, your desktop and browser steps were refused, so whatever you were doing on it stopped part way.
-
-They left a note: Signed you in to the bank.
-
-Look at the screen before you act on it: they may have changed what is open. Then carry on with what you were doing there, if it still needs doing, and say nothing about the take-over unless it changes something for someone."
-`;
-
-exports[`a hand-back after a take-over cut work short: screen returned without a name or note, wake 1`] = `
-"The person who took over has handed your computer back. While they had it, your desktop and browser steps were refused, so whatever you were doing on it stopped part way.
-
-Look at the screen before you act on it: they may have changed what is open. Then carry on with what you were doing there, if it still needs doing, and say nothing about the take-over unless it changes something for someone."
 `;

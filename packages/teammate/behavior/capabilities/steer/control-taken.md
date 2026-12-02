@@ -1,0 +1,1 @@
+{{driver}} took over your computer at {{at}}. Until they hand it back, your desktop and browser steps are refused. Carry on with what doesn't need the computer, or wait; don't reach the screen another way.

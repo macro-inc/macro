@@ -21,6 +21,7 @@ const files = () => {
     drive: undefined as DriveRecord | undefined,
     acked: undefined as Ack | undefined,
     interrupted: undefined as string | undefined,
+    resumed: undefined as { driveId: string; taskId: string } | undefined,
   };
   const ports: ScreenPorts = {
     config: {
@@ -28,6 +29,7 @@ const files = () => {
       drive: 'drive',
       acked: 'acked',
       interrupted: 'interrupted',
+      resumed: 'resumed',
     },
     observe: async () => ({
       advisory: state.advisory,
@@ -42,6 +44,11 @@ const files = () => {
       state.interrupted = driveId;
     },
     interrupted: async (driveId) => state.interrupted === driveId,
+    resumedBy: async (driveId, taskId) => {
+      state.resumed = { driveId, taskId };
+    },
+    resumer: async (driveId) =>
+      state.resumed?.driveId === driveId ? state.resumed.taskId : undefined,
   };
   return { state, ports };
 };
@@ -97,12 +104,19 @@ async function* events(...list: ControlEvent[]) {
 const run = async ({
   computer,
   interruptedIn,
+  resumedIn,
+  running = [],
 }: {
   readonly computer: AsyncIterable<ControlEvent>;
   readonly interruptedIn?: string;
+  /** The drive a job was told of, and the job. */
+  readonly resumedIn?: { driveId: string; taskId: string };
+  /** The jobs running at the hand-back. */
+  readonly running?: readonly string[];
 }) => {
   const { state, ports } = files();
   state.interrupted = interruptedIn;
+  state.resumed = resumedIn;
   const seen: string[] = [];
   let finishReply = () => {};
   const replyMayFinish = new Promise<void>((resolve) => {
@@ -117,6 +131,19 @@ const run = async ({
   const built = behavior()
     .decorate({
       screen: ports,
+      steer: {
+        running: {
+          job: async (taskId: string) =>
+            running.includes(taskId)
+              ? {
+                  wakeId: '0190e3b0-0000-7000-8000-000000000001',
+                  event: 'digests',
+                  startedAt: '2026-12-01T10:00:00Z',
+                  job: { taskId, label: 'sign up' },
+                }
+              : undefined,
+        },
+      },
       log: {
         event: async (_stream: string, entry: object) => {
           logged.push(entry);
@@ -209,5 +236,29 @@ describe('a take-over during a reply', () => {
     expect(wakes[1]).toContain('Alex Rivera has handed your computer back');
     expect(wakes[1]).toContain('They left a note: Signed you in; carry on.');
     expect(wakes[1]).toContain('Look at the screen before you act on it');
+  });
+
+  test('a hand-back a running job was told of wakes nothing: the job carries on by itself', async () => {
+    const { wakes, logged } = await run({
+      computer: events(taken, returned),
+      interruptedIn: 'd1',
+      resumedIn: { driveId: 'd1', taskId: 'j1' },
+      running: ['j1'],
+    });
+    expect(wakes).toEqual(['a message']);
+    expect(logged.at(-1)).toEqual({
+      event: 'controlReturned',
+      drive: 'd1',
+      interrupted: false,
+    });
+  });
+
+  test('a job told of the take-over that ended before the hand-back hears nothing more, so the hand-back still wakes', async () => {
+    const { wakes } = await run({
+      computer: events(taken, returned),
+      interruptedIn: 'd1',
+      resumedIn: { driveId: 'd1', taskId: 'j1' },
+    });
+    expect(wakes[1]).toContain('Alex Rivera has handed your computer back');
   });
 });

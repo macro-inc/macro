@@ -28,6 +28,7 @@ import { returnedWake } from '../../capabilities/screen/wake.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
 import { renderNotes } from '../../capabilities/steer/deliver.ts';
 import {
+  controlNote,
   jobsSection,
   orphanedWork,
   steeredNote,
@@ -291,6 +292,23 @@ test('notes for a running wake', () => {
   expect(steeredNote('Owner: "use the work email instead"')).toMatchSnapshot(
     'passed on'
   );
+  expect(
+    controlNote({
+      kind: 'controlTaken',
+      driveId: 'd1',
+      driver: { name: 'Ada' },
+      at: '2026-11-30T12:00:00Z',
+    })
+  ).toMatchSnapshot('control taken');
+  expect(
+    controlNote({
+      kind: 'controlReturned',
+      driveId: 'd1',
+      driver: { name: null },
+      note: 'logged you in',
+      at: '2026-11-30T12:05:00Z',
+    })
+  ).toMatchSnapshot('control returned');
   expect(
     jobsSection([
       {

@@ -21,6 +21,14 @@ export type ScreenPorts = {
   readonly interrupt: (driveId: string) => Promise<void>;
   /** Whether a step was refused in `driveId`. */
   readonly interrupted: (driveId: string) => Promise<boolean>;
+  /**
+   * The running job `taskId` was told of `driveId` (a note it reads after
+   * its next tool call): while it still runs at the hand-back, it carries on
+   * by itself and the hand-back wakes nothing.
+   */
+  readonly resumedBy: (driveId: string, taskId: string) => Promise<void>;
+  /** The job told of `driveId`, if one was. */
+  readonly resumer: (driveId: string) => Promise<string | undefined>;
 };
 
 /** A file's JSON as `schema`, or undefined when it's missing or isn't that. */
@@ -38,6 +46,7 @@ const parsed = <Value>(
 };
 
 const Interrupted = z.object({ driveId: z.string() });
+const Resumed = z.object({ driveId: z.string(), taskId: z.string() });
 
 const makePorts = (base: Base): ScreenPorts => {
   const config = screenConfig(base);
@@ -59,6 +68,12 @@ const makePorts = (base: Base): ScreenPorts => {
     interrupted: async (driveId) =>
       parsed(Interrupted, await disk.read(config.interrupted))?.driveId ===
       driveId,
+    resumedBy: (driveId, taskId) =>
+      disk.write(config.resumed, jsonLine({ driveId, taskId })),
+    resumer: async (driveId) => {
+      const known = parsed(Resumed, await disk.read(config.resumed));
+      return known?.driveId === driveId ? known.taskId : undefined;
+    },
   };
 };
 

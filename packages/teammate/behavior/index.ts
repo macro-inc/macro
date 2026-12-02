@@ -62,6 +62,7 @@ import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
+import { controlHandlers } from './events/handlers/control.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
@@ -222,6 +223,8 @@ export const assistant = (
     .use(screen)
     .use(screenEvents)
     .use(screenHandlers(screenEvents))
+    // The job holding the computer hears of a take-over and a hand-back.
+    .use(controlHandlers(screenEvents))
     .use(secrets)
     .use(secretsCapabilities)
     .use(secretsHandlers(scheduled))
