@@ -91,7 +91,7 @@ export const Waiting = z.enum([
   'pool_full',
   /** It needs the computer, and another job has it. */
   'computer_busy',
-  /** The day's spending cap holds new work. */
+  /** A spending limit holds new work (the day's budget, the team's monthly limit). */
   'held',
 ]);
 export type Waiting = z.infer<typeof Waiting>;

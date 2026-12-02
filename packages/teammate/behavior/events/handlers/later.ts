@@ -90,7 +90,11 @@ export type Runner = Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
    * whether it is choosing what to start now (`again` if asked meanwhile).
    */
   readonly pool: Pool;
-  /** Why no new job may start now (the spending cap, say), or undefined. */
+  /**
+   * Why no new job may start now, or undefined: a spending limit reached.
+   * Today the teammate's daily budget; the team's monthly limit joins it
+   * with #12866.
+   */
   readonly holds: () => Promise<string | undefined>;
   /** Each digest's last change as the runner saw it, to tell what changed. */
   readonly seen: Map<string, string>;
