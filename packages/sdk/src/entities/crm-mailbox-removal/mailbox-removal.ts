@@ -102,9 +102,9 @@ export type CrmTrashContact = {
 export type CrmTrashRestoreOutcome = {
   restoredCompanies: Company[];
   restoredContacts: Contact[];
-  /** Companies left in the Trash because CRM has their domain again. */
+  /** Companies not restored because CRM has their domain again. */
   skippedCompanies: number;
-  /** People left in the Trash because CRM has their address again. */
+  /** People not restored because CRM has their address again. */
   skippedContacts: number;
   remainingCompanies: number;
   remainingContacts: number;
@@ -209,7 +209,8 @@ export class CrmTrashRemoval extends MacroEntity<RecordRemovalDetail> {
   /**
    * Bring records back from this removal: the companies and people named, or
    * everything when `records` is left out. A company comes back with its
-   * people. Anything CRM has again by domain or address stays in the Trash.
+   * people. Anything CRM has again by domain or address is skipped and leaves
+   * the Trash with the rest.
    *
    * @write
    */
@@ -259,7 +260,7 @@ export class CrmTrashRemoval extends MacroEntity<RecordRemovalDetail> {
  *
  * ## The CRM Trash
  *
- * `crm.trash.list` lists removals still in the Trash: team admins and owners see every removal, anyone else their own. `removal.records()` lists a removal's companies and people, and `removal.restore()` brings back all of them, or `removal.restore([company, contact])` only those named. A company comes back with its people. Anything CRM has again by domain or address since stays in the Trash and is counted as skipped.
+ * `crm.trash.list` lists removals still in the Trash: team admins and owners see every removal, anyone else their own. `removal.records()` lists a removal's companies and people, and `removal.restore()` brings back all of them, or `removal.restore([company, contact])` only those named. A company comes back with its people. Anything CRM has again by domain or address since is not restored: it leaves the Trash too and is counted as skipped.
  */
 export class CrmSharedMailboxNamespace {
   constructor(private readonly client: MacroClient) {}

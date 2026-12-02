@@ -1006,9 +1006,9 @@ stops it and sends its owner a notification that opens **Settings > CRM**.
 Removed records sit in **Trash** in **Settings > CRM** for 30 days (members see
 their own removals, admins every one), then `deleted_item_poller` deletes them.
 **View** lists a removal's companies (with their people counted on them) and
-people without a company; **Restore** brings one back, **Restore all** the rest,
-and anything CRM has again by domain or address stays in the Trash and is
-counted in the toast. Sharing again leaves the Trash alone. Removal never
+people without a company; **Restore** brings one back, **Restore all** the rest.
+Anything CRM has again by domain or address is not restored: it leaves the
+Trash with the rest, and the toast counts it. Sharing again leaves the Trash alone. Removal never
 changes the blacklists. The SDK has the same through `crm.sharedMailboxes`
 and `crm.trash`.
 
