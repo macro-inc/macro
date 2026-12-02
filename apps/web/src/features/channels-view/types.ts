@@ -17,6 +17,13 @@ export type ChannelSectionPreferences = {
   unreadOnly?: boolean;
   /** Keep unread conversations visible below a collapsed heading; on by default. */
   unreadWhenCollapsed?: boolean;
+  /**
+   * List only conversations that are open, unread, mentioned or recently
+   * active, and drop muted ones, like Slack. On by default in Direct
+   * messages, Team channels and All channels; search and Cmd+K still find
+   * everything.
+   */
+  hideInactive?: boolean;
   /** Preferred expanded body height in pixels; absent means size to content. */
   height?: number;
 };

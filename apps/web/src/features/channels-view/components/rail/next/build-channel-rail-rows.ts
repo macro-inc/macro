@@ -3,10 +3,17 @@ import type { ChannelLabel } from '@service-storage/generated/schemas/channelLab
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { canLabelChannel } from '../../../core/channel-label-eligibility';
 import { sortChannels } from '../../../core/channel-sort';
+import {
+  type ConversationActivity,
+  isRecentConversation,
+  showsInFocusedSection,
+} from '../../../core/conversation-activity';
 import type { ChannelsSourceScope } from '../../../queries';
 import type {
+  ChannelListSort,
   ChannelSectionKey,
   ChannelSectionPreferences,
+  ChannelsGroup,
   ChannelsQueryScope,
   ChannelsRailSection,
   ChannelsTab,
@@ -16,6 +23,7 @@ import {
   type ChannelRailRow,
   type ChannelReferenceStatus,
   type ChannelSectionRow,
+  type InactiveConversationsStatus,
   rowKeyForChannel,
   rowKeyForFavorite,
   rowKeyForLabel,
@@ -90,7 +98,81 @@ type SectionOptions = {
   referenceStatuses?: Partial<
     Record<ChannelSectionKey, ChannelReferenceStatus>
   >;
+  /**
+   * Hide inactive and muted conversations in the built-in conversation
+   * sections, unless a section's `hideInactive` preference is off. Absent,
+   * every row shows.
+   */
+  activity?: ConversationActivity;
+  /** The order each built-in section's source reads its pages in. */
+  sourceSort?: Partial<Record<ChannelsGroup, ChannelListSort>>;
 };
+
+/** Whether a section reads further pages while it hides inactive rows. */
+function inactivePaging(
+  group: ChannelsGroup,
+  entries: readonly ChannelRailRow[],
+  activity: ConversationActivity,
+  sourceSort: SectionOptions['sourceSort']
+): InactiveConversationsStatus['more'] {
+  const sort = sourceSort?.[group] ?? 'updated_at';
+  if (sort !== 'updated_at') return 'manual';
+
+  // Pages come newest activity first, so once the last loaded conversation is
+  // inactive, every later one is too.
+  const last = entries.findLast((row) => row.kind === 'conversation');
+  if (last?.kind !== 'conversation') return 'auto';
+
+  return isRecentConversation(last.channel, activity.now) ? 'auto' : 'none';
+}
+
+/**
+ * Drop inactive and muted conversations from a built-in conversation section
+ * and tell its status row how many it hid and whether to read on. A custom
+ * section is the viewer's own pick, and hiding its members would walk its
+ * whole membership by ID looking for rows to show, so it lists them all.
+ */
+function hideInactiveConversations(
+  section: ChannelSectionKey | undefined,
+  entries: readonly ChannelRailRow[],
+  rows: ChannelRailRow[],
+  options: SectionOptions
+): ChannelRailRow[] {
+  const activity = options.activity;
+  if (
+    !activity ||
+    (section !== 'direct_messages' &&
+      section !== 'team_channels' &&
+      section !== 'channels') ||
+    options.preferences[section]?.hideInactive === false
+  ) {
+    return rows;
+  }
+
+  const kept = rows.filter(
+    (row) =>
+      row.kind !== 'conversation' ||
+      showsInFocusedSection(row.channel, activity)
+  );
+  const hidden = rows.length - kept.length;
+
+  return kept.map((row) =>
+    row.kind === 'status'
+      ? {
+          ...row,
+          inactive: {
+            hidden,
+            more: inactivePaging(
+              row.group,
+              entries,
+              activity,
+              options.sourceSort
+            ),
+          },
+        }
+      : row
+  );
+}
 
 /** Filter after assigning membership so hidden channels never leak into another section. */
 function applySectionPreferences(
@@ -129,7 +211,7 @@ function applySectionPreferences(
     }
     const defaultSort = section === 'favorites' ? 'manual' : undefined;
     const sort = preference?.sort ?? defaultSort;
-    const visible = entries.filter((row) => {
+    const filtered = entries.filter((row) => {
       if (row.kind !== 'conversation' && row.kind !== 'favorite') {
         return open;
       }
@@ -143,6 +225,12 @@ function applySectionPreferences(
         options.unreadChannelIds.has(channel(row)?.id ?? '')
       );
     });
+    const visible = hideInactiveConversations(
+      section,
+      entries,
+      filtered,
+      options
+    );
 
     if (sort && sort !== 'manual') {
       const channels = visible.flatMap((row) => channel(row) ?? []);

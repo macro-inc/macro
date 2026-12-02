@@ -40,6 +40,7 @@ import { createHotkeyGroup, registerHotkey } from '@core/hotkey/hotkeys';
 import { isModality } from '@core/mobile/inputModality';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import type { ChannelEntity, WithNotification } from '@entity';
+import { isMutedItem } from '@entity/utils/notification';
 import { createChannelNotificationSettings } from '@notifications/primitives/create-channel-notification-settings';
 import { hydrateChannelNotificationSelection } from '@queries/channel/notification-selection';
 import { fetchChannelSelectionById } from '@queries/channel/selection-by-id';
@@ -896,6 +897,18 @@ export function ChannelsRail(props: ChannelsRailProps) {
         channelById,
         unreadChannelIds: channelActivity.unreadOrMentionedChannelIds(),
         referenceStatuses: referenceStatuses(),
+        activity: {
+          now: Date.now(),
+          selectedChannelId: selectedChannel()?.id,
+          unreadChannelIds: channelActivity.unreadOrMentionedChannelIds(),
+          isMentioned: (id) => channelActivity.mentionCount(id) > 0,
+          isMuted: (id) =>
+            isMutedItem(notificationSource.mutedEntities(), {
+              item_id: id,
+              item_type: 'channel',
+            }),
+        },
+        sourceSort: state.sortBy,
       }
     );
   });

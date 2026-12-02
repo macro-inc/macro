@@ -106,6 +106,7 @@ const mocks = vi.hoisted(() => ({
   selected: undefined as ChannelPreviewSelection | undefined,
   userId: 'viewer',
   source: {
+    mutedEntities: () => [],
     muteEntity:
       vi.fn<(entity: { type: string; id: string }) => Promise<void>>(),
     unmuteEntity:
@@ -295,6 +296,7 @@ vi.mock('@entity', () => ({
 vi.mock('@entity/utils/notification', () => ({
   notificationIsRead: (notification: { state: string }) =>
     notification.state !== 'unseen',
+  isMutedItem: () => false,
 }));
 vi.mock('@notifications/notification-helpers', () => ({
   markChannelsAsRead: mocks.markChannelsAsRead,
@@ -475,6 +477,7 @@ vi.mock('./hooks/useChannelRailActivity', () => ({
       targetChannelId: () => undefined,
       targetLabel: () => undefined,
       unreadCount: () => 0,
+      mentionCount: () => 0,
       unreadChannelIds: () =>
         new Set(
           channels()

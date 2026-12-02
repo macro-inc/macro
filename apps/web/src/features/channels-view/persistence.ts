@@ -99,6 +99,7 @@ const channelsPreferencesSchema = z.object({
             .optional(),
           unreadOnly: z.boolean().optional(),
           unreadWhenCollapsed: z.boolean().optional(),
+          hideInactive: z.boolean().optional(),
           height: z
             .number()
             .finite()
