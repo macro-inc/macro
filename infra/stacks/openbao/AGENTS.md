@@ -2,23 +2,29 @@
 
 ## What it is
 
-Hosted OpenBao for Passwords, dev only for now. Two vaults exist during the
-move to the `macro-openbao` account: the legacy one, a Fargate task with Raft on
-EFS in the main account's shared VPC behind an internal ALB, which still serves
-DSS; and its replacement in the OpenBao account, a Raft cluster of EC2 nodes on
-EBS behind an NLB that DSS reaches through PrivateLink. The replacement is also
-prod's shape: environments differ only in stack config. `README.md` is the operations
+Hosted OpenBao for Passwords, one stack per environment (`dev`, `prod`). Every
+environment runs the account vault in the `macro-openbao` account: a Raft
+cluster of EC2 nodes on EBS behind an NLB that DSS reaches through PrivateLink,
+with hourly Raft snapshots to an Object-Locked S3 bucket. Environments differ
+only in stack config. Dev also still runs the legacy vault, a Fargate task with
+Raft on EFS in the main account's shared VPC behind an internal ALB, which
+serves DSS until dev moves over (`openbao:legacyVault`). `README.md` is the operations
 guide; [the Pulumi rule](../../../.agents/rules/infra/pulumi.md) covers deploys.
 
 ## Start here
 
-- `index.ts`: the legacy vault, which creates the `AccountVault` component.
-- `vault.ts`: the replacement in the OpenBao account, plus its main-account
-  pieces (PrivateLink endpoint, certificate validation, logs destination).
-- `topology.ts`: the replacement's stack config (`openbao:nodeCount`,
-  `instanceType`, `hostname`, `vpcCidr`), validated.
+- `index.ts`: the program: the JWT signing key, the `AccountVault`
+  component, and the legacy vault where `openbao:legacyVault` is set.
+- `legacy-vault.ts`: the legacy vault (dev only, by config).
+- `vault.ts`: the account vault in the OpenBao account, plus its main-account
+  pieces (PrivateLink endpoint, hostname and certificate validation records,
+  logs destination).
+- `snapshots.ts`: the Raft snapshot bucket, its key, and their replicas.
+- `topology.ts`: the account vault's stack config (`openbao:nodeCount`,
+  `instanceType`, `hostname`, `vpcCidr`, `replicaRegion`,
+  `snapshotRetentionDays`, `legacyVault`), validated.
 - `node-bootstrap.ts`: a node's user data and its systemd units (volume, TLS,
-  Docker, the server, the launch hook).
+  Docker, the server, the launch hook, the hourly snapshot timer).
 - `account.ts`: the OpenBao account ID and the one provider for it
   (`openbaoAccount`). Every file creating resources there imports it.
 - `network.ts`: the replacement's VPC and AWS endpoints.
@@ -36,15 +42,27 @@ stacks/openbao`. Previews and deploys run only from `deploy-openbao.yml`: the
 OpenBao-account provider reads the `openbao` AWS profile that workflow writes
 from its OIDC session, and nothing outside it can assume into that account.
 Run each `*.test.ts` in its own `bun test` process, as `test:openbao` does: they
-set Pulumi mocks and module mocks globally.
+set Pulumi mocks and module mocks globally. `vault-prod.test.ts` runs the
+account vault with prod's settings. `tsc` skips test files.
 
 ## Gotchas
 
 - Legacy vault: never let two tasks open the Raft volume. Keep the
   stop-then-start deployment (`minimumHealthyPercent: 0`, `maximumPercent:
   100`). Replacing a task briefly interrupts service for that vault.
-- Account vault: never branch on the stack name; a difference between
-  environments is a `topology.ts` setting in `Pulumi.<stack>.yaml`.
+- Never branch on the stack name; a difference between environments is a
+  `topology.ts` setting in `Pulumi.<stack>.yaml`.
+- `openbao:replicaRegion` makes the seal and snapshot keys multi-Region. That
+  can only be chosen at creation: setting or clearing it on a deployed stack
+  replaces protected keys, which blocks the deploy. Decide it before an
+  environment's first `up`.
+- Snapshot buckets keep Object Lock in governance mode and the bucket policy
+  that lets only break-glass bypass it or delete versions. Never grant a node
+  more than `s3:PutObject`/`s3:AbortMultipartUpload` under `raft/`, and keep
+  the S3 gateway endpoint's write statement to that one bucket.
+- The snapshot timer logs `SNAPSHOT_SAVED_MESSAGE`; the snapshot age monitor
+  in `infra/stacks/monitoring/monitors/openbao.ts` counts it. Rename both or
+  neither.
 - Account vault nodes are rolled by hand, one at a time (README "Rolling the
   nodes"). Never let Pulumi replace node instances or groups: don't rename a
   group, reorder or remove `ZONES`, or move a volume's zone. Node volumes are
@@ -81,8 +99,11 @@ set Pulumi mocks and module mocks globally.
   `infra/stacks/openbao-ci`, applied by hand; never add an `aws.iam.RolePolicy`
   or any other write to the DSS role here, because CI deploys this stack.
 - The `openbao` Doppler project has a dev config only and is created by hand.
-  Don't add it to `doppler-projects`, which would also create `prd`.
-- The stack is not in `services-config.json`; deploys are manual.
+  Don't add it to `doppler-projects`, which would also create `prd`. Prod's
+  recovery shares never go to Doppler, and its root token is revoked.
+- The stack is not in `services-config.json`; deploys are manual, through
+  `deploy-openbao.yml`, whose `env` choice lists one entry per
+  `Pulumi.<env>.yaml` (`deploy_openbao.rs` in `xtask_workflows`).
 - OpenBao 2.7 has no built-in AWS KMS seal. `image/Dockerfile` copies the
   `kms-aws` plugin from its digest-pinned image into `/usr/lib/openbao/plugins`;
   `server-config.ts` runs it by `command` and checks its sha256. Never turn on
