@@ -2,6 +2,8 @@
  * Vitest's `vmForks` pool runs each test file in a fresh jsdom window that,
  * unlike the default pool, does not fall back to Node's globals. Give it the
  * web APIs Node has and jsdom lacks, so code behaves as under the default pool.
+ * The worker's `process` outlives the file, so its environment is restored
+ * after each file.
  */
 import { webcrypto } from 'node:crypto';
 import {
@@ -16,6 +18,7 @@ import {
 import * as streams from 'node:stream/web';
 import { clearImmediate, setImmediate } from 'node:timers';
 import { URLPattern } from 'node:url';
+import { afterAll } from 'vitest';
 
 const fallbacks: Record<string, unknown> = {
   ...streams,
@@ -67,3 +70,12 @@ if (!globalThis.crypto?.subtle) {
     configurable: true,
   });
 }
+
+// Files set `TZ` and other variables without restoring them; under the
+// default pool their process ended with them.
+const environment = { ...process.env };
+afterAll(() => {
+  for (const name of Object.keys(process.env))
+    if (!(name in environment)) delete process.env[name];
+  Object.assign(process.env, environment);
+});
