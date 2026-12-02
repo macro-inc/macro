@@ -1317,6 +1317,22 @@ fn task_steps(task: &Value) -> Option<Vec<Value>> {
     steps
 }
 
+/// The sub-routines a drafted task defines, when each reads as a
+/// definition.
+fn drafted_sub_routines(task: &Value) -> Option<Vec<Value>> {
+    let Some(definitions) = task.get("sub_routines") else {
+        return Some(Vec::new());
+    };
+    let definitions = definitions.as_array()?;
+    definitions
+        .iter()
+        .all(|definition| {
+            serde_json::from_value::<routine_program::SubRoutineDefinition>(definition.clone())
+                .is_ok()
+        })
+        .then(|| definitions.clone())
+}
+
 /// A single agent task as a program's one agent step, if it is one and the
 /// step passes a program's rules.
 fn agent_task_steps(task: &Value) -> Option<Vec<Value>> {
@@ -1404,6 +1420,11 @@ fn drafted(
     match request {
         DraftRequest::Routine { .. } => {
             span.record("routine.draft.steps", steps.len());
+            // A check that failed may hold a definition the editor can't
+            // read; such a draft is no draft at all.
+            let Some(sub_routines) = drafted_sub_routines(&check.routine.task) else {
+                return failed_with(request.failed(), created);
+            };
             let (apps, missing_apps) = draft_apps(&steps, &check, connected);
             span.record("routine.draft.apps", apps.len());
             Draft::Routine(DraftedRoutine {
@@ -1423,13 +1444,7 @@ fn drafted(
                         problems: step.problems.clone(),
                     })
                     .collect(),
-                sub_routines: check
-                    .routine
-                    .task
-                    .get("sub_routines")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default(),
+                sub_routines,
                 steps,
                 created,
                 apps,

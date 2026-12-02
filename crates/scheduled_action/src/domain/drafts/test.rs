@@ -720,6 +720,30 @@ async fn a_drafted_routine_keeps_its_sub_routines_and_their_problems_apart() {
     );
 }
 
+/// A last check that failed can hold a definition the editor can't read,
+/// which fails the draft rather than handing it back.
+#[tokio::test]
+async fn a_drafted_sub_routine_that_isnt_a_definition_fails_the_draft() {
+    let rows = Arc::new(Rows::default());
+    let sessions = Arc::new(Sessions::new(
+        &rows,
+        Box::new(|_| {
+            let mut routine = configuration(
+                "Watch threads",
+                message_posted(&[]),
+                json!([code_step("Spawn checks", "bad")]),
+            );
+            routine.task["sub_routines"] = json!([{ "id": "check_replies", "name": "Check" }]);
+            vec![plain(routine)]
+        }),
+    ));
+
+    assert_eq!(
+        draft(&drafts(&rows, &sessions), routine("watch threads")).await,
+        failed(ROUTINE_FAILED)
+    );
+}
+
 #[tokio::test]
 async fn a_session_that_hands_nothing_back_says_the_draft_failed() {
     let rows = Arc::new(Rows::default());
