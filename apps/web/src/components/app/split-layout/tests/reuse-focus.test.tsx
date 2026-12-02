@@ -144,6 +144,14 @@ const reusePaths = [
       expect(view.manager.openWithSplit(DOCUMENT).status).toBe('reused'),
   ],
   [
+    'a row that opens on mousedown',
+    (view: View) => {
+      view.manager.openWithSplit(DOCUMENT, { activate: true });
+      // The browser focuses the pressed row once the mousedown handler returns.
+      view.row.focus();
+    },
+  ],
+  [
     'a new split asked for it',
     (view: View) =>
       view.manager.createNewSplit({

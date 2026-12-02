@@ -30,6 +30,7 @@ import type {
 import { useFocusLock } from '@core/util/createControlledOpenSignal';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
+import { debounce } from '@solid-primitives/scheduled';
 import {
   type Accessor,
   batch,
@@ -683,15 +684,22 @@ export function createSplitLayout(
   const canOpenContent = (content: SplitContent, owner?: SplitId) =>
     !contentInstances.isOpenElsewhere(contentIdentity(content), owner);
 
-  /** Resolve an entity to its owning view, regardless of how that view renders it. */
   // An open that reuses a view gives it the keyboard, as a new split takes
   // focus: otherwise focus stays where the open started, in a split that is
-  // no longer active, whose keys then stop working.
+  // no longer active, whose keys then stop working. Focus moves after the
+  // event that asked for the open, because the browser focuses a row that
+  // opens on mousedown once its handler returns.
+  const returnFocusAfterOpen = debounce(
+    () => dispatchEvent(SplitEvent.ReturnFocus, undefined),
+    0
+  );
   function bringForward(view: OpenView) {
-    view.activate?.();
-    if (!isTouchDevice()) dispatchEvent(SplitEvent.ReturnFocus, undefined);
+    if (!view.activate) return;
+    view.activate();
+    if (!isTouchDevice()) returnFocusAfterOpen();
   }
 
+  /** Resolve an entity to its owning view, regardless of how that view renders it. */
   function findOpenView(content: SplitContent): OpenView | undefined {
     const identity = contentIdentity(content);
     const instance = contentInstances.find(identity);
