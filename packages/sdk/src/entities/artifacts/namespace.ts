@@ -44,6 +44,10 @@ import {
  * is `{ signedIn, level, canChange, consented }`; `macro.refusal(error)` is
  * the refusal behind a failed call (`{ code, message, entity? }`, codes such
  * as `consent_required`, `no_access`, `read_only`, `waiting_for_approval`).
+ * The person can present a page full screen from Macro; `macro.presenting`
+ * (with `macro.onPresentingChange`) says when, so a page made to be
+ * presented, such as one that steps through slides, can fill the screen and
+ * hide its editing controls. A page never enters full screen itself.
  *
  * A read declared in `shared` shows a saved question's rows to viewers who
  * cannot open its database, and to public visitors. Read it with
