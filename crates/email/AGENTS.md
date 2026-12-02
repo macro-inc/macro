@@ -156,6 +156,11 @@ tools — hexagonal, heavily feature-gated.
   `entity_access_db_utils::project_grants::refuse_filing_in` in the
   transaction that writes `project_id`, so a scoped agent session can't file
   it where the folder's grants would reach someone new.
+- Thread message pages are read in batches (`service/thread/pages.rs`): each
+  thread's own rows four threads at a time, then every by-message-id lookup
+  once over the batch's messages (labels once per reader), at most two at a
+  time and in chunks of 1,000 ids. The single-thread reads are a batch of
+  one. Add a new per-message lookup there, not per thread.
 - Keep the legacy read policies in `MessageReadService`: public reads union
   owned and delegated inboxes, internal summaries use only the newest owned
   inbox, and public/internal pagination have different invalid-bound behavior.

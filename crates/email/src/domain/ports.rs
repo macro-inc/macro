@@ -652,6 +652,51 @@ pub trait EmailThreadPreviewService: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<EnrichedEmailThreadPreview>, EmailErr>> + Send;
 }
 
+/// One page of an authorized thread's messages, requested in a batch.
+#[derive(Debug, Clone)]
+pub struct MessagePageRequest {
+    /// The viewer's access to the thread.
+    pub receipt: EntityAccessReceipt<ViewAccessLevel>,
+    /// Messages skipped, newest first.
+    pub offset: i64,
+    /// Most messages on the page.
+    pub limit: i64,
+}
+
+/// What a batch read for one requested thread page.
+#[derive(Debug)]
+pub enum ThreadPageLoad<T> {
+    /// The thread's page, which may be empty.
+    Found(T),
+    /// The thread does not exist.
+    Missing,
+    /// Reading this thread failed. A lookup the batch shares fails every
+    /// thread that needed it with the same error.
+    Failed(Arc<EmailErr>),
+}
+
+impl<T> ThreadPageLoad<T> {
+    /// Transform a found page.
+    pub fn map<U>(self, transform: impl FnOnce(T) -> U) -> ThreadPageLoad<U> {
+        match self {
+            Self::Found(page) => ThreadPageLoad::Found(transform(page)),
+            Self::Missing => ThreadPageLoad::Missing,
+            Self::Failed(error) => ThreadPageLoad::Failed(error),
+        }
+    }
+
+    /// The page of a single-thread read: `None` when the thread is missing.
+    pub fn into_result(self) -> Result<Option<T>, EmailErr> {
+        match self {
+            Self::Found(page) => Ok(Some(page)),
+            Self::Missing => Ok(None),
+            // A single-thread read holds the only copy of its error.
+            Self::Failed(error) => Err(Arc::try_unwrap(error)
+                .unwrap_or_else(|shared| EmailErr::RepoErr(anyhow::Error::new(shared)))),
+        }
+    }
+}
+
 /// Read-only domain service used to hydrate lightweight email content edges.
 pub trait EmailContentService: Send + Sync + 'static {
     /// Fetch the newest non-draft parsed content message for each authorized thread.
@@ -681,6 +726,20 @@ pub trait EmailContentService: Send + Sync + 'static {
         offset: i64,
         limit: i64,
     ) -> impl Future<Output = Result<Option<Vec<Message>>, EmailErr>> + Send;
+
+    /// Fetch a page of parsed messages for each request, reading what the
+    /// pages share once for the batch. Results line up with `requests`.
+    fn get_message_pages_parsed(
+        &self,
+        requests: Vec<MessagePageRequest>,
+    ) -> impl Future<Output = Vec<ThreadPageLoad<Vec<ParsedMessage>>>> + Send;
+
+    /// Fetch a page of fully hydrated messages for each request, reading what
+    /// the pages share once for the batch. Results line up with `requests`.
+    fn get_message_pages_full(
+        &self,
+        requests: Vec<MessagePageRequest>,
+    ) -> impl Future<Output = Vec<ThreadPageLoad<Vec<Message>>>> + Send;
 }
 
 /// Newtype adapter that restricts a full `EmailService` to read-only preview access.
@@ -1603,6 +1662,26 @@ impl EmailContentService for NoOpEmailService {
         _limit: i64,
     ) -> Result<Option<Vec<Message>>, EmailErr> {
         Err(no_op_email_err())
+    }
+
+    async fn get_message_pages_parsed(
+        &self,
+        requests: Vec<MessagePageRequest>,
+    ) -> Vec<ThreadPageLoad<Vec<ParsedMessage>>> {
+        requests
+            .iter()
+            .map(|_| ThreadPageLoad::Failed(Arc::new(no_op_email_err())))
+            .collect()
+    }
+
+    async fn get_message_pages_full(
+        &self,
+        requests: Vec<MessagePageRequest>,
+    ) -> Vec<ThreadPageLoad<Vec<Message>>> {
+        requests
+            .iter()
+            .map(|_| ThreadPageLoad::Failed(Arc::new(no_op_email_err())))
+            .collect()
     }
 }
 

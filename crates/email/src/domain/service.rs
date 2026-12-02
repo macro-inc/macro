@@ -791,9 +791,12 @@ where
         offset: i64,
         limit: i64,
     ) -> Result<Option<Vec<ParsedMessage>>, EmailErr> {
-        self.get_thread_parsed_impl(receipt, offset, limit)
-            .await
-            .map(|thread| thread.map(|thread| thread.messages))
+        let request = crate::domain::ports::MessagePageRequest {
+            receipt,
+            offset,
+            limit,
+        };
+        single_page(self.get_message_pages_parsed(vec![request]).await)
     }
 
     async fn get_messages_full(
@@ -802,8 +805,51 @@ where
         offset: i64,
         limit: i64,
     ) -> Result<Option<Vec<crate::domain::models::Message>>, EmailErr> {
-        self.get_thread_with_messages_impl(receipt, offset, limit)
+        let request = crate::domain::ports::MessagePageRequest {
+            receipt,
+            offset,
+            limit,
+        };
+        single_page(self.get_message_pages_full(vec![request]).await)
+    }
+
+    async fn get_message_pages_parsed(
+        &self,
+        requests: Vec<crate::domain::ports::MessagePageRequest>,
+    ) -> Vec<crate::domain::ports::ThreadPageLoad<Vec<ParsedMessage>>> {
+        self.thread_pages_parsed(requests)
             .await
-            .map(|thread| thread.map(|thread| thread.messages))
+            .into_iter()
+            .map(|load| load.map(|thread| thread.messages))
+            .collect()
+    }
+
+    async fn get_message_pages_full(
+        &self,
+        requests: Vec<crate::domain::ports::MessagePageRequest>,
+    ) -> Vec<crate::domain::ports::ThreadPageLoad<Vec<crate::domain::models::Message>>> {
+        self.thread_pages_full(requests)
+            .await
+            .into_iter()
+            .map(|load| load.map(|thread| thread.messages))
+            .collect()
+    }
+}
+
+/// The one page a single-request batch returns. Any other count is a
+/// failure, never a missing thread.
+pub(crate) fn single_page<T>(
+    loads: Vec<crate::domain::ports::ThreadPageLoad<T>>,
+) -> Result<Option<T>, EmailErr> {
+    let count = loads.len();
+    let mut loads = loads.into_iter();
+    match (loads.next(), loads.next()) {
+        (Some(load), None) => load.into_result(),
+        _ => {
+            tracing::error!(count, "a one-page batch returned another number of pages");
+            Err(EmailErr::RepoErr(anyhow::anyhow!(
+                "a one-page batch returned {count} pages"
+            )))
+        }
     }
 }
