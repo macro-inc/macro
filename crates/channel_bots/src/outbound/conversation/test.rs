@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::test::message;
-use messages::domain::ports::MessageChange;
+use messages::domain::{mentions::TextHandles, ports::MessageChange};
 use std::sync::Mutex;
 
 #[derive(Clone, Default)]
@@ -46,7 +46,9 @@ async fn user_posts_dispatch_once_and_unattributed_bot_responses_never_reenter()
             .publish(posted(parent.clone(), false))
             .await
             .unwrap();
-        assert_eq!(receiver.try_recv().unwrap().parent, parent);
+        let candidate = receiver.try_recv().unwrap();
+        assert_eq!(candidate.posted.parent, parent);
+        assert_eq!(candidate.text_handles, TextHandles::Read);
         assert!(receiver.try_recv().is_err());
         publisher.publish(posted(parent, true)).await.unwrap();
         assert!(receiver.try_recv().is_err());
@@ -100,6 +102,11 @@ async fn attributed_posts_and_completed_replies_reach_the_local_detector() {
             previous_attachments: vec![],
         },
     ] {
+        // A direct post reads its typed handles; a finished reply doesn't.
+        let text_handles = match &change {
+            MessageChange::Posted { .. } => TextHandles::Read,
+            _ => TextHandles::Skip,
+        };
         publisher
             .publish(MessageEvent {
                 parent: message.parent.clone(),
@@ -109,7 +116,9 @@ async fn attributed_posts_and_completed_replies_reach_the_local_detector() {
             })
             .await
             .unwrap();
-        assert_eq!(receiver.try_recv().unwrap().sender, message.sender_id);
+        let candidate = receiver.try_recv().unwrap();
+        assert_eq!(candidate.posted.sender, message.sender_id);
+        assert_eq!(candidate.text_handles, text_handles);
         assert!(receiver.try_recv().is_err());
     }
 }

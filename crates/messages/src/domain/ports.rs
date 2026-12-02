@@ -401,6 +401,15 @@ impl MessageEvent {
             mentions.clone(),
         ))
     }
+
+    /// Whether [`Self::agent_trigger`]'s post is read for typed `@handle`s:
+    /// a direct post is, a bot's finished reply is not.
+    pub fn text_handles(&self) -> super::mentions::TextHandles {
+        match &self.change {
+            MessageChange::Posted { .. } => super::mentions::TextHandles::Read,
+            _ => super::mentions::TextHandles::Skip,
+        }
+    }
 }
 
 /// Persisted reaction state and whether this operation changed membership.

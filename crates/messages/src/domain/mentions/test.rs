@@ -30,7 +30,7 @@ fn person() -> ChannelSender<'static> {
 fn a_person_typing_build_or_cursor_reaches_grok_build() {
     for content in ["@build fix it", "@cursor fix it"] {
         assert_eq!(
-            mentioned_bot_ids(&posted(person(), content)),
+            mentioned_bot_ids(&posted(person(), content), TextHandles::Read),
             [bot_id::CURSOR_BOT_ID],
             "{content}"
         );
@@ -38,11 +38,33 @@ fn a_person_typing_build_or_cursor_reaches_grok_build() {
 }
 
 #[test]
-fn an_agent_reply_naming_build_reaches_no_one() {
-    let mut reply = posted(
+fn a_bot_post_made_for_a_person_reads_its_text() {
+    let mut post = posted(
         ChannelSender::new_from_bot(bot_id::MACRO_NEW_BOT_ID),
-        "Mention @build in the channel to start it.",
+        "@build fix the flaky tests",
     );
-    reply.triggered_by = Some("macro|ada@example.com".to_owned());
-    assert!(mentioned_bot_ids(&reply).is_empty());
+    post.triggered_by = Some("macro|ada@example.com".to_owned());
+    assert_eq!(
+        text_mentioned_bot_ids(&post, TextHandles::Read),
+        [bot_id::CURSOR_BOT_ID]
+    );
+}
+
+#[test]
+fn a_finished_reply_an_unattributed_post_and_the_bot_itself_name_no_one() {
+    let reply = posted(person(), "Mention @build to start it.");
+    assert!(text_mentioned_bot_ids(&reply, TextHandles::Skip).is_empty());
+
+    let unattributed = posted(
+        ChannelSender::new_from_bot(bot_id::MACRO_NEW_BOT_ID),
+        "@build fix it",
+    );
+    assert!(text_mentioned_bot_ids(&unattributed, TextHandles::Read).is_empty());
+
+    let mut itself = posted(
+        ChannelSender::new_from_bot(bot_id::CURSOR_BOT_ID),
+        "@build is on it",
+    );
+    itself.triggered_by = Some("macro|ada@example.com".to_owned());
+    assert!(text_mentioned_bot_ids(&itself, TextHandles::Read).is_empty());
 }

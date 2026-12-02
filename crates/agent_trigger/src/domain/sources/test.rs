@@ -63,6 +63,7 @@ fn the_message_source_carries_the_persisted_parent_through() {
         Some(TriggerInput {
             posted,
             channel_type: None,
+            text_handles: TextHandles::Read,
         })
     );
 
@@ -164,7 +165,10 @@ fn completed_bot_reply_mentions_reach_the_existing_trigger_path() {
     let trigger = MessageTriggerEvents::decode(&record(&patched))
         .unwrap()
         .into_trigger();
-    assert_eq!(trigger.posted.unwrap().posted, posted);
+    let input = trigger.posted.unwrap();
+    assert_eq!(input.posted, posted);
+    // A finished reply reaches bots through its chips, never its text.
+    assert_eq!(input.text_handles, TextHandles::Skip);
 
     let mut old_payload = serde_json::to_value(&patched.event().event).unwrap();
     old_payload["metadata"]

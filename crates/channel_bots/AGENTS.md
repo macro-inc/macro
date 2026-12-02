@@ -44,6 +44,11 @@ decides whether to trigger, authorizes, and delivers a reply.
 
 ## Gotchas
 
+- A candidate carries `TextHandles`: a direct post's typed `@handle`s count as
+  mentions (`messages::domain::mentions::mentioned_bot_ids`), a bot's finished
+  reply's don't. Only Grok Build answers to text, and this crate handles only
+  Macro, so a typed `@build` here just keeps Macro from inferring a reply; the
+  rollout gate on starting Grok Build lives in `agent_trigger`.
 - Implicit (non-mention) triggers go through the fast-model classifier, not the
   main agent model — keep that path cheap; it runs on every message.
 - Attributed bot messages trigger like human ones (mention or inferred), never

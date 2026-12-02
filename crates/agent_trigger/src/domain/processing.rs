@@ -6,6 +6,7 @@ use channels::domain::models::ChannelType;
 use macro_event_broker::{EventBrokerError, MacroEvent as _, MacroEventBroker};
 use macro_uuid::Uuid;
 use messages::domain::events::MessagePostedMetadata;
+use messages::domain::mentions::TextHandles;
 use messages::domain::models::MessageParent;
 
 use super::broker_events::{AgentSessionMacroEvent, AgentTriggerEventName};
@@ -25,6 +26,8 @@ pub struct TriggerInput {
     pub posted: MessagePostedMetadata,
     /// The channel's type, when the source event carried it.
     pub channel_type: Option<ChannelType>,
+    /// Read for a direct post, skipped for an agent's finished reply.
+    pub text_handles: TextHandles,
 }
 
 /// Channel facts a channel-parent trigger event still carries for consumers
@@ -97,7 +100,7 @@ where
     tracing::Span::current().record("macro.event.type", "message.posted");
     let posted = &input.posted;
 
-    let decisions = trigger.evaluate(posted).await?;
+    let decisions = trigger.evaluate(posted, input.text_handles).await?;
     tracing::info!(
         message_id = %posted.message_id,
         yielded_count = decisions.len(),

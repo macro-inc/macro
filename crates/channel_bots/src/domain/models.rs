@@ -3,6 +3,7 @@
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use messages::domain::events::MessagePostedMetadata;
+use messages::domain::mentions::TextHandles;
 use uuid::Uuid;
 
 /// The kind of event that triggered a bot.
@@ -13,6 +14,16 @@ pub enum BotTrigger {
     /// A classifier inferred that a thread message expects the bot to respond
     /// even though it was not `@`-mentioned.
     Inferred,
+}
+
+/// A committed post to check for bot triggers, and whether its typed
+/// `@handle`s count ([`TextHandles`]).
+#[derive(Debug, Clone)]
+pub struct BotTriggerCandidate {
+    /// The post.
+    pub posted: MessagePostedMetadata,
+    /// Read for a direct post, skipped for a bot's finished reply.
+    pub text_handles: TextHandles,
 }
 
 /// A decision to invoke a bot for a candidate message.

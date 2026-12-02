@@ -2725,6 +2725,7 @@ pub async fn run() -> anyhow::Result<()> {
             recorder,
             admission,
             messages: message_service,
+            feature_flags: feature_flags.clone(),
         },
     ));
 

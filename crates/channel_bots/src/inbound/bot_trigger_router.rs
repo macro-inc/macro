@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
-use messages::domain::{api::MessageServiceApi, events::MessagePostedMetadata};
+use messages::domain::api::MessageServiceApi;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tracing::Instrument as _;
 
 use crate::domain::{
-    models::BotEvent,
+    models::{BotEvent, BotTriggerCandidate},
     ports::{AgentResponder, CommentMarks, ConversationAccess, TriggerDetector, UserTimeZones},
     service::MacroAiHandler,
 };
@@ -84,7 +84,7 @@ where
     }
 
     /// Start consuming bot trigger candidates.
-    pub fn spawn(self, mut candidates: UnboundedReceiver<MessagePostedMetadata>)
+    pub fn spawn(self, mut candidates: UnboundedReceiver<BotTriggerCandidate>)
     where
         R: 'static,
         D: 'static,
@@ -95,8 +95,8 @@ where
                 let router = self.clone();
                 let span = tracing::info_span!(
                     "message.bot_trigger",
-                    parent = ?candidate.parent,
-                    message.id = %candidate.message_id,
+                    parent = ?candidate.posted.parent,
+                    message.id = %candidate.posted.message_id,
                 );
                 tokio::spawn(async move {
                     router.run(candidate).instrument(span).await;
@@ -105,14 +105,20 @@ where
         });
     }
 
-    async fn run(&self, candidate: MessagePostedMetadata) {
+    async fn run(
+        &self,
+        BotTriggerCandidate {
+            posted: candidate,
+            text_handles,
+        }: BotTriggerCandidate,
+    ) {
         // Attribution names the user whose access and billing apply.
         let Some(requesting_user) = candidate.invoking_user() else {
             return;
         };
         let reply_thread_id = candidate.root_id();
 
-        for invocation in self.detector.detect(&candidate).await {
+        for invocation in self.detector.detect(&candidate, text_handles).await {
             let event = BotEvent {
                 trigger: invocation.trigger,
                 message: candidate.clone(),

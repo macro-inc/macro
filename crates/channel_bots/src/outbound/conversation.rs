@@ -1,5 +1,5 @@
 //! Current parent capabilities and local delivery for built-in message agents.
-use crate::domain::ports::ConversationAccess;
+use crate::domain::{models::BotTriggerCandidate, ports::ConversationAccess};
 use async_trait::async_trait;
 use entity_access::domain::{
     models::{BotAccessScope, EntityAccessReceipt},
@@ -7,7 +7,6 @@ use entity_access::domain::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use messages::domain::{
-    events::MessagePostedMetadata,
     models::MessageParent,
     ports::{MessageEvent, MessageEventPublisher},
     service::MessageWrite,
@@ -59,12 +58,12 @@ impl<A: EntityAccessService> ConversationAccess for EntityAccessConversation<A> 
 /// human posts; the detector bounds agent chains with the hop limit.
 #[derive(Clone)]
 pub struct LocalBotPublisher {
-    triggers: tokio::sync::mpsc::UnboundedSender<MessagePostedMetadata>,
+    triggers: tokio::sync::mpsc::UnboundedSender<BotTriggerCandidate>,
 }
 
 impl LocalBotPublisher {
     /// Attach the built-in responder to common message delivery.
-    pub fn new(triggers: tokio::sync::mpsc::UnboundedSender<MessagePostedMetadata>) -> Self {
+    pub fn new(triggers: tokio::sync::mpsc::UnboundedSender<BotTriggerCandidate>) -> Self {
         Self { triggers }
     }
 }
@@ -75,7 +74,10 @@ impl MessageEventPublisher for LocalBotPublisher {
             && candidate.invoking_user().is_some()
         {
             self.triggers
-                .send(candidate)
+                .send(BotTriggerCandidate {
+                    posted: candidate,
+                    text_handles: event.text_handles(),
+                })
                 .map_err(|error| rootcause::report!(error).into())
         } else {
             Ok(())

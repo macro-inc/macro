@@ -15,6 +15,7 @@ use super::project_assignment::ProjectTaskAdded;
 use super::task_assignment::TaskAssignment;
 use macro_event_broker::{MacroEvent as _, MacroEventCollection};
 use macro_uuid::Uuid;
+use messages::domain::mentions::TextHandles;
 use messages::outbound::broker::{MessageMacroEvent, MessageTopicEvent};
 use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
 
@@ -55,13 +56,16 @@ impl TriggerEvents for MessageTriggerEvents {
                 Some(TriggerInput {
                     posted: posted.clone(),
                     channel_type: None,
+                    text_handles: TextHandles::Read,
                 }),
             ),
             MessageTopicEvent::Patched(patched) => (
                 "message.patched",
+                // An agent's finished reply reaches bots only through chips.
                 patched.completed_reply.clone().map(|posted| TriggerInput {
                     posted,
                     channel_type: None,
+                    text_handles: TextHandles::Skip,
                 }),
             ),
             MessageTopicEvent::Deleted(_) => ("message.deleted", None),

@@ -4,7 +4,8 @@ use async_trait::async_trait;
 use entity_access::domain::models::EntityAccessReceipt;
 use macro_user_id::user_id::MacroUserIdStr;
 use messages::domain::{
-    events::MessagePostedMetadata, models::MessageParent, service::MessageWrite,
+    events::MessagePostedMetadata, mentions::TextHandles, models::MessageParent,
+    service::MessageWrite,
 };
 
 use super::models::{BotInvocation, MarkedPassage, TranscriptMessage};
@@ -41,9 +42,14 @@ pub trait CommentMarks: Send + Sync {
 /// Decides whether a committed post should invoke any bots.
 #[async_trait]
 pub trait TriggerDetector: Send + Sync {
-    /// Resolve the bot invocations for a candidate message. An empty result
-    /// means the message triggers nothing.
-    async fn detect(&self, candidate: &MessagePostedMetadata) -> Vec<BotInvocation>;
+    /// Resolve the bot invocations for a candidate message, reading its typed
+    /// `@handle`s per `text_handles`. An empty result means the message
+    /// triggers nothing.
+    async fn detect(
+        &self,
+        candidate: &MessagePostedMetadata,
+        text_handles: TextHandles,
+    ) -> Vec<BotInvocation>;
 }
 
 /// Classifies whether a thread message expects an agent response without an

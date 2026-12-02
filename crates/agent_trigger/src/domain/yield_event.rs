@@ -4,7 +4,7 @@ use agent_session::domain::model::{AgentSessionId, ThreadSession};
 use bot_id::BotId;
 use channel_sender::ChannelSender;
 use messages::domain::events::MessagePostedMetadata;
-use messages::domain::mentions::mentioned_bot_ids;
+use messages::domain::mentions::bot_mention_ids;
 
 use crate::domain::broker_events::{ThreadMessageKind, TriggerDecision};
 
@@ -145,7 +145,10 @@ fn yield_channel_event(
         });
     }
 
-    let mentioned = mentioned_bot_ids(posted).contains(&session_bot);
+    // `mentioned_bot` is the bot this post was evaluated for: one it chips,
+    // or names by a typed handle its rollout allowed.
+    let mentioned = mentioned_bot == Some(session_bot)
+        || bot_mention_ids(&posted.mentions).contains(&session_bot);
 
     match (existing, mentioned) {
         (ThreadSession::CreatedFromThread(session), true) => {
