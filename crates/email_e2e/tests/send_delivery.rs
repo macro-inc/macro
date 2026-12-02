@@ -180,6 +180,55 @@ async fn reply_joins_the_thread_on_both_sides(provider: Provider) -> Result<(), 
     stack.finish().await
 }
 
+/// An answer to mail sent from Macro brings the conversation into its
+/// sender's inbox, not only Sent. When this fails, replies to mail the user
+/// sent are found only by opening Sent.
+async fn answer_to_sent_mail_reaches_the_senders_inbox(provider: Provider) -> Result<(), Report> {
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let grace = stack.user("grace").await?;
+    let ada_inbox = ada.link(provider, ada.email()).await?;
+    let grace_inbox = grace.link(provider, grace.email()).await?;
+
+    grace_inbox
+        .send(&json!({
+            "subject": "Proposal",
+            "to": [{ "email": ada.email() }],
+            "body_text": "Terms attached.",
+            "body_html": html("<html><body><div>Terms attached.</div></body></html>"),
+        }))
+        .await?;
+    let asked = grace_inbox.wait_for_preview("sent", "Proposal").await?;
+    assert!(
+        grace_inbox.previews("inbox").await?.is_empty(),
+        "mail its sender alone wrote stays out of the inbox"
+    );
+    let arrived = ada_inbox.wait_for_preview("inbox", "Proposal").await?;
+    let original = first_message(&ada_inbox, &arrived).await?;
+
+    ada_inbox
+        .send(&json!({
+            "subject": "Re: Proposal",
+            "to": [{ "email": grace.email() }],
+            "replying_to_id": original["db_id"],
+            "body_text": "Signed.",
+            "body_html": html("<html><body><div>Signed.</div></body></html>"),
+        }))
+        .await?;
+
+    let row = grace_inbox
+        .wait_for_preview_where(
+            "inbox",
+            "the answer to bring the thread into the inbox",
+            |preview| preview["id"] == asked["id"],
+        )
+        .await?;
+    assert_eq!(row["snippet"], "Signed.", "{row}");
+    assert_eq!(row["isRead"], false, "{row}");
+
+    stack.finish().await
+}
+
 /// The addresses a recipient field of a stored message names, sorted.
 fn stored_addresses(message: &Value, field: &str) -> Vec<String> {
     let mut addresses: Vec<String> = message[field]
@@ -934,6 +983,16 @@ async fn gmail_reply_joins_the_thread_on_both_sides() -> Result<(), Report> {
 #[tokio::test(flavor = "multi_thread")]
 async fn outlook_reply_joins_the_thread_on_both_sides() -> Result<(), Report> {
     reply_joins_the_thread_on_both_sides(Provider::Outlook).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_answer_to_sent_mail_reaches_the_senders_inbox() -> Result<(), Report> {
+    answer_to_sent_mail_reaches_the_senders_inbox(Provider::Gmail).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn outlook_answer_to_sent_mail_reaches_the_senders_inbox() -> Result<(), Report> {
+    answer_to_sent_mail_reaches_the_senders_inbox(Provider::Outlook).await
 }
 
 #[tokio::test(flavor = "multi_thread")]

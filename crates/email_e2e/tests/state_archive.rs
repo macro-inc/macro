@@ -107,6 +107,101 @@ async fn outlook_an_archived_thread_can_be_restored() -> Result<(), Report> {
     an_archived_thread_can_be_restored(Provider::Outlook).await
 }
 
+/// A thread the user answered and marked done, as sending a reply from the
+/// composer does, comes back to the inbox when the other side answers.
+///
+/// When it fails: replies to mail the user answered are found only in Sent.
+async fn an_answer_brings_a_done_thread_back(provider: Provider) -> Result<(), Report> {
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let inbox = ada.link(provider, ada.email()).await?;
+
+    let mut question = Mail::new("Grace <grace@example.com>", "Terms", "Can you sign?");
+    question.message_id = Some("terms-1@example.com".to_owned());
+    inbox.deliver(&question)?;
+    let thread_id = id_of(&inbox.wait_for_preview("inbox", "Terms").await?);
+    let thread = inbox.thread(&thread_id).await?;
+    let original = &thread["messages"][0];
+
+    inbox
+        .send(&json!({
+            "subject": "Re: Terms",
+            "to": [{ "email": "grace@example.com" }],
+            "replying_to_id": original["db_id"],
+            "body_text": "Which version?",
+        }))
+        .await?;
+    assert_eq!(set_archived(&inbox, &thread_id, true).await?.0, 200);
+    wait_for_inbox_state(&inbox, &thread_id, false).await?;
+    inbox
+        .wait_for_provider_message("the question to leave the provider's inbox", |message| {
+            message.thread_id == thread["provider_id"].as_str().unwrap_or_default()
+                && !message.in_inbox
+        })
+        .await?;
+
+    let mut answer = Mail::new("Grace <grace@example.com>", "Re: Terms", "The second one.");
+    answer.message_id = Some("terms-2@example.com".to_owned());
+    inbox.deliver(&answer.in_reply_to("terms-1@example.com"))?;
+    wait_for_inbox_state(&inbox, &thread_id, true).await?;
+
+    stack.finish().await
+}
+
+/// An answer to a done thread that arrives while Gmail has forgotten Macro's
+/// sync cursor is recovered into its thread by the stale-cursor backfill and
+/// brings the thread back to the inbox.
+///
+/// When it fails: an answer recovered after a sync gap shows inside its
+/// thread, but the thread stays out of the inbox (in Sent only).
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_an_answer_recovered_after_a_sync_gap_brings_a_done_thread_back() -> Result<(), Report>
+{
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let inbox = ada.link(Provider::Gmail, ada.email()).await?;
+
+    let mut question = Mail::new("Grace <grace@example.com>", "Terms", "Can you sign?");
+    question.message_id = Some("terms-1@example.com".to_owned());
+    let delivered = inbox.deliver(&question)?;
+    let thread_id = id_of(&inbox.wait_for_preview("inbox", "Terms").await?);
+    assert_eq!(set_archived(&inbox, &thread_id, true).await?.0, 200);
+    wait_for_inbox_state(&inbox, &thread_id, false).await?;
+    inbox
+        .wait_for_provider_message("the question to leave the provider's inbox", |message| {
+            message.id == delivered.id && !message.in_inbox
+        })
+        .await?;
+
+    stack.gmail().expire_history(inbox.email())?;
+    let mut answer = Mail::new("Grace <grace@example.com>", "Re: Terms", "The second one.");
+    answer.message_id = Some("terms-2@example.com".to_owned());
+    inbox.deliver(&answer.in_reply_to("terms-1@example.com"))?;
+    email_e2e::eventually(
+        "the recovered answer to join its thread",
+        email_e2e::DEFAULT_TIMEOUT,
+        async || {
+            let thread = inbox.thread(&thread_id).await?;
+            let count = thread["messages"].as_array().map_or(0, Vec::len);
+            Ok((count == 2).then_some(()))
+        },
+    )
+    .await?;
+    wait_for_inbox_state(&inbox, &thread_id, true).await?;
+
+    stack.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_an_answer_brings_a_done_thread_back() -> Result<(), Report> {
+    an_answer_brings_a_done_thread_back(Provider::Gmail).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn outlook_an_answer_brings_a_done_thread_back() -> Result<(), Report> {
+    an_answer_brings_a_done_thread_back(Provider::Outlook).await
+}
+
 /// A thread the user only ever sent has nothing to restore to the inbox: the
 /// API says so for one thread, and in a batch it reports that thread as
 /// failed while restoring the others.
