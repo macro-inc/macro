@@ -1,4 +1,5 @@
 import { useCrmContactDiscovery } from '@app/features/crm/record-adapter';
+import { EMAIL_TAB_LABELS } from '@app/features/email-view/constants';
 import {
   type SearchOperatorLookup,
   searchOperatorKnownNames,
@@ -10,7 +11,13 @@ import {
   searchQueryParts,
 } from '@app/features/next-soup/core/search-operators';
 import { createTagOptions } from '@app/features/next-soup/soup-view/filters-bar/tag-filter-state';
+import {
+  createSearchEmptyReading,
+  unmatchedSearchMessage,
+  useOpenMailFolder,
+} from '@app/features/next-soup/soup-view/search-empty-reading';
 import { createSearchOperatorLookup } from '@app/features/next-soup/soup-view/search-operator-lookup';
+import { searchWaitMessage } from '@app/features/next-soup/soup-view/search-wait-message';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import { projectRouteId } from '@app/features/projects/core/route';
 import { createSoupRowStore } from '@app/features/soup/collection/row-store';
@@ -22,7 +29,7 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { toast } from '@core/component/Toast/Toast';
-import type { QuickAccessItem } from '@core/context/quickAccess';
+import type { Bucket, QuickAccessItem } from '@core/context/quickAccess';
 import { useIsAuthenticated, useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
@@ -49,11 +56,15 @@ import {
   Show,
   Suspense,
   Switch,
+  untrack,
 } from 'solid-js';
 import { type VirtualizerHandle, VList } from 'virtua/solid';
 import { useUniversalInputEnabled } from '../../universal-input/use-universal-input';
 import { ItemDisplay } from '../CommandItem';
-import { searchIndexCategory } from '../category-search-filters';
+import {
+  searchIndexCategory,
+  searchIndexLeavesOut,
+} from '../category-search-filters';
 import { commandSearchResultKey } from '../contact-items';
 import { channelNameQuery } from '../core/channel-name-query';
 import {
@@ -64,17 +75,36 @@ import {
   createMobileCategoryFullTextSearch,
   createMobileFullTextSearch,
 } from '../queries/mobile-full-text-search';
+import { useCommandServiceSearch } from '../queries/service-search';
 import { createMobileSearchEntry } from './create-mobile-search-entry';
 import { createSearchPagination } from './create-search-pagination';
 import { createSearchResultWindow } from './create-search-result-window';
 import { createSearchScrollRestoration } from './create-search-scroll-restoration';
 import {
   createMobileSearchSuggestions,
+  focusSearchAtEnd,
   MobileSearchStarters,
   MobileSearchSuggestionRows,
 } from './MobileSearchStarters';
 import type { MobileSearchSession } from './mobileSearchState';
 import { useTypedSearch } from './use-typed-search';
+
+/** The name a channel result shows, which names the channel it opens until
+ * the channel list loads, as an inbox row's name does. A full-text message
+ * hit carries its channel's name. */
+function channelFallbackName(entity: EntityData): string | undefined {
+  if (entity.type === 'channel') return entity.name || undefined;
+  if (entity.type === 'channel_message') return entity.channelName || undefined;
+  return undefined;
+}
+
+/** What the name results search for: the words and the category, and what of
+ * the category the typed `type:` leaves out. */
+type NameSearch = {
+  query: string;
+  category: EntitySearchCategory;
+  leaveOut?: readonly Bucket[];
+};
 
 /**
  * The name results a query's operators leave: `type:` alone narrows them to
@@ -83,9 +113,7 @@ import { useTypedSearch } from './use-typed-search';
  * text instead, as the Search view hides its name matches. Operators still
  * being typed stay out of the name search.
  */
-export function nameSearch(
-  parts: SearchQueryParts
-): { query: string; category: EntitySearchCategory } | undefined {
+export function nameSearch(parts: SearchQueryParts): NameSearch | undefined {
   if (parts.read.groups.some((group) => group.name !== 'type'))
     return undefined;
   // The words leave no name to match when Mail's operators took them.
@@ -99,15 +127,15 @@ export function nameSearch(
   if (!category) return undefined;
   // Typed words keep their quotes, which rank exact names first.
   const query = parts.read.operators === 0 ? parts.serviceText : parts.nameText;
-  return channelNameSearch({ query, category });
+  const leaveOut = only && searchIndexLeavesOut(only);
+  return channelNameSearch(
+    leaveOut ? { query, category, leaveOut } : { query, category }
+  );
 }
 
 /** `#name` searches Channels for the name from All or Channels, as Command-K
  * does. */
-export function channelNameSearch(search: {
-  query: string;
-  category: EntitySearchCategory;
-}): { query: string; category: EntitySearchCategory } {
+export function channelNameSearch(search: NameSearch): NameSearch {
   if (search.category !== 'all' && search.category !== 'channels')
     return search;
   const name = channelNameQuery(search.query);
@@ -119,6 +147,7 @@ function MobileNameResults(props: {
   accountId: string;
   query: Accessor<string>;
   category: Accessor<EntitySearchCategory>;
+  leaveOut: Accessor<readonly Bucket[] | undefined>;
 }) {
   const state = props.session;
   const [virtualizer, setVirtualizer] = createSignal<VirtualizerHandle>();
@@ -127,6 +156,7 @@ function MobileNameResults(props: {
   const source = useEntitySearch(props.query, category, {
     enabled: () => true,
     contactDiscovery: useCrmContactDiscovery,
+    serviceSearch: useCommandServiceSearch,
   });
   usePending('search.names', source.isLoadingEntities);
   const searchingShown = createSteadyFlag(source.isSearchingEntities);
@@ -150,9 +180,13 @@ function MobileNameResults(props: {
     )
   );
   useDatabaseDiscoverySync(() => true);
-  const incoming = createMemo(() =>
-    source.rankItems(source.items(), props.query())
-  );
+  const incoming = createMemo(() => {
+    const leaveOut = props.leaveOut();
+    const items = leaveOut
+      ? source.items().filter((item) => !leaveOut.includes(item.bucket))
+      : source.items();
+    return source.rankItems(items, props.query());
+  });
   const itemKey = (item: QuickAccessItem) =>
     commandSearchResultKey(item, props.accountId);
   const results = createSearchResultWindow({
@@ -165,6 +199,9 @@ function MobileNameResults(props: {
     discard: source.hasAuthoritativeError,
   });
   const items = results.items;
+  // The rows loaded so far can all be ones the typed `type:` leaves out while
+  // the search still answers.
+  const stillLoading = () => source.isLoadingEntities() || source.isSettling();
   const restoration = createSearchScrollRestoration({
     key: 'mobileSearch.nameScroll',
     accountId: () => props.accountId,
@@ -236,6 +273,7 @@ function MobileNameResults(props: {
       } else {
         await openEntityInSplitFromUnifiedList(item.data, {
           splitHandle: panel.handle,
+          channelFallbackName: channelFallbackName(item.data),
         });
       }
     });
@@ -304,12 +342,12 @@ function MobileNameResults(props: {
           {t('commandMenu.searching')}
         </p>
       </Show>
-      <Show when={source.isLoadingEntities() && items().length === 0}>
+      <Show when={stillLoading() && items().length === 0}>
         <p role="status" class="p-3 text-ink-muted">
           {t('commandMenu.loading')}
         </p>
       </Show>
-      <Show when={!source.isLoadingEntities() && items().length === 0}>
+      <Show when={!stillLoading() && items().length === 0}>
         <p class="p-3 text-ink-muted">{t('commandMenu.noResults')}</p>
       </Show>
     </div>
@@ -334,6 +372,25 @@ function MobileFullTextResults(props: {
       )
     : createMobileCategoryFullTextSearch(state.query, state.category);
   usePending('search.full-text', search.isSettling);
+  // A search that waits for a word says so, as the Search view does.
+  const waitMessage = () => {
+    const reason = search.waits();
+    return reason ? searchWaitMessage(reason) : undefined;
+  };
+  // Why a search found nothing, read as the Search view reads it: an
+  // operator that names nothing, with a fix, or a Mail folder search never
+  // holds, which Mail opens.
+  const empty = createSearchEmptyReading({
+    text: state.query,
+    bindings: state.bindings,
+    lookup: props.operatorLookup,
+    enabled: () => typedSearch,
+  });
+  const openFolder = useOpenMailFolder();
+  const emptyMessage = () => {
+    const operator = empty.unmatched();
+    return operator ? unmatchedSearchMessage(operator) : waitMessage();
+  };
   const hasAuthoritativeError = () =>
     !!search.error() && !isTransientRequestError(search.error());
   const panel = useSplitPanelOrThrow();
@@ -348,6 +405,12 @@ function MobileFullTextResults(props: {
     items: incoming,
     discard: hasAuthoritativeError,
   });
+  // An empty list reads on by itself through pages that held no match, so it
+  // is still searching until a page brings a row or the pages run out, as the
+  // Search view says Searching while it reads on.
+  const readingOn = () =>
+    results.items().length === 0 && search.hasNextPage() && !search.error();
+  usePending('search.full-text.pages', readingOn);
   // Page selection rematerializes entities; retain row identity as pages append.
   const rows = createSoupRowStore(results.items);
   const restoration = createSearchScrollRestoration({
@@ -416,6 +479,7 @@ function MobileFullTextResults(props: {
         await openEntityInSplitFromUnifiedList(entity, {
           splitHandle: panel.handle,
           location,
+          channelFallbackName: channelFallbackName(entity),
         });
       });
     } catch {
@@ -459,7 +523,11 @@ function MobileFullTextResults(props: {
           </StaticMarkdownContext>
         </ListLayoutProvider>
       </ListEntityMetadataQueryProvider>
-      <Show when={search.isSettling() && results.items().length === 0}>
+      <Show
+        when={
+          (search.isSettling() || readingOn()) && results.items().length === 0
+        }
+      >
         <p role="status" class="p-3 text-ink-muted">
           {t('commandMenu.searching')}
         </p>
@@ -478,11 +546,52 @@ function MobileFullTextResults(props: {
       <Show
         when={
           !search.isSettling() &&
+          !readingOn() &&
           !search.error() &&
           results.items().length === 0
         }
       >
-        <p class="p-3 text-ink-muted">{t('commandMenu.noResults')}</p>
+        <Show
+          when={empty.unsearchedFolder()}
+          fallback={
+            <>
+              <p class="p-3 text-ink-muted">
+                {emptyMessage() ?? t('commandMenu.noResults')}
+              </p>
+              <Show when={empty.fix()}>
+                {(found) => (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      state.setQuery(found().text);
+                      focusSearchAtEnd();
+                    }}
+                  >
+                    {t('searchResults.didYouMean', { name: found().label })}
+                  </Button>
+                )}
+              </Show>
+            </>
+          }
+        >
+          {(folder) => (
+            <>
+              <p class="p-3 text-ink-muted">
+                {t('searchResults.unsearchedFolder', {
+                  folder: EMAIL_TAB_LABELS[folder()],
+                })}
+              </p>
+              <Button
+                variant="ghost"
+                onClick={(event) => openFolder(folder(), event)}
+              >
+                {t('searchResults.openFolder', {
+                  folder: EMAIL_TAB_LABELS[folder()],
+                })}
+              </Button>
+            </>
+          )}
+        </Show>
       </Show>
     </div>
   );
@@ -564,14 +673,25 @@ export function MobileSearchResults() {
               >
                 <Switch>
                   <Match when={session.mode() !== 'full-text' && names()}>
-                    {(search) => (
-                      <MobileNameResults
-                        session={session}
-                        accountId={id}
-                        query={() => search().query}
-                        category={() => search().category}
-                      />
-                    )}
+                    {(search) => {
+                      // The name results read their search in computations
+                      // that can run in the update that ends this match,
+                      // where reading the match throws: they read it here,
+                      // kept at its last value once it ends.
+                      const current = createMemo(
+                        (last: NameSearch) => names() || last,
+                        untrack(search)
+                      );
+                      return (
+                        <MobileNameResults
+                          session={session}
+                          accountId={id}
+                          query={() => current().query}
+                          category={() => current().category}
+                          leaveOut={() => current().leaveOut}
+                        />
+                      );
+                    }}
                   </Match>
                   <Match when={typedSearch()}>
                     <MobileFullTextResults

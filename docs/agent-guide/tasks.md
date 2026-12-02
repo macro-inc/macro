@@ -360,8 +360,11 @@ keyboard shortcut sheet and command menu drop **Sort tasks** (S does nothing), a
 the mobile drawer omits its Sort section. The list's column headers stop sorting:
 Due date shows a plain label, and Updated keeps a static descending arrow whatever
 the stored sort is. Clearing search brings back the stored sort and every control
-unchanged. CRM task lists search by rerunning their own query, so their column
-headers keep sorting during a search.
+unchanged. CRM task lists search by rerunning their own query, so their Task and
+Updated headers keep sorting during a search. That query swaps a due or start
+date sort for Updated, newest first, so the Due date header shows a plain label
+while searching and Updated shows the descending arrow in place of a selected date
+sort.
 Boards group the loaded search results as before, without complete counts or grouped-search requests.
 
 **Filter → Due date** offers Overdue, Today, Tomorrow, Next 7 days, Later,

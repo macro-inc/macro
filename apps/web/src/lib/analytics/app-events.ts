@@ -326,7 +326,6 @@ export type AppEvents = {
       | 'macro-calendar'
       | 'macro-calls'
       | 'macro-agents'
-      | 'macro-macrod'
       | 'macro-github'
       | 'macro-scheduling'
       | 'macro-whatsapp';

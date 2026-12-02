@@ -122,6 +122,9 @@ pub(in crate::domain::service) struct CrmDeal {
     pub pipeline: Option<String>,
     /// Its stage's id in that pipeline.
     pub stage: Option<String>,
+    /// Its outcome when its stage is not one of the pipeline's options (an
+    /// archived stage whose title still says Won or Lost).
+    pub unstaged_outcome: DealOutcome,
     /// Amount.
     pub amount: Option<f64>,
     /// ISO 4217 code.
@@ -442,7 +445,7 @@ fn deal_row<'a>(
                 .get(deal.stage.as_deref()?)
                 .cloned()
         })
-        .map_or((None, DealOutcome::Open), |(label, outcome)| {
+        .map_or((None, deal.unstaged_outcome), |(label, outcome)| {
             (Some(label), outcome)
         });
     let currency = deal

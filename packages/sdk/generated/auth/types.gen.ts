@@ -2449,6 +2449,7 @@ export type Team = {
  * its own Macro computer.
  */
 export type TeamAgent = {
+    activity?: null | TeamAgentActivity;
     /**
      * The agent's Macro computer, once bought.
      */
@@ -2486,6 +2487,29 @@ export type TeamAgent = {
      */
     userId: string;
 };
+
+/**
+ * The agent's last status line.
+ */
+export type TeamAgentActivity = {
+    /**
+     * When the line was written.
+     */
+    at: string;
+    /**
+     * Whether a wake is running.
+     */
+    kind: TeamAgentActivityKind;
+    /**
+     * What the agent is doing, in at most eight words.
+     */
+    line: string;
+};
+
+/**
+ * Whether the agent is at work or waiting.
+ */
+export type TeamAgentActivityKind = 'working' | 'idle';
 
 /**
  * [`ErrorResponse`] plus a stable code for refusals the invite dialog shows

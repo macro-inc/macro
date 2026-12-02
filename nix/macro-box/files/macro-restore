@@ -141,7 +141,7 @@ step network
 # Decided once per identity, here, never later (an agent can't be given a
 # computer whose macro had root).
 if [ "$applied" != "$id" ] || [ ! -e /run/macro/role ]; then
-  mkdir -p /run/macro /run/sudoers.d
+  mkdir -p /run/macro /run/sudoers.d /var/lib/macro-restore
   case $role in
     person)
       printf 'macro ALL=(ALL:ALL) NOPASSWD: ALL\n' > /run/sudoers.d/macro.new
@@ -159,6 +159,9 @@ if [ "$applied" != "$id" ] || [ ! -e /run/macro/role ]; then
       ;;
   esac
   printf '%s\n' "$role" > /run/macro/role
+  # For a cold boot of this computer, before logind starts macro's lingering
+  # session (macro-desktop-defer).
+  printf '%s\n' "$role" > /var/lib/macro-restore/role
 fi
 read -r role < /run/macro/role
 step role

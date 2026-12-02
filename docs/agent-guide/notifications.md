@@ -101,7 +101,12 @@ beside the list at the event, at `/app/notifications/calendar/<period>` with the
 event in `sN.calendar.*`, with the row in the same entry; the list keeps its place.
 A project shows beside the list as well, at the discussion message its
 notification names, as Home previews one; when another split already shows the
-project, that split comes forward instead, as for any open item. Shift-click or the
+project, a click or Enter brings that split forward and focuses it instead, as for
+any open item. A preview that reaches an item open in another split by `j`/`k`
+or the arrows, by moving on from a done, or by Back and Forward leaves the list
+active, so `e` and the arrows keep working there; it says **Content already
+open**, or for a channel message moves that split's channel to the message.
+Shift-click or the
 alternate key opens a new split, a project's at that message, or moves a split
 already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
@@ -480,7 +485,10 @@ dialog on Bring your AI (see the Macro computers walkthrough in
 inviter with the agent instead (`agent { userId, name }`): "<name> is ready",
 with **Message <name>** and, for owners and admins, **Connect Claude plan**, or
 "<name> couldn't be set up" with **Retry**; opening it goes to the DM or to
-Team → Members (see Agent teammates in [settings.md](settings.md)).
+Team → Members (see Agent teammates in [settings.md](settings.md)). With
+`enable-agent-teammates` off (or not loaded yet) the agent's setup toast is not
+shown, and opening its inbox row reopens the computer in Settings → Computers
+like any other computer.
 
 ### Agent sessions
 
