@@ -16,8 +16,11 @@ in, push, and add the label again.
 
 `PR CI` runs the static, verification and code generation checks: lint,
 types, clippy, ast-grep rules, generated code, migrations and schemas. It
-runs no test suite; [Main tests](#main-tests) run them after the merge. Run
-the tests your change affects before you ask for CI.
+runs none of the web app, workspace Rust, functional or browser suites;
+[Main tests](#main-tests) run them after the merge. Typecheck still runs a
+few small package tests beside their type checks (such as the SDK docs and
+the Lexical Service endpoints) and the CAPTCHA vision lab's `check:gate`.
+Run the tests your change affects before you ask for CI.
 
 `PR CI` builds no web bundle and no service binary: Typecheck catches what
 fails a web build, and every push to `main` builds the real bundle and

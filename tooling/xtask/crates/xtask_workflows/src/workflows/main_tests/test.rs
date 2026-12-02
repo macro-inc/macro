@@ -205,11 +205,11 @@ esac
     assert!(chmod.success());
     let output_file = dir.path().join("output");
     std::fs::write(&output_file, "").expect("output");
-    let path = format!(
-        "{}:{}",
-        dir.path().display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(
+        std::iter::once(dir.path().to_path_buf()).chain(std::env::split_paths(&inherited)),
+    )
+    .expect("PATH");
     let run = Command::new("bash")
         .arg("-c")
         .arg(include_str!("../scripts/main_tests_base.sh"))
