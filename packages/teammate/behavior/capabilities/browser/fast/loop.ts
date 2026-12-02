@@ -14,6 +14,7 @@ import {
   type Control,
   describe,
   headsOf,
+  type Key,
   type Operation,
   type Target,
   type Targeted,
@@ -92,6 +93,8 @@ export type Taken = {
   readonly solved?: string;
   readonly target?: string;
   readonly text?: string;
+  /** For PRESS: the key. */
+  readonly key?: Key;
   readonly probability: number;
   readonly decideMs: number;
   readonly textMs?: number;
@@ -305,7 +308,8 @@ export const runSubgoal = (
             return { observed };
           }
           unansweredInRow = 0;
-          const { operation, operationPick, target, targetPick } = decision;
+          const { operation, operationPick, target, targetPick, key, keyPick } =
+            decision;
           span.set('browser.fast.operation', operation);
           span.set('browser.fast.operation_p', operationPick.probability);
           span.set('browser.fast.operation_margin', operationPick.margin);
@@ -314,15 +318,24 @@ export const runSubgoal = (
             span.set('browser.fast.target_p', targetPick.probability);
             span.set('browser.fast.target_margin', targetPick.margin);
           }
+          if (key !== undefined && keyPick !== undefined) {
+            span.set('browser.fast.key', key);
+            span.set('browser.fast.key_p', keyPick.probability);
+            span.set('browser.fast.key_margin', keyPick.margin);
+          }
           if (!sure(decision, confidence)) {
             span.set('browser.fast.outcome', 'unsure');
             const targetSays =
               target === undefined || targetPick === undefined
                 ? ''
                 : `, ${target.ref} at ${targetPick.probability.toFixed(2)}`;
+            const keySays =
+              key === undefined || keyPick === undefined
+                ? ''
+                : `, ${key} at ${keyPick.probability.toFixed(2)}`;
             return {
               end: 'unsure',
-              detail: `unsure what to do next (${operation} at ${operationPick.probability.toFixed(2)}${targetSays})`,
+              detail: `unsure what to do next (${operation} at ${operationPick.probability.toFixed(2)}${targetSays}${keySays})`,
             };
           }
           if (operation === 'DONE') {
@@ -430,6 +443,7 @@ export const runSubgoal = (
                   : { option: target.option }),
                 ...(text === undefined ? {} : { text }),
                 ...(keys ? { keys } : {}),
+                ...(key === undefined ? {} : { key }),
                 ...(control === undefined
                   ? {}
                   : {
@@ -467,10 +481,11 @@ export const runSubgoal = (
               changed,
               ...(target === undefined ? {} : { target: target.ref }),
               ...(shown === undefined ? {} : { text: shown }),
+              ...(key === undefined ? {} : { key }),
               ...(textMs === undefined ? {} : { textMs }),
             });
             recent.push(
-              `${operation}${control === undefined ? '' : ` ${line(control)}`}${target?.option === undefined ? '' : ` -> ${JSON.stringify(target.option)}`}${shown === undefined ? '' : ` <- ${shown}`}${changed ? '' : ' (nothing changed)'}`
+              `${operation}${key === undefined ? '' : ` ${key}`}${control === undefined ? '' : ` ${line(control)}`}${target?.option === undefined ? '' : ` -> ${JSON.stringify(target.option)}`}${shown === undefined ? '' : ` <- ${shown}`}${changed ? '' : ' (nothing changed)'}`
             );
             if (unchanged >= noProgressAfter)
               return {

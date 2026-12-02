@@ -14,12 +14,11 @@ import type { Kit, MailQuery, Secret, Subgoal, SubgoalResult } from './kit.ts';
 import locateSystem from './locate.md' with { type: 'text' };
 import { failed, needsOwner, stop } from './outcome.ts';
 import { evidenceOf, unproven } from './proof.ts';
-import { lineOf } from './subgoal.ts';
 
 export type KitPorts = {
   /** One guarded browser step. */
   readonly step: (action: Step) => Promise<Stepped>;
-  /** The subgoal engine: the Claude path now, the fast loop once it lands. */
+  /** The browser's fast loop (`runSubgoal`). */
   readonly subgoal: (request: Subgoal) => Promise<SubgoalResult>;
   /** Solves the human check on the current page; true when the page is clear of it. */
   readonly captcha: (reason: string) => Promise<boolean>;
@@ -44,6 +43,10 @@ const mailListed = 20;
 const mostMailPages = 5;
 /** How long finding a field may take. */
 const locateTimeoutMs = 30_000;
+
+/** The snapshot's line for a ref, if the page has that element. */
+const lineOf = (snapshot: string, wanted: string): string | undefined =>
+  snapshot.split('\n').find((line) => line.includes(`[ref=${wanted}]`));
 
 const Located = z.union([
   z.object({ ref: z.string().regex(/^e\d+$/) }),

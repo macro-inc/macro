@@ -33,13 +33,13 @@ import {
   type Target,
   wrapped,
 } from './browse.ts';
+import type { BrowserEvent } from './events.ts';
 import {
   type FieldKind,
   fieldRefs,
   type Observed,
   observe,
 } from './fast/observe.ts';
-import type { BrowserEvent } from './events.ts';
 import { readWithin, writeWithin } from './files.ts';
 
 /** How long an action waits for its element before it fails with the page as it is. */
@@ -664,6 +664,10 @@ export const browserSession = ({
             { timeout: fastActionMs }
           );
           return;
+        case 'PRESS':
+          return target().press(given(act.key, 'a key'), {
+            timeout: fastActionMs,
+          });
         case 'SCROLL_UP':
         case 'SCROLL_DOWN': {
           // The agent's own browser has no fixed viewport: ask the page.

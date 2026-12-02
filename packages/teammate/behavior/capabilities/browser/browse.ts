@@ -16,9 +16,9 @@ import {
 import type { Trace } from '../../agent/trace.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
 import { type Driver, refusal } from './driver.ts';
-import type { Executed } from './fast/candidates.ts';
-import type { Observed } from './fast/observe.ts';
 import { type BrowserEvent, eventLine } from './events.ts';
+import type { Executed, Key } from './fast/candidates.ts';
+import type { Observed } from './fast/observe.ts';
 
 /**
  * An element: by its `ref` from the latest snapshot (best), or by its role and
@@ -95,13 +95,15 @@ export const staleMark = 'stale:';
 /** A fast-loop operation, checked against the page it was decided on before it runs. */
 export type FastAct = {
   readonly operation: Executed;
-  /** The observed node, for CLICK, TYPE_TEXT and SELECT. */
+  /** The observed node, for CLICK, TYPE_TEXT, SELECT and PRESS. */
   readonly ref?: string;
   readonly text?: string;
   /** Type `text` key by key from a click on the element (a code split over several boxes), rather than set it. */
   readonly keys?: boolean;
   /** SELECT's option, by label. */
   readonly option?: string;
+  /** PRESS's key. */
+  readonly key?: Key;
   /** What the node was when the decision was made: a step on a changed page refuses. */
   readonly expect?: {
     readonly url: string;

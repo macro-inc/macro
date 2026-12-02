@@ -7,6 +7,7 @@
  * parts its `needs` name.
  */
 import type { Stepped } from '../browser/browse.ts';
+import type { Outcome, Reason, Subgoal } from '../browser/fast/loop.ts';
 import type { Scope } from '../memory/config.ts';
 import type { Entry } from '../memory/entry.ts';
 import type { Line } from '../memory/index.ts';
@@ -20,48 +21,23 @@ export type MemoryPolicy = {
   readonly retentionDays?: number;
 };
 
-/**
- * One browser subgoal: an instruction plus where to stop. The same shape as
- * the browser's fast loop (`runSubgoal`), so either engine can run it.
- */
-export type Subgoal = {
-  /** "Open example.com and get to its sign-in form; stop at the form." */
-  readonly goal: string;
-  /** Browser actions at most. */
-  readonly maxSteps?: number;
-};
+/** One browser subgoal for the fast loop (`runSubgoal`): an instruction plus where to stop. */
+export type { Subgoal } from '../browser/fast/loop.ts';
+
+/** Why a subgoal came back: the fast loop's reasons. */
+export type SubgoalReason = Reason;
 
 /**
- * Why a subgoal came back. The fast loop's reasons: `secret_field` wants a
- * paste, `captcha` a human check solved, `dialog` an answer, `no_text` a
- * value the goal didn't give, `no_code` a code that never reached the
- * agent's own mailbox (the fast loop reads and types emailed codes itself).
+ * What a subgoal returns: the part of the fast loop's outcome a skill reads.
+ * `done` means the loop thinks the subgoal is met: verify before relying on
+ * it. `secret_field` wants a paste, `captcha` a human check solved, `dialog`
+ * an answer, `no_text` a value the goal didn't give, `no_code` a code that
+ * never reached the agent's own mailbox.
  */
-export type SubgoalReason =
-  | 'done'
-  | 'blocked'
-  | 'unsure'
-  | 'no_progress'
-  | 'captcha'
-  | 'secret_field'
-  | 'no_text'
-  | 'step_limit'
-  | 'unanswered'
-  | 'dialog'
-  | 'failing'
-  /** The engine waited for a code in the agent's own mailbox and none came: ask for a new one, or retry. */
-  | 'no_code';
-
-/** What a subgoal returns: the part of the fast loop's outcome a skill reads. */
-export type SubgoalResult = {
-  /** `done` means the engine thinks the subgoal is met: verify before relying on it. */
-  readonly status: 'done' | 'handed_back';
-  readonly reason: SubgoalReason;
-  /** What it needs, in plain words. */
-  readonly detail: string;
-  /** The page as it is now. */
-  readonly page: Stepped;
-};
+export type SubgoalResult = Pick<
+  Outcome,
+  'status' | 'reason' | 'detail' | 'page'
+>;
 
 /** A vault field to paste, or the item's current one-time code. */
 export type Secret =

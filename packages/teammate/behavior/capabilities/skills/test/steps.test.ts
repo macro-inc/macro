@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import type { Step, Stepped } from '../../browser/browse.ts';
 import type { Mailbox } from '../../mailbox/macro.ts';
 import { codeIn, linkIn, locatedRef, realKit } from '../steps.ts';
-import { claudeSubgoal, parseChoice, refused, stepOf } from '../subgoal.ts';
 import { unusedSelf } from './fakes.ts';
 
 const snapshot = [
@@ -44,102 +43,6 @@ describe('locating a field', () => {
     expect(locatedRef('Sure: {"ref":"e9"}', snapshot)).toBeUndefined();
     expect(locatedRef('{"none":true}', snapshot)).toBeUndefined();
     expect(locatedRef('nonsense', snapshot)).toBeUndefined();
-  });
-});
-
-describe('a subgoal on the Claude path', () => {
-  test('parses one choice, and refuses refs not on the page and typing into a password field', () => {
-    expect(parseChoice('{"act":"click","ref":"e3"}')).toEqual({
-      act: 'click',
-      ref: 'e3',
-    });
-    expect(parseChoice('{"act":"fly"}')).toBeUndefined();
-    expect(refused({ act: 'click', ref: 'e7' }, snapshot)?.reason).toBe(
-      'unsure'
-    );
-    expect(
-      refused({ act: 'fill', ref: 'e2', value: 'x' }, snapshot)?.reason
-    ).toBe('secret_field');
-    expect(
-      refused({ act: 'fill', ref: 'e1', value: 'a@b.c' }, snapshot)
-    ).toBeUndefined();
-    expect(stepOf({ act: 'fill', ref: 'e1', value: 'a@b.c' })).toEqual({
-      kind: 'fill',
-      target: { ref: 'e1' },
-      text: 'a@b.c',
-    });
-    expect(stepOf({ act: 'done', detail: '' })).toBeUndefined();
-  });
-
-  const run = (answers: readonly string[], pages: readonly Stepped[]) => {
-    const taken: Step[] = [];
-    let asked = 0;
-    let shown = 0;
-    const subgoal = claudeSubgoal({
-      step: async (action) => {
-        taken.push(action);
-        const next = pages[Math.min(shown, pages.length - 1)] ?? page('');
-        shown += 1;
-        return next;
-      },
-      ask: async () => answers[asked++] ?? '',
-    });
-    return { subgoal, taken };
-  };
-
-  test('steps until the model says done', async () => {
-    const { subgoal, taken } = run(
-      [
-        '{"act":"fill","ref":"e1","value":"a@b.c"}',
-        '{"act":"done","detail":"filled"}',
-      ],
-      [page('https://a.test/'), page('https://a.test/next')]
-    );
-    const result = await subgoal({ goal: 'Fill the email' });
-    expect(result).toMatchObject({
-      status: 'done',
-      reason: 'done',
-      detail: 'filled',
-    });
-    expect(result.page.url).toBe('https://a.test/next');
-    expect(taken.map((step) => step.kind)).toEqual(['snapshot', 'fill']);
-  });
-
-  test('hands back a password field instead of typing into it', async () => {
-    const { subgoal, taken } = run(
-      ['{"act":"fill","ref":"e2","value":"hunter2"}'],
-      [page('https://a.test/')]
-    );
-    expect((await subgoal({ goal: 'Sign in' })).reason).toBe('secret_field');
-    expect(taken.map((step) => step.kind)).toEqual(['snapshot']);
-  });
-
-  test('gives up when nothing changes, and at the step limit', async () => {
-    const still = run(Array(5).fill('{"act":"click","ref":"e3"}'), [
-      page('https://a.test/'),
-    ]);
-    expect((await still.subgoal({ goal: 'x' })).reason).toBe('no_progress');
-    const moving = run(
-      Array(5).fill('{"act":"click","ref":"e3"}'),
-      [1, 2, 3, 4, 5, 6].map((n) => page(`https://a.test/${n}`))
-    );
-    expect((await moving.subgoal({ goal: 'x', maxSteps: 2 })).reason).toBe(
-      'step_limit'
-    );
-  });
-
-  test('hands back when the model gives no usable answer, or the page has a dialog', async () => {
-    expect(
-      (await run(['?', '?'], [page('https://a.test/')]).subgoal({ goal: 'x' }))
-        .reason
-    ).toBe('unanswered');
-    const dialog = {
-      ...page('https://a.test/'),
-      dialog: { type: 'confirm', message: 'Leave?', defaultValue: '' },
-    };
-    expect((await run([], [dialog]).subgoal({ goal: 'x' })).reason).toBe(
-      'dialog'
-    );
   });
 });
 
@@ -399,42 +302,5 @@ describe('the fixes a review asked for', () => {
       '777777'
     );
     expect(listed).toEqual([undefined, 'page-2']);
-  });
-
-  test('presses only named keys, and decides again from a fresh page after a failed step', async () => {
-    expect(refused({ act: 'press', key: 'a' }, snapshot)?.reason).toBe(
-      'unsure'
-    );
-    expect(refused({ act: 'press', key: 'Enter' }, snapshot)).toBeUndefined();
-    expect(
-      refused({ act: 'press', key: 'Shift+Tab' }, snapshot)
-    ).toBeUndefined();
-    const taken: Step[] = [];
-    let failedOnce = false;
-    const answers = [
-      '{"act":"click","ref":"e3"}',
-      '{"act":"done","detail":"there"}',
-    ];
-    const subgoal = claudeSubgoal({
-      step: async (action) => {
-        taken.push(action);
-        if (action.kind === 'click' && !failedOnce) {
-          failedOnce = true;
-          throw new Error('the page went away');
-        }
-        return page(
-          taken.length > 2 ? 'https://a.test/after' : 'https://a.test/'
-        );
-      },
-      ask: async () => answers.shift() ?? '',
-    });
-    const result = await subgoal({ goal: 'Continue' });
-    expect(taken.map((step) => step.kind)).toEqual([
-      'snapshot',
-      'click',
-      'snapshot',
-    ]);
-    expect(result).toMatchObject({ status: 'done' });
-    expect(result.page.url).toBe('https://a.test/after');
   });
 });

@@ -1,7 +1,7 @@
 /**
  * The skills area's context: the skills the agent has (the package's, as
  * `macro/<name>`) and a run with the real step kit. A subgoal runs on the
- * Claude path (`subgoal.ts`) until the browser's fast loop lands.
+ * browser's fast loop (`runSubgoal`).
  */
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
@@ -33,12 +33,11 @@ import {
   thinkModel,
 } from './config.ts';
 import type { Skills } from './index.ts';
-import type { Kit, MemoryPolicy } from './kit.ts';
+import type { Kit, MemoryPolicy, Subgoal, SubgoalResult } from './kit.ts';
 import { type Listed, run } from './library.ts';
 import { type RoutePorts, route } from './routing.ts';
 import { type Applied, refusal, retimed, SelfChange, tallied } from './self.ts';
 import { realKit } from './steps.ts';
-import { claudeSubgoal } from './subgoal.ts';
 import { parseSkillsConfig, switched } from './switches.ts';
 import { runAttributes, tally, traced, workLogLine } from './telemetry.ts';
 
@@ -61,6 +60,8 @@ export const skillsContext = (
     readonly browser: BrowserContext['browser'];
     readonly secrets: SecretsNeeds;
     readonly mailbox: MailboxContext['mailbox'];
+    /** Runs one subgoal on the current tab: the browser's fast loop (`runSubgoal`). */
+    readonly subgoal: (request: Subgoal) => Promise<SubgoalResult>;
     /** Solves the human check on the current page: the captcha area's `solveCaptcha`. */
     readonly captcha: (reason: string) => Promise<boolean>;
     /** How it runs Claude Code: as the agent's wakes do. */
@@ -215,7 +216,7 @@ export const skillsContext = (
   };
   const kit = realKit({
     step,
-    subgoal: claudeSubgoal({ step, ask }),
+    subgoal: areas.subgoal,
     captcha: areas.captcha,
     ask,
     vault: {
