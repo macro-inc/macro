@@ -8,6 +8,7 @@ import {
 } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CalendarMainSkeleton } from '../views/CalendarMainSkeleton';
 import { Header } from './Header';
 
 type SearchProps = {
@@ -70,6 +71,18 @@ vi.mock('@app/components/view-shell', async () => ({
     ),
   },
 }));
+vi.mock('@app/components/view-shell/ViewSkeleton', async (importOriginal) => {
+  const { ViewSkeleton } =
+    await importOriginal<
+      typeof import('@app/components/view-shell/ViewSkeleton')
+    >();
+  return {
+    ViewSkeleton: {
+      ...ViewSkeleton,
+      Main: (props: { children: JSX.Element }) => <main>{props.children}</main>,
+    },
+  };
+});
 vi.mock(
   '@components/app/split-layout/components/SplitHeaderContextMenu',
   () => ({
@@ -205,6 +218,20 @@ function headerContentWidth(row: HTMLElement) {
     : title.includes('2026')
       ? 88
       : 48;
+  if (!today) {
+    const placeholders = row.querySelectorAll(':scope > span');
+    const views = Array.from(row.children).find(
+      (child) => child.children.length > 1
+    );
+    return (
+      64 +
+      (placeholders[1]?.textContent === 'Today' ? 60 : 32) +
+      titleWidth +
+      (views?.classList.contains('hidden') ? 80 : 300) +
+      (placeholders[3]?.textContent ? 84 : 32) +
+      40
+    );
+  }
   const search = row.querySelector('[data-calendar-header-search] button');
   const create = row.querySelector(
     '[aria-label="New event, call, or booking link"]'
@@ -339,6 +366,28 @@ describe('calendar headers', () => {
       expect(state.changeView).toHaveBeenCalledWith('agenda');
     }
   );
+
+  it('keeps the loading header on one line at 320px and restores its full title when widened', () => {
+    state.headerWidth = () => 320;
+    const { container } = render(() => (
+      <CalendarMainSkeleton date={new Date(2026, 9, 20)} period="timeGridWeek">
+        <div>Loading calendar</div>
+      </CalendarMainSkeleton>
+    ));
+    const row = screen.getByRole('heading').parentElement;
+    if (!row) throw new Error('Missing loading header row');
+    Object.defineProperty(row, 'scrollWidth', {
+      get: () => headerContentWidth(row),
+    });
+    resizeHeader();
+    expect(row.scrollWidth).toBeLessThanOrEqual(state.headerWidth() + 1);
+    expect(screen.getByRole('heading', { name: 'Oct' })).toBeTruthy();
+    expect(container.textContent).toContain('Loading calendar');
+
+    state.headerWidth = () => 920;
+    resizeHeader();
+    expect(screen.getByRole('heading', { name: 'October 2026' })).toBeTruthy();
+  });
 
   it.each([
     [920, 'October 2026', true, 'Today', 'New'],

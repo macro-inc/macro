@@ -2,20 +2,30 @@ import { ViewShell } from '@app/components/view-shell';
 import { ViewSkeleton } from '@app/components/view-shell/ViewSkeleton';
 import { CALENDAR_PERIODS } from '@app/features/calendar/core/periods';
 import type { CalendarPeriodView } from '@app/features/calendar/types';
-import { calendarPeriodLabel } from '@app/features/calendar/utils/calendar-label';
+import {
+  calendarMonthLabel,
+  calendarPeriodLabel,
+} from '@app/features/calendar/utils/calendar-label';
 import { createLabelCollapse } from '@core/signal/create-label-collapse';
 import { createSignal, For, type ParentProps } from 'solid-js';
 
 /** Match the desktop header while retaining the touch host's existing chrome. */
 export function CalendarMainSkeleton(
-  props: ParentProps<{ title: string; period: CalendarPeriodView }>
+  props: ParentProps<{ date: Date; period: CalendarPeriodView }>
 ) {
   const [controls, setControls] = createSignal<HTMLDivElement>();
   const collapsed = createLabelCollapse(controls, () => [
     'views',
     'new',
+    'title',
+    'year',
     'today',
   ]);
+  const title = () => {
+    if (collapsed('year')) return calendarMonthLabel(props.date, 'month');
+    if (collapsed('title')) return calendarMonthLabel(props.date, 'short');
+    return calendarMonthLabel(props.date);
+  };
   return (
     <ViewSkeleton.Main>
       <ViewShell.TopBar class="min-h-12 gap-2 py-2">
@@ -26,7 +36,7 @@ export function CalendarMainSkeleton(
           <ViewSkeleton.Control control={2} />
           <ViewSkeleton.Control control={collapsed('today') ? 1 : 'Today'} />
           <h1 class="min-w-0 max-w-full shrink-0 truncate text-xl font-semibold">
-            {props.title}
+            {title()}
           </h1>
           <div class="flex-1" />
           <div

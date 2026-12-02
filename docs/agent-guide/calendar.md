@@ -804,6 +804,7 @@ restoring labels whenever they fit. It collapses Search to its expanding icon,
 view tabs to a menu, and New to + before shortening the month title and dropping
 the year. Today keeps its label until the narrowest fallback, where it shows the
 date number. These decisions follow content fit, not fixed pane breakpoints.
+The loading header uses the same month-title shortening before its last fallback.
 Booking links remain in the sidebar. Search adds no lane while its feature flag
 is off. When its inline field fits, Search stays expanded in the same row.
 Click Search or press Cmd/Ctrl+F to expand and focus the wider inline search field.

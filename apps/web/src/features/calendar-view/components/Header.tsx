@@ -21,7 +21,7 @@ import {
   calendarMonthLabel,
   calendarPeriodLabel,
 } from '@app/features/calendar/utils/calendar-label';
-import { formatLocale, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
 import { beginInteraction } from '@app/observability/flow';
 import { calendarSearchRoute } from '@app/routes/routes';
@@ -196,11 +196,9 @@ export function Header(props: {
   });
   const isNarrow = () => shell?.aside.isCollapsed() ?? true;
   const title = () => {
-    if (!collapsed('title')) return calendarMonthLabel(currentDate());
-    return new Intl.DateTimeFormat(formatLocale(), {
-      month: 'short',
-      ...(!collapsed('year') ? { year: 'numeric' as const } : {}),
-    }).format(currentDate());
+    if (collapsed('year')) return calendarMonthLabel(currentDate(), 'month');
+    if (collapsed('title')) return calendarMonthLabel(currentDate(), 'short');
+    return calendarMonthLabel(currentDate());
   };
   const usesTouchHeader = () => isTouchDevice();
   function TouchHeader(props: ParentProps) {
