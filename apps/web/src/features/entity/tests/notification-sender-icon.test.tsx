@@ -56,6 +56,18 @@ describe('NotificationSenderIcon', () => {
     expect(getByTestId('user-icon').textContent).toBe(REACTOR);
   });
 
+  it('keeps the avatar of a row whose newest notification comes from the same sender', () => {
+    const [notification, setNotification] = createSignal(reaction(TEAMMATE));
+    const { getByTestId } = render(() => (
+      <NotificationSenderIcon notification={notification()} />
+    ));
+    const avatar = getByTestId('user-icon');
+
+    setNotification(reaction(TEAMMATE));
+
+    expect(getByTestId('user-icon')).toBe(avatar);
+  });
+
   it('follows a stack whose one sender changes', () => {
     const [stack, setStack] = createSignal(stackOf([reaction(TEAMMATE)]));
     const { getByTestId } = render(() => (

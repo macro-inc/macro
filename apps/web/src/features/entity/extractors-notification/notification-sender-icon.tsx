@@ -9,6 +9,7 @@ import {
 } from '@notifications/notification-sender';
 import { Avatar, AvatarGroup } from '@ui';
 import { createMemo, For, Match, Show, Switch } from 'solid-js';
+import { match } from 'ts-pattern';
 import type { Notification } from '../types/notification';
 import {
   getGithubSenderAvatarUrl,
@@ -27,35 +28,25 @@ type Sender =
   | { kind: 'user'; id: string }
   | { kind: 'agent'; agent: NotificationAgentSender };
 
-/**
- * One sender's avatar. It follows `sender` as it changes: a row keeps its
- * avatar mounted while its newest notification, and so its sender, changes.
- */
-function SenderAvatar(props: { sender: Sender; size: 'sm' | 'md' | 'lg' }) {
-  return (
-    <Switch>
-      <Match when={props.sender.kind === 'user' && props.sender}>
-        {(user) => (
-          <UserIcon
-            id={user().id}
-            size={props.size}
-            suppressClick
-            showTooltip={false}
-          />
-        )}
-      </Match>
-      <Match when={props.sender.kind === 'agent' && props.sender}>
-        {(sender) => (
-          <BotIcon
-            name={sender().agent.name}
-            avatarUrl={sender().agent.avatarUrl}
-            size={props.size}
-          />
-        )}
-      </Match>
-    </Switch>
-  );
-}
+/** Whether two senders are the same person or agent, drawn the same way. */
+const sameSender = (a: Sender, b: Sender) =>
+  match(a)
+    .with({ kind: 'user' }, (user) => b.kind === 'user' && b.id === user.id)
+    .with(
+      { kind: 'agent' },
+      ({ agent }) =>
+        b.kind === 'agent' &&
+        b.agent.name === agent.name &&
+        b.agent.avatarUrl === agent.avatarUrl
+    )
+    .exhaustive();
+
+const sameSenders = (a: Sender[], b: Sender[]) =>
+  a.length === b.length &&
+  a.every((sender, index) => {
+    const other = b[index];
+    return other !== undefined && sameSender(sender, other);
+  });
 
 /**
  * Displays the sender icon(s) for a notification
@@ -106,13 +97,35 @@ export function NotificationSenderIcon(props: NotificationSenderIconProps) {
     return [];
   };
 
-  const senders = createMemo((): Sender[] => [
-    ...senderIds().map((id) => ({ kind: 'user' as const, id })),
-    ...agentSenders().map((agent) => ({ kind: 'agent' as const, agent })),
-  ]);
+  // A sender keeps its identity until it changes: a row keeps its avatar
+  // mounted while its newest notification, and so its sender, changes, and
+  // the avatars below redraw when, and only when, a sender is someone else.
+  const senders = createMemo(
+    (): Sender[] => [
+      ...senderIds().map((id) => ({ kind: 'user' as const, id })),
+      ...agentSenders().map((agent) => ({ kind: 'agent' as const, agent })),
+    ],
+    [],
+    { equals: sameSenders }
+  );
 
   const maxShown = () => (senders().length === 2 ? 2 : 1);
   const remaining = () => Math.max(0, senders().length - maxShown());
+
+  const renderSender = (sender: Sender) =>
+    match(sender)
+      .with({ kind: 'user' }, (user) => (
+        <UserIcon
+          id={user.id}
+          size={size()}
+          suppressClick
+          showTooltip={false}
+        />
+      ))
+      .with({ kind: 'agent' }, ({ agent }) => (
+        <BotIcon name={agent.name} avatarUrl={agent.avatarUrl} size={size()} />
+      ))
+      .exhaustive();
 
   return (
     <Switch>
@@ -123,14 +136,12 @@ export function NotificationSenderIcon(props: NotificationSenderIconProps) {
           </Avatar>
         )}
       </Match>
-      <Match when={senders().length === 1 && senders()[0]}>
-        {(sender) => <SenderAvatar sender={sender()} size={size()} />}
+      <Match when={senders().length === 1 && senders()[0]} keyed>
+        {renderSender}
       </Match>
       <Match when={senders().length > 1}>
         <AvatarGroup size={size()}>
-          <For each={senders().slice(0, maxShown())}>
-            {(sender) => <SenderAvatar sender={sender} size={size()} />}
-          </For>
+          <For each={senders().slice(0, maxShown())}>{renderSender}</For>
           <Show when={remaining()}>
             <AvatarGroup.Count size={size()}>+{remaining()}</AvatarGroup.Count>
           </Show>

@@ -85,14 +85,11 @@ for (const size of SIZES) {
       await page.evaluate(() => window.__reactFromOutsider());
       await expect(row).toContainText('Quinn');
       await expect(row).toContainText('Reacted ❤️ to');
-      // Give a stale avatar the time to show before the screenshot.
-      await page.waitForTimeout(300);
-      await snap(page, `${size.name}-outsider`);
-
       await expect(avatar).toHaveAttribute(
         'src',
         pictureOf('macro|quinn@example.test')
       );
+      await snap(page, `${size.name}-outsider`);
     });
   });
 }

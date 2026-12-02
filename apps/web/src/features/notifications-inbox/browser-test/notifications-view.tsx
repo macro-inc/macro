@@ -169,9 +169,10 @@ const reaction = (
   }) as unknown as UnifiedNotification;
 
 /**
- * The viewer's messages in #support, reacted to by their teammate Noor; the
- * outsider's reaction joins the row while it is on screen, and the row's
- * newest notification, and so its author, becomes theirs.
+ * #support's row: reactions to the viewer's messages there, one message each,
+ * from their teammate Noor. The outsider's reaction to another message joins
+ * the row while it is on screen, so the row's newest notification, and so its
+ * author, becomes theirs.
  */
 const reactionRow = (
   notifications: UnifiedNotification[]
@@ -197,8 +198,8 @@ const reactionRow = (
 });
 
 const TEAMMATE_REACTIONS = [
-  reaction('r-2', 'Noor', NOW - 60_000, '👍', 'm-2', 'The fix ships tomorrow'),
-  reaction('r-1', 'Noor', NOW - 120_000, '🎉', 'm-1', 'Found the cause'),
+  reaction('r-2', 'Noor', NOW - 60_000, '👍', 'm-2', 'Found the cause'),
+  reaction('r-1', 'Noor', NOW - 120_000, '🎉', 'm-1', 'Looking into it'),
 ];
 
 const [rows, setRows] = createSignal<NotificationInboxRow[]>(
@@ -208,7 +209,7 @@ const [rows, setRows] = createSignal<NotificationInboxRow[]>(
 window.__reactFromOutsider = () =>
   setRows([
     reactionRow([
-      reaction('r-3', OUTSIDER, NOW, '❤️', 'm-2', 'The fix ships tomorrow'),
+      reaction('r-3', OUTSIDER, NOW, '❤️', 'm-3', 'The fix ships tomorrow'),
       ...TEAMMATE_REACTIONS,
     ]),
   ]);
