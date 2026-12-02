@@ -6,7 +6,7 @@
  */
 
 /**
- * A Cursor model id (e.g. `grok-4.6`), or `null` to clear the choice and
+ * A Grok Build model id (e.g. `grok-4.6`), or `null` to clear the choice and
 fall back to the deployment default.
  */
 export type PutCursorDefaultModelRequestModelId = string | null;

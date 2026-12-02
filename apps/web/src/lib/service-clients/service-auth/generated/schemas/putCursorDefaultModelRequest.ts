@@ -14,7 +14,7 @@ export interface PutCursorDefaultModelRequest {
   /** The value of the model's reasoning-effort parameter (e.g. `high`), or
 `null` for the model's own default. Ignored without a model. */
   effort?: PutCursorDefaultModelRequestEffort;
-  /** A Cursor model id (e.g. `grok-4.6`), or `null` to clear the choice and
+  /** A Grok Build model id (e.g. `grok-4.6`), or `null` to clear the choice and
 fall back to the deployment default. */
   modelId?: PutCursorDefaultModelRequestModelId;
 }

@@ -10,6 +10,6 @@ import type { CodingAgent } from './codingAgent';
  * The coding agents the caller can start a session as right now.
  */
 export interface CodingAgentsResponse {
-  /** Available coding personas, built-in ones such as Cursor first. */
+  /** Available coding personas, built-in ones such as Grok Build first. */
   agents: CodingAgent[];
 }

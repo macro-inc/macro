@@ -26,7 +26,7 @@ external session: the runtime is the bot operator's, so the caller has to
 say which bot and which directory, and must own that bot. Omitting it asks
 for a managed session, whose runtime this deployment provisions. A managed
 request may select an authorized persisted persona with `botId`; omitting
-it uses the deployment's default coding persona, or Cursor when `repoUrl`
+it uses the deployment's default coding persona, or Grok Build when `repoUrl`
 is set. Fields describing someone else's runtime must still be omitted
 rather than quietly ignored. Mixing the two shapes is refused rather
 than guessed at.
@@ -37,7 +37,7 @@ export interface CreateAgentSessionRequest {
   /** Bot the session runs for. On a managed request this optionally selects
 a persisted persona the user owns, may use through team membership, or
 can `@` mention in a shared channel; omitting it uses the deployment's
-default coding persona, or Cursor when `repoUrl` is set. On an
+default coding persona, or Grok Build when `repoUrl` is set. On an
 external request, bot callers may omit it (their own identity is used)
 and must not name another bot; user callers must supply a bot they own. */
   botId?: CreateAgentSessionRequestBotId;
@@ -90,10 +90,10 @@ it dropped. */
   /** Starting branch for a managed coding session's selected repository.
 Omitted, the session starts on the repository's default branch. */
   repoBranch?: CreateAgentSessionRequestRepoBranch;
-  /** Explicit GitHub repository for a managed Cursor session, as one of the
+  /** Explicit GitHub repository for a managed Grok Build session, as one of the
 urls `GET /agent-repositories` lists for the caller. Access is checked
 for the session owner. On a managed request that names no `botId`,
-this starts the session as Cursor — the only managed persona that
+this starts the session as Grok Build — the only managed persona that
 honors a repository. For external sessions this is informational:
 cloning it is the runtime operator's job. */
   repoUrl?: CreateAgentSessionRequestRepoUrl;
