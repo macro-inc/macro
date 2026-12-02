@@ -112,7 +112,9 @@ impl AgentRepos for AgentGitRepos {
         })
     }
 
-    #[tracing::instrument(name = "team_agents.repo.seed", skip_all, err)]
+    // No `err`: the invite's `team_agents.invite.repo_seed` records a
+    // failure once, with its `warn!`.
+    #[tracing::instrument(name = "team_agents.repo.seed", skip_all)]
     async fn seed(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -122,7 +124,8 @@ impl AgentRepos for AgentGitRepos {
         // agent_git's recovery path: it inserts a missing repo under this
         // token and never replaces an existing one's. The token is thrown
         // away; enrollment's create issues the one the agent uses. A repo
-        // that already exists refuses it as a token mismatch.
+        // enrollment already made refuses it as a token mismatch, which the
+        // caller logs like any other failed seed.
         self.client
             .ensure_repo(
                 agent.clone().into_owned(),
