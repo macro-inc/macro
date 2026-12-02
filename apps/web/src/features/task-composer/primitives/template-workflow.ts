@@ -36,10 +36,9 @@ type TemplateWorkflowOptions = {
   setSelection(selection: TaskTemplateSelection): void;
   captureTask(): TaskDraft;
   captureDateState(): TemplateDateSnapshot | undefined;
-  restoreDateState(state: TemplateDateSnapshot): void;
   restoreTask(draft: TaskDraft): void;
   contents(): TemplateContents;
-  replaceContents(contents: TemplateContents): void;
+  replaceContents(contents: TemplateContents, appliedAt?: string): void;
   stripAttachments(): void;
   applyTemplate(template: SavedTaskTemplate, preserveTaskText?: boolean): void;
   persist(): boolean;
@@ -105,7 +104,11 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       return { ...options.captureTask(), templateEditor: suspendedEditor() };
     return { ...structuredClone(underlying), templateEditor: editorDraft() };
   };
-  const open = (selection: EditorSelection, contents: TemplateContents) => {
+  const open = (
+    selection: EditorSelection,
+    contents: TemplateContents,
+    appliedAt?: string
+  ) => {
     if (
       !options.enabled() ||
       !options.canChange() ||
@@ -117,7 +120,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       setTaskDraft(structuredClone(options.captureTask()));
       request = undefined;
       options.setSelection(structuredClone(selection));
-      options.replaceContents(structuredClone(contents));
+      options.replaceContents(structuredClone(contents), appliedAt);
       options.stripAttachments();
       options.setError('');
     });
@@ -143,11 +146,13 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       return;
     }
     batch(() => {
-      open(editor.selection, editor.contents);
+      // Restore the anchor before the host captures its pristine editor baseline.
+      open(
+        editor.selection,
+        editor.contents,
+        editor.templateDateState?.appliedAt
+      );
       if (isTemplateMode()) {
-        // Reopening is not a new application, even after local midnight.
-        if (editor.templateDateState)
-          options.restoreDateState(editor.templateDateState);
         request = editor.request && structuredClone(editor.request);
         setSuspendedEditor(undefined);
       }

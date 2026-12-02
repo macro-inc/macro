@@ -675,7 +675,10 @@ export function createTaskComposer(
     runWithInputFocused: true,
   });
 
-  const replaceTemplateState = (template: TemplateContents) => {
+  const replaceTemplateState = (
+    template: TemplateContents,
+    appliedAt?: string
+  ) => {
     const next =
       template.descriptionMarkdown === content()
         ? template
@@ -686,7 +689,7 @@ export function createTaskComposer(
         setShareWithTeam(next.shareWithTeam);
       setVisiblePropertyIds([...next.propertyIds]);
       setPropertyValues(reconcile(structuredClone(next.propertyDefaults)));
-      dateDefaults.apply(next.dates);
+      dateDefaults.apply(next.dates, appliedAt);
       setContent(next.descriptionMarkdown);
       setTemplateBaseline(currentTemplateState());
     });
@@ -832,8 +835,6 @@ export function createTaskComposer(
     setSelection: setTemplateSelection,
     captureTask: liveDraftSnapshot,
     captureDateState: dateDefaults.snapshot,
-    restoreDateState: (state) =>
-      dateDefaults.apply(state.dates, state.appliedAt),
     restoreTask,
     contents: currentTemplateState,
     replaceContents: replaceTemplateState,

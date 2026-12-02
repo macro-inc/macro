@@ -53,7 +53,7 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - Offer fixed calendar dates and relative offsets as separate choices in the existing date editor; default a new template's start to apply day (+0).
 - Keep legacy absolute property defaults fixed; omit tagged dates only for legacy configuration, never migrate stored templates implicitly.
 - Recalculate relative due dates after draft start edits; direct due edits become fixed for that draft only.
-- Preserve date rules and the apply anchor through isolated editing, cancellation, recovery, Reset, and Create More.
+- Preserve date rules and the apply anchor through isolated editing, cancellation, recovery, Reset, and Create More; restore the anchor before capturing a resumed editor's pristine baseline.
 
 ## Boundaries
 

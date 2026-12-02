@@ -496,14 +496,11 @@ function createTemplateSession(
         },
       }),
       captureDateState: () => dateDefaults?.snapshot(),
-      restoreDateState: (state) => {
-        if (state) dateDefaults?.apply(state.dates, state.appliedAt);
-      },
       restoreTask: restore,
       contents,
-      replaceContents: (value) => {
+      replaceContents: (value, appliedAt) => {
         setContents(value);
-        dateDefaults?.apply(value.dates);
+        dateDefaults?.apply(value.dates, appliedAt);
       },
       stripAttachments: () => {},
       applyTemplate: apply,
@@ -1595,6 +1592,59 @@ it('round-trips legacy absolute template dates without losing time precision', (
     value: '2026-12-10T15:45:00.000Z',
     has_time: true,
   });
+});
+
+it('keeps resumed template dates pristine against the editor baseline after midnight', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 1, 23, 59));
+  const [enabled, setEnabled] = createSignal(true);
+  const host: TaskComposerHost = {
+    userId: () => 'viewer',
+    templatesEnabled: enabled,
+    startDatesEnabled: () => true,
+    resolveAppLink: undefined,
+    createTemplate: vi.fn(),
+    updateTemplate: vi.fn(),
+    isPopover: () => false,
+    fillSheet: vi.fn(),
+    setDisplayName: vi.fn(),
+    close: vi.fn(),
+    openComposer: vi.fn(),
+    openTask: vi.fn(),
+    openPendingTask: () => ({ show: vi.fn(), cancel: vi.fn() }),
+  };
+  const { composer, dispose } = createRoot((dispose) => ({
+    composer: createTaskComposer({ onSuccess: vi.fn() }, host),
+    dispose,
+  }));
+  try {
+    composer.onBodyReady();
+    composer.editTemplate({
+      id: 'dated',
+      name: 'Dated',
+      revision: 1,
+      teamId: null,
+      contents: {
+        propertyIds: [],
+        propertyDefaults: {},
+        descriptionMarkdown: '',
+        dates: {
+          start: { type: 'relative', days: 0 },
+          due: { type: 'relative', days: 2 },
+        },
+      },
+    });
+    const due = composer.propertyValues[SYSTEM_PROPERTY_IDS.DUE_DATE];
+    expect(composer.isTemplateDirty()).toBe(false);
+    setEnabled(false);
+    vi.setSystemTime(new Date(2026, 11, 2, 0, 1));
+    setEnabled(true);
+    expect(composer.propertyValues[SYSTEM_PROPERTY_IDS.DUE_DATE]).toEqual(due);
+    expect(composer.isTemplateDirty()).toBe(false);
+  } finally {
+    dispose();
+    vi.useRealTimers();
+  }
 });
 
 it('preserves a template editor calendar anchor through suspension and reload after local midnight', () => {
