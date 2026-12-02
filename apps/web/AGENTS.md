@@ -861,6 +861,13 @@ row keeps its toggle in place as Hide (beside the Hide under its last
 notification), hovering a row swaps its time for Mark done without moving
 anything, and an open stack leaves the other rows undimmed, on phones too.
 
+Its `reaction-avatar.browser.e2e.ts` (the view's `?reaction` page) adds a
+reaction from someone new to a row already on screen, on desktop and phone:
+the row's avatar follows its newest reactor along with its name
+(`REACTION_AVATAR_SCREENSHOT_DIR` saves the screenshots). A sender's avatar
+stays mounted while its sender changes, so render it through a component that
+reads its props, never a non-keyed `<Match>` child that renders it once.
+
 A swipe row folds only what is inside it: draw a row's divider inside its
 `SwipableRow` (as `InboxListEntity` does), or the folded row leaves its line
 behind. A list that can keep a row after a done unfolds it through
