@@ -132,6 +132,19 @@ describe('createBundleAutoApply', () => {
     expect(s.deps.apply).toHaveBeenCalledOnce();
   });
 
+  it('saves again when the person edits while it saves', async () => {
+    const s = setup({ idleMs: 5_000 });
+    s.autoApply.attempt();
+    // Typed, then went back to the background before saving finished.
+    s.state.idleMs = 1_000;
+    await s.prepared();
+    expect(s.deps.apply).not.toHaveBeenCalled();
+    // The next attempt saves the edit before it applies.
+    await s.prepared();
+    expect(s.deps.prepare).toHaveBeenCalledTimes(2);
+    expect(s.deps.apply).toHaveBeenCalledOnce();
+  });
+
   it('waits for focus after a press opened something of its own', async () => {
     const s = setup({
       background: false,

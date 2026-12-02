@@ -109,11 +109,16 @@ export function createBundleAutoApply(deps: BundleAutoApplyDeps) {
   async function run() {
     applying = true;
     let cameBack = false;
+    // Idle time only grows without input, so less of it after saving means
+    // the person did something meanwhile.
+    const idleBefore = deps.idleMs();
     try {
       await prepareInTime();
-      // Saving takes a moment, in which the person can come back or start
-      // work a reload would lose.
-      if (!ready()) {
+      // Saving takes a moment, in which the person can come back, start
+      // work a reload would lose, or edit what was just saved. Edits made
+      // since the saves started need saving again, so the next attempt
+      // starts over.
+      if (!ready() || deps.idleMs() < idleBefore) {
         cameBack = safe();
         return;
       }
@@ -205,7 +210,7 @@ export function showBundleAppliedToast() {
  * Applies downloaded web bundles by itself in the desktop app (see
  * `createBundleAutoApply`). Tries when a bundle finishes downloading, when the
  * last reload hold is released, when focus leaves a text field or the window,
- * when the window is hidden, and once input has stopped for
+ * when text in a field changes, when the window is hidden, and once input has stopped for
  * `BUNDLE_APPLY_IDLE_MS`. Returns the status observer for the provider.
  */
 export function useDesktopBundleAutoApply(options: {
@@ -256,6 +261,9 @@ export function useDesktopBundleAutoApply(options: {
   for (const type of inputEvents)
     window.addEventListener(type, input, { capture: true, passive: true });
   document.addEventListener('focusout', later);
+  // Text typed in a field holds the bundle back; clearing the field in place
+  // moves no focus, so the edit itself tries again.
+  document.addEventListener('input', later, { capture: true });
   document.addEventListener('visibilitychange', later);
   window.addEventListener('blur', blur);
   window.addEventListener('focus', focus);
@@ -265,6 +273,7 @@ export function useDesktopBundleAutoApply(options: {
     for (const type of inputEvents)
       window.removeEventListener(type, input, { capture: true });
     document.removeEventListener('focusout', later);
+    document.removeEventListener('input', later, { capture: true });
     document.removeEventListener('visibilitychange', later);
     window.removeEventListener('blur', blur);
     window.removeEventListener('focus', focus);
