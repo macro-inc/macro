@@ -1,12 +1,24 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import {
+  isActiveWorkCategory,
+  isClosedCategory,
+  isCompletedCategory,
+  isUnresolvedCategory,
+} from '@property/utils/task-status';
 import type { SoupProperty } from '@service-storage/generated/schemas';
 import { describe, expect, it } from 'vitest';
+import {
+  activeTaskFilter,
+  TASK_STATUS_FILTERS,
+} from '../../next-soup/filters/configs/task';
 import type { TaskEntityWithProperties } from '../types/entity';
 import {
   getTaskAssigneeIds,
+  getTaskStatusCategory,
   getTaskStatusOptionId,
   isCurrentUserAssigned,
   isTaskClosed,
+  isTaskCompleted,
 } from '../utils/task-properties';
 
 const createSoupProperty = (
@@ -36,6 +48,119 @@ const createTask = (props?: {
     properties: props?.properties ?? [],
   };
 };
+
+describe('task category predicates', () => {
+  it('keeps cancellation distinct from successful completion and active work', () => {
+    expect(isClosedCategory('canceled')).toBe(true);
+    expect(isCompletedCategory('canceled')).toBe(false);
+    expect(isActiveWorkCategory('canceled')).toBe(false);
+    expect(isUnresolvedCategory('canceled')).toBe(false);
+    expect(isActiveWorkCategory('in_review')).toBe(true);
+    expect(isUnresolvedCategory('backlog')).toBe(true);
+    expect(isActiveWorkCategory('backlog')).toBe(false);
+    expect(isCompletedCategory(undefined)).toBe(false);
+    expect(isClosedCategory(undefined)).toBe(false);
+    expect(isUnresolvedCategory(undefined)).toBe(false);
+  });
+  it('uses the authorized category snapshot without retaining a previous scope', () => {
+    const entity = createTask({
+      isCompleted: true,
+      properties: [
+        createSoupProperty(SYSTEM_PROPERTY_IDS.STATUS, {
+          type: 'SelectOption',
+          value: ['custom-finished'],
+        }),
+      ],
+    });
+    const categories = new Map([['custom-finished', 'completed' as const]]);
+    expect(isTaskCompleted(entity, categories)).toBe(true);
+    expect(isTaskClosed(entity, categories)).toBe(true);
+    expect(getTaskStatusCategory(entity, new Map())).toBeUndefined();
+    expect(isTaskCompleted(entity, new Map())).toBe(false);
+    expect(entity.properties?.[0].value).toEqual({
+      type: 'SelectOption',
+      value: ['custom-finished'],
+    });
+  });
+});
+
+describe('semantic status query parity', () => {
+  it('keeps category predicates and query membership aligned for custom statuses', () => {
+    const categories = new Map([
+      ['custom-finished', 'completed' as const],
+      ['custom-canceled', 'canceled' as const],
+    ]);
+    const context = { taskStatusCategories: categories };
+    const entity = createTask({
+      properties: [
+        createSoupProperty(SYSTEM_PROPERTY_IDS.STATUS, {
+          type: 'SelectOption',
+          value: ['custom-finished'],
+        }),
+      ],
+    });
+    const completed = TASK_STATUS_FILTERS.find(
+      (filter) => filter.id === 'task-completed'
+    );
+    if (!completed) throw new Error('Missing completion filter');
+    expect(completed.predicate(entity, context)).toBe(true);
+    const query =
+      typeof completed.query === 'function'
+        ? completed.query(context)
+        : completed.query;
+    expect(query.taskStatusCategories).toEqual({ include: ['completed'] });
+    expect(query.include?.properties).toBeUndefined();
+    expect(activeTaskFilter.predicate(entity, context)).toBe(false);
+    const activeQuery =
+      typeof activeTaskFilter.query === 'function'
+        ? activeTaskFilter.query(context)
+        : activeTaskFilter.query;
+    expect(activeQuery.taskStatusCategories).toEqual({
+      exclude: ['completed', 'canceled'],
+    });
+  });
+
+  it('keeps restored exact status conditions exact after the catalog gains another completed status', () => {
+    const completed = TASK_STATUS_FILTERS.find(
+      (filter) => filter.id === 'task-completed'
+    );
+    if (!completed) throw new Error('Missing completion filter');
+    const context = {
+      taskStatusCategories: new Map([
+        ['custom-finished', 'completed' as const],
+      ]),
+      taskStatusQuery: {
+        include: {
+          properties: [
+            {
+              propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+              type: 'select' as const,
+              value: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+            },
+          ],
+        },
+      },
+    };
+    const custom = createTask({
+      properties: [
+        createSoupProperty(SYSTEM_PROPERTY_IDS.STATUS, {
+          type: 'SelectOption',
+          value: ['custom-finished'],
+        }),
+      ],
+    });
+    expect(completed.predicate(custom, context)).toBe(false);
+    const builtin = createTask({
+      properties: [
+        createSoupProperty(SYSTEM_PROPERTY_IDS.STATUS, {
+          type: 'SelectOption',
+          value: [PROPERTY_OPTION_IDS.STATUS.COMPLETED],
+        }),
+      ],
+    });
+    expect(completed.predicate(builtin, context)).toBe(true);
+  });
+});
 
 describe('task property helpers', () => {
   describe('getTaskAssigneeIds', () => {
@@ -118,6 +243,46 @@ describe('task property helpers', () => {
 
       expect(isTaskClosed(entity)).toBe(false);
     });
+  });
+
+  it('does not treat an unresolved explicit status as completed', () => {
+    const entity = createTask({
+      isCompleted: true,
+      properties: [
+        createSoupProperty(SYSTEM_PROPERTY_IDS.STATUS, {
+          type: 'SelectOption',
+          value: ['00000000-0000-0000-0000-000000000099'],
+        }),
+      ],
+    });
+
+    expect(isTaskClosed(entity)).toBe(false);
+  });
+
+  it('does not replace empty or invalid status selections with a completed state', () => {
+    const entity = createTask({
+      isCompleted: true,
+      properties: [
+        createSoupProperty(SYSTEM_PROPERTY_IDS.STATUS, {
+          type: 'SelectOption',
+          value: [],
+        }),
+      ],
+    });
+    expect(isTaskClosed(entity)).toBe(false);
+    const invalid = createTask({
+      isCompleted: true,
+      properties: [
+        createSoupProperty(SYSTEM_PROPERTY_IDS.STATUS, {
+          type: 'SelectOption',
+          value: [
+            PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+            PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+          ],
+        }),
+      ],
+    });
+    expect(isTaskClosed(invalid)).toBe(false);
   });
 
   describe('isCurrentUserAssigned', () => {

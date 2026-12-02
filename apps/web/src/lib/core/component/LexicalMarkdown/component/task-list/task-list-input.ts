@@ -1,4 +1,13 @@
 import { NIL_UUID } from '@app/features/soup/filters/facets';
+import type { TaskEntityWithProperties } from '@entity/types/entity';
+import {
+  getTaskAssigneeIds,
+  getTaskDueDate,
+  getTaskPriorityOptionId,
+  getTaskStatusCategory,
+  getTaskStatusOptionId,
+} from '@entity/utils/task-properties';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import {
   type GraphqlTargetTrees,
   graphqlTargetFilters,
@@ -6,6 +15,7 @@ import {
   literalTree,
 } from '@queries/soup/graphql/filter-ast';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
+import type { TaskInfo } from '../../plugins/checklist-controls/model';
 
 /** Every target but documents matches the nil ID, so only tasks list. */
 const NON_TASK_TREES: GraphqlTargetTrees = {
@@ -40,5 +50,19 @@ export function taskListSoupInput(
         .map((id) => literalTree({ id }))
         .reduce((left, right) => joinTrees('or', left, right)),
     }),
+  };
+}
+
+/** Adapt a resolved task with its authorized catalog into the checklist's input model. */
+export function taskListTaskInfo(
+  task: TaskEntityWithProperties,
+  categories: TaskStatusCategories
+): TaskInfo {
+  return {
+    statusOptionId: getTaskStatusOptionId(task) ?? null,
+    statusCategory: getTaskStatusCategory(task, categories),
+    priorityOptionId: getTaskPriorityOptionId(task) ?? null,
+    assigneeIds: getTaskAssigneeIds(task),
+    due: getTaskDueDate(task) ?? null,
   };
 }

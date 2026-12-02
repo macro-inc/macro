@@ -14,19 +14,11 @@ import {
   type ListFilterGroup,
 } from '@app/components/view-shell';
 import { UserIcon } from '@core/component/UserIcon';
-import {
-  isTaskEntity,
-  type TaskEntityWithProperties,
-} from '@entity/types/entity';
-import {
-  getTaskAssigneeIds,
-  getTaskDueDate,
-  getTaskPriorityOptionId,
-  getTaskStatusOptionId,
-} from '@entity/utils/task-properties';
+import { isTaskEntity } from '@entity/types/entity';
 import CalendarBlank from '@icon/system/regular/calendar-blank.svg';
 import Flag from '@icon/system/regular/flag.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
+import { useSystemTaskStatusCategories } from '@property/hooks/useSystemTaskStatusCategories';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import { cn } from '@ui';
 import type { LexicalEditor, NodeKey } from 'lexical';
@@ -67,7 +59,7 @@ import {
   type TaskInfo,
 } from '../../plugins/checklist-controls/model';
 import { useTaskListAssigneeNames } from './task-list-assignee-names';
-import { taskListSoupInput } from './task-list-input';
+import { taskListSoupInput, taskListTaskInfo } from './task-list-input';
 
 export function TaskListControlsRenderer(props: {
   editor: LexicalEditor;
@@ -88,19 +80,14 @@ export function TaskListControlsRenderer(props: {
     () => taskListSoupInput(taskIds()),
     () => ({ enabled: taskIds().length > 0 })
   );
+  const categories = useSystemTaskStatusCategories(() => taskIds().length > 0);
 
   const taskInfo = createMemo((): Record<string, TaskInfo> => {
     const map: Record<string, TaskInfo> = {};
     if (tasksQuery.isPending) return map;
     for (const entity of tasksQuery.data?.entities ?? []) {
       if (!isTaskEntity(entity)) continue;
-      const task = entity as TaskEntityWithProperties;
-      map[task.id] = {
-        statusOptionId: getTaskStatusOptionId(task) ?? null,
-        priorityOptionId: getTaskPriorityOptionId(task) ?? null,
-        assigneeIds: getTaskAssigneeIds(task),
-        due: getTaskDueDate(task) ?? null,
-      };
+      map[entity.id] = taskListTaskInfo(entity, categories());
     }
     return map;
   });
@@ -319,15 +306,20 @@ export function TaskListBar(props: {
 
   const progressPct = () => {
     const progress = props.plan().progress;
-    if (progress.total === 0) return '0%';
-    return `${Math.round((progress.done / progress.total) * 100)}%`;
+    if (progress.denominator === 0) return '0%';
+    return `${Math.round((progress.done / progress.denominator) * 100)}%`;
+  };
+
+  const progressLabel = () => {
+    const progress = props.plan().progress;
+    if (progress.total > 0 && progress.denominator === 0)
+      return 'No remaining work';
+    return `${progress.done}/${progress.denominator}`;
   };
 
   return (
     <div class="mdtl-bar flex h-6 items-center gap-2 font-sans text-xs text-ink-extra-muted select-none">
-      <span class="shrink-0 tabular-nums">
-        {props.plan().progress.done}/{props.plan().progress.total}
-      </span>
+      <span class="shrink-0 tabular-nums">{progressLabel()}</span>
       <div class="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-edge-muted">
         <div
           class="h-full rounded-full bg-accent transition-[width] duration-200"

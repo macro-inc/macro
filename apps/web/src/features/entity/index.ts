@@ -81,7 +81,10 @@ export {
   getTaskDueDate,
   getTaskPriorityOptionId,
   getTaskReferencedEntityIds,
+  getTaskStatusCategory,
   getTaskStatusOptionId,
+  isTaskClosed,
+  isTaskCompleted,
   taskCustomPropertyReferences,
 } from './utils/task-properties';
 export {

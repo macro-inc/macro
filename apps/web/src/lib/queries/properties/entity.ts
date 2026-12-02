@@ -4,7 +4,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { optimisticMutationDispositionOf } from '@graphql-cache/exchange/optimistic';
 import { entityPropertyFromApi } from '@property/api/converters';
-import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type {
   Property,
   PropertyApiValues,
@@ -16,6 +16,10 @@ import {
   needsDefinitionOptions,
   withDefinitionOptions,
 } from '@property/utils/select-options';
+import {
+  builtinTaskStatusCategory,
+  isCompletedCategory,
+} from '@property/utils/task-status';
 import { refreshCrmAssociatedSoupQueries } from '@queries/soup/crm-association';
 import { DeleteEntityPropertyDocument } from '@service-storage/graphql/generated/graphql';
 import {
@@ -454,10 +458,11 @@ const TRACKED_TASK_PROPERTIES: Record<string, string> = {
  */
 function trackTaskPropertySave(
   entityId: string,
-  propertyId: string,
+  savedProperty: Property | PropertyDefinitionDomain,
   apiValues: PropertyApiValues
 ) {
-  const property = TRACKED_TASK_PROPERTIES[propertyId];
+  const property =
+    TRACKED_TASK_PROPERTIES[getPropertyDefinitionId(savedProperty)];
   if (!property) return;
 
   const detail: Record<string, unknown> = {};
@@ -468,7 +473,12 @@ function trackTaskPropertySave(
         : undefined;
     if (!newStatus) return;
     detail.newStatus = newStatus;
-    detail.completed = newStatus === PROPERTY_OPTION_IDS.STATUS.COMPLETED;
+    const option = savedProperty.options?.find(
+      (option) => option.id === newStatus
+    );
+    const category =
+      option?.status_metadata?.category ?? builtinTaskStatusCategory(newStatus);
+    detail.completed = isCompletedCategory(category);
   } else if (property === 'priority') {
     detail.newPriority =
       apiValues.valueType === 'SELECT_STRING'
@@ -549,11 +559,7 @@ function handleCommittedPropertySave(
   // A saved property is the viewer's own touch (a PropertyChanged activity),
   // so Recent moves the item now rather than after a later refetch.
   bumpSoupEntityTouchedAt(item.entityId);
-  trackTaskPropertySave(
-    item.entityId,
-    getPropertyDefinitionId(item.property),
-    item.apiValues
-  );
+  trackTaskPropertySave(item.entityId, item.property, item.apiValues);
 }
 
 function reportBulkPropertySaveFailure(error: Error): void {

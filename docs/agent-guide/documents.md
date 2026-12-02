@@ -2634,6 +2634,11 @@ Assignee labels resolve only identities referenced by the document's loaded task
 in bounded lookup batches. They do not load the personal directory. Missing names
 stay Unknown; changing references releases old label data without erasing persisted
 filter identities.
+Linked tasks count as done only when their status category is completed; a stale
+checked marker does not complete an unresolved task. Canceled tasks keep their
+status but leave the progress denominator. An all-canceled list says **No remaining
+work**, not 100% completed. Missing status metadata remains unknown, while plain
+unlinked checkboxes keep their two-state completion behavior.
 On Android, use the software keyboard to check `:` emoji, `/` commands, `;`
 snippets, and `#` tags where enabled. Each should open once and filter as you
 type. Tapping an emoji or command applies it; a second `#` closes the tags menu

@@ -3,13 +3,17 @@ import PriorityUrgent from '@icon/system/fill/priority-urgent-fill.svg';
 import PriorityHigh from '@icon/wide-priority-high.svg';
 import PriorityLow from '@icon/wide-priority-low.svg';
 import PriorityMedium from '@icon/wide-priority-medium.svg';
-import { type Component, Match, Switch } from 'solid-js';
+import type { EffectiveTaskStatus } from '@service-properties/generated/schemas/effectiveTaskStatus';
+import { type Component, Match, Show, Switch } from 'solid-js';
 import { twMerge } from 'tailwind-merge';
 import { PROPERTY_OPTION_IDS } from '../../constants';
 
 type PropertyValueIconProps = {
   optionId: string;
   class?: string;
+  statusMetadata?: EffectiveTaskStatus;
+  label?: string;
+  color?: string;
 };
 
 /** Filled dot used for CRM stage options — colored via `currentColor`. */
@@ -48,50 +52,62 @@ const taskStatusIds = new Set<string>(
  * ```
  */
 export const PropertyValueIcon: Component<PropertyValueIconProps> = (props) => {
-  if (!knownPropertyIds.has(props.optionId)) {
-    return null;
-  }
+  const status = () =>
+    props.statusMetadata?.id === props.optionId
+      ? props.statusMetadata
+      : undefined;
   return (
-    <Switch>
-      {/* Priority */}
-      <Match when={props.optionId === PROPERTY_OPTION_IDS.PRIORITY.LOW}>
-        <PriorityLow
-          class={twMerge('size-3', props.class, 'text-ink-extra-muted')}
-        />
-      </Match>
-      <Match when={props.optionId === PROPERTY_OPTION_IDS.PRIORITY.MEDIUM}>
-        <PriorityMedium
-          class={twMerge('size-3', props.class, 'text-ink-extra-muted')}
-        />
-      </Match>
-      <Match when={props.optionId === PROPERTY_OPTION_IDS.PRIORITY.HIGH}>
-        <PriorityHigh
-          class={twMerge('size-3', props.class, 'text-ink-extra-muted')}
-        />
-      </Match>
-      <Match when={props.optionId === PROPERTY_OPTION_IDS.PRIORITY.URGENT}>
-        <PriorityUrgent
-          class={twMerge(
-            'size-3 shrink-0',
-            props.class,
-            'text-priority-urgent'
+    <Show when={knownPropertyIds.has(props.optionId) || status()}>
+      <Switch>
+        {/* Priority */}
+        <Match when={props.optionId === PROPERTY_OPTION_IDS.PRIORITY.LOW}>
+          <PriorityLow
+            class={twMerge('size-3', props.class, 'text-ink-extra-muted')}
+          />
+        </Match>
+        <Match when={props.optionId === PROPERTY_OPTION_IDS.PRIORITY.MEDIUM}>
+          <PriorityMedium
+            class={twMerge('size-3', props.class, 'text-ink-extra-muted')}
+          />
+        </Match>
+        <Match when={props.optionId === PROPERTY_OPTION_IDS.PRIORITY.HIGH}>
+          <PriorityHigh
+            class={twMerge('size-3', props.class, 'text-ink-extra-muted')}
+          />
+        </Match>
+        <Match when={props.optionId === PROPERTY_OPTION_IDS.PRIORITY.URGENT}>
+          <PriorityUrgent
+            class={twMerge(
+              'size-3 shrink-0',
+              props.class,
+              'text-priority-urgent'
+            )}
+          />
+        </Match>
+
+        {/* Status */}
+        <Match when={taskStatusIds.has(props.optionId) || status()}>
+          <TaskStatusIcon
+            decorative
+            statusId={props.optionId}
+            category={status()?.category}
+            hidden={
+              status()?.statusVisible === false ||
+              status()?.categoryVisible === false
+            }
+            label={props.label}
+            color={props.color}
+            class={twMerge('size-3 shrink-0', props.class)}
+          />
+        </Match>
+
+        {/* CRM stage */}
+        <Match when={STAGE_DOT_TINTS[props.optionId]}>
+          {(tint) => (
+            <StageDot class={twMerge('size-3', props.class, tint())} />
           )}
-        />
-      </Match>
-
-      {/* Status */}
-      <Match when={taskStatusIds.has(props.optionId)}>
-        <TaskStatusIcon
-          decorative
-          statusId={props.optionId}
-          class={twMerge('size-3 shrink-0', props.class)}
-        />
-      </Match>
-
-      {/* CRM stage */}
-      <Match when={STAGE_DOT_TINTS[props.optionId]}>
-        {(tint) => <StageDot class={twMerge('size-3', props.class, tint())} />}
-      </Match>
-    </Switch>
+        </Match>
+      </Switch>
+    </Show>
   );
 };

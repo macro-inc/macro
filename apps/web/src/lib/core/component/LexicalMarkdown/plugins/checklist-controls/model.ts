@@ -8,6 +8,8 @@
 
 import type { TaskListViewSettings } from '@macro-inc/lexical-core';
 import { PROPERTY_OPTION_IDS } from '@property/constants';
+import { builtinTaskStatusCategory } from '@property/utils/task-status';
+import type { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
 import { differenceInCalendarDays } from 'date-fns';
 import type { NodeKey } from 'lexical';
 
@@ -50,6 +52,7 @@ export type ChecklistMeta = {
 /** Task properties resolved for a task mention. */
 export type TaskInfo = {
   statusOptionId: string | null;
+  statusCategory?: TaskStatusCategory | null;
   priorityOptionId: string | null;
   assigneeIds: string[];
   /** ISO date string. */
@@ -64,7 +67,7 @@ export type EffectiveItem = {
   text: string;
   /** The checkbox state in the document, regardless of task status. */
   checked: boolean;
-  status: TaskStatusBucket;
+  status: TaskStatusBucket | 'backlog' | 'no-status' | 'unknown';
   priority: TaskPriorityBucket | null;
   assignees: ChecklistAssignee[];
   due: string | null;
@@ -104,13 +107,15 @@ export function parseMarkerPriority(text: string): TaskPriorityBucket | null {
   return match[1].length === 2 ? 'high' : 'medium';
 }
 
-const STATUS_BY_OPTION_ID: Record<string, TaskStatusBucket> = {
-  [PROPERTY_OPTION_IDS.STATUS.NOT_STARTED]: 'not-started',
-  [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]: 'in-progress',
-  [PROPERTY_OPTION_IDS.STATUS.IN_REVIEW]: 'in-review',
-  [PROPERTY_OPTION_IDS.STATUS.COMPLETED]: 'done',
-  [PROPERTY_OPTION_IDS.STATUS.CANCELED]: 'canceled',
-};
+const STATUS_BY_CATEGORY: Record<TaskStatusCategory, EffectiveItem['status']> =
+  {
+    backlog: 'backlog',
+    unstarted: 'not-started',
+    started: 'in-progress',
+    in_review: 'in-review',
+    completed: 'done',
+    canceled: 'canceled',
+  };
 
 const PRIORITY_BY_OPTION_ID: Record<string, TaskPriorityBucket> = {
   [PROPERTY_OPTION_IDS.PRIORITY.URGENT]: 'urgent',
@@ -189,9 +194,16 @@ export function effectiveItem(
   task: TaskInfo | undefined,
   resolveName: (userId: string) => string
 ): EffectiveItem {
-  const taskStatus = task?.statusOptionId
-    ? STATUS_BY_OPTION_ID[task.statusOptionId]
-    : undefined;
+  const category =
+    task?.statusCategory ??
+    builtinTaskStatusCategory(task?.statusOptionId ?? undefined);
+  let taskStatus: EffectiveItem['status'] = 'unknown';
+  if (category) {
+    taskStatus = STATUS_BY_CATEGORY[category];
+  } else if (task && !task.statusOptionId) {
+    taskStatus = 'no-status';
+  }
+  const checkboxStatus = item.checked ? 'done' : 'not-started';
   const taskPriority = task?.priorityOptionId
     ? PRIORITY_BY_OPTION_ID[task.priorityOptionId]
     : undefined;
@@ -205,7 +217,7 @@ export function effectiveItem(
     attachedKeys: item.attachedKeys,
     text: item.text,
     checked: item.checked,
-    status: taskStatus ?? (item.checked ? 'done' : 'not-started'),
+    status: item.taskId ? taskStatus : checkboxStatus,
     priority: taskPriority ?? item.markerPriority,
     assignees,
     due: task?.due ?? item.mentionDue,
@@ -273,22 +285,25 @@ export type ChecklistPlan = {
   rows: ChecklistRowPlan[];
   /** Any filter engaged — keeps the control visible without hover. */
   active: boolean;
-  progress: { done: number; total: number };
+  progress: {
+    done: number;
+    total: number;
+    canceled: number;
+    denominator: number;
+  };
 };
 
-function progressOf(items: EffectiveItem[]): { done: number; total: number } {
+function progressOf(items: EffectiveItem[]): ChecklistPlan['progress'] {
   let done = 0;
   let total = 0;
+  let canceled = 0;
   for (const item of items) {
     if (item.text === '') continue;
     total += 1;
-    // The checkbox the user toggles in the document always counts; a task
-    // whose status is closed counts even when its checkbox was never ticked.
-    if (item.checked || item.status === 'done' || item.status === 'canceled') {
-      done += 1;
-    }
+    if (item.status === 'canceled') canceled += 1;
+    if (item.status === 'done') done += 1;
   }
-  return { done, total };
+  return { done, total, canceled, denominator: total - canceled };
 }
 
 export function planChecklist(

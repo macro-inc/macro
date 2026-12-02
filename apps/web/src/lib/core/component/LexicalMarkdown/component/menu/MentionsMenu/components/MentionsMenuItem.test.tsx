@@ -1,4 +1,5 @@
 import type { TaskEntityWithProperties } from '@entity/types/entity';
+import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
 import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,
@@ -74,6 +75,39 @@ describe('MentionsMenuItem task rows', () => {
     view.unmount();
   });
 
+  it('does not replace an unresolved status with the completion flag', () => {
+    const view = renderItem(
+      taskItem({
+        subType: { type: 'task', is_completed: true },
+        properties: [
+          {
+            id: 'status',
+            definition: {
+              id: SYSTEM_PROPERTY_IDS.STATUS,
+              display_name: 'Status',
+              data_type: 'SELECT_STRING',
+              is_metadata: false,
+              is_multi_select: false,
+              is_system: true,
+              owner: { scope: 'system' },
+              specific_entity_type: 'TASK',
+              created_at: time,
+              updated_at: time,
+            },
+            value: {
+              type: 'SelectOption',
+              value: ['00000000-0000-0000-0000-000000000099'],
+            },
+          },
+        ],
+      })
+    );
+    expect(
+      view.getByRole('img', { name: 'Task: Unavailable status' })
+    ).toBeTruthy();
+    view.unmount();
+  });
+
   it('falls back to the completion flag without a status', () => {
     const view = renderItem(
       taskItem({ subType: { type: 'task', is_completed: true } })
@@ -81,4 +115,25 @@ describe('MentionsMenuItem task rows', () => {
     expect(view.getByRole('img', { name: 'Task: Completed' })).toBeTruthy();
     view.unmount();
   });
+});
+
+it('renders a retained hidden custom status using its category', () => {
+  const view = render(() => (
+    <PropertyValueIcon
+      optionId="00000000-0000-0000-0000-000000000099"
+      statusMetadata={{
+        id: '00000000-0000-0000-0000-000000000099',
+        category: 'completed',
+        lifecycle: 'active',
+        statusVisible: true,
+        categoryVisible: false,
+        isSelectable: false,
+        isBuiltin: false,
+      }}
+    />
+  ));
+  expect(
+    view.container.querySelector('[aria-label="Task: Completed (Hidden)"]')
+  ).not.toBeNull();
+  view.unmount();
 });

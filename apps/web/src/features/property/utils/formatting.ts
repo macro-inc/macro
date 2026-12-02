@@ -1,8 +1,9 @@
 import { formatCompactCalendarTime } from '@app/features/calendar/utils/time-format';
 import { getPropertyOptionLabel } from '@entity/utils/task-properties';
-import { NUMBER_DECIMAL_PLACES } from '../constants';
+import { NUMBER_DECIMAL_PLACES, SYSTEM_PROPERTY_IDS } from '../constants';
 import type { DateRangeValue, Property, PropertyOptionValue } from '../types';
 import { clockIs12Hour } from './start-due';
+import { builtinTaskStatusCategory } from './task-status';
 
 type PropertyValueUnion = string | number | Date | boolean;
 
@@ -123,6 +124,17 @@ export const formatPropertyValue = (
     property.valueType === 'SELECT_NUMBER'
   ) {
     const optionId = typeof value === 'string' ? value : String(value);
+    if (property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS) {
+      const option = property.options?.find((option) => option.id === optionId);
+      const metadata = option?.status_metadata;
+      if (!metadata && !builtinTaskStatusCategory(optionId))
+        return 'Unavailable status';
+      const label = formatOptionValueById(optionId, property.options);
+      if (metadata && (!metadata.statusVisible || !metadata.categoryVisible))
+        return `${label} (Hidden)`;
+      if (metadata?.lifecycle === 'retired') return `${label} (Retired)`;
+      return label;
+    }
     return formatOptionValueById(optionId, property.options);
   }
 

@@ -1,4 +1,12 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { BUILTIN_TASK_STATUSES } from '@property/task-statuses.generated';
+import {
+  builtinTaskStatusCategory,
+  isClosedCategory,
+  isCompletedCategory,
+  type TaskStatusCategories,
+} from '@property/utils/task-status';
+import type { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
 import type { TaskEntityWithProperties } from '../types/entity';
 
 function getTaskDate(
@@ -27,13 +35,10 @@ export function getTaskStartDate(
   return getTaskDate(entity, SYSTEM_PROPERTY_IDS.START_DATE);
 }
 
-export const TASK_STATUS_OPTIONS = [
-  { value: PROPERTY_OPTION_IDS.STATUS.NOT_STARTED, label: 'Not Started' },
-  { value: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS, label: 'In Progress' },
-  { value: PROPERTY_OPTION_IDS.STATUS.IN_REVIEW, label: 'In Review' },
-  { value: PROPERTY_OPTION_IDS.STATUS.COMPLETED, label: 'Completed' },
-  { value: PROPERTY_OPTION_IDS.STATUS.CANCELED, label: 'Canceled' },
-] as const;
+export const TASK_STATUS_OPTIONS = BUILTIN_TASK_STATUSES.map((status) => ({
+  value: status.id,
+  label: status.label,
+}));
 
 export const TASK_PRIORITY_OPTIONS = [
   { value: PROPERTY_OPTION_IDS.PRIORITY.URGENT, label: 'Urgent' },
@@ -243,20 +248,39 @@ export const getTaskPriorityOptionId = (
   return value.value[0];
 };
 
-/**
- * Checks if a task is in a closed state.
- */
-export const isTaskClosed = (entity: TaskEntityWithProperties): boolean => {
-  if (entity.subType?.is_completed === true) {
-    return true;
+/** Category of a valid selection; legacy completion applies only without a status property. */
+export const getTaskStatusCategory = (
+  entity: TaskEntityWithProperties,
+  categories?: TaskStatusCategories
+): TaskStatusCategory | undefined => {
+  const statusProperty = getTaskPropertyByDefinitionId(
+    entity,
+    SYSTEM_PROPERTY_IDS.STATUS
+  );
+  if (statusProperty) {
+    const value = statusProperty.value;
+    if (
+      value?.type !== 'SelectOption' ||
+      !isStringArray(value.value) ||
+      value.value.length !== 1
+    )
+      return undefined;
+    const statusId = value.value[0];
+    return categories?.get(statusId) ?? builtinTaskStatusCategory(statusId);
   }
 
-  const statusOptionId = getTaskStatusOptionId(entity);
-  return (
-    statusOptionId === PROPERTY_OPTION_IDS.STATUS.COMPLETED ||
-    statusOptionId === PROPERTY_OPTION_IDS.STATUS.CANCELED
-  );
+  return entity.subType?.is_completed === true ? 'completed' : undefined;
 };
+
+export const isTaskCompleted = (
+  entity: TaskEntityWithProperties,
+  categories?: TaskStatusCategories
+): boolean => isCompletedCategory(getTaskStatusCategory(entity, categories));
+
+export const isTaskClosed = (
+  entity: TaskEntityWithProperties,
+  categories?: TaskStatusCategories
+): boolean => isClosedCategory(getTaskStatusCategory(entity, categories));
 
 /**
  * Checks if the current user is assigned to the task.

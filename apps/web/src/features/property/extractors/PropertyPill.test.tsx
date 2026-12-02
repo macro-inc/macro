@@ -8,7 +8,9 @@ import {
   PropertyRootContext,
   type PropertyRootContextValue,
 } from '../core/context';
+import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { Property } from '../types';
+import { PropertyIcon } from './PropertyIcon';
 import { PropertyPill } from './PropertyPill';
 
 vi.mock('@ui', async () => {
@@ -61,6 +63,25 @@ describe('PropertyPill', () => {
     );
     expect(pill.getAttribute('aria-disabled')).toBe('true');
     expect(pill.dataset.readonly).toBe('');
+  });
+
+  it('preserves an unavailable status glyph in a property pill', () => {
+    const selected: Property = {
+      ...property,
+      propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+      value: ['unresolved-status'],
+    };
+    const result = render(() => (
+      <PropertyRootContext.Provider value={context(false, selected)}>
+        <PropertyPill>
+          <PropertyIcon property={selected} />
+          Unavailable status
+        </PropertyPill>
+      </PropertyRootContext.Provider>
+    ));
+    expect(
+      result.container.querySelector('[aria-label="Task: Unavailable status"]')
+    ).not.toBeNull();
   });
 
   it('mutes an empty property', () => {

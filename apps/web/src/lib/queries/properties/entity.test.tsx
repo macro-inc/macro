@@ -847,6 +847,52 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
     expect(toastFailureMock).toHaveBeenCalledOnce();
   });
 
+  it('tracks completion from the selected status category rather than its ID', async () => {
+    await mutation.mutateAsync({
+      properties: [
+        {
+          entityId: 'task-1',
+          entityType: 'TASK',
+          property: {
+            ...property,
+            propertyDefinitionId: '00000001-0000-0000-0000-000000000002',
+            options: [
+              {
+                id: 'custom-completed',
+                property_definition_id: '00000001-0000-0000-0000-000000000002',
+                value: { type: 'string', value: 'Resolved' },
+                color: null,
+                created_at: '2025-01-01T00:00:00Z',
+                updated_at: '2025-01-01T00:00:00Z',
+                display_order: 0,
+                status_metadata: {
+                  id: 'custom-completed',
+                  category: 'completed',
+                  lifecycle: 'active',
+                  categoryVisible: true,
+                  statusVisible: true,
+                  isSelectable: true,
+                  isBuiltin: false,
+                },
+              },
+            ],
+          },
+          apiValues: {
+            valueType: 'SELECT_STRING',
+            values: ['custom-completed'],
+          },
+        },
+      ],
+    });
+    expect(trackMock).toHaveBeenCalledWith(
+      'update_entity',
+      expect.objectContaining({
+        newStatus: 'custom-completed',
+        completed: true,
+      })
+    );
+  });
+
   // A saved property is the viewer's own touch: Recent moves the item now.
   it('stamps the viewer’s touch on a saved property, and not on a failed one', async () => {
     await mutation.mutateAsync(variables);

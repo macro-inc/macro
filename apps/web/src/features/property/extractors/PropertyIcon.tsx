@@ -1,3 +1,4 @@
+import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import { UserIcon } from '@core/component/UserIcon';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import SourceIcon from '@icon/system/regular/link.svg';
@@ -37,9 +38,42 @@ export function PropertyIcon(props: Props): JSX.Element {
     props.property.valueType === 'SELECT_NUMBER'
   ) {
     const optionId = () => getSelectValues(props.property)[0];
+    if (props.property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS) {
+      const metadata = () => {
+        const status = props.property.options?.find(
+          (option) => option.id === optionId()
+        )?.status_metadata;
+        return status?.id === optionId() ? status : undefined;
+      };
+      return (
+        <Show when={optionId()}>
+          {(id) => (
+            <TaskStatusIcon
+              decorative
+              statusId={id()}
+              category={metadata()?.category}
+              hidden={
+                metadata()?.statusVisible === false ||
+                metadata()?.categoryVisible === false
+              }
+              class={props.class}
+            />
+          )}
+        </Show>
+      );
+    }
     return (
       <Show when={optionId()}>
-        {(id) => <PropertyValueIcon optionId={id()} class={props.class} />}
+        {(id) => (
+          <PropertyValueIcon
+            optionId={id()}
+            statusMetadata={
+              props.property.options?.find((option) => option.id === id())
+                ?.status_metadata ?? undefined
+            }
+            class={props.class}
+          />
+        )}
       </Show>
     );
   }

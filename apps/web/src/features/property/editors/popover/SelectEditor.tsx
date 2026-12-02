@@ -99,6 +99,8 @@ function SelectEditorBody() {
           options={options().map((opt) => ({
             id: opt.id,
             label: formatOptionValue(opt),
+            statusMetadata: opt.status_metadata ?? undefined,
+            color: opt.color,
           }))}
           optionIconClass={
             property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS ||

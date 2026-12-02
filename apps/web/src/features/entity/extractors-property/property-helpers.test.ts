@@ -2,6 +2,7 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { Property } from '@property/types';
 import { formatPropertyValue } from '@property/utils/formatting';
+import { selectablePropertyOptions } from '@property/utils/select-options';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { describe, expect, it } from 'vitest';
 import {
@@ -152,5 +153,54 @@ describe('soupPropertyToProperty dates', () => {
       dueSoupProperty({ type: 'Date', value: '2026-11-27T05:00:00Z' })
     );
     expect('hasTime' in day).toBe(false);
+  });
+});
+
+describe('status selection metadata', () => {
+  it('keeps a hidden selection readable without offering it for new selection', () => {
+    const property = soupPropertyToProperty({
+      ...stageSoupProperty('hidden-status'),
+      definition: {
+        ...stageSoupProperty('hidden-status').definition,
+        id: SYSTEM_PROPERTY_IDS.STATUS,
+      },
+    });
+    const base = {
+      property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+      display_order: 0,
+      color: null,
+      created_at: EPOCH_ZERO,
+      updated_at: EPOCH_ZERO,
+      value: { type: 'string' as const, value: 'Status' },
+    };
+    const options = [
+      {
+        ...base,
+        id: 'hidden-status',
+        status_metadata: {
+          id: 'hidden-status',
+          category: 'completed' as const,
+          lifecycle: 'active' as const,
+          statusVisible: true,
+          categoryVisible: false,
+          isSelectable: false,
+          isBuiltin: false,
+        },
+      },
+      { ...base, id: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS },
+      { ...base, id: 'unresolved-status' },
+    ];
+
+    expect(
+      selectablePropertyOptions(property, options).map((option) => option.id)
+    ).toEqual([PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]);
+    expect(formatPropertyValue({ ...property, options }, 'hidden-status')).toBe(
+      'Status (Hidden)'
+    );
+    expect(
+      formatPropertyValue({ ...property, options }, 'unresolved-status')
+    ).toBe('Unavailable status');
+    expect(property.value).toEqual(['hidden-status']);
+    expect(options).toHaveLength(3);
   });
 });
