@@ -1,6 +1,7 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
+import type { DateValue } from '@core/util/date';
 import {
   type CrmCompanyEntity,
   formatDateAndTime,
@@ -75,7 +76,7 @@ function TitleEditor(props: { company: CrmCompanyEntity }) {
 }
 
 /** When the team last emailed with the company, from synced workspace mail. */
-function LastInteracted(props: { at: string }) {
+function LastInteracted(props: { at: DateValue }) {
   return (
     <Tooltip label={formatDateAndTime(props.at)}>
       <span class="inline-flex items-center gap-1 self-start text-xs text-ink-muted">
