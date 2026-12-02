@@ -1,4 +1,4 @@
-import { passthrough } from '../behavior/agent/claude.ts';
+import { passthrough } from '../behavior/agent/trace.ts';
 import { config as makeConfig } from '../behavior/context/config.ts';
 import { memoryCredentials } from '../behavior/context/credentials.ts';
 import type { Base } from '../behavior/context/index.ts';
