@@ -256,6 +256,7 @@ pub struct JournalEntry {
 /// Find the projects named on either side of a changed cell. Only cells
 /// the journal names as touched are compared; the before image also holds
 /// untouched values used to build undo operations.
+#[cfg(any(feature = "postgres", test))]
 pub(crate) fn changed_project_references(entries: &[JournalEntry]) -> Vec<uuid::Uuid> {
     fn initiatives(value: Option<&CellValue>) -> BTreeSet<uuid::Uuid> {
         let Some(CellValue::Entities(refs)) = value else {
