@@ -857,6 +857,31 @@ The gallery is where a team finds artifacts to open and remix
   artifact. The owner on a team lists one from the Team gallery card of its
   share dialog, which says what the team will see; every viewer finds Remix
   in its title menu.
+- **Previews.** Each card (on touch, each row) leads with a small preview of
+  its artifact (`components/artifact-thumbnail.tsx`): the current version's
+  page through `ArtifactSurface` with `preview`, laid out at 1024×640 and
+  scaled to the card, taking no input (`inert`), hidden from assistive tech;
+  a click or tap on it opens the artifact. A preview shows what a signed-out
+  visitor would see, and so never more than the person could open:
+  - Its token is the person's own (`POST /view`, the normal access check,
+    for the current version, renewed like any frame's); a person the
+    service refuses, or whom only the link lets in, gets the placeholder.
+  - The page gets no credential, so `POST /credential` and its rate limit
+    are never spent, and nothing asks for consent. `macro:init` says it is
+    signed out, every SDK request answers `sign_in_required`, and only its
+    shared reads work: the stored answers, which the app reads with the
+    person's own session (`GET /artifacts/{id}/shared/{name}`, which refuses
+    a link-only person; `previewShared` in `bridge/bridge.ts`), never
+    running a query.
+  - Only a card in view (or within a quarter of the list's height of it)
+    runs its page, and at most eight at once (`MAX_LIVE_PREVIEWS`,
+    `primitives/create-preview-slots.ts`): a card in view takes a free slot
+    or waits in line, and gives it up as it leaves the view, which unmounts
+    the page. A card without a running page, one still loading, and one that
+    can't be shown show the placeholder, the artifacts icon.
+  - It follows the current version: a save shows on the next mount, or at
+    the next token renewal while the card stays in view.
+  - Nothing is stored: no image, route or table.
 
 ## Agent surface
 
@@ -936,7 +961,7 @@ over the conversation.
   (`CHAT_MAX_HEIGHT`), 320px until reported; taller content scrolls inside.
 - **Live frames.** A card's frame mounts only while the card is within one
   transcript height of the visible part of the transcript
-  (`agent-cards/primitives/near-viewport.ts`, observed against the
+  (`createNearViewport` in `@core/util/nearViewport`, observed against the
   transcript's scroller), and unmounts beyond it, keeping its height, so a
   long conversation runs a few pages at most. A page scrolled back to loads
   again. The agent transcript is virtualized and unmounts far rows too, so it
@@ -973,6 +998,9 @@ Present an `artifact.present` interaction (document id, whether the browser
 entered full screen). In chat, each mount of a page is an `artifact.chat`
 flow (artifact id, `artifact.chat.mount` counting remounts) over its
 `artifact.view` and `artifact.frame` phases, and the view request joins it;
+on the Artifacts page each mount of a card's preview is an
+`artifact.preview` flow the same way (`artifact.preview.mount`), a phase of
+the page's `artifacts.gallery` load when it was in view as the page opened;
 **Open beside the conversation** is an `artifact.chat.open` interaction that
 the opened artifact view joins. Tokens and credentials are never recorded.
 
