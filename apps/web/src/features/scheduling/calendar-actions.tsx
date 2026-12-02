@@ -27,11 +27,16 @@ function Actions(props: {
   const personal = usePersonalBookingProfile(() => user() ?? '');
   const source = personal.profile;
   const [open, setOpen] = createSignal(false);
-  // The menu and the account chooser it opens hand focus back to this button
-  // when they close; after a click elsewhere that focus must not raise the
-  // tooltip, which then stays up until focus moves. Keyboard focus and hover
-  // still show it.
-  const [quietFocus, setQuietFocus] = createSignal(false);
+  // Closing the menu, or the account chooser it opens, hands focus back to
+  // this button, and a tooltip shown before the menu opened would come back
+  // with it; after a click elsewhere it then stays up away from the pointer.
+  // The tooltip stays quiet until the pointer enters the button or keyboard
+  // focus reaches it.
+  const [tooltipQuiet, setTooltipQuiet] = createSignal(false);
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    if (!next) setTooltipQuiet(true);
+  };
 
   const enabledLinks = () => {
     const profile = source.isSuccess ? source.data : undefined;
@@ -52,17 +57,17 @@ function Actions(props: {
   return (
     <Dropdown
       open={open()}
-      onOpenChange={setOpen}
+      onOpenChange={changeOpen}
       placement={props.sidebar ? 'bottom-start' : 'bottom-end'}
     >
       <Dropdown.Trigger
         aria-label={t('calendar.bookingLinks')}
         tooltip={{
           content: t('calendar.bookingLinks'),
-          disabled: open() || quietFocus(),
+          disabled: open() || tooltipQuiet(),
         }}
-        onFocus={() => setQuietFocus(!isModality('keyboard'))}
-        onPointerEnter={() => setQuietFocus(false)}
+        onFocus={() => setTooltipQuiet(!isModality('keyboard'))}
+        onPointerEnter={() => setTooltipQuiet(false)}
         variant={props.compact ? 'secondary' : 'ghost'}
         size={
           props.iconOnly
