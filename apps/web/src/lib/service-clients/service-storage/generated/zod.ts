@@ -81352,9 +81352,15 @@ export const passwordsAgentSearchResponse = zod
                 zod
                   .object({
                     hosts: zod
-                      .array(zod.string())
+                      .array(
+                        zod
+                          .string()
+                          .describe(
+                            'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                          )
+                      )
                       .describe(
-                        'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                        'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                       ),
                     scheme: zod
                       .union([
@@ -81366,7 +81372,7 @@ export const passwordsAgentSearchResponse = zod
                             header: zod
                               .string()
                               .describe(
-                                'The value as the whole value of this header, for example `X-Api-Key`.'
+                                'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                               ),
                           })
                           .describe(
@@ -81378,7 +81384,7 @@ export const passwordsAgentSearchResponse = zod
                       ),
                   })
                   .describe(
-                    "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+                    "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
                   ),
               ])
               .optional(),
@@ -81491,9 +81497,15 @@ export const passwordsAgentCreateBody = zod
         zod
           .object({
             hosts: zod
-              .array(zod.string())
+              .array(
+                zod
+                  .string()
+                  .describe(
+                    'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                  )
+              )
               .describe(
-                'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
               ),
             scheme: zod
               .union([
@@ -81505,7 +81517,7 @@ export const passwordsAgentCreateBody = zod
                     header: zod
                       .string()
                       .describe(
-                        'The value as the whole value of this header, for example `X-Api-Key`.'
+                        'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                       ),
                   })
                   .describe(
@@ -81517,7 +81529,7 @@ export const passwordsAgentCreateBody = zod
               ),
           })
           .describe(
-            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
           ),
       ])
       .optional(),
@@ -81574,9 +81586,15 @@ export const passwordsAgentCreateResponse = zod
             zod
               .object({
                 hosts: zod
-                  .array(zod.string())
+                  .array(
+                    zod
+                      .string()
+                      .describe(
+                        'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                      )
+                  )
                   .describe(
-                    'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                    'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                   ),
                 scheme: zod
                   .union([
@@ -81588,7 +81606,7 @@ export const passwordsAgentCreateResponse = zod
                         header: zod
                           .string()
                           .describe(
-                            'The value as the whole value of this header, for example `X-Api-Key`.'
+                            'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                           ),
                       })
                       .describe(
@@ -81600,7 +81618,7 @@ export const passwordsAgentCreateResponse = zod
                   ),
               })
               .describe(
-                "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+                "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
               ),
           ])
           .optional(),
@@ -81730,9 +81748,15 @@ export const passwordsAgentUpdateBody = zod
         zod
           .object({
             hosts: zod
-              .array(zod.string())
+              .array(
+                zod
+                  .string()
+                  .describe(
+                    'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                  )
+              )
               .describe(
-                'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
               ),
             scheme: zod
               .union([
@@ -81744,7 +81768,7 @@ export const passwordsAgentUpdateBody = zod
                     header: zod
                       .string()
                       .describe(
-                        'The value as the whole value of this header, for example `X-Api-Key`.'
+                        'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                       ),
                   })
                   .describe(
@@ -81756,7 +81780,7 @@ export const passwordsAgentUpdateBody = zod
               ),
           })
           .describe(
-            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
           ),
       ])
       .optional(),
@@ -81813,9 +81837,15 @@ export const passwordsAgentUpdateResponse = zod
             zod
               .object({
                 hosts: zod
-                  .array(zod.string())
+                  .array(
+                    zod
+                      .string()
+                      .describe(
+                        'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                      )
+                  )
                   .describe(
-                    'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                    'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                   ),
                 scheme: zod
                   .union([
@@ -81827,7 +81857,7 @@ export const passwordsAgentUpdateResponse = zod
                         header: zod
                           .string()
                           .describe(
-                            'The value as the whole value of this header, for example `X-Api-Key`.'
+                            'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                           ),
                       })
                       .describe(
@@ -81839,7 +81869,7 @@ export const passwordsAgentUpdateResponse = zod
                   ),
               })
               .describe(
-                "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+                "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
               ),
           ])
           .optional(),
@@ -82066,9 +82096,15 @@ export const passwordsAgentFetchCredentialBody = zod
         zod
           .object({
             hosts: zod
-              .array(zod.string())
+              .array(
+                zod
+                  .string()
+                  .describe(
+                    'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                  )
+              )
               .describe(
-                'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
               ),
             scheme: zod
               .union([
@@ -82080,7 +82116,7 @@ export const passwordsAgentFetchCredentialBody = zod
                     header: zod
                       .string()
                       .describe(
-                        'The value as the whole value of this header, for example `X-Api-Key`.'
+                        'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                       ),
                   })
                   .describe(
@@ -82092,7 +82128,7 @@ export const passwordsAgentFetchCredentialBody = zod
               ),
           })
           .describe(
-            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
           ),
       ])
       .optional(),
@@ -82104,9 +82140,15 @@ export const passwordsAgentFetchCredentialResponse = zod
     use: zod
       .object({
         hosts: zod
-          .array(zod.string())
+          .array(
+            zod
+              .string()
+              .describe(
+                'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+              )
+          )
           .describe(
-            'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+            'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
           ),
         scheme: zod
           .union([
@@ -82116,7 +82158,7 @@ export const passwordsAgentFetchCredentialResponse = zod
                 header: zod
                   .string()
                   .describe(
-                    'The value as the whole value of this header, for example `X-Api-Key`.'
+                    'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                   ),
               })
               .describe(
@@ -82128,7 +82170,7 @@ export const passwordsAgentFetchCredentialResponse = zod
           ),
       })
       .describe(
-        "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+        "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
       ),
     value: zod
       .string()
@@ -82911,9 +82953,15 @@ export const passwordsListResponseItem = zod
           zod
             .object({
               hosts: zod
-                .array(zod.string())
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
                 .describe(
-                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                 ),
               scheme: zod
                 .union([
@@ -82925,7 +82973,7 @@ export const passwordsListResponseItem = zod
                       header: zod
                         .string()
                         .describe(
-                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                         ),
                     })
                     .describe(
@@ -82937,7 +82985,7 @@ export const passwordsListResponseItem = zod
                 ),
             })
             .describe(
-              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
             ),
         ])
         .optional(),
@@ -83124,9 +83172,15 @@ export const passwordsCreateResponse = zod
           zod
             .object({
               hosts: zod
-                .array(zod.string())
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
                 .describe(
-                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                 ),
               scheme: zod
                 .union([
@@ -83138,7 +83192,7 @@ export const passwordsCreateResponse = zod
                       header: zod
                         .string()
                         .describe(
-                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                         ),
                     })
                     .describe(
@@ -83150,7 +83204,7 @@ export const passwordsCreateResponse = zod
                 ),
             })
             .describe(
-              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
             ),
         ])
         .optional(),
@@ -83263,9 +83317,15 @@ export const passwordsMatchResponseItem = zod
           zod
             .object({
               hosts: zod
-                .array(zod.string())
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
                 .describe(
-                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                 ),
               scheme: zod
                 .union([
@@ -83277,7 +83337,7 @@ export const passwordsMatchResponseItem = zod
                       header: zod
                         .string()
                         .describe(
-                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                         ),
                     })
                     .describe(
@@ -83289,7 +83349,7 @@ export const passwordsMatchResponseItem = zod
                 ),
             })
             .describe(
-              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
             ),
         ])
         .optional(),
@@ -83387,9 +83447,15 @@ export const passwordsDetailResponse = zod
           zod
             .object({
               hosts: zod
-                .array(zod.string())
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
                 .describe(
-                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                 ),
               scheme: zod
                 .union([
@@ -83401,7 +83467,7 @@ export const passwordsDetailResponse = zod
                       header: zod
                         .string()
                         .describe(
-                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                         ),
                     })
                     .describe(
@@ -83413,7 +83479,7 @@ export const passwordsDetailResponse = zod
                 ),
             })
             .describe(
-              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
             ),
         ])
         .optional(),
@@ -83600,9 +83666,15 @@ export const passwordsUpdateResponse = zod
           zod
             .object({
               hosts: zod
-                .array(zod.string())
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
                 .describe(
-                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                 ),
               scheme: zod
                 .union([
@@ -83614,7 +83686,7 @@ export const passwordsUpdateResponse = zod
                       header: zod
                         .string()
                         .describe(
-                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                         ),
                     })
                     .describe(
@@ -83626,7 +83698,7 @@ export const passwordsUpdateResponse = zod
                 ),
             })
             .describe(
-              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
             ),
         ])
         .optional(),
@@ -83774,9 +83846,15 @@ export const passwordsPatchResponse = zod
           zod
             .object({
               hosts: zod
-                .array(zod.string())
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
                 .describe(
-                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                 ),
               scheme: zod
                 .union([
@@ -83788,7 +83866,7 @@ export const passwordsPatchResponse = zod
                       header: zod
                         .string()
                         .describe(
-                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                         ),
                     })
                     .describe(
@@ -83800,7 +83878,7 @@ export const passwordsPatchResponse = zod
                 ),
             })
             .describe(
-              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
             ),
         ])
         .optional(),

@@ -17103,26 +17103,40 @@ export type PasswordCreateFolderBody = {
 };
 
 /**
+ * An HTTP token header name that neither frames nor routes the request.
+ * Checked when it is built or deserialized.
+ */
+export type PasswordCredentialHeader = string;
+
+/**
+ * A lower-cased DNS hostname of at least two labels, optionally behind one
+ * `*.` label. The last label must contain a letter, so IP addresses fail.
+ * Checked when it is built or deserialized.
+ */
+export type PasswordCredentialHost = string;
+
+/**
  * How the runtime injects the value into an outbound request.
  */
 export type PasswordCredentialScheme = 'bearer' | {
     /**
      * The value as the whole value of this header, for example `X-Api-Key`.
      */
-    header: string;
+    header: PasswordCredentialHeader;
 };
 
 /**
  * Where and how an item's value may be sent when an agent uses it as a
- * credential. Pinned once per item; agents cannot change it.
+ * credential. Pinned once per item; agents cannot change it. Every value is
+ * valid: it is checked whenever it is deserialized or built.
  */
 export type PasswordCredentialUse = {
     /**
-     * One to five https hostnames, each exact (`slack.com`) or with one
-     * leading wildcard label (`*.slack.com`). Lower-cased; no scheme, port,
-     * path or IP address.
+     * One to five distinct https hostnames, each exact (`example.com`) or with
+     * one leading wildcard label (`*.example.com`). Lower-cased; no scheme,
+     * port, path or IP address.
      */
-    hosts: Array<string>;
+    hosts: Array<PasswordCredentialHost>;
     /**
      * How the value is sent.
      */

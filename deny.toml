@@ -236,6 +236,7 @@ deny = [
     "channels",                  # Dev logging only
     "code_execution",            # Deno exit span field tests only (dev-dependency)
     "connectors",                # Pipedream proxy span redaction tests only (dev-dependency)
+    "crm",                       # Import telemetry no-source-text tests only (dev-dependency)
     "coding_agent_worker",       # Standalone daemon logging setup
     "contacts",                  # Worker-round trace and no-email span tests only (dev-dependency)
     "convert_service",           # process_message span status tests only (dev-dependency)
