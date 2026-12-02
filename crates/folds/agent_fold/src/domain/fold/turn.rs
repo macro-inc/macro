@@ -231,41 +231,37 @@ impl FoldState {
         closed.into_iter().chain(changed).collect()
     }
 
-    /// Take a prompt sent again as the one it repeats, reopening the turn the
-    /// first send opened. Whether it did.
+    /// The unanswered turn a prompt sent again under `action` reopens, with
+    /// where its reply sits so far; `None` when a prompt under `action`
+    /// would open a new turn.
     ///
     /// When a prompt's delivery fails, the session closes, and the harness
     /// reconnects and sends the same action under the same id. The log holds
     /// both sends, and the disconnect between them closed the first send's
     /// turn without an answer. They are still one request: the person asked
     /// once, so the transcript shows the question once and the reply answers
-    /// it in that turn.
+    /// it in that turn. The harness reads the same answer through
+    /// [`FoldMachineImpl::turn_for_prompt`](super::FoldMachineImpl::turn_for_prompt)
+    /// before it sends, so the turn it reports is the turn the reply lands in.
     ///
     /// Only an action id identifies a resend: it is unique, while a runtime's
     /// own request ids restart with every connection. And only while that
-    /// turn is the latest and was never answered; a turn after it, or a stop
-    /// reason on its reply, makes the prompt something new. Prompts that
-    /// render no user message (system turns) keep their own turns.
-    fn reopen_resent_turn(&mut self, prompt_id: &RequestId) -> bool {
-        let Some(action) = AgentActionId::from_request_id(prompt_id) else {
-            return false;
-        };
-        if let Some(open) = &self.turn {
-            // Resent while its turn is still open: already where it belongs.
-            return open.prompt_id.as_ref() == Some(prompt_id);
+    /// turn is the latest and was never answered: a turn after it, or a stop
+    /// reason on its reply, makes the prompt something new. A prompt that
+    /// rendered no user message has nothing to find and opens a new turn.
+    pub(super) fn resent_turn(&self, action: AgentActionId) -> Option<(TurnId, Option<usize>)> {
+        if self.turn.is_some() {
+            return None;
         }
-        let Some(turn) = self
+        let turn = self
             .messages
             .iter()
             .rev()
             .find(|message| matches!(message.author, Author::User { .. }))
             .filter(|message| message.request_id == Some(action))
-            .map(|message| message.id)
-        else {
-            return false;
-        };
+            .map(|message| message.id)?;
         if self.turns_opened.checked_sub(1) != Some(turn.0) {
-            return false;
+            return None;
         }
         let agent = self
             .messages
@@ -274,20 +270,49 @@ impl FoldState {
         let answered = agent
             .and_then(|agent| self.messages.get(agent))
             .is_some_and(|reply| reply.stop.is_some());
-        if answered {
+        (!answered).then_some((turn, agent))
+    }
+
+    /// Take a prompt sent again as the one it repeats, reopening the turn the
+    /// first send opened (see [`Self::resent_turn`]). Whether it did.
+    fn reopen_resent_turn(&mut self, prompt_id: &RequestId) -> bool {
+        let Some(action) = AgentActionId::from_request_id(prompt_id) else {
             return false;
+        };
+        if let Some(open) = &self.turn {
+            // Logged again while its turn is still open: already where it
+            // belongs.
+            return open.prompt_id.as_ref() == Some(prompt_id);
         }
+        let Some((turn, agent)) = self.resent_turn(action) else {
+            return false;
+        };
+        // The first send already recorded whether it was a system turn.
+        let action = action.to_string();
+        let system_turn = self
+            .metadata
+            .notifications
+            .iter()
+            .any(|event| event.action_id == action && event.system_turn);
+        let plan_position = agent
+            .and_then(|agent| self.messages.get(agent))
+            .and_then(|reply| {
+                reply
+                    .parts
+                    .iter()
+                    .rposition(|part| matches!(part, MessagePart::Plan { .. }))
+            });
         self.turn = Some(Turn {
             id: turn,
-            notification: false,
+            notification: system_turn,
             noop_buffer: String::new(),
             pending_thought: String::new(),
-            can_noop: false,
+            can_noop: system_turn && agent.is_none(),
             prompt_pending: self.speculative,
             stop_requested: false,
             prompt_id: Some(prompt_id.clone()),
             agent,
-            plan_position: None,
+            plan_position,
         });
         true
     }
