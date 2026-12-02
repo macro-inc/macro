@@ -546,8 +546,8 @@ behind `enable-agent-teammates`; members see only Invite Human): the agent
 creator (`features/agent-creator`) in place of Members, Name with its
 required name and initial, the work-in-progress Face, Role and Personality
 steps with their presets, Confirm with the face, role, one computer and
-model-usage pricing (no computer price, no card), Back keeping what was filled, a declined card
-and no room in place, then the new agent's DM with its setup panel and chip
+model-usage pricing (no computer price, no card), Back keeping what was filled, no room in
+place, then the new agent's DM with its setup panel and chip
 until it runs, and a failed setup with Retry; its row's ⋯ and removal, no toast for its setup notifications, Connect Claude plan's one-screen sign-in with its
 expired, rejected and unreachable states, its row's Claude sign-in and switch
 back to credits, and the DM status banner have a backend-free
@@ -1322,12 +1322,11 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   dev allowlist answer, never a client PostHog read); keep existing lists in Runtimes and Billing and
   management actions available with rollout off. `useTeamComputers` loads by
   team membership and exposes `canPurchase` separately. Members read; admins
-  buy and manage. Show the exact price before buying, send one `purchaseKey`
-  per Buy dialog on every retry and a new one only after a declined card,
+  get and manage computers, which are free (no prices). Send one `purchaseKey`
+  per Buy dialog on every retry,
   wait in the dialog up to five seconds for the computer (or agent) to come
   up (`computers/primitives/wait-for-progress.ts`), offer no power,
-  billing or release while `purchasing`, confirm Restore before billing again,
-  and release only after the computer's name is typed. A row's usage line
+  or release while `purchasing`, and release only after the computer's name is typed. A row's usage line
   (`computers/components/computer-usage.tsx`, `useComputerUsageQuery`) never
   holds the row back: a pending or failed read shows none. See the
   [Macro computers walkthrough](../../docs/agent-guide/settings.md#macro-computers).
@@ -2302,7 +2301,7 @@ Focused tests: `bun run test src/features/settings/computers`.
 
 Buy (one dialog with no steps: waiting until the computer is up, then its
 agent's Ready and Chat with it;
-a declined card and no room in place) and the guided variant (the
+no room in place) and the guided variant (the
 Buy computer → Configure agent → Bring your AI → Create agent dialog, opened
 with `?after=guided` in the fixture) have a backend-free browser regression that mounts the real section
 over the real computers client and answers `/auth/team/computers/*` from
@@ -2318,18 +2317,15 @@ Set `COMPUTERS_SCREENSHOT_DIR` to also save each step's screenshot there; the se
 notice test then also records a video of its path (`test-results/*/video.webm`).
 
 Use the existing Billing route's `SubscriptionStatus.billing` for actual seat,
-computer, total and next-invoice amounts; never calculate a bill from catalog
-quotes. Format provider minor units using currency precision and Stripe's
+total and next-invoice amounts; computers are free and have no rows. Format provider minor units using currency precision and Stripe's
 ISK/UGX wire-format exceptions.
 `TeamBillingBreakdown` renders provider lines behind `useMacroComputersRollout`; a
-null breakdown keeps the existing plan and computers UI. With the flag off the
-backend returns no breakdown and the page shows only the plan.
+null breakdown keeps the existing plan UI. With the flag off the backend
+returns no breakdown and the page shows only the plan.
 
-Reuse `PriceBreakdown` for Macro computer purchase and
-subscription billing: item/spec subline/amount, divider, total and billing note.
-Keep included rows visible, use GiB throughout, and size confirmation/release
-dialogs to content. Billing renders each computer once and uses provider amounts;
-show a differing catalog price as context without replacing a subscribed charge.
+Reuse `PriceBreakdown` for subscription billing: item/spec subline/amount,
+divider, total and billing note. Use GiB throughout, and size confirmation/
+release dialogs to content.
 
 ### Capacity
 
