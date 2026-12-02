@@ -1,7 +1,12 @@
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
+import { DriveSoupShareProvenanceDocument } from '@service-storage/graphql/generated/graphql';
+import type { Client } from '@urql/core';
 import { createRoot, createSignal } from 'solid-js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createDriveShareProvenanceSource,
+  driveShareProvenanceInput,
+  graphqlDriveShareProvenanceRead,
   type ReadDriveShareProvenance,
 } from './drive-share-provenance';
 
@@ -46,14 +51,17 @@ const page = (ids: string[], shared: string[]) => ({
 
 const settle = () => new Promise((done) => setTimeout(done, 0));
 
-function setup(initial: ReturnType<typeof databases>) {
+function setup(
+  initial: ReturnType<typeof databases>,
+  readRows: ReadDriveShareProvenance = read
+) {
   return createRoot((dispose) => {
     const [enabled, setEnabled] = createSignal(true);
     const [entities, setEntities] = createSignal(initial);
     const source = createDriveShareProvenanceSource({
       enabled,
       entities,
-      read,
+      read: readRows,
     });
     return { source, setEnabled, setEntities, dispose };
   });
@@ -61,6 +69,7 @@ function setup(initial: ReturnType<typeof databases>) {
 
 afterEach(() => {
   requests.length = 0;
+  vi.restoreAllMocks();
 });
 
 describe('createDriveShareProvenanceSource', () => {
@@ -138,5 +147,61 @@ describe('createDriveShareProvenanceSource, as the list changes', () => {
     await settle();
     expect(view.source.get({ type: 'database', id: 'db-0' })).toBeUndefined();
     view.dispose();
+  });
+});
+
+describe('createDriveShareProvenanceSource, traces', () => {
+  it('reads each batch under the trace that queued it', async () => {
+    let asking = 'first';
+    let active: string | undefined;
+    vi.spyOn(Telemetry, 'captureContext').mockImplementation(() => {
+      const trace = asking;
+      return {
+        run: <T>(work: () => T) => {
+          const previous = active;
+          active = trace;
+          try {
+            return work();
+          } finally {
+            active = previous;
+          }
+        },
+      } as TraceContext;
+    });
+    const traces: (string | undefined)[] = [];
+    const view = setup(databases(1), (initial) => {
+      traces.push(active);
+      return read(initial);
+    });
+    await settle();
+
+    asking = 'second';
+    view.setEntities(databases(2));
+    await settle();
+    requests[0]?.resolve({ data: page(['db-0'], []) });
+    await settle();
+
+    expect(requests[1]?.ids).toEqual(['db-1']);
+    expect(traces).toEqual(['first', 'second']);
+    view.dispose();
+  });
+});
+
+describe('graphqlDriveShareProvenanceRead', () => {
+  it('asks the network for the named rows', async () => {
+    const query = vi.fn(() => ({
+      toPromise: () => Promise.resolve({ data: undefined }),
+    }));
+    const initial = driveShareProvenanceInput([{ type: 'form', id: 'f-1' }]);
+
+    await graphqlDriveShareProvenanceRead(
+      () => ({ query }) as unknown as Pick<Client, 'query'>
+    )(initial);
+
+    expect(query).toHaveBeenCalledWith(
+      DriveSoupShareProvenanceDocument,
+      { input: { initial } },
+      { requestPolicy: 'network-only' }
+    );
   });
 });

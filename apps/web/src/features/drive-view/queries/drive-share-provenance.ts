@@ -9,11 +9,13 @@ import {
   graphqlTargetFilters,
   literalTree,
 } from '@queries/soup/graphql/filter-ast';
-import type {
-  DriveSoupShareProvenanceQuery,
-  GraphqlShareProvenanceKind,
-  SoupInitialInput,
+import {
+  DriveSoupShareProvenanceDocument,
+  type DriveSoupShareProvenanceQuery,
+  type GraphqlShareProvenanceKind,
+  type SoupInitialInput,
 } from '@service-storage/graphql/generated/graphql';
+import type { Client } from '@urql/core';
 import {
   type Accessor,
   createEffect,
@@ -113,6 +115,24 @@ export function driveShareProvenanceInput(
 export type ReadDriveShareProvenance = (
   initial: SoupInitialInput
 ) => Promise<{ data?: DriveSoupShareProvenanceQuery; error?: unknown }>;
+
+/**
+ * The provenance read over Soup's GraphQL client, which the feature root
+ * supplies. Every read goes to the network: the labels must follow shares
+ * made since the page loaded.
+ */
+export function graphqlDriveShareProvenanceRead(
+  client: () => Pick<Client, 'query'>
+): ReadDriveShareProvenance {
+  return (initial) =>
+    client()
+      .query<DriveSoupShareProvenanceQuery>(
+        DriveSoupShareProvenanceDocument,
+        { input: { initial } },
+        { requestPolicy: 'network-only' }
+      )
+      .toPromise();
+}
 
 export type DriveShareProvenanceSource = {
   byKey: Accessor<ReadonlyMap<string, DriveShareProvenance>>;

@@ -19,6 +19,11 @@ const mocks = vi.hoisted(() => ({
     fetchNextPage: vi.fn(async () => {}),
   },
   soupOptions: undefined as (() => unknown) | undefined,
+  search: {
+    error: undefined as Error | undefined,
+    isFetchNextPageError: false,
+    refetch: vi.fn(async () => {}),
+  },
 }));
 vi.mock('@queries/soup/items', () => ({
   useSoupItemsQuery: (_args: unknown, options?: () => unknown) => {
@@ -38,10 +43,16 @@ vi.mock('@app/features/soup/search', () => ({
     isLocalSearchSettling: () => false,
     isFetching: () => false,
     featuredIds: () => [],
-    error: () => undefined,
+    error: () => mocks.search.error,
+    searchQuery: {
+      get isFetchNextPageError() {
+        return mocks.search.isFetchNextPageError;
+      },
+    },
     hasNextPage: () => false,
     isFetchingNextPage: () => false,
     refresh: async () => {},
+    refetch: mocks.search.refetch,
     fetchNextPage: async () => {},
   }),
 }));
@@ -52,6 +63,9 @@ let dispose: (() => void) | undefined;
 afterEach(() => {
   dispose?.();
   mocks.soupOptions = undefined;
+  mocks.soup.error = null;
+  mocks.search.error = undefined;
+  mocks.search.isFetchNextPageError = false;
   vi.clearAllMocks();
 });
 function setup() {
@@ -127,6 +141,15 @@ describe('Drive databases and forms from Soup', () => {
     mocks.soup.error = new Error('catalog unavailable');
     await expect(source.loadMore()).rejects.toBe(mocks.soup.error);
     expect(mocks.soup.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("retries a search whose first page failed from the list's Try again", async () => {
+    const { source, setSelection, selection } = setup();
+    setSelection({ ...selection(), search: 'organizer' });
+    mocks.search.error = new Error('search unavailable');
+    await expect(source.loadMore()).rejects.toBe(mocks.search.error);
+    expect(mocks.search.refetch).toHaveBeenCalledOnce();
+    expect(mocks.soup.refresh).not.toHaveBeenCalled();
   });
 
   it('refreshes the one Soup list', async () => {

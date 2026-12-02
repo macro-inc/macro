@@ -66,10 +66,10 @@ function createSidebarDatabases() {
   );
   return {
     databases,
-    databasesError: () => Boolean(query.error) && !query.isFetching,
-    // A failed first page refreshes; a failed later page is asked again.
+    databasesError: () => Boolean(query.error),
+    // A failed later page is asked again; any other failure refreshes.
     retryDatabases: async () => {
-      if (query.hasNextPage) await query.fetchNextPage();
+      if (query.isFetchNextPageError) await query.fetchNextPage();
       else await query.refresh();
     },
   };

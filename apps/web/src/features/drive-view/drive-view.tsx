@@ -23,10 +23,6 @@ import {
 } from '@entity';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
-import {
-  DriveSoupShareProvenanceDocument,
-  type DriveSoupShareProvenanceQuery,
-} from '@service-storage/graphql/generated/graphql';
 import { getGraphqlSoupNetworkClient } from '@service-storage/graphql-soup';
 import {
   createEffect,
@@ -54,7 +50,10 @@ import {
 } from './primitives/drive-route-state';
 import { createDriveState } from './primitives/drive-state';
 import { createDriveDataSource } from './queries/drive-data-source';
-import { createDriveShareProvenanceSource } from './queries/drive-share-provenance';
+import {
+  createDriveShareProvenanceSource,
+  graphqlDriveShareProvenanceRead,
+} from './queries/drive-share-provenance';
 import { createDriveSidebarSource } from './queries/drive-sidebar-source';
 import { documentsTour } from './tour';
 import { DriveLoading, DriveWorkspace } from './views/drive-workspace';
@@ -112,14 +111,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
       return location.kind === 'tab' && location.tab === 'shared';
     },
     entities: () => source.items().map((row) => row.entity),
-    read: (initial) =>
-      getGraphqlSoupNetworkClient()
-        .query<DriveSoupShareProvenanceQuery>(
-          DriveSoupShareProvenanceDocument,
-          { input: { initial } },
-          { requestPolicy: 'network-only' }
-        )
-        .toPromise(),
+    read: graphqlDriveShareProvenanceRead(getGraphqlSoupNetworkClient),
   });
   const actions = createDriveHostActions({
     projectId: () => state.projectId(),
