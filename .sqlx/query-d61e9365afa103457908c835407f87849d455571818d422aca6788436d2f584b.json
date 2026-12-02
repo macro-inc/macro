@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH due AS (\n                SELECT id, lease_agent_id\n                FROM agent_browser_proxies\n                WHERE status = 'healthy' AND expires_at <= $1\n                FOR UPDATE\n            ), lapsed AS (\n                UPDATE agent_browser_proxies p\n                SET status = 'lapsed', lease_agent_id = NULL, leased_at = NULL,\n                    lease_renewed_at = NULL\n                FROM due\n                WHERE p.id = due.id\n            )\n            SELECT id AS \"id!\", lease_agent_id FROM due\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "lease_agent_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "d61e9365afa103457908c835407f87849d455571818d422aca6788436d2f584b"
+}

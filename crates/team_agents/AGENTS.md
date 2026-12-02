@@ -53,27 +53,48 @@ flag) read and commit it through agent_git; the agent's next call uses it.
 admins behind the same flag; agent_harness_service implements its
 `VoiceProvider` and mounts it at `/voices`.
 
-An agent's browser network (`domain::browser_network`) is how its computer's
-Chromium reaches the web: `direct` (the default) or `residential` in a
-`ProxyCountry`, stored as `team_agents.browser_proxy_country` (NULL is
-direct). `GET`/`PUT /team_agents/{agent_user_id}/browser_network` (team admin,
-flag) read and change it; residential is a 409 (`ResidentialUnavailable`)
-where the deployment has no pool (`EnrollmentEnvironment::browser_proxy_pool`,
-the auth service's `AGENT_BROWSER_PROXY_POOL_URL`). The pool is one URL
-template (`ProxyPoolTemplate`, zeroized and `Debug`-redacted, like the filled
-`ProxySecret`s) whose username or password must take `{session}` and
-`{country}` or `{COUNTRY}` (anywhere else is refused at startup); each agent
-fills it with its own `ProxySession` (8 hex digits hashed from its id, so it
-keeps one exit IP). `GET /team_agents/me/browser_network` (the agent's own
-key, `no-store`) answers its computer with the filled pool, the country's
-time zone and locale, and the hosts of its enrollment addresses to bypass;
-an agent left on residential where the pool was removed gets the 409, never
-direct. Its computer reads it before starting the browser
-(`nix/macro-box/AGENTS.md`) and again when its agent environment changes,
-it boots, or the browser is restarted on purpose; there is no push to a
-running computer. Spans:
-`team_agents.set_browser_network` / `.own_browser_network` record
-`browser_network` and `browser_proxy_country`, never the pool.
+An agent's browser network is how its computer's Chromium reaches the web:
+through a residential proxy leased from Macro's pool
+(`domain::browser_proxies`, `agent_browser_proxies`), or directly while none
+is free. `team_agents.browser_proxy_country` is the country an admin prefers
+(`GET`/`PUT /team_agents/{agent_user_id}/browser_country`, team admin, flag;
+the United States by default). Each proxy is one static exit IP Macro bought,
+leased to one agent at a time (`lease_agent_id`, unique; removing the
+teammate ends its lease by the foreign key). Its sign-in is KMS ciphertext
+bound to the proxy's id (`outbound/kms_proxy_credentials.rs`).
+
+The computer reads `GET /team_agents/me/browser_network` (the agent's own key,
+`no-store`) before starting its browser: its lease (the proxy, its country's
+time zone and locale, its sign-in, and Macro's hosts to bypass), taken then
+if a proxy is free, or `direct` (`noResidentialIp`). It renews every few
+minutes (`POST /me/browser_network/renew` with the proxy it runs on, or none
+while direct); `changed` means read the network again and restart the
+browser. A lease is the agent's, not its computer's: a computer enrolled
+again or moved keeps it. It ends when renewals stop (`LEASE_STALE_AFTER`,
+15 min, or `PAUSED_GRACE`, 1 h, for a computer asleep or stopped), when the agent moves to a
+free proxy in its preferred country, or when its proxy goes bad (three
+failed checks in a row, or one failed check after the computer reports it
+failing, `POST /me/browser_network/failed`) or passes its provider's expiry.
+An agent without a lease waits in line (`team_agents.browser_proxy_waiting_since`),
+oldest first, browsing directly meanwhile; a waiter gets a free healthy proxy
+in its country, preferring its last one (`browser_last_proxy_id`), else any.
+Assignment takes waiters and proxies `FOR UPDATE SKIP LOCKED`, so concurrent
+replicas never lease one proxy twice. The auth service runs `round` every
+minute and imports lists with its `agent_browser_proxies` command
+(`services/authentication_service/AGENTS.md`).
+
+Every change writes an `agent_browser_network_events` row (`leased`, `moved`
+with why, `released` with why, `direct` with `pool_empty`), which team
+admins and owners page newest first with
+`GET /team_agents/{agent_user_id}/browser_network/events` (cursor
+`beforeAt` + `beforeId`). Spans: `team_agents.browser_network`
+(`.renew`, `.failed`, `.events`), `team_agents.browser_proxies.round`,
+`.import` and `.probe`, recording proxy ids and counts, never hosts or
+sign-ins. Gauges `agent_browser_proxy.{usable,leased,free,bad,lapsed,waiting}`;
+the log lines `agent browser proxy pool exhausted` (error),
+`agent browser proxy pool running low` (warn, `LOW_WATER`) and
+`agent browser proxy marked bad` (warn) are what
+`infra/stacks/monitoring/monitors/agent-browser-proxies.ts` alerts on.
 
 `domain::admission::AgentAdmission::admit(agent, team)` answers whether an
 account is an agent the vault may admit, from current facts each call: its
@@ -111,12 +132,15 @@ agent runtime reports the same way.
 - `src/domain/service.rs`: invite, list, remove and enrollment issuance.
 - `src/domain/ports.rs`: what the service needs from other crates.
 - `src/domain/admission.rs`: agent admission for the vault.
-- `src/domain/browser_network.rs`: the browser network setting and the
-  residential pool template.
+- `src/domain/browser_network.rs`: the browser network the computer runs.
+- `src/domain/browser_proxies.rs`: the proxy pool, its leases and ports;
+  `src/outbound/pg_browser_proxies.rs` stores it.
 
 ## Scope
 
-- Owns: agent accounts, the `team_agents` table, enrollment issuance.
+- Owns: agent accounts, the `team_agents` table, enrollment issuance, the
+  residential proxy pool (`agent_browser_proxies`) and its events
+  (`agent_browser_network_events`).
 - Not here: the computer lifecycle and billing → `crates/hosted_runtimes`;
   membership and seats → `crates/teams`; the repo server → `crates/agent_git`;
   the agent runtime → `packages/muppet`, `packages/teammate`, and the repository template `packages/starter-agent`.

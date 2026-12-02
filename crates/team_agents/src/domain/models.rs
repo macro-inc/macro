@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 pub use agent_credentials::{AgentApiKey, RepoToken};
 
-use super::browser_network::BrowserNetwork;
+use super::browser_network::ProxyCountry;
 pub use agent_git::domain::voice::VoiceModel;
 pub use harness_id::HarnessId;
 pub use hosted_runtimes::domain::ids::ComputerId;
@@ -222,8 +222,8 @@ pub struct TeamAgentRecord {
     pub created_at: DateTime<Utc>,
     /// When the agent first reported itself online, if it has.
     pub first_online_at: Option<DateTime<Utc>>,
-    /// How its browser reaches the web.
-    pub browser_network: BrowserNetwork,
+    /// The country its browser exits in.
+    pub browser_country: ProxyCountry,
 }
 
 /// What the agent's inviter is told when it first comes online.
@@ -355,6 +355,9 @@ pub enum TeamAgentError {
     /// The path is not a Macro user id.
     #[error("that is not a user id")]
     InvalidAgentId,
+    /// A page cursor needs both `beforeAt` and `beforeId`, or neither.
+    #[error("beforeAt and beforeId go together")]
+    InvalidCursor,
     /// No agent with that id on the caller's team.
     #[error("no such agent on this team")]
     NotFound,
@@ -396,10 +399,6 @@ pub enum TeamAgentError {
     /// voice request.
     #[error("voices are unavailable right now")]
     VoiceUnavailable(rootcause::Report),
-    /// Residential was asked for, or an agent set to it asked for its
-    /// pool, where no residential pool is configured.
-    #[error("residential browser networking isn't available in this environment")]
-    ResidentialUnavailable,
     /// Anything else.
     #[error("internal error: {0}")]
     Internal(rootcause::Report),

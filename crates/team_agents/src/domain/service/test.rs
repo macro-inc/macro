@@ -8,10 +8,7 @@ use feature_flags::{FlagSnapshot, FlagValue};
 use rootcause::Report;
 
 use super::*;
-use crate::domain::browser_network::{
-    AgentBrowserNetwork, BrowserNetwork, BrowserNetworkSetting, ProxyCountry, ProxyPoolTemplate,
-    ProxyScheme, ProxySecret, ProxySession,
-};
+use crate::domain::browser_network::{BrowserCountry, ProxyCountry};
 use crate::domain::models::{
     AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerSize, ComputerState,
     MAX_NAME_CHARS, RepoToken, VoiceModel,
@@ -99,7 +96,7 @@ impl TeamAgentRepository for FakeRepository {
                 persona_seed: account.persona_seed.clone(),
                 created_at: chrono::DateTime::UNIX_EPOCH,
                 first_online_at: None,
-                browser_network: BrowserNetwork::Direct,
+                browser_country: ProxyCountry::Us,
             },
             account.purchase_key.clone(),
         ));
@@ -155,16 +152,16 @@ impl TeamAgentRepository for FakeRepository {
         Ok(())
     }
 
-    async fn set_browser_network(
+    async fn set_browser_country(
         &self,
         user_id: &MacroUserIdStr<'_>,
-        network: BrowserNetwork,
+        country: ProxyCountry,
     ) -> Result<(), FakeError> {
         self.journal
-            .record(format!("agent.set_browser_network {}", network.kind()));
+            .record(format!("agent.set_browser_country {country}"));
         for agent in self.agents.lock().unwrap().iter_mut() {
             if agent.0.user_id.as_ref() == user_id.as_ref() {
-                agent.0.browser_network = network;
+                agent.0.browser_country = country;
             }
         }
         Ok(())
@@ -459,8 +456,7 @@ impl AgentMailboxes for FakeMailboxes {
     }
 }
 
-/// The computer's addresses, and the residential pool when there is one.
-struct Addresses(Option<ProxyPoolTemplate>);
+struct Addresses;
 
 impl EnrollmentEnvironment for Addresses {
     fn environment(&self) -> Result<Vec<(&'static str, String)>, TeamAgentError> {
@@ -468,10 +464,6 @@ impl EnrollmentEnvironment for Addresses {
             "MACRO_GATEWAY",
             "https://gateway.example.com".to_owned(),
         )])
-    }
-
-    fn browser_proxy_pool(&self) -> Option<&ProxyPoolTemplate> {
-        self.0.as_ref()
     }
 }
 
@@ -493,14 +485,6 @@ fn service(flag: bool, computers: FakeComputers) -> (Service, Journal) {
 }
 
 fn service_with_flags(flag: bool, computers: FakeComputers) -> (Service, Journal, Flags) {
-    service_with(flag, computers, Addresses(None))
-}
-
-fn service_with(
-    flag: bool,
-    computers: FakeComputers,
-    addresses: Addresses,
-) -> (Service, Journal, Flags) {
     let flags = Flags(Arc::new(AtomicBool::new(flag)));
     let journal = computers.journal.clone();
     let repository = FakeRepository {
@@ -520,7 +504,7 @@ fn service_with(
             journal: journal.clone(),
             fail: Arc::default(),
         },
-        addresses,
+        Addresses,
     );
     (service, journal, flags)
 }
@@ -597,7 +581,7 @@ async fn a_repeated_invite_before_the_first_bought_its_computer_is_refused_and_c
             },
             created_at: chrono::DateTime::UNIX_EPOCH,
             first_online_at: None,
-            browser_network: BrowserNetwork::Direct,
+            browser_country: ProxyCountry::Us,
         },
         PurchaseKey::try_new("invite-1".to_owned()).unwrap(),
     ));
@@ -1270,7 +1254,7 @@ fn agent_without_a_computer(created_at: chrono::DateTime<chrono::Utc>) -> TeamAg
         },
         created_at,
         first_online_at: None,
-        browser_network: BrowserNetwork::Direct,
+        browser_country: ProxyCountry::Us,
     }
 }
 
@@ -1305,115 +1289,36 @@ async fn an_agent_still_without_a_computer_long_after_its_invite_failed() {
 }
 
 #[tokio::test]
-async fn an_admin_sets_residential_and_the_agents_computer_gets_its_own_sticky_pool_login() {
-    let pool = ProxyPoolTemplate::parse(
-        "http://customer-acme-country-{country}-session-{session}:s3cret@pool.example:8000",
-    )
-    .unwrap();
-    let (service, _, _) = service_with(true, FakeComputers::default(), Addresses(Some(pool)));
+async fn an_admin_changes_the_country_an_agents_browser_should_exit_in() {
+    let (service, journal) = service(true, FakeComputers::default());
     let created = service.create(receipt(), request()).await.unwrap();
-    assert_eq!(
-        service
-            .own_browser_network(agent_receipt(&created.user_id))
-            .await
-            .unwrap(),
-        AgentBrowserNetwork::Direct
-    );
-
-    let setting = service
-        .set_browser_network(
-            receipt(),
-            &created.user_id,
-            BrowserNetwork::Residential {
-                country: ProxyCountry::De,
-            },
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(
-        setting,
-        BrowserNetworkSetting {
-            network: BrowserNetwork::Residential {
-                country: ProxyCountry::De
-            },
-            residential_available: true,
-        }
-    );
-    assert_eq!(
-        service
-            .browser_network(receipt(), &created.user_id)
-            .await
-            .unwrap(),
-        setting
-    );
-    let session = ProxySession::of(&created.user_id);
-    assert_eq!(
-        service
-            .own_browser_network(agent_receipt(&created.user_id))
-            .await
-            .unwrap(),
-        AgentBrowserNetwork::Residential {
-            country: ProxyCountry::De,
-            time_zone: "Europe/Berlin".to_owned(),
-            locale: "de-DE".to_owned(),
-            upstream: crate::domain::browser_network::ProxyUpstream {
-                scheme: ProxyScheme::Http,
-                host: "pool.example".to_owned(),
-                port: 8000,
-                username: ProxySecret::new(format!(
-                    "customer-acme-country-de-session-{}",
-                    session.as_str()
-                )),
-                password: ProxySecret::new("s3cret".to_owned()),
-            },
-            bypass: vec!["gateway.example.com".to_owned()],
-        }
-    );
-}
-
-#[tokio::test]
-async fn without_a_pool_residential_is_refused_and_an_agent_left_on_it_gets_no_quiet_direct() {
-    let (service, journal, _) = service_with(true, FakeComputers::default(), Addresses(None));
-    let created = service.create(receipt(), request()).await.unwrap();
-    let residential = BrowserNetwork::Residential {
-        country: ProxyCountry::Us,
+    let germany = BrowserCountry {
+        country: ProxyCountry::De,
     };
 
-    assert!(matches!(
+    assert_eq!(
         service
-            .set_browser_network(receipt(), &created.user_id, residential)
-            .await,
-        Err(TeamAgentError::ResidentialUnavailable)
-    ));
-    assert!(
-        !journal
-            .entries()
-            .iter()
-            .any(|entry| entry.starts_with("agent.set_browser_network"))
-    );
-    assert!(
-        !service
-            .browser_network(receipt(), &created.user_id)
+            .set_browser_country(receipt(), &created.user_id, germany)
             .await
-            .unwrap()
-            .residential_available
+            .unwrap(),
+        germany
     );
 
-    // Set while a pool was configured, which has since been removed.
-    service.repository.agents.lock().unwrap()[0]
-        .0
-        .browser_network = residential;
-    assert!(matches!(
+    assert_eq!(
         service
-            .own_browser_network(agent_receipt(&created.user_id))
-            .await,
-        Err(TeamAgentError::ResidentialUnavailable)
-    ));
+            .browser_country(receipt(), &created.user_id)
+            .await
+            .unwrap(),
+        germany
+    );
+    assert_eq!(
+        journal.entries().last().unwrap(),
+        "agent.set_browser_country DE"
+    );
 }
 
 #[tokio::test]
-async fn browser_networks_of_other_teams_agents_or_without_the_rollout_are_refused() {
+async fn browser_countries_of_other_teams_agents_or_without_the_rollout_are_refused() {
     let (service, journal) = service(true, FakeComputers::default());
     let created = service.create(receipt(), request()).await.unwrap();
     let other_team = EntityAccessReceipt::dangerously_assert_authenticated_user(
@@ -1424,32 +1329,33 @@ async fn browser_networks_of_other_teams_agents_or_without_the_rollout_are_refus
 
     assert!(matches!(
         service
-            .set_browser_network(other_team, &created.user_id, BrowserNetwork::Direct)
+            .set_browser_country(
+                other_team,
+                &created.user_id,
+                BrowserCountry {
+                    country: ProxyCountry::De
+                }
+            )
             .await,
         Err(TeamAgentError::NotFound)
     ));
     let (closed, _) = self::service(false, FakeComputers::default());
     assert!(matches!(
         closed
-            .set_browser_network(receipt(), &created.user_id, BrowserNetwork::Direct)
+            .set_browser_country(
+                receipt(),
+                &created.user_id,
+                BrowserCountry {
+                    country: ProxyCountry::De
+                }
+            )
             .await,
         Err(TeamAgentError::NotEnabled)
-    ));
-    // Another team's account asking for its own browser network.
-    assert!(matches!(
-        service
-            .own_browser_network(EntityAccessReceipt::dangerously_assert_authenticated_user(
-                created.user_id.clone(),
-                "0193a1b2-0000-7000-8000-0000000000bb",
-                EntityType::Team,
-            ))
-            .await,
-        Err(TeamAgentError::NotFound)
     ));
     assert!(
         !journal
             .entries()
             .iter()
-            .any(|entry| entry.starts_with("agent.set_browser_network"))
+            .any(|entry| entry.starts_with("agent.set_browser_country"))
     );
 }

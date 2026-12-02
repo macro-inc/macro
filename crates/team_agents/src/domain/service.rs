@@ -15,7 +15,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument as _;
 use uuid::Uuid;
 
-use super::browser_network::{AgentBrowserNetwork, BrowserNetwork, BrowserNetworkSetting};
+use super::browser_network::BrowserCountry;
 use super::models::{
     AGENT_EMAIL_DOMAIN, AgentName, AgentReady, ComputerId, ComputerPurchase, CreateTeamAgent,
     CreatedAccount, MAX_PROFILE_CHARS, NewAgentAccount, PersonaSeed, PurchaseKey, TeamAgent,
@@ -725,100 +725,46 @@ where
     }
 
     #[tracing::instrument(
-        name = "team_agents.browser_network",
+        name = "team_agents.browser_country",
         skip_all,
         fields(team_id = %receipt.entity().entity_id, agent_user_id = %agent_credentials::telemetry_id(agent.as_ref())),
         err
     )]
-    async fn browser_network(
+    async fn browser_country(
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,
         agent: &MacroUserIdStr<'_>,
-    ) -> Result<BrowserNetworkSetting, TeamAgentError> {
+    ) -> Result<BrowserCountry, TeamAgentError> {
         self.ensure_enabled(&acting_user(&receipt)?).await?;
         let record = self.team_record(&receipt, agent).await?;
-        Ok(BrowserNetworkSetting {
-            network: record.browser_network,
-            residential_available: self.environment.browser_proxy_pool().is_some(),
+        Ok(BrowserCountry {
+            country: record.browser_country,
         })
     }
 
     #[tracing::instrument(
-        name = "team_agents.set_browser_network",
+        name = "team_agents.set_browser_country",
         skip_all,
         fields(
             team_id = %receipt.entity().entity_id,
             agent_user_id = %agent_credentials::telemetry_id(agent.as_ref()),
-            browser_network = network.kind(),
-            browser_proxy_country = network.country().map(|country| country.to_string()),
+            browser_proxy_country = %country.country,
         ),
         err
     )]
-    async fn set_browser_network(
+    async fn set_browser_country(
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,
         agent: &MacroUserIdStr<'_>,
-        network: BrowserNetwork,
-    ) -> Result<BrowserNetworkSetting, TeamAgentError> {
+        country: BrowserCountry,
+    ) -> Result<BrowserCountry, TeamAgentError> {
         self.ensure_enabled(&acting_user(&receipt)?).await?;
-        let residential_available = self.environment.browser_proxy_pool().is_some();
-        if network != BrowserNetwork::Direct && !residential_available {
-            return Err(TeamAgentError::ResidentialUnavailable);
-        }
         let record = self.team_record(&receipt, agent).await?;
         self.repository
-            .set_browser_network(&record.user_id, network)
+            .set_browser_country(&record.user_id, country.country)
             .await
             .map_err(TeamAgentError::internal)?;
-        Ok(BrowserNetworkSetting {
-            network,
-            residential_available,
-        })
-    }
-
-    #[tracing::instrument(
-        name = "team_agents.own_browser_network",
-        skip_all,
-        fields(
-            team_id = %receipt.entity().entity_id,
-            agent_user_id = tracing::field::Empty,
-            browser_network = tracing::field::Empty,
-            browser_proxy_country = tracing::field::Empty,
-        ),
-        err
-    )]
-    async fn own_browser_network(
-        &self,
-        receipt: EntityAccessReceipt<MemberTeamRole>,
-    ) -> Result<AgentBrowserNetwork, TeamAgentError> {
-        let agent = acting_user(&receipt)?;
-        let team_id = team_id(&receipt)?;
-        let span = tracing::Span::current();
-        span.record(
-            "agent_user_id",
-            tracing::field::display(agent_credentials::telemetry_id(agent.as_ref())),
-        );
-        let record = self
-            .repository
-            .get(&agent)
-            .await
-            .map_err(TeamAgentError::internal)?
-            .filter(|record| record.team_id == team_id)
-            .ok_or(TeamAgentError::NotFound)?;
-        span.record("browser_network", record.browser_network.kind());
-
-        let country = match record.browser_network {
-            BrowserNetwork::Direct => return Ok(AgentBrowserNetwork::Direct),
-            BrowserNetwork::Residential { country } => country,
-        };
-        span.record("browser_proxy_country", tracing::field::display(country));
-        let pool = self
-            .environment
-            .browser_proxy_pool()
-            .ok_or(TeamAgentError::ResidentialUnavailable)?;
-        let addresses = self.environment.environment()?;
-        AgentBrowserNetwork::residential(pool, &agent, country, &addresses)
-            .map_err(TeamAgentError::internal)
+        Ok(country)
     }
 
     #[tracing::instrument(

@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::admission::AgentAccountFacts;
-use crate::domain::browser_network::{BrowserNetwork, ProxyCountry};
+use crate::domain::browser_network::ProxyCountry;
 use crate::domain::models::{CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord};
 use crate::domain::ports::{AgentAccounts, TeamAgentRepository};
 
@@ -28,7 +28,7 @@ pub enum PgTeamAgentsError {
     MalformedUserId,
     /// A stored browser proxy country is not one the domain knows.
     #[error("a stored browser proxy country is malformed")]
-    MalformedBrowserNetwork,
+    MalformedBrowserCountry,
     /// The invite with this purchase key was taken back while this one
     /// waited on it; a retry starts afresh.
     #[error("the invite with this purchase key was taken back")]
@@ -61,7 +61,7 @@ struct AgentRow {
     persona_seed: sqlx::types::Json<PersonaSeed>,
     created_at: DateTime<Utc>,
     first_online_at: Option<DateTime<Utc>>,
-    browser_proxy_country: Option<String>,
+    browser_proxy_country: String,
 }
 
 impl TryFrom<AgentRow> for TeamAgentRecord {
@@ -75,12 +75,10 @@ impl TryFrom<AgentRow> for TeamAgentRecord {
             persona_seed: row.persona_seed.0,
             created_at: row.created_at,
             first_online_at: row.first_online_at,
-            browser_network: BrowserNetwork::from_country(
-                row.browser_proxy_country
-                    .map(|code| code.parse::<ProxyCountry>())
-                    .transpose()
-                    .map_err(|_| PgTeamAgentsError::MalformedBrowserNetwork)?,
-            ),
+            browser_country: row
+                .browser_proxy_country
+                .parse::<ProxyCountry>()
+                .map_err(|_| PgTeamAgentsError::MalformedBrowserCountry)?,
         })
     }
 }
@@ -184,16 +182,16 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
         Ok(())
     }
 
-    #[tracing::instrument(skip_all, fields(browser_network = network.kind()), err)]
-    async fn set_browser_network(
+    #[tracing::instrument(skip_all, fields(browser_proxy_country = %country), err)]
+    async fn set_browser_country(
         &self,
         user_id: &MacroUserIdStr<'_>,
-        network: BrowserNetwork,
+        country: ProxyCountry,
     ) -> Result<(), Self::Err> {
         sqlx::query!(
             "UPDATE team_agents SET browser_proxy_country = $2 WHERE user_id = $1",
             user_id.as_ref(),
-            network.country().map(|country| country.to_string()),
+            country.to_string(),
         )
         .execute(&self.pool)
         .await?;

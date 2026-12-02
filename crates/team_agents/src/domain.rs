@@ -2,6 +2,7 @@
 
 pub mod admission;
 pub mod browser_network;
+pub mod browser_proxies;
 pub mod models;
 pub mod ports;
 pub mod service;

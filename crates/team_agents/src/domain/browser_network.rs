@@ -1,30 +1,17 @@
-//! How an agent teammate's browser reaches the web: directly from its
-//! computer, or through a residential proxy pool in a country the team admin
-//! picks. The pool is one URL template, a secret of the service that delivers
-//! the setting to the computer; each agent fills it with its own sticky
-//! session, so it keeps one exit IP.
+//! How an agent teammate's browser reaches the web: through a residential
+//! proxy leased to it from Macro's pool (`browser_proxies`), exiting in its
+//! country where the pool has one free, or directly from its computer, in
+//! plain sight, while the pool has none free.
 
 use std::collections::BTreeSet;
 use std::fmt;
 
-use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use uuid::Uuid;
 use zeroize::Zeroizing;
 
 #[cfg(test)]
 mod test;
-
-/// Where the pool URL template takes the agent's sticky session id.
-pub const SESSION_PLACEHOLDER: &str = "{session}";
-/// Where the template takes the country in lowercase (`us`).
-pub const COUNTRY_PLACEHOLDER: &str = "{country}";
-/// Where the template takes the country in uppercase (`US`).
-pub const UPPERCASE_COUNTRY_PLACEHOLDER: &str = "{COUNTRY}";
-
-/// Hex digits of the sticky session id: 8 fits every provider's session
-/// username field (one common format takes exactly 8 characters).
-const SESSION_DIGITS: usize = 8;
 
 /// A country a residential exit can be in, with the time zone and locale the
 /// browser takes there, so the page sees one consistent place.
@@ -32,6 +19,7 @@ const SESSION_DIGITS: usize = 8;
     Debug,
     Clone,
     Copy,
+    Default,
     PartialEq,
     Eq,
     Serialize,
@@ -72,7 +60,9 @@ pub enum ProxyCountry {
     Nl,
     /// Singapore.
     Sg,
-    /// The United States.
+    /// The United States, every teammate's country until an admin picks
+    /// another.
+    #[default]
     Us,
 }
 
@@ -120,62 +110,20 @@ impl ProxyCountry {
     }
 }
 
-/// How an agent's browser reaches the web, as a team admin sets it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum BrowserNetwork {
-    /// From the computer's own address.
-    #[default]
-    Direct,
-    /// Through the residential pool, exiting in `country`.
-    Residential {
-        /// Where the exit IP is, and the browser's time zone and locale.
-        country: ProxyCountry,
-    },
-}
-
-impl BrowserNetwork {
-    /// The stored form: the residential country, or none for direct.
-    pub fn country(self) -> Option<ProxyCountry> {
-        match self {
-            Self::Direct => None,
-            Self::Residential { country } => Some(country),
-        }
-    }
-
-    /// From [`Self::country`].
-    pub fn from_country(country: Option<ProxyCountry>) -> Self {
-        match country {
-            None => Self::Direct,
-            Some(country) => Self::Residential { country },
-        }
-    }
-
-    /// `direct` or `residential`, for spans.
-    pub fn kind(self) -> &'static str {
-        match self {
-            Self::Direct => "direct",
-            Self::Residential { .. } => "residential",
-        }
-    }
-}
-
-/// An agent's browser network for a team admin: the setting, and whether
-/// this deployment has a pool to offer residential at all.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The country an agent's browser should exit in, as a team admin sets it:
+/// a preference the pool meets when it has a free proxy there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
-pub struct BrowserNetworkSetting {
-    /// The agent's setting.
-    pub network: BrowserNetwork,
-    /// Whether a residential pool is configured; without one only direct
-    /// can be set.
-    pub residential_available: bool,
+pub struct BrowserCountry {
+    /// Where the exit IP should be.
+    pub country: ProxyCountry,
 }
 
 /// The protocol the computer's forwarder speaks to the pool.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::EnumString)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::EnumString, strum::Display,
+)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 #[strum(serialize_all = "lowercase")]
@@ -188,175 +136,34 @@ pub enum ProxyScheme {
     Socks5,
 }
 
-/// A pool URL template that can't be used.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum ProxyPoolTemplateError {
-    /// The template doesn't put the session id anywhere, so every agent
-    /// would share exits.
-    #[error("the pool URL template must contain {SESSION_PLACEHOLDER}")]
-    NoSession,
-    /// The template doesn't put the country anywhere, so the exit's country
-    /// wouldn't follow the setting (only the browser's time zone would).
-    #[error(
-        "the pool URL template must contain {COUNTRY_PLACEHOLDER} or {UPPERCASE_COUNTRY_PLACEHOLDER}"
-    )]
-    NoCountry,
-    /// A placeholder is outside the username and password, so real sessions
-    /// or countries would change the pool's address or fail to fill.
-    #[error("the pool URL template must put its placeholders in the username or password")]
-    Placement,
-    /// With the placeholders filled it is not a URL.
-    #[error("the pool URL template is not a URL")]
-    NotUrl,
-    /// Not `http`, `https`, `socks5` or `socks5h`.
-    #[error("the pool URL must be http, https, socks5 or socks5h")]
-    Scheme,
-    /// No host, port, username or password, or a path, query or fragment.
-    #[error("the pool URL must be scheme://username:password@host:port and nothing more")]
-    Shape,
-}
-
-/// The residential pool: a URL such as
-/// `http://user-zone-res-country-{country}-session-{session}:pass@host:port`.
-/// Its credentials are secret, so its `Debug` says nothing of it.
-#[derive(Clone, PartialEq, Eq)]
-pub struct ProxyPoolTemplate(Zeroizing<String>);
-
-impl fmt::Debug for ProxyPoolTemplate {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("ProxyPoolTemplate(<redacted>)")
-    }
-}
-
-impl ProxyPoolTemplate {
-    /// Check `template` by filling it as agents would be.
-    pub fn parse(template: &str) -> Result<Self, ProxyPoolTemplateError> {
-        if !template.contains(SESSION_PLACEHOLDER) {
-            return Err(ProxyPoolTemplateError::NoSession);
-        }
-        if !template.contains(COUNTRY_PLACEHOLDER)
-            && !template.contains(UPPERCASE_COUNTRY_PLACEHOLDER)
-        {
-            return Err(ProxyPoolTemplateError::NoCountry);
-        }
-        let pool = Self(Zeroizing::new(template.trim().to_owned()));
-
-        // Sessions with letters and with only digits, as real ones have, and
-        // two countries must each fill, changing only the credentials: a
-        // placeholder in the host or port would fail or misroute real agents.
-        let letters = ProxySession("abcdef01".to_owned());
-        let digits = ProxySession("98765432".to_owned());
-        let first = pool.fill(&letters, ProxyCountry::Us)?;
-        for other in [
-            pool.fill(&digits, ProxyCountry::Us)?,
-            pool.fill(&letters, ProxyCountry::De)?,
-        ] {
-            let same_address = other.scheme == first.scheme
-                && other.host == first.host
-                && other.port == first.port;
-            let same_credentials =
-                other.username == first.username && other.password == first.password;
-            if !same_address || same_credentials {
-                return Err(ProxyPoolTemplateError::Placement);
-            }
-        }
-        Ok(pool)
-    }
-
-    /// The pool for one agent's session, exiting in `country`.
-    pub fn fill(
-        &self,
-        session: &ProxySession,
-        country: ProxyCountry,
-    ) -> Result<ProxyUpstream, ProxyPoolTemplateError> {
-        let code = country.to_string();
-        let filled = Zeroizing::new(
-            self.0
-                .replace(SESSION_PLACEHOLDER, &session.0)
-                .replace(COUNTRY_PLACEHOLDER, &code.to_ascii_lowercase())
-                .replace(UPPERCASE_COUNTRY_PLACEHOLDER, &code),
-        );
-        let url = url::Url::parse(&filled).map_err(|_| ProxyPoolTemplateError::NotUrl)?;
-
-        // socks5h only asks clients to resolve at the proxy, which the
-        // forwarder's SOCKS5 always does.
-        let scheme = match url.scheme() {
-            "socks5h" => ProxyScheme::Socks5,
-            other => other
-                .parse::<ProxyScheme>()
-                .map_err(|_| ProxyPoolTemplateError::Scheme)?,
-        };
-        let host = url.host_str().ok_or(ProxyPoolTemplateError::Shape)?;
-        let port = url
-            .port_or_known_default()
-            .ok_or(ProxyPoolTemplateError::Shape)?;
-        let password = url.password().ok_or(ProxyPoolTemplateError::Shape)?;
-        let has_extra =
-            !matches!(url.path(), "" | "/") || url.query().is_some() || url.fragment().is_some();
-        if url.username().is_empty() || has_extra {
-            return Err(ProxyPoolTemplateError::Shape);
-        }
-
-        // The URL keeps its userinfo percent-encoded; the forwarder sends it
-        // as written.
-        let decode = |part: &str| {
-            urlencoding::decode(part)
-                .map(|decoded| ProxySecret::new(decoded.into_owned()))
-                .map_err(|_| ProxyPoolTemplateError::Shape)
-        };
-        Ok(ProxyUpstream {
-            scheme,
-            host: host.to_owned(),
-            port,
-            username: decode(url.username())?,
-            password: decode(password)?,
-        })
-    }
-}
-
-/// An agent's sticky session id at the pool: the same agent always gets the
-/// same one, so the same exit IP for as long as the pool keeps it. Derived
-/// from the agent's id but not reversible to it (the id is an email).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProxySession(String);
-
-impl ProxySession {
-    /// The session of `agent`.
-    pub fn of(agent: &MacroUserIdStr<'_>) -> Self {
-        let digest = Sha256::new()
-            .chain_update(b"macro-browser-proxy-session\0")
-            .chain_update(agent.as_ref().as_bytes())
-            .finalize();
-        let mut hex = format!("{digest:x}");
-        hex.truncate(SESSION_DIGITS);
-        Self(hex)
-    }
-
-    /// The id the template's `{session}` takes.
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-/// The pool, filled for one agent: where its computer's forwarder connects
-/// and with which credentials.
+/// Where a leased proxy is and how to sign in to it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ProxyUpstream {
-    /// How the forwarder talks to the pool.
+    /// How the forwarder talks to the proxy.
     pub scheme: ProxyScheme,
-    /// The pool's host.
+    /// The proxy's host.
     pub host: String,
-    /// The pool's port.
+    /// The proxy's port.
     pub port: u16,
-    /// The username, with the session or country in it as the template
-    /// puts them.
+    /// The username.
     #[cfg_attr(feature = "inbound", schema(value_type = String))]
     pub username: ProxySecret,
     /// The password.
     #[cfg_attr(feature = "inbound", schema(value_type = String))]
     pub password: ProxySecret,
+}
+
+impl fmt::Debug for ProxyUpstream {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ProxyUpstream")
+            .field("scheme", &self.scheme)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A pool credential: zeroized when dropped, redacted in `Debug`, a plain
@@ -394,33 +201,34 @@ impl<'de> Deserialize<'de> for ProxySecret {
     }
 }
 
-impl fmt::Debug for ProxyUpstream {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("ProxyUpstream")
-            .field("scheme", &self.scheme)
-            .field("host", &self.host)
-            .field("port", &self.port)
-            .finish_non_exhaustive()
-    }
+/// Why an agent's browser runs directly from its computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "snake_case")]
+pub enum DirectReason {
+    /// The pool has no healthy proxy free; the agent waits for one, oldest
+    /// first, and moves to it when one frees up or the pool is refilled.
+    NoResidentialIp,
 }
 
-/// What an agent's computer starts its browser with: the agent's own view
-/// of its setting, with the pool filled in for it.
+/// What an agent's computer starts its browser with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "mode", rename_all = "camelCase")]
 pub enum AgentBrowserNetwork {
-    /// No proxy, no forwarder.
-    Direct,
-    /// Through the forwarder to the pool.
+    /// Through the forwarder to the proxy the agent leases.
     #[serde(rename_all = "camelCase")]
     Residential {
-        /// Where the exit is.
+        /// The leased proxy, which the computer names when it renews or
+        /// reports it failing.
+        #[cfg_attr(feature = "inbound", schema(value_type = String))]
+        proxy_id: Uuid,
+        /// Where the exit is: the proxy's country.
         country: ProxyCountry,
-        /// The browser's IANA time zone.
+        /// The browser's IANA time zone, the country's.
         time_zone: String,
-        /// The browser's locale.
+        /// The browser's locale, the country's.
         locale: String,
         /// Where the forwarder connects.
         upstream: ProxyUpstream,
@@ -428,27 +236,56 @@ pub enum AgentBrowserNetwork {
         /// addresses them.
         bypass: Vec<String>,
     },
+    /// No proxy: the computer's own address, time zone and `en-US`.
+    Direct {
+        /// Why.
+        reason: DirectReason,
+    },
 }
 
-impl AgentBrowserNetwork {
-    /// `Residential` for `country` with `pool` filled for `agent`, bypassing
-    /// the hosts of `addresses` (the computer's enrollment addresses; values
-    /// that aren't URLs are skipped).
-    pub fn residential(
-        pool: &ProxyPoolTemplate,
-        agent: &MacroUserIdStr<'_>,
-        country: ProxyCountry,
-        addresses: &[(&'static str, String)],
-    ) -> Result<Self, ProxyPoolTemplateError> {
-        let upstream = pool.fill(&ProxySession::of(agent), country)?;
-        Ok(Self::Residential {
-            country,
-            time_zone: country.time_zone().to_owned(),
-            locale: country.locale().to_owned(),
-            upstream,
-            bypass: bypass_hosts(addresses),
-        })
-    }
+/// What a computer's lease renewal found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "snake_case")]
+pub enum LeaseRenewal {
+    /// The agent still leases the proxy it named; renewed.
+    Kept,
+    /// The agent now leases another proxy (its own went bad, moved to its
+    /// country, or one freed up while it browsed directly): read the network
+    /// again and restart the browser on it.
+    Changed,
+    /// The agent leases no proxy: direct until one frees up.
+    None,
+}
+
+/// The computer's renewal: the proxy it runs on, or none while direct.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct RenewLease {
+    /// The proxy the browser runs on, or none.
+    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    pub proxy_id: Option<Uuid>,
+}
+
+/// The renewal's answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct LeaseRenewed {
+    /// What the renewal found.
+    pub lease: LeaseRenewal,
+}
+
+/// The computer's report that its proxy stopped working.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyFailed {
+    /// The proxy the browser ran on.
+    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    pub proxy_id: Uuid,
 }
 
 /// The distinct hosts of `addresses`' URL values, sorted.

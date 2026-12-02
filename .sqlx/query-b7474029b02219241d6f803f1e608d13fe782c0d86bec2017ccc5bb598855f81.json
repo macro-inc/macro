@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1\n                FROM agent_browser_proxies\n                WHERE status = 'healthy'\n                  AND lease_agent_id IS NULL\n                  AND country = $1\n                  AND (expires_at IS NULL OR expires_at > now())\n            ) AS \"free!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "free!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b7474029b02219241d6f803f1e608d13fe782c0d86bec2017ccc5bb598855f81"
+}

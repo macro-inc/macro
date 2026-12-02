@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                WITH released AS (\n                    SELECT *\n                    FROM UNNEST($1::text[], $2::uuid[], $3::uuid[]) AS r (agent_id, proxy_id, event_id)\n                ), agents AS (\n                    UPDATE team_agents t\n                    SET browser_last_proxy_id = released.proxy_id,\n                        browser_proxy_waiting_since = COALESCE(t.browser_proxy_waiting_since, $4)\n                    FROM released\n                    WHERE t.user_id = released.agent_id\n                )\n                INSERT INTO agent_browser_network_events (id, agent_id, at, kind, reason)\n                SELECT event_id, agent_id, $4, 'released', 'lapsed'\n                FROM released\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "UuidArray",
+        "UuidArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cce8eaae44a118bd3f6bbc14981a28c3f559af0fe56f2ee2d8a66866587ba6a1"
+}

@@ -15,7 +15,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::*;
-use crate::domain::browser_network::BrowserNetwork;
+use crate::domain::browser_network::ProxyCountry;
 
 fn ready() -> SetupNotice {
     SetupNotice {
@@ -122,10 +122,10 @@ impl TeamAgentRepository for Agents {
         Err(Unused)
     }
 
-    async fn set_browser_network(
+    async fn set_browser_country(
         &self,
         _: &MacroUserIdStr<'_>,
-        _: BrowserNetwork,
+        _: ProxyCountry,
     ) -> Result<(), Unused> {
         Err(Unused)
     }
@@ -145,7 +145,7 @@ fn ada(created_by: Option<&str>) -> TeamAgentRecord {
         },
         created_at: chrono::DateTime::UNIX_EPOCH,
         first_online_at: None,
-        browser_network: BrowserNetwork::Direct,
+        browser_country: ProxyCountry::Us,
     }
 }
 

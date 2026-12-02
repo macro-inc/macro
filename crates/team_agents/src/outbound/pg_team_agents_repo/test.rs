@@ -190,7 +190,7 @@ async fn the_first_online_report_is_stamped_and_kept(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn the_browser_network_starts_direct_and_keeps_its_residential_country(pool: PgPool) {
+async fn an_agent_exits_in_the_united_states_until_its_country_is_changed(pool: PgPool) {
     insert_team(&pool).await;
     let repo = PgTeamAgentsRepo::new(pool);
     let account = sam();
@@ -200,31 +200,17 @@ async fn the_browser_network_starts_direct_and_keeps_its_residential_country(poo
             .await
             .unwrap()
             .unwrap()
-            .browser_network,
-        BrowserNetwork::Direct
+            .browser_country,
+        ProxyCountry::Us
     );
 
-    let residential = BrowserNetwork::Residential {
-        country: ProxyCountry::Gb,
-    };
-    repo.set_browser_network(&account.user_id, residential)
+    repo.set_browser_country(&account.user_id, ProxyCountry::Gb)
         .await
         .unwrap();
 
     assert_eq!(
-        repo.list_for_team(TEAM).await.unwrap()[0].browser_network,
-        residential
-    );
-    repo.set_browser_network(&account.user_id, BrowserNetwork::Direct)
-        .await
-        .unwrap();
-    assert_eq!(
-        repo.get(&account.user_id)
-            .await
-            .unwrap()
-            .unwrap()
-            .browser_network,
-        BrowserNetwork::Direct
+        repo.list_for_team(TEAM).await.unwrap()[0].browser_country,
+        ProxyCountry::Gb
     );
 }
 
