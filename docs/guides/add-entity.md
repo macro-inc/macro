@@ -456,9 +456,12 @@ so grep for the sibling kind.
   server's opt-in rule), and
   `features/next-soup/filters/{query-filters,inbox-filters}.ts`. A missing
   fragment, mapper, or filter branch shows an empty list, not an error.
-- **Own catalog:** a Drive source like `features/drive-view/queries/drive-forms.ts`,
-  merged in `drive-data-source.ts` and `drive-results.ts`, a facet in
-  `filters/drive-facets.ts`, and the create menu in `drive-create-menu.tsx`.
+- **Drive:** an opt-in Soup kind listed in Drive gets its filter in
+  `features/drive-view/queries/drive-query.ts` (`catalogTrees`, as databases
+  and forms do), a facet in `filters/drive-facets.ts`, and the create menu in
+  `drive-create-menu.tsx`. Its writes refresh the lists that name it
+  (`lib/queries/soup/graphql/catalog-refresh.ts`) until it has Soup
+  mutation keys.
 - **Actions:** the deny-lists in `features/next-soup/actions/make-{copy,delete,move-to-project,rename,share}-action.ts`.
 - **Preview:** `lib/queries/preview/fetchers.ts` (REST) and
   `lib/queries/preview/graphql.ts`, plus `components/app/previewTarget.ts` and
