@@ -1,0 +1,21 @@
+apps/web/scripts/macrocn/render-check.ts
+  s_ca69b60850105c::t_aa5d795a24eee0 119-124,126-143
+apps/web/scripts/macrocn/story-file.ts
+  s_ca69b60850105c::t_9e80dd183d806c 111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "49a67f8ece2d67722e2873af26d13a221ad44d29",
+  "prompts": {},
+  "sessions": {
+    "s_ca69b60850105c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "29c57e57-d3a4-45d1-9925-258b9f3e1eed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

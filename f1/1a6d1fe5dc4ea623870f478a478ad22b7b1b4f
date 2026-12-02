@@ -1,0 +1,28 @@
+packages/macrobot/behavior/agent/gate.ts
+  s_08afab2c9d3fa2::t_1ed2618a7ce367 25-49
+  s_08afab2c9d3fa2::t_5841eebb9dce77 50-51,163
+packages/macrobot/behavior/capabilities/jobs/digest.ts
+  s_08afab2c9d3fa2::t_1ed2618a7ce367 443-463
+packages/macrobot/behavior/events/handlers/later.ts
+  s_08afab2c9d3fa2::t_1ed2618a7ce367 17,29,217-221,223-228,234
+  s_08afab2c9d3fa2::t_bb775d32a5a468 222,229-233
+packages/macrobot/behavior/capabilities/later/test/later.test.ts
+  s_08afab2c9d3fa2::t_bb775d32a5a468 5,850-876
+  s_08afab2c9d3fa2::t_7457f5f82db6de 877-881
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f11a6d1fe5dc4ea623870f478a478ad22b7b1b4f",
+  "prompts": {},
+  "sessions": {
+    "s_08afab2c9d3fa2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eab05e91-7c02-4dec-b42a-60686077c3a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

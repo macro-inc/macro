@@ -1,0 +1,39 @@
+packages/sdk/generated/storage/index.ts
+  s_cdbb9e7f93e861::t_467bd89b0949d0 4
+packages/sdk/generated/storage/sdk.gen.ts
+  s_820401866605d2::t_abe2da66047791 5,828-849
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_2bd55908c4edba::t_6491aa6512bf99 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "882bc0b471e97678f0119898d453c786a15487bf",
+  "prompts": {},
+  "sessions": {
+    "s_2bd55908c4edba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db5ea08f-f96b-4741-9b5b-cd5851b2a78b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_820401866605d2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "628244f9-b11c-4d31-ba72-0857d7cd6783",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_cdbb9e7f93e861": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45c5c384-4f38-4ecc-821a-c7519611e9e5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

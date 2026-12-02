@@ -1,0 +1,84 @@
+apps/web/src/macrocn/stories/curated/components/app/SplitLayoutChrome.story.tsx
+  s_4363a1d35ee6a3::t_e65339226a101a 60-75
+  s_6a41d23d2a4ed1::t_55fbd3a32b1aff 1-59,76-80
+apps/web/src/macrocn/families/lexical.tsx
+  s_4363a1d35ee6a3::t_d63b3160091d90 46,103,136-140,146-150
+  s_4363a1d35ee6a3::t_856e3224aa3a44 7,15-21,57-60,105,141-143
+  s_4363a1d35ee6a3::t_6e6e91167143ee 22
+  s_4363a1d35ee6a3::t_4f53e414ed8920 47
+  s_4363a1d35ee6a3::t_139482ce6e11f7 61
+  s_4363a1d35ee6a3::t_9384f250635840 100-102
+  s_4363a1d35ee6a3::t_6c5058441721f4 104
+  s_4363a1d35ee6a3::t_76f1e14f103190 106-108,133-135
+  s_4363a1d35ee6a3::t_530b5f7217ccd5 144-145
+  s_4363a1d35ee6a3::t_8eb7377c8a5979 151
+  s_f9c595957a51c5::t_cfe9a64cd1ce04 96-99,109-132
+apps/web/src/macrocn/fixtures/notifications.ts
+  s_4363a1d35ee6a3::t_d5b7f3b110c2c9 49
+apps/web/src/macrocn/families/split-layout.tsx
+  s_4363a1d35ee6a3::t_b161631d05df8c 32-37,39-67,69-80,92,96,98,101-102
+  s_4363a1d35ee6a3::t_88580375db59e3 38
+  s_4363a1d35ee6a3::t_ad798ccf8683d6 68
+  s_4363a1d35ee6a3::t_dec86c008d900a 97
+  s_f9c595957a51c5::t_b865cbb05f0955 2-10,18,28
+apps/web/src/macrocn/stories/curated/core/LexicalMenus.story.tsx
+  s_4363a1d35ee6a3::t_484751a14b0d4e 1-236
+  s_4363a1d35ee6a3::t_9b9ca4b3f11baa 237-239
+  s_f9c595957a51c5::t_4598258b0375ae 240
+apps/web/src/macrocn/stories/curated/block-md/MarkdownHeader.story.tsx
+  s_a63d7b7f6fb5f3::t_73ae3af2b26f1a 1-123
+apps/web/src/macrocn/stories/curated/local-runtime/LocalRuntimeSetup.story.tsx
+  s_5bda9977027cd5::t_12abc506dee032 1-96
+apps/web/src/macrocn/stories/curated/block-md/MarkdownTools.story.tsx
+  s_f9c595957a51c5::t_fac367ff869850 1-170
+apps/web/src/macrocn/stories/curated/core/RemoteCursorsOverlay.story.tsx
+  s_f9c595957a51c5::t_1c9603ef9b2b6c 1-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1771ce66b87edff91291179e4a30c4bc635c6020",
+  "prompts": {},
+  "sessions": {
+    "s_4363a1d35ee6a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58b1bd62-279f-4278-93e5-0111c6073660",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5bda9977027cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5f1963aa-8f5f-4ea2-8599-73b946ed86f5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6a41d23d2a4ed1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e872feae-566a-42b3-97af-1e00415db399",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_a63d7b7f6fb5f3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "76bf7da1-6863-4f5b-bb26-74498b1dc267",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f9c595957a51c5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d94fcff5-3f9b-4a19-af21-900a7e14932d",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

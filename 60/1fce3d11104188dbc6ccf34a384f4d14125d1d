@@ -1,0 +1,23 @@
+apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention.ts
+  s_fc80ded84632f6::t_a82e7e67b65b43 1
+  s_fc80ded84632f6::t_56b4dd4667b38a 101-108,160
+apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention.test.ts
+  s_fc80ded84632f6::t_56b4dd4667b38a 384-399
+  s_fc80ded84632f6::t_4a8b8f01948067 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "601fce3d11104188dbc6ccf34a384f4d14125d1d",
+  "prompts": {},
+  "sessions": {
+    "s_fc80ded84632f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f8ba4af1-1c6d-48e9-91df-c693fd112f05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

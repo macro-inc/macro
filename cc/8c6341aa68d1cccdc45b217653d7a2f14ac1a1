@@ -1,0 +1,30 @@
+apps/web/src/lib/core/component/AI/constant/cursor-models.fixture.ts
+  s_cd396360d75c69::t_0af9753edcd22f 1-197
+apps/web/src/lib/core/component/AI/constant/model-channels.cursor.test.ts
+  s_cd396360d75c69::t_470be2f6c0c9a1 1-119
+  s_579e5326e0992f::t_a468416a0a2a37 120-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cc8c6341aa68d1cccdc45b217653d7a2f14ac1a1",
+  "prompts": {},
+  "sessions": {
+    "s_579e5326e0992f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "af33b991-5871-47f8-a12d-58eb504d02e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_cd396360d75c69": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d861462-2da2-4ef8-aa26-143399b0c2d3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

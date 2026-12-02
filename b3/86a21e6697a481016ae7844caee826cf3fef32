@@ -1,0 +1,126 @@
+crates/agent_monitor_tui/src/theme/themes.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-241
+crates/agent_monitor_tui/src/ui/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-340
+crates/agent_monitor_tui/src/app/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-283
+crates/agent_monitor_tui/src/keys/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-359
+Cargo.toml
+  s_7653959566160f::t_ed16972d29feff 556-557
+  s_7653959566160f::t_8aa006754070c3 30
+crates/agent_monitor_tui/src/ui/drill.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-655
+crates/agent_monitor_tui/src/ui.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-278
+crates/agent_monitor_tui/src/ui/changes/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-229
+crates/agent_monitor_tui/src/ui/changes/compact.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-351
+crates/agent_monitor_tui/src/theme.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-386
+crates/agent_monitor_tui/src/runner.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-230
+crates/agent_monitor_tui/examples/demo.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-54
+crates/agent_monitor_tui/src/feed.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-158
+crates/agent_monitor_tui/src/ui/tabs.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-60
+crates/agent_monitor_tui/src/view.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-917
+crates/agent_monitor_tui/src/body/mesh.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-144
+crates/agent_monitor_tui/Cargo.toml
+  s_7653959566160f::t_39ad5d37949ed7 1-36
+crates/agent_monitor_tui/src/ui/changes.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-154
+crates/agent_monitor_tui/src/app.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-828
+crates/agent_monitor_tui/src/ui/changes/lane.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-225
+crates/agent_monitor_tui/src/ui/wall.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-168
+crates/agent_monitor_tui/src/lib.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-149
+crates/agent_monitor_tui/src/view/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-485
+crates/agent_monitor_tui/src/ui/agent_summary.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-61
+crates/agent_monitor_tui/src/ui/changes/page.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-64
+crates/agent_monitor_tui/src/body.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-463
+crates/agent_monitor_tui/src/ui/changes/draw.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-1338
+crates/agent_monitor_tui/src/ui/changes/detail.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-189
+crates/agent_monitor_tui/src/ui/changes/layout.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-418
+crates/agent_monitor_tui/src/theme/test.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-75
+crates/agent_monitor_tui/src/keys.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-516
+crates/agent_monitor_tui/src/ui/panes.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-966
+crates/agent_monitor_tui/src/format.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-158
+crates/agent_monitor_tui/src/ui/filters.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-91
+crates/agent_monitor_tui/AGENTS.md
+  s_7653959566160f::t_39ad5d37949ed7 1-131
+crates/agent_monitor_tui/src/ui/tree.rs
+  s_7653959566160f::t_39ad5d37949ed7 1-229
+crates/agent_monitor_tui/CLAUDE.md
+  s_7653959566160f::t_f78fde767ebdee 1
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_200x56.snap
+  s_7653959566160f::t_62e94ca33d6a8b 1-60
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_240x45.snap
+  s_7653959566160f::t_3dbb0b9e267cb5 1-49
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_compact_80x24.snap
+  s_7653959566160f::t_f7e7f8c1290cea 1-28
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_failing_lane_selected_and_enter_drills_into_the_author.snap
+  s_7653959566160f::t_5595a0ae58c3e2 1-49
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_inspect_narrow_80x24.snap
+  s_7653959566160f::t_2339ab65c31b18 1-28
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_narrow_100x30.snap
+  s_7653959566160f::t_835e1aa97b3ab7 1-34
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_puts_a_pr_in_an_unmapped_repository_on_its_own_tab.snap
+  s_7653959566160f::t_b2a808c8c18f4d 1-49
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_timeline_200x56.snap
+  s_7653959566160f::t_a3c8706c113251 1-60
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__changes_without_repositories_lists_the_prs_and_enter_opens_the_author.snap
+  s_7653959566160f::t_40731d32f0c3b0 1-49
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__drill_in_200x56.snap
+  s_7653959566160f::t_1451bccb81e982 1-60
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__lane_detail_200x56.snap
+  s_7653959566160f::t_e4cbea8d191274 1-60
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__monitor_200x56.snap
+  s_7653959566160f::t_5dd437153e3102 1-60
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__monitor_narrow_100x30.snap
+  s_7653959566160f::t_2f71e88630dd41 1-34
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__monitor_one_column_80x24.snap
+  s_7653959566160f::t_7d6da2f249ee72 1-28
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__monitor_wide_240x60_grows_the_body.snap
+  s_7653959566160f::t_ca8bc168ddab33 1-64
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__tree_200x56.snap
+  s_7653959566160f::t_261dc6c9d21846 1-60
+crates/agent_monitor_tui/src/ui/snapshots/agent_monitor_tui__ui__test__wall_200x56.snap
+  s_7653959566160f::t_9e56b348340cfa 1-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b386a21e6697a481016ae7844caee826cf3fef32",
+  "prompts": {},
+  "sessions": {
+    "s_7653959566160f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c057b8a1-c39c-4daf-8508-14259b472906",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

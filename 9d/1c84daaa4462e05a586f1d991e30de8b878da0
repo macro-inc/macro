@@ -1,0 +1,19 @@
+apps/web/tests/native/fixtures/bootstrap.ts
+  s_b3c1afad65206b::t_344e26d5a78bde 93-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9d1c84daaa4462e05a586f1d991e30de8b878da0",
+  "prompts": {},
+  "sessions": {
+    "s_b3c1afad65206b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ca0ad44-80d2-47f8-af36-c9be2f8a513d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
