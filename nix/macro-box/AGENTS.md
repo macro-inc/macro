@@ -195,8 +195,22 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `/tmp` (`JoinsNamespaceOf` the display), which holds only `:1`'s socket.
   They keep user namespaces (Chromium's sandbox) and W+X memory (JITs). The
   firewall rejects group `macro-agent` on 127.0.0.1:5900 and :9222 (macro's
-  own VNC and DevTools), and neither Xvnc listens on an abstract socket.
-- A person's take-over of the agent's screen freezes `macro-agent.service`:
+  own VNC and DevTools) and on its own display's VNC (5901) and X port
+  (6011), and neither Xvnc listens on an abstract socket.
+- A person's take-over of the agent's screen pauses only its computer use;
+  nothing freezes the agent. Its runtime refuses its own desktop and browser
+  steps while `~macro/agent/state/screen-driver` says a person drives, and
+  keeps running. The enforcement is the display: `macro-agent-xgate`
+  (`files/macro-agent-xgate.py`, its own user `macro-agent-xgate`) is the
+  only thing on `:1`'s socket and relays to Xvnc on loopback TCP `:11`,
+  turning XTEST FakeInput, SendEvent and WarpPointer into NoOperation of the
+  same length while `/run/macro-agent-screen/driver` exists (written by the
+  harness, as macro, before a take-over counts and removed on the hand-back;
+  hidden from the agent with `InaccessiblePaths`), so not even a Bash
+  `xdotool` reaches the screen. Screenshots, accessibility and the clipboard
+  still pass. `checks.macro-box-agent-xgate` tests its framing.
+- The freeze helper, which no take-over uses any more, still freezes
+  `macro-agent.service` on request:
   `macro-agent-pause.socket` (`/run/macro-agent-pause/sock`, in a root:macro
   0750 directory the sandbox hides whole with `InaccessiblePaths`, since the
   agent is in group `macro` too) runs `files/macro-agent-pause` per
@@ -207,7 +221,7 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   one is armed before the old one stops; a replaced timer that fires late
   does nothing) that thaws the unit on its own. A thaw that doesn't take
   keeps the fence and the timer, and a timer whose thaw didn't take arms
-  another. The harness asks over the fleet's exec. A restart asked for while
+  another. The harness no longer asks for one. A restart asked for while
   frozen (`macro-agent-restart`) waits for the thaw. The agent's Xvnc runs
   with `-SendPrimary=0`. `checks.macro-box-agent-pause` tests the helper
   against a fake systemctl, including a late thaw racing a newer freeze. No
@@ -244,8 +258,10 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   unit. It reuses the agent sandbox and disables network and namespaces for
   inspection. Chromium retains its user namespaces. Boot-time pruning
   requires an empty agent cgroup because children can survive a restart.
-- The agent's desktop is five system units in that sandbox, none in
-  macro's session: `macro-agent-display` (Xvnc `:1`, VNC 127.0.0.1:5901),
+- The agent's desktop is five system units in that sandbox, and the display
+  gate beside it, none in macro's session: `macro-agent-display` (Xvnc `:11`
+  on loopback TCP 6011, reached as `:1` through `macro-agent-xgate`; VNC
+  127.0.0.1:5901),
   `macro-agent-openbox` (what its menu starts stays in the sandbox),
   `macro-agent-bus` (a session bus at `/run/macro-agent/bus` that activates
   only AT-SPI), `macro-agent-sound` (PulseAudio at
