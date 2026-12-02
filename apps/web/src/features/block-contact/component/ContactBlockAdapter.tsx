@@ -3,7 +3,6 @@ import {
   ContactRecordActions,
   type ContactSection,
   ContactTabs,
-  ContactVisibilityButton,
 } from '@app/features/crm/crm-contact';
 import { useOpenMergedRecord } from '@app/features/crm/crm-merged-record';
 import {
@@ -13,7 +12,6 @@ import {
   mergedRecordBlockContent,
   recordLocationOpener,
 } from '@app/features/crm/crm-record-block';
-import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { CollapsibleHeaderItem } from '@components/app/split-layout/components/CollapsibleItem';
 import { HeaderIsland } from '@components/app/split-layout/components/HeaderIsland';
 import {
@@ -101,11 +99,6 @@ export function ContactBlockAdapter(props: CrmRecordBlockProps) {
         <SplitHeaderRight>
           <HeaderIsland class="flex items-center gap-2 p-0">
             <ContactRecordActions contactId={contactId} />
-          </HeaderIsland>
-          <HeaderIsland class="p-0">
-            <HeaderActionGroup label="Contact actions">
-              <ContactVisibilityButton grouped contactId={contactId} />
-            </HeaderActionGroup>
           </HeaderIsland>
         </SplitHeaderRight>
       </Show>

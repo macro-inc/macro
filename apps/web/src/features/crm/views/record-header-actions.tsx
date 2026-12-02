@@ -1,9 +1,6 @@
-import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { SidePanel } from '@components/app/side-panel';
 import { Show } from 'solid-js';
 import type { CrmRecordRef } from '../core/record';
-import { CompanyVisibilityButton } from './company-visibility-button';
-import { ContactVisibilityButton } from './contact-visibility-button';
 import { CompanyRecordActions, ContactRecordActions } from './record-actions';
 
 export function RecordHeaderActions(props: { record: CrmRecordRef }) {
@@ -21,20 +18,6 @@ export function RecordHeaderActions(props: { record: CrmRecordRef }) {
           {(id) => <CompanyRecordActions companyId={id} />}
         </Show>
       </Show>
-      <HeaderActionGroup
-        label={
-          props.record.type === 'contact'
-            ? 'Contact actions'
-            : 'Company actions'
-        }
-      >
-        <Show when={props.record.type === 'company' && props.record.id} keyed>
-          {(id) => <CompanyVisibilityButton grouped companyId={id} />}
-        </Show>
-        <Show when={props.record.type === 'contact' && props.record.id} keyed>
-          {(id) => <ContactVisibilityButton grouped contactId={id} />}
-        </Show>
-      </HeaderActionGroup>
       <SidePanel.Toggle />
     </div>
   );

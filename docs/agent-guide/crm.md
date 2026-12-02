@@ -392,8 +392,8 @@ The workspace's scrollable mobile view strip is unchanged. Copy-link islands are
 a 24px icon. Verify both record types, section changes, dismissal, copy feedback,
 and header fit at phone and tablet widths.
 
-To archive a person or company, choose **Archive** immediately beside **Copy link**
-in the top toolbar. Confirming archives the record for the team while retaining its
+To archive a person or company, open the details panel and choose **Archive
+company** or **Archive person** at the foot of **Record details**. Confirming archives the record for the team while retaining its
 history; Cancel changes nothing. While saving, duplicate actions and dismissal are
 blocked. A rejected save retains the prior state and an actionable retry. Only team
 admins/owners can archive or restore; other members see a disabled action.
@@ -489,7 +489,7 @@ breadcrumb header shows rounded view tabs for `Overview`, `Team`, `Emails`,
 `Files`, `Tasks`, and `Calls`, collapsing to icons when narrow.
 Touch headers use the section drawer described above. Its top bar, on the
 record's page and in the Customers workspace, has **Add person**, **Email
-team** and **Ask AI** in one island, then **Share** with Copy link, then Archive. The icon
+team** and **Ask AI** in one island, then **Share** with Copy link. The icon
 actions are named by their tooltips. Overview shows the name, then pills for each domain and `Last interacted`
 follow, then the generated description, a **Pipelines** section, **Recent
 emails**, and the Discussion. Add person opens the contact dialog for the
@@ -569,7 +569,7 @@ load more.`
 A contact has the same layout with `Overview`, `Emails`, `Files`, `Tasks`,
 `Projects`, and `Calls`: the name sits beside a profile photo when one exists,
 otherwise initials. Its top bar has **Email**, **Ask AI** and **Add task** in one
-island, then **Share** with Copy link, then Archive. Email opens a new composer to that
+island, then **Share** with Copy link. Email opens a new composer to that
 person, where the sending account can be changed; it is disabled without an
 address. Ask AI opens a new agent split with this person attached. Add task uses
 the record's task composer. Share, on both records, sends the record to a

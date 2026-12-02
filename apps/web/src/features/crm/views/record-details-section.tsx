@@ -5,7 +5,9 @@ import type { CrmCompany } from '../core/company';
 import type { CrmContact } from '../core/contact';
 import { RECORD_PANEL_ORDER } from '../core/record';
 import { CompanyDomainField } from './company-domain-field';
+import { CompanyVisibilityButton } from './company-visibility-button';
 import { ContactCompanyField, ContactEmailField } from './contact-properties';
+import { ContactVisibilityButton } from './contact-visibility-button';
 
 /** Factual details, laid out like the Properties rows below them. */
 export function RecordDetailsSection(props: {
@@ -67,6 +69,22 @@ export function RecordDetailsSection(props: {
           )}
         </Show>
       </SidePanel.Grid>
+      {/* Archive sits with the record's facts, not in the top bar. A record
+          that is already archived offers Restore beside its name instead. */}
+      <div class="flex pt-2">
+        <Show when={props.company?.id} keyed>
+          {(id) => <CompanyVisibilityButton labelled companyId={id} />}
+        </Show>
+        <Show when={props.contact?.id} keyed>
+          {(id) => (
+            <ContactVisibilityButton
+              labelled
+              contactId={id}
+              onOpenCompany={props.onOpenCompany}
+            />
+          )}
+        </Show>
+      </div>
     </SidePanel.Section>
   );
 }

@@ -14,6 +14,8 @@ type RecordVisibilityActionProps = {
   pending: boolean;
   iconOnly?: boolean;
   grouped?: boolean;
+  /** A labelled button, as the details panel shows it. */
+  labelled?: boolean;
   parentArchived?: boolean;
   parentPending?: boolean;
   onOpenParent?: () => void;
@@ -31,6 +33,12 @@ export function RecordVisibilityAction(props: RecordVisibilityActionProps) {
       {(recordId) => <VisibilityControl {...props} recordId={recordId} />}
     </Show>
   );
+}
+
+function controlSize(props: RecordVisibilityActionProps) {
+  if (props.hidden || props.labelled) return 'xs';
+  if (isTouchDevice()) return 'icon-lg';
+  return props.grouped ? 'icon-sm' : 'icon-md';
 }
 
 function VisibilityControl(props: RecordVisibilityActionProps) {
@@ -57,6 +65,15 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
   });
   const label = () => (props.hidden ? 'Restore' : 'Archive');
   const pending = () => props.pending || submitting();
+  // An icon button names itself in a tooltip; a labelled one reads as text.
+  const tooltip = () => {
+    if (!props.canManage) return permissionHint;
+    return props.hidden || props.labelled ? undefined : label();
+  };
+  const text = () => {
+    if (props.hidden) return label();
+    return `${label()} ${props.kind === 'company' ? 'company' : 'person'}`;
+  };
   const submit = () => {
     if (!props.canManage || pending() || props.parentPending) return;
     if (props.hidden && props.parentArchived) return;
@@ -93,39 +110,29 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
         data-crm-visibility-record={props.recordId}
         variant={props.hidden ? 'secondary' : 'ghost'}
         finish={props.hidden ? 'flat' : undefined}
-        size={
-          props.hidden
-            ? 'xs'
-            : isTouchDevice()
-              ? 'icon-lg'
-              : props.grouped
-                ? 'icon-sm'
-                : 'icon-md'
-        }
+        size={controlSize(props)}
         class={
           props.hidden
             ? "focus-visible:ring-2 focus-visible:ring-accent/20 touch:min-h-6 touch:min-w-11 touch:my-2.5 touch:before:absolute touch:before:-inset-x-px touch:before:top-1/2 touch:before:h-11 touch:before:-translate-y-1/2 touch:before:content-['']"
             : undefined
         }
-        aria-label={label()}
+        aria-label={props.labelled ? undefined : label()}
         aria-describedby={!props.canManage ? permissionHintId : undefined}
-        tooltip={
-          !props.canManage
-            ? permissionHint
-            : !props.hidden
-              ? label()
-              : undefined
-        }
+        tooltip={tooltip()}
         disabled={!props.canManage || pending() || props.parentPending}
         onClick={activate}
       >
         <Show
           when={props.hidden}
-          fallback={<ArchiveIcon class="size-4 touch:size-6" />}
+          fallback={
+            <ArchiveIcon
+              class={props.labelled ? 'size-3' : 'size-4 touch:size-6'}
+            />
+          }
         >
           <UndoIcon class="size-3" />
         </Show>
-        <Show when={props.hidden}>{label()}</Show>
+        <Show when={props.hidden || props.labelled}>{text()}</Show>
       </Dynamic>
       <Show when={!props.canManage}>
         <span id={permissionHintId} class="sr-only">

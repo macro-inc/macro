@@ -14,6 +14,7 @@ import {
 export function ContactVisibilityButton(props: {
   contactId: string;
   grouped?: boolean;
+  labelled?: boolean;
   identity?: boolean;
   onOpenCompany?: (companyId: string) => boolean;
 }) {
@@ -51,6 +52,7 @@ export function ContactVisibilityButton(props: {
       {(current) => (
         <RecordVisibilityAction
           grouped={props.grouped}
+          labelled={props.labelled}
           recordId={current().id}
           kind="contact"
           name={current().name ?? current().email ?? 'Contact'}
