@@ -166,7 +166,7 @@ test('Search for edited before the first prediction lands submits as typed with 
   );
 });
 
-test('a person is searched by name, and an address still being typed holds the search until it is whole', async ({
+test('a person the model extracted holds the search until it names someone, and a typed name searches by name', async ({
   page,
 }) => {
   const dialog = await compose(page, 'search messages from Pat about budget');
@@ -175,12 +175,27 @@ test('a person is searched by name, and an address still being typed holds the s
     exact: true,
   });
   await expect(query).toHaveText('type:channel from:Pat budget');
-  // The search resolves a person's name to the people it names.
+  // The directory matches no one to the extracted Pat, so nothing is sent.
+  await expect(
+    dialog.getByText('Choose a specific person or channel for Pat').first()
+  ).toBeVisible();
+  await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
+  // A word typed beside it leaves the extracted Pat as it was: still held.
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' plan');
+  await expect(query).toHaveText('type:channel from:Pat budget plan');
+  await expect(
+    dialog.getByText('Choose a specific person or channel for Pat').first()
+  ).toBeVisible();
+  await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
+  // A name typed in its place is searched by name, as the Search view does.
+  await query.fill('type:channel from:Lee budget plan');
   await expect(page.getByTestId('global-search-requests')).toContainText(
-    '"query":"type:channel from:Pat budget"'
+    '"query":"type:channel from:Lee budget plan"'
   );
   await expect(
-    dialog.getByText('Choose a specific person or channel for Pat')
+    dialog.getByText('Choose a specific person or channel for')
   ).toHaveCount(0);
   await query.fill('type:channel from:pat@ budget');
   await expect(
@@ -423,4 +438,35 @@ test('keeps typing in Search for in place while a sender is unresolved', async (
   await page.keyboard.press('End');
   await page.keyboard.type(' plan', { delay: 80 });
   await expect(query).toHaveText('type:channel from:pat@ budget plan');
+});
+
+test('a result that comes back on the next page offers every match it has', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search messages from julia about budget');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await query.fill('minutes');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results.getByText('Board minutes')).toHaveCount(1);
+  await expect(
+    results.getByRole('button', { name: 'Show 2 matches', exact: true })
+  ).toBeVisible();
+  await dialog.getByRole('button', { name: 'Load more', exact: true }).click();
+  // Two matches on each page, all four on its one row.
+  await expect(results.getByText('Board minutes')).toHaveCount(1);
+  await expect(
+    results.getByRole('button', { name: 'Show 4 matches', exact: true })
+  ).toBeVisible();
+  const dir = process.env.GLOBAL_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/split-result-${test.info().project.name}.png`,
+    });
 });

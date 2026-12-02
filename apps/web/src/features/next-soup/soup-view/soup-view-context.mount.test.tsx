@@ -1,3 +1,4 @@
+import { MAX_PAGES_PER_LOAD } from '@app/features/email-view/queries/advance-empty-pages';
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
@@ -30,36 +31,71 @@ const mocks = vi.hoisted(() => {
     typedSearch: true,
     typedSearchAccessor: undefined as (() => boolean) | undefined,
     serviceRows: undefined as unknown[] | undefined,
+    // Pages the view's own list or the service hands out: the first at
+    // once, then one per next-page read.
+    feedPages: undefined as unknown[][] | undefined,
+    servicePages: undefined as unknown[][] | undefined,
+    pageReads: 0,
+    // The next-page read, counted from 1, that fails once.
+    failRead: undefined as number | undefined,
   };
 });
 
-vi.mock('@queries/soup/items', () => ({
-  useSoupItemsQuery: (
-    input: () => unknown,
-    options?: () => { meta?: unknown }
-  ) => {
-    input();
-    const evaluated = options?.();
-    // The view's own list is the one that resets its groups on refresh.
-    if (evaluated && 'onBeforeGraphqlRefresh' in evaluated) {
-      mocks.itemsInput = input;
-    }
-    mocks.itemsOptionsEvaluated(evaluated);
-    return {
-      data: undefined,
-      error: null,
-      isLoading: false,
-      isFetching: false,
-      isFetchingNextPage: false,
-      isPlaceholderData: false,
-      isEnabled: () => true,
-      hasNextPage: false,
-      fetchNextPage: vi.fn(),
-      refresh: vi.fn(),
-      resetToInitialPage: vi.fn(),
-    };
-  },
-}));
+vi.mock('@queries/soup/items', async () => {
+  const { createSignal } = await import('solid-js');
+  return {
+    useSoupItemsQuery: (
+      input: () => unknown,
+      options?: () => { meta?: unknown }
+    ) => {
+      input();
+      const evaluated = options?.();
+      // The view's own list is the one that resets its groups on refresh.
+      const ownList = !!evaluated && 'onBeforeGraphqlRefresh' in evaluated;
+      if (ownList) {
+        mocks.itemsInput = input;
+      }
+      mocks.itemsOptionsEvaluated(evaluated);
+      const pages = ownList ? mocks.feedPages : undefined;
+      if (pages) {
+        const [loaded, setLoaded] = createSignal(1);
+        return {
+          get data() {
+            return { entities: pages.slice(0, loaded()).flat() };
+          },
+          error: null,
+          isLoading: false,
+          isFetching: false,
+          isFetchingNextPage: false,
+          isPlaceholderData: false,
+          isEnabled: true,
+          get hasNextPage() {
+            return loaded() < pages.length;
+          },
+          fetchNextPage: async () => {
+            mocks.pageReads++;
+            setLoaded((count) => count + 1);
+          },
+          refresh: vi.fn(),
+          resetToInitialPage: vi.fn(),
+        };
+      }
+      return {
+        data: undefined,
+        error: null,
+        isLoading: false,
+        isFetching: false,
+        isFetchingNextPage: false,
+        isPlaceholderData: false,
+        isEnabled: () => true,
+        hasNextPage: false,
+        fetchNextPage: vi.fn(),
+        refresh: vi.fn(),
+        resetToInitialPage: vi.fn(),
+      };
+    },
+  };
+});
 
 vi.mock('@queries/soup/grouped/create-grouped-soup-queries', () => ({
   createGroupedSoupQueries: (args: {
@@ -72,28 +108,66 @@ vi.mock('@queries/soup/grouped/create-grouped-soup-queries', () => ({
   },
 }));
 
-vi.mock('@queries/soup/search', () => ({
-  validateSearchServiceText: () => mocks.serviceRows !== undefined,
-  useSearchSoupQuery: (input: () => unknown, options?: () => unknown) => {
-    input();
-    mocks.searchOptionsEvaluated(options?.());
-    return {
-      get data() {
-        return mocks.serviceRows;
-      },
-      get isSuccess() {
-        return mocks.serviceRows !== undefined;
-      },
-      isPlaceholderData: false,
-      error: null,
-      isLoading: false,
-      isFetching: false,
-      isFetchingNextPage: false,
-      hasNextPage: false,
-      fetchNextPage: vi.fn(),
-    };
-  },
-}));
+vi.mock('@queries/soup/search', async () => {
+  const { createSignal } = await import('solid-js');
+  return {
+    validateSearchServiceText: () =>
+      mocks.serviceRows !== undefined || mocks.servicePages !== undefined,
+    useSearchSoupQuery: (input: () => unknown, options?: () => unknown) => {
+      input();
+      mocks.searchOptionsEvaluated(options?.());
+      const pages = mocks.servicePages;
+      if (pages) {
+        const [loaded, setLoaded] = createSignal(1);
+        const [failed, setFailed] = createSignal(false);
+        return {
+          get data() {
+            return pages.slice(0, loaded()).flat();
+          },
+          get isSuccess() {
+            return !failed();
+          },
+          get isError() {
+            return failed();
+          },
+          get isFetchNextPageError() {
+            return failed();
+          },
+          isPlaceholderData: false,
+          error: null,
+          isLoading: false,
+          isFetching: false,
+          isFetchingNextPage: false,
+          isEnabled: true,
+          get hasNextPage() {
+            return loaded() < pages.length;
+          },
+          fetchNextPage: async () => {
+            mocks.pageReads++;
+            const fails = mocks.pageReads === mocks.failRead;
+            setFailed(fails);
+            if (!fails) setLoaded((count) => count + 1);
+          },
+        };
+      }
+      return {
+        get data() {
+          return mocks.serviceRows;
+        },
+        get isSuccess() {
+          return mocks.serviceRows !== undefined;
+        },
+        isPlaceholderData: false,
+        error: null,
+        isLoading: false,
+        isFetching: false,
+        isFetchingNextPage: false,
+        hasNextPage: false,
+        fetchNextPage: vi.fn(),
+      };
+    },
+  };
+});
 vi.mock('@app/features/soup/search', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useSearchContext: () => ({
@@ -149,6 +223,10 @@ afterEach(() => {
   mocks.typedSearch = true;
   mocks.typedSearchAccessor = undefined;
   mocks.serviceRows = undefined;
+  mocks.feedPages = undefined;
+  mocks.servicePages = undefined;
+  mocks.pageReads = 0;
+  mocks.failRead = undefined;
   vi.useRealTimers();
 });
 
@@ -479,5 +557,98 @@ describe('Operators alone while their names load', () => {
     setLoaded(true);
     expect(view.source.isFetching()).toBe(false);
     expect(view.source.isLoading()).toBe(false);
+  });
+});
+
+describe('Search reading on through pages without a row', () => {
+  const doc = (id: string) => ({
+    type: 'document',
+    id,
+    name: 'Report',
+    fileType: 'md',
+    ownerId: '',
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const ids = (view: ReturnType<typeof useSoupView>) =>
+    view.source.data().map((entity) => entity.id);
+  const searchFor = (text: string) => {
+    vi.useFakeTimers();
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+    view.setSearchText(text);
+    vi.advanceTimersByTime(400);
+    return view;
+  };
+
+  it('reads past empty pages to the first row', async () => {
+    mocks.servicePages = [[], [], [], [doc('found')], [doc('later')]];
+    const view = searchFor('has:attachment');
+
+    await vi.waitFor(() => expect(ids(view)).toContain('found'));
+    expect(mocks.pageReads).toBe(3);
+    expect(ids(view)).not.toContain('later');
+    expect(view.source.isFetching()).toBe(false);
+    expect(view.source.stoppedShort?.()).toBe(false);
+  });
+
+  it('stops after a few empty pages, then reads on when asked', async () => {
+    mocks.servicePages = [[], [], [], [], [], [], [], [doc('found')]];
+    const view = searchFor('has:attachment');
+
+    await vi.waitFor(() => expect(view.source.stoppedShort?.()).toBe(true));
+    expect(mocks.pageReads).toBe(MAX_PAGES_PER_LOAD - 1);
+    expect(view.source.isFetching(), 'not nothing found').toBe(false);
+    expect(ids(view)).toEqual([]);
+
+    await view.source.fetchNextPage();
+    await vi.waitFor(() => expect(ids(view)).toContain('found'));
+    expect(view.source.stoppedShort?.()).toBe(false);
+  });
+
+  it('ends at the last page', async () => {
+    mocks.servicePages = [[], []];
+    const view = searchFor('has:attachment');
+
+    await vi.waitFor(() => expect(mocks.pageReads).toBe(1));
+    expect(view.source.hasNextPage()).toBe(false);
+    expect(view.source.isFetching()).toBe(false);
+    expect(view.source.stoppedShort?.()).toBe(false);
+  });
+
+  it('offers Search further to retry a page that failed', async () => {
+    mocks.servicePages = [[], [], [doc('found')]];
+    mocks.failRead = 1;
+    const view = searchFor('has:attachment');
+
+    await vi.waitFor(() => expect(view.source.stoppedShort?.()).toBe(true));
+    expect(mocks.pageReads).toBe(1);
+    expect(view.source.isFetching(), 'not loading forever').toBe(false);
+
+    await view.source.fetchNextPage();
+    await vi.waitFor(() => expect(ids(view)).toContain('found'));
+    expect(view.source.stoppedShort?.()).toBe(false);
+  });
+
+  it('reads no more pages when only the spacing changes', async () => {
+    mocks.servicePages = Array.from({ length: 8 }, () => []);
+    const view = searchFor('has:attachment');
+    await vi.waitFor(() => expect(view.source.stoppedShort?.()).toBe(true));
+
+    view.setSearchText('has:attachment ');
+    vi.advanceTimersByTime(400);
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(mocks.pageReads).toBe(MAX_PAGES_PER_LOAD - 1);
+    expect(view.source.stoppedShort?.()).toBe(true);
+  });
+
+  it('reads past empty pages of operators the list shows alone', async () => {
+    mocks.feedPages = [[], [], [doc('found')]];
+    const view = searchFor('type:doc');
+
+    await vi.waitFor(() => expect(ids(view)).toContain('found'));
+    expect(mocks.pageReads).toBe(2);
   });
 });

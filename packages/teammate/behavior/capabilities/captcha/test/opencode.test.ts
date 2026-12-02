@@ -101,7 +101,7 @@ test.skipIf(!available)(
         jobs: jobStore({
           disk: memoryDisk(),
           join,
-          directory: 'state/jobs',
+          directory: '.jobs',
           locks: 'run/jobs',
           lock: async () => ({ release: () => {} }),
         }),
