@@ -69,8 +69,8 @@ pub(crate) const RED_INPUT: &str = "red_sha";
 pub(crate) const GREEN_INPUT: &str = "green_sha";
 pub(crate) const RUN_INPUT: &str = "run_id";
 
-/// The cache tag of the find and propose jobs' runners, and the name of
-/// their remote sccache: caches only they write.
+/// The cache tag of the find and propose jobs' runners: a volume only they
+/// write. They use no remote sccache.
 const CACHE_TAG: &str = "main-guard";
 
 /// Whether this run is of `main`'s copy of the workflow.
