@@ -289,6 +289,7 @@ function ItemPane(props: {
                   loadCode: () =>
                     fireAndForget(props.vault.loadCode(), 'passwords'),
                   setTotp: props.vault.setTotp,
+                  clearCredentialUse: props.vault.clearCredentialUse,
                   loadHistory: () =>
                     fireAndForget(props.vault.loadHistory(), 'passwords'),
                 }}
