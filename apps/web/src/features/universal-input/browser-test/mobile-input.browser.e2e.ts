@@ -286,6 +286,35 @@ test('keeps ordinary mobile search when the rollout flag is off and closes clean
   await expect(page.getByTestId('mobile-query')).toHaveText('');
 });
 
+test('a result that comes back on the next page offers every match it has', async ({
+  page,
+}) => {
+  await page.goto('/?mobile-search&eligible&typed-search');
+  await page
+    .getByRole('button', { name: 'Open mobile search', exact: true })
+    .tap();
+  const input = page.getByRole('textbox', {
+    name: 'Search or create',
+    exact: true,
+  });
+  await input.fill('minutes');
+  await input.press('Enter');
+  const results = page.getByRole('region', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results.getByText('Board minutes')).toHaveCount(1);
+  // The phone loads the next page near the end; its two matches join the row.
+  await expect(
+    results.getByRole('button', { name: 'Show 4 matches', exact: true })
+  ).toBeVisible();
+  const dir = process.env.MOBILE_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/split-result-${test.info().project.name}.png`,
+    });
+});
+
 test('names both ORed types on the Type starter and keeps them when it is tapped', async ({
   page,
 }) => {
