@@ -9,7 +9,6 @@ import { toast } from '@core/component/Toast/Toast';
 import type { HotkeyGroup } from '@core/hotkey/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
-import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
 import type { NotificationSource } from '@notifications';
 import {
   type NotificationEntityRef,
@@ -27,6 +26,7 @@ import {
   doneEntityKey,
 } from './graphql-done-operation';
 import type { MarkDoneDelegate, PreparedMarkDone } from './mark-done-delegate';
+import { createMarkedDoneNotice } from './marked-done-notice';
 
 // Valid list views where the mark done should be allowed to run
 const VALID_MARK_DONE_LIST_VIEWS: `${ListView}-${string}`[] = [
@@ -123,33 +123,14 @@ type DelegatedMarkDoneContext = {
   handle?: UndoHandle;
 };
 
-/** The "Marked as done" notice with Undo; returns its toast id. */
-function showMarkedDoneToast(
-  message: string,
-  handle: UndoHandle,
-  show: typeof toast.success = toast.success
-) {
-  return show(message, {
-    dismissStyle: 'icon',
-    actionLayout: 'inline',
-    actions: [
-      {
-        label: t('entityActions.undo'),
-        icon: ArrowCounterClockwise,
-        onClick: () => {
-          fireAndForget(
-            handle.undo({
-              onError: () => toast.failure(t('entityActions.toastUndoFailed')),
-            }),
-            'next-soup'
-          );
-        },
-      },
-    ],
-    duration: 3_000,
-    stack: true,
-    hideOnMobile: true,
-  });
+/** The notice's Undo: reverses that done, saying so when it can't. */
+function undoFromNotice(handle: UndoHandle) {
+  fireAndForget(
+    handle.undo({
+      onError: () => toast.failure(t('entityActions.toastUndoFailed')),
+    }),
+    'next-soup'
+  );
 }
 
 /** Says what was saved: rows that stayed open, or only their notifications. */
@@ -230,11 +211,9 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     context: MarkDoneContext
   ) => {
     const firstEntityId = variables.entities[0]?.id;
-    let toastId: number | undefined;
     let disposed = false;
-    const dismiss = () => {
-      if (toastId !== undefined) toast.dismiss(toastId);
-    };
+    const notice = createMarkedDoneNotice(() => undoFromNotice(handle));
+    const dismiss = notice.dismiss;
     const restoreFocus = () => {
       dismiss();
       variables.restoreFocus?.();
@@ -247,11 +226,8 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       const failed = context.operation.hasFailures();
       const partial = failed || context.operation.hasNoopRows();
       const message = markDoneToastMessage(total, context.operation);
-      toastId = showMarkedDoneToast(
-        message,
-        handle,
-        partial ? toast.alert : toast.success
-      );
+      if (partial) notice.alert(message);
+      else notice.show(message);
     };
     const stackHandle = pushUndo({
       label: 'Mark Done',
@@ -347,18 +323,16 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
   ) => {
     const firstEntityId = variables.entities[0]?.id;
     const count = variables.entities.length;
-    let toastId: number | undefined;
     let disposed = false;
-    const dismiss = () => {
-      if (toastId !== undefined) toast.dismiss(toastId);
-    };
+    const notice = createMarkedDoneNotice(() => undoFromNotice(handle));
+    const dismiss = notice.dismiss;
     const showToast = () => {
       if (variables.silent || disposed) return;
-      const message =
+      notice.show(
         count > 1
           ? t('entityActions.toastMarkedDoneCount', { count })
-          : t('entityActions.toastMarkedDone');
-      toastId = showMarkedDoneToast(message, handle);
+          : t('entityActions.toastMarkedDone')
+      );
     };
     const stackHandle = pushUndo({
       label: 'Mark Done',

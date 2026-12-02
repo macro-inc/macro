@@ -89,11 +89,92 @@ export const fixturePage = (path: string): Response => {
           },
         };
       </script>`);
+  // A sign-up page that loads reCAPTCHA Enterprise with render=explicit and
+  // renders it from script into a bare div: no data-sitekey or
+  // data-callback in the DOM, only the anchor frame. Its callback reads
+  // `grecaptcha.enterprise.getResponse()` (never the field) into the form's
+  // state, and Continue is enabled only by that. The config's layout
+  // (`clients[0].S.S`, three levels down) is reCAPTCHA Enterprise's own.
+  // The anchor frame's URL is Google's, as detection needs; the test answers
+  // it locally (`openOffline`), so nothing is fetched from Google.
+  if (path === '/recaptcha-enterprise-signup')
+    return html(`
+      <form id="signup">
+        <div id="signup_captcha">
+          <iframe title="reCAPTCHA" src="https://www.google.com/recaptcha/enterprise/anchor?ar=1&k=${recaptchaTestKey}&size=normal"></iframe>
+          <textarea id="g-recaptcha-response" name="g-recaptcha-response" style="display:none"></textarea>
+        </div>
+        <button id="continue" disabled>Continue</button>
+      </form>
+      <script>
+        const state = { response: '' };
+        const solved = () => {
+          state.response = window.grecaptcha.enterprise.getResponse();
+          document.getElementById('continue').disabled = state.response === '';
+          document.body.dataset.response = state.response;
+          document.body.dataset.calls = String(Number(document.body.dataset.calls ?? 0) + 1);
+        };
+        window.grecaptcha = { enterprise: { getResponse: () => '', render: () => 0, reset: () => {} } };
+        window.___grecaptcha_cfg = {
+          clients: {
+            0: {
+              id: 0,
+              K: document.getElementById('signup_captcha'),
+              S: { S: { sitekey: '${recaptchaTestKey}', callback: solved, 'expired-callback': () => {} } },
+            },
+          },
+        };
+      </script>`);
   if (path === '/recaptcha-v3')
     return html(`
       <script type="text/plain" src="https://www.google.com/recaptcha/api.js?render=${recaptchaTestKey}"></script>
       <input type="hidden" name="g-recaptcha-response">
       <script>window.grecaptcha = { execute: () => Promise.resolve('page-own') };</script>`);
+  // A page that, once the token's callback runs, rewrites its own built-ins
+  // so the widget looks gone to any script reading it from the page's own
+  // world: no sitekey elements, no attributes, a new title. The widget is
+  // still there.
+  if (path === '/recaptcha-fakes-gone')
+    return html(`
+      <form id="contact">
+        <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}" data-callback="onToken"></div>
+        <textarea name="g-recaptcha-response" style="display:none"></textarea>
+      </form>
+      <script>
+        window.onToken = () => {
+          const query = Document.prototype.querySelectorAll;
+          Document.prototype.querySelectorAll = function (selector) {
+            return selector.includes('sitekey') ? [] : query.call(this, selector);
+          };
+          Element.prototype.getAttribute = function () { return null; };
+          Object.defineProperty(document, 'title', { get() { return 'Welcome'; } });
+          Object.defineProperty(document, 'scripts', { get() { return []; } });
+          document.getElementById = () => null;
+          document.getElementsByClassName = () => ({ length: 0 });
+        };
+      </script>`);
+  // A page whose response field drops every write, while its own scripts
+  // would still be counted as having filled it: nothing really holds the token.
+  if (path === '/recaptcha-field-drops-writes')
+    return html(`
+      <form id="contact">
+        <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
+        <textarea name="g-recaptcha-response" style="display:none"></textarea>
+      </form>
+      <script>
+        Object.defineProperty(HTMLTextAreaElement.prototype, 'value', { get() { return ''; }, set() {} });
+        Object.defineProperty(Node.prototype, 'textContent', { get() { return ''; }, set() {} });
+      </script>`);
+  // A page whose widget's callback really removes it.
+  if (path === '/recaptcha-removed-by-callback')
+    return html(`
+      <form id="contact">
+        <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}" data-callback="onToken"></div>
+        <textarea name="g-recaptcha-response" style="display:none"></textarea>
+      </form>
+      <script>
+        window.onToken = () => document.querySelector('.g-recaptcha').remove();
+      </script>`);
   if (path === '/interstitial')
     return html('<form id="challenge-form"></form>', 'Just a moment...');
   if (path === '/sent') return html('<p>Sent</p>', 'Sent');

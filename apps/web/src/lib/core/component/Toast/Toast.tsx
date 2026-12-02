@@ -219,6 +219,7 @@ function dismiss(toastId: number) {
   // can't be what closes it.
   const open = openToasts.get(toastId);
   openToasts.delete(toastId);
+  openOrder.delete(toastId);
   if (open && !open.mounted()) open.close();
   toaster.dismiss(toastId);
 }
@@ -539,15 +540,20 @@ async function promise<T>(
         subtext={options.subtext}
         persistent={true}
         showCloseButton={options.showCloseButton}
-        onDismiss={() => clearTrackedToast(region, props.toastId)}
+        onDismiss={() => {
+          openOrder.delete(props.toastId);
+          clearTrackedToast(region, props.toastId);
+        }}
       />
     ),
     { region }
   );
+  openOrder.set(toastId, region);
   setActiveToastId(region, toastId);
 
   return promiseArg
     .then((result) => {
+      openOrder.delete(toastId);
       toaster.dismiss(toastId);
 
       if (options.success) {
@@ -568,6 +574,7 @@ async function promise<T>(
       return result;
     })
     .catch((error) => {
+      openOrder.delete(toastId);
       toaster.dismiss(toastId);
       if (options.error) {
         const errorMessage =
@@ -597,6 +604,12 @@ const openToasts = new Map<
     close: () => void;
   }
 >();
+
+/**
+ * Every open toast's region, in the order the toasts opened, whichever way
+ * they were shown. A toast changed in place keeps its place.
+ */
+const openOrder = new Map<number, string>();
 
 /**
  * Show a toast in `region`, or change the open toast `replace` names in place.
@@ -635,6 +648,7 @@ function showToast(
     if (closed) return;
     closed = true;
     openToasts.delete(toastId);
+    openOrder.delete(toastId);
     clearTrackedToast(region, toastId);
     current().onDismiss?.();
   };
@@ -651,6 +665,7 @@ function showToast(
     },
     { region }
   );
+  openOrder.set(toastId, region);
   openToasts.set(toastId, {
     region,
     update: (next) =>
@@ -660,6 +675,21 @@ function showToast(
   });
   trackActiveToast(region, toastId, !holdsSlot);
   return toastId;
+}
+
+/**
+ * Whether an open toast is still the newest in its region. A toast changed in
+ * place (`replace`) keeps its place, so once a later toast opens in front of
+ * it, changing it would change a card the later one covers.
+ */
+function isNewest(toastId: number): boolean {
+  const region = openOrder.get(toastId);
+  if (region === undefined) return false;
+  let newest: number | undefined;
+  for (const [id, other] of openOrder) {
+    if (other === region) newest = id;
+  }
+  return newest === toastId;
 }
 
 // ─── createToast (internal) ──────────────────────────────────────────────────
@@ -761,11 +791,15 @@ function embed(
         persistent={options?.persistent}
         duration={options?.duration}
         showCloseButton={options?.showCloseButton}
-        onDismiss={() => clearTrackedToast(region, props.toastId)}
+        onDismiss={() => {
+          openOrder.delete(props.toastId);
+          clearTrackedToast(region, props.toastId);
+        }}
       />
     ),
     { region }
   );
+  openOrder.set(toastId, region);
   trackActiveToast(region, toastId, options?.persistent);
   return toastId;
 }
@@ -820,4 +854,5 @@ export const toast = {
   embed,
   custom,
   dismiss,
+  isNewest,
 };

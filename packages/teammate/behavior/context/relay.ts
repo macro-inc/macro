@@ -124,17 +124,44 @@ const forwardAnthropic = async ({
   }
 };
 
+/** A Gemini model call: the model in the path, as Google's API takes it. */
+const geminiRoute =
+  /^google\/v1beta\/models\/[a-z0-9.-]+:(?:generateContent|streamGenerateContent)$/;
+
+/**
+ * The one query a brain route keeps: Gemini's `alt=sse`, which asks for a
+ * stream as server-sent events. Any other query (Google's `key` above all)
+ * is refused, so no credential rides in a URL.
+ */
+const brainQuery = (route: string, url: URL): string | undefined => {
+  if (url.search === '') return '';
+  return geminiRoute.test(route) && url.search === '?alt=sse'
+    ? url.search
+    : undefined;
+};
+
+/**
+ * The capability a brain call presents: a bearer token, or Gemini's
+ * `x-goog-api-key`, which Google's client sends its key as.
+ */
+const brainCapability = (request: Request): string =>
+  bearer(request) || (request.headers.get('x-goog-api-key') ?? '');
+
 /**
  * The harness's brain routes a script may use, exactly: the CAPTCHA
- * solver's runs, its model (Kimi on Fireworks) and its solves. The harness
- * accepts a model call or a solve only under a live run of the agent's. On the relay each is
- * `/brain/<path>`, upstream `<brain>/<path>`, POST only.
+ * solver's runs, its model (Kimi on Fireworks) and its solves, and the
+ * teammate's own brain on OpenAI (Responses) and Gemini. The harness
+ * accepts a CAPTCHA model call or a solve only under a live run of the
+ * agent's. On the relay each is `/brain/<path>`, upstream `<brain>/<path>`,
+ * POST only.
  */
 export const brainRoutes = [
   /^fireworks\/v1\/chat\/completions$/,
   /^captcha\/runs$/,
   /^captcha\/runs\/[0-9a-f-]{36}\/end$/,
   /^captcha\/solve$/,
+  /^openai\/v1\/responses$/,
+  geminiRoute,
 ] as const;
 
 const brainPrefix = 'brain';
@@ -157,7 +184,7 @@ const forwardBrain = async ({
   readonly send: (request: Request) => Promise<Response>;
   readonly equal: (given: string, expected: string) => boolean;
 }): Promise<Response> => {
-  if (!equal(bearer(request), capability))
+  if (!equal(brainCapability(request), capability))
     return refuse(401, 'the relay needs its capability');
   const path = url.pathname.split('/').slice(2).join('/');
   const route = brainRoutes.some((known) => known.test(path))
@@ -166,18 +193,22 @@ const forwardBrain = async ({
   if (route === undefined || brain === undefined)
     return refuse(404, 'the relay has no address for that path');
   if (request.method !== 'POST') return refuse(405, 'a brain route takes POST');
+  const query = brainQuery(route, url);
+  if (query === undefined)
+    return refuse(400, 'a brain route takes no query but Gemini’s alt=sse');
   const headers = new Headers();
   for (const [name, value] of request.headers)
     if (
       !dropped.has(name) &&
       name !== 'x-api-key' &&
+      name !== 'x-goog-api-key' &&
       !name.startsWith(botHeaders)
     )
       headers.set(name, value);
   headers.set('authorization', `Bearer ${apiKey}`);
   try {
     return await send(
-      new Request(`${brain.replace(/\/+$/, '')}/${route}`, {
+      new Request(`${brain.replace(/\/+$/, '')}/${route}${query}`, {
         method: 'POST',
         headers,
         body: await request.arrayBuffer(),
@@ -229,7 +260,8 @@ export const relayHandler =
   }) =>
   async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
-    // OpenCode presents the capability as its OpenAI key, a bearer token.
+    // OpenCode and Pi's OpenAI client present the capability as their key,
+    // a bearer token; Pi's Gemini client as `x-goog-api-key`.
     if (url.pathname.split('/')[1] === brainPrefix)
       return forwardBrain({
         request,

@@ -78,8 +78,6 @@ export const variables = {
   workspace: 'AGENT_WORKSPACE',
   /** The enrollment's `KEY=value` file (a systemd credential). */
   credentialsFile: 'MUPPET_CREDENTIALS_FILE',
-  /** `sops` for a self-hosted agent, whose credentials are `secrets.enc.json`. */
-  credentials: 'MUPPET_CREDENTIALS',
   /** Written with the workspace's HEAD after a healthy boot. */
   lastGood: 'MUPPET_LAST_GOOD_FILE',
   /** Touched after a land, before exiting `restart`. */
@@ -104,7 +102,6 @@ export const defaultBrowser = 'http://127.0.0.1:9223';
 
 export type CredentialSource =
   | { readonly kind: 'file'; readonly file: string }
-  | { readonly kind: 'sops' }
   | {
       readonly kind: 'relayed';
       readonly url: string;
@@ -178,8 +175,6 @@ const McpServers = z.record(
   })
 );
 
-const sops = 'sops';
-
 const isHttpUrl = (text: string): boolean => {
   try {
     const { protocol } = new URL(text);
@@ -231,12 +226,6 @@ const credentialSource = (
       },
     };
   }
-  const chosen = given(environment, variables.credentials);
-  if (chosen === sops) return { kind: 'configured', value: { kind: 'sops' } };
-  if (chosen !== undefined)
-    return invalid(
-      `${variables.credentials} is "${chosen}": the only choice is "${sops}"; unset, ${variables.credentialsFile} is read`
-    );
   const file = given(environment, variables.credentialsFile);
   if (file === undefined) return notSet(variables.credentialsFile);
   return { kind: 'configured', value: { kind: 'file', file } };
