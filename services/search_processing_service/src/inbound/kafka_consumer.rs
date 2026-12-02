@@ -977,14 +977,23 @@ async fn drain_worker_events<F, Fut>(
 }
 
 /// Marks each partition whose first unstarted record moved up since the last
-/// call.
+/// call, after forgetting the partitions this member lost.
 fn mark_progress<L: Lane>(consumer: &LaneConsumer<L>, ledger: &mut OffsetLedger) {
+    forget_revoked(consumer, ledger);
     for mark in ledger.take_marks() {
-        if !consumer
+        // A refused mark is logged; the partition was lost, and the next
+        // call forgets it.
+        consumer
             .inner()
-            .mark_position(mark.topic, mark.partition, mark.offset)
-        {
-            ledger.mark_refused(mark);
+            .mark_position(mark.topic, mark.partition, mark.offset);
+    }
+}
+
+/// Tells `ledger` which partitions this member lost since the last call.
+fn forget_revoked<L: Lane>(consumer: &LaneConsumer<L>, ledger: &mut OffsetLedger) {
+    for (topic, partition) in consumer.inner().take_revoked() {
+        if let Some(topic) = subscribed_topic(&topic) {
+            ledger.revoked(topic, partition);
         }
     }
 }
@@ -1085,6 +1094,8 @@ async fn poll_events<L: Lane>(
                         offset: kafka_message.offset(),
                     }
                 });
+                // A rebalance runs inside the receive, before the record.
+                forget_revoked(consumer, ledger);
                 if let Some(position) = position {
                     ledger.received(position, kafka_message.timestamp().to_millis());
                 }
