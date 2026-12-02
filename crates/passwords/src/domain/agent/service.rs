@@ -304,8 +304,7 @@ impl AgentVaultService {
             item,
             actor: agent.agent_user_id.clone(),
             agent: agent.agent_user_id.clone(),
-            wake: Some(agent.attribution),
-            run: None,
+            attribution: Some(super::Attribution::Wake(agent.attribution)),
             action,
             permission_revision: None,
             item_version: None,
@@ -499,10 +498,7 @@ impl AgentVaultService {
                 return Err(AgentError::Invalid);
             }
             let name = Self::name(body.name)?;
-            let credential_use = body
-                .credential_use
-                .map(super::credential::CredentialUse::validated)
-                .transpose()?;
+            let credential_use = body.credential_use;
             let kind = body.secret.kind();
             let values = body.secret.into_values()?;
             let id = ItemId(body.operation_id);
@@ -668,10 +664,7 @@ impl AgentVaultService {
             {
                 return Err(AgentError::Invalid);
             }
-            let credential_use = body
-                .credential_use
-                .map(super::credential::CredentialUse::validated)
-                .transpose()?;
+            let credential_use = body.credential_use;
             let team = agent.team;
             let _lock = self.vault.repository.lock(team, item).await?;
             self.load(&agent, item).await?.1.require_update()?;

@@ -278,27 +278,30 @@ the same viewers. Members, and everyone while a flag is off or still loading,
 see only the people invite. Each entry opens its own form: **Invite Human** and
 **Invite your team** the people invite, **Invite Agent** and **Invite agents**
 the agent form, and neither has a People/Agent switch. **Invite an agent**
-asks only for a name and the agent's computer size: the field headed **Name
-it**, with the agent's avatar beside it, then **Give it a computer**. The
+asks only for a name: the field headed **Name it**, with the agent's avatar
+beside it, then **Give it a computer** over one line naming the computer it
+buys (`4 vCPU · 8 GB · 100 GB · $40.00/month`, from the offer). The
 avatar is the name's first character, upper-cased (`agentInitial`: one
 grapheme, after any invisible marks or punctuation, so "Ada Lovelace" is
 **A** and an emoji or CJK character stays whole; the example name's **M** while the field is
 cleared), redrawn as it is typed. A new invite starts named **Macronaught**,
 a real value the admin can keep (Add then adds Macronaught) or change; a
 cleared field still needs a name. The agent's Members row draws the same letter;
-people keep their two initials. Agents have no picture editor. Under the sizes, one line says
+people keep their two initials. Agents have no picture editor. Under the computer, one line says
 what Add charges for: "Its own computer, always on. $X/month is added to your
 team subscription, prorated for the rest of this billing period. The agent's
-seat costs nothing extra." (for an included size, "Nothing is added to your
+seat costs nothing extra." (for an included computer, "Nothing is added to your
 team subscription…"). Voice and role come later. Once online, the agent uses
 its invite name and asks what to take on.
 
-Sizes come from the same catalog and prices as Buy a computer
-(sold-out sizes are disabled and marked **Sold out**; Add with every size sold
-out says so under the sizes and sends nothing). The submit button reads
-**Add agent · $X/month** when it will buy a paid size and
-**Add agent** when there is no price to show. The price updates when the size
-changes. The agent name stays in the name field.
+The computer comes from the same offer and price as Buy a computer
+(`GET /team/computers/offer`; while it loads a shimmering line stands in, and
+if it fails "Couldn't load the computer." with **Try again**). A sold-out
+computer ends its line with **Sold out**, and Add then says "Computers are
+sold out right now. Try again later." under it and sends nothing. The submit
+button reads **Add agent · $X/month** when it will buy a paid computer and
+**Add agent** when there is no price to show. The agent name stays in the
+name field.
 Pressing **Add agent** with no name marks the name field invalid, says
 "Give your agent a name to continue.", and moves the caret there; a name too
 long is marked the same way; either sends nothing. Adding calls
@@ -308,13 +311,14 @@ in the dialog (**Add agent** with a spinner) reading
 closes into the agent's DM, where it has said hi; no toast. Past five seconds
 it closes into the DM anyway, where the banner says it is still being set up
 and its Members row shows the setup step. Every failure stays in the dialog
-with the name and size kept: a declined card (402 `payment_declined`;
-nothing was bought) with **Update card** (Settings → Billing; the name and size are kept in
+with the name kept: a declined card (402 `payment_declined`;
+nothing was bought) with **Update card** (Settings → Billing; the name is kept in
 the tab's sessionStorage, so the next Invite an agent for that team starts
-from them until the agent is added or Cancel is pressed) and **Add agent ·
-$X/month**, which sends a new purchase key; no room for the size (409
-`no_room`, checked before any charge), which marks the size sold out and picks
-the next one on sale; a computer that didn't start, whose **Add agent** is the
+from it until the agent is added or Cancel is pressed) and **Add agent ·
+$X/month**, which sends a new purchase key; no room for the computer (409
+`no_room`, checked before any charge), which says "No room for a computer
+right now. Nothing was charged. Try again later." and reads the computer as
+**Sold out** until the offer, read again after the refusal, answers (or the name is edited); a computer that didn't start, whose **Add agent** is the
 computer's own retry (`POST /team/computers/{id}/retry`, no new charge); and a
 second failed start, which the server undoes (computer released, charge
 refunded, agent taken back), with **Add agent** buying afresh. Other refusals
@@ -420,9 +424,10 @@ same-domain signup is not added automatically.
 
 On the existing **Billing** page, billing admins with an active provider
 subscription see **Subscription breakdown** below their plan. It shows actual
-paid **Human seats**, each mapped computer's size, status,
+paid **Human seats**, each mapped computer by name with its status
 and current subscription price, and any other provider subscription items.
-Each computer appears once, with recorded specifications when available; there is
+Each computer appears once, with its recorded specifications when available
+(`4 vCPU · 8 GB · 100 GB`, else **Computer**); there is
 no duplicate Computers subtotal. Included rows say **Included**, with an
 **Included for Macro** note. If today’s catalog price differs from an existing
 charge, the row keeps the actual subscribed amount and explains the new-computer price.
@@ -1084,8 +1089,9 @@ service from starting.
 **Macro computers** lists every team computer once; its runtime is not listed
 again under **Your machines**. Each row uses the same layout as a Your machines
 row: status dot, name, one muted line, at most one action, and **⋯** (a sheet
-on touch) for the rest. The line is the size and the resources recorded at
-purchase (`Standard · 4 vCPU · 8 GB · 100 GB`), then one state: setup progress
+on touch) for the rest. The line is the resources recorded at
+purchase (`4 vCPU · 8 GB · 100 GB`; a computer bought when there were
+larger sizes keeps its own), then one state: setup progress
 (`Setting up · Starting up (2 of 3)`, or **Waiting for space on the
 host**), **Starting…** while a power-on runs, **Powered off**, **Not responding**
 (past setup but unreachable or restarting after a crash; it comes back by
@@ -1141,41 +1147,41 @@ To buy one as a team admin:
    of the page, above every other section, is the **Get a Macro computer**
    panel: "A hosted computer where your team's agents run.", three facts
    (**Always on, never sleeps**, **Runs on your Claude plan or Macro
-   credits**, **From <price>/month** from the cheapest size on sale, or
-   **Included**), and a large primary **Get a computer** (full width on
-   phones). It stays the same once the team has computers; a compact
-   one-row variant (`variant="compact"`: "Hosted, always on · from
-   <price>/month" with a small **Get a computer**) exists for comparison. In **Settings →
+   credits**, and the computer's **<price>/month**, or **Included**; no
+   price while it is sold out), and a large primary **Get a computer** (full
+   width on phones). It stays the same once the team has computers; a compact
+   one-row variant (`variant="compact"`: "Hosted, always on · <price>/month"
+   with a small **Get a computer**) exists for comparison. In **Settings →
    Agents**, a team without a computer also sees **Run coding agents on a Macro
    computer** in the agents list, and **Where it runs** ends with **New Macro
    computer**. Computers are for paying teams: on a trialing subscription the
    panel instead reads "Computers can be added once your trial ends and your
-   team is on a paid plan." and on a team with no paid plan (offers answers
-   422) "Computers need a paid Macro plan. Your team does not have one yet.",
+   team is on a paid plan." and on a team with no paid plan (the offer
+   answers 422) "Computers need a paid Macro plan. Your team does not have one yet.",
    each with **Go to Billing**, and the Agents entries are hidden. The API
-   answers 403 with `code: "team_on_trial"` to offers, purchase, undo and
-   restore. Showing the panel loads the offers, so the dialog opens with the
-   sizes already there.
+   answers 403 with `code: "team_on_trial"` to the offer, purchase, undo and
+   restore. Showing the panel loads the offer (`GET /team/computers/offer`,
+   the one computer Macro sells), so the dialog opens with it already there.
 2. **Get a computer** opens the Buy dialog (a sheet on phones), titled **Get a
-   Macro computer**: the size radios (**Standard**, **Large**, **XL**) with
-   price per interval, a sold-out size disabled and marked **Sold out**, a size
-   too large for every host left out (with none left the step shows only "No
-   computer sizes are available right now." and "Macro's hosts have no room
-   for a new computer. Try again later.", with **Close** and no Name, price
-   line, heads-up or Buy); **Name**, prefilled "<first name>'s Agent Box"
+   Macro computer**: one line with the computer's specs and price from the
+   offer (`4 vCPU · 8 GB · 100 GB · $40.00/month`, or **· Included**), with
+   no size to pick. A sold-out computer leaves the step showing only "No
+   computers are available right now." and "Macro's hosts have no room for a
+   new computer. Try again later.", with **Close** and no Name, price line,
+   heads-up or Buy. Otherwise: **Name**, prefilled "<first name>'s Agent Box"
    (**Agent Box** without a first name); the price line; and under **Buy** the
    heads-up "It's ready in a couple of seconds, on the list with the team's
-   other computers." While the sizes load, three shimmering size cards stand
-   in for the radios and **Buy** is disabled. Every computer request gives up
-   after 15 seconds; the sizes request retries once on a 5xx or a dropped
-   connection and never on a 4xx or a timeout. When the sizes cannot load the
-   step says why, in place of the cards: no paid plan (422) or a trial (403
+   other computers." While the offer loads, one shimmering line stands in for
+   it and **Buy** is disabled. Every computer request gives up after 15
+   seconds; the offer request retries once on a 5xx or a dropped connection
+   and never on a 4xx or a timeout. When the offer cannot load the step says
+   why, in place of the computer: no paid plan (422) or a trial (403
    `team_on_trial`) with **Go to Billing**; an account outside the rollout (any
    other 403, "Computers aren't available for this account yet.") with only
    **Close**; computers unavailable (503, "Computers aren't available right
    now. Try again later."), the billing provider failing (502, "Macro's
    billing provider didn't answer. Try again in a moment."), a timeout
-   ("Loading computer sizes took too long. Try again.") or a dropped
+   ("Loading the computer took too long. Try again.") or a dropped
    connection ("Couldn't reach Macro. Check your connection and try again."),
    each with **Retry**.
 3. **Buy · <price>/month** (or **Buy** for an included offer) adds it, then
@@ -1188,8 +1194,10 @@ To buy one as a team admin:
    makes one `purchaseKey`, sent again on every retry, so a retried Buy never
    charges twice. Every refusal means nothing was charged and stays in the
    dialog: a declined card (402 `payment_declined`) with **Update card** and
-   **Try again · <price>/month**, which uses a new key; no room for the size
-   (409 `no_room`), which marks it sold out and picks the next size on sale;
+   **Try again · <price>/month**, which uses a new key; no room for the
+   computer (409 `no_room`): "No room for a computer right now. Nothing was
+   charged. Try again later.", the line reading **Sold out** and **Buy**
+   disabled until the offer, read again after the refusal, answers (or the name is edited);
    a key used for another purchase (409), a trial (403 `team_on_trial`), a
    subscription that can't add computers (422), the billing provider failing
    (502), a timeout, or sales unavailable (503). Agents are added through
@@ -1219,7 +1227,7 @@ case after the colon), with **Retry setup** (`POST .../retry`) and
 **Details** ("Retry sets it up again at no extra charge. Contact support if
 it fails again."); `needs_attention` reads "Needs attention — contact
 support" with neither. The agent form below stays usable. Disabled controls
-say why beside them (**Buy**: sizes loading; **Complete sign-in**: paste the
+say why beside them (**Buy**: the computer loading; **Complete sign-in**: paste the
 code), except **Continue**, whose two fields sit right above it. The row in Machines shows the same live line, `Setting up ·
 Starting up (2 of 3) · 0:42`. The dialog closes at any time while setup
 carries on; the row's **Finish setup** reopens the same dialog where it left
