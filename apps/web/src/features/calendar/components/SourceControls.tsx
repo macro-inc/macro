@@ -5,7 +5,6 @@ import RssIcon from '@icon/system/regular/rss.svg';
 import WarningIcon from '@icon/system/regular/warning.svg';
 import { Key } from '@solid-primitives/keyed';
 import { Checkbox, cn, Tooltip } from '@ui';
-import { CollapseTransition } from '@ui/components/CollapseTransition';
 import { createSignal, Show } from 'solid-js';
 import type { CalendarSource } from '../types';
 import {
@@ -21,6 +20,8 @@ interface SourceControlsProps {
   isVisible: (sourceId: string) => boolean;
   onVisibilityChange: (sourceId: string, visible: boolean) => void;
   onGroupVisibilityChange: (sourceIds: string[], visible: boolean) => void;
+  isGroupOpen?: (key: string) => boolean;
+  onGroupOpenChange?: (key: string, open: boolean) => void;
   /** Saves the person's own color for a calendar; `undefined` resets it. */
   onColorChange: (sourceId: string, color: string | undefined) => void;
 }
@@ -34,12 +35,17 @@ interface SourceControlsProps {
 export function SourceControls(props: SourceControlsProps) {
   const groups = () => groupCalendarSourcesByAccount(props.sources);
   const [collapsedKeys, setCollapsedKeys] = createSignal<readonly string[]>([]);
-  const toggleExpanded = (key: string) =>
+  const toggleExpanded = (key: string) => {
+    if (props.onGroupOpenChange) {
+      props.onGroupOpenChange(key, !(props.isGroupOpen?.(key) ?? true));
+      return;
+    }
     setCollapsedKeys((current) =>
       current.includes(key)
         ? current.filter((collapsed) => collapsed !== key)
         : [...current, key]
     );
+  };
 
   return (
     <ul ref={props.ref} class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">
@@ -49,8 +55,10 @@ export function SourceControls(props: SourceControlsProps) {
             group().calendars.filter((calendar) => props.isVisible(calendar.id))
               .length;
           const allVisible = () => visibleCount() === group().calendars.length;
+          const expanded = () =>
+            props.isGroupOpen?.(group().key) ??
+            !collapsedKeys().includes(group().key);
           const someVisible = () => visibleCount() > 0 && !allVisible();
-          const expanded = () => !collapsedKeys().includes(group().key);
           const setGroupVisible = (visible: boolean) =>
             props.onGroupVisibilityChange(
               group().calendars.map((calendar) => calendar.id),
@@ -85,7 +93,7 @@ export function SourceControls(props: SourceControlsProps) {
                   </ViewSidebar.Control>
                 </span>
               </div>
-              <CollapseTransition open={expanded()}>
+              <ViewSidebar.Branch open={expanded()}>
                 <div class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">
                   <Key each={group().calendars} by={(calendar) => calendar.id}>
                     {(source) => (
@@ -119,7 +127,7 @@ export function SourceControls(props: SourceControlsProps) {
                     )}
                   </Key>
                 </div>
-              </CollapseTransition>
+              </ViewSidebar.Branch>
             </li>
           );
         }}

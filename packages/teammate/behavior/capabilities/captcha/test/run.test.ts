@@ -7,7 +7,7 @@ import { afterAll, afterEach, expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { passthrough } from '../../../agent/claude.ts';
+import type { Trace } from '../../../agent/claude.ts';
 import type { Shell } from '../../../context/shell.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
@@ -109,6 +109,17 @@ const solveWith = async (
     },
     alive: () => false,
   };
+  const spans: Record<string, Record<string, string | number | boolean>> = {};
+  const trace: Trace = (name, run) => {
+    const attributes: Record<string, string | number | boolean> = {};
+    spans[name] = attributes;
+    return run({
+      set: (key, value) => {
+        attributes[key] = value;
+      },
+      traceparent: () => undefined,
+    });
+  };
   const answer = await solveCaptcha(
     {
       captcha: {
@@ -144,7 +155,7 @@ const solveWith = async (
       relay: () =>
         Promise.resolve({ url: harness.origin, token: 'relay-capability' }),
       macro: () => Promise.reject(new Error('no web app in this test')),
-      trace: passthrough,
+      trace,
       jobs,
       clock,
       agentBoot: async () => 'boot-1',
@@ -155,7 +166,7 @@ const solveWith = async (
     },
     { reason: 'signing in to the shop' }
   );
-  return { answer, driving, posted, runs };
+  return { answer, driving, posted, runs, spans };
 };
 
 test('a run the owner cut short by taking the screen answers ownerDriving', async () => {
@@ -213,6 +224,18 @@ test('an injected token the page never took is told as injected, and nothing els
     )
   );
   expect(endBodies(before)).toEqual([{ observed: { outcome: 'injected' } }]);
+});
+
+test("the solver's time after its last tool answered is on the run's span", async () => {
+  const { spans } = await solveWith((_, record) =>
+    writeFile(
+      record,
+      `${JSON.stringify({ attempt: 1, outcome: { outcome: 'injected' }, answeredAt: Date.now() - 90_000 })}\n`
+    )
+  );
+  expect(
+    spans['captcha.opencode_run']?.['captcha.after_last_tool_ms']
+  ).toBeGreaterThanOrEqual(90_000);
 });
 
 test('a run the harness fails to end still answers what the page did', async () => {

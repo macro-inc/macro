@@ -1,8 +1,12 @@
+import { useEntryState } from '@app/components/app/split-layout/entry-state';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { CalendarComposerHostContext } from '@app/features/calendar/context/calendar-composer-host-context';
 import { createCalendarComposerPinning } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import { createCalendarComposerSession } from '@app/features/calendar/primitives/create-calendar-composer-session';
-import { createCalendarPanelState } from '@app/features/calendar/primitives/create-calendar-panel-state';
+import {
+  createCalendarPanelState,
+  type PinnedCalendarOccurrence,
+} from '@app/features/calendar/primitives/create-calendar-panel-state';
 import type { ComposerHeaderDrag } from '@app/features/calendar/primitives/create-composer-header-drag';
 import { createPinnedComposerSelection } from '@app/features/calendar/primitives/create-pinned-composer-selection';
 import { t } from '@app/lib/i18n';
@@ -45,6 +49,9 @@ export function CalendarComposerHost(props: ParentProps) {
     enabled: () => !isTouchDevice(),
   });
   const calendarView = useCalendarView();
+  const [pinnedOccurrence, setPinnedOccurrence] = useEntryState<
+    PinnedCalendarOccurrence | undefined
+  >('calendar.pinnedOccurrence', { default: undefined });
   const selection = createPinnedComposerSelection({
     event: calendarView.selectedEvent,
     anchor: calendarView.selectedEventAnchor,
@@ -58,6 +65,9 @@ export function CalendarComposerHost(props: ParentProps) {
     event: calendarView.selectedEvent,
     sessions,
     open: selection.open,
+    pinnedOccurrence,
+    setPinnedOccurrence,
+    invalidatedOccurrence: calendarView.invalidatedOccurrence,
   });
   useBeforeLeave(async ({ signal, onCommit }) => {
     const session = sessions.state.session;
