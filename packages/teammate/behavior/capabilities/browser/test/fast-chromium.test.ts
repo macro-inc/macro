@@ -189,7 +189,9 @@ test.skipIf(executable === null)(
     expect(seen[0]?.controls.some((line) => line.includes('Far below'))).toBe(
       false
     );
-    expect(outcome.page.snapshot).toContain('Saved');
+    expect(outcome.page).toMatchObject({
+      snapshot: expect.stringContaining('Saved'),
+    });
   }
 );
 

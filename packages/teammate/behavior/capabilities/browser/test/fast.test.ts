@@ -578,6 +578,54 @@ test('a human check the solver can’t clear hands back once', async () => {
   expect(outcome.detail).toContain('unsolvable');
 });
 
+test('a subgoal that needs no mail runs while the mailbox is down; an email field hands back', async () => {
+  const down = async () => {
+    throw new Error('mailbox unavailable');
+  };
+  const saved = scripted({
+    pages: [form, page('- text: Saved')],
+    answers: [{ 'op:CLICK': 0.9, 'CLICK:e2': 0.9 }, { 'op:DONE': 0.9 }],
+  });
+  expect(
+    (await runSubgoal({ ...saved.ports, mail: down }, { goal: 'Save it' }))
+      .reason
+  ).toBe('done');
+  const signing = scripted({
+    pages: [signUp],
+    answers: [{ 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 }],
+  });
+  const outcome = await runSubgoal(
+    { ...signing.ports, mail: down },
+    { goal: 'Sign up for Slack' }
+  );
+  expect(outcome.reason).toBe('no_mailbox');
+  expect(outcome.detail).toContain('mailbox unavailable');
+  expect(signing.steps.some((each) => each.kind === 'act')).toBe(false);
+});
+
+test('a final snapshot that fails keeps the steps taken and says the page is unavailable', async () => {
+  const { ports } = scripted({
+    pages: [form, page('- text: Saved')],
+    answers: [{ 'op:CLICK': 0.9, 'CLICK:e2': 0.9 }, { 'op:DONE': 0.9 }],
+  });
+  const outcome = await runSubgoal(
+    {
+      ...ports,
+      step: async (action) => {
+        if (action.kind === 'snapshot')
+          throw new Error('your owner is driving the screen');
+        return ports.step(action);
+      },
+    },
+    { goal: 'Save it' }
+  );
+  expect(outcome.reason).toBe('done');
+  expect(outcome.steps.map((each) => each.operation)).toEqual(['CLICK']);
+  expect(outcome.page).toEqual({
+    unavailable: 'your owner is driving the screen',
+  });
+});
+
 test('a step budget that is not a whole number from 1 is refused before any step', async () => {
   for (const maxSteps of [Number.NaN, Number.POSITIVE_INFINITY, 0, 2.5]) {
     const { ports, steps } = scripted({ pages: [form], answers: [] });
@@ -586,4 +634,30 @@ test('a step budget that is not a whole number from 1 is refused before any step
     );
     expect(steps).toEqual([]);
   }
+});
+
+test('a text model that fails is told apart from a goal that gives no value', async () => {
+  const failed = scripted({
+    pages: [form],
+    answers: [{ 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 }],
+  });
+  const outcome = await runSubgoal(
+    {
+      ...failed.ports,
+      write: async () => {
+        throw new Error('the text model stopped before answering');
+      },
+    },
+    { goal: 'Save the name Ada' }
+  );
+  expect(outcome.reason).toBe('text_failed');
+  expect(outcome.detail).toContain('stopped before answering');
+  const invalid = scripted({
+    pages: [form],
+    answers: [{ 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 }],
+    texts: [{ name: 'Ada' }],
+  });
+  expect(
+    (await runSubgoal(invalid.ports, { goal: 'Save the name Ada' })).reason
+  ).toBe('text_failed');
 });
