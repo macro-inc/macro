@@ -291,3 +291,34 @@ it('restarts read marking for cached navigation without remounting the body', ()
   });
   expect(markers.releases).toEqual(['a', 'b']);
 });
+
+it('marks nothing read while its host holds the read, and marks once released', () => {
+  markers.mounts.length = 0;
+  markers.releases.length = 0;
+  const [held, setHeld] = createSignal(true);
+  render(() => (
+    <EmailThreadLoadGate
+      threadId="a"
+      holdRead={held()}
+      notificationSource={
+        {} as EmailThreadLoadGateProps<string>['notificationSource']
+      }
+      result={{
+        data: () => 'cached',
+        error: () => undefined,
+        isPending: () => false,
+      }}
+      onRetry={() => {}}
+    >
+      <div data-testid="body" />
+    </EmailThreadLoadGate>
+  ));
+  // The thread shows, as a card of the Notifications feed shows it.
+  const body = screen.getByTestId('body');
+  expect(markers.mounts).toEqual([]);
+
+  // The reader opened it: the read goes ahead under the same body.
+  setHeld(false);
+  expect(markers.mounts).toEqual(['a']);
+  expect(screen.getByTestId('body')).toBe(body);
+});

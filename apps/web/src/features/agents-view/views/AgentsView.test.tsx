@@ -166,6 +166,14 @@ vi.mock('@components/app/mobile/float-regions/float-region-state', () => ({
   FloatRegions: { hostHeight: () => 0, registerScope: () => () => {} },
 }));
 vi.mock('@components/app/PreviewPanel', () => ({ PreviewPanel: () => null }));
+vi.mock('../primitives/open-agent-dm', () => ({
+  createOpenAgentDm: () => ({ open: vi.fn(), focusRequest: () => 0 }),
+}));
+vi.mock('./agent-dm-pane', () => ({
+  AgentDmPane: (props: { channelId: string }) => (
+    <div data-testid="dm-pane">{props.channelId}</div>
+  ),
+}));
 vi.mock('@components/app/previewTarget', () => ({
   previewBlockTarget: () => ({}),
 }));
@@ -1155,3 +1163,10 @@ it.each([
     expect(state.mounts).toEqual(['a']);
   }
 );
+
+it('shows an agent direct message in the main pane in place of a conversation', () => {
+  render(() => <AgentsView dmChannelId="channel-1" />);
+
+  expect(screen.getByTestId('dm-pane').textContent).toBe('channel-1');
+  expect(screen.queryByTestId('pane')).toBeNull();
+});

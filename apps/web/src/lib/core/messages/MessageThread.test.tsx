@@ -193,6 +193,28 @@ function openActions(view: ReturnType<typeof render>) {
 }
 
 describe('document message touch actions', () => {
+  it('starts with its reply input open only when the host asks for it', () => {
+    const closed = render(() => <MessageThread data={message} canWrite />);
+    expect(
+      closed.queryByRole('textbox', { name: 'Reply composer' })
+    ).toBeNull();
+    closed.unmount();
+
+    const open = render(() => (
+      <MessageThread data={message} canWrite replying />
+    ));
+    expect(open.getByRole('textbox', { name: 'Reply composer' })).toBeTruthy();
+    open.unmount();
+
+    // A reader who can't comment gets no input, asked for or not.
+    const readOnly = render(() => (
+      <MessageThread data={message} canWrite={false} replying />
+    ));
+    expect(
+      readOnly.queryByRole('textbox', { name: 'Reply composer' })
+    ).toBeNull();
+  });
+
   it('provides edit, delete, and copy-link actions outside a channel', async () => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,

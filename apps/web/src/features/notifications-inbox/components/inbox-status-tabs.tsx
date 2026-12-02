@@ -9,17 +9,21 @@ const statusOptions = () => [
   { value: 'unread' as const, label: t('notificationsInbox.statusUnread') },
 ];
 
-/** All and Unread, as the side panel's view tabs. */
+/**
+ * All and Unread, as the side panel's view tabs, or `inline` after a header's
+ * title, as wide as their labels.
+ */
 export function InboxStatusTabs(props: {
   status: InboxStatus;
   onChange: (status: InboxStatus) => void;
+  inline?: boolean;
   ref?: (element: HTMLElement) => void;
 }) {
   return (
     <Tabs
       ref={props.ref}
       aria-label={t('notificationsInbox.status')}
-      fullWidth
+      fullWidth={!props.inline}
       options={statusOptions()}
       value={props.status}
       onChange={props.onChange}

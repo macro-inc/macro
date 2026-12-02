@@ -1,6 +1,6 @@
 import { AGENT_CREATOR_ID } from '@app/features/agent-creator/agent-creator-content';
 import { AGENT_SCREEN_ROUTE_ID } from '@app/features/agent-screen/core/route';
-import { parseAgentsRoute } from '@app/features/agents-view/core/route';
+import { isAgentsWorkspaceRoute } from '@app/features/agents-view/core/route';
 import type { EventEditorInitialValues } from '@app/features/calendar/components/composer/event-form-model';
 import {
   DayDraftRangeContext,
@@ -237,7 +237,7 @@ export function resolveComponent(
           initialMeta: resolveInitialMeta('initiative-view', base.initialMeta),
         };
     }
-    if (parseAgentsRoute(name)) {
+    if (isAgentsWorkspaceRoute(name)) {
       const base = REGISTRY.get('agents');
       if (base) {
         return {

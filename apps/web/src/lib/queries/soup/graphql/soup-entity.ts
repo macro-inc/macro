@@ -19,7 +19,11 @@ import type {
   ProjectEntity,
   TeamEntity,
 } from '@entity';
-import { type GithubPullRequestLabel, toSubType } from '@entity/types/entity';
+import {
+  type GithubPullRequestLabel,
+  toSubType,
+  UNNAMED_AGENT_SESSION_NAME,
+} from '@entity/types/entity';
 import { notificationStateFromGraphql } from '@notifications/notification-state';
 import { mapGraphqlNotifications } from '@queries/notification/graphql/map-notification';
 import {
@@ -282,7 +286,7 @@ export function graphqlSoupEntity(
         ...row,
         notifications,
         type: 'agent_session',
-        name: row.name || 'Agent session',
+        name: row.name || UNNAMED_AGENT_SESSION_NAME,
         frecencyScore,
       } as AgentSessionEntity);
     })

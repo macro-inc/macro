@@ -6,8 +6,10 @@ import {
 } from '@app/components/view-shell';
 import { toEntityActionListState } from '@app/features/next-soup/actions';
 import { MaybeSoupEntityActionDrawerManager } from '@app/features/soup';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { enablePersonifiedAgents } from '@core/constant/featureFlags';
 import { unreadFilterFn } from '@entity/utils/filter';
 import { Key } from '@solid-primitives/keyed';
 import { Button, cn } from '@ui';
@@ -36,9 +38,14 @@ import type { AgentsPage } from '../../core/pages';
 import type { AgentConversationEntity } from '../../core/recent-conversations';
 import { createConversationList } from '../../primitives/conversation-list';
 import { useFavoriteConversationIdentities } from '../../primitives/favorite-conversations';
+import type { AgentRosterSource } from '../../queries/agent-roster-source';
 import { ConversationContextMenu } from '../shared/conversation-context-menu/conversation-context-menu';
 import { ConversationRow } from '../shared/conversation-row/conversation-row';
 import { focusConversationRow } from '../shared/conversation-row/focus-conversation-row';
+import {
+  PersonifiedAgents,
+  type PersonifiedAgentsProps,
+} from './personified-agents';
 
 export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   ownerId?: string;
@@ -50,6 +57,8 @@ export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   onCreateRoutine: () => void;
   modeForConversation: (conversation: AgentConversationEntity) => AgentsMode;
   activeConversationId?: string;
+  /** An agent's direct message shown in the main pane. */
+  activeDmChannelId?: string;
   search: string;
   conversations: AgentConversationEntity[];
   archived: AgentConversationEntity[];
@@ -66,10 +75,15 @@ export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   onRetry: () => void;
   onLoadMore: () => void;
   actions: ConversationActions;
+  /** The agents section's data; it renders only behind its flag. */
+  agents: Pick<PersonifiedAgentsProps, 'conversations' | 'onOpenAgentDm'> & {
+    source: AgentRosterSource;
+  };
 };
 
 export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
   const panel = useSplitPanelOrThrow();
+  const personifiedAgents = useFeatureFlag(enablePersonifiedAgents);
   const [searchOpen, setSearchOpen] = createSignal(false);
   const [conversationsOpen, setConversationsOpen] = createSignal(true);
   const [favoritesOpen, setFavoritesOpen] = createSignal(true);
@@ -199,14 +213,34 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
             onConversation={() => props.onOpenPage('new')}
           />
         </ViewSidebar.Primary>
+        {/* With the agents section the content scrolls as a whole, so the
+            section can show every agent and the lists below stay in reach. */}
         <ViewSidebar.Content
           ref={(element) => {
             rowsRoot = element;
           }}
           tabIndex={-1}
-          class="gap-2 overflow-hidden pt-2 outline-none"
+          class={cn(
+            'gap-2 pt-2 outline-none',
+            personifiedAgents().enabled ? 'overflow-y-auto' : 'overflow-hidden'
+          )}
           style={{ '--pinned-section-cap': pinnedSectionCap() }}
         >
+          <Show when={personifiedAgents().enabled}>
+            <PersonifiedAgents
+              roster={props.agents.source.roster()}
+              loading={props.agents.source.loading()}
+              availabilityLoading={props.agents.source.availabilityLoading()}
+              error={props.agents.source.error()}
+              conversations={props.agents.conversations}
+              onOpenAgentDm={props.agents.onOpenAgentDm}
+              activeDmChannelId={props.activeDmChannelId}
+              ownerId={props.ownerId}
+              search={props.search}
+              activeConversationId={props.activeConversationId}
+              onOpenEditor={() => props.onOpenPage('agents')}
+            />
+          </Show>
           <Show when={listState.waiting().length > 0}>
             <section
               class="flex min-h-0 max-h-(--pinned-section-cap) shrink-0 flex-col"
@@ -262,7 +296,8 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
                 'flex min-h-0 flex-col',
                 openPullRequestsOpen()
                   ? 'max-h-(--pinned-section-cap)'
-                  : 'shrink-0'
+                  : 'shrink-0',
+                personifiedAgents().enabled && 'shrink-0'
               )}
             >
               <CollapsibleSection.Header>
@@ -290,7 +325,9 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
             onOpenChange={setConversationsOpen}
             class={cn(
               'flex min-h-0 flex-col',
-              conversationsOpen() ? 'flex-1' : 'shrink-0'
+              conversationsOpen() ? 'flex-1' : 'shrink-0',
+              // Room for a few conversations however tall the agents grow.
+              personifiedAgents().enabled && conversationsOpen() && 'min-h-56'
             )}
           >
             <CollapsibleSection.Header>

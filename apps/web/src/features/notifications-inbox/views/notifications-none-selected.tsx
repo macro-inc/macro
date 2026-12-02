@@ -9,20 +9,27 @@ import { EmptyStatePanel } from '@ui';
 import { Show } from 'solid-js';
 
 /**
- * The preview with nothing chosen. With the list collapsed it keeps the top
- * bar, like Home's idle pane, so the shared toggle can bring the list back.
+ * The content area's top bar while the list is collapsed, like Home's idle
+ * pane, so the shared toggle can bring the list back.
  */
-export function NotificationsNoneSelected() {
+function CollapsedListTopBar() {
   const shell = useViewShell();
   return (
+    <Show when={shell.aside.isCollapsed() || shell.aside.isOverlay()}>
+      <ViewShell.TopBar>
+        <ViewSidebar.Title caret={false}>
+          {t('nav.notifications')}
+        </ViewSidebar.Title>
+      </ViewShell.TopBar>
+    </Show>
+  );
+}
+
+/** The preview with nothing chosen, under the collapsed list's top bar. */
+export function NotificationsNoneSelected() {
+  return (
     <>
-      <Show when={shell.aside.isCollapsed() || shell.aside.isOverlay()}>
-        <ViewShell.TopBar>
-          <ViewSidebar.Title caret={false}>
-            {t('nav.notifications')}
-          </ViewSidebar.Title>
-        </ViewShell.TopBar>
-      </Show>
+      <CollapsedListTopBar />
       <EmptyStatePanel
         centered
         class="min-h-0 flex-1"

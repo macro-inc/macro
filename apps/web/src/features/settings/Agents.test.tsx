@@ -1569,6 +1569,35 @@ describe('Agents', () => {
     expect(agentSettingsRequest()).toBeUndefined();
   });
 
+  it('opens the create form on a draft another form handed over', async () => {
+    requestCreateAgent('in-memory', {
+      name: 'Release Writer',
+      instructions: 'Write the release notes.',
+      share: 'Private',
+      apps: 'selected',
+    });
+
+    render(() => <Agents {...agentsPageProps} />);
+
+    const dialog = screen.getByRole('region', { name: 'New agent' });
+    expect(within(dialog).getByPlaceholderText('Bug fixer')).toHaveProperty(
+      'value',
+      'Release Writer'
+    );
+    expect(within(dialog).getByLabelText('@tag')).toHaveProperty(
+      'value',
+      'release-writer'
+    );
+    expect(
+      within(dialog).getByRole('radio', { name: 'In Macro' })
+    ).toHaveProperty('checked', true);
+    // The draft arrives for the settings only this page has, so they are open.
+    expect(
+      within(dialog).getByRole('radio', { name: /Specific apps/ })
+    ).toHaveProperty('checked', true);
+    expect(agentSettingsRequest()).toBeUndefined();
+  });
+
   it('offers registered macrod harnesses in the harness picker', () => {
     harnessMocks.query.data = [MACROD_HARNESS];
 

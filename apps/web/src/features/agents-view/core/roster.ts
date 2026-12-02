@@ -34,6 +34,7 @@ export type PersistedAgentLike = {
     description?: string | null;
     avatar_url?: string | null;
     created_by?: string | null;
+    created_at?: string | null;
     owner?:
       | { type: 'user'; user_id: string }
       | { type: 'team'; team_id: string }
@@ -76,6 +77,8 @@ export type RosterAgent = {
   /** Where it runs, as a person would say it, and whether that is reachable. */
   runtime: { label: string; connected: boolean };
   ownerId?: string;
+  /** When a saved agent was made, as epoch millis; absent when unknown. */
+  createdAt?: number;
   /** Why it cannot be started from the composer right now, when it cannot. */
   unavailableReason?: string;
   /**
@@ -186,6 +189,12 @@ function availability(
   return {};
 }
 
+function createdAtMillis(createdAt: string | null | undefined) {
+  if (!createdAt) return undefined;
+  const millis = Date.parse(createdAt);
+  return Number.isNaN(millis) ? undefined : millis;
+}
+
 function persistedAgent(
   agent: PersistedAgentLike,
   input: RosterInput
@@ -226,6 +235,7 @@ function persistedAgent(
       agent.bot.owner?.type === 'user'
         ? agent.bot.owner.user_id
         : (agent.bot.created_by ?? undefined),
+    createdAt: createdAtMillis(agent.bot.created_at),
     offline: disconnected,
     poweredOff,
     needsRuntimeAccess,

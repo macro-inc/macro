@@ -1068,6 +1068,25 @@ row keeps its toggle in place as Hide (beside the Hide under its last
 notification), hovering a row swaps its time for Mark done without moving
 anything, and an open stack leaves the other rows undimmed, on phones too.
 
+Its `feed.browser.e2e.ts` opens the fixture's `?feed` page, the view with
+`enable-notifications-feed` on, whose cards embed the app's own components
+over synthetic data (`browser-test/feed-fixture.tsx`): one centered column of
+cards with no list beside it and each row's rail (Mark done, Open, More)
+outside its card, only the cards near view mounted, the arrows moving from
+card to card and Enter showing one with the keyboard in its channel input, a
+rail's Mark done and `e` after pressing a card marking the row done, the More
+menu (Copy Link, Open in new split, the mute submenu, Mark Unread on a read
+email), a conversation's card with the channel's hover menu and a thread
+answered in place, an email's card with its collapsed and open messages and
+its draft, a comment's card with its thread and, once shown, its document, a
+project embedded in its card, the same feed in a narrow split and in the dark
+theme, and no feed on a phone or with the flag off. One test scrolls through
+every card and checks that nothing was marked seen or read (no row, no
+message's notifications, no write to any service), that no read-receipt pixel
+or remote image of the unread mail was requested, and that no channel or
+document was told to the gateway as open
+(`NOTIFICATIONS_FEED_SCREENSHOT_DIR` saves its screenshots).
+
 Its `reaction-avatar.browser.e2e.ts` (the view's `?reaction` page) adds a
 reaction from someone new to a row already on screen, on desktop and phone:
 the row's avatar follows its newest reactor along with its name
@@ -1107,6 +1126,13 @@ Gate automatic message notification reads on the actual message element
 intersecting the visible scroll area, excluding floating chrome and background
 tabs. Share visibility observers per thread list, including standalone threads;
 never treat virtualized overscan or a visible thread parent as seeing its replies.
+A surface that shows messages before the reader opened them (a card of the
+Notifications feed) wraps them in `MessageReadVisibilityProvider` with `held`:
+while it is true no message under it counts as seen, however visible, and the
+threads inside share the hold (`mark-message-notifications.test.tsx`). A
+message thread also tracks its parent (`useMessageSubscription`), which lists
+the reader among the parent's live viewers; such a surface holds that too with
+`UntrackedMessagesProvider` and reads again with `refreshMessageThreads`.
 The backend-free desktop/phone/tablet regression is
 `bunx playwright test --config src/features/notifications/browser-test/playwright.config.ts`.
 
@@ -1687,6 +1713,12 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   opens. Keep email mailbox writes in `queries/email/read-state.ts` with the
   owning inbox, and keep channel/external-message visibility policies separate.
   Ready document/chat/PR/email details mark read on mount for direct links.
+  A host that shows an email thread before the reader opened it (a card of
+  the Notifications feed) passes `EmailThreadLoadGate` `holdRead`: its read
+  marker waits until the hold clears. It passes the thread view
+  `holdOpenSignals` too: rendering a message loads Macro's read-receipt pixel
+  and the mail's remote images, which tell the sender it was opened, and held
+  neither loads (`email-thread/primitives/open-signals.ts`).
   Calendar grid selections and links mark the canonical event, excluding team projections.
 - Target modern projects as `initiative` / `INITIATIVE` for entity-wide
   notification writes; reserve `project` / `PROJECT` for legacy Drive folders.

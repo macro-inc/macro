@@ -850,6 +850,16 @@ export const enableUnifiedNotifications = defineFlag({
   default: onInDev,
 });
 
+// Desktop Notifications is one centered feed of cards, one per row, each with
+// the notification's content and a reply box, in place of the list and its
+// preview pane. A prototype: on in dev, PostHog decides elsewhere; override
+// with VITE_ENABLE_NOTIFICATIONS_FEED.
+export const enableNotificationsFeed = defineFlag({
+  key: 'enable-notifications-feed',
+  env: 'ENABLE_NOTIFICATIONS_FEED',
+  default: onInDev,
+});
+
 // Keep navigation numbers off in every environment while unread counts are
 // being investigated. Unified unread dots continue to use the subscription.
 export const enableNavigationUnreadCounts = defineFlag({
@@ -865,6 +875,17 @@ export const enableNavigationUnreadCounts = defineFlag({
 export const enableAgentWork = defineFlag({
   key: 'enable-agent-work',
   env: 'ENABLE_AGENT_WORK',
+  default: onInDev,
+});
+
+/**
+ * Prototype: the viewer's agents as people at the top of the desktop Agents
+ * sidebar, each opening its direct message. On in dev builds (local, dev and
+ * PR previews) so the design can be reviewed there; PostHog decides elsewhere.
+ */
+export const enablePersonifiedAgents = defineFlag({
+  key: 'enable-personified-agents',
+  env: 'ENABLE_PERSONIFIED_AGENTS',
   default: onInDev,
 });
 

@@ -48,6 +48,8 @@ const state = vi.hoisted(() => ({
   workspace: vi.fn(),
   content: undefined as (() => { type: string; id: string }) | undefined,
   selected: vi.fn(),
+  dm: vi.fn(),
+  personified: { enabled: false, loading: false },
 }));
 
 vi.mock('@app/lib/split-router', async (importOriginal) => ({
@@ -77,13 +79,21 @@ vi.mock('@components/app/split-layout/split-router/app-route-shell', () => ({
     return null;
   },
 }));
+vi.mock('@app/lib/analytics/posthog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@app/lib/analytics/posthog')>()),
+  useFeatureFlag: () => () => state.personified,
+}));
 vi.mock('./agents-view-skeleton', () => ({ AgentsViewSkeleton: () => null }));
 vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => state.touch,
 }));
 vi.mock('./views/AgentsView', () => ({
-  AgentsView: (props: { route?: { conversation: { id: string } } }) => {
+  AgentsView: (props: {
+    route?: { conversation: { id: string } };
+    dmChannelId?: string;
+  }) => {
     state.workspace(props.route);
+    state.dm(props.dmChannelId);
     createEffect(() => state.selected(props.route?.conversation.id));
     return <div data-testid="conversation-list" />;
   },
@@ -95,6 +105,7 @@ beforeEach(() => {
   state.width = 390;
   state.routeId = 'agents';
   state.content = undefined;
+  state.personified = { enabled: false, loading: false };
 });
 afterEach(cleanup);
 
@@ -129,6 +140,7 @@ it('keeps a wide touch conversation in the Agents workspace instead of redirecti
     )
   );
   expect(state.redirect).not.toHaveBeenCalled();
+  expect(state.dm).not.toHaveBeenCalledWith('channel-1');
 });
 
 // Use the production route definitions and outlet so a missing mountKey really remounts the source owner.
@@ -192,3 +204,50 @@ it.each([false, true])(
     }
   }
 );
+
+it('shows an agent direct message beside the sidebar with the prototype on', () => {
+  state.width = 1000;
+  state.personified = { enabled: true, loading: false };
+  state.routeId = 'agents-session~agent-dms~channel-1';
+  render(() => (
+    <Suspense fallback={null}>
+      <AgentsRouteView />
+    </Suspense>
+  ));
+
+  expect(state.dm).toHaveBeenCalledWith('channel-1');
+  expect(state.redirect).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['the prototype is off', false, { enabled: false, loading: false }],
+  ['the layout is a phone', true, { enabled: true, loading: false }],
+])('opens the channel itself when %s', (_reason, phone, personified) => {
+  state.touch = phone;
+  state.width = phone ? 390 : 1000;
+  state.personified = personified;
+  state.routeId = 'agents-session~agent-dms~channel-1';
+  render(() => (
+    <Suspense fallback={null}>
+      <AgentsRouteView />
+    </Suspense>
+  ));
+
+  expect(state.redirect).toHaveBeenCalledWith(
+    { type: 'channel', id: 'channel-1' },
+    true
+  );
+});
+
+it('waits for the flag before deciding where a direct message opens', () => {
+  state.width = 1000;
+  state.personified = { enabled: false, loading: true };
+  state.routeId = 'agents-session~agent-dms~channel-1';
+  render(() => (
+    <Suspense fallback={null}>
+      <AgentsRouteView />
+    </Suspense>
+  ));
+
+  expect(state.redirect).not.toHaveBeenCalled();
+});

@@ -572,6 +572,33 @@ the shimmer.
   you, Favorites, Open PRs) do not stop pagination from filling Conversations,
   even when their sections are collapsed.
   The section stays hidden when empty.
+  With `enable-personified-agents` (a prototype, on in dev builds and PR
+  previews), an **Agents** section leads the desktop sidebar, above Waiting on you: one row per saved
+  agent (the viewer's own and the team's; Macro and Cursor are not listed) with
+  its picture, name, and one line from its newest conversation, most recently
+  active agent first. The badge on the picture sums that agent's loaded
+  conversations: Waiting on you, then Working, then Unread, else Idle; a reply
+  being written in the agent's direct message also reads as Working, and the
+  agent's newest message there becomes the line. Clicking a row opens the
+  agent's direct message in the main pane (`/app/agents/dm/<channel id>`), with
+  the sidebar still on the left and the row selected: the same channel view as
+  in Chat, with its header and one-line input. Five agents show before an **N more**
+  row, which expands in place to every agent while the sidebar content scrolls,
+  its **Show fewer** row pinned to the sidebar's bottom;
+  sidebar search filters agents by name and hides the section when none match.
+  The header's **+** and the empty row open the **New agent** dialog: a banner
+  and face with **Color** swatches and a **Background type** switch (Waves,
+  Dunes, Orbit), **Name** with its @tag shown inside the field, **What it
+  does**, and one card of rows: **Runs** (In Macro, In Cursor, On your
+  machine), **Who can use it** (Only you, Team), **Apps** (Your connected apps,
+  Specific apps…) and **Advanced**. Specific apps… and Advanced open the full
+  agent editor with the draft carried over. **Create agent** saves with the
+  editor's defaults and opens the new agent's direct message with focus in its
+  input. The new agent's face is saved as its picture (unless one was
+  uploaded), so @mentions, messages and comments show the same face; your own
+  agents that have no picture get theirs the next time the section loads. The
+  picked colour and background are otherwise remembered in the browser only.
+  Phone and tablet lists show none of this.
   Desktop rows are one line: a status glyph, the title, and a PR or branch icon.
   The working glyph is the transcript's rotating five-dot plus; idle is an outline
   ring, unread is blue, and failed is a red five-dot ×. Session titles keep normal

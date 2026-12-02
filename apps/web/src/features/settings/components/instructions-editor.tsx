@@ -10,6 +10,10 @@ export function AgentInstructionsEditor(props: {
   disabled?: boolean;
   placeholder?: string;
   class?: string;
+  /** The field's accessible name; "Instructions" unless a form calls it otherwise. */
+  label?: string;
+  /** About three lines tall before it grows, for a short form. */
+  compact?: boolean;
 }) {
   const initialMarkdown = untrack(() => props.markdown);
   let connected = false;
@@ -63,11 +67,11 @@ export function AgentInstructionsEditor(props: {
         disabled={props.disabled}
         placeholder={props.placeholder}
         portalScope="local"
-        class="min-h-40 text-sm leading-6 [&_[data-markdown-editable]]:min-h-full [&_[data-markdown-editable]]:outline-none"
+        class={`${props.compact ? 'min-h-18' : 'min-h-40'} text-sm leading-6 [&_[data-markdown-editable]]:min-h-full [&_[data-markdown-editable]]:outline-none`}
         refFn={(element) => {
           editable = element;
           element.setAttribute('role', 'textbox');
-          element.setAttribute('aria-label', 'Instructions');
+          element.setAttribute('aria-label', props.label ?? 'Instructions');
           element.setAttribute('aria-multiline', 'true');
           element.setAttribute('aria-disabled', String(!!props.disabled));
         }}
