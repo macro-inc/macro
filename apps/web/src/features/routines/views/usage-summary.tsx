@@ -134,7 +134,12 @@ export function UsageSummary(props: UsageSummaryProps) {
     <div class="@container/usage mx-auto grid w-full max-w-[56rem] gap-6 px-6 pb-10 pt-6 @max-[560px]/usage:px-4">
       <header class="grid gap-1">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h2 class="text-2xl font-semibold text-ink">
+          {/* Takes focus when the summary replaces what had it. */}
+          <h2
+            tabIndex={-1}
+            data-usage-summary-heading
+            class="text-2xl font-semibold text-ink outline-none"
+          >
             {t('routineUsage.summary')}
           </h2>
           <Tabs

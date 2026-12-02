@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { onElementConnect } from '@core/util/onElementConnect';
 import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
 import type { RunTotal } from '@service-scheduled-action/generated/schemas';
 import { Button, cn, Tabs } from '@ui';
@@ -509,6 +510,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
       )
     );
   let list: HTMLDivElement | undefined;
+  let pinned: HTMLDivElement | undefined;
   // Focus on a fold row holds its newest run on the page, so newer runs
   // never take the row from under focus or a press.
   const trackFocus = (event: FocusEvent) => {
@@ -548,6 +550,20 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
     (
       marked('data-run-id', first) ?? marked('data-fold-key', fold?.key)
     )?.focus();
+  };
+  // On a narrow pane the summary replaces the list, hiding the row that
+  // opened it (or a chip on another tab did), so focus moves to its heading;
+  // beside the list, the row keeps it.
+  const focusSummary = (pane: HTMLElement) => {
+    const active = document.activeElement;
+    const lost =
+      !active ||
+      active === document.body ||
+      (active instanceof HTMLElement && active.getClientRects().length === 0);
+    if (lost)
+      pane
+        .querySelector<HTMLElement>('[data-usage-summary-heading]')
+        ?.focus();
   };
   // Shift opens a run's conversation in a new split, as other lists do.
   const choose = (
@@ -646,6 +662,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
               {(usage) => (
                 // Above the filters beside a run; under them on narrow panes.
                 <div
+                  ref={pinned}
                   class={cn(
                     '-order-1 border-b border-edge-muted pb-2 @max-[720px]/runs:order-none @max-[720px]/runs:border-b-0 @max-[720px]/runs:pb-0',
                     !selected() && !summaryOpen() && 'mx-auto w-full max-w-3xl'
@@ -767,12 +784,20 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
       </div>
       <Show when={summaryOpen() && props.usage}>
         {(usage) => (
-          <div class="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div
+            ref={(pane) => onElementConnect(pane, () => focusSummary(pane))}
+            class="min-h-0 min-w-0 flex-1 overflow-y-auto"
+          >
             <Button
               variant="ghost"
               size="sm"
               class="mx-3 mt-3 hidden @max-[720px]/runs:inline-flex"
-              onClick={() => usage().onSummaryOpen(false)}
+              onClick={() => {
+                usage().onSummaryOpen(false);
+                // Back leaves with the summary, so focus returns to the row
+                // that opens it.
+                pinned?.querySelector('button')?.focus();
+              }}
             >
               <CaretLeftIcon class="size-4" />
               {t('routineUsage.back')}

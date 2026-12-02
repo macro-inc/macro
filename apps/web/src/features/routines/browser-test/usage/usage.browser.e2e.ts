@@ -156,7 +156,23 @@ for (const theme of THEMES) {
       page,
     }, info) => {
       await open(page, { tab: 'history' }, theme);
-      await page.getByRole('button', { name: /Usage summary/ }).click();
+      const pinned = page.getByRole('button', { name: /Usage summary/ });
+      // From the keyboard: a phone's summary replaces the list and takes
+      // focus, Back hands it to the row again; beside the list the row
+      // keeps it.
+      await pinned.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByText('Total usage')).toBeVisible();
+      if (isPhone(info)) {
+        await expect(
+          page.getByRole('heading', { name: 'Usage summary' })
+        ).toBeFocused();
+        await page
+          .getByRole('button', { name: 'Runs & Usage', exact: true })
+          .click();
+        await expect(pinned).toBeFocused();
+        await pinned.click();
+      } else await expect(pinned).toBeFocused();
       await expect(page.getByText('Total usage')).toBeVisible();
       const heaviest = page
         .getByRole('heading', { name: 'Heaviest runs' })
