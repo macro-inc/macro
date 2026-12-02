@@ -130,14 +130,15 @@ list doesn't have yet reads every joined channel's name from the server
 (`walkCurrentJoinedChannels` in `queries/channel/joined-names.ts`, span
 `search.channel_names.read`), once per account and login
 (`channelKeys.joinedNames`, which login resets) and per stretch of loading,
-and once that answers a name it lacks is missing. A sender or an
-`in:` name alone goes to the service, which searches the mail it reaches
-(`from:me`, `in:travel`); an `in:` name alone that is one of the person's
+and once that answers a name it lacks is missing. An `in:` name alone
+goes to the service, which searches the mail it reaches (`in:travel`), and
+so does a sender alone, which also lists their channel messages and the
+call segments they spoke, newest first (`from:me`, `type:channel from:me`,
+`in:#launch from:me`, with minus words or not); an `in:` name alone that is one of the person's
 channels lists through the feed as `in:#` alone does, without its Mail label
 (`searchServiceText`). A name that is one of Mail's views is that view first:
 `in:inbox` stays Mail's Inbox beside a channel named Inbox, which `in:#Inbox`
-names, and the suggestions offer. A sender beside `type:channel` or `in:#` with no word
-waits for one. A minus before a word or quoted phrase
+names, and the suggestions offer. A minus before a word or quoted phrase
 (`budget -draft`) leaves out every result holding it, the name matches below
 included; minus words alone wait for a word, as an operator still being typed
 does, unless the search is of email alone. Opening Search on a tag writes
