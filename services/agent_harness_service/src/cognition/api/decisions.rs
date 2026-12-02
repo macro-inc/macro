@@ -135,7 +135,9 @@ pub async fn decide(
         (status = 401, description = "Unauthorized"),
         (status = 402, description = "AI allowance exhausted", body = DecisionErrorBody),
         (status = 413, description = "HTTP body exceeds 384 KiB"),
-        (status = 500, description = "Every decision of the batch failed", body = DecisionErrorBody),
+        (status = 500, description = "Every decision of the batch failed in its task", body = DecisionErrorBody),
+        (status = 502, description = "Every decision of the batch failed: the classifier could not produce a valid result", body = DecisionErrorBody),
+        (status = 503, description = "Every decision of the batch failed: decision capacity, provider, or usage validation unavailable", body = DecisionErrorBody),
         (status = 504, description = "No decision of the batch answered by the deadline", body = DecisionErrorBody),
     )
 )]

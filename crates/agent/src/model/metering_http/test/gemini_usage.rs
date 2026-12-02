@@ -596,6 +596,106 @@ async fn gemini_tools_are_held_back_only_when_their_signatures_were_lost() {
     }
 }
 
+/// A call to a tool the turn doesn't have makes Rig roll its response back
+/// to that call and ask again. The request that asks again carries only part
+/// of the response, which must still carry the response's signature: Gemini
+/// rejects the request when the turn's first call goes unsigned.
+#[tokio::test]
+async fn a_response_rolled_back_at_an_unknown_tool_keeps_its_signature() {
+    use crate::AgentLoop;
+    use crate::model::{gemini::GeminiModel, types::Model};
+    use ai_usage::NoOpUsageRecorder;
+
+    let missing = |id: &str| json!({"id": id, "name": "missing", "args": {"name": "x"}});
+    let lookup = |id: &str| json!({"id": id, "name": "lookup", "args": {"name": "x"}});
+    // (case, the first response's calls, the calls the retry sends back)
+    let cases = [
+        (
+            "unknown first",
+            vec![missing("call-a"), lookup("call-b")],
+            vec![missing("call-a")],
+        ),
+        (
+            "unknown second",
+            vec![lookup("call-a"), missing("call-b"), lookup("call-c")],
+            vec![lookup("call-a"), missing("call-b")],
+        ),
+    ];
+    for (case, calls, sent) in cases {
+        let model = "google/gemini-4-hydrogen";
+        // Gemini streams each parallel call in its own event, signs only the
+        // first, and ends with an empty text part.
+        let mut events = String::new();
+        for (index, call) in calls.iter().enumerate() {
+            let mut part = json!({"functionCall": call});
+            if index == 0 {
+                part["thoughtSignature"] = json!("YQ==");
+            }
+            let event = json!({"candidates":[{"content":{"role":"model","parts":[part]}}]});
+            events.push_str(&format!("data: {event}\n\n"));
+        }
+        let stop = json!({"candidates":[{"content":{"role":"model","parts":[{"text":""}]},"finishReason":"STOP"}]});
+        events.push_str(&format!("data: {stop}\n\n"));
+        let done = json!({"candidates":[{"content":{"role":"model","parts":[{"text":"done"}]},"finishReason":"STOP"}]});
+        let transport = Transport::new(format!("data: {done}\n\n"));
+        transport
+            .remaining
+            .lock()
+            .unwrap()
+            .push_back(Bytes::from(events));
+        let replay = started(model, vec![]);
+        let client = Arc::new(replay_client(transport.clone(), model, replay.clone()));
+        let gemini = GeminiModel::new(Model::try_from(model).unwrap(), client);
+        let effects = Arc::new(AtomicUsize::new(0));
+        let owner =
+            macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|user@example.com")
+                .unwrap();
+        let mut session = AgentLoop::new(Arc::new(NoOpUsageRecorder))
+            .with_model(model)
+            .test_with_gemini_replay(replay.clone())
+            .test_session(
+                Arc::new(
+                    AsyncToolCollection::<Arc<AtomicUsize>>::new()
+                        .add_tool::<Lookup, Arc<AtomicUsize>>(),
+                ),
+                Arc::new(effects.clone()),
+                "system",
+                UsageContext::new(AiFeature::AgentSession, owner),
+                gemini.completion(),
+            )
+            .await;
+        let mut stream = session
+            .send_message(vec![rig_core::message::Message::user("look up")])
+            .await
+            .unwrap();
+        let mut reply = String::new();
+        while let Some(part) = stream.next().await {
+            if let crate::StreamPart::Content(text) = part.unwrap() {
+                reply.push_str(&text);
+            }
+        }
+        assert_eq!(reply, "done", "{case}");
+        // The rolled-back response's calls never ran.
+        assert_eq!(effects.load(Ordering::SeqCst), 0, "{case}");
+        let bodies = transport.bodies.lock().unwrap();
+        assert_eq!(bodies.len(), 2, "{case}");
+        let parts = &bodies[1]["contents"][1]["parts"];
+        let mut expected: Vec<Value> = sent
+            .iter()
+            .map(|call| json!({"functionCall": call}))
+            .collect();
+        expected[0]["thoughtSignature"] = json!("YQ==");
+        assert_eq!(parts, &Value::Array(expected), "{case}");
+        let results = bodies[1]["contents"][2]["parts"].as_array().unwrap();
+        let ids: Vec<_> = results
+            .iter()
+            .map(|part| part["functionResponse"]["id"].clone())
+            .collect();
+        let sent_ids: Vec<_> = sent.iter().map(|call| call["id"].clone()).collect();
+        assert_eq!(ids, sent_ids, "{case}");
+    }
+}
+
 #[test]
 fn gemini_replay_reduces_provider_errors_to_safe_diagnostics() {
     assert!(gemini_finish_reason_is_known("STOP"));

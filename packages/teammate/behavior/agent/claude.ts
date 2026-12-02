@@ -20,6 +20,7 @@ import type { Guard } from './guard.ts';
 import { packagedPlugin } from './skills.ts';
 import { passthrough, type Trace } from './trace.ts';
 import {
+  capabilityServer,
   capabilityTools,
   endedEntry,
   mainLoopHeader,
@@ -33,8 +34,6 @@ import {
   wakePrompt,
 } from './wake.ts';
 
-/** The name of the agent's own MCP server, which no server it is given may take. */
-export const capabilityServer = 'agent';
 const server = capabilityServer;
 
 /**

@@ -11,6 +11,7 @@ import type { hydrateCredentialChangedEvent } from './hydrate/credential';
 import type { hydrateDocumentEvent } from './hydrate/document';
 import type { hydrateMessageEvent } from './hydrate/message';
 import type { hydrateUserEvent } from './hydrate/user';
+import type { MacroEvents } from './receiver';
 
 /** A webhook delivery body, exactly as Macro serializes it. */
 export type MacroEvent = WebhookEvent;
@@ -40,15 +41,27 @@ type HydratedEvent =
   | ReturnType<typeof hydrateMessageEvent>
   | ReturnType<typeof hydrateUserEvent>;
 
+/** Telemetry delivered beside an event, never part of its payload. */
+export type EventTrace = {
+  /**
+   * A W3C trace context in the trace of the request that published the
+   * event, so a handler's work can continue it. Sent on
+   * {@link MacroEvents.listen} streams only to agent teammates; other
+   * listeners, persisted webhook deliveries and older servers leave it out.
+   * Unvalidated: check its shape before trusting it.
+   */
+  traceparent?: string;
+};
+
 /**
  * What a handler receives, per event: the raw `metadata` plus the ORM handles
- * named by that event's ids.
+ * named by that event's ids, and its {@link EventTrace}.
  *
  * Handles are free to construct and load lazily, so hydrating every event costs
  * nothing until a handler reads a field or calls a method on one.
  */
 export type EventMap = {
-  [E in EventName]: Extract<HydratedEvent, { event_type: E }>;
+  [E in EventName]: Extract<HydratedEvent, { event_type: E }> & EventTrace;
 };
 
 export type EventHandler<E extends EventName> = (

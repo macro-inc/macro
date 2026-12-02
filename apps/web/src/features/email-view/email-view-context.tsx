@@ -26,6 +26,7 @@ import { t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
 import {
   createSearchParams,
+  type NavigationResult,
   useMatches,
   useNavigate,
   usePane,
@@ -53,6 +54,7 @@ import { createAssertedContextProvider } from '@core/context/createContext';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
+import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { listTagOptions } from '@property/tags/list-tag-options';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import { useEmailInboxLabels } from '@queries/email/label-names';
@@ -243,8 +245,12 @@ export type EmailViewContext = {
        * the thread, this split stays active so its keys keep working.
        */
       keepActive?: boolean;
+      /** The thread takes the keyboard once it is on screen here. */
+      takeKeyboard?: boolean;
     }
   ) => boolean;
+  /** Whether another split already shows the thread, so it can't open here. */
+  threadShownElsewhere: (threadId: string) => boolean;
   /**
    * The thread the list last opened (a row, the cursor beside the reading
    * pane, or the reader's next and previous), a new value each time; links,
@@ -253,6 +259,12 @@ export type EmailViewContext = {
   openedFromList: Accessor<{ id: string } | undefined>;
   /** Records a list row opened without `openThread`, in a new split. */
   recordListOpen: (threadId: string) => void;
+  /**
+   * The thread that takes the keyboard once it is on screen, beside the list
+   * or in its place; `undefined` cancels a request.
+   */
+  threadFocusRequest: Accessor<string | undefined>;
+  requestThreadFocus: (threadId: string | undefined) => void;
   closeThread: () => void;
   navigateToList: () => Promise<void>;
   isSidebarSectionOpen: (id: string) => boolean;
@@ -665,11 +677,29 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
   const [openedFromList, setOpenedFromList] = createSignal<{ id: string }>();
   const recordListOpen = (threadId: string) =>
     setOpenedFromList({ id: threadId });
+  const [threadFocusRequest, setFocusRequestSignal] = createSignal<string>();
+  let focusRequests = 0;
+  const setThreadFocusRequest = (threadId: string | undefined) => {
+    focusRequests += 1;
+    setFocusRequestSignal(threadId);
+  };
+  // A navigation that never shows the thread here (refused, or handed to the
+  // split already showing it) leaves no request for a later visit to take,
+  // unless a later open has asked again since.
+  const dropFocusRequestUnlessShown = async (
+    request: number,
+    navigation: NavigationResult | Promise<NavigationResult>
+  ) => {
+    const result = await navigation;
+    if (result.status !== 'cancelled' && result.status !== 'activated') return;
+    if (focusRequests === request) setThreadFocusRequest(undefined);
+  };
   const openThread = (
     thread: EmailThreadTarget,
     options?: EntityDetailNavigationOptions & {
       replace?: boolean;
       keepActive?: boolean;
+      takeKeyboard?: boolean;
     }
   ) => {
     // A view that has left its split never navigates it again.
@@ -694,21 +724,25 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
       .find((row) => row.kind === 'entity' && row.entity.id === thread.id);
     if (row?.kind === 'entity')
       markRowNotificationsSeenOnOpen(row.entity, notificationSource);
+    if (options?.takeKeyboard) setThreadFocusRequest(thread.id);
+    const navigation = navigate(
+      { route: emailThreadRoute, params: { threadId: thread.id } },
+      {
+        replace: options?.replace,
+        search: {
+          [composeDraftSearch.namespace]: {},
+          [emailDetailSearch.namespace]: {},
+          [emailTabSearch.namespace]: emailTabSearchCodec.serialize({
+            tab: state.tab,
+            savedView: tabSearch.savedView,
+          }),
+        },
+      }
+    );
     fireAndForget(
-      navigate(
-        { route: emailThreadRoute, params: { threadId: thread.id } },
-        {
-          replace: options?.replace,
-          search: {
-            [composeDraftSearch.namespace]: {},
-            [emailDetailSearch.namespace]: {},
-            [emailTabSearch.namespace]: emailTabSearchCodec.serialize({
-              tab: state.tab,
-              savedView: tabSearch.savedView,
-            }),
-          },
-        }
-      ),
+      options?.takeKeyboard
+        ? dropFocusRequestUnlessShown(focusRequests, navigation)
+        : navigation,
       'email-view'
     );
     return true;
@@ -933,6 +967,23 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     closeThread();
     setState('facets', reconcile(normalizeFacetSelection(facets)));
   };
+  // Written in place, without closing the open thread: nothing the person did.
+  useDropDeletedTags({
+    selected: () => state.facets.tags ?? [],
+    remove: (deleted) =>
+      setState(
+        'facets',
+        reconcile(
+          normalizeFacetSelection({
+            ...state.facets,
+            tags: (state.facets.tags ?? []).filter(
+              (id) => !deleted.includes(id)
+            ),
+          })
+        )
+      ),
+    enabled: () => !savedViewActive(),
+  });
   const setFilters = (filters: Partial<EmailListFilters>) => {
     closeThread();
     batch(() => {
@@ -1080,8 +1131,12 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     selectedThread,
     composing,
     openThread,
+    threadShownElsewhere: (threadId: string) =>
+      selectPreview.shownElsewhere({ type: 'email', id: threadId }),
     openedFromList,
     recordListOpen,
+    threadFocusRequest,
+    requestThreadFocus: (threadId) => setThreadFocusRequest(threadId),
     closeThread,
     navigateToList: () => navigateToList(tabSearch.savedView),
     isSidebarSectionOpen,

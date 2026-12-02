@@ -80,6 +80,17 @@ function createPanel(): HTMLDivElement {
  * A list in the first split with keyboard focus on one of its rows, and the
  * document open in the second split.
  */
+/**
+ * The person presses the row: the browser sends the press, then focuses
+ * what was pressed. Only focus that follows a press or key takes activation.
+ */
+function pressAndFocus(row: HTMLElement) {
+  row.dispatchEvent(
+    new MouseEvent('pointerdown', { bubbles: true, button: 0 })
+  );
+  row.focus();
+}
+
 function mountListBesideDocument() {
   const view = createRoot((disposeRoot) => {
     dispose = disposeRoot;
@@ -119,7 +130,7 @@ function mountListBesideDocument() {
   // The second split opened last, so it starts active; the press on the row
   // then gives the list focus and activation.
   vi.advanceTimersByTime(IDLE_MS);
-  view.row.focus();
+  pressAndFocus(view.row);
   vi.advanceTimersByTime(IDLE_MS);
   expect(view.manager.activeSplitId()).toBe(view.listId);
   return view;

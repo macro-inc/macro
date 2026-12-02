@@ -38,13 +38,15 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `identity`  | Know who it is, from what its owner told it                             | nothing                             |
 | `later`     | Hand itself longer tasks to do in a run of their own                    | nothing                             |
 | `people`    | Remember the people it talks with, in its private state                 | nothing                             |
-| `heartbeat` | Schedules, its own clock, and changing its own code (`commit`, `land`)  | nothing                             |
+| `heartbeat` | Schedules, its own clock, and landing changes to its own code (`land`)  | nothing                             |
 | `git`       | Its own commits and pushes, Conventional Commit messages (`status`, `diff`, `commit`, `push`, `history`) | nothing |
 | `tools`     | Its credentials, by name                                                | nothing                             |
 | `secrets`   | The team's vault: search, copy a field or TOTP code to the clipboard, create and update, request access; never a value | `enable-agent-teammates` and `enable-passwords-v1` for the agent's creator; `xclip` and `timeout` on the computer |
+| `vaultCredentials` | Use a vault item as an API token in its own code: https calls, sockets, listeners that wake it per message; the value stays in its running process and goes only to the item's pinned hosts | `enable-agent-teammates` and `enable-passwords-v1` on the agent's creator (enforced by the vault) |
 | `calls`     | Join, place and leave Macro calls with a voice; post in a call's chat   | nothing (speech is Macro's gateway) |
-| `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, screenshot | `chromium` on the computer, `DISPLAY` |
+| `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, save a token a page shows to the vault (`saveToVault`), screenshot | `chromium` on the computer, `DISPLAY` |
 | `mailbox`   | Its own email address: read its mailbox, send and reply from it | nothing (Macro makes the mailbox on first use) |
+| `migrations` | Answer the brain migrations its runtime suggests for its repository (`MIGRATIONS.md`): apply, adapt or decline, asking its owner first | nothing |
 | `telemetry` | Its own recent spans: what ran, how long it took, what failed | nothing |
 
 An area whose credentials are missing stays quiet: nothing fails, and the
@@ -95,8 +97,9 @@ agent (Claude Code, with its charter and who it is as its system prompt) only
 when it is needed.
 
 A run that answers a message only talks. Anything longer the agent hands to
-itself (`doLater`) and is woken for on its own. Every wake ends with a commit
-of this repository, a pull of its remote's `main` with `--rebase`, and a push.
+itself (`doLater`) and is woken for on its own. It commits and pushes its own
+changes as it goes (`git`'s `commit` and `push`); the library commits only
+what it writes itself (jobs, digests, its areas' records).
 
 What a run may spend is capped, per run and per day of its owner, by
 `budgetUsdPerRun` and `budgetUsdPerDay` in `agent.json` (5 and 50 USD unless

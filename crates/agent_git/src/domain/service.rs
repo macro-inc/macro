@@ -604,7 +604,7 @@ where
         let Some(listing) = self
             .adapters
             .store
-            .job_digests(agent_user_id)
+            .job_files(agent_user_id)
             .await
             .map_err(internal)?
         else {

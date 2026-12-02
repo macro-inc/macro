@@ -84,8 +84,10 @@ See `eval/README.md` for read-only local quality and latency evaluation.
 - `cargo test -p universal_input` from the repository root with `SQLX_OFFLINE`
   unset.
 - `just check`.
-- With model credentials configured, run the opt-in prompt regression with
-  `cargo test -p universal_input search_query_excludes_consumed_filters -- --ignored`.
+- With model credentials configured, run the opt-in prompt regressions with
+  `cargo test -p universal_input search_query_excludes_consumed_filters -- --ignored`
+  and `cargo test -p universal_input document_search_reads_its_author -- --ignored`
+  (the second checks the composed extractor and each adapter on its own).
 - `python3 -m unittest discover -s crates/universal_input/eval -p 'test_*.py'`
   checks the baseline comparison logic without calling providers.
 - With model credentials configured, measure the thread due date's quality with

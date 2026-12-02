@@ -18,6 +18,7 @@ import {
   diagnosisLimits,
   diagnosisRequest,
   recovers,
+  withinLimits,
 } from '../diagnosis.ts';
 import {
   type CapabilityFailed,
@@ -115,6 +116,47 @@ const wakeEnd = (wakeId: string, at: Temporal.Instant): SpanRecord => ({
   ...scriptRun(wakeId, at, 'unset'),
   spanId: `wake-${wakeId}`,
   name: wakeSpan,
+});
+
+test('the one guard: once per kind in its window, a daily count, and the budget', () => {
+  const limits = {
+    sameEvery: Temporal.Duration.from({ hours: 1 }),
+    perDay: 2,
+    spentShare: 0.8,
+  };
+  const facts = {
+    limits,
+    same: [],
+    all: [],
+    now: start,
+    dayBegan: start.subtract({ hours: 5 }),
+    spent: 0,
+    perDayUsd: 10,
+  };
+  expect(withinLimits(facts)).toEqual({ kind: 'go' });
+  expect(
+    withinLimits({ ...facts, same: [start.subtract({ minutes: 30 })] })
+  ).toEqual({ kind: 'skip', why: 'recent' });
+  expect(
+    withinLimits({ ...facts, same: [start.subtract({ minutes: 90 })] })
+  ).toEqual({ kind: 'go' });
+  expect(
+    withinLimits({
+      ...facts,
+      all: [start.subtract({ hours: 2 }), start.subtract({ hours: 3 })],
+    })
+  ).toEqual({ kind: 'skip', why: 'daily' });
+  // Yesterday's don't count.
+  expect(
+    withinLimits({
+      ...facts,
+      all: [start.subtract({ hours: 6 }), start.subtract({ hours: 7 })],
+    })
+  ).toEqual({ kind: 'go' });
+  expect(withinLimits({ ...facts, spent: 8 })).toEqual({
+    kind: 'skip',
+    why: 'budget',
+  });
 });
 
 test('a script that worked in the same wake, after the failure, recovers it', () => {
