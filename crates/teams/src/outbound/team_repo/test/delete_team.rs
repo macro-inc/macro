@@ -87,6 +87,37 @@ async fn delete_team_held_by_an_import_write_fails_retryably(
     Ok(())
 }
 
+/// Hold `team`'s row as an import write does, in a transaction of its own,
+/// returning it with its backend.
+async fn hold_team_row(
+    pool: &Pool<Postgres>,
+    team: Uuid,
+) -> anyhow::Result<(sqlx::Transaction<'static, Postgres>, i32)> {
+    let mut import = pool.begin().await?;
+    sqlx::query!("SELECT id FROM team WHERE id = $1 FOR KEY SHARE", team)
+        .fetch_one(&mut *import)
+        .await?;
+    let pid = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *import)
+        .await?;
+    Ok((import, pid))
+}
+
+/// Whether the team delete now waits on `holder`'s lock.
+async fn delete_waits_on(pool: &Pool<Postgres>, holder: i32) -> anyhow::Result<bool> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM pg_stat_activity
+               WHERE datname = current_database() AND wait_event_type = 'Lock'
+                 AND query LIKE '%DELETE FROM team%'
+                 AND $1 = ANY (pg_blocking_pids(pid))
+           ) AS "waiting!""#,
+        holder
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("teams", "team_grants"))
@@ -96,52 +127,53 @@ async fn delete_team_behind_a_rolling_stream_of_import_writes_fails_retryably(
 ) -> anyhow::Result<()> {
     let team_repo = TeamRepositoryImpl::new(pool.clone());
     let team_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")?;
-    // Import writes keep arriving, each holding the team row for longer than
-    // the gap to the next, so the row is never free and every single lock
-    // wait is shorter than the lock timeout.
-    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let holders = tokio::spawn({
-        let pool = pool.clone();
-        let stop = stop.clone();
-        async move {
-            let mut writes = tokio::task::JoinSet::new();
-            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                let pool = pool.clone();
-                writes.spawn(async move {
-                    let mut import = pool.begin().await.unwrap();
-                    sqlx::query!("SELECT id FROM team WHERE id = $1 FOR KEY SHARE", team_id)
-                        .fetch_optional(&mut *import)
-                        .await
-                        .unwrap();
-                    tokio::time::sleep(std::time::Duration::from_millis(2350)).await;
-                    import.commit().await.unwrap();
-                });
-                tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-            }
-            writes.join_all().await;
-        }
-    });
-    // The first holder has the row before the delete starts.
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-
+    // Import writes take turns on the team row: each next one holds it
+    // before the last lets go, so the row is never free, and the delete
+    // waits on each only briefly, far below the lock timeout.
+    let (mut held, mut holder) = hold_team_row(&pool, team_id).await?;
     let started = tokio::time::Instant::now();
-    let deleted = tokio::time::timeout(
-        std::time::Duration::from_secs(90),
-        team_repo.delete_team(&ClearedTeam::assume_cleared(team_id, Vec::new())),
-    )
-    .await;
-    stop.store(true, std::sync::atomic::Ordering::Relaxed);
-    holders.await?;
+    let cleared = ClearedTeam::assume_cleared(team_id, Vec::new());
+    let delete = team_repo.delete_team(&cleared);
+    let pool_ref = &pool;
+    let rotate = async move {
+        let pool = pool_ref;
+        let mut handoffs = 0_u32;
+        loop {
+            while !delete_waits_on(pool, holder).await? {
+                anyhow::ensure!(
+                    started.elapsed() < std::time::Duration::from_secs(60),
+                    "the delete stopped waiting on the holder"
+                );
+            }
+            let (next, next_holder) = hold_team_row(pool, team_id).await?;
+            held.commit().await?;
+            (held, holder) = (next, next_holder);
+            handoffs += 1;
+            if started.elapsed() > std::time::Duration::from_secs(90) {
+                anyhow::bail!("the delete kept waiting through {handoffs} handoffs");
+            }
+        }
+    };
+    let deleted = tokio::select! {
+        deleted = delete => deleted,
+        rotated = rotate => return rotated,
+    };
+    let elapsed = started.elapsed();
 
-    let deleted = deleted.expect("the delete kept waiting behind the stream");
+    // Busy from the statement's 30-second deadline, not a single wait's
+    // five-second lock timeout.
     assert!(
         matches!(deleted, Err(TeamError::Busy)),
         "a starved delete must fail retryably: {deleted:?}"
     );
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(60),
-        "the delete waited {:?}",
-        started.elapsed()
+        elapsed >= std::time::Duration::from_secs(30)
+            && elapsed < std::time::Duration::from_secs(45),
+        "the delete gave up after {elapsed:?}"
     );
+    let team = sqlx::query_scalar!("SELECT count(*) FROM team WHERE id = $1", team_id)
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(team, Some(1), "a refused delete leaves the team");
     Ok(())
 }
