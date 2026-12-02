@@ -6,7 +6,7 @@ explicit Nix invocation. See also [Rust development](rust.md).
 
 ## Locate the schema and owner
 
-- MacroDB migrations live in [`crates/macro_db_client/migrations/`](../../crates/macro_db_client/migrations/).
+- MacroDB migrations live in [`crates/macro_db_client/migrations/`](../../crates/macro_db/macro_db_client/migrations/).
   Check the owning crate's migrations/recipes before assuming another database
   uses the same setup.
 - Inspect migrations or use the [dump-schema skill](../../.agents/skills/dump-schema/SKILL.md)

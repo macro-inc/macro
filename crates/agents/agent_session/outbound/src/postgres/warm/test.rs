@@ -165,7 +165,7 @@ async fn migration_preserves_old_writers_and_stages_dm_visibility(pool: PgPool) 
         .execute(&pool)
         .await
         .unwrap();
-    sqlx::raw_sql(include_str!("../../../../../../macro_db_client/migrations/20261015022720_separate_warm_session_lifecycle.up.sql"))
+    sqlx::raw_sql(include_str!("../../../../../../macro_db/macro_db_client/migrations/20261015022720_separate_warm_session_lifecycle.up.sql"))
         .execute(&pool).await.unwrap();
     let before = sqlx::query!("SELECT id, list_hidden, for_warming FROM agent_session ORDER BY id")
         .fetch_all(&pool)
@@ -216,7 +216,7 @@ async fn migration_preserves_old_writers_and_stages_dm_visibility(pool: PgPool) 
     // Once the old reapers are gone, the domain policy backfills both contexts.
     // It writes `visibility`, which a later migration adds and keeps
     // `list_hidden` in step with.
-    sqlx::raw_sql(include_str!("../../../../../../macro_db_client/migrations/20261022031656_agent_session_source_and_visibility.sql"))
+    sqlx::raw_sql(include_str!("../../../../../../macro_db/macro_db_client/migrations/20261022031656_agent_session_source_and_visibility.sql"))
         .execute(&pool).await.unwrap();
     let repo = test_repo(&pool);
     agent_session_core::list_visibility::SessionListPolicy {

@@ -36,7 +36,7 @@ fn user() -> MacroUserIdStr<'static> {
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     fixtures("test/initiatives.sql"),
@@ -131,7 +131,7 @@ async fn initiatives_access_cursor_and_hydration(pool: PgPool) -> anyhow::Result
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     fixtures("test/initiatives.sql"),
@@ -206,7 +206,7 @@ async fn initiative_listing_and_candidate_gate_share_access_rules(
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     fixtures("test/initiatives.sql"),

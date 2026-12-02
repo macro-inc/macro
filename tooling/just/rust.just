@@ -121,7 +121,7 @@ setup_test_envs:
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/agents/scheduled_action/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/notifications/notification_db_client/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/notifications/notification/outbound/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/macro_db_client/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/macro_db/macro_db_client/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/email/email_db_client/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_refresh_handler/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/comms_db_client/.env
@@ -177,8 +177,8 @@ setup_test_envs:
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_service/.env
 
 setup_macrodb:
-    just crates/macro_db_client/create_db
-    just crates/macro_db_client/migrate_db
+    just crates/macro_db/macro_db_client/create_db
+    just crates/macro_db/macro_db_client/migrate_db
 
 initialize_dbs: setup_macrodb
 
@@ -187,4 +187,4 @@ initialize_dbs: setup_macrodb
 # nothing to apply. Every database created on this server afterwards gets the schema
 # too, so only run it against a Postgres dedicated to one checkout, such as CI's.
 setup_test_template:
-    cd crates/macro_db_client && sqlx migrate run --database-url {{ replace(DATABASE_URL, "/macrodb", "/template1") }}
+    cd crates/macro_db/macro_db_client && sqlx migrate run --database-url {{ replace(DATABASE_URL, "/macrodb", "/template1") }}

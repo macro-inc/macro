@@ -62,10 +62,10 @@ may_depend_on = ["types", "engines"]
 name = "client"
 paths = [
   "crates/client/**",
-  "crates/item_filter_index",
-  "crates/predicate_index",
-  "crates/soup_filter_cache_adapter",
-  "crates/soup_filter_projection",
+  "crates/search/item_filter_index",
+  "crates/clients/predicate_index",
+  "crates/search/soup_filter_cache_adapter",
+  "crates/search/soup_filter_projection",
 ]
 may_depend_on = ["types", "client"]
 may_depend_on_packages = ["agent_fold"]
@@ -74,8 +74,8 @@ may_depend_on_packages = ["agent_fold"]
 [[layer]]
 name = "domain"
 paths = [
-  "crates/macro_db_client",
-  "crates/macro_db_migrator",
+  "crates/macro_db/macro_db_client",
+  "crates/macro_db/macro_db_migrator",
   "crates/agents/**",
   "crates/ai/**",
   "crates/billing/**",

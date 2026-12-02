@@ -151,7 +151,7 @@ async fn grouped(
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -381,7 +381,7 @@ async fn check_pages(
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -485,7 +485,7 @@ async fn property_date_ranges_keep_full_totals_and_missing_bucket(
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -531,7 +531,7 @@ async fn grouped_property_pages_cross_missing_values_in_both_directions(
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -604,7 +604,7 @@ async fn deleted_options_use_the_empty_group_and_live_options_follow_display_ord
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"

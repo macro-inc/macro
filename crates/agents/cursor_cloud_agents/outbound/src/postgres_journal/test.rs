@@ -18,7 +18,7 @@ async fn append_is_ordered_fenced_and_session_scoped(pool: PgPool) {
          CREATE TABLE external_agent_session(agent_session_id uuid PRIMARY KEY REFERENCES agent_session(id));",
     ).execute(&pool).await.unwrap();
     sqlx::raw_sql(include_str!(
-        "../../../../../macro_db_client/migrations/20260906060601_cursor_session_replay.up.sql"
+        "../../../../../macro_db/macro_db_client/migrations/20260906060601_cursor_session_replay.up.sql"
     ))
     .execute(&pool)
     .await
@@ -140,13 +140,13 @@ async fn append_is_ordered_fenced_and_session_scoped(pool: PgPool) {
     assert_eq!(count, 0);
 
     sqlx::raw_sql(include_str!(
-        "../../../../../macro_db_client/migrations/20260906060601_cursor_session_replay.down.sql"
+        "../../../../../macro_db/macro_db_client/migrations/20260906060601_cursor_session_replay.down.sql"
     ))
     .execute(&pool)
     .await
     .unwrap();
     sqlx::raw_sql(include_str!(
-        "../../../../../macro_db_client/migrations/20260906060601_cursor_session_replay.up.sql"
+        "../../../../../macro_db/macro_db_client/migrations/20260906060601_cursor_session_replay.up.sql"
     ))
     .execute(&pool)
     .await

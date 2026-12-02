@@ -129,7 +129,7 @@ async fn grouped(
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -164,7 +164,7 @@ async fn name_pages_are_alphabetical_regardless_of_case(pool: PgPool) -> anyhow:
 /// punctuation and page the other way.
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -202,7 +202,7 @@ async fn name_pages_follow_icu_root_order(pool: PgPool) -> anyhow::Result<()> {
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -239,7 +239,7 @@ async fn grouped_name_pages_rank_within_their_bin(pool: PgPool) -> anyhow::Resul
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"

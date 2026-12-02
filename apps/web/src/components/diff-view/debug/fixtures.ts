@@ -138,7 +138,7 @@ export const SAMPLE_FILES: DiffFile[] = [
     patchOmitted: false,
   },
   {
-    path: 'crates/macro_db_client/migrations/20260914042311_agent_session_archived_index.sql',
+    path: 'crates/macro_db/macro_db_client/migrations/20260914042311_agent_session_archived_index.sql',
     kind: 'added',
     additions: 5,
     deletions: 0,

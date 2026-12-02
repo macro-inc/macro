@@ -7,7 +7,7 @@ use sqlx::{PgPool, types::Uuid};
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../macro_db/macro_db_client/fixtures",
         scripts("message_annotations")
     )
 )]
@@ -49,7 +49,7 @@ async fn test_edit_pdf_free_comment_anchor_success(pool: PgPool) {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../macro_db/macro_db_client/fixtures",
         scripts("message_annotations")
     )
 )]
@@ -85,7 +85,7 @@ async fn test_edit_pdf_free_comment_anchor_not_found(pool: PgPool) {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../macro_db/macro_db_client/fixtures",
         scripts("message_annotations")
     )
 )]
@@ -124,7 +124,7 @@ async fn test_edit_pdf_free_comment_anchor_invalid_permissions(pool: PgPool) {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../macro_db/macro_db_client/fixtures",
         scripts("message_annotations")
     )
 )]
@@ -163,7 +163,7 @@ async fn test_edit_pdf_free_comment_anchor_no_update_attempt(pool: PgPool) {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../macro_db/macro_db_client/fixtures",
         scripts("message_annotations")
     )
 )]

@@ -3869,7 +3869,7 @@ async fn property_write_opensearch() -> opensearch_client::OpensearchClient {
 /// Freshness reads `outcome:indexed`, so a property write that changes nothing
 /// in the index, because the entity's type has no search index or the entity
 /// is not indexed yet, must not count as one.
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn property_writes_that_change_nothing_indexed_are_not_counted_as_indexed(
     pool: sqlx::PgPool,
 ) {

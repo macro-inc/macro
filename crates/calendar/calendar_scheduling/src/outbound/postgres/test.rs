@@ -18,19 +18,19 @@ async fn setup(pool: &PgPool) {
     .await
     .unwrap();
     sqlx::raw_sql(include_str!(
-        "../../../../../macro_db_client/migrations/20260918164303_calendar_scheduling.sql"
+        "../../../../../macro_db/macro_db_client/migrations/20260918164303_calendar_scheduling.sql"
     ))
     .execute(pool)
     .await
     .unwrap();
     sqlx::raw_sql(include_str!(
-        "../../../../../macro_db_client/migrations/20260918175703_scheduling_recovery.sql"
+        "../../../../../macro_db/macro_db_client/migrations/20260918175703_scheduling_recovery.sql"
     ))
     .execute(pool)
     .await
     .unwrap();
     sqlx::raw_sql(include_str!(
-        "../../../../../macro_db_client/migrations/20261119171842_scheduling_booking_processing.up.sql"
+        "../../../../../macro_db/macro_db_client/migrations/20261119171842_scheduling_booking_processing.up.sql"
     ))
     .execute(pool)
     .await

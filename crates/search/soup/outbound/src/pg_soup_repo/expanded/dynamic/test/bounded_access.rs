@@ -259,7 +259,7 @@ fn only_id_bounded_arms_check_access_after_their_filters() {
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -291,7 +291,7 @@ async fn named_documents_keep_their_access_order_and_pages(pool: PgPool) -> anyh
 /// A grant to someone else gives the viewer nothing.
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     fixtures(path = ".", scripts("other_user_grant")),
@@ -307,7 +307,7 @@ async fn named_documents_ignore_other_sources_grants(pool: PgPool) -> anyhow::Re
 /// document.
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     fixtures(path = ".", scripts("chat_typed_grant")),
@@ -323,7 +323,7 @@ async fn named_documents_ignore_grants_for_other_entity_types(pool: PgPool) -> a
 /// viewer's own id.
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     fixtures(path = ".", scripts("team_grant")),
@@ -338,7 +338,7 @@ async fn named_documents_honor_team_grants(pool: PgPool) -> anyhow::Result<()> {
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -352,7 +352,7 @@ async fn named_documents_page_by_view_time_like_the_semi_join(pool: PgPool) -> a
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -370,7 +370,7 @@ async fn named_documents_page_by_view_or_update_time_like_the_semi_join(
 /// important documents: non-tasks, and tasks assigned to the viewer.
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     fixtures(path = ".", scripts("fenced_shapes")),
@@ -389,7 +389,7 @@ async fn named_important_documents_match_the_semi_join(pool: PgPool) -> anyhow::
 /// a notified document the viewer cannot see stays out.
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     fixtures(path = ".", scripts("fenced_shapes")),
@@ -421,7 +421,7 @@ async fn named_notified_documents_match_the_semi_join(pool: PgPool) -> anyhow::R
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     fixtures(path = ".", scripts("fenced_shapes")),
@@ -437,7 +437,7 @@ async fn named_documents_without_frecency_match_the_semi_join(pool: PgPool) -> a
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
