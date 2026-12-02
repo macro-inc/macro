@@ -18,6 +18,7 @@ import {
 import {
   clearTaskSubmission,
   createTaskSubmissionList,
+  resendsSubmission,
   submitTaskDraft,
   taskSubmissionDraftStorage,
   taskSubmissionKey,
@@ -555,11 +556,14 @@ export function createTaskComposer(
       setErrorMessage('Please give this task a title');
       return;
     }
-    // The create sends this id, so sending a recovered draft again returns the
-    // task its first send made. A draft saved before ids were UUIDv7 keeps its
-    // id for storage and is created under a new one.
-    const id = recovered?.id ?? taskCreateId();
-    const createId = taskCreateId(id);
+    // The create sends this id, so a recovered draft sent again unchanged
+    // returns the task its first send made. One the person edited, or one
+    // saved before ids were UUIDv7, goes out under a new id: the server would
+    // return the earlier task for the old one and drop the edits.
+    const replaysSend =
+      recovered !== undefined &&
+      resendsSubmission(recovered, draftSnapshot(), sharesWithTeam());
+    const id = replaysSend ? recovered.id : taskCreateId();
     if (
       queryClient.isMutating({ mutationKey: taskSubmissionKey(draftOwner, id) })
     )
@@ -597,6 +601,9 @@ export function createTaskComposer(
           if (!draftSessionActive || currentUserId() !== draftOwner)
             return null;
           started = true;
+          // The draft now waits under the new id it is sent with.
+          if (recovered && recovered.id !== id)
+            clearTaskSubmission(draftOwner, recovered.id);
           return (props.createTask ?? createTaskWithProperties)(
             taskTitle,
             taskContent,
@@ -607,7 +614,7 @@ export function createTaskComposer(
                 upsertToHistoryMutation.mutate(params);
             },
             {
-              id: createId,
+              id,
               shareWithTeam: sharing,
               pinnedPropertyDefinitionIds,
               showFailureToast: false,
@@ -649,7 +656,9 @@ export function createTaskComposer(
       pendingSplit?.cancel();
       toast.failure('Task creation was not confirmed', {
         subtext:
-          'Your draft is saved on this device. Sending it again will not make a second task.',
+          recovered && !replaysSend
+            ? 'Your draft is saved on this device. An earlier send may have created it: check Tasks before sending it again.'
+            : 'Your draft is saved on this device. Sending it again will not make a second task.',
         actions: [{ label: 'Recover draft', onClick: () => recoverDraft(id) }],
       });
       return;

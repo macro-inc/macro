@@ -50,6 +50,7 @@ import {
 } from '@queries/contacts/recipient-source';
 import { useUpsertToHistoryMutation } from '@queries/history/history';
 import { useSendMessageMutation } from '@queries/messages/mutations';
+import { taskCreateId } from '@queries/task-create';
 import type { LexicalEditor } from 'lexical';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -263,6 +264,20 @@ export function createInputActions(
       return selectedAgent()?.unavailableReason;
   };
   const emailDrafts = new Map<string, SubmissionDraft>();
+  // A task retried unchanged goes out under the id its last send used, so a
+  // retry after a lost response returns the task that send made. An edited
+  // retry goes out under a new id: the server would return the earlier task
+  // for the old one and drop the edits.
+  const taskSends = new Map<string, { payload: string; id: string }>();
+  const taskSendId = (submissionId: string, payload: string) => {
+    const last = taskSends.get(submissionId);
+    const id =
+      last?.payload === payload
+        ? last.id
+        : taskCreateId(last ? undefined : submissionId);
+    taskSends.set(submissionId, { payload, id });
+    return id;
+  };
   // Each submission saves into one draft and keeps it until the submission
   // succeeds. A new draft is saved under a handle the client mints, which the
   // service maps to one row, so a save retried after a lost response lands on
@@ -401,14 +416,20 @@ export function createInputActions(
         const properties = taskFields.values(f).values;
         const definitions = await taskFields.createDefinitions();
         assertQueryAccount(account);
+        const id = taskSendId(
+          input.id,
+          JSON.stringify([f.title, f.body, properties])
+        );
         const created = await createTaskWithProperties(
           f.title,
           f.body,
           Object.entries(properties),
           definitions,
-          (p) => history.mutate(p)
+          (p) => history.mutate(p),
+          { id }
         );
         if (!created) throw new Error('Could not create the task');
+        taskSends.delete(input.id);
         return {
           message: 'Task created',
           open: openDocument(created.documentId),

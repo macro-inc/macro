@@ -2,6 +2,7 @@
 import type { PropertyApiValues } from '@property/types';
 import { QueryClient } from '@tanstack/solid-query';
 import { createComputed, createRoot } from 'solid-js';
+import { v7 as uuidv7 } from 'uuid';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   loadTaskComposerDraft,
@@ -10,6 +11,7 @@ import {
 import {
   createTaskSubmissionList,
   loadTaskSubmissions,
+  resendsSubmission,
   submitTaskDraft,
   type TaskComposerSubmission,
 } from './taskComposerSubmissions';
@@ -331,4 +333,21 @@ it('recovers Markdown when an older editor envelope is malformed', async () => {
   const recovered = loadTaskSubmissions('alice')[0];
   expect(recovered.draft.editorState).toBeUndefined();
   expect(recovered.draft.content).toBe('Keep this description');
+});
+
+it('reuses the id of a send only when the draft is sent again unchanged', () => {
+  const sent = { ...submission, id: uuidv7() };
+  expect(resendsSubmission(sent, sent.draft, false)).toBe(true);
+  expect(
+    resendsSubmission(sent, { ...sent.draft, title: ' Offline task ' }, false)
+  ).toBe(true);
+  expect(
+    resendsSubmission(sent, { ...sent.draft, title: 'Edited' }, false)
+  ).toBe(false);
+  expect(
+    resendsSubmission(sent, { ...sent.draft, propertyValues: {} }, false)
+  ).toBe(false);
+  expect(resendsSubmission(sent, sent.draft, true)).toBe(false);
+  // Saved before ids were UUIDv7: its earlier send chose no id of ours.
+  expect(resendsSubmission(submission, submission.draft, false)).toBe(false);
 });

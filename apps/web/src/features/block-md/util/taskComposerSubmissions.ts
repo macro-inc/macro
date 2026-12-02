@@ -1,4 +1,6 @@
+import { deepEqual } from '@core/util/compareUtils';
 import { Telemetry } from '@macro-inc/observability';
+import { isTaskCreateId } from '@queries/task-create';
 import type { QueryClient } from '@tanstack/solid-query';
 import { createSignal, onCleanup } from 'solid-js';
 import { taskSubmissionSchema } from './taskComposerDraftSchema';
@@ -147,4 +149,23 @@ export async function submitTaskDraft<T extends { documentId: string }>(
       })
       .execute(undefined);
   });
+}
+
+/**
+ * Whether sending `current` repeats what `submission` last sent under its id,
+ * so the create can reuse that id: the server returns the task the earlier
+ * send made. A draft saved before ids were UUIDv7 never does.
+ */
+export function resendsSubmission(
+  submission: TaskComposerSubmission,
+  current: Pick<TaskComposerDraft, 'title' | 'content' | 'propertyValues'>,
+  shareWithTeam: boolean
+): boolean {
+  return (
+    isTaskCreateId(submission.id) &&
+    current.title.trim() === submission.draft.title.trim() &&
+    current.content.trim() === submission.draft.content.trim() &&
+    deepEqual(current.propertyValues, submission.draft.propertyValues) &&
+    shareWithTeam === submission.shareWithTeam
+  );
 }
