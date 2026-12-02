@@ -21,7 +21,10 @@ import {
   type CreateProjectCommandItem,
   newProjectCommand,
 } from './project-items';
-import { useEntitySearch } from './queries/entity-search';
+import {
+  type CommandServiceSearchSource,
+  useEntitySearch,
+} from './queries/entity-search';
 import { sameRankInput } from './rank-command-search-items';
 import { getCommandLastUsedAt } from './recency';
 import { CommandState } from './state';
@@ -362,6 +365,11 @@ export function useCommandItems(
       search: Accessor<string>,
       active: Accessor<boolean>
     ) => CommandContactSource;
+    /** Names from the search service while the cache isn't answering. */
+    serviceSearch?: (
+      search: Accessor<string>,
+      active: Accessor<boolean>
+    ) => CommandServiceSearchSource;
   }
 ) {
   const showSearchRow = options?.showSearchRow ?? true;
@@ -386,6 +394,7 @@ export function useCommandItems(
     enabled: entityEnabled,
     excludeEmails: true,
     contactDiscovery: options?.contactDiscovery,
+    serviceSearch: options?.serviceSearch,
   });
   const categoryItems = (): CommandMenuItem[] => {
     if (

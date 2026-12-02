@@ -1,5 +1,6 @@
 import type {
   Bucket,
+  EntityItem,
   QuickAccessItem,
   QuickAccessList,
   QuickAccessListOptions,
@@ -7,7 +8,11 @@ import type {
 import type { CommandWithInfo } from '@core/hotkey/getCommands';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useEntitySearch } from './queries/entity-search';
+import {
+  CACHE_SEARCH_BUDGET_MS,
+  type CommandServiceSearchSource,
+  useEntitySearch,
+} from './queries/entity-search';
 import type { CategoryFilter } from './types';
 import { useCommandItems } from './useCommandItems';
 
@@ -80,12 +85,19 @@ afterEach(() => {
   dispose?.();
   mocks.goTo = [];
 });
-function setup(query = '') {
+function setup(
+  query = '',
+  serviceSearch?: (
+    search: () => string,
+    active: () => boolean
+  ) => CommandServiceSearchSource
+) {
   return createRoot((cleanup) => {
     dispose = cleanup;
     const [items, setItems] = createSignal<QuickAccessItem[]>([]);
     const [loading, setLoading] = createSignal(true);
     const [searching, setSearching] = createSignal(false);
+    const [error, setError] = createSignal<unknown>();
     const [category, setCategory] = createSignal<CategoryFilter>('all');
     const [entityMode, setEntityMode] = createSignal(false);
     const [scope, setScope] = createSignal<CommandWithInfo[]>([]);
@@ -98,17 +110,19 @@ function setup(query = '') {
       totalCount: () => items().length,
       hasMore: () => false,
       isLoadingMore: () => false,
-      error: () => undefined,
+      error,
       loadMore: async () => {},
     };
     const result = useCommandItems(() => query, category, {
       searchActive: () => true,
+      serviceSearch,
     });
     return {
       result,
       setItems,
       setLoading,
       setSearching,
+      setError,
       setCategory,
       setEntityMode,
       setScope,
@@ -167,6 +181,107 @@ describe('command menu entity loading', () => {
     const { result, setSearching } = setup();
     setSearching(true);
     expect(result.isSearchingEntities()).toBe(false);
+  });
+
+  /** A search service stub: what it was asked, and the names it answers. */
+  function serviceStub() {
+    const [answer, setAnswer] = createSignal<EntityItem[]>();
+    const asked: string[] = [];
+    let active: () => boolean = () => false;
+    const source = (
+      search: () => string,
+      isActive: () => boolean
+    ): CommandServiceSearchSource => {
+      active = isActive;
+      return {
+        items: () => {
+          if (!isActive()) return [];
+          asked.push(search());
+          return answer() ?? [];
+        },
+        isLoading: () => isActive() && answer() === undefined,
+      };
+    };
+    return { source, setAnswer, asked, active: () => active() };
+  }
+
+  const channel: EntityItem = {
+    id: 'battlefield',
+    kind: 'entity',
+    bucket: 'channel',
+    searchText: 'battlefield',
+    sortTimestamp: 1,
+    timestamps: {},
+    data: {
+      id: 'battlefield',
+      type: 'channel',
+      name: 'battlefield',
+      ownerId: 'owner',
+      channelType: 'public',
+    },
+  };
+
+  it('lists the search service names once the cache misses its budget for a typed search', () => {
+    vi.useFakeTimers();
+    try {
+      const service = serviceStub();
+      const { result, setSearching, setCategory } = setup(
+        'battlefield',
+        service.source
+      );
+      setSearching(true);
+      vi.advanceTimersByTime(CACHE_SEARCH_BUDGET_MS - 1);
+      expect(service.active()).toBe(false);
+      expect(result.items().some((item) => item.kind === 'entity')).toBe(false);
+
+      vi.advanceTimersByTime(1);
+      expect(service.active()).toBe(true);
+      // Still waiting on both: the notice stays.
+      expect(result.isSearchingEntities()).toBe(true);
+
+      service.setAnswer([channel]);
+      expect(
+        result
+          .items()
+          .filter((item) => item.kind === 'entity')
+          .map((item) => item.id)
+      ).toEqual(['battlefield']);
+      expect(service.asked.at(-1)).toBe('battlefield');
+      // The service has answered for the late cache.
+      expect(result.isSearchingEntities()).toBe(false);
+
+      // A category that doesn't hold channels leaves its rows out.
+      setCategory('documents');
+      expect(result.items().some((item) => item.id === 'battlefield')).toBe(
+        false
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks the search service at once when the cache fails a typed search', () => {
+    const service = serviceStub();
+    const { setError } = setup('battlefield', service.source);
+    expect(service.active()).toBe(false);
+    setError(new Error('owner handoff blocked'));
+    expect(service.active()).toBe(true);
+  });
+
+  it('leaves the search service alone while the cache answers in time', () => {
+    vi.useFakeTimers();
+    try {
+      const service = serviceStub();
+      const { setSearching, setItems } = setup('battlefield', service.source);
+      setSearching(true);
+      vi.advanceTimersByTime(CACHE_SEARCH_BUDGET_MS / 2);
+      setItems([channel]);
+      setSearching(false);
+      vi.advanceTimersByTime(CACHE_SEARCH_BUDGET_MS * 2);
+      expect(service.active()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('distinguishes loading from a settled empty entity category', () => {
