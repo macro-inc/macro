@@ -176,3 +176,16 @@ describe('Passwords JWT signing key', () => {
     ).toEqual([]);
   });
 });
+
+describe('Passwords JWT signing key names', () => {
+  test('match what openbao-ci grants the DSS role of each environment', async () => {
+    const { documentStorageRoleArn, jwtSigningKeyAlias } = await import(
+      './jwt-signing-key'
+    );
+    expect(jwtSigningKeyAlias('prod')).toBe('alias/passwords-jwt-prod');
+    expect(documentStorageRoleArn('prod')).toBe(
+      'arn:aws:iam::569036502058:role/cloud-storage-service-role-prod'
+    );
+    expect(documentStorageRoleArn('dev')).toBe(DSS_ROLE);
+  });
+});

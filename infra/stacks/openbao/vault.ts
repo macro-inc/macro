@@ -22,6 +22,11 @@ import { BASE_NAME, DURABLE, HTTPS_PORT, TAGS } from './constants';
 import { createNetwork, ZONES } from './network';
 import { LAUNCH_HOOK_NAME, renderNodeUserData } from './node-bootstrap';
 import {
+  createSnapshotStorage,
+  SNAPSHOT_PREFIX,
+  snapshotBucketName,
+} from './snapshots';
+import {
   API_PORT,
   CLUSTER_PORT,
   CLUSTER_TAG_KEY,
@@ -79,6 +84,11 @@ type AccountVaultArgs = {
   sharedVpcId: string;
   /** The main account's `macro-internal.com` zone. */
   zoneId: pulumi.Input<string>;
+  /**
+   * Point `hostname` at the PrivateLink endpoint. Off while another vault
+   * (the legacy one) still owns the record.
+   */
+  publishHostname: boolean;
 };
 
 /**
@@ -96,7 +106,13 @@ export class AccountVault extends pulumi.ComponentResource {
 }
 
 function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
-  const { region, documentStorageSecurityGroupId, sharedVpcId, zoneId } = args;
+  const {
+    region,
+    documentStorageSecurityGroupId,
+    sharedVpcId,
+    zoneId,
+    publishHostname,
+  } = args;
   const topology = readTopology();
   const name = `${BASE_NAME}-account`;
   /** Every node's `openbao-cluster` tag, and so what `auto_join` looks for. */
@@ -118,6 +134,11 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     region,
     cidrPrefix,
     accountId: OPENBAO_ACCOUNT_ID,
+    snapshotBucketName: snapshotBucketName({
+      clusterName,
+      accountId: OPENBAO_ACCOUNT_ID,
+      region,
+    }),
     tags,
     provider,
     parent,
@@ -162,65 +183,72 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       instanceProfile,
     };
   });
+  // Administration only, and only by the deploy role or break-glass: no
+  // data-plane actions and no grants. Key administrators can still rewrite a
+  // key policy, so the seal key's policy, grant, disable and deletion events
+  // raise alarms (below). The snapshot key's policy starts with it too.
+  const keyAdministration = {
+    sid: 'AllowKeyAdministration',
+    effect: 'Allow',
+    principals: [{ type: 'AWS', identifiers: [accountRootArn] }],
+    conditions: [
+      {
+        test: 'ArnLike',
+        variable: 'aws:PrincipalArn',
+        values: [DEPLOY_ROLE_ARN, BREAK_GLASS_ROLE_PATTERN],
+      },
+    ],
+    actions: [
+      'kms:CancelKeyDeletion',
+      'kms:CreateAlias',
+      'kms:Delete*',
+      'kms:Describe*',
+      'kms:Disable*',
+      'kms:Enable*',
+      'kms:Get*',
+      'kms:List*',
+      'kms:Put*',
+      'kms:ReplicateKey',
+      'kms:Revoke*',
+      'kms:ScheduleKeyDeletion',
+      'kms:TagResource',
+      'kms:UntagResource',
+      'kms:Update*',
+    ],
+    resources: ['*'],
+  };
+  const sealKeyPolicy = aws.iam.getPolicyDocumentOutput(
+    {
+      statements: [
+        keyAdministration,
+        // The only data-plane use: the node roles, to wrap the root key.
+        {
+          sid: 'AllowOpenBaoSeal',
+          effect: 'Allow',
+          principals: [
+            {
+              type: 'AWS',
+              identifiers: nodePlans.map(({ role }) => role.arn),
+            },
+          ],
+          actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:DescribeKey'],
+          resources: ['*'],
+        },
+      ],
+    },
+    inAccount
+  ).json;
+  const sealAlias = `alias/${BASE_NAME}-${stack}`;
+  // With a replica region, a multi-Region key: a vault restored there from a
+  // snapshot unseals with the replica, which holds the same key material.
   const sealKey = new aws.kms.Key(
     `${name}-seal-key`,
     {
       description: `OpenBao auto-unseal for ${stack}`,
       deletionWindowInDays: 30,
       enableKeyRotation: true,
-      policy: aws.iam.getPolicyDocumentOutput(
-        {
-          statements: [
-            // Administration only, and only by the deploy role or break-glass:
-            // no data-plane actions and no grants. Key administrators can still
-            // rewrite this policy, so policy, grant, disable and deletion
-            // events raise alarms (below).
-            {
-              sid: 'AllowKeyAdministration',
-              effect: 'Allow',
-              principals: [{ type: 'AWS', identifiers: [accountRootArn] }],
-              conditions: [
-                {
-                  test: 'ArnLike',
-                  variable: 'aws:PrincipalArn',
-                  values: [DEPLOY_ROLE_ARN, BREAK_GLASS_ROLE_PATTERN],
-                },
-              ],
-              actions: [
-                'kms:CancelKeyDeletion',
-                'kms:CreateAlias',
-                'kms:Delete*',
-                'kms:Describe*',
-                'kms:Disable*',
-                'kms:Enable*',
-                'kms:Get*',
-                'kms:List*',
-                'kms:Put*',
-                'kms:Revoke*',
-                'kms:ScheduleKeyDeletion',
-                'kms:TagResource',
-                'kms:UntagResource',
-                'kms:Update*',
-              ],
-              resources: ['*'],
-            },
-            // The only data-plane use: the node roles, to wrap the root key.
-            {
-              sid: 'AllowOpenBaoSeal',
-              effect: 'Allow',
-              principals: [
-                {
-                  type: 'AWS',
-                  identifiers: nodePlans.map(({ role }) => role.arn),
-                },
-              ],
-              actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:DescribeKey'],
-              resources: ['*'],
-            },
-          ],
-        },
-        inAccount
-      ).json,
+      multiRegion: topology.replicaRegion !== undefined,
+      policy: sealKeyPolicy,
       tags,
     },
     // Losing this key makes the Raft data unrecoverable.
@@ -228,9 +256,53 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
   );
   new aws.kms.Alias(
     `${name}-seal-key-alias`,
-    { name: `alias/${BASE_NAME}-${stack}`, targetKeyId: sealKey.keyId },
+    { name: sealAlias, targetKeyId: sealKey.keyId },
     inAccount
   );
+  const sealKeyReplica =
+    topology.replicaRegion === undefined
+      ? undefined
+      : new aws.kms.ReplicaKey(
+          `${name}-seal-key-replica`,
+          {
+            region: topology.replicaRegion,
+            primaryKeyArn: sealKey.arn,
+            description: `OpenBao auto-unseal for ${stack} (replica)`,
+            deletionWindowInDays: 30,
+            policy: sealKeyPolicy,
+            tags,
+          },
+          { ...inAccount, ...DURABLE }
+        );
+  if (sealKeyReplica !== undefined) {
+    new aws.kms.Alias(
+      `${name}-seal-key-replica-alias`,
+      {
+        region: topology.replicaRegion,
+        name: sealAlias,
+        targetKeyId: sealKeyReplica.keyId,
+      },
+      inAccount
+    );
+  }
+
+  const snapshots = createSnapshotStorage({
+    name,
+    clusterName,
+    accountId: OPENBAO_ACCOUNT_ID,
+    region,
+    replicaRegion: topology.replicaRegion,
+    retentionDays: topology.snapshotRetentionDays,
+    keyAdministration,
+    breakGlassRolePattern: BREAK_GLASS_ROLE_PATTERN,
+    rolePath: ROLE_PATH,
+    permissionsBoundary: PERMISSIONS_BOUNDARY,
+    stack,
+    writerRoleArns: nodePlans.map(({ role }) => role.arn),
+    tags,
+    provider,
+    parent,
+  });
 
   // --- Node TLS -----------------------------------------------------------------
 
@@ -595,6 +667,24 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     },
     inAccount
   );
+  if (publishHostname) {
+    new aws.route53.Record(
+      `${name}-dns`,
+      {
+        zoneId,
+        name: topology.hostname,
+        type: 'A',
+        aliases: [
+          {
+            name: consumerEndpoint.dnsEntries[0].dnsName,
+            zoneId: consumerEndpoint.dnsEntries[0].hostedZoneId,
+            evaluateTargetHealth: false,
+          },
+        ],
+      },
+      inMain
+    );
+  }
 
   // --- Image and logs -----------------------------------------------------------
 
@@ -826,6 +916,13 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
                 Action: ['logs:CreateLogStream', 'logs:PutLogEvents'],
                 Resource: pulumi.interpolate`${logGroup.arn}:*`,
               },
+              {
+                // Write only: a node can't list, read or delete a snapshot.
+                Sid: 'WriteSnapshots',
+                Effect: 'Allow',
+                Action: ['s3:PutObject', 's3:AbortMultipartUpload'],
+                Resource: pulumi.interpolate`${snapshots.bucketArn}/${SNAPSHOT_PREFIX}*`,
+              },
             ],
           }),
         },
@@ -853,6 +950,7 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
           caCertificate.certPem,
           nodeCertificate.certPem,
           nodeKeyParameter.name,
+          snapshots.bucketName,
         ])
         .apply(
           ([
@@ -863,6 +961,7 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
             caPem,
             nodePem,
             keyName,
+            snapshotBucket,
           ]) =>
             Buffer.from(
               renderNodeUserData({
@@ -882,6 +981,8 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
                 caCertificatePem: caPem,
                 nodeCertificatePem: nodePem,
                 tlsKeyParameterName: keyName,
+                snapshotBucket,
+                snapshotPrefix: SNAPSHOT_PREFIX,
               })
             ).toString('base64')
         );
@@ -1165,6 +1266,10 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       autoScalingGroupName: autoScalingGroups[index].name,
     })),
     sealKeyArn: sealKey.arn,
+    /** The seal key's replica in `replicaRegion`, which a restore there unseals with. */
+    sealKeyReplicaArn: sealKeyReplica?.arn,
+    snapshotBucketName: snapshots.bucketName,
+    snapshotKeyArn: snapshots.keyArn,
     /** Operators verify node TLS against this (not a secret). */
     nodeCaCertificatePem: caCertificate.certPem,
     backupRoleArn: backupRole.arn,

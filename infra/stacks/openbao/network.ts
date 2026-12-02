@@ -53,11 +53,22 @@ export function createNetwork(args: {
   /** `10.x` of the stack's `openbao:vpcCidr` (`topology.ts`). */
   cidrPrefix: string;
   accountId: pulumi.Input<string>;
+  /** The Raft snapshot bucket, the one bucket nodes may write to. */
+  snapshotBucketName: string;
   tags: Record<string, string>;
   provider: aws.Provider;
   parent: pulumi.Resource;
 }) {
-  const { name, region, cidrPrefix, accountId, tags, provider, parent } = args;
+  const {
+    name,
+    region,
+    cidrPrefix,
+    accountId,
+    snapshotBucketName,
+    tags,
+    provider,
+    parent,
+  } = args;
   const options = { provider, parent };
   const vpc = new aws.ec2.Vpc(
     name,
@@ -165,10 +176,11 @@ export function createNetwork(args: {
       serviceName: `com.amazonaws.${region}.s3`,
       vpcEndpointType: 'Gateway',
       routeTableIds: [routeTable.id],
-      // Read-only, and only two buckets: ECR's image layers and the Amazon
-      // Linux 2023 package repository (the node installs Docker from it at
-      // first boot). An open policy would let a node write to any bucket.
-      policy: JSON.stringify({
+      // Reads from two buckets only, ECR's image layers and the Amazon Linux
+      // 2023 package repository (the node installs Docker from it at first
+      // boot), and writes only to the vault's snapshot bucket, as this
+      // account. An open policy would let a node write to any bucket.
+      policy: pulumi.jsonStringify({
         Version: '2012-10-17',
         Statement: [
           {
@@ -179,6 +191,13 @@ export function createNetwork(args: {
               `arn:aws:s3:::prod-${region}-starport-layer-bucket/*`,
               `arn:aws:s3:::al2023-repos-${region}-de612dc2/*`,
             ],
+          },
+          {
+            Effect: 'Allow',
+            Principal: '*',
+            Action: ['s3:PutObject', 's3:AbortMultipartUpload'],
+            Resource: `arn:aws:s3:::${snapshotBucketName}/*`,
+            Condition: { StringEquals: { 'aws:PrincipalAccount': accountId } },
           },
         ],
       }),
