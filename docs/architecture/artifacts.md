@@ -5,7 +5,7 @@ This page covers what is built: the document type, versions, where files
 live, how a page is served and framed, the content token, the runtime that
 lets a page call the SDK as its viewer, consent, embeds, rail pins, sharing,
 the agent surface, an artifact's own database, shared reads, public links,
-refreshes from a routine, remix and the team gallery.
+refreshes from a routine, remix, the team gallery and presenting.
 The product design and the phases still to come are in
 [the artifacts platform design](../design/artifacts-platform.md); this is
 phases 2 (static artifacts), 3 (the runtime), 4 (its own database), 5
@@ -286,6 +286,8 @@ Macro app ──iframe──▶ frame.<content host>/<id>  ──iframe──▶
   itself.
 - The page URL, with its token, reaches the frame document in its fragment,
   which no server or log sees; the frame drops it from its own URL once read.
+- Focus given to the frame document goes on to the page, so the app can hand
+  the page the person's keys (see [Presenting](#presenting)).
 
 Gaps: WebRTC can reach other hosts (no browser lets a Content-Security-Policy
 stop it), and a page can navigate itself within its own origin, which reaches
@@ -351,6 +353,7 @@ to the frame; the client's hosts are placeholders
 | `ready` | Resolves when the frame has said who is looking; requests wait for it. |
 | `viewer` / `onViewerChange` | `{signedIn, level, canChange, consented}`; `level` is `view`, `use`, `edit` or `owner`, so a page can show controls as unavailable. |
 | `props` / `onPropsChange` | The properties the embedding host set. |
+| `presenting` / `onPresentingChange` | Whether the person is presenting the page full screen (see [Presenting](#presenting)). |
 | `shared(name)` | A shared read: `{result, sharedBy: {name}, refreshedAt, frozen}`. |
 | `refresh(name)` | Asks the routine the owner approved under `name` to run now, and resolves once the run ends: `{outcome: fresh \| started \| running, lastRunAt, finished}`. |
 | `openUrl(url)` | Opens an `http(s)` link after Macro's dialog shows where it goes. |
@@ -492,11 +495,36 @@ All checked by source window and origin:
 | frame → app | `macro:frame:page` (`message`, `gesture`) | Any page message, with the frame's gesture stamp. |
 | app → frame | `macro:frame:token`, `macro:frame:theme` (`theme`, `tokens`) | A renewed token; light or dark, with the viewer's theme tokens. |
 | app → frame | `macro:frame:relay` (`message`) | A message for the page, passed on unchanged. |
-| app → page | `macro:init` (`viewer`, `props`) | Who is looking, and the props; sent again on any change. |
+| app → page | `macro:init` (`viewer`, `props`, `presenting`) | Who is looking, the props, and whether the page is presented; sent again on any change. |
 | app → page | `macro:answer` (`id`, …) | An HTTP answer (`status`, `headers`, `body`), a `refusal`, a `shared` result or `done`. |
 
 The frame learns the app's origin from the app's first message; only Macro's
 app origins may embed it.
+
+## Presenting
+
+The person presents an artifact from its desktop header: **Present** (a
+header button and a title menu row) takes the block's frame full screen,
+with none of Macro's chrome; the browser's Esc leaves.
+
+- **Only Macro enters it.** The app calls `requestFullscreen` on the element
+  around its frame, from the person's click, so the browser requires and
+  checks the gesture. Neither iframe allows full screen (`allow=""`, and
+  the sandbox and Permissions-Policy are unchanged), so a page can never take
+  the screen itself, and nothing about the page's rules changes.
+- **What it shows.** The version and scene the block shows, as they are:
+  there is no stepping between scenes. A page that runs its own slides reads
+  `macro.presenting` (runtime 2, sent in `macro:init`) to fill the screen
+  and hide its own controls. Runtime 1 pages are not told.
+- **Keys.** Once full screen, the app focuses the frame, and the frame
+  document passes focus to the page, so the page's own arrow keys work at
+  once.
+- **Dialogs.** Nothing outside the full-screen element shows, so Macro's
+  dialogs for a page's asks (consent, `openUrl`, `requestAccess`) leave full
+  screen before they open.
+- **Where.** Desktop only, where the browser allows full screen
+  (`document.fullscreenEnabled`); the touch header, the public page and
+  embeds have no Present. Code: `primitives/create-artifact-presentation.ts`.
 
 ## Rail pins
 
@@ -886,8 +914,9 @@ around `artifact.content`
 `artifact.credential.request` to the authentication service,
 `artifact.consent.read`, `.grant` and `.revoke`, `artifact.pins` (stored,
 shown), `artifact.pin` and `artifact.unpin`. In the web app each page request
-is an `artifact.page_request` span (kind, write, status, gesture). Tokens and
-credentials are never recorded.
+is an `artifact.page_request` span (kind, write, status, gesture), and each
+Present an `artifact.present` interaction (document id, whether the browser
+entered full screen). Tokens and credentials are never recorded.
 
 Gallery: `artifact.gallery.{listing,set_listed,list}` (document or team id;
 `set_listed` records whether listing made the team share or unlisting
