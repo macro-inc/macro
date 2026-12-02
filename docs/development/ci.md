@@ -120,7 +120,8 @@ passed at, and the red run. Its triage job checks that the run is a
 whose JUnit report names a failed test it can rerun (Vitest, and the main
 nextest run; not the Deno or OpenSearch runs), up to three jobs:
 
-1. **Find** runs only the failed tests twice at the red commit. If either
+1. **Find** runs only the failed tests (for Vitest, every test in their
+   files) twice at the red commit. If either
    run passes, it reports a flake and changes nothing.
 2. **Find** checks that they pass at the last green commit, then runs
    `git bisect` over the first-parent commits between the two, running only
@@ -142,9 +143,12 @@ nextest run; not the Deno or OpenSearch runs), up to three jobs:
    forward and keeps what it changed as a patch.
 5. **Propose** sets the suite up again on `main`. If the failed tests pass
    there now, it proposes nothing. It keeps the agent's fix only if it
-   edits only files the culprit changed, no test file, test setup or test
-   config and no file with a test in it, adds no skip, removes no
-   assertion, and the failed tests pass with exactly that tree. Otherwise it reverts the culprit on `main-guard/revert-<sha>` off
+   edits only files the culprit changed, no test file, test setup or
+   support (`testing/`, `test-utils/` and the like) or test config and no
+   file with a test in it, adds no skip, removes no assertion, and the
+   failed tests pass with exactly that tree. These are name and content
+   heuristics, not proof: a helper only tests use, under an ordinary name,
+   passes them. Otherwise it reverts the culprit on `main-guard/revert-<sha>` off
    `main` and keeps the revert only if the failed tests pass with it. A
    revert that conflicts is abandoned and the author fixes forward.
 
@@ -156,16 +160,23 @@ and the run's inputs: the culprit is a first-parent commit of `main` after
 the last green commit and up to the red one, touching no protected path;
 the commit applies as one commit onto a commit of `main` at or after the
 red one; and its tree is exactly the culprit's revert rebuilt there, or,
-for a fix, changes only files the culprit changed, none of them a test,
-test setup or test config, or a file with a test in it before or after.
-That the failed tests pass with it rests on the propose job's word, which
-the pull request's own `PR CI` run and review check. Then it reads the
-title and body, pushes the branch without forcing, opens a pull request,
-checks its head is that commit and labels it `run-ci`, comments once on
-the pull request GitHub associates with the culprit's commit, and tells
-Macro Alerts. A publication that fails fails the job after the message is
-sent, so re-running it retries; a branch already holding exactly that
-commit is not pushed again. Nothing merges or pushes to `main`
+for a fix, changes only files the culprit changed, none of them with an
+unusual character in its name, a test, test setup or test config, or a
+file with a test in it before or after. That the failed tests pass with
+it, and that the culprit is the commit that failed them, rest on the
+guard jobs' word: `PR CI` runs no test suite, so the reviewer, by running
+the failed tests on the branch, checks it, and `Main Tests` does after
+the merge. Then it reads the title and body, pushes the branch without
+forcing, opens a pull request, checks its head is that commit and labels
+it `run-ci` (taking off a label left from an earlier attempt first),
+comments on the pull request GitHub associates with the culprit's commit
+unless a comment there already carries the culprit's marker (whoever
+wrote it; two runs at once can both comment), and tells Macro Alerts. It
+comments on a protected, conflicting or unresolved culprit the same way,
+from a find or propose job that succeeded, for a culprit in the run's
+range. A publication that fails fails the job after the message is sent,
+so re-running it retries; a branch already holding one commit with the
+same parent and tree is not pushed again. Nothing merges or pushes to `main`
 without review: the pull request goes through `CI gate`, review and branch
 protection like any other. A failure no report names (the functional or
 browser suites, the Deno or OpenSearch runs, a job that failed before its
@@ -174,7 +185,11 @@ tests) is not bisected; the message says so.
 It needs, set by a repository admin: an environment named `main-guard`
 whose deployment branches are limited to `main`, holding the two secrets
 below as environment secrets (not repository secrets, which a run of a
-branch's copy of the workflow could read).
+branch's copy of the workflow could read); and a branch ruleset that lets
+only the guard's bot create or update `main-guard/*` branches. Without
+it, someone who pushes to a guard branch between the report job's checks
+and its label gets `PR CI` run on their commit, and a branch created at
+the proposal's base meanwhile is fast-forwarded rather than refused.
 
 | Setting | Kind | What for |
 | --- | --- | --- |
@@ -207,7 +222,8 @@ What it does not prove:
 - Each probe resets the tree, Postgres and Redis, but reuses the job's
   toolchain, `node_modules` and code-mode assets; a culprit that only
   breaks with a fresh dependency install can bisect to the wrong commit,
-  which the propose job's rerun on `main` then rejects.
+  and the propose job's rerun on `main`, on the same state, can repeat
+  that verdict rather than reject it.
 - A probe passes when the selected tests exit zero; a test that skips
   itself at a commit counts as passing there. Vitest runs every test in
   the failed tests' files, not only the failed ones, so another test in

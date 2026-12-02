@@ -98,12 +98,12 @@ export const PROTECTED: RegExp[] = [
  * (`TEST_CODE`): a changed expected value weakens a test without touching
  * its assertion.
  */
-const TEST_FILE =
-  /((^|\/)([^/]*[._-])?(tests?|specs?|fixtures?|setup|mocks?)([._-][^/]*)?$|(^|\/)(tests?|__tests__|fixtures?|snapshots?|__snapshots__|__mocks__)\/|(^|\/)(vitest|playwright|jest)\.[\w.]*config\.[cm]?[jt]s$|(^|\/)\.config\/nextest\.toml$)/i;
+export const TEST_FILE =
+  /((^|\/)([^/]*[._-])?(tests?|testing|specs?|fixtures?|setup|mocks?)([._-][^/]*)?$|(^|\/)(tests?|testing|test[_-]?(utils?|helpers?|support)|testutils?|__tests__|fixtures?|snapshots?|__snapshots__|__mocks__)\/|(^|\/)(vitest|playwright|jest)\.[\w.]*config\.[cm]?[jt]s$|(^|\/)\.config\/nextest\.toml$)/i;
 const WEAKENING =
   /^\+.*(\.(skip|only|todo|fails)\(|\.skipIf\(|\.runIf\(|\bxit\(|\bxdescribe\(|#\[ignore\b|#\[should_panic\b|expect\.soft\b|\bcfg\(not\(test\)\))/m;
 const REMOVED_ASSERTION = /^-(?!--).*(\bassert\w*!?\s*\(|\bexpect\s*\(|\.should\b|\bdebug_assert\w*!)/m;
-const TEST_CODE = /#\[(\w+::)?test\b|#\[cfg\(test\)\]|(^|[^.\w])(describe|it|test|bench)(\.\w+)?\s*\(/m;
+export const TEST_CODE = /#\[(\w+::)?test\b|#\[cfg\(test\)\]|(^|[^.\w])(describe|it|test|bench)(\.\w+)?\s*\(/m;
 
 /** Whether `text`, a file's contents, has a test in it: Rust or Vitest. */
 export function hasTests(text: string): boolean {
@@ -177,11 +177,12 @@ export function testCommand(suite: Suite, targets: Target[]): string {
   if (suite === 'web') {
     const files = [...new Set(targets.map((target) => target.file))].sort();
     return [
-      'cd apps/web && report=$(mktemp) && {',
-      `bunx vitest run --reporter=default --reporter=json --outputFile.json="$report" ${files.map(shellQuote).join(' ')}`,
-      'status=$?',
+      'cd apps/web || exit 125',
+      'report=$(mktemp) || exit 125',
+      'status=0',
+      `bunx vitest run --reporter=default --reporter=json --outputFile.json="$report" ${files.map(shellQuote).join(' ')} || status=$?`,
       `[ "$status" = 0 ] || [ "$status" -gt 127 ] || grep -Eq '"numFailedTests": ?[1-9]' "$report" || status=125`,
-      'exit "$status"; }',
+      'exit "$status"',
     ].join('\n');
   }
   const packages = [...new Set(targets.map((target) => target.file.split('::')[0]))].sort();

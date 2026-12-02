@@ -17,6 +17,9 @@ import {
   fixViolations,
   git,
   hasTests,
+  PROTECTED,
+  TEST_CODE,
+  TEST_FILE,
   inputProblem,
   junitTargets,
   main,
@@ -113,11 +116,12 @@ test('the failing tests come from the reports the guard can reproduce', () => {
   assert.equal(
     testCommand('web', [...junitTargets(vitest), { file: "src/it's.test.ts", test: 'x' }]),
     [
-      'cd apps/web && report=$(mktemp) && {',
-      `bunx vitest run --reporter=default --reporter=json --outputFile.json="$report" 'src/a.test.ts' 'src/it'\\''s.test.ts'`,
-      'status=$?',
+      'cd apps/web || exit 125',
+      'report=$(mktemp) || exit 125',
+      'status=0',
+      `bunx vitest run --reporter=default --reporter=json --outputFile.json="$report" 'src/a.test.ts' 'src/it'\\''s.test.ts' || status=$?`,
       `[ "$status" = 0 ] || [ "$status" -gt 127 ] || grep -Eq '"numFailedTests": ?[1-9]' "$report" || status=125`,
-      'exit "$status"; }',
+      'exit "$status"',
     ].join('\n'),
   );
   // Vitest's exit 1 is a failure only when its report names a failed test.
@@ -345,7 +349,7 @@ test('the fix rules', () => {
   assert.deepEqual(fixViolations('-  expect(a).toBe(b);', ['src/a.ts'], ['src/a.ts']), ['removes an assertion']);
   assert.deepEqual(fixViolations('--- a/src/a.ts', ['src/a.ts'], ['src/a.ts']), [], 'a diff header is no assertion');
   assert.deepEqual(fixViolations('', [], []), ['the agent changed nothing']);
-  for (const file of ['apps/web/src/setup-tests.ts', 'src/__mocks__/a.ts', 'src/a_test.rs', 'e2e/Fixtures.ts']) {
+  for (const file of ['apps/web/src/setup-tests.ts', 'src/__mocks__/a.ts', 'src/a_test.rs', 'e2e/Fixtures.ts', 'crates/a/src/testing/postgres.rs', 'crates/a/src/testing.rs', 'packages/b/test-utils/render.ts']) {
     assert.deepEqual(fixViolations('+ok', [file], [file]), [`edits the test file ${file}`], file);
   }
   for (const file of ['src/latest.ts', 'src/attestation.rs', 'src/contest.ts']) {
@@ -361,6 +365,31 @@ test('the fix rules', () => {
   assert.ok(hasTests("describe.each([1])('x', () => {})"));
   assert.ok(!hasTests('export const tested = submit(form);'));
   assert.ok(!hasTests('if (/^a/.test(name)) {}'), 'a regular expression test is no test');
+});
+
+test("the report job's hand-copied patterns agree with the engine's", () => {
+  const script = readFileSync(new URL('./main_guard_report.sh', import.meta.url), 'utf8');
+  const pattern = (name: string) => script.match(new RegExp(`^${name}='(.*)'$`, 'm'))?.[1] ?? '';
+  // Which of `lines` grep selects with `flags` and the report's pattern `name`.
+  const grep = (name: string, flags: string, lines: string[]) => {
+    const run = spawnSync('grep', [flags, '-e', pattern(name)], { input: `${lines.join('\n')}\n`, encoding: 'utf8' });
+    assert.ok(run.status === 0 || run.status === 1, run.stderr);
+    return run.stdout.split('\n').filter(Boolean);
+  };
+  const paths = [
+    'db/migrations/1.sql', 'src/surface_migration.rs', 'src/Migrate.ts', 'tooling/scripts/backfill-file-types.sh',
+    'infra/stack.ts', '.github/workflows/a.yml', '.github/services-config.json', 'svc/wrangler.toml', 'svc/wrangler.dev.jsonc',
+    'apps/web/src/setup-tests.ts', 'src/__mocks__/a.ts', 'src/a_test.rs', 'e2e/Fixtures.ts', 'crates/a/src/testing/postgres.rs',
+    'crates/a/src/testing.rs', 'packages/b/test-utils/render.ts', 'apps/web/vitest.config.ts', '.config/nextest.toml',
+    'src/a.test.tsx', 'src/tests/a.rs', 'src/latest.ts', 'src/attestation.rs', 'src/contest.ts', 'apps/x.ts', 'README.md',
+  ];
+  assert.deepEqual(grep('protected_paths', '-E', paths), paths.filter((p) => PROTECTED.some((r) => r.test(p))));
+  assert.deepEqual(grep('test_paths', '-iE', paths), paths.filter((p) => TEST_FILE.test(p)));
+  const code = [
+    '#[test]', '#[tokio::test]', '#[cfg(test)]', "it('reads', () => {})", 'describe.each([1])(', '  test (', 'bench(',
+    'if (/^a/.test(name)) {}', 'export const tested = submit(form);', 'fn it_works() {}',
+  ];
+  assert.deepEqual(grep('test_code', '-E', code), code.filter((line) => TEST_CODE.test(line)));
 });
 
 test('triage names the suites whose reproducible reports have a failed test', () => {
@@ -471,6 +500,7 @@ case "$1 $2" in
   "pr create") echo "https://example.com/pull/7 $(git rev-parse HEAD)" > ${bin}/open; echo https://example.com/pull/7 ;;
   "pr comment") cat >> ${bin}/comments ;;
   "pr view") cut -d' ' -f2 ${bin}/open ;;
+  "api repos/owner/repo/issues/7/labels") if [ "$3" = -f ]; then echo run-ci > ${bin}/labels; else cat ${bin}/labels 2>/dev/null || true; fi ;;
   "api repos/owner/repo/commits/"*) echo ${associated} ;;
   "api --paginate") cat ${bin}/comments 2>/dev/null || true ;;
 esac
@@ -555,7 +585,9 @@ test('the jobs leave a commit the report job pushes onto main, with one pull req
     calls,
     /^pr create --base main --head main-guard\/revert-\w{10} --title revert: feat: break it \(#4\) --body-file \S+$/m,
   );
-  assert.equal(calls.match(/^pr edit https:\/\/example.com\/pull\/7 --add-label run-ci$/gm)?.length, 2, calls);
+  // The first run labels it; the re-run takes the label off and adds it again.
+  assert.equal(calls.match(/^api repos\/owner\/repo\/issues\/7\/labels -f labels\[\]=run-ci$/gm)?.length, 2, calls);
+  assert.equal(calls.match(/^api -X DELETE repos\/owner\/repo\/issues\/7\/labels\/run-ci$/gm)?.length, 1, calls);
   assert.equal(calls.match(/^pr comment 4 --body-file -$/gm)?.length, 1, calls);
   assert.match(
     readFileSync(join(bin, 'comments'), 'utf8'),
@@ -641,9 +673,12 @@ test('the report pushes nothing it cannot trust', () => {
       /which has tests in it/,
     ],
     [
-      'a proposal whose outcome is not its branch',
-      (out) => writeFileSync(join(out, 'outcome'), 'recovered'),
-      /not the culprit's recovered branch/,
+      'a path with a newline in its name',
+      (out, remote) => {
+        asFix(out);
+        forgedPatch(out, remote, { 'value\napps/other.ts': 'x' });
+      },
+      /unusual character in its name/,
     ],
     [
       'a commit that touches infra among other files',
@@ -669,6 +704,24 @@ test('the report pushes nothing it cannot trust', () => {
     assert.doesNotMatch(readFileSync(join(bin, 'calls'), 'utf8'), /^pr (create|edit)/m, name);
     assert.equal(git(remote, 'branch', '--list', 'main-guard/*'), '', name);
   }
+});
+
+test('a proposal that names no branch, or a branch for no proposal, publishes nothing', () => {
+  // A fix or revert without its branch is unreadable, and fails the job.
+  const missing = runJobs();
+  rmSync(join(missing.out, 'branch'));
+  const bin = fakeGh();
+  const run = report(missing.remote, missing.guard, bin);
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stdout, /The web suite's proposal could not be read/);
+  // Any other outcome publishes nothing, whatever branch files it carries.
+  const recovered = runJobs();
+  writeFileSync(join(recovered.out, 'outcome'), 'recovered');
+  const quiet = fakeGh();
+  const second = report(recovered.remote, recovered.guard, quiet);
+  assert.equal(second.status, 0, second.stderr);
+  assert.doesNotMatch(readFileSync(join(quiet, 'calls'), 'utf8'), /^pr (create|comment)|labels/m);
+  assert.equal(git(recovered.remote, 'branch', '--list', 'main-guard/*'), '');
 });
 
 test('a proposal its job succeeded on but that cannot be read fails the job', () => {

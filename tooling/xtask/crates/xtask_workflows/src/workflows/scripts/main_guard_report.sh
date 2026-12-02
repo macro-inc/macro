@@ -40,7 +40,8 @@ fi
 # What main_guard.ts's PROTECTED matches.
 protected_paths='(^|/)[^/]*([Mm][Ii][Gg][Rr][Aa][Tt]|[Bb][Aa][Cc][Kk][Ff][Ii][Ll][Ll])[^/]*(/|$)|^infra/|^\.github/workflows/|^\.github/services-config\.json$|(^|/)wrangler(\.[A-Za-z0-9_-]+)?\.(toml|jsonc?)$'
 # What main_guard.ts's TEST_FILE matches: a fix may change none.
-test_paths='(^|/)([^/]*[._-])?([Tt][Ee][Ss][Tt][Ss]?|[Ss][Pp][Ee][Cc][Ss]?|[Ff][Ii][Xx][Tt][Uu][Rr][Ee][Ss]?|[Ss][Ee][Tt][Uu][Pp]|[Mm][Oo][Cc][Kk][Ss]?)([._-][^/]*)?$|(^|/)(tests?|__tests__|fixtures?|snapshots?|__snapshots__|__mocks__)/|(^|/)(vitest|playwright|jest)\.[A-Za-z0-9_.]*config\.[cm]?[jt]s$|(^|/)\.config/nextest\.toml$'
+# Matched ignoring case.
+test_paths='(^|/)([^/]*[._-])?(tests?|testing|specs?|fixtures?|setup|mocks?)([._-][^/]*)?$|(^|/)(tests?|testing|test[_-]?(utils?|helpers?|support)|testutils?|__tests__|fixtures?|snapshots?|__snapshots__|__mocks__)/|(^|/)(vitest|playwright|jest)\.[A-Za-z0-9_.]*config\.[cm]?[jt]s$|(^|/)\.config/nextest\.toml$'
 # What main_guard.ts's TEST_CODE matches: a fix may change no file with a test in it.
 test_code='#\[([A-Za-z0-9_]+::)?test\b|#\[cfg\(test\)\]|(^|[^.A-Za-z0-9_])(describe|it|test|bench)(\.[A-Za-z0-9_]+)?[[:space:]]*\('
 marker() { echo "<!-- main-guard $1 -->"; }
@@ -80,10 +81,23 @@ after() {
   fi
 }
 
-# The files commit $1 changes against its first parent, one per line; fails
-# when git does.
+# The files commit $1 changes against its first parent, one per line. Fails
+# when git does, or when a name holds a newline, another control character,
+# a quote or a backslash, which git prints quoted: no line could stand for it.
 changed() {
-  git diff --name-only -z --no-renames "$1^1" "$1" | tr '\0' '\n'
+  local names
+  names=$(git -c core.quotePath=false diff --name-only --no-renames "$1^1" "$1")
+  if grep -q '^"' <<<"$names"; then
+    echo "${1:0:10} changes a path with an unusual character in its name" >&2
+    return 1
+  fi
+  printf '%s\n' "$names"
+}
+
+# Whether commit $1 is one of the commits this run was asked about: after
+# the last green commit and up to the red one.
+in_range() {
+  after "$1" "$MAIN_GUARD_GREEN" && after "$MAIN_GUARD_RED" "$1" or-equal
 }
 
 # Fails, saying why ($1), when grep with the other arguments selects a line
@@ -131,7 +145,7 @@ build_candidate() {
       }
       ;;
     main-guard/fix-*)
-      refuse_if "the fix changes a test" -E -e "$test_paths" <<<"$files" || return 1
+      refuse_if "the fix changes a test" -iE -e "$test_paths" <<<"$files" || return 1
       culprit_files=$(changed "$culprit")
       refuse_if "the fix changes a file the culprit did not" -vxF -e "$culprit_files" <<<"$files" || return 1
       while IFS= read -r file; do
@@ -150,13 +164,18 @@ build_candidate() {
 
 # Pushes the guard's commit in $1 and prints the pull request's URL.
 open_pull_request() {
-  local dir=$1 branch kind short outcome onto culprit culprit_files title tree pr url head remote status
+  local dir=$1 branch kind short outcome onto culprit culprit_files title body tree pr url head remote status number
   branch=$(cat "$dir/branch")
   outcome=$(cat "$dir/outcome")
   onto=$(cat "$dir/onto")
   culprit=$(cat "$dir/culprit")
   title=$(cat "$dir/title")
-  [ -n "$title" ] && [ -s "$dir/body.md" ] || {
+  [ -f "$dir/body.md" ] && [ ! -L "$dir/body.md" ] || {
+    echo "the proposal's body is not a file" >&2
+    return 1
+  }
+  body=$(cat "$dir/body.md")
+  [ -n "$title" ] && [ -n "$body" ] || {
     echo "the proposal has no title or body" >&2
     return 1
   }
@@ -171,7 +190,7 @@ open_pull_request() {
     return 1
   }
   # The culprit is one of the commits this run was asked about.
-  after "$culprit" "$MAIN_GUARD_GREEN" && after "$MAIN_GUARD_RED" "$culprit" or-equal || {
+  in_range "$culprit" || {
     echo "$culprit is not a commit of main after ${MAIN_GUARD_GREEN:0:10} and up to ${MAIN_GUARD_RED:0:10}" >&2
     return 1
   }
@@ -205,7 +224,9 @@ open_pull_request() {
         echo "a pull request for $branch is open without its branch" >&2
         return 1
       }
-      # Fails, rather than replacing it, when the branch appeared meanwhile.
+      # Fails, rather than replacing it, when the branch appeared meanwhile
+      # at another commit (one created at `onto` fast-forwards: restrict who
+      # can create `main-guard/*` branches).
       git -c core.hooksPath=/dev/null push --quiet origin "HEAD:refs/heads/$branch"
       head=$(git rev-parse HEAD)
       ;;
@@ -217,26 +238,37 @@ open_pull_request() {
   if [ -n "$pr" ]; then
     url=${pr% *}
   else
-    url=$(gh pr create --base main --head "$branch" --title "$title" --body-file "$dir/body.md")
+    url=$(printf '%s\n' "$body" | gh pr create --base main --head "$branch" --title "$title" --body-file -)
   fi
+  number=${url##*/}
+  [[ "$number" =~ ^[0-9]+$ ]] || {
+    echo "not a pull request: $url" >&2
+    return 1
+  }
   # Label only the commit checked here: `run-ci` runs PR CI on it, as on any
-  # pull request; a re-run adds it if the last one could not.
+  # pull request. A label left from an earlier attempt starts nothing, so a
+  # re-run takes it off and adds it again.
   [ "$(gh pr view "$url" --json headRefOid --jq .headRefOid)" = "$head" ] || {
     echo "the pull request for $branch is at another commit" >&2
     return 1
   }
-  gh pr edit "$url" --add-label run-ci >&2
+  labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" --jq '.[].name')
+  if grep -qxF run-ci <<<"$labels"; then
+    gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$number/labels/run-ci" >/dev/null
+  fi
+  gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" -f 'labels[]=run-ci' >/dev/null
   echo "$url"
 }
 
 # Comments $2 on the pull request GitHub associates with the culprit's
-# commit on main, once per culprit.
+# commit on main, unless a comment there already carries the culprit's
+# marker.
 tell_culprit() {
   local dir=$1 text=$2 pr culprit comments
   [ -f "$dir/culprit" ] || return 0
   culprit=$(cat "$dir/culprit")
-  [[ "$culprit" =~ ^[0-9a-f]{40}$ ]] && on_main "$culprit" || {
-    echo "Not telling an author: ${culprit:0:10} is not a commit of main." >>"$MESSAGE"
+  [[ "$culprit" =~ ^[0-9a-f]{40}$ ]] && in_range "$culprit" || {
+    echo "Not telling an author: ${culprit:0:10} is not a commit of main after ${MAIN_GUARD_GREEN:0:10} and up to ${MAIN_GUARD_RED:0:10}." >>"$MESSAGE"
     return 0
   }
   pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$culprit/pulls" \
@@ -262,21 +294,40 @@ failed=0
 for suite in web cloud; do
   dir="$GUARD/main-guard-$suite"
   publish=true
-  if [ "$(result "propose-$suite")" != success ]; then
-    # A proposal counts only when its job succeeded.
+  outcome=""
+  if [ "$(result "propose-$suite")" = success ]; then
+    # What propose writes for each outcome; anything less is unreadable.
+    outcome=$(cat "$dir/outcome" 2>/dev/null || true)
+    case "$outcome" in
+      fix | revert) required="message.md culprit branch onto title body.md change.patch" ;;
+      recovered | unresolved | conflict) required="message.md culprit" ;;
+      *) required=outcome ;;
+    esac
+    for file in $required; do
+      [ -f "$dir/$file" ] || outcome=""
+    done
+    if [ -z "$outcome" ]; then
+      failed=1
+      echo "The $suite suite's proposal could not be read: re-run the report job." >>"$MESSAGE"
+      continue
+    fi
+    case "$outcome" in
+      fix | revert) ;;
+      *) publish=false ;;
+    esac
+  elif [ "$(result "find-$suite")" = success ]; then
+    # A proposal counts only when its job succeeded; else what find wrote,
+    # when find succeeded.
     dir="$GUARD/main-guard-found-$suite"
     publish=false
-  elif [ ! -f "$dir/message.md" ]; then
-    failed=1
-    echo "The $suite suite's proposal could not be read: re-run the report job." >>"$MESSAGE"
+    [ -f "$dir/message.md" ] || continue
+    outcome=$(cat "$dir/outcome" 2>/dev/null || true)
+  else
     continue
   fi
-  [ -f "$dir/message.md" ] || continue
   found=1
-  [ -f "$dir/branch" ] || publish=false
   text=$(cat "$dir/message.md")
   printf '\n%s\n\n' "$text" >>"$MESSAGE"
-  outcome=$(cat "$dir/outcome" 2>/dev/null || true)
   if [ -z "${GH_TOKEN:-}" ]; then
     if [ "$publish" = true ] && [ "${GITHUB_REF:-}" = refs/heads/main ]; then
       echo "MAIN_GUARD_TOKEN is not set, so \`$(cat "$dir/branch")\` was not pushed." >>"$MESSAGE"
