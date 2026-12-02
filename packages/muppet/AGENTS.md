@@ -64,8 +64,8 @@ in `packages/sdk`:
 - Follow `STYLE.md`: no type casts, no classes, pure functions with every
   dependency injected, and no path that isn't a variable.
 - The library does no IO of its own and holds no paths: an agent's context
-  provides both. A program a utility needs on the system (chromium, ffmpeg,
-  sops) is provided by the agent's image (`nix/macro-box`), not by a flake
+  provides both. A program a utility needs on the system (chromium,
+  ffmpeg) is provided by the agent's image (`nix/macro-box`), not by a flake
   here.
 - Temporal comes from `temporal-polyfill`, installed by `utilities/time` and
   each package's `bunfig.toml` preload: the repo's Bun (1.3) has none. A new
@@ -75,9 +75,11 @@ in `packages/sdk`:
 - A capability is a module of ordinary typed functions: the context first,
   then one input object. There are no input or output schemas; zod is only
   for data another program produced.
-- Credentials: `sopsCredentials` (self-hosted), `envFileCredentials` over
-  `parseEnvFile` (a hosted agent's enrollment file, read-only), and
-  `withheldCredentials` (names only, for a script's own process).
+- Credentials: `envFileCredentials` over `parseEnvFile` (the enrollment's
+  credentials file, read-only: the only source), and `withheldCredentials`
+  (names only, for a script's own process). `sopsCredentials` is deprecated
+  and unused, kept only because the API never loses a name; it goes at
+  muppet's next major.
 - The Claude Code tools are `RunCapabilityScript` and `DescribeCapabilities`
   (`agents/code-tools.ts`): never Macro's own MCP tool names (`ExecuteCode`,
   `DescribeCodeTools`, `ReadCodeDocs`), which an agent may also be given. An

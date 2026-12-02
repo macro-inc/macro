@@ -67,17 +67,6 @@ export function MobileCalendarGridAxis(props: {
         class="pointer-events-none absolute inset-x-0 z-10 overflow-hidden"
         style={{ top: `${axis.state.top}px`, height: `${axis.state.height}px` }}
       >
-        <Show when={axis.state.now}>
-          <div
-            data-calendar-current-time-line
-            aria-hidden="true"
-            class="calendar-phone-now-line absolute right-0 h-px bg-accent"
-            style={{
-              left: 'var(--calendar-phone-axis-width)',
-              top: `${axis.currentTimeTop()}px`,
-            }}
-          />
-        </Show>
         <div
           data-calendar-card-fade
           aria-hidden="true"

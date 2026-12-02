@@ -895,7 +895,7 @@ windows in sync by hand. Forecasts, anomalies, Database Monitoring, APM and log
 rules are Datadog-only.
 
 `nixos/grafana-provisioning/email-focus.nix` holds the Email Focus rollout's go/stop checks over the
-worker's `Macro/EmailFocus` metrics. Each becomes a warning and a critical rule
+worker's `Macro/EmailFocus` metrics and MSK's lag for its consumer group. Each becomes a warning and a critical rule
 in the `Email Focus` group and a panel on the `Email Focus rollout` dashboard
 (`/d/email-focus-rollout`), linked the same way as the prod alerts. They never
 page and have no Datadog copies. See `docs/runbooks/email-focus.md`.

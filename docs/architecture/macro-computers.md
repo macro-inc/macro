@@ -274,8 +274,15 @@ attempt, so a busy database never fails a computer or abandons a removal.
   Later}`, which notifies `Failed{Payment}` and queues `UndoAgentInvite`. The
   takeover timer does the same for a request that died part way. While
   charging, cancel/undo/restore are `Rejected::PaymentPending` (409), an
-  agent's credentials wait (`DeliverAgent` comes with `ChargeSucceeded` if
-  macrod already connected), and subscription snapshots skip the computer. A
+  agent's credentials do not wait (`DeliverAgent` comes on macrod's connect,
+  so the agent starts while Stripe invoices, and may report online and greet
+  before a decline takes it back: its inviter can see ready, then failed). A
+  decline revokes them: an agent's computer queues `UndoAgentInvite` whether
+  the buyer saw the decline (beside the request's own undo, which also
+  revokes the keys and mailbox, in case that request dies) or it was found
+  later, and enrollment issues nothing to a released computer and revokes the
+  key and voids the repo token it issued while the computer was released.
+  Subscription snapshots skip the computer. A
   release while charging (team release, team deletion, a second failed first
   start) queues `SettleCharge{landed: Remove | Refund}`, which waits on the
   billing guard, fences the add and removes (or refunds, then removes) an

@@ -70,6 +70,12 @@ export type ScreenSessionOptions = {
    */
   accessKnown: Accessor<boolean>;
   /**
+   * The harness list had this computer and has since dropped it: it was
+   * deleted. The session ends as `deleted` without minting a ticket, and
+   * drops a connection it has.
+   */
+  deleted?: Accessor<boolean>;
+  /**
    * This view takes over from another view of the same viewer that was
    * driving (a pop-out): once live, take the lease it left behind.
    */
@@ -373,6 +379,10 @@ export function createScreenSession(options: ScreenSessionOptions) {
 
   async function connect(attempt: number) {
     if (disposed || !element) return;
+    if (options.deleted?.()) {
+      showDeleted();
+      return;
+    }
     const current = ++generation;
     const target = element;
     forgetServer();
@@ -418,6 +428,8 @@ export function createScreenSession(options: ScreenSessionOptions) {
     if (current !== generation || disposed) return;
     if (ticket.isErr()) {
       connectSpan.setAttr('screen.ticket_failure', ticket.error);
+      // Unknown to the harness: deleted, filtered like the list's drop.
+      if (ticket.error === 'notFound') markDeletedOnView();
       trace.finish('ticket_failed');
       endConnectionSpan(`ticket_${ticket.error}`);
       apply(
@@ -652,6 +664,31 @@ export function createScreenSession(options: ScreenSessionOptions) {
   };
   window.addEventListener('pagehide', handBackOnPageHide);
 
+  /** One outcome on the view's load flow for every way of finding it deleted. */
+  function markDeletedOnView() {
+    options.parentSpan?.().setAttr('computer.screen.outcome', 'deleted');
+  }
+
+  /**
+   * The computer is gone: nothing to connect to again. Ends what is open
+   * (the connection's outcome says why), a retry waiting to run, and a
+   * connect in flight.
+   */
+  function showDeleted() {
+    if (disposed) return;
+    if (store.status.kind === 'ended' && store.status.reason === 'deleted')
+      return;
+    clearTimeout(retryTimer);
+    generation += 1;
+    teardown();
+    markDeletedOnView();
+    batch(() => {
+      setStore('server', undefined);
+      apply({ kind: 'show', status: { kind: 'ended', reason: 'deleted' } }, 0);
+    });
+    endConnectionSpan('deleted');
+  }
+
   function retry() {
     clearTimeout(retryTimer);
     pendingHandBack = undefined;
@@ -678,6 +715,15 @@ export function createScreenSession(options: ScreenSessionOptions) {
       (ready, wasReady) => {
         if (ready && !wasReady)
           fireAndForget(connect(0), 'agent-screen.connect');
+      }
+    )
+  );
+
+  createEffect(
+    on(
+      () => options.deleted?.() ?? false,
+      (deleted) => {
+        if (deleted) showDeleted();
       }
     )
   );
