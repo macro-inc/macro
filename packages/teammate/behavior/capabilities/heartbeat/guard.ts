@@ -17,7 +17,7 @@ export const uncommittedLine = (sha: string): string =>
 export const conflicted = async (
   repository: Pick<Repository, 'marker' | 'dm'>,
   sha: string,
-  kind: 'rebase' | 'uncommitted' = 'rebase'
+  kind: 'rebase' | 'uncommitted'
 ): Promise<'alarmed' | 'already'> => {
   if ((await repository.marker.read()) !== undefined) return 'already';
   // The marker first, so a DM that fails isn't an alarm on every commit.

@@ -35,6 +35,9 @@ export type CommitResult =
   | 'locked';
 
 const noRemoteMain = /couldn't find remote ref/;
+/** A library commit (and its sync), and each pull of the remote's main: spans with classes and ids only. */
+const commitSpan = 'agent.repository.commit';
+const pullSpan = 'agent.repository.pull';
 /** The first line of git's output, cut short for a log line or a result. */
 export const firstLine = (text: string): string =>
   text.trim().split('\n')[0]?.slice(0, 300) ?? '';
@@ -105,55 +108,76 @@ const replayOnto = async (
  * that has some is refused rather than lost. The git lock must be held, and
  * the checkout on main.
  */
-export const pullMain = async (
+export const pullMain = (
   repository: Repository
 ): Promise<
   'pulled' | 'pull-failed' | 'rebase-conflict' | 'checkout-in-the-way'
-> => {
-  const { git, remote, main } = repository;
-  const upstream = upstreamRef(repository);
-  const fetched = await git([
-    'fetch',
-    '-q',
-    remote,
-    `+refs/heads/${main}:${upstream}`,
-  ]);
-  // A remote with no main yet has nothing to pull: the push makes it.
-  if (fetched.code !== 0 && noRemoteMain.test(fetched.stderr)) return 'pulled';
-  if (fetched.code !== 0) {
-    await repository.log('commit: pull failed; will retry');
-    return 'pull-failed';
-  }
-  const theirs = (await revision(repository, upstream)) ?? '';
-  const ours = (await revision(repository, `refs/heads/${main}`)) ?? '';
-  if (await isAncestor(repository, theirs, ours)) {
-    await settled(repository);
-    return 'pulled';
-  }
-  let target = theirs;
-  if (!(await isAncestor(repository, ours, theirs))) {
-    const replayed = await replayOnto(repository, theirs);
-    if (replayed === 'failed') return 'pull-failed';
-    if (replayed === 'conflict') {
-      await repository.log(
-        `commit: pulling ${theirs.slice(0, 12)} conflicts; aborted, staying local`
-      );
-      await conflicted(repository, theirs);
-      return 'rebase-conflict';
+> =>
+  repository.trace(pullSpan, async (span) => {
+    const { git, remote, main } = repository;
+    const upstream = upstreamRef(repository);
+    /** How the pull went, as a class on the span. */
+    const done = <Result extends string>(how: string, result: Result) => {
+      span.set('agent.repository.pull', how);
+      return result;
+    };
+    const fetched = await git([
+      'fetch',
+      '-q',
+      remote,
+      `+refs/heads/${main}:${upstream}`,
+    ]);
+    // A remote with no main yet has nothing to pull: the push makes it.
+    if (fetched.code !== 0 && noRemoteMain.test(fetched.stderr))
+      return done('no-remote-main', 'pulled');
+    if (fetched.code !== 0) {
+      await repository.log('commit: pull failed; will retry');
+      span.fail?.('fetch-failed');
+      return done('fetch-failed', 'pull-failed');
     }
-    target = replayed;
-  }
-  const moved = await git(['reset', '-q', '--keep', target]);
-  if (moved.code !== 0) {
-    await repository.log(
-      `commit: ${theirs.slice(0, 12)} changes a file with uncommitted changes; staying local until they are committed: ${firstLine(moved.stderr)}`
-    );
-    await conflicted(repository, theirs, 'uncommitted');
-    return 'checkout-in-the-way';
-  }
-  await settled(repository);
-  return 'pulled';
-};
+    const theirs = await revision(repository, upstream);
+    const ours = await revision(repository, `refs/heads/${main}`);
+    if (theirs === undefined || ours === undefined) {
+      await repository.log(
+        `commit: no ${theirs === undefined ? upstream : main} after the fetch; will retry`
+      );
+      span.fail?.('missing-ref');
+      return done('missing-ref', 'pull-failed');
+    }
+    if (await isAncestor(repository, theirs, ours)) {
+      await settled(repository);
+      return done('up-to-date', 'pulled');
+    }
+    let target = theirs;
+    const replaying = !(await isAncestor(repository, ours, theirs));
+    if (replaying) {
+      const replayed = await replayOnto(repository, theirs);
+      if (replayed === 'failed') {
+        span.fail?.('replay-failed');
+        return done('replay-failed', 'pull-failed');
+      }
+      if (replayed === 'conflict') {
+        await repository.log(
+          `commit: pulling ${theirs.slice(0, 12)} conflicts; aborted, staying local`
+        );
+        await conflicted(repository, theirs, 'rebase');
+        span.fail?.('rebase-conflict');
+        return done('rebase-conflict', 'rebase-conflict');
+      }
+      target = replayed;
+    }
+    const moved = await git(['reset', '-q', '--keep', target]);
+    if (moved.code !== 0) {
+      await repository.log(
+        `commit: ${theirs.slice(0, 12)} changes a file with uncommitted changes; staying local until they are committed: ${firstLine(moved.stderr)}`
+      );
+      await conflicted(repository, theirs, 'uncommitted');
+      span.fail?.('checkout-in-the-way');
+      return done('checkout-in-the-way', 'checkout-in-the-way');
+    }
+    await settled(repository);
+    return done(replaying ? 'replayed' : 'fast-forward', 'pulled');
+  });
 
 /** Pushes main. The git lock must be held. */
 export const pushMain = async (
@@ -249,8 +273,28 @@ export const commitLibrary = async (
   return 'commit-failed';
 };
 
-/** The library's commit, then main level with the remote's. The git lock must be held. */
-export const commitLocked = async (
+/** The library's commit, then main level with the remote's: one span, its outcome a class. The git lock must be held. */
+export const commitLocked = (
+  repository: Repository,
+  message: string
+): Promise<Exclude<CommitResult, 'locked'>> =>
+  repository.trace(commitSpan, async (span) => {
+    const result = await commitAndSync(repository, message);
+    span.set('agent.repository.result', result);
+    if (failures.has(result)) span.fail?.(result);
+    return result;
+  });
+
+/** The outcomes of a library commit that leave something undone. */
+const failures: ReadonlySet<CommitResult> = new Set<CommitResult>([
+  'commit-failed',
+  'pull-failed',
+  'rebase-conflict',
+  'checkout-in-the-way',
+  'push-failed',
+]);
+
+const commitAndSync = async (
   repository: Repository,
   message: string
 ): Promise<Exclude<CommitResult, 'locked'>> => {

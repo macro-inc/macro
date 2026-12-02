@@ -1,8 +1,7 @@
 /**
  * The agent's own git, as typed calls on its live checkout: what changed,
  * a commit of it, a push. Every write takes the same git lock as the
- * library's committer (`heartbeat/committer.ts`), `bin/agent commit` and
- * landing, so the agent's commits never race them. Reads take no lock and
+ * library's committer (`heartbeat/committer.ts`) and landing, so the agent's commits never race them. Reads take no lock and
  * never the index's either.
  */
 import { firstLine, syncMain } from '../heartbeat/commit.ts';

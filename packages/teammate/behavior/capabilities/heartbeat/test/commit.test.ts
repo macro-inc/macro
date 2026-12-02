@@ -102,6 +102,19 @@ test('a rebase conflict is aborted: local commits stay, nothing is pushed, one a
   expect(await box.remoteSha()).toBe(theirs);
   expect(box.sent).toEqual([conflictLine(theirs)]);
   expect(box.marker.sha).toBe(theirs);
+  // Each library commit and each pull is a span, failed with its class only.
+  expect(box.spans).toEqual([
+    {
+      name: 'agent.repository.commit',
+      attributes: { 'agent.repository.result': 'rebase-conflict' },
+      failed: 'rebase-conflict',
+    },
+    {
+      name: 'agent.repository.pull',
+      attributes: { 'agent.repository.pull': 'rebase-conflict' },
+      failed: 'rebase-conflict',
+    },
+  ]);
 
   // The next commit tries again; still conflicting, it says nothing new.
   await box.write(`${box.live}/state/jobs/j1.json`, '{}\n');
@@ -151,6 +164,10 @@ test("the owner's push comes in under the agent's uncommitted work, and the libr
     'teammate: job\ntheirs: owner.md\ninit\n'
   );
   expect(box.sent).toEqual([]);
+  expect(box.spans.map(({ name, attributes }) => [name, attributes])).toEqual([
+    ['agent.repository.commit', { 'agent.repository.result': 'pushed' }],
+    ['agent.repository.pull', { 'agent.repository.pull': 'replayed' }],
+  ]);
 });
 
 test("the owner's change to a file the agent hasn't committed waits: nothing lost, one alarm, the library's commit stays local", async () => {
@@ -161,6 +178,11 @@ test("the owner's change to a file the agent hasn't committed waits: nothing los
   expect(await commit(box.repository(), 'teammate: job', wait)).toBe(
     'checkout-in-the-way'
   );
+  expect(box.spans.at(-1)).toEqual({
+    name: 'agent.repository.pull',
+    attributes: { 'agent.repository.pull': 'checkout-in-the-way' },
+    failed: 'checkout-in-the-way',
+  });
   expect(await box.read(`${box.live}/code.ts`)).toBe('MINE\n');
   expect(await box.subjects(box.live)).toBe('teammate: job\ninit\n');
   expect(await box.remoteSha()).toBe(theirs);

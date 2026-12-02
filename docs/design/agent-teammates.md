@@ -36,8 +36,15 @@ create/ensure/delete, holds a per-repo Postgres advisory lock (a session of
 its own, released when it closes), so two replicas never write one repo at
 once. git lockfiles on EFS stay as a second guard.
 
-The agent commits after every wake, pulls with `--rebase`, and pushes `main`.
-A rebase conflict aborts, keeps the local commits and tells the owner once.
+The agent commits its own changes itself, often, with Conventional Commit
+messages (the `git` capability's `commit` and `push`, under the repository's
+git lock). The library commits only what it writes (jobs, digests, each
+area's records under `state/`; never the agent's notes or code), in paced
+batches. Syncing `main` fetches, replays local commits onto the remote's in a
+worktree of its own and moves the live checkout with `reset --keep`, so the
+agent's uncommitted work stays put. A replay that conflicts, or an owner's
+change to a file the agent hasn't committed, keeps the local commits and
+tells the owner once. Nothing is ever force-pushed or stashed.
 `state/memory/` and `state/private/` are committed; `state/run/` is volatile
 and ignored, and `state/log/` stays on the computer (traces keep the record).
 Team admins and owners can read the repo with their Macro credential.
