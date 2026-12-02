@@ -25,6 +25,12 @@ shopt -s inherit_errexit
 : "${GUARD:?}" "${MESSAGE:?}" "${RUN_URL:?}" "${GITHUB_REPOSITORY:?}"
 # RESULTS: the guard jobs' results, as `find-web=success propose-web=skipped`.
 echo "🛡️ Main guard ([run]($RUN_URL))" >"$MESSAGE"
+# Only main's copy of the workflow publishes. Compared here because an
+# expression's `==` ignores case: a branch named `Main` is not `main`.
+if [ "${GITHUB_REF:-}" != refs/heads/main ]; then
+  echo "This run is of ${GITHUB_REF:-no ref}, not main, so it publishes nothing." >>"$MESSAGE"
+  GH_TOKEN=""
+fi
 
 # What main_guard.ts's PROTECTED matches.
 protected_paths='(^|/)[^/]*[Mm][Ii][Gg][Rr][Aa][Tt][^/]*(/|$)|^infra/|^\.github/workflows/|^\.github/services-config\.json$|(^|/)wrangler(\.[A-Za-z0-9_-]+)?\.(toml|jsonc?)$'
@@ -208,7 +214,7 @@ for suite in web cloud; do
   printf '\n%s\n\n' "$text" >>"$MESSAGE"
   outcome=$(cat "$dir/outcome" 2>/dev/null || true)
   if [ -z "${GH_TOKEN:-}" ]; then
-    if [ "$publish" = true ]; then
+    if [ "$publish" = true ] && [ "${GITHUB_REF:-}" = refs/heads/main ]; then
       echo "MAIN_GUARD_TOKEN is not set, so \`$(cat "$dir/branch")\` was not pushed." >>"$MESSAGE"
     fi
     continue

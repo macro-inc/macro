@@ -42,12 +42,11 @@
 //! own, and they set Nix up without the pull request seed.
 
 use gh_workflow::expr::typed::{
-    Expr, Flag, JobHandle, JobOutput, StepHandle, StepOutput, Str, always, cancelled, github,
-    input,
+    Expr, Flag, JobHandle, JobOutput, StepHandle, StepOutput, Str, always, cancelled, github, input,
 };
 use gh_workflow::{
-    Concurrency, Environment, Event, Job, Level, Permissions, Run, Step, Use, Workflow, WorkflowDispatch,
-    WorkflowInput, ZizmorRule,
+    Concurrency, Environment, Event, Job, Level, Permissions, Run, Step, Use, Workflow,
+    WorkflowDispatch, WorkflowInput, ZizmorRule,
 };
 use xtask_paths::RuntimePath;
 

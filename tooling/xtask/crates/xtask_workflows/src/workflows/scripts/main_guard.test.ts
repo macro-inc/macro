@@ -354,11 +354,12 @@ test('triage names the suites whose reproducible reports have a failed test', ()
 
 test('the guard runs only for a Main Tests run on main that failed at the red commit', () => {
   const red = 'a'.repeat(40);
-  const inputs = { red, green: 'b'.repeat(40), runId: '42' };
+  const inputs = { ref: 'refs/heads/main', red, green: 'b'.repeat(40), runId: '42' };
   const run = { head_sha: red, path: '.github/workflows/main_tests.yml', head_branch: 'main', conclusion: null };
   assert.equal(inputProblem(inputs, run), null, 'still finishing: its last job started the guard');
   assert.equal(inputProblem(inputs, { ...run, conclusion: 'failure' }), null);
   assert.match(inputProblem({ ...inputs, red: 'main' }, run) ?? '', /full commit shas/);
+  assert.match(inputProblem({ ...inputs, ref: 'refs/heads/Main' }, run) ?? '', /of refs\/heads\/Main, not main/);
   assert.match(inputProblem({ ...inputs, runId: '1; true' }, run) ?? '', /run id/);
   assert.match(inputProblem(inputs, null) ?? '', /not found/);
   assert.match(inputProblem(inputs, { ...run, path: '.github/workflows/deploy.yml' }) ?? '', /not a Main Tests run/);
@@ -442,7 +443,7 @@ esac
 }
 
 /** Runs the report script over `guard` in a clone of `remote`'s `main`. */
-function report(remote: string, guard: string, bin: string, token = 'token', results = SUCCESS) {
+function report(remote: string, guard: string, bin: string, token = 'token', results = SUCCESS, gitRef = 'refs/heads/main') {
   const clone = temp('clone');
   git(clone, 'clone', '--quiet', '--single-branch', '--branch', 'main', `file://${remote}`, '.');
   return spawnSync('bash', ['-c', readFileSync(new URL('./main_guard_report.sh', import.meta.url), 'utf8')], {
@@ -455,6 +456,7 @@ function report(remote: string, guard: string, bin: string, token = 'token', res
       MESSAGE: join(bin, 'message'),
       RUN_URL: 'https://example.com/run',
       GITHUB_REPOSITORY: 'owner/repo',
+      GITHUB_REF: gitRef,
       GH_TOKEN: token,
       RESULTS: results,
       GIT_COMMITTER_NAME: 'test',
@@ -614,6 +616,16 @@ test('a culprit whose subject names no pull request is told on the one GitHub as
   const calls = readFileSync(join(bin, 'calls'), 'utf8');
   assert.match(calls, new RegExp(`^api repos/owner/repo/commits/${readFileSync(join(out, 'culprit'), 'utf8')}/pulls`, 'm'));
   assert.match(calls, /^pr comment 9 --body-file -$/m);
+});
+
+test('a run of any branch but main itself publishes nothing', () => {
+  const { guard, remote } = runJobs();
+  const bin = fakeGh();
+  const run = report(remote, guard, bin, 'token', SUCCESS, 'refs/heads/Main');
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /This run is of refs\/heads\/Main, not main, so it publishes nothing/);
+  assert.equal(existsSync(join(bin, 'calls')), false);
+  assert.equal(git(remote, 'branch', '--list', 'main-guard/*'), '');
 });
 
 test('without a token nothing is pushed, and the message says so', () => {

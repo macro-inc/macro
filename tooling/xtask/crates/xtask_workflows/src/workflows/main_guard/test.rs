@@ -125,7 +125,11 @@ fn each_suite_is_bisected_from_its_own_reports() {
         assert_eq!(guard["env"]["MAIN_GUARD_SUITE"], suite);
         assert_eq!(guard["env"]["MAIN_GUARD_RED"], "${{ inputs.red_sha }}");
         assert_eq!(guard["env"]["MAIN_GUARD_GREEN"], "${{ inputs.green_sha }}");
-        let upload = find["steps"].as_sequence().expect("steps").last().expect("upload");
+        let upload = find["steps"]
+            .as_sequence()
+            .expect("steps")
+            .last()
+            .expect("upload");
         assert_eq!(upload["with"]["name"], format!("main-guard-found-{suite}"));
         assert_eq!(upload["with"]["overwrite"], "true");
 
@@ -145,7 +149,11 @@ fn each_suite_is_bisected_from_its_own_reports() {
             step(propose, &format!("Download main-guard-patch-{suite}"))["if"],
             format!("needs.agent_{suite}.result == 'success'")
         );
-        let upload = propose["steps"].as_sequence().expect("steps").last().expect("upload");
+        let upload = propose["steps"]
+            .as_sequence()
+            .expect("steps")
+            .last()
+            .expect("upload");
         assert_eq!(upload["with"]["name"], format!("main-guard-{suite}"));
     }
     let cloud = job_text(&workflow, "find_cloud");
@@ -169,12 +177,21 @@ fn each_suite_is_bisected_from_its_own_reports() {
 fn triage_checks_the_inputs() {
     let workflow = workflow();
     // Only `main`'s copy of the workflow runs, and every other job waits on triage.
-    assert_eq!(workflow["jobs"]["triage"]["if"], "github.ref == 'refs/heads/main'");
-    let read = step(&workflow["jobs"]["triage"], "Check the inputs and read the reports");
+    assert_eq!(
+        workflow["jobs"]["triage"]["if"],
+        "github.ref == 'refs/heads/main'"
+    );
+    let read = step(
+        &workflow["jobs"]["triage"],
+        "Check the inputs and read the reports",
+    );
     assert_eq!(read["env"]["MAIN_GUARD_RUN_ID"], "${{ inputs.run_id }}");
     assert_eq!(read["env"]["GH_TOKEN"], "${{ github.token }}");
     assert!(
-        read["run"].as_str().expect("run").contains("await triageStep();"),
+        read["run"]
+            .as_str()
+            .expect("run")
+            .contains("await triageStep();"),
         "{read:?}"
     );
 }
@@ -192,7 +209,10 @@ fn the_report_job_opens_the_pull_request() {
     // Its token, and the agent's key, are secrets of an environment only
     // `main` can use.
     for id in ["report", "agent_web", "agent_cloud"] {
-        assert_eq!(workflow["jobs"][id]["environment"]["name"], ENVIRONMENT, "{id}");
+        assert_eq!(
+            workflow["jobs"][id]["environment"]["name"], ENVIRONMENT,
+            "{id}"
+        );
     }
     // Main's whole history, to check the culprit and rebuild its revert.
     let checkout = &report["steps"][0]["with"];

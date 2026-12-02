@@ -733,11 +733,19 @@ export function triage(dir: string): Record<Suite, boolean> {
 export type Run = { head_sha?: string; path?: string; head_branch?: string; conclusion?: string | null };
 
 /**
- * Why the inputs do not name a `Main Tests` run on `main` that failed (or is
- * still finishing, since its last job starts the guard) at the red commit;
- * null when they do.
+ * Why this run, of `ref`, or its inputs do not name a `Main Tests` run on
+ * `main` that failed (or is still finishing, since its last job starts the
+ * guard) at the red commit; null when they do. The ref is compared here
+ * because an expression's `==` ignores case: a branch named `Main` is not
+ * `main`.
  */
-export function inputProblem(inputs: { red: string; green: string; runId: string }, run: Run | null): string | null {
+export function inputProblem(
+  inputs: { ref: string; red: string; green: string; runId: string },
+  run: Run | null,
+): string | null {
+  if (inputs.ref !== 'refs/heads/main') {
+    return `this run is of ${inputs.ref}, not main`;
+  }
   if (!/^[0-9a-f]{40}$/.test(inputs.red) || !/^[0-9a-f]{40}$/.test(inputs.green)) {
     return 'red_sha and green_sha must be full commit shas';
   }
@@ -761,7 +769,7 @@ export function inputProblem(inputs: { red: string; green: string; runId: string
 
 /** The triage step: checks the inputs, then sets the `web` and `cloud` outputs. */
 export function triageStep(): void {
-  const inputs = { red: env('MAIN_GUARD_RED'), green: env('MAIN_GUARD_GREEN'), runId: env('MAIN_GUARD_RUN_ID') };
+  const inputs = { ref: env('GITHUB_REF'), red: env('MAIN_GUARD_RED'), green: env('MAIN_GUARD_GREEN'), runId: env('MAIN_GUARD_RUN_ID') };
   const api = /^\d+$/.test(inputs.runId)
     ? spawnSync('gh', ['api', `repos/${env('GITHUB_REPOSITORY')}/actions/runs/${inputs.runId}`], { encoding: 'utf8' })
     : null;

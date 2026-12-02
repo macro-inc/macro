@@ -189,7 +189,9 @@ branch, so `Main Guard` can only start once `main_guard.yml` is on `main`.
 when it merges. Run it by hand on a past failure with `gh workflow run
 main_guard.yml --ref main -f red_sha=<sha> -f green_sha=<sha> -f
 run_id=<run id>`. One run per red commit runs at a time. A run of any other
-branch's copy of the workflow skips every job.
+branch's copy of the workflow skips every job; since an expression's `==`
+ignores case, the triage and report jobs also compare the ref exactly, so
+a branch named `Main` publishes nothing either.
 
 What it does not prove:
 
