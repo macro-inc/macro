@@ -7,8 +7,7 @@
 //! the agent ([`domain::ports::BrainCallers`]: key, rollout, admission, held
 //! while a person drives its computer), holds the request to a closed model
 //! allowlist and a reviewed set of request fields
-//! ([`domain::request`]), hands the agent's screen notices to its main loop
-//! ([`domain::notices`]), forwards the request with Macro's key
+//! ([`domain::request`]), forwards the request with Macro's key
 //! ([`domain::ports::ProviderWire`]), and streams the answer back unchanged
 //! while its usage is read with `crates/agent`'s metering parser and
 //! recorded against the agent ([`domain::metering`]). A caller that hangs

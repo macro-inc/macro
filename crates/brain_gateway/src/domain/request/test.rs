@@ -136,7 +136,6 @@ fn openai_fields_set_to_their_off_value_pass() {
     }))
     .unwrap();
     assert!(!checked.streaming);
-    assert!(!offers_tools(&checked.body));
 }
 
 #[test]

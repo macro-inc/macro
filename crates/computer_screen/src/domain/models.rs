@@ -208,27 +208,6 @@ impl Lease {
     }
 }
 
-/// A notice not yet delivered, claimed for one request: acknowledged by its
-/// claim once that request succeeded.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PendingNotice {
-    /// Its row and the claim on it.
-    pub claim: NoticeClaim,
-    /// The notice.
-    pub notice: AgentNotice,
-}
-
-/// One request's claim on a notice: given back or acknowledged by it, so a
-/// request whose claim ran out never gives back a later request's claim.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NoticeClaim {
-    /// The notice's row.
-    pub id: Uuid,
-    /// When the claim runs out; a later claim of the same notice always
-    /// runs out later.
-    pub until: DateTime<Utc>,
-}
-
 /// What the screen needs to know about a person.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Person {
@@ -312,35 +291,6 @@ pub enum EndReason {
     Lost,
 }
 
-/// The two notices an agent gets about its screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NoticeName {
-    /// A person took over the agent's computer; the agent is held.
-    #[serde(rename = "computer.screen.takeOver")]
-    TakeOver,
-    /// The person handed the computer back; the agent resumes.
-    #[serde(rename = "computer.screen.handBack")]
-    HandBack,
-}
-
-/// A runtime notice for the agent, delivered with its next brain request
-/// that succeeds. It names the driver by name only: their user id is an
-/// email, which the prompt never carries.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentNotice {
-    /// Which notice.
-    pub name: NoticeName,
-    /// The driver's name, when their profile has one.
-    pub driver_name: Option<String>,
-    /// When they took over.
-    pub started_at: DateTime<Utc>,
-    /// When they handed back; absent on a take-over.
-    pub ended_at: Option<DateTime<Utc>>,
-    /// What the driver wrote for the agent on hand-back.
-    pub note: Option<String>,
-}
-
 /// Who asks for a screen ticket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Caller {
@@ -368,13 +318,13 @@ pub enum Release {
     /// grace ran out.
     Lapsed,
     /// The take-over by `session` couldn't pause the agent, so it never
-    /// started: no hand-back is recorded and its take-over notice goes.
+    /// started: no hand-back is recorded.
     Refused {
         /// The socket that took over.
         session_id: SessionId,
     },
     /// The agent couldn't be kept paused mid-drive: the drive that started
-    /// at `started_at` ends, with its hand-back notice.
+    /// at `started_at` ends.
     Unpaused {
         /// When the drive started.
         started_at: DateTime<Utc>,

@@ -13,9 +13,9 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::broadcast;
 
 use super::models::{
-    Access, Caller, DriveEnd, DriveId, EndReason, IssuedTicket, Lease, Mode, NoticeClaim,
-    PendingNotice, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver, ThawFailed,
-    ThawSettled, Thawed, TicketRequest, TicketSecret,
+    Access, Caller, DriveEnd, DriveId, EndReason, IssuedTicket, Lease, Mode, RedeemedTicket,
+    Release, ScreenGrant, SessionId, TakeOver, ThawFailed, ThawSettled, Thawed, TicketRequest,
+    TicketSecret,
 };
 use super::ports::{DriverSignal, LeaseChanges, People, ScreenAccess, ScreenRepo, TicketHash};
 
@@ -35,10 +35,6 @@ pub const SESSION_TOUCH_EVERY: Duration = Duration::from_secs(30);
 /// How long a socket counts as open without saying so: a few missed
 /// touches, after which a row a crashed process left open stops counting.
 pub const SESSION_FRESH_FOR: Duration = Duration::from_secs(120);
-/// How long an undelivered notice is kept for its agent: an agent that
-/// makes no brain request for a day (its computer released, say) never
-/// hears it.
-pub const NOTICE_KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often each replica runs [`ScreenService::reap`].
 pub const REAP_EVERY: Duration = Duration::from_secs(60);
 /// Thaws that fail while a computer runs before the harness stops: one a
@@ -51,9 +47,6 @@ pub const GUEST_TIMER: Duration = Duration::from_secs(180);
 /// How old an owed thaw gets before it stops mattering: a computer asleep
 /// that long thaws its agent on resume, by its own timer.
 pub const OWED_THAW_EXPIRES: Duration = Duration::from_secs(7 * 24 * 60 * 60);
-/// How long a brain request holds the notices it carries: past a long
-/// streamed turn, so only a crash leaves them for the next one.
-pub const NOTICE_CLAIMED_FOR: Duration = Duration::from_secs(15 * 60);
 /// Sockets one person may hold open on one computer (a few tabs).
 pub const MAX_SOCKETS_PER_VIEWER: u32 = 4;
 /// Sockets open on one computer: each costs the guest an RFB client.
@@ -626,8 +619,8 @@ where
     }
 
     /// The guest let the agent run in the middle of `drive` and couldn't
-    /// freeze it again: the drive ends (its driver is told, and the agent
-    /// gets the hand-back notice), rather than claim the agent is paused.
+    /// freeze it again: the drive ends (its driver is told), rather than
+    /// claim the agent is paused.
     #[tracing::instrument(skip_all, fields(computer.id = %computer, screen.ended = tracing::field::Empty), err)]
     pub async fn freeze_lost(
         &self,
@@ -676,42 +669,6 @@ where
     pub async fn touch_session(&self, id: SessionId) -> Result<bool, ScreenError> {
         self.repo
             .touch_session(id)
-            .await
-            .map_err(ScreenError::internal)
-    }
-
-    /// The agent's notices not yet delivered, claimed for one request: no
-    /// other request gets them until [`Self::notices_returned`] gives them
-    /// back, or the claim runs out. [`Self::notices_delivered`] says the
-    /// request carrying them succeeded.
-    pub async fn claim_notices(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-    ) -> Result<Vec<PendingNotice>, ScreenError> {
-        self.repo
-            .claim_notices(agent, NOTICE_KEPT_FOR, NOTICE_CLAIMED_FOR)
-            .await
-            .map_err(ScreenError::internal)
-    }
-
-    /// The request carrying these notices failed: the next one carries them.
-    pub async fn notices_returned(&self, claims: &[NoticeClaim]) -> Result<(), ScreenError> {
-        if claims.is_empty() {
-            return Ok(());
-        }
-        self.repo
-            .unclaim_notices(claims)
-            .await
-            .map_err(ScreenError::internal)
-    }
-
-    /// The request carrying these notices succeeded: they are delivered.
-    pub async fn notices_delivered(&self, claims: &[NoticeClaim]) -> Result<(), ScreenError> {
-        if claims.is_empty() {
-            return Ok(());
-        }
-        self.repo
-            .delete_notices(claims)
             .await
             .map_err(ScreenError::internal)
     }

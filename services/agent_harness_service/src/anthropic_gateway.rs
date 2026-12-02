@@ -34,7 +34,6 @@ use tracing::{Instrument, Span, field::Empty};
 use usage::{SseUsage, TokenUsage};
 
 pub(crate) mod brain;
-pub(crate) mod screen_notices;
 mod usage;
 
 #[cfg(test)]
@@ -147,8 +146,6 @@ pub(super) struct GatewayState<Sessions, Computers> {
     brains: Option<Arc<dyn brain::BrainAuthenticator>>,
     /// Whether agent teammates are on for the calling agent.
     brain_rollout: brain::BrainRollout,
-    /// Screen take-over notices for agents' next brain request.
-    screens: Option<Arc<crate::computers::screen::Screens>>,
 }
 
 impl<Sessions, Computers> GatewayState<Sessions, Computers> {
@@ -180,7 +177,6 @@ impl<Sessions, Computers> GatewayState<Sessions, Computers> {
             api_key,
             brains: None,
             brain_rollout: brain::BrainRollout::default(),
-            screens: None,
         })
     }
 
@@ -193,16 +189,6 @@ impl<Sessions, Computers> GatewayState<Sessions, Computers> {
     ) -> Self {
         self.brains = Some(brains);
         self.brain_rollout = rollout;
-        self
-    }
-
-    /// Deliver screen take-over and hand-back notices with agents' brain
-    /// messages.
-    pub(super) fn with_screen_notices(
-        mut self,
-        screens: Arc<crate::computers::screen::Screens>,
-    ) -> Self {
-        self.screens = Some(screens);
         self
     }
 }
@@ -357,7 +343,6 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
     span: &Span,
 ) -> Result<Response, Rejection> {
     let (parts, body) = request.into_parts();
-    let mut brain_agent = None;
     let (owner, entity) = if parts.extensions.get::<BrainRoute>().is_some() {
         let brain = authenticate_brain(state.brains.as_deref(), &parts.headers).await?;
         span.record(
@@ -368,7 +353,6 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
         if !state.brain_rollout.enabled(&brain.user_id).await {
             return Err(Rejection::AGENT_TEAMMATES_OFF);
         }
-        brain_agent = Some(brain.user_id.clone());
         (brain.user_id, None)
     } else {
         let session = authenticate(state.sessions.as_ref(), &parts.headers).await?;
@@ -415,14 +399,6 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
         span.record("anthropic_gateway.admission", "accepted");
     }
 
-    // Claimed last, so nothing between here and the answer returns early
-    // with them.
-    let (body, carried_notices) = match (&brain_agent, &state.screens) {
-        (Some(agent), Some(screens)) if endpoint == Endpoint::Messages => {
-            screen_notices::deliver(body, &parts.headers, screens, agent).await
-        }
-        _ => (body, Vec::new()),
-    };
     let upstream = state
         .client
         .post(format!("{}{}", state.upstream_url, endpoint.path()))
@@ -432,28 +408,6 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
         .await
         .inspect_err(|error| tracing::warn!(error = ?error, "anthropic request failed"));
 
-    // The notices count as delivered only once a finished answer was handed
-    // whole to the caller's connection (not necessarily read by the agent):
-    // a refused or failed request, a stream that broke or ended in an
-    // `error` event after its 200, a body that broke, or a caller that hung
-    // up first gives them to the next request.
-    let notices = state
-        .screens
-        .as_ref()
-        .filter(|_| !carried_notices.is_empty())
-        .map(|screens| CarriedNotices {
-            screens: Arc::clone(screens),
-            claims: carried_notices,
-        });
-    let accepted = upstream
-        .as_ref()
-        .is_ok_and(|upstream| upstream.status().is_success());
-    let notices = if accepted {
-        notices
-    } else {
-        settle(notices, false).await;
-        None
-    };
     let upstream = upstream.map_err(|_| Rejection::UPSTREAM_UNREACHABLE)?;
 
     let status = upstream.status();
@@ -488,41 +442,23 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
         let (caller, chunks) = tokio::sync::mpsc::channel(STREAM_BUFFER_CHUNKS);
         let chunks = tokio_stream::wrappers::ReceiverStream::new(chunks);
         let (mut meter, mut parser) = (meter, SseUsage::default());
-        let (watch, body) = match notices.map(NoticeWatch::new) {
-            Some((watch, tail)) => (Some(watch), Body::from_stream(chunks.chain(tail))),
-            None => (None, Body::from_stream(chunks)),
-        };
         tokio::spawn(
             pump(
                 Box::pin(upstream.bytes_stream()),
                 move |chunk| observe(&mut meter, &mut parser, chunk),
-                watch,
                 caller,
             )
             .instrument(span.clone()),
         );
-        body
+        Body::from_stream(chunks)
     } else {
-        let bytes = match read_limited(upstream).await {
-            Ok(bytes) => bytes,
-            Err(rejection) => {
-                settle(notices, false).await;
-                return Err(rejection);
-            }
-        };
+        let bytes = read_limited(upstream).await?;
         if let Some(mut meter) = meter
             && let Some(usage) = usage::from_json_body(&bytes)
         {
             meter.usage = usage;
         }
-        match notices.map(NoticeWatch::new) {
-            Some((watch, tail)) => {
-                tokio::spawn(watch.settle(true).instrument(span.clone()));
-                let whole = futures::stream::once(std::future::ready(Ok(bytes)));
-                Body::from_stream(whole.chain(tail))
-            }
-            None => Body::from(bytes),
-        }
+        Body::from(bytes)
     };
 
     let mut response = Response::new(body);
@@ -555,101 +491,24 @@ async fn authenticate_brain(
 pub(crate) type UpstreamChunks =
     Pin<Box<dyn futures::Stream<Item = reqwest::Result<axum::body::Bytes>> + Send>>;
 
-/// Screen notices a request carried, settled once its answer finished.
-struct CarriedNotices {
-    screens: Arc<crate::computers::screen::Screens>,
-    claims: Vec<computer_screen::domain::models::NoticeClaim>,
-}
-
-/// Delete the notices when the model's answer `finished`, or give them to
-/// the next request.
-async fn settle(notices: Option<CarriedNotices>, finished: bool) {
-    let Some(CarriedNotices { screens, claims }) = notices else {
-        return;
-    };
-    let settled = if finished {
-        screens.notices_delivered(&claims).await
-    } else {
-        screens.notices_returned(&claims).await
-    };
-    if let Err(error) = settled {
-        tracing::warn!(error = ?error, finished, "could not settle screen notices");
-    }
-}
-
-/// The end of an answer that carried notices: the body's last part, which
-/// resolves only once the caller's connection took everything before it.
-type NoticeTail = Pin<
-    Box<dyn futures::Stream<Item = Result<axum::body::Bytes, std::io::Error>> + Send + 'static>,
->;
-
-/// Carried notices waiting for the caller's connection to take the whole
-/// answer.
-pub(crate) struct NoticeWatch {
-    notices: CarriedNotices,
-    /// Sent by the body's tail once the connection took everything before it,
-    /// with a way to hold the body's end until the notices are settled;
-    /// dropped unsent when the caller hung up first.
-    read: tokio::sync::oneshot::Receiver<tokio::sync::oneshot::Sender<()>>,
-}
-
-impl NoticeWatch {
-    /// The watch, and the tail to put last in the answer's body.
-    fn new(notices: CarriedNotices) -> (Self, NoticeTail) {
-        let (read_to_end, read) = tokio::sync::oneshot::channel();
-        let tail = futures::stream::once(async move {
-            let (settled, settling) = tokio::sync::oneshot::channel();
-            if read_to_end.send(settled).is_ok() {
-                // The body ends once the notices are settled.
-                let _ = settling.await;
-            }
-        })
-        .filter_map(|()| std::future::ready(None::<Result<axum::body::Bytes, std::io::Error>>));
-        (Self { notices, read }, Box::pin(tail))
-    }
-
-    /// Settle once the connection took the whole answer: delivered when the
-    /// answer `finished`, given back when it didn't or the caller hung up.
-    async fn settle(self, finished: bool) {
-        let Self { notices, read } = self;
-        match read.await {
-            Ok(settled) => {
-                settle(Some(notices), finished).await;
-                let _ = settled.send(());
-            }
-            Err(_) => settle(Some(notices), false).await,
-        }
-    }
-}
-
 /// Streams `upstream` to the caller, showing each chunk to `observe` (which
-/// meters it, and says whether the answer has stopped so far). When the
-/// caller hangs up, its notices go back at once (it never had the answer),
-/// and the rest is still read (for at most [`DRAIN_TIMEOUT`]) so the final
-/// usage is recorded: an abort must not skip output billing. Otherwise the
-/// notices settle once the connection took the whole stream: delivered only
-/// when the answer stopped and no chunk broke.
+/// meters it). When the caller hangs up, the rest is still read (for at most
+/// [`DRAIN_TIMEOUT`]) so the final usage is recorded: an abort must not skip
+/// output billing.
 pub(crate) async fn pump<Observe>(
     mut upstream: UpstreamChunks,
     mut observe: Observe,
-    notices: Option<NoticeWatch>,
     caller: tokio::sync::mpsc::Sender<Result<axum::body::Bytes, std::io::Error>>,
 ) where
-    Observe: FnMut(&reqwest::Result<axum::body::Bytes>) -> bool + Send,
+    Observe: FnMut(&reqwest::Result<axum::body::Bytes>) + Send,
 {
-    let mut broke = false;
-    let mut stopped = false;
     while let Some(chunk) = upstream.next().await {
-        broke |= chunk.is_err();
-        stopped = observe(&chunk);
+        observe(&chunk);
         if caller
             .send(chunk.map_err(std::io::Error::other))
             .await
             .is_err()
         {
-            if let Some(NoticeWatch { notices, .. }) = notices {
-                settle(Some(notices), false).await;
-            }
             let drain = async {
                 while let Some(chunk) = upstream.next().await {
                     observe(&chunk);
@@ -661,19 +520,14 @@ pub(crate) async fn pump<Observe>(
             return;
         }
     }
-    // The caller's stream ends here; its tail waits for the notices.
-    drop(caller);
-    if let Some(notices) = notices {
-        notices.settle(stopped && !broke).await;
-    }
 }
 
-/// Meters `chunk`; whether the answer has stopped so far.
+/// Meters `chunk`.
 fn observe(
     meter: &mut Option<UsageMeter>,
     parser: &mut SseUsage,
     chunk: &reqwest::Result<axum::body::Bytes>,
-) -> bool {
+) {
     match chunk {
         Ok(bytes) => {
             parser.observe(bytes);
@@ -690,7 +544,6 @@ fn observe(
             span.record("otel.status_code", "ERROR");
         }
     }
-    parser.stopped()
 }
 
 async fn authenticate<Sessions: AgentSessionRepo>(

@@ -13,7 +13,7 @@ Status: **stack open, all four merge together** (no merges by workers).
 | 2b (#12560) | `wolf/teammate-runtime` | runtime image installs and places `@macro-inc/teammate`; CI checks `packages/teammate` (release worker's commits) | open, CI |
 | 3 (#12561) | `wolf/teammate-thin-repo` | Create writes `config/persona.json` (job, personality) as data, worded by the identity area; a teammate's own capabilities in `capabilities/`; charter says what is the agent's | open, CI |
 | 4 | next | agreed wording fixes (part 2 list), each as a snapshot diff | todo |
-| — | follow-ups | screen notices out of the gateway; desktop MCP declared by the agent; prose → code checks; repo `teammate` version vs runtime check; optional: own capabilities out of the key-holding process | listed |
+| — | follow-ups | desktop MCP declared by the agent; prose → code checks; repo `teammate` version vs runtime check; optional: own capabilities out of the key-holding process | listed |
 
 Open decision: an agent's own capabilities run in its key-holding process, the same trust as when it edited its whole repository; `land` is their gate.
 
@@ -187,7 +187,7 @@ constraint; ✗ = must move)
 | ✗ | `# How you run` framework (events, code mode, own your code, state, judgement) | `packages/muppet/core/prompt.ts:5`, prepended by `muppet/runtimes/pieces.ts:55` | every wake's system prompt, ships with the image | starter agent prompt files; muppet's runtime takes the composed prompt and adds nothing (`systemPromptFor` drops `framework`) |
 | ✗ | `## Your scripts` / `## Your catalog` headers and wording | `muppet/runtimes/pieces.ts:61–64` | every wake | muppet exposes the catalog as data (`state.code.catalog`, `script`); the starter agent's composer words it |
 | ✓ (PR 3) | Identity seeded as prose: "# {name}\n\nMy owner described me when they invited me.", "## What I do", "## How I work and talk" | `crates/agent_git/src/domain/template.rs:150–166` → `state/memory/identity/identity.md` | every wake (`## Who you are`) and calls | Create writes data only (`config/persona.json`: job and personality; the name stays in `agent.json`); the identity area words it until the teammate writes its own identity |
-| ✗ | Screen take-over / hand-back notices, `<macro-runtime-notice>{json}</macro-runtime-notice>` spliced into the last user message | `services/agent_harness_service/src/anthropic_gateway/screen_notices.rs` (gateway rewrites the Anthropic request) | main-loop requests while a person drives; never explained anywhere in the starter agent | the starter agent asks for pending notices (an API call, or an event source) and words them itself; the gateway stops rewriting requests. Interim: at least explain the tag in the starter agent |
+| ✓ (#12925, #12693) | Screen take-over / hand-back notices, `<macro-runtime-notice>{json}</macro-runtime-notice>` spliced into the last user message | was `services/agent_harness_service/src/anthropic_gateway/screen_notices.rs` and `crates/brain_gateway` (the gateways rewrote the request) | main-loop requests while a person drives; never explained anywhere in the starter agent | the `computer` source raises `computer.controlTaken` / `controlReturned` from the guest's state files and the starter agent words them; the gateways no longer rewrite requests |
 | ✗ | `computer-use-linux` MCP server and its tool descriptions | `nix/macro-box/_agent.nix:150` (`MUPPET_MCP_SERVERS_JSON`) | every wake's tool list | the starter agent declares the servers it uses (image only provides the binary); tool docs it can't change stay the tool's, but how and when to use them goes in the starter agent's browser/computer prompt (#12503 already writes that) |
 | ? | Image Claude skills (`nix/macro-box/skills/*/SKILL.md`, ~690 words) | `_guest.nix:83` → `/home/macro/.claude/skills` | probably never (agent HOME differs, `settingSources` empty); to confirm | delete for teammates, or move what's useful into `prompts/` |
 | ~ | Claude Code preset system prompt and built-in tool docs | `claude.ts:220`, `brain.ts:713` | every wake and call | the brain adapter's own base, not ours; keep it out of our composition so a Pi brain gets the same starter-agent prompt with its own base |
@@ -267,7 +267,7 @@ prompt cache holds:
 | 5 | `capabilities/*.md` for the areas this wake kind uses | per kind |
 | 6 | `AGENT.md` (standing instructions) | all |
 | 7 | Who you are: `identity.md`, else `persona.json` worded by `identity/seeded*.md` inside `known.md`, else `unknown.md` | all, calls included |
-| 8 | Live state: tasks handed over, people here, access decided, screen notices | per wake, last |
+| 8 | Live state: tasks handed over, people here, access decided | per wake, last |
 | — | Request: `wakes/<kind>.md` + the event's data, once | user message |
 
 Wake kinds are a closed union (`chat | rescue | heartbeat | task |
@@ -328,7 +328,6 @@ This is why `AGENT.md` must hold only owner text: then it never conflicts.
 |---|---|---|
 | muppet `framework` prompt | muppet runtime option to take the full system prompt (old teammates keep today's default) | `muppet/runtimes/pieces.ts` + `apiLevel` bump |
 | Identity prose rendered in Rust | Create writes `config/persona.json` only | `crates/agent_git/src/domain/template.rs` |
-| Gateway-spliced screen notices | starter agent reads pending notices and renders `sections.ts` text; gateway stops rewriting | `anthropic_gateway/screen_notices.rs`, a notices endpoint (follow-up PR) |
 | Image-declared MCP servers | starter agent declares them; image provides the binaries | `nix/macro-box/_agent.nix`, `claude.ts` |
 
 ### Wording fixes (status after the wording PR)
@@ -378,8 +377,7 @@ detected after a reply run; a `mention()` helper instead of the JSON recipe.
   this after them (or rebase), moving their text verbatim.
 - This PR: `prompts/`, composer, snapshots, AGENT.md split, calls on the
   composer, persona data file, muppet option. Follow-up PRs: template
-  update delivery; screen notices out of the gateway; MCP servers declared
-  by the agent.
+  update delivery; MCP servers declared by the agent.
 
 ## Part 3 — packaging (sketch, for comparison)
 

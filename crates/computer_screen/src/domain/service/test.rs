@@ -19,9 +19,9 @@ use super::{
     THAW_FAILURES_BEFORE_DEAD_MAN,
 };
 use crate::domain::models::{
-    Access, AgentNotPaused, Caller, DriveEnd, DriveId, EndReason, Lease, Mode, NoticeClaim,
-    NoticeName, OwedThaw, PendingNotice, Person, RedeemedTicket, Release, ScreenGrant, SessionId,
-    Surface, TakeOver, ThawFailed, ThawSettled, Thawed, TicketRequest, TicketSecret, Transport,
+    Access, AgentNotPaused, Caller, DriveEnd, DriveId, EndReason, Lease, Mode, OwedThaw, Person,
+    RedeemedTicket, Release, ScreenGrant, SessionId, Surface, TakeOver, ThawFailed, ThawSettled,
+    Thawed, TicketRequest, TicketSecret, Transport,
 };
 use crate::domain::ports::{DriverSignal, People, ScreenAccess, ScreenRepo, TicketHash};
 use crate::outbound::lease_changes::PgLeaseChanges;
@@ -174,23 +174,6 @@ impl ScreenRepo for ObservedRepo {
         };
         self.agent_lease_read.notify_one();
         lease
-    }
-
-    async fn claim_notices(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        kept: Duration,
-        claim_for: Duration,
-    ) -> Result<Vec<PendingNotice>, PgScreenError> {
-        self.inner.claim_notices(agent, kept, claim_for).await
-    }
-
-    async fn delete_notices(&self, claims: &[NoticeClaim]) -> Result<(), PgScreenError> {
-        self.inner.delete_notices(claims).await
-    }
-
-    async fn unclaim_notices(&self, claims: &[NoticeClaim]) -> Result<(), PgScreenError> {
-        self.inner.unclaim_notices(claims).await
     }
 
     async fn lapsed_leases(&self) -> Result<Vec<ComputerId>, PgScreenError> {
@@ -454,12 +437,6 @@ async fn the_agent_waits_for_the_hand_back(pool: PgPool) {
             "released".to_owned()
         ]
     );
-    let notices = service.claim_notices(&agent()).await.unwrap();
-    assert_eq!(notices.len(), 2);
-    assert_eq!(notices[1].notice.note.as_deref(), Some("done"));
-    let claims: Vec<NoticeClaim> = notices.iter().map(|pending| pending.claim).collect();
-    service.notices_delivered(&claims).await.unwrap();
-    assert!(service.claim_notices(&agent()).await.unwrap().is_empty());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -483,8 +460,6 @@ async fn a_take_over_that_cannot_freeze_the_agent_never_starts(pool: PgPool) {
             "released".to_owned()
         ]
     );
-    // The agent never paused, so it hears of neither end.
-    assert!(service.claim_notices(&agent()).await.unwrap().is_empty());
     let ended = sqlx::query_scalar!("SELECT end_reason FROM computer_screen_drives")
         .fetch_one(&pool)
         .await
@@ -790,7 +765,7 @@ async fn an_unfrozen_drive_that_cannot_refreeze_ends(pool: PgPool) {
 }
 
 /// When the guest let the agent run mid-drive and it can't be frozen again,
-/// the drive ends as unpaused, with the agent's hand-back notice; a stale
+/// the drive ends as unpaused; a stale
 /// report about another drive changes nothing.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_lost_freeze_ends_its_drive(pool: PgPool) {
@@ -819,14 +794,6 @@ async fn a_lost_freeze_ends_its_drive(pool: PgPool) {
         signal.0.lock().unwrap().last().map(String::as_str),
         Some("released")
     );
-    let notices = service.claim_notices(&agent()).await.unwrap();
-    assert_eq!(
-        notices
-            .iter()
-            .map(|pending| pending.notice.name)
-            .collect::<Vec<_>>(),
-        vec![NoticeName::TakeOver, NoticeName::HandBack]
-    );
 }
 
 /// Driver input renews the lease and keeps the agent frozen in the guest.
@@ -846,8 +813,8 @@ async fn a_renewal_keeps_the_agent_frozen(pool: PgPool) {
 }
 
 /// The same driver moving to another tab keeps a drive the agent already
-/// heard of; if the freeze fails then, the drive ends as a hand-back with
-/// its notice, never as a refusal.
+/// heard of; if the freeze fails then, the drive ends as a hand-back, never
+/// as a refusal.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_moved_drive_that_cannot_refreeze_hands_back(pool: PgPool) {
     let (service, signal, _) = service(pool.clone()).await;
@@ -868,14 +835,6 @@ async fn a_moved_drive_that_cannot_refreeze_hands_back(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(ended.as_deref(), Some("handBack"));
-    let notices = service.claim_notices(&agent()).await.unwrap();
-    assert_eq!(
-        notices
-            .iter()
-            .map(|pending| pending.notice.name)
-            .collect::<Vec<_>>(),
-        vec![NoticeName::TakeOver, NoticeName::HandBack]
-    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

@@ -19,7 +19,6 @@ exports[`Claude Code's prompt and options 2`] = `
   "allowDangerouslySkipPermissions": true,
   "cwd": "/w",
   "env": {
-    "ANTHROPIC_CUSTOM_HEADERS": "x-macro-agent-loop: main",
     "PATH": "/bin",
   },
   "maxBudgetUsd": 2,

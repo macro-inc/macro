@@ -369,11 +369,3 @@ fn names_a_file(value: &Value) -> bool {
         _ => false,
     }
 }
-
-/// Whether `body` offers the model tools: only a request that does is an
-/// agent's main loop, which takes screen notices.
-pub fn offers_tools(body: &Map<String, Value>) -> bool {
-    body.get("tools")
-        .and_then(Value::as_array)
-        .is_some_and(|tools| !tools.is_empty())
-}

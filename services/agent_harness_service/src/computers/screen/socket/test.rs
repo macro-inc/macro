@@ -658,13 +658,6 @@ mod over_the_wire {
             .await
             .unwrap();
         assert_eq!(drive.end_reason.as_deref(), Some("handBack"));
-        let notices = rig
-            .screens
-            .claim_notices(&MacroUserIdStr::try_from("macro|scout@example.com".to_owned()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(notices.len(), 2);
-        assert_eq!(notices[1].notice.note.as_deref(), Some("signed you in"));
     }
 
     /// The agent's status line rides on every `state`, and a changed line

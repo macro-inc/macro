@@ -164,7 +164,7 @@ describe('relayHandler: brain routes', () => {
     expect(sentSolve?.url).toBe('https://egress.example/brain/captcha/solve');
   });
 
-  test("the brain's OpenAI and Gemini calls go on with the agent's key and its main-loop mark", async () => {
+  test("the brain's OpenAI and Gemini calls go on with the agent's key", async () => {
     const macro = upstream();
     const relay = brainHandler(macro.fetch);
     const openai = await relay(
@@ -172,7 +172,6 @@ describe('relayHandler: brain routes', () => {
         method: 'POST',
         headers: {
           authorization: `Bearer ${capability}`,
-          'x-macro-agent-loop': 'main',
           'x-macro-invocation': '01a1fa00-0000-7000-8000-00000000c0de',
           traceparent:
             '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
@@ -188,7 +187,6 @@ describe('relayHandler: brain routes', () => {
           method: 'POST',
           headers: {
             'x-goog-api-key': capability,
-            'x-macro-agent-loop': 'main',
           },
           body: '{"contents":[]}',
         }
@@ -200,7 +198,6 @@ describe('relayHandler: brain routes', () => {
       'https://egress.example/brain/openai/v1/responses'
     );
     expect(sentOpenai?.headers.get('authorization')).toBe(`Bearer ${apiKey}`);
-    expect(sentOpenai?.headers.get('x-macro-agent-loop')).toBe('main');
     expect(sentOpenai?.headers.get('x-macro-invocation')).toBe(
       '01a1fa00-0000-7000-8000-00000000c0de'
     );

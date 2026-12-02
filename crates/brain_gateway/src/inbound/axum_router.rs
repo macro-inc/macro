@@ -17,7 +17,7 @@ use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 use tracing::{Instrument, Span, field::Empty};
 
 use crate::domain::models::Provider;
-use crate::domain::ports::{BrainCallers, ProviderWire, ScreenNotices};
+use crate::domain::ports::{BrainCallers, ProviderWire};
 use crate::domain::rejection::{Rejection, RejectionKind};
 use crate::domain::request::Target;
 use crate::domain::service::{BrainAnswer, BrainGateway, BrainRequest};
@@ -25,13 +25,9 @@ use crate::domain::service::{BrainAnswer, BrainGateway, BrainRequest};
 #[cfg(test)]
 mod test;
 
-/// The header a teammate's brain marks its main loop's requests with; only
-/// those take screen notices.
-pub const MAIN_LOOP_HEADER: &str = "x-macro-agent-loop";
 /// The header carrying the brain's id for the wake or turn, kept as the
 /// usage journal's run.
 pub const INVOCATION_HEADER: &str = "x-macro-invocation";
-const MAIN_LOOP: &str = "main";
 /// The largest request body taken.
 const MAX_REQUEST_BYTES: usize = 32 * 1024 * 1024;
 
@@ -53,7 +49,6 @@ macro_rules! brain_span {
             gen_ai.usage.cache_creation.input_tokens = Empty,
             brain.invocation = Empty,
             brain.stream = Empty,
-            brain.notices = Empty,
             brain.outcome = Empty,
             brain.usage = Empty,
             brain.pricing_id = Empty,
@@ -66,18 +61,15 @@ macro_rules! brain_span {
 }
 
 /// The OpenAI routes, merged into the egress gateway router.
-pub fn openai_router<Wire, Callers, Notices>(
-    gateway: BrainGateway<Wire, Callers, Notices>,
-) -> Router
+pub fn openai_router<Wire, Callers>(gateway: BrainGateway<Wire, Callers>) -> Router
 where
     Wire: ProviderWire,
     Callers: BrainCallers,
-    Notices: ScreenNotices,
 {
     Router::new()
         .route(
             "/brain/openai/v1/responses",
-            post(responses::<Wire, Callers, Notices>),
+            post(responses::<Wire, Callers>),
         )
         .route("/brain/openai/{*rest}", any(unsupported_openai))
         .with_state(Arc::new(gateway))
@@ -90,18 +82,15 @@ where
 }
 
 /// The Gemini routes, merged into the egress gateway router.
-pub fn google_router<Wire, Callers, Notices>(
-    gateway: BrainGateway<Wire, Callers, Notices>,
-) -> Router
+pub fn google_router<Wire, Callers>(gateway: BrainGateway<Wire, Callers>) -> Router
 where
     Wire: ProviderWire,
     Callers: BrainCallers,
-    Notices: ScreenNotices,
 {
     Router::new()
         .route(
             "/brain/google/v1beta/models/{call}",
-            post(generate_content::<Wire, Callers, Notices>),
+            post(generate_content::<Wire, Callers>),
         )
         .route("/brain/google/{*rest}", any(unsupported_google))
         .with_state(Arc::new(gateway))
@@ -121,15 +110,14 @@ async fn unsupported_google() -> Response {
     )
 }
 
-async fn generate_content<Wire, Callers, Notices>(
-    State(gateway): State<Arc<BrainGateway<Wire, Callers, Notices>>>,
+async fn generate_content<Wire, Callers>(
+    State(gateway): State<Arc<BrainGateway<Wire, Callers>>>,
     Path(call): Path<String>,
     request: Request,
 ) -> Response
 where
     Wire: ProviderWire,
     Callers: BrainCallers,
-    Notices: ScreenNotices,
 {
     let span = brain_span!("brain.google.generate_content", Provider::Google);
     let query = request.uri().query().map(str::to_owned);
@@ -146,21 +134,20 @@ async fn unsupported_openai() -> Response {
     )
 }
 
-async fn responses<Wire, Callers, Notices>(
-    State(gateway): State<Arc<BrainGateway<Wire, Callers, Notices>>>,
+async fn responses<Wire, Callers>(
+    State(gateway): State<Arc<BrainGateway<Wire, Callers>>>,
     request: Request,
 ) -> Response
 where
     Wire: ProviderWire,
     Callers: BrainCallers,
-    Notices: ScreenNotices,
 {
     let span = brain_span!("brain.openai.responses", Provider::Openai);
     serve(&gateway, Target::OpenaiResponses, request, span).await
 }
 
-async fn serve<Wire, Callers, Notices>(
-    gateway: &BrainGateway<Wire, Callers, Notices>,
+async fn serve<Wire, Callers>(
+    gateway: &BrainGateway<Wire, Callers>,
     target: Target,
     request: Request,
     span: Span,
@@ -168,7 +155,6 @@ async fn serve<Wire, Callers, Notices>(
 where
     Wire: ProviderWire,
     Callers: BrainCallers,
-    Notices: ScreenNotices,
 {
     let provider = target.provider();
     let answer = async {
@@ -186,7 +172,6 @@ where
                 .headers
                 .typed_get::<Authorization<Bearer>>()
                 .map(|bearer| bearer.token().to_owned()),
-            main_loop: main_loop(&parts.headers),
             invocation,
             body,
         };
@@ -208,13 +193,6 @@ where
             refusal(provider, rejection)
         }
     }
-}
-
-fn main_loop(headers: &HeaderMap) -> bool {
-    headers
-        .get(MAIN_LOOP_HEADER)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.trim().eq_ignore_ascii_case(MAIN_LOOP))
 }
 
 fn invocation(headers: &HeaderMap) -> Option<uuid::Uuid> {

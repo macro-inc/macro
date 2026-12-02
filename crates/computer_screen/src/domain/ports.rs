@@ -11,15 +11,14 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::models::{
-    Access, AgentNotPaused, DriveEnd, DriveId, EndReason, Lease, Mode, NoticeClaim, OwedThaw,
-    PendingNotice, Person, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver, ThawFailed,
-    ThawSettled, Thawed,
+    Access, AgentNotPaused, DriveEnd, DriveId, EndReason, Lease, Mode, OwedThaw, Person,
+    RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver, ThawFailed, ThawSettled, Thawed,
 };
 
 /// The SHA-256 of a ticket secret: all storage ever sees of it.
 pub type TicketHash = [u8; 32];
 
-/// Tickets, audit rows, driver leases and agent notices. Lease changes
+/// Tickets, audit rows and driver leases. Lease changes
 /// notify [`LeaseChanges`] listeners when their transaction commits.
 pub trait ScreenRepo: Send + Sync + 'static {
     /// Storage failure.
@@ -59,8 +58,7 @@ pub trait ScreenRepo: Send + Sync + 'static {
 
     /// Make `session` the driver of `grant`'s computer until `ttl` from now,
     /// unless another user holds a live lease. The same user taking over
-    /// again (from another tab) moves the lease to the new socket. Records a
-    /// take-over notice for the agent when the lease is new.
+    /// again (from another tab) moves the lease to the new socket.
     fn take_over(
         &self,
         grant: &ScreenGrant,
@@ -78,7 +76,7 @@ pub trait ScreenRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<Lease>, Self::Err>> + Send;
 
     /// Let the lease go as `release` says: a hand-back by the socket that
-    /// drives, or a lapse once it has expired. Records the hand-back notice.
+    /// drives, or a lapse once it has expired.
     /// `None` when there was nothing to release.
     fn release(
         &self,
@@ -127,17 +125,6 @@ pub trait ScreenRepo: Send + Sync + 'static {
         fresh: Duration,
     ) -> impl Future<Output = Result<(u32, u32), Self::Err>> + Send;
 
-    /// Claim the agent's notices not yet delivered for `claim_for`, oldest
-    /// first, at most a few, none older than `kept`. Notices another request
-    /// claimed are not returned until that claim runs out, so two requests
-    /// never carry the same notice.
-    fn claim_notices(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        kept: Duration,
-        claim_for: Duration,
-    ) -> impl Future<Output = Result<Vec<PendingNotice>, Self::Err>> + Send;
-
     /// Computers whose lease lapsed, at most a few hundred.
     fn lapsed_leases(&self) -> impl Future<Output = Result<Vec<ComputerId>, Self::Err>> + Send;
 
@@ -170,20 +157,6 @@ pub trait ScreenRepo: Send + Sync + 'static {
         computer: ComputerId,
         started_at: DateTime<Utc>,
     ) -> impl Future<Output = Result<Option<DriveEnd>, Self::Err>> + Send;
-
-    /// Forget notices that reached the agent.
-    fn delete_notices(
-        &self,
-        claims: &[NoticeClaim],
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
-
-    /// Give claimed notices back: the request carrying them failed. A
-    /// notice claimed again since, after these claims ran out, keeps its
-    /// new claim.
-    fn unclaim_notices(
-        &self,
-        claims: &[NoticeClaim],
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
 /// Who may use a harness's screen: the harness's permissions and the

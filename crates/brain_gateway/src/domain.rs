@@ -2,7 +2,6 @@
 
 pub mod metering;
 pub mod models;
-pub mod notices;
 pub mod ports;
 pub mod rejection;
 pub mod request;

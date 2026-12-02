@@ -1662,7 +1662,6 @@ pub async fn run() -> anyhow::Result<()> {
                 config.openai_api_key.as_ref(),
             )?,
             brain_gateways::AccessCallers(brain_access.clone()),
-            Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
             brain_tasks.clone(),
         ),
@@ -1680,7 +1679,6 @@ pub async fn run() -> anyhow::Result<()> {
                     .map(|key| (gemini_4_host.as_str(), key)),
             )?,
             brain_gateways::AccessCallers(brain_access.clone()),
-            Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
             brain_tasks.clone(),
         ),
@@ -1702,8 +1700,7 @@ pub async fn run() -> anyhow::Result<()> {
             anthropic_gateway::ANTHROPIC_API_URL,
             &config.anthropic_api_key,
         )?
-        .with_brains(brains, brain_rollout)
-        .with_screen_notices(Arc::clone(&screens)),
+        .with_brains(brains, brain_rollout),
     )
     .merge(speech_gateway::router(speech.clone()))
     .merge(captcha_gateway::router(captcha))

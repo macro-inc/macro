@@ -22,7 +22,6 @@ import { passthrough, type Trace } from './trace.ts';
 import {
   capabilityTools,
   endedEntry,
-  mainLoopHeader,
   type Profile,
   spannedWakes,
   startedEntry,
@@ -51,24 +50,22 @@ const fileTools: readonly string[] = [
 ];
 
 /**
- * Marks this query's model requests as the agent's main loop (Claude Code
- * sends `ANTHROPIC_CUSTOM_HEADERS` with each). With the wake's
- * `traceparent`, each model request's gateway span is a child of the wake,
- * so a wake's model calls are in its trace.
+ * Sends the wake's `traceparent` with each of this query's model requests
+ * (Claude Code sends `ANTHROPIC_CUSTOM_HEADERS` with each), so each request's
+ * gateway span is a child of the wake and a wake's model calls are in its
+ * trace.
  */
-export const mainLoop = (
+export const traced = (
   env: Readonly<Record<string, string>>,
   traceparent?: string
 ): Record<string, string> => {
-  const headers = [
-    `${mainLoopHeader.name}: ${mainLoopHeader.value}`,
-    ...(traceparent === undefined ? [] : [`traceparent: ${traceparent}`]),
-  ].join('\n');
+  if (traceparent === undefined) return { ...env };
+  const header = `traceparent: ${traceparent}`;
   const given = env.ANTHROPIC_CUSTOM_HEADERS;
   return {
     ...env,
     ANTHROPIC_CUSTOM_HEADERS:
-      given === undefined || given === '' ? headers : `${given}\n${headers}`,
+      given === undefined || given === '' ? header : `${given}\n${header}`,
   };
 };
 
@@ -167,7 +164,7 @@ export const agentClaude = ({
       });
 
       const { budgetUsd, timeoutMs, cwd, directories } = profile(event);
-      const env = mainLoop(
+      const env = traced(
         Object.fromEntries(
           Object.entries(await environment()).flatMap(([name, value]) =>
             value === undefined ? [] : [[name, value]]
