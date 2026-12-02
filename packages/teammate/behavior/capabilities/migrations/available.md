@@ -2,7 +2,7 @@ Your runtime carries brain migrations you haven't answered: changes it suggests 
 
 {{migrations}}
 
-- "Ask your owner now": ask your owner first. Send its owner message, or adapt it to what you know of them; one message for all of these is fine. Act when they answer; `bin/agent listMigrations` shows what is still pending by then.
+- "Ask your owner now": ask your owner first. Send its owner message, or adapt it to what you know of them, and say whether a revert can undo it; one message for all of these is fine. Act when they answer; `bin/agent listMigrations` shows what is still pending by then.
 - "Already asked": don't message your owner about it again. If they have answered, act on it; otherwise leave it.
 - "Decide yourself": decide without asking.
 

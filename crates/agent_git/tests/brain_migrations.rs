@@ -140,10 +140,12 @@ async fn start_server(pool: PgPool, storage_root: &Path) -> String {
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}", listener.local_addr().unwrap());
-    let app: axum::Router = agent_git_router(
-        AgentGitRouterState::new(Arc::new(service), authorization.clone(), base_url.clone())
-            .with_after_push(Arc::new(IndexAfterPush(Arc::clone(&migrations)))),
-    )
+    let app: axum::Router = agent_git_router(AgentGitRouterState::new(
+        Arc::new(service),
+        authorization.clone(),
+        base_url.clone(),
+        Arc::new(IndexAfterPush(Arc::clone(&migrations))),
+    ))
     .merge(brain_migrations_router(BrainMigrationsRouterState::new(
         migrations,
         authorization,
@@ -266,7 +268,7 @@ async fn a_teammates_answer_is_indexed_after_its_push(pool: PgPool) {
     assert_eq!(rows[0].commit_sha.as_deref(), Some("abc123"));
     assert_eq!(
         client.unanswered_migration(number, 10).await.unwrap(),
-        [other.clone()]
+        std::slice::from_ref(&other)
     );
 
     // A revert takes the record away; the row follows.

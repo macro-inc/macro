@@ -137,6 +137,7 @@ test('wake requests', () => {
     ownerMessage:
       'My runtime now calls my screen size "resolution".\nShall I rename the key? Nothing else changes.',
     touches: ['config/screen.json'],
+    reversible: true,
     path: '/runtime/.migrations/02',
   };
   expect(
@@ -156,6 +157,7 @@ test('wake requests', () => {
           ...migration,
           number: 4,
           title: 'state: move the call log',
+          reversible: false,
           path: '/runtime/.migrations/04',
           askOwner: false,
           askOwnerNow: false,

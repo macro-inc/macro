@@ -105,7 +105,17 @@ impl<Records: MigrationRecords, Store: MigrationStore> BrainMigrations
             match index_row(file, &contents) {
                 Ok(row) => rows.push(row),
                 // The agent's file, not ours to fix: left out until a push mends it.
-                Err(_) => outcome.invalid += 1,
+                Err(error) => {
+                    outcome.invalid += 1;
+                    #[cfg(any(feature = "inbound", feature = "outbound"))]
+                    tracing::warn!(
+                        migration = file.number.get(),
+                        error = %error,
+                        "a brain migration record doesn't parse; left out of the index"
+                    );
+                    #[cfg(not(any(feature = "inbound", feature = "outbound")))]
+                    let _ = error;
+                }
             }
         }
         let present: HashSet<MigrationNumber> =

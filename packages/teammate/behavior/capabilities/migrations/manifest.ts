@@ -5,13 +5,13 @@
  * written in (`applyMigration`, `declineMigration`): that copy is the record
  * Macro indexes.
  *
- * The frontmatter is flat: scalars and one list (`touches`). This reads that
- * much YAML, and writes the decision back by rewriting only the state fields:
- * every other key keeps its lines, comments included, and the body keeps its
- * bytes. Macro's index parses the same file with serde_yaml, so what is
+ * Bun's parser reads the frontmatter. The answer is written back by
+ * rewriting only the state fields, so every other key keeps its lines,
+ * comments included, and the body keeps its bytes. Macro's index parses the same file with serde_yaml, so what is
  * written here is always plain YAML, quoted where a value needs it.
  */
 import { z } from 'zod';
+import { parseYaml } from '../../context/yaml.ts';
 
 export const statuses = ['applied', 'adapted', 'declined', 'failed'] as const;
 export type Status = (typeof statuses)[number];
@@ -22,7 +22,6 @@ const order = [
   'title',
   'why',
   'owner_message',
-  'requires',
   'touches',
   'ask_owner',
   'reversible',
@@ -33,138 +32,46 @@ const order = [
   'commit',
 ] as const;
 
-/** A frontmatter value, as far as a manifest uses YAML. */
-export type Yaml = string | number | boolean | null | readonly Yaml[];
-
 /** One top-level key and the lines it was written on. */
-type Entry = {
-  readonly key: string;
-  readonly lines: readonly string[];
-  readonly value: Yaml;
-};
+type Entry = { readonly key: string; readonly lines: readonly string[] };
 
-/** A manifest as read: its keys in their order, and its body exactly. */
+/** A manifest as read: its frontmatter's keys in their order, their values, and its body exactly. */
 export type Document = {
   /** Lines before the first key (comments), kept as they were. */
   readonly preamble: readonly string[];
   readonly entries: readonly Entry[];
+  /** The frontmatter, as Bun's YAML parser reads it. */
+  readonly fields: unknown;
   readonly body: string;
 };
 
 const fence = '---';
-const keyLine = /^([A-Za-z_][\w-]*):(?:[ \t]+(.*))?$/;
-const integer = /^[-+]?\d+$/;
-const nulls = new Set(['', '~', 'null', 'Null', 'NULL']);
-const trues = new Set(['true', 'True', 'TRUE']);
-const falses = new Set(['false', 'False', 'FALSE']);
+/** A top-level key starts a line; anything else (indented, a `- ` item, a comment) belongs to the key above. */
+const keyLine = /^([A-Za-z_][\w-]*):(?:\s|$)/;
 
-/** A value with a trailing ` # comment` removed; quoted text is left alone. */
-const uncommented = (text: string): string => {
-  const quote = text[0];
-  if (quote === "'" || quote === '"') return text;
-  const at = text.search(/\s#/);
-  return (at === -1 ? text : text.slice(0, at)).trim();
-};
-
-/** The end of a quoted scalar that starts `text`, past its closing quote. */
-const quotedEnd = (text: string): number => {
-  const quote = text[0];
-  for (let at = 1; at < text.length; at++) {
-    if (quote === "'" && text[at] === "'") {
-      if (text[at + 1] === "'") at++;
-      else return at + 1;
-    }
-    if (quote === '"' && text[at] === '\\') at++;
-    else if (quote === '"' && text[at] === '"') return at + 1;
-  }
-  throw new Error(`unclosed quote in ${text}`);
-};
-
-const scalar = (raw: string): Yaml => {
-  const text = raw.trim();
-  if (text.startsWith("'"))
-    return text.slice(1, quotedEnd(text) - 1).replaceAll("''", "'");
-  if (text.startsWith('"')) {
-    const parsed: unknown = JSON.parse(text.slice(0, quotedEnd(text)));
-    if (typeof parsed !== 'string') throw new Error(`not a string: ${text}`);
-    return parsed;
-  }
-  const plain = uncommented(text);
-  if (nulls.has(plain)) return null;
-  if (trues.has(plain)) return true;
-  if (falses.has(plain)) return false;
-  if (integer.test(plain)) return Number(plain);
-  return plain;
-};
-
-/** `[a, 'b, c']` as its items. */
-const flowList = (text: string): readonly Yaml[] => {
-  const inner = text.slice(1, text.lastIndexOf(']')).trim();
-  const items: Yaml[] = [];
-  let rest = inner;
-  while (rest !== '') {
-    const end =
-      rest[0] === "'" || rest[0] === '"'
-        ? quotedEnd(rest)
-        : rest.indexOf(',') === -1
-          ? rest.length
-          : rest.indexOf(',');
-    items.push(scalar(rest.slice(0, end)));
-    rest = rest.slice(end).trim().replace(/^,/, '').trim();
-  }
-  return items;
-};
-
-/** A key's value from its first line's text and the lines under it. */
-const parsedValue = (first: string, more: readonly string[]): Yaml => {
-  const head = uncommented(first.trim());
-  const content = more.filter(
-    (line) => line.trim() !== '' && !line.trim().startsWith('#')
-  );
-  if (head.startsWith('['))
-    return flowList([head, ...content.map((line) => line.trim())].join(' '));
-  if (/^[|>][-+]?$/.test(head)) {
-    const indent = Math.min(
-      ...content.map((line) => line.length - line.trimStart().length)
-    );
-    const lines = more.map((line) => line.slice(indent));
-    const joined = head.startsWith('|')
-      ? lines.join('\n')
-      : lines.join(' ').replace(/ \n/g, '\n');
-    return head.endsWith('-') ? joined.replace(/\n+$/, '') : `${joined}\n`;
-  }
-  if (head === '' && content.length > 0 && content[0]?.trim().startsWith('-'))
-    return content.map((line) => scalar(line.trim().replace(/^-\s*/, '')));
-  if (content.length > 0 && !head.startsWith("'") && !head.startsWith('"'))
-    return scalar([head, ...content.map((line) => line.trim())].join(' '));
-  return scalar(head);
-};
-
-/** Reads a manifest. Throws when it has no frontmatter. */
+/** Reads a manifest. Throws when it has no frontmatter, or the frontmatter isn't YAML. */
 export const parseDocument = (text: string): Document => {
   if (!text.startsWith(`${fence}\n`))
     throw new Error('a manifest starts with a --- line');
   const lines = text.slice(fence.length + 1).split('\n');
   const close = lines.indexOf(fence);
   if (close === -1) throw new Error('the frontmatter has no closing --- line');
+  const frontmatter = lines.slice(0, close);
   const preamble: string[] = [];
-  const grouped: { key: string; lines: string[] }[] = [];
-  for (const line of lines.slice(0, close)) {
+  const entries: { key: string; lines: string[] }[] = [];
+  for (const line of frontmatter) {
     const key = keyLine.exec(line)?.[1];
-    const last = grouped.at(-1);
-    if (key !== undefined) grouped.push({ key, lines: [line] });
+    const last = entries.at(-1);
+    if (key !== undefined) entries.push({ key, lines: [line] });
     else if (last === undefined) preamble.push(line);
     else last.lines.push(line);
   }
-  const entries = grouped.map(({ key, lines: own }): Entry => {
-    const [first = '', ...more] = own;
-    return {
-      key,
-      lines: own,
-      value: parsedValue(keyLine.exec(first)?.[2] ?? '', more),
-    };
-  });
-  return { preamble, entries, body: lines.slice(close + 1).join('\n') };
+  return {
+    preamble,
+    entries,
+    fields: parseYaml(frontmatter.join('\n')) ?? {},
+    body: lines.slice(close + 1).join('\n'),
+  };
 };
 
 const Status = z.enum(statuses);
@@ -188,7 +95,6 @@ const Fields = z.object({
   number: z.number().int().positive(),
   title: Text,
   why: Text,
-  requires: optional(z.string()),
   touches: z.array(Touch).min(1),
   owner_message: Text,
   ask_owner: optional(z.boolean()),
@@ -207,7 +113,6 @@ export type Manifest = {
   readonly why: string;
   /** The message the agent suggests to its owner, sent as it is or adapted. */
   readonly ownerMessage: string;
-  readonly requires: string | null;
   readonly touches: readonly string[];
   readonly askOwner: boolean;
   readonly reversible: boolean;
@@ -225,9 +130,7 @@ export const manifestOf = (
 ):
   | { readonly kind: 'valid'; readonly manifest: Manifest }
   | { readonly kind: 'invalid'; readonly error: string } => {
-  const parsed = Fields.safeParse(
-    Object.fromEntries(document.entries.map(({ key, value }) => [key, value]))
-  );
+  const parsed = Fields.safeParse(document.fields);
   if (!parsed.success)
     return { kind: 'invalid', error: z.prettifyError(parsed.error) };
   const fields = parsed.data;
@@ -238,7 +141,6 @@ export const manifestOf = (
       title: fields.title,
       why: fields.why,
       ownerMessage: fields.owner_message,
-      requires: fields.requires ?? null,
       touches: fields.touches,
       // Asking is the default: a migration says so when it needn't.
       askOwner: fields.ask_owner ?? true,

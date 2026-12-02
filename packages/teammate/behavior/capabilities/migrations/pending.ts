@@ -30,6 +30,8 @@ export type Pending = {
   readonly ownerMessage: string;
   readonly askOwner: boolean;
   readonly touches: readonly string[];
+  /** Whether a git revert of its commit undoes it. */
+  readonly reversible: boolean;
   /** The migration's folder in the runtime package. */
   readonly path: string;
   /** When the owner was last asked about it. */
@@ -83,6 +85,7 @@ export const pendingOf = ({
         ownerMessage: manifest.ownerMessage,
         askOwner: manifest.askOwner,
         touches: manifest.touches,
+        reversible: manifest.reversible,
         path,
         ...(asked === undefined ? {} : { askedOwnerAt: asked }),
         askOwnerNow: manifest.askOwner && atLeast(asked, now, askAgainAfter),

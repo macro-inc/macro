@@ -51,7 +51,7 @@ pub struct AgentGitRouterState<Service, Auth> {
     service: Arc<Service>,
     authorization_state: MacroAuthorizationState<Auth>,
     public_base_url: String,
-    after_push: Option<Arc<dyn AfterPush>>,
+    after_push: Arc<dyn AfterPush>,
 }
 
 impl<Service, Auth> Clone for AgentGitRouterState<Service, Auth> {
@@ -67,24 +67,20 @@ impl<Service, Auth> Clone for AgentGitRouterState<Service, Auth> {
 
 impl<Service, Auth> AgentGitRouterState<Service, Auth> {
     /// `public_base_url` is where clients reach this router (clone URLs are
-    /// built from it), without a trailing slash.
+    /// built from it), without a trailing slash. `after_push` runs once git
+    /// is done with each accepted push, after the job index.
     pub fn new(
         service: Arc<Service>,
         authorization_state: MacroAuthorizationState<Auth>,
         public_base_url: String,
+        after_push: Arc<dyn AfterPush>,
     ) -> Self {
         Self {
             service,
             authorization_state,
             public_base_url,
-            after_push: None,
+            after_push,
         }
-    }
-
-    /// Also run `after_push` once git is done with each accepted push.
-    pub fn with_after_push(mut self, after_push: Arc<dyn AfterPush>) -> Self {
-        self.after_push = Some(after_push);
-        self
     }
 }
 
@@ -220,7 +216,7 @@ fn header_string(
 
 async fn serve<Service: AgentGitService>(
     service: &Arc<Service>,
-    after_push: Option<Arc<dyn AfterPush>>,
+    after_push: Arc<dyn AfterPush>,
     credential: crate::domain::models::GitCredential,
     repository: &str,
     endpoint: GitEndpoint,
@@ -287,9 +283,7 @@ async fn serve<Service: AgentGitService>(
                 pushed.wait().await;
                 // The span records the error.
                 let _ = service.index_jobs(&agent_user_id).await;
-                if let Some(after_push) = after_push {
-                    after_push.pushed(agent_user_id).await;
-                }
+                after_push.pushed(agent_user_id).await;
             }
             .instrument(parent),
         );

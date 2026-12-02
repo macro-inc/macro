@@ -36,13 +36,21 @@ export type Migrations = {
 
 /** The migrations area's context, and its source: the pending migrations, when some are due. */
 export const migrationsContext = (
-  base: Pick<Base, 'config' | 'join' | 'shell' | 'sandbox' | 'state'>,
+  base: Pick<Base, 'config' | 'join' | 'shell' | 'sandbox' | 'state' | 'log'>,
   /** The agent's repository, as the heartbeat commits it. */
   repository: () => Repository
 ) => {
   const root = base.config.root;
   // Replayable: what is pending is worked out again on every boot.
   const available = channel<Available>('replayable');
+  // Resolves once the event is handled; a push that fails is logged.
+  const deliver = async (pending: Available): Promise<void> => {
+    try {
+      await available.push(pending);
+    } catch (error) {
+      await base.log.event(settings.log, { raise: String(error) });
+    }
+  };
   const migrations: Migrations = {
     root,
     directory: base.join(root, settings.folder),
@@ -67,8 +75,8 @@ export const migrationsContext = (
       ),
     lockWaitMs: limits.lockWait,
     raise: (pending) => {
-      // Handled by the agent's own process; nothing waits on the handling.
-      available.push(pending).catch(() => undefined);
+      // Handled by the agent's own process; the check doesn't wait on it.
+      void deliver(pending);
     },
   };
   return behavior()

@@ -146,6 +146,7 @@ exports[`wake requests: migrations available 1`] = `
 Number: 2
 Why: The runtime reads "resolution" from 0.3 on and ignores "size".
 It changes: \`config/screen.json\`
+Reversible: undoing it is a git revert of its commit.
 Its folder: \`/runtime/.migrations/02\`
 Owner message:
 > My runtime now calls my screen size "resolution".
@@ -156,6 +157,7 @@ Owner message:
 Number: 3
 Why: The runtime reads "resolution" from 0.3 on and ignores "size".
 It changes: \`config/screen.json\`
+Reversible: undoing it is a git revert of its commit.
 Its folder: \`/runtime/.migrations/03\`
 Owner message:
 > My runtime now calls my screen size "resolution".
@@ -166,12 +168,13 @@ Owner message:
 Number: 4
 Why: The runtime reads "resolution" from 0.3 on and ignores "size".
 It changes: \`config/screen.json\`
+Not reversible: a revert of its commit won't undo it, so tell your owner that.
 Its folder: \`/runtime/.migrations/04\`
 Owner message:
 > My runtime now calls my screen size "resolution".
 > Shall I rename the key? Nothing else changes.
 
-- "Ask your owner now": ask your owner first. Send its owner message, or adapt it to what you know of them; one message for all of these is fine. Act when they answer; \`bin/agent listMigrations\` shows what is still pending by then.
+- "Ask your owner now": ask your owner first. Send its owner message, or adapt it to what you know of them, and say whether a revert can undo it; one message for all of these is fine. Act when they answer; \`bin/agent listMigrations\` shows what is still pending by then.
 - "Already asked": don't message your owner about it again. If they have answered, act on it; otherwise leave it.
 - "Decide yourself": decide without asking.
 

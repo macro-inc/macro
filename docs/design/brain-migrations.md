@@ -37,7 +37,6 @@ why: The runtime reads "resolution" from 0.3 on and ignores "size".
 owner_message: >-
   The new runtime renames one key in my screen settings, "size" to
   "resolution". Nothing else changes. May I make the change?
-requires: '>=0.3.0'          # optional: the runtime that expects the new shape
 touches: [config/screen.json]
 ask_owner: true              # optional, defaults to true
 reversible: true             # git revert of its commit undoes it
@@ -47,7 +46,8 @@ Your screen settings name their size `size`; the runtime now calls it
 `resolution`. This renames the key and keeps its value.
 ```
 
-- `owner_message` is the message the agent sends its owner, or adapts.
+- `owner_message` is the message the agent sends its owner, or adapts; the
+  agent also tells the owner whether it is `reversible`.
 - `main.ts` exports `apply(repo: string): Promise<boolean>` (whether it
   changed anything). It must be idempotent, change only paths in `touches`,
   and import only `node:` modules and files in its own folder.
@@ -148,8 +148,6 @@ migrations itself.
 
 ## Later
 
-- A release whose `requires` needs a migration can wait for it in the
-  release-channel rollout.
 - Each migration commit shows in the teammate's Activity with Revert, like a
   self-change; reverting is `git revert` of `commit` (when `reversible`).
 - The `brain-migrations` skill (`.agents/skills/`), and the first real

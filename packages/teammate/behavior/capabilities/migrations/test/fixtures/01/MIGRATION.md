@@ -5,7 +5,6 @@ why: The runtime reads "greeting" and ignores "hello".
 owner_message: >-
   Your runtime now reads my greeting from "greeting" instead of "hello".
   Shall I rename the key in config/greeting.json? It keeps the text.
-requires: '>=0.2.0'   # a test fixture; no runtime reads it
 touches: [config/greeting.json]
 reversible: true
 ---

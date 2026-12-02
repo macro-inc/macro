@@ -3,9 +3,11 @@ import askNowText from './ask-now.md' with { type: 'text' };
 import askedText from './asked.md' with { type: 'text' };
 import availableText from './available.md' with { type: 'text' };
 import decideYourselfText from './decide-yourself.md' with { type: 'text' };
+import irreversibleText from './irreversible.md' with { type: 'text' };
 import itemText from './item.md' with { type: 'text' };
 import { folderOf } from './manifest.ts';
 import type { Available, Pending } from './pending.ts';
+import reversibleText from './reversible.md' with { type: 'text' };
 
 const how = (pending: Pending): string => {
   if (!pending.askOwner) return fill(decideYourselfText);
@@ -22,6 +24,7 @@ const item = (pending: Pending): string =>
     number: String(pending.number),
     why: pending.why,
     touches: pending.touches.map((path) => `\`${path}\``).join(', '),
+    reversible: fill(pending.reversible ? reversibleText : irreversibleText),
     path: pending.path,
     ownerMessage: pending.ownerMessage
       .trim()

@@ -21,11 +21,10 @@ why: The runtime reads "resolution" from 0.3 on and ignores "size".
 owner_message: |
   My runtime now calls my screen's size "resolution".
   Shall I rename it? Nothing else changes.
-requires: '>=0.3.0'          # teammate runtime that expects the new shape
 touches:
 - config/screen.json
 - state/memory/screen
-reversible: true
+reversible: true          # git revert of its commit undoes it
 rollout: { batch: 3 }
 ---
 ${body}`;
@@ -39,7 +38,6 @@ test('a source manifest reads, asking the owner by default', () => {
     why: 'The runtime reads "resolution" from 0.3 on and ignores "size".',
     ownerMessage:
       'My runtime now calls my screen\'s size "resolution".\nShall I rename it? Nothing else changes.\n',
-    requires: '>=0.3.0',
     touches: ['config/screen.json', 'state/memory/screen'],
     askOwner: true,
     reversible: true,
@@ -80,11 +78,10 @@ why: The runtime reads "resolution" from 0.3 on and ignores "size".
 owner_message: |
   My runtime now calls my screen's size "resolution".
   Shall I rename it? Nothing else changes.
-requires: '>=0.3.0'          # teammate runtime that expects the new shape
 touches:
 - config/screen.json
 - state/memory/screen
-reversible: true
+reversible: true          # git revert of its commit undoes it
 status: declined
 decided_at: 2026-12-03T09:30:00Z
 decided_by: 'macro|owner@example.com'
@@ -123,7 +120,6 @@ body`);
     ownerMessage: 'I\'d add a "Calls" section to my instructions.',
     touches: ['AGENT.md', 'config/a b.json'],
     askOwner: false,
-    requires: null,
     status: null,
   });
   expect(read.document.body).toBe('body');

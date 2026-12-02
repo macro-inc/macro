@@ -96,14 +96,12 @@ where
         WORKSPACE_TEMPLATE,
     );
     let public_base_url = AgentGitServiceUrl::new()?.to_string();
-    let routes = agent_git_router(
-        AgentGitRouterState::new(
-            Arc::new(service),
-            authorization.clone(),
-            public_base_url.trim_end_matches('/').to_owned(),
-        )
-        .with_after_push(Arc::new(IndexAfterPush(Arc::clone(&migrations)))),
-    )
+    let routes = agent_git_router(AgentGitRouterState::new(
+        Arc::new(service),
+        authorization.clone(),
+        public_base_url.trim_end_matches('/').to_owned(),
+        Arc::new(IndexAfterPush(Arc::clone(&migrations))),
+    ))
     .merge(brain_migrations_router(BrainMigrationsRouterState::new(
         migrations,
         authorization,

@@ -13,9 +13,10 @@ Your runtime carries each one as a folder, `.migrations/<NN>/` in the
 teammate package:
 
 - `MIGRATION.md`: the manifest. Its frontmatter says `number`, `title`,
-  `why`, `owner_message` (what to tell your owner), `requires` (the runtime
-  that expects it), `touches` (the only paths it changes), `ask_owner`
-  (true unless it says otherwise) and `reversible`; its body explains it.
+  `why`, `owner_message` (what to tell your owner), `touches` (the only
+  paths it changes), `ask_owner` (true unless it says otherwise) and
+  `reversible` (whether a git revert of its commit undoes it); its body
+  explains it.
 - `main.ts`: the change, `apply(repo)`.
 
 When one is pending (your runtime has it and your repository has no answer
@@ -25,7 +26,8 @@ Your owner is asked about one at most once a week.
 ## Deciding
 
 - When `ask_owner` is true, ask your owner first: send its owner message,
-  or adapt it to what you know of them. Don't ask again while you wait.
+  or adapt it to what you know of them, and say whether a revert can undo
+  it. Don't ask again while you wait.
 - Read `main.ts` before running it. If your repository differs from what it
   expects (you renamed something, your owner asked for another layout),
   stage it and edit your copy; the outcome is then `adapted`.

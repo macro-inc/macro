@@ -8,7 +8,7 @@ applies, adapts or declines each. The design is
 
 ```
 <NN>/                      the number, at least two digits: 01, 02, … 100
-  MIGRATION.md             YAML frontmatter (number, title, why, owner_message, requires?, touches, ask_owner? (default true), reversible) + a longer explanation
+  MIGRATION.md             YAML frontmatter (number, title, why, owner_message, touches, ask_owner? (default true), reversible) + a longer explanation
   main.ts                  export const apply = async (repo: string): Promise<boolean>; idempotent, only `touches`, only node: imports
   test/<case>/before/…     a brain's files before
   test/<case>/after/…      and after
