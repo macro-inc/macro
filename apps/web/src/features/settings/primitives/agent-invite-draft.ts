@@ -2,7 +2,6 @@ import {
   makePersistedState,
   type PersistenceStorage,
 } from '@app/lib/persistence';
-import { ComputerSize } from '@service-auth/generated/schemas';
 import { createSignal } from 'solid-js';
 import { z } from 'zod';
 
@@ -11,7 +10,6 @@ const STORAGE_KEY = 'macro:agent-invite-draft';
 const draftSchema = z.object({
   teamId: z.string().min(1),
   name: z.string(),
-  size: z.enum(ComputerSize).optional(),
 });
 
 /** An Invite an agent form put aside to update the card. */
@@ -43,7 +41,7 @@ const DRAFT_STORAGE: PersistenceStorage<AgentInviteDraft | undefined> = {
 };
 
 /**
- * The name and size an admin had typed when a declined card sent them to
+ * The name an admin had typed when a declined card sent them to
  * Billing, for the team they were inviting to. The next Invite an agent for
  * that team starts from it; adding the agent or cancelling forgets it.
  */
@@ -56,8 +54,7 @@ export function createAgentInviteDraft(teamId: string) {
   return {
     /** What to start the form from, read once as the form opens. */
     initial: saved?.teamId === teamId ? saved : undefined,
-    save: (name: string, size: ComputerSize | undefined) =>
-      setDraft({ teamId, name, size }),
+    save: (name: string) => setDraft({ teamId, name }),
     forget: () => setDraft(undefined),
   };
 }

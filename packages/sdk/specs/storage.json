@@ -59488,6 +59488,14 @@
         },
         "additionalProperties": false
       },
+      "PasswordCredentialHeader": {
+        "type": "string",
+        "description": "An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized."
+      },
+      "PasswordCredentialHost": {
+        "type": "string",
+        "description": "A lower-cased DNS hostname of at least two labels, optionally behind one\n`*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized."
+      },
       "PasswordCredentialScheme": {
         "oneOf": [
           {
@@ -59501,7 +59509,7 @@
             "required": ["header"],
             "properties": {
               "header": {
-                "type": "string",
+                "$ref": "#/components/schemas/PasswordCredentialHeader",
                 "description": "The value as the whole value of this header, for example `X-Api-Key`."
               }
             }
@@ -59511,22 +59519,21 @@
       },
       "PasswordCredentialUse": {
         "type": "object",
-        "description": "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it.",
+        "description": "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built.",
         "required": ["hosts", "scheme"],
         "properties": {
           "hosts": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/PasswordCredentialHost"
             },
-            "description": "One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`*.slack.com`). Lower-cased; no scheme, port,\npath or IP address."
+            "description": "One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`*.example.com`). Lower-cased; no scheme,\nport, path or IP address."
           },
           "scheme": {
             "$ref": "#/components/schemas/PasswordCredentialScheme",
             "description": "How the value is sent."
           }
-        },
-        "additionalProperties": false
+        }
       },
       "PasswordErrorCode": {
         "type": "string",

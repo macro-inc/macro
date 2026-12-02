@@ -27,6 +27,7 @@ import {
   reflectPrompt,
 } from '../../capabilities/people/appraise.ts';
 import { section } from '../../capabilities/people/card.ts';
+import { returnedWake } from '../../capabilities/screen/wake.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
 import { diagnosisRequest } from '../../capabilities/telemetry/diagnosis.ts';
 import { ourMessage } from '../../capabilities/telemetry/failures.ts';
@@ -209,6 +210,24 @@ test('wake requests', () => {
       at: '2026-12-01T14:03:22Z',
     })
   ).toMatchSnapshot('diagnosis of a failure with no trace');
+});
+
+test('a hand-back after a take-over cut work short', () => {
+  const base = {
+    kind: 'controlReturned' as const,
+    driveId: 'd1',
+    at: '2026-12-01T12:05:00Z',
+  };
+  expect(
+    returnedWake({
+      ...base,
+      driver: { name: 'Alex Rivera' },
+      note: 'Signed you in to the bank.',
+    })
+  ).toMatchSnapshot('screen returned, wake');
+  expect(returnedWake({ ...base, driver: { name: null } })).toMatchSnapshot(
+    'screen returned without a name or note, wake'
+  );
 });
 
 test('people card', () => {
