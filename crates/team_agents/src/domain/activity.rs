@@ -140,6 +140,10 @@ pub struct ActivityChange {
     pub user_id: MacroUserIdStr<'static>,
     /// Its new line.
     pub activity: Activity,
+    /// W3C context of the span that relayed it, so whatever shows the line
+    /// joins the report's trace. In the notification it is the report's.
+    #[serde(default)]
+    pub traceparent: Option<String>,
 }
 
 /// What the agent reports: a line to show, or only the question of who

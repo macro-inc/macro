@@ -745,26 +745,48 @@ impl Connection {
         surface: Surface,
     ) -> Result<(), Stalled> {
         let was = self.shown_activity.clone();
-        match heard {
-            Ok(ActivityEvent::Changed(ActivityChange { user_id, activity }))
-                if user_id.as_ref() == agent.as_ref() =>
-            {
+        let traceparent = match heard {
+            Ok(ActivityEvent::Changed(ActivityChange {
+                user_id,
+                activity,
+                traceparent,
+            })) if user_id.as_ref() == agent.as_ref() => {
                 // A late notification never replaces a newer line.
                 let older = was.as_ref().is_some_and(|shown| activity.at < shown.at);
                 if !older {
                     self.shown_activity = Some(activity);
                 }
+                traceparent
             }
-            Ok(ActivityEvent::Changed(_)) | Err(broadcast::error::RecvError::Closed) => {}
+            Ok(ActivityEvent::Changed(_)) | Err(broadcast::error::RecvError::Closed) => {
+                return Ok(());
+            }
             // Changes may have been missed: read the line again.
             Ok(ActivityEvent::Resync) | Err(broadcast::error::RecvError::Lagged(_)) => {
                 self.reread_activity(agent).await;
+                None
             }
-        }
+        };
         if self.shown_activity == was {
             return Ok(());
         }
-        self.state(sender, lease, surface).await
+
+        let span = tracing::info_span!(
+            "team_agent_activity.show",
+            computer.id = %self.grant.computer_id,
+            otel.status_code = tracing::field::Empty,
+        );
+        // A changed line continues the trace of the report that wrote it,
+        // through its relay; a reread stays in the socket's.
+        hosted_runtimes::domain::telemetry::attach(&span, traceparent.as_deref());
+        let shown = self
+            .state(sender, lease, surface)
+            .instrument(span.clone())
+            .await;
+        if shown.is_err() {
+            span.record("otel.status_code", "ERROR");
+        }
+        shown
     }
 
     async fn error(sender: &Outbox, code: ErrorCode, message: &str) -> Result<(), Stalled> {

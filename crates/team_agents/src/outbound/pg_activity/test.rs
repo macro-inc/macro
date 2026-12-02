@@ -97,6 +97,7 @@ async fn a_line_is_written_and_announced_only_when_it_changed(pool: PgPool) {
         ActivityEvent::Changed(ActivityChange {
             user_id: bot(),
             activity: first,
+            traceparent: None,
         })
     );
     assert_eq!(
@@ -104,6 +105,7 @@ async fn a_line_is_written_and_announced_only_when_it_changed(pool: PgPool) {
         ActivityEvent::Changed(ActivityChange {
             user_id: bot(),
             activity: idle,
+            traceparent: None,
         })
     );
 
@@ -175,6 +177,7 @@ async fn a_listener_that_loses_its_connection_says_to_resync_and_hears_changes_a
         ActivityEvent::Changed(ActivityChange {
             user_id: bot(),
             activity: written,
+            traceparent: None,
         })
     );
 

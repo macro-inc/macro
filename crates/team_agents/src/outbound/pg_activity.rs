@@ -11,6 +11,9 @@ use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use hosted_runtimes::domain::telemetry;
+use tracing::field::Empty;
+
 use crate::domain::activity::{
     Activity, ActivityChange, ActivityChanges, ActivityEvent, ActivityKind, ActivityLine,
     ActivityStore,
@@ -70,6 +73,9 @@ impl ActivityStore for PgActivityStore {
     ) -> Result<Option<Activity>, Self::Err> {
         // The upsert returns a row only when the line or kind changed, and
         // only then notifies: an unchanged report writes and sends nothing.
+        // The notification carries this span's context, so every replica's
+        // relay joins the report's trace.
+        let traceparent = telemetry::traceparent();
         let row = sqlx::query!(
             r#"
             WITH written AS (
@@ -90,7 +96,8 @@ impl ActivityStore for PgActivityStore {
                         'line', written.line,
                         'kind', written.kind,
                         'at', written.updated_at
-                    )
+                    ),
+                    'traceparent', $5::text
                 )::text
             ) AS notified
             "#,
@@ -98,6 +105,7 @@ impl ActivityStore for PgActivityStore {
             line.as_str(),
             kind.as_ref(),
             ACTIVITY_CHANGED_CHANNEL,
+            traceparent,
         )
         .fetch_optional(&self.pool)
         .await?;
@@ -197,13 +205,33 @@ async fn relay(
             Err(error) => return Some(error),
         };
         match serde_json::from_str::<ActivityChange>(notification.payload()) {
-            Ok(change) => {
-                let _ = events.send(ActivityEvent::Changed(change));
-            }
+            Ok(change) => relay_change(change, events),
             // The error would quote the payload, which holds the line.
             Err(_) => tracing::warn!("unreadable agent activity notification"),
         }
     }
+}
+
+/// Pass one heard change on, in its own span under the report that wrote
+/// it. The change then carries this span's context for whatever shows it.
+fn relay_change(mut change: ActivityChange, events: &broadcast::Sender<ActivityEvent>) {
+    let span = tracing::info_span!(
+        "team_agent_activity.relay",
+        agent.user.id = Empty,
+        activity.subscribers = Empty,
+    );
+    // Parented before the span is entered or recorded on.
+    telemetry::attach(&span, change.traceparent.as_deref());
+    span.record(
+        "agent.user.id",
+        agent_credentials::telemetry_id(change.user_id.as_ref()),
+    );
+    span.in_scope(|| {
+        change.traceparent = telemetry::traceparent();
+        // Nobody subscribed is not an error: nothing shows a line.
+        let subscribers = events.send(ActivityEvent::Changed(change)).unwrap_or(0);
+        span.record("activity.subscribers", subscribers);
+    });
 }
 
 impl ActivityChanges for PgActivityChanges {
