@@ -355,6 +355,13 @@ export function NewAgentDialog(props: {
                 <InputGroup.Input
                   id="new-agent-name"
                   ref={nameInput}
+                  aria-required="true"
+                  aria-invalid={draft.name.trim() && !tag() ? true : undefined}
+                  aria-describedby={
+                    draft.name.trim() && !tag()
+                      ? 'new-agent-name-error'
+                      : undefined
+                  }
                   autocomplete="off"
                   placeholder={t('agentWork.newAgentNamePlaceholder')}
                   value={draft.name}
@@ -383,7 +390,7 @@ export function NewAgentDialog(props: {
               </InputGroup>
               {/* A name with nothing mentionable in it cannot be saved here. */}
               <Show when={draft.name.trim() && !tag()}>
-                <p class="text-xs text-ink-muted">
+                <p id="new-agent-name-error" class="text-xs text-ink-muted">
                   {t('agentWork.newAgentTagMissing')}
                 </p>
               </Show>

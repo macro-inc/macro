@@ -46,6 +46,9 @@ export const AgentsRouteView = withAuth(() => {
     <Switch
       fallback={<AgentsView route={route()} dmChannelId={dm()?.channelId} />}
     >
+      {/* Until the flag answers, a DM route shows nothing rather than the
+          in-pane DM a flag that turns out off would never allow. */}
+      <Match when={dm() && personifiedAgents().loading}>{null}</Match>
       <Match when={dmElsewhere()}>
         {(current) => (
           <RedirectSplit

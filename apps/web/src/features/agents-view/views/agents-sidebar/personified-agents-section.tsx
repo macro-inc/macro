@@ -1,5 +1,5 @@
 import { CollapsibleSection, ViewSidebar } from '@app/components/view-shell';
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { useSessionActivity } from '@core/agent-session/session-activity';
 import { UNNAMED_AGENT_SESSION_NAME } from '@entity/types/entity';
 import { unreadFilterFn } from '@entity/utils/filter';
@@ -216,7 +216,8 @@ export function PersonifiedAgentsSection(props: PersonifiedAgentsSectionProps) {
   // Until the first load settles there is nothing to count or to match.
   const settled = () => !props.loading || agents().length > 0;
   // A search that matches no agent leaves the sidebar to its conversations.
-  const hidden = () => searching() && settled() && matching().length === 0;
+  const hidden = () =>
+    searching() && settled() && !props.error && matching().length === 0;
 
   return (
     <Show when={!hidden()}>
@@ -233,7 +234,9 @@ export function PersonifiedAgentsSection(props: PersonifiedAgentsSectionProps) {
             <span>{t('agentWork.agents')}</span>
             <Show when={settled() && !props.error}>
               <span class="text-ink-extra-muted tabular-nums">
-                {matching().length}
+                {new Intl.NumberFormat(formatLocale()).format(
+                  matching().length
+                )}
               </span>
             </Show>
             <CollapsibleSection.Indicator />

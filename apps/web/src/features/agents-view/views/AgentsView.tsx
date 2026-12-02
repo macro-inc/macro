@@ -803,7 +803,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
 
           <ViewShell.Main class="overflow-hidden">
             <Show
-              when={page() === 'archived'}
+              when={page() === 'archived' && !props.dmChannelId}
               fallback={
                 <>
                   <ViewTour tour={agentsTour} />

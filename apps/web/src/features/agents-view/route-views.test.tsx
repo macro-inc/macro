@@ -140,6 +140,7 @@ it('keeps a wide touch conversation in the Agents workspace instead of redirecti
     )
   );
   expect(state.redirect).not.toHaveBeenCalled();
+  expect(state.dm).not.toHaveBeenCalledWith('channel-1');
 });
 
 // Use the production route definitions and outlet so a missing mountKey really remounts the source owner.

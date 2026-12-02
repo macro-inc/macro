@@ -37,10 +37,13 @@ export function createOpenAgentDm(options: {
 
   const openDm = async (botId: string) => {
     const request = ++latestRequest;
+    // Something opened meanwhile (Routines, a conversation) keeps its place.
+    const origin = options.currentId();
 
     try {
       const dm = await mutation.mutateAsync({ recipient_id: `bot|${botId}` });
-      if (request === latestRequest) show(dm.channel_id);
+      if (request === latestRequest && options.currentId() === origin)
+        show(dm.channel_id);
     } catch {
       if (request === latestRequest)
         toast.failure(t('agentWork.agentDmOpenFailed'));
