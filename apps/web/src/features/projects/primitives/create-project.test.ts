@@ -1,7 +1,14 @@
+import { resolveTemplateDates } from '@app/features/templates/core/dates';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
-import type { ProjectsContext } from '../context/projects-context';
+import { validStarterTasks } from '../../project-templates/core/template';
+import { projectTemplateApplyInput } from '../../project-templates/queries/application';
+import type {
+  ProjectCreationInput,
+  ProjectsContext,
+} from '../context/projects-context';
 import type { ProjectDetail } from '../core/project';
 import { createProjectComposer, failedProjectDraft } from './create-project';
 
@@ -97,5 +104,249 @@ describe('project creation', () => {
       ...draft,
       error: 'Could not create project.',
     });
+  });
+});
+
+it('applies project defaults without losing launch presets and retains a retry identity', () =>
+  createRoot((dispose) => {
+    const service = commands();
+    const composer = createProjectComposer(service);
+    composer.applyTemplate(
+      {
+        id: 'template',
+        name: 'Release template',
+        revision: 2,
+        teamId: null,
+        canManage: true,
+        contents: {
+          title: 'Release',
+          descriptionMarkdown: 'Checklist',
+          shareWithTeam: false,
+          propertyIds: ['due'],
+          propertyDefaults: { due: dueValue },
+          starterTasks: [],
+        },
+      },
+      [dueDate]
+    );
+    expect(composer.name()).toBe('Release');
+    expect(composer.description()).toBe('Checklist');
+    expect(composer.shareWithTeam()).toBe(false);
+    const first = composer.snapshot();
+    const submission = composer.submit();
+    expect(first.templateApplication?.creationId).toBeTruthy();
+    expect(submission?.draft.templateApplication).toEqual(
+      first.templateApplication
+    );
+    if (!submission) throw new Error('Expected a project submission');
+    const reopened = createProjectComposer(
+      service,
+      failedProjectDraft(submission.draft, new Error('Retry'))
+    );
+    expect(reopened.snapshot().templateApplication).toEqual(
+      first.templateApplication
+    );
+    const recovery = reopened.snapshot();
+    if (!recovery.templateApplication)
+      throw new Error('Expected template intent');
+    recovery.templateApplication.request = projectTemplateApplyInput(
+      recovery,
+      'UTC'
+    );
+    const locked = createProjectComposer(service, recovery, () => false);
+    const original = locked.snapshot();
+    locked.setName('Changed');
+    locked.setDescription('Changed');
+    locked.setShareWithTeam(true);
+    locked.saveDraft(dueDate, { valueType: 'DATE', value: null });
+    locked.detachTemplate();
+    expect(locked.recovering()).toBe(true);
+    expect(locked.snapshot()).toEqual(original);
+    expect(locked.submit()?.draft.templateApplication?.request).toEqual(
+      recovery.templateApplication.request
+    );
+    const cleared = createProjectComposer(service, recovery);
+    cleared.clear();
+    expect(cleared.recovering()).toBe(false);
+    cleared.setName('Different project');
+    expect(cleared.name()).toBe('Different project');
+    dispose();
+  }));
+
+it('anchors both starter-task offsets to the project start', () => {
+  const result = resolveTemplateDates(
+    {
+      start: { type: 'relative', days: 5 },
+      due: { type: 'relative', days: 7 },
+    },
+    new Date('2026-12-01T00:00:00Z'),
+    'UTC',
+    undefined,
+    true
+  );
+  expect(result.start?.toISOString()).toBe('2026-12-06T00:00:00.000Z');
+  expect(result.due?.toISOString()).toBe('2026-12-08T00:00:00.000Z');
+});
+
+it('retains launch properties missing from the current definition list', () =>
+  createRoot((dispose) => {
+    const preset = [{ property: dueDate, value: dueValue }];
+    const composer = createProjectComposer(commands(), {
+      name: '',
+      description: '',
+      shareWithTeam: true,
+      properties: preset,
+      preset,
+    });
+    composer.applyTemplate(
+      {
+        id: 'template',
+        name: 'Template',
+        revision: 1,
+        canManage: true,
+        teamId: null,
+        contents: {
+          title: 'Project',
+          descriptionMarkdown: '',
+          propertyIds: [],
+          propertyDefaults: {},
+          starterTasks: [],
+        },
+      },
+      []
+    );
+    expect(composer.snapshot().properties).toEqual(preset);
+    dispose();
+  }));
+
+it('keeps a calculated project due date linked until directly edited', () =>
+  createRoot((dispose) => {
+    const due = {
+      ...dueDate,
+      propertyDefinitionId: SYSTEM_PROPERTY_IDS.DUE_DATE,
+    };
+    const composer = createProjectComposer(commands());
+    composer.applyTemplate(
+      {
+        id: 'dates',
+        name: 'Dates',
+        revision: 1,
+        canManage: true,
+        teamId: null,
+        contents: {
+          title: 'Release',
+          descriptionMarkdown: '',
+          propertyIds: [],
+          propertyDefaults: {},
+          starterTasks: [],
+          dates: {
+            start: { type: 'fixed', date: '2026-12-01' },
+            due: { type: 'relative', days: 14 },
+          },
+        },
+      },
+      [due]
+    );
+    expect(
+      composer.drafts().get(SYSTEM_PROPERTY_IDS.START_DATE)?.value
+    ).toMatchObject({ value: new Date(2026, 11, 1) });
+    composer.dateDefaults.setAbsolute('start', new Date(2026, 11, 3));
+    expect(
+      composer.drafts().get(SYSTEM_PROPERTY_IDS.DUE_DATE)?.value
+    ).toMatchObject({ value: new Date(2026, 11, 17) });
+    composer.saveDraft(due, {
+      valueType: 'DATE',
+      value: new Date(2026, 11, 20),
+    });
+    composer.dateDefaults.setAbsolute('start', new Date(2026, 11, 4));
+    expect(
+      composer.drafts().get(SYSTEM_PROPERTY_IDS.DUE_DATE)?.value
+    ).toMatchObject({ value: new Date(2026, 11, 20) });
+    const beforeSubmit = composer.snapshot().templateDateState;
+    const submission = composer.submit();
+    expect(submission?.draft.templateDateState).toEqual(beforeSubmit);
+    dispose();
+  }));
+
+it('rejects oversized or incomplete starter task lists', () => {
+  const task = {
+    key: 'task',
+    contents: {
+      title: 'Task',
+      descriptionMarkdown: '',
+      propertyIds: [],
+      propertyDefaults: {},
+    },
+    assignee: { kind: 'unassigned' as const },
+  };
+  expect(
+    validStarterTasks(
+      Array.from({ length: 100 }, (_, index) => ({
+        ...task,
+        key: String(index),
+      }))
+    )
+  ).toBe(true);
+  expect(
+    validStarterTasks(
+      Array.from({ length: 101 }, (_, index) => ({
+        ...task,
+        key: String(index),
+      }))
+    )
+  ).toBe(false);
+  expect(
+    validStarterTasks([{ ...task, contents: { ...task.contents, title: '' } }])
+  ).toBe(false);
+  expect(
+    validStarterTasks([{ ...task, assignee: { kind: 'person', userId: '' } }])
+  ).toBe(false);
+});
+
+it('retains a transport-captured request in the failed submission draft', async () => {
+  await createRoot(async (dispose) => {
+    const service = {
+      ...commands(),
+      create: vi.fn(async (input: ProjectCreationInput) => {
+        await Promise.resolve();
+        if (!input.templateApplication)
+          throw new Error('Expected template intent');
+        input.templateApplication.request = projectTemplateApplyInput(
+          input,
+          'UTC'
+        );
+        throw new Error('Retry');
+      }),
+    };
+    const composer = createProjectComposer(service);
+    composer.applyTemplate({
+      id: 'template',
+      name: 'Template',
+      revision: 1,
+      canManage: true,
+      teamId: null,
+      contents: {
+        title: 'Release',
+        descriptionMarkdown: '',
+        propertyIds: [],
+        propertyDefaults: {},
+        starterTasks: [],
+      },
+    });
+    const submission = composer.submit();
+    if (!submission) throw new Error('Expected submission');
+    await expect(submission.result).rejects.toThrow('Retry');
+    expect(submission.draft.templateApplication?.request).toMatchObject({
+      templateId: 'template',
+      revision: 1,
+      timeZone: 'UTC',
+      project: { name: 'Release' },
+    });
+    const reopened = createProjectComposer(
+      service,
+      failedProjectDraft(submission.draft, new Error('Retry'))
+    );
+    expect(reopened.recovering()).toBe(true);
+    dispose();
   });
 });

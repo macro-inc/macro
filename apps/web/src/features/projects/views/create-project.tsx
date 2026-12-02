@@ -1,5 +1,7 @@
 import { t } from '@app/lib/i18n';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
+import { setEditorStateFromMarkdown } from '@core/component/LexicalMarkdown/utils';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property';
 import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
 import XIcon from '@icon/system/regular/x.svg';
@@ -12,6 +14,12 @@ import { type DateField, dateFieldOf } from '@property/utils/start-due';
 import { Button, EntityComposer, ToggleSwitch } from '@ui';
 import { $getRoot } from 'lexical';
 import { createMemo, For, onMount, Show } from 'solid-js';
+import type { ProjectTemplateEditorSession } from '../../project-templates/context/project-templates';
+import { projectTemplateContents } from '../../project-templates/primitives/editor';
+import { ProjectTemplateControls } from '../../project-templates/views/project-template-controls';
+import { StarterTasksEditor } from '../../project-templates/views/starter-tasks-editor';
+import { TemplateDatePill } from '../../templates/components/template-date-pill';
+import { TemplateNameStrip } from '../../templates/components/template-name-strip';
 import { ProjectDescriptionComposer } from '../components/project-description-composer';
 import { useProjectsContext } from '../context/projects-context';
 import { PROJECT_NAME_ATTRIBUTE } from '../new-project-name-focus';
@@ -24,6 +32,7 @@ import { withProjectPropertyValue } from '../primitives/property-draft';
 
 export function CreateProject(props: {
   initialDraft?: ProjectComposerDraft;
+  templateEditor?: ProjectTemplateEditorSession;
   onClose(): void;
   /** The server creates the project after the host has closed the composer. */
   onSubmit(submission: ProjectComposerSubmission): void;
@@ -33,11 +42,23 @@ export function CreateProject(props: {
   const definitions = context.createPropertyDefinitionsSource();
   const composer = createProjectComposer(
     context.createCommands(),
-    props.initialDraft
+    props.initialDraft,
+    () => context.templates?.enabled() ?? false
   );
+  const pending = () =>
+    composer.pending() || Boolean(props.templateEditor?.saving());
+  const fieldsDisabled = () => pending() || composer.recovering();
+  if (props.templateEditor) {
+    composer.setDefinitions(props.templateEditor.definitions);
+    const snapshot = composer.dateDefaults.snapshot();
+    composer.dateDefaults.apply(snapshot.dates, snapshot.appliedAt);
+    composer.dateDefaults.beginNew();
+  }
   // With start dates, a Start Date pill sits right before the Due Date pill,
   // as in the project's header, and each opens its own date's picker.
-  const startDateEnabled = () => context.startDatesEnabled?.() ?? false;
+  const startDateEnabled = () =>
+    Boolean(props.templateEditor || composer.dateDefaults.dates()) ||
+    (context.startDatesEnabled?.() ?? false);
   const drafted = (property: Property) =>
     withProjectPropertyValue(
       property,
@@ -96,6 +117,7 @@ export function CreateProject(props: {
   const editors = { start: datesEditor('start'), due: datesEditor('due') };
   const editorFor = (property: Property) => {
     const field = dateFieldOf(property.propertyDefinitionId);
+    if (field && composer.dateDefaults.dates()) return undefined;
     return field ? editors[field] : undefined;
   };
   const datePrefix = (property: Property) => {
@@ -106,7 +128,9 @@ export function CreateProject(props: {
   };
   let titleInput: HTMLInputElement | undefined;
   let description: EditorControls | undefined;
-  onMount(() => titleInput?.focus());
+  onMount(() => {
+    if (!props.templateEditor) titleInput?.focus();
+  });
   const focusDescriptionStart = () => {
     const editor = description?.getLexical();
     if (!editor) return;
@@ -114,6 +138,19 @@ export function CreateProject(props: {
     editor.focus();
   };
   const submit = () => {
+    if (props.templateEditor) {
+      if (pending() || !props.templateEditor.name().trim()) return;
+      fireAndForget(
+        props.templateEditor.save(
+          projectTemplateContents(
+            composer.snapshot(),
+            props.templateEditor.definitions
+          )
+        ),
+        'project-templates'
+      );
+      return;
+    }
     const submission = composer.submit();
     if (submission) props.onSubmit(submission);
   };
@@ -121,7 +158,13 @@ export function CreateProject(props: {
   return (
     <form
       class="h-full min-h-0"
-      aria-label="New project"
+      aria-label={
+        props.templateEditor
+          ? props.templateEditor.mode === 'new'
+            ? t('create.projectTemplateNew')
+            : t('create.projectTemplateEdit')
+          : 'New project'
+      }
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -140,7 +183,42 @@ export function CreateProject(props: {
     >
       <EntityComposer.Root>
         <EntityComposer.Header>
-          <div class="flex-1 flex items-center">
+          <div class="flex-1 flex items-center gap-2">
+            <Show
+              when={
+                !props.templateEditor &&
+                context.templates?.enabled() &&
+                context.templates
+              }
+            >
+              {(templates) => (
+                <ProjectTemplateControls
+                  composer={composer}
+                  definitions={definitions}
+                  capabilities={templates()}
+                  onApplied={() => {
+                    const editor = description?.getLexical();
+                    if (editor)
+                      setEditorStateFromMarkdown(
+                        editor,
+                        composer.description()
+                      );
+                  }}
+                />
+              )}
+            </Show>
+            <Show when={props.templateEditor}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={props.onClose}
+                disabled={pending()}
+              >
+                {props.templateEditor?.mode === 'new'
+                  ? t('create.projectTemplateNew')
+                  : t('create.projectTemplateEdit')}
+              </Button>
+            </Show>
             <Show when={props.onContinueInSplit}>
               <Button
                 variant="ghost"
@@ -148,7 +226,7 @@ export function CreateProject(props: {
                 aria-label="Continue editing in split"
                 tooltip="Continue editing in split"
                 size="icon-md"
-                disabled={composer.pending()}
+                disabled={fieldsDisabled()}
                 onClick={() => props.onContinueInSplit?.(composer.snapshot())}
               >
                 <ArrowsOutIcon class="size-4 shrink-0 pointer-events-none" />
@@ -161,7 +239,7 @@ export function CreateProject(props: {
               tooltip="Clear Draft"
               size="xs"
               variant="secondary"
-              disabled={composer.pending()}
+              disabled={pending()}
               onClick={() => {
                 composer.clear();
                 description?.clear();
@@ -177,13 +255,30 @@ export function CreateProject(props: {
             aria-label="Close"
             tooltip="Close"
             size="icon-md"
-            disabled={composer.pending()}
+            disabled={pending()}
             onClick={props.onClose}
           >
             <XIcon class="size-4 shrink-0 pointer-events-none" />
           </Button>
         </EntityComposer.Header>
         <EntityComposer.Main class="min-h-28 justify-between">
+          <Show when={props.templateEditor}>
+            {(editor) => (
+              <TemplateNameStrip
+                mode={() => editor().mode}
+                name={editor().name}
+                teamId={editor().teamId}
+                team={editor().team}
+                saving={editor().saving}
+                onNameChange={editor().setName}
+                onTeamIdChange={editor().setTeamId}
+                labels={{
+                  name: t('create.projectTemplateName'),
+                  placeholder: t('create.projectTemplateName'),
+                }}
+              />
+            )}
+          </Show>
           <EntityComposer.Title>
             <input
               ref={titleInput}
@@ -193,8 +288,8 @@ export function CreateProject(props: {
               placeholder="Project name"
               class="ph-no-capture w-full min-w-0 text-xl/7 font-medium outline-none bg-transparent placeholder:text-ink-placeholder"
               value={composer.name()}
-              required
-              disabled={composer.pending()}
+              required={!props.templateEditor}
+              disabled={fieldsDisabled()}
               onInput={(event) => composer.setName(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (
@@ -215,7 +310,7 @@ export function CreateProject(props: {
           <EntityComposer.Body>
             <ProjectDescriptionComposer
               initialValue={composer.description()}
-              disabled={composer.pending()}
+              disabled={fieldsDisabled()}
               onChange={composer.setDescription}
               onSubmit={submit}
               onLeaveStart={() => titleInput?.focus()}
@@ -227,20 +322,45 @@ export function CreateProject(props: {
           <div>
             <EntityComposer.Properties>
               <For each={pills()}>
-                {(property) => (
-                  <PropertyValuePill
-                    variant="secondary"
-                    size="xs"
-                    property={drafted(property)}
-                    prefix={datePrefix(property)}
-                    editor={editorFor(property)}
-                    canEdit={!composer.pending()}
-                    entitySelfFilter={{ entityType: 'INITIATIVE' }}
-                    onSave={async (_, value) => {
-                      composer.saveDraft(property, value);
-                    }}
-                  />
-                )}
+                {(property) => {
+                  const templateDate = () => {
+                    const value = drafted(property);
+                    const field = dateFieldOf(value.propertyDefinitionId);
+                    return props.templateEditor &&
+                      isDateProperty(value) &&
+                      field
+                      ? { value, field }
+                      : undefined;
+                  };
+                  return (
+                    <Show
+                      when={templateDate()}
+                      fallback={
+                        <PropertyValuePill
+                          variant="secondary"
+                          size="xs"
+                          property={drafted(property)}
+                          prefix={datePrefix(property)}
+                          editor={editorFor(property)}
+                          canEdit={!fieldsDisabled()}
+                          entitySelfFilter={{ entityType: 'INITIATIVE' }}
+                          onSave={async (_, value) => {
+                            composer.saveDraft(property, value);
+                          }}
+                        />
+                      }
+                    >
+                      {(date) => (
+                        <TemplateDatePill
+                          property={date().value}
+                          field={date().field}
+                          defaults={composer.dateDefaults}
+                          disabled={fieldsDisabled()}
+                        />
+                      )}
+                    </Show>
+                  );
+                }}
               </For>
             </EntityComposer.Properties>
             <Show when={definitions.loading()}>
@@ -255,6 +375,21 @@ export function CreateProject(props: {
               </p>
             </Show>
           </div>
+          <Show when={props.templateEditor}>
+            {(editor) => (
+              <StarterTasksEditor
+                session={editor()}
+                projectStart={() => {
+                  const value = composer
+                    .drafts()
+                    .get(SYSTEM_PROPERTY_IDS.START_DATE)?.value;
+                  return value?.valueType === 'DATE' && value.value
+                    ? new Date(value.value)
+                    : new Date(composer.dateDefaults.snapshot().appliedAt);
+                }}
+              />
+            )}
+          </Show>
         </EntityComposer.Main>
         <Show when={composer.error()}>
           {(error) => (
@@ -266,11 +401,17 @@ export function CreateProject(props: {
             </p>
           )}
         </Show>
+        <Show when={composer.recovering()}>
+          <p class="px-2 pt-2 text-xs text-ink-muted">
+            Retry to finish the same project. Clear Draft starts a different
+            project.
+          </p>
+        </Show>
         <EntityComposer.Footer class="items-center flex-wrap">
           <ToggleSwitch
             class="shrink-0 ml-0.5"
             checked={composer.shareWithTeam()}
-            disabled={composer.pending()}
+            disabled={fieldsDisabled()}
             onChange={composer.setShareWithTeam}
             label="Share with my team"
             labelClass="text-xs text-ink-muted font-normal whitespace-nowrap"
@@ -280,10 +421,23 @@ export function CreateProject(props: {
             variant="primary"
             size="sm"
             class="ml-auto"
-            hasContent={Boolean(composer.name().trim())}
-            disabled={composer.pending() || !composer.name().trim()}
+            hasContent={Boolean(
+              props.templateEditor
+                ? props.templateEditor.name().trim()
+                : composer.name().trim()
+            )}
+            disabled={
+              pending() ||
+              !(props.templateEditor
+                ? props.templateEditor.name().trim()
+                : composer.name().trim())
+            }
           >
-            Create Project
+            {props.templateEditor
+              ? t('create.projectTemplateSave')
+              : composer.recovering()
+                ? 'Retry creation'
+                : 'Create Project'}
           </EntityComposer.Submit>
         </EntityComposer.Footer>
       </EntityComposer.Root>

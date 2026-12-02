@@ -1,0 +1,95 @@
+# Project templates
+
+Project templates create task projects (`initiative`), never Drive folders.
+The web entry points require `enable-project-templates`, enabled by default only
+in development. The REST and SDK APIs use ordinary account authorization.
+
+## Author and apply
+
+The desktop and phone project composer share a template picker. Choosing a
+template fills a fresh draft while retaining its launch context. Replacing edited
+fields requires confirmation. New template and Edit open an independent authoring
+session; cancelling leaves the project draft unchanged. Template ownership is
+personal or team-owned and does not determine sharing of created projects.
+
+Templates hold a default name, Markdown description, selected properties and
+optional values, sharing, and up to 100 ordered starter tasks. Each starter holds
+inline fields, an optional task-template reference, and an assignee selection:
+fixed person, project lead, or unassigned. The server resolves references when
+creation begins. Missing or inaccessible references use inline fields; other
+lookup failures stop creation. The editor labels unavailable references.
+
+**Save project as template** in the project title menu captures the current
+project and its open tasks. Existing dates become relative calendar-day rules.
+Capture rejects more than 100 open tasks rather than truncating the list.
+
+## Dates
+
+Both task and project templates share the additive `dates` object:
+
+```json
+{
+  "start": { "type": "relative", "days": 0 },
+  "due": { "type": "fixed", "date": "2027-01-15" }
+}
+```
+
+Each member is a fixed `YYYY-MM-DD` calendar label, a relative whole-day offset,
+or `null` for no date. The editor offers fixed dates and relative rules separately,
+with the calculated calendar date secondary to a relative rule. New templates
+start at apply day (`0`) unless changed or cleared.
+
+For project and ordinary task templates, relative start uses apply day, and
+relative due uses draft start or apply day when start is unset. Starter-task
+start and due both use the project's start, or apply day when the project has no
+start. All arithmetic uses the applying user's IANA time zone and calendar days,
+not elapsed 24-hour intervals. Direct composer edits detach only that draft date;
+changing draft start recalculates a still-relative due date.
+
+Omitting `dates` preserves legacy task-template date property defaults unchanged,
+including absolute timestamp and time precision. New tagged dates are additive
+in the REST, SDK, and generated MCP schemas.
+
+## Persistence and recovery
+
+`crates/project_templates` owns configuration validation, shared ownership policy,
+capture conversion, application planning, and PostgreSQL adapters. Ownership and
+current team-role policy are shared with `task_templates::policy`.
+
+- `/project_templates` and `/project_templates/{id}` expose revision-guarded CRUD.
+  Lists return up to 100 records in creation order; pass the last ID as `after`
+  to continue. Personal and team branches use separate bounded index walks.
+- `POST /project_templates/capture/{initiative_id}` accepts `{ "timeZone": "UTC" }`
+  and returns a configuration through a view receipt and owning services.
+- `POST /project_templates/apply` accepts template ID/revision, `creationId`,
+  project input, `timeZone`, and explicit `clearedPropertyIds`.
+
+Application stores an immutable plan before creating entities. It assigns stable
+project/task IDs, serializes attempts for one creation ID, and records completed
+IDs. A response contains `state`, `projectCreated`, `projectId`, `createdTaskIds`,
+`completedTasks`, `totalTasks`, and `templateRevision`. `partial_failure` is retryable with the exact
+same request and creation ID. Changed input with the same identity conflicts.
+The web failed draft retains the exact request and locks its fields while recovery
+is pending. Retry finishes the same project even if rollout is disabled or the
+original template is deleted. Clear Draft explicitly starts a different project.
+SDK retries can pass the returned `templateRevision` without fetching the template.
+A separate, bounded guard pool preserves progress connections; ledger statements
+have timeouts, and application leases do not expire during in-flight effects.
+
+The initiative service creates the project and description. The documents domain
+creates replay-safe tasks, preserves already-created edits, and sets the canonical
+Project property rather than the unrelated Drive-folder `project_id`. Creator and
+delegated-agent attribution come from the authenticated creation principal.
+
+## Shared frontend pieces
+
+`features/templates` owns picker presentation, identity controls, field capture,
+configuration conversion, and date rules. Task and project composers retain
+separate lifecycle controllers. Project source queries are account/team scoped;
+service calls stay in query adapters rather than views.
+
+## Excluded from v1
+
+Milestones/phases, starter dependencies, recurring projects, galleries/marketplace,
+and documents in templates are not included. Starter dependencies await their
+underlying dependency support.

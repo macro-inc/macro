@@ -97,6 +97,30 @@ rows for Tasks. The mobile skeleton uses the same compact insets as the content.
 The description has its own subtle three-line skeleton while its collaborative
 editor initializes; the project title, properties, and discussion stay visible.
 
+**Project templates.**
+
+With `enable-project-templates`, desktop and phone project composers offer a
+Template picker, New template, and Edit. Template editing opens independently;
+cancelling preserves the project draft. Choosing a different template confirms
+replacement of edited fields. Templates are personal or team-owned and contain
+project fields plus up to 100 ordered starter tasks. Starters can use inline
+fields or reference a task template, with a fixed person, project lead, or no
+assignee. Unavailable references keep their inline fallback and show a warning.
+
+The existing date popover offers fixed dates, relative day offsets, or no date.
+New start defaults use apply day. Relative project due dates follow draft start;
+both starter offsets follow project start. Fixed defaults do not move. Editing a
+composer date detaches that draft date only; it does not change the template.
+Verify both modes, clearing, and live recalculation after changing project start.
+
+The project title menu's **Save project as template** captures its fields and
+current open tasks, converting dates to offsets. More than 100 open tasks fails
+without truncation. A partial creation reopens the failed draft with progress and
+read-only fields; **Retry creation** finishes the same project without duplicate
+starters, including after its template is deleted. **Clear Draft** explicitly
+starts a different project. Verify desktop and phone picker, authoring, capture,
+and retry flows.
+
 Priority groups appear in **Urgent → High → Medium → Low** order, followed by
 the unset-priority group, in desktop and mobile lists. Verify this order
 before and after refresh; item sorting is independent.

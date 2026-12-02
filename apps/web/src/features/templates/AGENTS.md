@@ -10,6 +10,7 @@ Reusable task and project template presentation and calendar-date rules. Feature
 - `components/template-name-strip.tsx`: template identity and immutable ownership, extracted from task templates.
 - `core/dates.ts`: fixed calendar labels and whole-day offset arithmetic in the user's time zone.
 - `core/contents.ts`: shared blank-field application and reusable field capture, extracted from task templates.
+- `queries/configuration.ts`: shared wire/default conversion and retention of unavailable fields, extracted from task templates.
 - `primitives/date-defaults.ts`: live date rules, direct-edit detachment, and recoverable apply anchors.
 - `template-date-editor.tsx` and `template-selector.tsx`: sole device boundaries over desktop/mobile compositions.
 - `views/shared/template-date-editor-body.tsx`: fixed picker and relative choices shared by the property popover and touch sheet.
@@ -18,7 +19,7 @@ Reusable task and project template presentation and calendar-date rules. Feature
 ## Gotchas
 
 - Keep fixed and relative choices equally available; null means no date.
-- Resolve start offsets from apply day and due offsets from current start, falling back to apply day.
+- Resolve start offsets from apply day and due offsets from current start; resolve both project-starter offsets from project start.
 - Use calendar-day arithmetic rather than adding elapsed milliseconds across daylight-saving changes.
 - Preserve the apply anchor and active rules in draft snapshots; never mutate saved template objects during draft edits.
 - Keep legacy property dates fixed when no tagged date configuration exists.

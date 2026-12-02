@@ -1546,3 +1546,42 @@ it('preserves directly edited timed dates with and without active template rules
     dispose();
   });
 });
+
+it('round-trips legacy absolute template dates without losing time precision', () => {
+  const definitions = [
+    {
+      id: SYSTEM_PROPERTY_IDS.DUE_DATE,
+      displayName: 'Due',
+      valueType: 'DATE' as const,
+      isMultiSelect: false,
+      isMetadata: false,
+      isSystem: true,
+      owner: { scope: 'system' as const },
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
+  const configuration: TaskTemplateConfiguration = {
+    propertyIds: [SYSTEM_PROPERTY_IDS.DUE_DATE],
+    descriptionMarkdown: '',
+    defaults: [
+      {
+        propertyId: SYSTEM_PROPERTY_IDS.DUE_DATE,
+        value: { type: 'date', value: '2026-12-10T15:45:00Z', has_time: true },
+      },
+    ],
+  };
+  const contents = taskTemplateContents(configuration, definitions);
+  expect(contents.propertyDefaults[SYSTEM_PROPERTY_IDS.DUE_DATE]).toEqual({
+    valueType: 'DATE',
+    value: new Date('2026-12-10T15:45:00Z'),
+    hasTime: true,
+  });
+  expect(
+    taskTemplateConfiguration(contents, definitions).defaults?.[0].value
+  ).toMatchObject({
+    type: 'date',
+    value: '2026-12-10T15:45:00.000Z',
+    has_time: true,
+  });
+});
