@@ -51,4 +51,3 @@ impl ComputerSize {
     /// All supported computer sizes in catalog order.
     pub const ALL: [ComputerSize; 3] = [Self::Standard, Self::Large, Self::Xl];
 }
-

@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::{Notify, Semaphore};
 
 use super::*;
-use crate::domain::size::ComputerSize;
 use crate::domain::fakes::MovingClock;
 use crate::domain::lifecycle::SubscriptionItemId;
 use crate::domain::models::{Purchase, PurchaseBilling, PurchaseRequest, Quote, SubscriptionItem};
@@ -17,6 +16,7 @@ use crate::domain::ports::{
     Billing as _, BillingError, ChargeStatus, ItemCharge, StaticFleetAttachment,
 };
 use crate::domain::service::{Clock, ComputerError, ComputerService, TeamComputerRelease};
+use crate::domain::size::ComputerSize;
 
 /// How the next add goes wrong.
 #[derive(Debug, Clone, Copy)]
