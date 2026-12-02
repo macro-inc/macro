@@ -1,13 +1,13 @@
-//! Manage the account-wide deadsimple.email webhook that tells email_service
-//! mail arrived in an agent's mailbox, for one environment: `register` it
-//! (inactive), then `activate` it once email_service serves the route.
-//! Registering again reports the existing webhook and leaves it alone.
+//! Register the account-wide deadsimple.email webhook that tells email_service
+//! mail arrived in an agent's mailbox, for one environment. Part of setting
+//! up an environment, like its Doppler secrets: the webhook always delivers.
 //!
-//! Run through `tooling/scripts/register-deadsimple-webhook.sh <dev|prod>
-//! <register|activate|deactivate>`, which supplies that environment's
-//! `DEADSIMPLE_API_KEY` from Doppler. The signing secret is printed once: put
-//! it in Doppler as `DEADSIMPLE_WEBHOOK_SECRET` for email-service in the same
-//! environment.
+//! Run through `tooling/scripts/register-deadsimple-webhook.sh <dev|prod>`,
+//! which supplies that environment's `DEADSIMPLE_API_KEY` from Doppler. A new
+//! webhook's signing secret is printed once: put it in Doppler as
+//! `DEADSIMPLE_WEBHOOK_SECRET` for email-service in the same environment.
+//! Running it again reports the registered webhook, and turns its deliveries
+//! back on if the provider turned them off after failures in a row.
 
 use agent_mailbox::inbound::webhook::WEBHOOK_PATH;
 use agent_mailbox::outbound::deadsimple::webhooks::MESSAGE_RECEIVED;
@@ -17,7 +17,7 @@ use macro_service_urls::macro_env::Environment;
 use macro_service_urls::{DeadSimpleApiUrl, EmailServiceUrl};
 
 #[derive(Parser)]
-#[command(about = "Manage the deadsimple.email message.received webhook for one environment")]
+#[command(about = "Register the deadsimple.email message.received webhook for one environment")]
 struct Arguments {
     /// `dev` or `prod`: whose email_service receives it.
     #[arg(long)]
@@ -25,22 +25,6 @@ struct Arguments {
     /// The provider key of that environment's account.
     #[arg(long, env = "DEADSIMPLE_API_KEY", hide_env_values = true)]
     api_key: String,
-    #[command(subcommand)]
-    step: Step,
-}
-
-#[derive(clap::Subcommand)]
-enum Step {
-    /// Create the webhook, inactive, and print its signing secret once.
-    /// Inactive, it delivers nothing, so it never fails (and is never
-    /// auto-disabled) before email_service serves the route; the mail stays
-    /// in the inboxes, where the mailbox backfill indexes it.
-    Register,
-    /// Start deliveries, once email_service with the route is deployed in
-    /// the environment. Also resets the provider's failure count.
-    Activate,
-    /// Stop deliveries.
-    Deactivate,
 }
 
 #[tokio::main]
@@ -64,64 +48,35 @@ async fn main() -> Result<(), rootcause::Report> {
         .into_iter()
         .find(|webhook| webhook.url == url);
 
-    match (arguments.step, existing) {
-        (Step::Register, Some(webhook)) => {
-            let covers = webhook.inbox_ids.is_empty()
-                && webhook.events.iter().any(|event| event == MESSAGE_RECEIVED);
-            println!(
-                "already registered: {} -> {url} ({}, {})",
-                webhook.webhook_id,
-                if covers {
-                    "message.received for every inbox"
-                } else {
-                    "NOT account-wide message.received: delete it in the provider and run again"
-                },
-                if webhook.is_active {
-                    "active"
-                } else {
-                    "inactive"
-                }
-            );
-        }
-        (Step::Register, None) => {
-            let created = provider
-                .create_mail_received_webhook(&url)
-                .await
-                .map_err(|error| rootcause::report!("could not create the webhook: {error}"))?;
-            // The secret is printed even if this fails: it is shown only once.
-            let deactivated = provider
-                .set_webhook_active(&created.webhook_id, false)
-                .await;
-            println!("registered {} -> {url}", created.webhook_id);
-            match deactivated {
-                Ok(()) => println!("inactive until: activate"),
-                Err(error) => {
-                    println!("STILL ACTIVE (deactivating failed: {error}): run deactivate now")
-                }
-            }
-            println!(
-                "Put this in Doppler email-service ({:?}) as DEADSIMPLE_WEBHOOK_SECRET; it is not shown again:",
-                arguments.environment
-            );
-            println!("{}", created.secret);
-        }
-        (Step::Activate | Step::Deactivate, None) => {
-            return Err(rootcause::report!(
-                "no webhook to {url}: run register first"
-            ));
-        }
-        (step @ (Step::Activate | Step::Deactivate), Some(webhook)) => {
-            let active = matches!(step, Step::Activate);
-            provider
-                .set_webhook_active(&webhook.webhook_id, active)
-                .await
-                .map_err(|error| rootcause::report!("could not change the webhook: {error}"))?;
-            println!(
-                "{} {} -> {url}",
-                if active { "activated" } else { "deactivated" },
-                webhook.webhook_id
-            );
-        }
+    let Some(webhook) = existing else {
+        let created = provider
+            .create_mail_received_webhook(&url)
+            .await
+            .map_err(|error| rootcause::report!("could not create the webhook: {error}"))?;
+        println!("registered {} -> {url}", created.webhook_id);
+        println!(
+            "Put this in Doppler email-service ({:?}) as DEADSIMPLE_WEBHOOK_SECRET; it is not shown again:",
+            arguments.environment
+        );
+        println!("{}", created.secret);
+        return Ok(());
+    };
+
+    let covers = webhook.inbox_ids.is_empty()
+        && webhook.events.iter().any(|event| event == MESSAGE_RECEIVED);
+    if !covers {
+        return Err(rootcause::report!(
+            "{} -> {url} is not an account-wide message.received webhook: delete it in the provider and run again",
+            webhook.webhook_id
+        ));
     }
+    if !webhook.is_active {
+        provider
+            .reactivate_webhook(&webhook.webhook_id)
+            .await
+            .map_err(|error| rootcause::report!("could not turn the webhook back on: {error}"))?;
+        println!("turned deliveries back on");
+    }
+    println!("registered {} -> {url}", webhook.webhook_id);
     Ok(())
 }

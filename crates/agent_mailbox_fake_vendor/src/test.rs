@@ -383,9 +383,9 @@ async fn mail_from_outside_keeps_its_headers_and_injection_risk() {
 }
 
 #[tokio::test]
-async fn a_webhook_registered_and_deactivated_delivers_only_once_activated() {
+async fn a_webhook_turned_off_delivers_again_once_reactivated() {
     let (hook_url, mut deliveries) = webhook_receiver().await;
-    let (adapter, _) = adapter_against(FakeVendor::new(ADMIN_KEY)).await;
+    let (adapter, base_url) = adapter_against(FakeVendor::new(ADMIN_KEY)).await;
     let ada = adapter.create_mailbox(&create("Ada", 1)).await.unwrap();
     let ben = adapter.create_mailbox(&create("Ben", 2)).await.unwrap();
     let to_ben = |subject: &str| OutgoingMessage {
@@ -399,17 +399,23 @@ async fn a_webhook_registered_and_deactivated_delivers_only_once_activated() {
         .create_mail_received_webhook(&hook_url)
         .await
         .unwrap();
-    adapter
-        .set_webhook_active(&created.webhook_id, false)
+    // As the provider does after failures in a row.
+    reqwest::Client::new()
+        .patch(format!("{base_url}/v1/webhooks/{}", created.webhook_id))
+        .bearer_auth(ADMIN_KEY)
+        .json(&json!({"is_active": false}))
+        .send()
         .await
+        .unwrap()
+        .error_for_status()
         .unwrap();
     adapter
-        .send(&ada.id, &to_ben("While inactive"), Uuid::from_u128(10))
+        .send(&ada.id, &to_ben("While off"), Uuid::from_u128(10))
         .await
         .unwrap();
     let listed = adapter.webhooks().await.unwrap();
     adapter
-        .set_webhook_active(&created.webhook_id, true)
+        .reactivate_webhook(&created.webhook_id)
         .await
         .unwrap();
     adapter
@@ -423,6 +429,6 @@ async fn a_webhook_registered_and_deactivated_delivers_only_once_activated() {
     let event: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(
         event["message"]["subject"], "After",
-        "mail sent while inactive was delivered"
+        "mail sent while off was delivered"
     );
 }

@@ -24,8 +24,8 @@ pub struct Webhook {
     /// The inboxes it is limited to; empty is every inbox.
     #[serde(default)]
     pub inbox_ids: Vec<String>,
-    /// Whether it delivers. An inactive webhook delivers nothing and the
-    /// mail stays in its inbox.
+    /// Whether it delivers: the provider turns a webhook off after failures
+    /// in a row.
     pub is_active: bool,
 }
 
@@ -71,16 +71,12 @@ impl DeadSimple {
         Ok(list.webhooks)
     }
 
-    /// Turn a webhook's deliveries on or off. Turning it on also resets the
-    /// provider's count of failures in a row, which disables it when full.
-    pub async fn set_webhook_active(
-        &self,
-        webhook_id: &str,
-        active: bool,
-    ) -> Result<(), ProviderError> {
+    /// Turn a webhook's deliveries back on after the provider turned them
+    /// off for failures in a row; also resets that count.
+    pub async fn reactivate_webhook(&self, webhook_id: &str) -> Result<(), ProviderError> {
         let _: serde_json::Value = data(
             self.request(Method::PATCH, &format!("/v1/webhooks/{webhook_id}"))
-                .json(&ActiveBody { is_active: active }),
+                .json(&ActiveBody { is_active: true }),
             Operation::Other,
         )
         .await?;
