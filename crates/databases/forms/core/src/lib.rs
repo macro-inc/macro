@@ -30,12 +30,3 @@ pub mod sharing;
 
 #[cfg(feature = "ports")]
 pub mod authoring;
-
-// Compile the canonical adapter against this core only for its existing
-// repository-backed namespace regression; normal core builds own no adapter.
-#[cfg(all(test, feature = "outbound"))]
-extern crate self as forms_core;
-
-#[cfg(all(test, feature = "outbound"))]
-#[path = "../../outbound/src/form_ids.rs"]
-mod form_ids;
