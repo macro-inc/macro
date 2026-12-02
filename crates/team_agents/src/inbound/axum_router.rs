@@ -110,6 +110,8 @@ impl IntoResponse for TeamAgentError {
             Self::NoRoom(_) => Some(PurchaseRefusalCode::NoRoom),
             Self::PaymentDeclined => Some(PurchaseRefusalCode::PaymentDeclined),
             Self::InviteInProgress => Some(PurchaseRefusalCode::InviteInProgress),
+            Self::HasComputer => Some(PurchaseRefusalCode::HasComputer),
+            Self::PurchaseConfirming => Some(PurchaseRefusalCode::PurchaseConfirming),
             _ => None,
         };
         let size = match &self {
@@ -358,7 +360,7 @@ where
         (status = 402, body = TeamAgentErrorBody, description = "A retry of a purchase whose card was declined (`payment_declined`)"),
         (status = 403, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
-        (status = 409, body = TeamAgentErrorBody, description = "No room for the size (`no_room`, with `size`), the agent already has a computer, or its declined computer is still settling (try again shortly)"),
+        (status = 409, body = TeamAgentErrorBody, description = "No room for the size (`no_room`, with `size`), the agent already has a computer (`has_computer`), or its declined computer is still settling (`purchase_confirming`, try again shortly)"),
         (status = 500, body = ErrorResponse),
     )
 )]
