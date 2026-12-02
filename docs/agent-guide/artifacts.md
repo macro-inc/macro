@@ -162,7 +162,8 @@ to an artifact the person can no longer open is not shown.
   it keeps one; Drive leaves that database out of its lists, so this is
   where it opens from), and "Shared by <owner>" with
   each read in plain words, when it was updated or that it is frozen, and how
-  many people see it. The owner gets Approve (or Review, for a changed read),
+  many people see it. When the artifact has its own database, "Its own data"
+  has **Open database**, which opens it beside the artifact. The owner gets Approve (or Review, for a changed read),
   Refresh now and Revoke; everyone else sees "Waiting for <owner>". Approve
   opens a dialog with a preview of the rows, today's count, Keep up to date or
   Freeze, and how many people can't open the database today. While reads
@@ -177,7 +178,23 @@ to an artifact the person can no longer open is not shown.
   a team and to share the artifact with people directly.
 - Refreshes: a version that declares `refresh` shows "Routines the page can
   run" in the Access card, each with its routine, gap and last run. The owner
-  gets Approve (Review once the page or the routine changed) and Revoke;
+  gets Open routine, Approve (Review once the page or the routine changed) and Revoke;
   Approve opens a dialog naming the routine, its apps, whether it costs a
   model call per run, and the gap. A page calling `macro.refresh(name)` runs
   the routine as its owner at most once per gap; a visitor runs nothing.
+
+## In chat
+
+An agent that builds an artifact presents one card, the artifact's: its own
+database and the routines that feed or refresh it belong to it, as a form's
+database belongs to the form. The card says when its routines last ran
+("Artifact · Refreshed 4:12 PM"), on phones too; without a refresh it says
+when the page was updated. When an agent presents their cards anyway, the
+cards widget (`features/dynamic-ui/widgets/Cards.tsx`, through
+`agent-cards/primitives/visible-cards.ts`) leaves out a database card for an
+artifact's own database and a routine card for one of its refreshes, or for
+a routine whose knobs, code or instructions name the artifact or its
+database, when the artifact's card is in the same widget. Those cards wait
+until the widget's documents are known, so none shows and then disappears.
+The database and routines stay in Drive, search and Routines, and open from
+the Access card.
