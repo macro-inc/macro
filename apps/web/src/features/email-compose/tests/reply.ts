@@ -18,6 +18,7 @@ export function mountReplyComposer(
     ReplyComposerOptions,
     | 'draft'
     | 'initialSavedDraftId'
+    | 'retriedLoad'
     | 'localDraft'
     | 'preloadedHtml'
     | 'sideEffectOnSend'

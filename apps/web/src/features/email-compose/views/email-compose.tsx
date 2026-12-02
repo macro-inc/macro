@@ -16,14 +16,23 @@ import { ComposerSurface } from '@ui';
 import { createResource, createSignal, type JSX, Show } from 'solid-js';
 import { MessageOperationRecovery } from '../../email-message/views/message-operation-recovery';
 import { DraftBackMenu } from '../components/draft-back-menu';
-import { DraftLoadError } from '../components/draft-load-states';
+import {
+  DraftLoadError,
+  PendingScheduleControl,
+  ReloadingDraft,
+} from '../components/draft-load-states';
 import { DraftSyncStatus } from '../components/draft-sync-status';
 import { EmailScheduleBar } from '../components/email-schedule-summary';
 import { MobileComposeActions } from '../components/mobile-compose-actions';
 import { SignaturePreview } from '../components/signature-preview';
 import type { EmailComposeContext } from '../context/compose-capabilities';
 import { ComposeProvider } from '../context/compose-context';
+import { EMAIL_COMPOSE_TO_INPUT_SELECTOR } from '../core/constants';
 import type { ComposeContextValue } from '../primitives/compose-view-state';
+import {
+  createDraftLoadRetry,
+  focusOnceEditable,
+} from '../primitives/draft-load-retry';
 import { createDraftSyncStatus } from '../primitives/draft-sync-status';
 import {
   createEmailComposer,
@@ -72,26 +81,33 @@ export function EmailComposeView(props: EmailComposeViewProps) {
       return draft;
     }
   );
+  const retry = createDraftLoadRetry(() =>
+    reloadRequest() ? retryReload() : refetch()
+  );
   return (
     <Show
       when={!saved.loading && !reloaded.loading}
       fallback={
-        <PendingCompose mobile={props.context.presentation.isMobile()}>
-          <ComposeDraftSkeleton />
+        <PendingCompose
+          presentation={props.context.presentation}
+          subject={props.draft?.subject}
+        >
+          <ReloadingDraft onMount={retry.holdLoading}>
+            <ComposeDraftSkeleton />
+          </ReloadingDraft>
         </PendingCompose>
       }
     >
       <Show
         when={!saved.error && !reloaded.error}
         fallback={
-          <PendingCompose mobile={props.context.presentation.isMobile()}>
+          <PendingCompose
+            presentation={props.context.presentation}
+            subject={props.draft?.subject}
+          >
             <DraftLoadError
-              onRetry={() =>
-                fireAndForget(
-                  reloadRequest() ? retryReload() : refetch(),
-                  'email-compose'
-                )
-              }
+              onRetry={retry.retry}
+              onMountRetry={retry.holdRetry}
             />
           </PendingCompose>
         }
@@ -105,6 +121,7 @@ export function EmailComposeView(props: EmailComposeViewProps) {
           }
           localDraft={saved()?.local}
           localAttachments={saved()?.attachments}
+          takeRetriedFocus={retry.takeFocus}
         />
       </Show>
     </Show>
@@ -118,6 +135,8 @@ function LoadedEmailComposeView(
       'draftPersistence' | 'localDraft' | 'localAttachments'
     > & {
       onReloadDraft: (draftId: string, threadId: string) => void;
+      /** Whether this composer takes the keyboard after a Retry; asked once, as it mounts. */
+      takeRetriedFocus: () => boolean;
     }
 ) {
   const composeContext = props.context;
@@ -202,6 +221,16 @@ function LoadedEmailComposeView(
       </Show>
     ),
   };
+  let composer: HTMLDivElement | undefined;
+  if (props.takeRetriedFocus()) {
+    focusOnceEditable({
+      editable: () => !ctxValue.disabled(),
+      focus: () =>
+        composer
+          ?.querySelector<HTMLElement>(EMAIL_COMPOSE_TO_INPUT_SELECTOR)
+          ?.focus(),
+    });
+  }
   const [draftBackMenuOpen, setDraftBackMenuOpen] = createSignal(false);
   const statusLabel = () => ctxValue.deliveryState?.() ?? 'draft';
   const statusTooltip = () => {
@@ -277,6 +306,7 @@ function LoadedEmailComposeView(
         </SplitHeaderLeft>
       </Show>
       <div
+        ref={composer}
         class="relative flex flex-col size-full min-h-0 overflow-hidden text-sm"
         data-holds-prompts
       >
@@ -380,18 +410,49 @@ function ComposeCard(props: { children: JSX.Element; footer?: JSX.Element }) {
 
 /**
  * The composer before its saved draft is ready, with the chrome the loaded
- * composer holds: the page's floating New stays away, and phones keep the
- * header's actions, unavailable until the draft loads.
+ * composer holds: the page's floating New stays away, the desktop header
+ * names the draft, and phones keep the header's actions, unavailable until
+ * the draft loads.
  */
-function PendingCompose(props: { mobile: boolean; children: JSX.Element }) {
+function PendingCompose(props: {
+  presentation: Pick<
+    EmailComposeContext['presentation'],
+    'isMobile' | 'scheduleEnabled'
+  >;
+  /** The draft's subject when the split already knows it. */
+  subject?: string | null;
+  children: JSX.Element;
+}) {
   return (
     <>
       <FloatRegion region="accessory" />
-      <Show when={props.mobile}>
+      <Show
+        when={props.presentation.isMobile()}
+        fallback={
+          <SplitHeaderLeft>
+            <StaticSplitLabel
+              class="ph-no-capture"
+              label={props.subject || 'Draft email'}
+              iconType="email"
+              badges={[
+                <SplitHeaderBadge
+                  text="draft"
+                  tooltip="This is a draft email."
+                />,
+              ]}
+            />
+          </SplitHeaderLeft>
+        }
+      >
         <SplitHeaderRight>
           <MobileComposeActions
             attachRef={() => {}}
             editingDisabled
+            scheduleControl={
+              <PendingScheduleControl
+                enabled={props.presentation.scheduleEnabled}
+              />
+            }
             sendLabel="Send"
             sendDisabled
             sending={false}

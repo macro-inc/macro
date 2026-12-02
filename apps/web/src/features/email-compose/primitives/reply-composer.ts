@@ -60,6 +60,7 @@ import {
 } from './attachment-persistence';
 import { createDraftAutosave } from './draft-autosave';
 import { observeDraftIdentity } from './draft-identity';
+import { focusOnceEditable } from './draft-load-retry';
 import {
   createAlreadySentSettlement,
   createDraftPersistence,
@@ -139,6 +140,8 @@ export type ReplyComposerOptions = {
   draft?: EmailMessage;
   /** The initial committed read identifies the reply for replacement recovery. */
   initialSavedDraftId?: string;
+  /** Its draft loaded after the user pressed Retry, and the keyboard is still there. */
+  retriedLoad?: boolean;
   localDraft?: import('../core/local-draft').LocalDraft;
   localAttachments?: DraftFormAttachment[];
   preloadedHtml?: string;
@@ -277,6 +280,9 @@ export function createReplyComposer(
     restoredSend: restoredSnapshot !== undefined,
     desktop: untrack(props.focusAfterReplyRequest),
   });
+  // A retried load the mount itself leaves unfocused takes the keyboard once
+  // the reply can be edited.
+  const focusWhenEditable = !!props.retriedLoad && !mountFocus;
 
   // Switching inboxes can move a draft out of the displayed thread. Keep its
   // persisted identity together for subsequent saves, discard, schedule and undo.
@@ -1857,6 +1863,13 @@ export function createReplyComposer(
     schedule.state().type === 'scheduled' ||
     terminalState() !== undefined ||
     sendLocked();
+  if (focusWhenEditable) {
+    focusOnceEditable({
+      editable: () => editorConnected() && !editingDisabled(),
+      focus: () =>
+        untrack(form.replyType) === 'forward' ? focus.forward() : focus.reply(),
+    });
+  }
   const sendUnavailableReason = () => {
     if (sendLocked()) return 'Queued to send. Cancel the send before editing.';
     if (terminalState() === 'sent') return 'This email has already been sent.';

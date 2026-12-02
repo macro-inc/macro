@@ -259,6 +259,61 @@ it('opens a phone reply draft from Retry after its load failed', async () => {
   expect(state.onClose).not.toHaveBeenCalled();
 });
 
+function failThenHold(context: ReturnType<typeof createComposeContext>) {
+  let failAgain!: () => void;
+  let attempts = 0;
+  context.drafts.readDraft = () => {
+    attempts += 1;
+    if (attempts === 1) {
+      return Promise.reject(new Error('cache worker timeout: read'));
+    }
+    return new Promise<never>((_, reject) => {
+      failAgain = () => reject(new Error('cache worker timeout: read'));
+    });
+  };
+  return () => failAgain();
+}
+
+async function pressRetry() {
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  retry.focus();
+  fireEvent.click(retry);
+  return screen.findByRole('status', { name: 'Loading draft' });
+}
+
+it('keeps the keyboard where Retry was while the draft reloads and fails again', async () => {
+  const context = createComposeContext();
+  const failAgain = failThenHold(context);
+  mount('draft', 'Unsent reply', context);
+
+  const loading = await pressRetry();
+  expect(document.activeElement).not.toBe(document.body);
+  expect(document.activeElement?.contains(loading)).toBe(true);
+
+  failAgain();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Retry' })
+    )
+  );
+});
+
+it('leaves focus the user moved while a retried draft reloads', async () => {
+  const context = createComposeContext();
+  const failAgain = failThenHold(context);
+  mount('draft', 'Unsent reply', context);
+  const elsewhere = document.createElement('input');
+  document.body.append(elsewhere);
+
+  await pressRetry();
+  elsewhere.focus();
+  failAgain();
+
+  await screen.findByRole('alert');
+  expect(document.activeElement).toBe(elsewhere);
+  elsewhere.remove();
+});
+
 it.each([undefined, 'saved-draft'])(
   'discards an empty reply and clears the preview (identity: %s)',
   async (draftId) => {

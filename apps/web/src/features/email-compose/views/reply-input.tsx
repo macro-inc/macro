@@ -38,6 +38,7 @@ import { DraftBackMenu } from '../components/draft-back-menu';
 import {
   DraftLoadError,
   PendingReply,
+  ReloadingDraft,
   ReplyDraftSkeleton,
 } from '../components/draft-load-states';
 import { DraftSyncStatus } from '../components/draft-sync-status';
@@ -56,6 +57,7 @@ import { proposesMeeting } from '../core/meeting-intent';
 import { plainTextToHtml } from '../core/plain-text-to-html';
 import { registerCcBccHotkeys } from '../primitives/cc-bcc-hotkeys';
 import { registerDraftActionHotkeys } from '../primitives/draft-action-hotkeys';
+import { createDraftLoadRetry } from '../primitives/draft-load-retry';
 import { createDraftSyncStatus } from '../primitives/draft-sync-status';
 import { EMAIL_FORMAT_SHORTCUTS } from '../primitives/format-shortcuts';
 import { registerToggleAppendedThread } from '../primitives/prepare-email-body';
@@ -86,6 +88,7 @@ type ReplyInputViewProps = Omit<
   | 'recordMention'
   | 'focusAfterReplyRequest'
   | 'initialSavedDraftId'
+  | 'retriedLoad'
 > & {
   context: EmailComposeContext;
   onReloadDraft?: () => void;
@@ -106,6 +109,7 @@ export function ReplyInputView(props: ReplyInputViewProps) {
     () => read && initialId,
     async (id) => await read!(id)
   );
+  const retry = createDraftLoadRetry(refetch);
   const initialSavedDraftId = () => {
     const initial = saved();
     return initial?.persistence === 'committed'
@@ -124,20 +128,29 @@ export function ReplyInputView(props: ReplyInputViewProps) {
     <Show
       when={!saved.loading}
       fallback={
-        <PendingReply mobileCompose={props.mobileCompose}>
-          <ReplyDraftSkeleton
-            mobile={!!props.mobileCompose}
-            watermark={!props.context.hasPaidAccess()}
-          />
+        <PendingReply
+          mobileCompose={props.mobileCompose}
+          scheduleEnabled={props.context.presentation.scheduleEnabled}
+        >
+          <ReloadingDraft onMount={retry.holdLoading}>
+            <ReplyDraftSkeleton
+              mobile={!!props.mobileCompose}
+              watermark={!props.context.hasPaidAccess()}
+            />
+          </ReloadingDraft>
         </PendingReply>
       }
     >
       <Show
         when={!saved.error}
         fallback={
-          <PendingReply mobileCompose={props.mobileCompose}>
+          <PendingReply
+            mobileCompose={props.mobileCompose}
+            scheduleEnabled={props.context.presentation.scheduleEnabled}
+          >
             <DraftLoadError
-              onRetry={() => fireAndForget(refetch(), 'email-compose')}
+              onRetry={retry.retry}
+              onMountRetry={retry.holdRetry}
             />
           </PendingReply>
         }
@@ -146,6 +159,7 @@ export function ReplyInputView(props: ReplyInputViewProps) {
           {...props}
           draft={saved()?.draft ?? props.draft}
           initialSavedDraftId={initialSavedDraftId()}
+          takeRetriedFocus={retry.takeFocus}
           localDraft={saved()?.local}
           localAttachments={saved()?.attachments}
           preloadedHtml={restoredHtml()}
@@ -156,7 +170,11 @@ export function ReplyInputView(props: ReplyInputViewProps) {
 }
 
 function LoadedReplyInputView(
-  props: ReplyInputViewProps & Pick<ReplyComposerOptions, 'initialSavedDraftId'>
+  props: ReplyInputViewProps &
+    Pick<ReplyComposerOptions, 'initialSavedDraftId'> & {
+      /** Whether this reply takes the keyboard after a Retry; asked once, as it mounts. */
+      takeRetriedFocus: () => boolean;
+    }
 ) {
   const composeContext = props.context;
   const footer = children(() => props.footer);
@@ -186,6 +204,7 @@ function LoadedReplyInputView(
       isEditingExisting: props.isEditingExisting,
       draft: props.draft,
       initialSavedDraftId: props.initialSavedDraftId,
+      retriedLoad: props.takeRetriedFocus(),
       localDraft: props.localDraft,
       localAttachments: props.localAttachments,
       preloadedHtml: props.preloadedHtml,

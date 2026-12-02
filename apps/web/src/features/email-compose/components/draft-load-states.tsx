@@ -1,17 +1,51 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { Button } from '@ui';
-import { type JSX, Show } from 'solid-js';
+import { type JSX, onMount, Show } from 'solid-js';
+import { EmailDateSelector } from './email-date-selector';
 import { MobileReplyToolbar } from './mobile-reply-toolbar';
 
 /** A saved draft that could not be read, in the look of the composer's draft sync banner. */
-export function DraftLoadError(props: { onRetry: () => void }) {
+export function DraftLoadError(props: {
+  onRetry: () => void;
+  onMountRetry?: (retry: HTMLElement) => void;
+}) {
+  let retry!: HTMLButtonElement;
+  onMount(() => props.onMountRetry?.(retry));
   return (
     <div role="alert" class="flex flex-wrap items-center gap-2 py-3 text-sm">
       <p class="min-w-0 flex-1">Unable to load this draft</p>
-      <Button size="sm" variant="secondary" onClick={props.onRetry}>
+      <Button ref={retry} size="sm" variant="secondary" onClick={props.onRetry}>
         Retry
       </Button>
     </div>
+  );
+}
+
+/** The loading skeleton, which can hold the keyboard while a retried draft loads. */
+export function ReloadingDraft(props: {
+  onMount?: (placeholder: HTMLElement) => void;
+  children: JSX.Element;
+}) {
+  let placeholder!: HTMLDivElement;
+  onMount(() => props.onMount?.(placeholder));
+  return (
+    <div ref={placeholder} class="outline-none">
+      {props.children}
+    </div>
+  );
+}
+
+/** The header's schedule control, unavailable until the draft loads. */
+export function PendingScheduleControl(props: { enabled: boolean }) {
+  return (
+    <Show when={props.enabled}>
+      <EmailDateSelector
+        mobile
+        compact
+        disabled
+        state={{ type: 'editing', intent: { type: 'immediate' } }}
+      />
+    </Show>
   );
 }
 
@@ -21,6 +55,7 @@ export function DraftLoadError(props: { onRetry: () => void }) {
  */
 export function PendingReply(props: {
   mobileCompose?: { onClose: () => void };
+  scheduleEnabled: boolean;
   children: JSX.Element;
 }) {
   return (
@@ -35,6 +70,9 @@ export function PendingReply(props: {
             sendDisabled
             sending={false}
             editingDisabled
+            scheduleControl={
+              <PendingScheduleControl enabled={props.scheduleEnabled} />
+            }
           />
           <div class="px-4">{props.children}</div>
         </div>

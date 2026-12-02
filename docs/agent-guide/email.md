@@ -602,9 +602,14 @@ show the previous email. A failed load must still show its error and Retry actio
 reconciling an already-open offline draft must preserve its composer and text.
 While a saved draft is read back, the reply area and the standalone composer
 keep the composer's frame with the shared skeleton where the recipients and
-text will be, never bare text, and the phone's full-screen reply keeps its
-toolbar so Back still closes it. A draft that cannot be read shows "Unable to
-load this draft" with Retry in place of the composer.
+text will be, never bare text. The phone composers keep their header actions,
+send time control included, disabled, so the header keeps its width and Back
+still closes the phone reply. A draft that cannot be
+read shows "Unable to load this draft" with Retry in place of the composer.
+After Retry the keyboard stays there: on the loading skeleton while the draft
+reloads, then on Retry again if it fails, or in the composer once it can be
+edited (the desktop composer's To field, a reply's text, a forward's To),
+unless the user moved focus, pressed or typed meanwhile.
 If local cache initialization fails, ordinary server threads must still load
 through the session's uncached GraphQL client, including the thread being opened.
 In that fallback, leave a thread open and mark it Done/Not Done from its list:
