@@ -16,7 +16,6 @@ use axum::{
     routing::post,
 };
 use channels::domain::models::ChannelHistoryInfo;
-use channels::outbound::channel_name::batch_resolve_channel_names;
 use macro_authorization::{InternalOnly, MacroAuthorizationExtractor, UserOrInternal};
 use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
 use opensearch_client::search::channels::{ChannelSearchArgs, ChannelSortMode};
@@ -135,7 +134,8 @@ pub(in crate::api::search) async fn enrich_channel_messages<Adapters: SearchAdap
 
     let ((channel_histories, message_states), channel_names) =
         tokio::try_join!(fetch_channel_enrichment(ctx, user_id, &results), async {
-            batch_resolve_channel_names(&ctx.db, &channel_ids, viewer_user_id)
+            ctx.channel_names
+                .batch_resolve_channel_names(&channel_ids, viewer_user_id)
                 .await
                 .map_err(|e| SearchError::InternalError(e.into()))
         },)?;
