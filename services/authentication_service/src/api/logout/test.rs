@@ -18,7 +18,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
-    matchers::{any, body_json, method, path, query_param},
+    matchers::{any, method, path, query_param},
 };
 
 use super::*;
@@ -123,17 +123,17 @@ fn assert_cookies_cleared(set_cookies: &str) {
     }
 }
 
-/// Signing out revokes this device's refresh token and the user's SSO
-/// session, which the system browser sheet would otherwise reuse to sign the
-/// next person in as this account, and leaves another device's session alone.
+/// Signing out ends the user's SSO session, which the system browser sheet
+/// would otherwise reuse to sign the next person in as this account. It
+/// revokes no refresh token: this device's is shared with the system
+/// browser, and another device's session stays signed in.
 #[tokio::test]
-async fn sign_out_ends_this_device_and_the_sso_session_only() {
+async fn sign_out_ends_the_sso_session_only() {
     let fusionauth = MockServer::start().await;
     Mock::given(method("DELETE"))
         .and(path("/api/jwt/refresh"))
-        .and(body_json(serde_json::json!({ "token": "this-device" })))
         .respond_with(ResponseTemplate::new(200))
-        .expect(1)
+        .expect(0)
         .mount(&fusionauth)
         .await;
     Mock::given(method("GET"))
