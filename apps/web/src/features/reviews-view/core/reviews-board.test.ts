@@ -54,7 +54,10 @@ vi.mock('@block-pr/component/MergePullRequestButton', () => ({
   confirmMergePullRequest: mocks.confirm,
 }));
 vi.mock('@service-auth/client', () => ({
-  authServiceClient: { mergeGithubPullRequest: vi.fn() },
+  authServiceClient: {
+    mergeGithubPullRequest: vi.fn(),
+    setGithubPullRequestDraft: vi.fn(),
+  },
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { success: mocks.success, failure: mocks.failure },
@@ -108,13 +111,17 @@ afterEach(() => {
   mocks.columns = undefined;
 });
 
-function mountBoard() {
+function mountBoard(
+  reviews: () => readonly GithubPullRequestEntity[] = () => [review]
+) {
   render(() =>
     createComponent(QueryClientProvider, {
       client,
       get children() {
         return createComponent(ReviewsBoard, {
-          reviews: [review],
+          get reviews() {
+            return reviews();
+          },
           mergeability: () => undefined,
           links: {
             linksFor: () => undefined,
@@ -142,6 +149,110 @@ async function replaceAccount(userId: string) {
     staleTime: 0,
   });
 }
+
+describe('ReviewsBoard source stages', () => {
+  it.each([
+    { action: 'merge', from: 'review', to: 'merged' },
+    { action: 'convert-to-draft', from: 'review', to: 'draft' },
+    { action: 'mark-ready', from: 'draft', to: 'review' },
+  ] as const)(
+    'waits for source data after $action settles',
+    async ({ action, from, to }) => {
+      const [reviews, setReviews] = createSignal<
+        readonly GithubPullRequestEntity[]
+      >([
+        {
+          ...review,
+          metadata: { ...review.metadata, draft: from === 'draft' },
+        },
+      ]);
+      const dispatched = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      mocks.confirm.mockResolvedValue(true);
+      if (action === 'merge') {
+        vi.mocked(authServiceClient.mergeGithubPullRequest).mockImplementation(
+          async () => {
+            dispatched.resolve();
+            await release.promise;
+            return ok({ sha: 'abc', message: 'Merged' });
+          }
+        );
+      } else {
+        vi.mocked(
+          authServiceClient.setGithubPullRequestDraft
+        ).mockImplementation(async (request) => {
+          dispatched.resolve();
+          await release.promise;
+          return ok({ draft: request.draft });
+        });
+      }
+      const onMove = mountBoard(reviews);
+      const tasks = (stage: string) =>
+        mocks
+          .columns?.()
+          .find((column) => column.id === stage)
+          ?.tasks.map((task) => task.id);
+      expect(tasks(from)).toEqual([review.id]);
+      const result = onMove({ id: review.id, fromLane: from, toLane: to });
+      try {
+        await dispatched.promise;
+        expect(tasks(from)).toEqual([review.id]);
+        expect(tasks(to)).toEqual([]);
+      } finally {
+        release.resolve();
+      }
+      await expect(result).resolves.toBe(true);
+      expect(tasks(from)).toEqual([review.id]);
+      expect(tasks(to)).toEqual([]);
+      setReviews([
+        {
+          ...review,
+          metadata: {
+            ...review.metadata,
+            status: action === 'merge' ? 'merged' : 'open',
+            draft: action === 'convert-to-draft',
+          },
+        },
+      ]);
+      expect(tasks(from)).toEqual([]);
+      expect(tasks(to)).toEqual([review.id]);
+      expect(mocks.success).toHaveBeenCalledOnce();
+    }
+  );
+
+  it.each(['merge', 'convert-to-draft', 'mark-ready'] as const)(
+    'keeps the source stage and reports a failed %s',
+    async (action) => {
+      const draft = action === 'mark-ready';
+      const from = draft ? 'draft' : 'review';
+      if (action === 'merge') {
+        mocks.confirm.mockResolvedValue(true);
+        vi.mocked(authServiceClient.mergeGithubPullRequest).mockRejectedValue(
+          new Error('failed')
+        );
+      } else {
+        vi.mocked(
+          authServiceClient.setGithubPullRequestDraft
+        ).mockRejectedValue(new Error('failed'));
+      }
+      const onMove = mountBoard(() => [
+        { ...review, metadata: { ...review.metadata, draft } },
+      ]);
+      await expect(
+        onMove({
+          id: review.id,
+          fromLane: from,
+          toLane: action === 'merge' ? 'merged' : draft ? 'review' : 'draft',
+        })
+      ).resolves.toBe(false);
+      expect(
+        mocks.columns?.().find((column) => column.id === from)?.tasks
+      ).toHaveLength(1);
+      expect(mocks.failure).toHaveBeenCalledOnce();
+      expect(mocks.success).not.toHaveBeenCalled();
+    }
+  );
+});
 
 describe('ReviewsBoard merge account', () => {
   it('does not start a merge after confirmation changes the account', async () => {
@@ -220,12 +331,44 @@ describe('ReviewsBoard merge account', () => {
       expect(mocks.success).not.toHaveBeenCalled();
     }
   );
+  it.each(['success', 'failure'] as const)(
+    'ignores a retired-account %s draft result',
+    async (outcome) => {
+      const dispatched = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      vi.mocked(authServiceClient.setGithubPullRequestDraft).mockImplementation(
+        async () => {
+          dispatched.resolve();
+          await release.promise;
+          if (outcome === 'failure') throw new Error('draft failed');
+          return ok({ draft: true });
+        }
+      );
+      const onMove = mountBoard();
+      const result = onMove({
+        id: review.id,
+        fromLane: 'review',
+        toLane: 'draft',
+      });
+      try {
+        await dispatched.promise;
+        await replaceAccount('account-two');
+      } finally {
+        release.resolve();
+      }
+      await expect(result).resolves.toBe(false);
+      expect(
+        mocks.columns?.().find((column) => column.id === 'review')?.tasks
+      ).toHaveLength(1);
+      expect(mocks.success).not.toHaveBeenCalled();
+      expect(mocks.failure).not.toHaveBeenCalled();
+    }
+  );
 });
 
 const passed = { status: 'completed', conclusion: 'success' };
 const failed = { status: 'completed', conclusion: 'failure' };
 const running = { status: 'in_progress', conclusion: null };
-
 describe('reviewsBoardStage', () => {
   it('places merged and closed pull requests', () => {
     expect(reviewsBoardStage({ status: 'merged', checks: [failed] })).toBe(

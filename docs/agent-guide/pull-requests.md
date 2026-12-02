@@ -131,25 +131,22 @@ Description screenshots hosted on GitHub (including `blob/…?raw=true` links)
 render in the body, in the browser and the desktop app; they must not show
 "This image could not be found."
 
-PR metadata changes update loaded Reviews list rows, board cards, and linked
-agent-session PR status through the Soup GraphQL subscription, without refetching
-all lists. This includes check runs, submitted reviews, head pushes
-(`pull_request.synchronize`), merge, close, and reopen. GraphQL Soup owns list
-membership and pending-page reconciliation. The existing
-`github_pull_request_updated` gateway message keeps matching cached REST PR
-records and mention/chip caches current and fences older in-flight Soup responses,
-including empty flat or grouped pages. Soup subscription records, not client
-metadata overlays, update loaded rows. Only matching open PR details and
-mergeability batches refresh; unrelated lists and details stay untouched.
+The PR page and Reviews list read the same normalized GraphQL Soup records.
+The page uses an exact internal-record-ID Soup query, so subscription updates
+reach its title, checks, timeline, and status without a separate REST record cache.
+The `github_pull_request_updated` gateway message updates mention/chip caches
+and calls `recordExternalWrite` to fence older in-flight Soup responses,
+including empty flat or grouped pages. The shared exchange owns recovery; the
+client never overlays or optimistically writes PR metadata.
 Mention/chip freshness is compared per stored record, so a newer personal copy
 does not suppress an update to a team copy of the same GitHub pull request.
 
-Detail and mergeability queries cancel in-flight reads and invalidate
-independently through TanStack, including first loads without cached data, so
-slow mergeability never holds up live checks and a superseded read cannot replace
-its newer response. Inactive queries become stale without refetching.
-The push itself never replaces detail data, since typed columns and current
-linked people are only returned by the detail read.
+PR actions remain REST calls. Buttons and cards stay pending while a call runs
+and show errors on failure. A successful merge, close, or draft change does not
+move a board card or rewrite page metadata: the resulting state arrives through
+`soupUpdates`. Live GitHub mergeability and merge options remain separate
+TanStack queries, cancelled and revalidated after an action. Inactive live
+queries become stale without refetching. No client PR-record refetch loop remains.
 The same push refreshes the linked PR title and additions/deletions in an agent
 session's Changes header, across mounted captures of that PR only. Those statistics
 have no timer: a 30-second stale time, window focus, and connection recovery cover
@@ -181,12 +178,10 @@ marking a row done also marks the next PR read when it opens. A failed read
 write restores the unread dot; opening the row again retries it. The detail
 view also marks the whole pull request read on mount, without an extra delay.
 
-The detail data layer also exposes `githubCreatedAt`, `authorGithubUserId`,
-`assignees`, `requestedReviewers`, the combined state-sorted `reviewers` list, `baseBranch`, `defaultBranch`,
-`baseIsDefault`, and `linkedMacroUsers` for later UI composition. These fields do
-not add visible metadata to the current page. Requested reviewer IDs determine
-which requested reviewer objects and summaries remain current; names only enrich
-those IDs. Older rows fill opening time, reviewer names, and default branch on
-their next sync. Linked people resolve at
-read time only within the source team, and only for a viewer in that team;
-personal records resolve only their own user. Shared outsiders receive no links.
+The detail data layer projects stored opening time, author GitHub ID, assignees,
+requested reviewers, the combined state-sorted reviewers list, and base/default
+branches from the normalized record. Missing review collections remain unknown,
+not empty. Requested reviewer IDs determine which requests remain outstanding;
+submitted reviews override requests from those IDs. Older rows fill missing
+stored fields on their next sync. Read-time linked Macro users are not stored in
+Soup metadata and are not fetched through a second PR-record cache.

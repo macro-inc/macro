@@ -1,3 +1,4 @@
+import { prMergeabilityQueryKey } from '@app/features/block-pr/data/keys';
 import { changesKeys } from '@app/features/changes/queries/keys';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { recordExternalWrite } from '@graphql-cache/exchange/external-writes';
@@ -6,29 +7,16 @@ import {
   isCurrentQueryAccount,
 } from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
-import type {
-  ForeignEntity,
-  StoredGithubPullRequest,
-} from '@service-storage/generated/schemas';
+import type { ForeignEntity } from '@service-storage/generated/schemas';
 import { getForeignEntityResponse } from '@service-storage/generated/zod';
 import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import { z } from 'zod';
-import {
-  prForeignEntityKeys,
-  pullRequestMentionKeys,
-  reviewsMergeabilityKeys,
-} from './keys';
-import {
-  invalidateActivePrDetail,
-  invalidateActivePrQuery,
-} from './pr-detail-sync';
+import { pullRequestMentionKeys, reviewsMergeabilityKeys } from './keys';
+import { invalidateActivePrQuery } from './pr-detail-sync';
 
 const pullRequestUpdatedSchema = getForeignEntityResponse.extend({
   metadata: z.record(z.string(), z.unknown()),
 });
-type PrDetailCacheIdentity = {
-  pullRequest: Pick<StoredGithubPullRequest, 'githubKey'>;
-};
 
 function newestRecordSnapshot(
   incoming: ForeignEntity,
@@ -59,8 +47,7 @@ export async function handlePullRequestUpdated(
   const entity = parsed.data;
   const account = currentQueryAccount();
   if (!account) return;
-  // Soup subscriptions own list metadata. Fence older page responses before
-  // awaiting the separate mention, detail, and live-conflict cache updates.
+  // Soup owns PR metadata. Fence old pages before updating mention and live queries.
   const host = getGraphqlSoupCacheHost();
   if (host) recordExternalWrite(host, ['GraphqlSoupForeignEntity']);
   const keys = [
@@ -84,19 +71,18 @@ export async function handlePullRequestUpdated(
   }
 
   const githubKey = entity.foreignEntityId.toLowerCase();
-  const detailIds = new Set([entity.id]);
-  for (const [key, data] of queryClient.getQueriesData<PrDetailCacheIdentity>({
-    queryKey: prForeignEntityKeys._def,
-  })) {
-    const id = key.at(-1);
-    if (
-      typeof id === 'string' &&
-      (id === entity.id ||
-        data?.pullRequest.githubKey.toLowerCase() === githubKey)
-    ) {
-      detailIds.add(id);
-    }
-  }
+  const liveQueries = queryClient.getQueryCache().findAll({
+    queryKey: prMergeabilityQueryKey(entity.id).slice(0, 2),
+    predicate: ({ queryKey }) => {
+      if (queryKey[2] === entity.id) return true;
+      const [, , , owner, repo, number] = queryKey;
+      return (
+        typeof owner === 'string' &&
+        typeof repo === 'string' &&
+        `${owner}/${repo}/pull/${number}`.toLowerCase() === githubKey
+      );
+    },
+  });
   const mergeabilityKey = githubKey.replace('/pull/', '#');
   const mergeabilityQueries = queryClient.getQueryCache().findAll({
     queryKey: reviewsMergeabilityKeys.mergeability._def,
@@ -107,7 +93,7 @@ export async function handlePullRequestUpdated(
   });
 
   // Preserve lookups for newer snapshots that this push will not replace.
-  // Typed detail, checks, and stats reads cancel and refresh independently below.
+  // Live GitHub and statistics reads cancel and refresh independently below.
   await Promise.all(
     keys
       .filter((_, index) => {
@@ -142,14 +128,21 @@ export async function handlePullRequestUpdated(
   }
   if (!published) return;
   await Promise.all([
-    ...[...detailIds].map((id) => invalidateActivePrDetail(queryClient, id)),
+    ...liveQueries.map((query) =>
+      invalidateActivePrQuery(queryClient, query.queryKey, () =>
+        isCurrentQueryAccount(account)
+      )
+    ),
     ...mergeabilityQueries.map((query) =>
-      invalidateActivePrQuery(queryClient, query.queryKey)
+      invalidateActivePrQuery(queryClient, query.queryKey, () =>
+        isCurrentQueryAccount(account)
+      )
     ),
     // A push refreshes every mounted capture of this PR, not other PRs.
     invalidateActivePrQuery(
       queryClient,
-      changesKeys.pullRequestStats(githubKey, '').queryKey.slice(0, -1)
+      changesKeys.pullRequestStats(githubKey, '').queryKey.slice(0, -1),
+      () => isCurrentQueryAccount(account)
     ),
   ]);
 }

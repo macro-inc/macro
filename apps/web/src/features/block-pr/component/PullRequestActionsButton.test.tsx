@@ -12,10 +12,8 @@ import { QueryClientProvider } from '@tanstack/solid-query';
 import { ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  type PrForeignEntityData,
-  prForeignEntityQueryKey,
-} from '../data/queries';
+import { prMergeabilityQueryKey } from '../data/keys';
+import type { PrForeignEntityData } from '../data/queries';
 import { createPrActions } from '../primitives/create-pr-actions';
 import { PullRequestActionsButton } from './PullRequestActionsButton';
 
@@ -161,8 +159,11 @@ describe('PullRequestActionsButton', () => {
       );
       const original = pullRequest({ status, draft });
       const other = { ...pullRequest({}), id: 'pr-2' };
-      queryClient.setQueryData(prForeignEntityQueryKey(original.id), original);
-      queryClient.setQueryData(prForeignEntityQueryKey(other.id), other);
+      queryClient.setQueryData(
+        prMergeabilityQueryKey(original.id),
+        'mergeable'
+      );
+      queryClient.setQueryData(prMergeabilityQueryKey(other.id), 'mergeable');
       const { actions, setDetail } = setup(original);
       actions
         .all()
@@ -179,12 +180,12 @@ describe('PullRequestActionsButton', () => {
       complete();
       await waitFor(() =>
         expect(
-          queryClient.getQueryState(prForeignEntityQueryKey(original.id))
+          queryClient.getQueryState(prMergeabilityQueryKey(original.id))
             ?.isInvalidated
         ).toBe(true)
       );
       expect(
-        queryClient.getQueryState(prForeignEntityQueryKey(other.id))
+        queryClient.getQueryState(prMergeabilityQueryKey(other.id))
           ?.isInvalidated
       ).toBe(false);
     }
@@ -242,7 +243,7 @@ describe('PullRequestActionsButton', () => {
     expect(mocks.success).toHaveBeenCalledWith('Closed macro-inc/macro#6369');
   });
 
-  it('invalidates the captured detail when it disappears during the merge', async () => {
+  it('invalidates the captured live query when detail disappears during the merge', async () => {
     let complete: (() => void) | undefined;
     const completion = new Promise<void>((resolve) => {
       complete = resolve;
@@ -256,8 +257,8 @@ describe('PullRequestActionsButton', () => {
         });
       }
     );
-    const key = prForeignEntityQueryKey('pr-1');
-    queryClient.setQueryData(key, 'old detail');
+    const key = prMergeabilityQueryKey('pr-1');
+    queryClient.setQueryData(key, 'mergeable');
     const { setDetail } = setup(pullRequest({}));
 
     fireEvent.click(screen.getByRole('button', { name: 'Merge' }));

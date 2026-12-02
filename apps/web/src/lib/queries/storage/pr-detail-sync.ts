@@ -1,25 +1,23 @@
-import {
-  prForeignEntityQueryKey,
-  prMergeabilityQueryKey,
-} from '@app/features/block-pr/data/keys';
+import { prMergeabilityQueryKey } from '@app/features/block-pr/data/keys';
 import type { QueryClient, QueryKey } from '@tanstack/solid-query';
 
 export async function invalidateActivePrQuery(
   client: QueryClient,
-  queryKey: QueryKey
+  queryKey: QueryKey,
+  isCurrent: () => boolean = () => true
 ): Promise<void> {
+  if (!isCurrent()) return;
   // Include first loads and inactive reads, which invalidation alone cannot fence.
   await client.cancelQueries({ queryKey });
+  if (!isCurrent()) return;
   await client.invalidateQueries({ queryKey, refetchType: 'active' });
 }
 
-/** Refresh independently so a slow GitHub mergeability read cannot hold up checks. */
-export async function invalidateActivePrDetail(
+/** Revalidate live GitHub facts; the PR record itself belongs to Soup. */
+export async function invalidateActivePrGithubQueries(
   client: QueryClient,
-  id: string
+  id: string,
+  isCurrent: () => boolean = () => true
 ): Promise<void> {
-  await Promise.all([
-    invalidateActivePrQuery(client, prForeignEntityQueryKey(id)),
-    invalidateActivePrQuery(client, prMergeabilityQueryKey(id)),
-  ]);
+  await invalidateActivePrQuery(client, prMergeabilityQueryKey(id), isCurrent);
 }

@@ -88,18 +88,19 @@ export type GithubPullRequestEntity = ForeignEntityBase & {
     labels: GithubPullRequestLabel[];
     authorLogin?: string;
     authorId?: number;
-    /** The pull request description (body), when stored. */
+    authorGithubUserId?: string;
+    githubCreatedAt?: string;
+    githubUpdatedAt?: string;
     description?: string;
-    /** The branch carrying the pull request's changes, when stored. */
     headBranch?: string;
-    /** Whether the pull request is a draft, when known. */
+    baseBranch?: string;
+    defaultBranch?: string;
     draft?: boolean;
-    /** Outstanding review requests use stable GitHub user IDs. */
+    assignees?: GithubPullRequestUser[];
+    requestedReviewers?: GithubPullRequestUser[];
     requestedReviewerGithubUserIds?: string[];
-    /** Each reviewer's latest submitted review. */
     reviews?: GithubPullRequestReview[];
     reviewDecision?: GithubPullRequestReviewDecision | null;
-    /** Live conflict result; omitted until GitHub can determine mergeability. */
     hasConflicts?: boolean;
     mergedBy?: GithubPullRequestUser | null;
     closedBy?: GithubPullRequestUser | null;
