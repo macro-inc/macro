@@ -4,7 +4,7 @@ use model::item::{
     Item,
     map_item::{map_chat_item, map_document_item, map_project_item},
 };
-use system_properties::{StatusOption, SystemPropertyKey};
+use system_properties::SystemPropertyKey;
 
 #[cfg(test)]
 mod test;
@@ -53,7 +53,6 @@ pub async fn get_recently_deleted(
     let limit = limit.clamp(1, MAX_TRASH_PAGE_SIZE);
     tracing::Span::current().record("limit", limit);
     let status_property_id = SystemPropertyKey::STATUS_UUID;
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
     let after_deleted_at = after.map(|position| position.deleted_at);
     let after_id = after.map(|position| position.id.as_str());
 
@@ -88,7 +87,7 @@ pub async fn get_recently_deleted(
             dt.sub_type as "sub_type?: DocumentSubType",
             CASE
                 WHEN dt.sub_type = 'task'
-                    AND ep_status.values->'value' ? $5
+                    AND task_status_category_from_value(ep_status.values) = 'completed'
                 THEN true
                 WHEN dt.sub_type = 'task'
                 THEN false
@@ -167,7 +166,7 @@ pub async fn get_recently_deleted(
             ON dt.sub_type = 'task'
             AND ep_status.entity_id = page.id
             AND ep_status.entity_type = 'TASK'
-            AND ep_status.property_definition_id = $6
+            AND ep_status.property_definition_id = $5
         LEFT JOIN LATERAL (
             SELECT
                 b.id
@@ -198,7 +197,6 @@ pub async fn get_recently_deleted(
         after_deleted_at,
         after_id,
         fetch_limit,
-        completed_option_id,
         status_property_id,
     )
     .try_map(|r| {
