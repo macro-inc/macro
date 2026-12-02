@@ -18,12 +18,12 @@ export const SYNC_LANE_ORDER: Readonly<
 > = {
   first: [
     'channels',
-    'tasks',
     'task-projects',
-    'email-recent',
     'email-shared',
-    'documents-recent',
+    'email-recent',
     { calendar: 'calendar-near' },
+    'documents-recent',
+    'tasks',
     'tasks-ids',
     'task-projects-ids',
     'channels-ids',
@@ -31,11 +31,11 @@ export const SYNC_LANE_ORDER: Readonly<
     'email-shared-ids',
   ],
   second: [
-    'crm-contacts',
     'core-rest',
     'documents-rest',
     { calendar: 'calendar-far' },
     'email-older',
+    'crm-contacts',
     'tasks-details',
     'documents-details',
     'email-content',
