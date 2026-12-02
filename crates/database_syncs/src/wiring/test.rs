@@ -1172,7 +1172,11 @@ async fn a_stop_waits_for_a_claimed_table_write_already_past_its_fence(pool: PgP
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
     loop {
         let waiting = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted) AS "waiting!""#
+            r#"SELECT EXISTS (
+                SELECT 1 FROM pg_locks
+                WHERE locktype = 'advisory' AND objid = 4243 AND NOT granted
+                    AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            ) AS "waiting!""#
         )
         .fetch_one(&pool)
         .await
