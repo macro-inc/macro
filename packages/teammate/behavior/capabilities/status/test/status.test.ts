@@ -276,6 +276,12 @@ const rig = (options: {
     hold?: Promise<void>;
   } = { model: false, secrets: false };
   const coming: Upcoming[] = [];
+  // Every run of rounds ends by arming the next one's timer: what a test waits on.
+  const waiting: (() => void)[] = [];
+  const settled = () =>
+    new Promise<void>((resolve) => {
+      waiting.push(resolve);
+    });
   let kick = (): void => undefined;
   const signals = board({ now: clock.now, changed: () => kick() });
   const published = publisher({
@@ -284,6 +290,7 @@ const rig = (options: {
     after: (ms, run) => {
       const timer = { ms, run, cancelled: false };
       timers.push(timer);
+      for (const resolve of waiting.splice(0)) resolve();
       return () => {
         timer.cancelled = true;
       };
@@ -335,13 +342,14 @@ const rig = (options: {
       .filter(({ name }) => name === 'status.publish')
       .map(({ attributes }) => attributes['status.outcome']);
   const fire = async () => {
+    const waited = settled();
     const due = timers.filter((timer) => !timer.cancelled);
     for (const timer of due) {
       timer.cancelled = true;
       clock.advance(timer.ms);
       timer.run();
     }
-    await published.idle();
+    await waited;
   };
   return {
     faults,
@@ -349,6 +357,7 @@ const rig = (options: {
     clock,
     signals,
     published,
+    settled,
     posts,
     asked,
     spent,
@@ -364,7 +373,7 @@ const rig = (options: {
 test('unwatched, the structured line goes up and no model is asked', async () => {
   const r = rig({ watched: false });
   r.signals.started('w1', conversation);
-  await r.published.idle();
+  await r.settled();
   expect(r.posts).toEqual([{ line: 'Replying to a message', kind: 'working' }]);
   expect(r.asked).toEqual([]);
   expect(r.outcomes()).toEqual(['unwatched']);
@@ -389,7 +398,7 @@ test('unwatched, the structured line goes up and no model is asked', async () =>
 test('watched, a change within 5 s of the last line waits for the gap, keeping the line up meanwhile', async () => {
   const r = rig({ watched: true });
   r.signals.started('w1', conversation);
-  await r.published.idle();
+  await r.settled();
   expect(r.posts).toEqual([
     { line: 'Replying to a message', kind: 'working' },
     { line: 'Signing up for the conference', kind: 'working' },
@@ -401,7 +410,7 @@ test('watched, a change within 5 s of the last line waits for the gap, keeping t
     phase: 'start',
     host: 'conference.example',
   });
-  await r.published.idle();
+  await r.settled();
   // Only asked who watches: the line stays until a new one is written.
   expect(r.posts.at(-1)).toEqual({ line: null, kind: 'working' });
   expect(r.outcomes().at(-1)).toBe('debounced');
@@ -433,7 +442,7 @@ for (const [why, bad] of [
     const r = rig({ watched: true, answer: bad });
     r.signals.started('w1', conversation);
     r.signals.signal({ kind: 'subgoal', goal: 'Sign up for the conference' });
-    await r.published.idle();
+    await r.settled();
     // The subgoal came within 5 s of the first line: its own waits the gap.
     await r.fire();
     expect(r.posts.map(({ line }) => line)).not.toContain(bad);
@@ -450,9 +459,9 @@ test('when the last wake ends, the line is idle; telemetry never carries a line 
   const r = rig({ watched: true });
   r.signals.started('w1', conversation);
   r.signals.signal({ kind: 'subgoal', goal: 'Find the cheapest flight' });
-  await r.published.idle();
+  await r.settled();
   r.signals.ended('w1');
-  await r.published.idle();
+  await r.settled();
   expect(r.posts.at(-1)).toEqual({ line: 'Idle', kind: 'idle' });
   expect(r.outcomes().at(-1)).toBe('idle');
   // Idle, the line is looked at again only once a minute.
@@ -613,14 +622,14 @@ const live = (r: ReturnType<typeof rig>) =>
 test('a line the harness refused goes up on the next refresh, without asking the model again', async () => {
   const r = rig({ watched: true });
   r.signals.started('w1', conversation);
-  await r.published.idle();
+  await r.settled();
   expect(r.asked.length).toBe(1);
 
   r.clock.advance(6_000);
   r.answer.text = 'Booking the conference hotel';
   r.faults.refuse = { line: 'Booking the conference hotel' };
   r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' });
-  await r.published.idle();
+  await r.settled();
   expect(r.asked.length).toBe(2);
   expect(r.posts.at(-1)).toEqual({ line: null, kind: 'working' });
   expect(r.outcomes().at(-1)).toBe('failed');
@@ -642,11 +651,11 @@ test('a line the harness refused goes up on the next refresh, without asking the
 test('a structured line the harness refused is posted again on refresh, without another model call', async () => {
   const r = rig({ watched: true, answer: 'Calling solveCaptcha now' });
   r.signals.started('w1', conversation);
-  await r.published.idle();
+  await r.settled();
   r.clock.advance(6_000);
   r.faults.refuse = { line: 'Working on book a hotel' };
   r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' });
-  await r.published.idle();
+  await r.settled();
   expect(r.asked.length).toBe(2);
   expect(r.posts.map(({ line }) => line)).not.toContain(
     'Working on book a hotel'
@@ -663,7 +672,7 @@ test('a model call that throws falls back, costs nothing, and says so on its spa
   const r = rig({ watched: true });
   r.faults.model = true;
   r.signals.started('w1', conversation);
-  await r.published.idle();
+  await r.settled();
   expect(r.posts.at(-1)).toEqual({
     line: 'Replying to a message',
     kind: 'working',
@@ -679,7 +688,7 @@ test('inputs that fail are not a failed post', async () => {
   const r = rig({ watched: true });
   r.faults.secrets = true;
   r.signals.started('w1', conversation);
-  await r.published.idle();
+  await r.settled();
   expect(r.posts).toEqual([]);
   expect(
     r.spans.find(({ name }) => name === 'status.publish')?.attributes
@@ -708,7 +717,7 @@ test('a change during a round runs another round after it', async () => {
   // The first round waits on its post; the subgoal comes meanwhile.
   r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' });
   release();
-  await r.published.idle();
+  await r.settled();
   expect(r.posts.at(-1)).toEqual({
     line: 'Working on book a hotel',
     kind: 'working',
@@ -730,13 +739,13 @@ test('two wakes at once: each keeps its own signals, and the line follows what s
   expect(r.signals.signal({ kind: 'desktop', action: 'type' }, 'w9')).toBe(
     false
   );
-  await r.published.idle();
+  await r.settled();
   expect(r.posts.at(-1)?.line).toBe('Working on book a hotel');
   r.signals.ended('w2');
-  await r.published.idle();
+  await r.settled();
   expect(r.posts.at(-1)?.line).toBe('Replying to a message');
   r.signals.ended('w1');
-  await r.published.idle();
+  await r.settled();
   expect(r.posts.at(-1)).toEqual({ line: 'Idle', kind: 'idle' });
 });
 
@@ -747,7 +756,7 @@ test('the idle line moves on with the clock, and is posted only when it changed'
     at: Temporal.Instant.from('2026-12-01T10:00:30Z'),
   });
   r.published.kick();
-  await r.published.idle();
+  await r.settled();
   expect(r.posts).toEqual([
     { line: 'Next: book the hotel, at 10:00', kind: 'idle' },
   ]);
@@ -764,11 +773,11 @@ test('the idle line moves on with the clock, and is posted only when it changed'
 test('a stopping agent puts the idle line up, and nothing after it', async () => {
   const r = rig({ watched: false });
   r.signals.started('w1', conversation);
-  await r.published.idle();
+  await r.settled();
   await r.published.stop();
   expect(r.posts.at(-1)).toEqual({ line: 'Idle', kind: 'idle' });
   expect(live(r)).toEqual([]);
   r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' });
-  await r.published.idle();
+  expect(live(r)).toEqual([]);
   expect(r.posts.at(-1)).toEqual({ line: 'Idle', kind: 'idle' });
 });

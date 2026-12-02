@@ -103,8 +103,6 @@ export type Publisher = {
    * bounds how long it waits.
    */
   readonly stop: () => Promise<void>;
-  /** Resolves once no round is running or waiting, for tests. */
-  readonly idle: () => Promise<void>;
 };
 
 /** Records why a step failed: the error's type and message, never a line. */
@@ -365,9 +363,6 @@ export const publisher = (ports: PublisherPorts): Publisher => {
           span.set('status.outcome', 'failed');
         }
       });
-    },
-    idle: async () => {
-      while (running !== undefined) await running;
     },
   };
 };
