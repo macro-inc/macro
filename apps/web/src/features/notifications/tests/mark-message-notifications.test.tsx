@@ -5,6 +5,7 @@ import { createMemo, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageNotificationIndexContext } from '../components/MarkMessageNotifications';
+import { MessageReadVisibilityProvider } from '../components/MessageReadVisibility';
 import { indexUnreadMessageNotifications } from '../unread-message-notifications';
 import {
   installMessageIntersectionObserver,
@@ -94,6 +95,31 @@ describe('MarkMessageNotifications', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('reads nothing visible while its surface holds reads, and reads once released', async () => {
+    const [held, setHeld] = createSignal(true);
+    render(() => (
+      <MessageReadVisibilityProvider held={held}>
+        <MarkMessageNotifications
+          messageId="message-1"
+          parent={{ type: 'channel', id: 'channel-1' }}
+        >
+          <span>Message</span>
+        </MarkMessageNotifications>
+      </MessageReadVisibilityProvider>
+    ));
+
+    // In view, as a card of the Notifications feed shows it.
+    intersect();
+    await Promise.resolve();
+    expect(bulkMarkAsRead).not.toHaveBeenCalled();
+
+    // The reader opened it: the same visible message now counts as seen.
+    setHeld(false);
+    intersect();
+    await waitFor(() => expect(bulkMarkAsRead).toHaveBeenCalledOnce());
+    expect(bulkMarkAsRead).toHaveBeenCalledWith(matchingNotifications);
   });
 
   it('marks scoped notifications and live updates only while visible without reading the global feed', async () => {
