@@ -7,6 +7,7 @@ import {
   assertNativeRecords,
   checkpoints,
   clippedHeaderControls,
+  clippedModeOptions,
   expectAccountInitials,
   expectAccountName,
   expectRows,
@@ -69,6 +70,8 @@ let browser: Browser | undefined;
 const fixture = startFixtureServer(18090, matrixMode);
 /** Window widths at which Companies' header must keep every control in view. */
 const COMPANIES_WIDTHS = [520, 480, 440, 400, 360, 320];
+/** Window widths at which Home's mode switch must show every option's name. */
+const HOME_MODE_WIDTHS = [420, 400, 360, 320];
 const timeoutMs = matrixMode ? 90 * 60_000 : 240_000;
 // Bound even a wedged WebDriver request or shutdown. The shell owns namespace
 // and profile cleanup, so forced exit cannot leave an app or fixture listening.
@@ -152,6 +155,23 @@ async function expectHeaderFits(
     );
   }
   await capture(prefix);
+}
+
+/** The mode options still cut off once the switch has had 5s to settle. */
+async function settledModeOptions(session: Browser) {
+  let clipped: string[] = [];
+  try {
+    await session.waitUntil(
+      async () => {
+        clipped = await clippedModeOptions(session);
+        return clipped.length === 0;
+      },
+      { timeout: 5000 }
+    );
+  } catch {
+    // Timed out: report what was still cut off.
+  }
+  return clipped;
 }
 
 try {
@@ -451,6 +471,26 @@ try {
   await browser
     .$('[aria-label="Search email"]')
     .waitForDisplayed({ timeout: 30_000 });
+
+  // Home's Auto/Chat/Code switch shrinks with the composer in a narrow window;
+  // each option must still show its whole name so Chat and Code stay apart.
+  await browser.$('[data-sidebar-next-item="home"]').click();
+  await browser
+    .$('[aria-label="Conversation mode"]')
+    .waitForDisplayed({ timeout: 30_000 });
+  // Every width is checked before failing, so one run shows each one cut off.
+  const cutModes: string[] = [];
+  for (const width of [...HOME_MODE_WIDTHS, windowSize.width]) {
+    await browser.setWindowSize(width, 900);
+    const clipped = await settledModeOptions(browser);
+    await capture(`home-mode-switch-${width}`);
+    if (clipped.length > 0) cutModes.push(`${width}px: ${clipped.join('; ')}`);
+  }
+  await browser.setWindowSize(windowSize.width, windowSize.height);
+  assert.deepEqual(cutModes, [], 'Home mode switch cut off');
+  console.log(
+    `PASS: Home mode switch shows Auto, Chat and Code in full at ${HOME_MODE_WIDTHS.join(', ')}px`
+  );
 
   // Calendar's header shows Search events as a field in a wide pane and as a
   // button in a narrow one, where it wraps its controls onto a second row;

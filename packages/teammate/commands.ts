@@ -265,7 +265,13 @@ const run = async (): Promise<void> => {
 };
 
 // Spans export only when the computer names an OTLP endpoint.
-await startTelemetry({ environment: process.env, agent: base.config.me });
+await startTelemetry({
+  environment: process.env,
+  agent: base.config.me,
+  // Only the agent's own process keeps its spans to read: a command's would
+  // keep them for nobody.
+  ...(command === 'run' ? { ring: base.ring } : {}),
+});
 const telemetryAt = Date.now();
 
 switch (command) {
