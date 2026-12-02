@@ -74,7 +74,7 @@ use email::{
 };
 use entity_access::{
     domain::{
-        models::{EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, ViewAccessLevel},
+        models::{EditAccessLevel, EntityAccessAuth, EntityAccessReceipt},
         service::EntityAccessServiceImpl,
     },
     outbound::PgAccessRepository,
@@ -137,7 +137,6 @@ use macro_authorization::{
 use macro_env_var::env_var;
 use macro_sha_count_client::Redis;
 use models_properties::service::property_change_source::PropertyChangeSource;
-use models_properties::service::property_value::PropertyValue;
 use notification::domain::service::SqsNotificationIngress;
 use notification::outbound::queue::SqsQueue;
 use opensearch_client::OpensearchClient;
@@ -170,7 +169,7 @@ use std::sync::Arc;
 use sync_service_client::SyncServiceClient;
 use system_properties::{
     PgSystemPropertiesRepository, StatusOption, SystemPropertiesService as _,
-    SystemPropertiesServiceImpl, SystemPropertyKey,
+    SystemPropertiesServiceImpl,
 };
 use tokio_util::task::TaskTracker;
 use webhook::{
@@ -385,7 +384,7 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
         skip_all,
         fields(
             task_id = %access.entity().entity_id,
-            status,
+            status_category = tracing::field::Empty,
             unchanged = tracing::field::Empty,
             credited = tracing::field::Empty
         ),
@@ -401,18 +400,7 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
         use properties::PropertiesService as _;
 
         let status_option = StatusOption::try_from(status).map_err(|e| anyhow::anyhow!(e))?;
-        let current = self
-            .properties
-            .get_system_property_value(
-                &access.clone().try_into_requirement::<ViewAccessLevel>()?,
-                SystemPropertyKey::Status,
-            )
-            .await?;
-        // PR edits and comments re-send In Review; an unchanged status publishes nothing.
-        if current == Some(PropertyValue::SelectOption(vec![status_option.uuid()])) {
-            tracing::Span::current().record("unchanged", true);
-            return Ok(());
-        }
+        tracing::Span::current().record("status_category", status_option.category().as_ref());
         let access =
             credited_task_edit_receipt(self.entity_access_service.as_ref(), access, credited_user)
                 .await;
@@ -420,20 +408,12 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
             "credited",
             matches!(access.auth(), EntityAccessAuth::Authenticated(_)),
         );
-        self.properties
-            .set_entity_property_with_source(
-                &access,
-                SystemPropertyKey::STATUS_UUID,
-                Some(
-                    models_properties::api::requests::SetPropertyValue::SelectOption {
-                        option_id: status_option.uuid(),
-                    },
-                ),
-                source.cloned(),
-            )
-            .await
-            .map(|_| ())
-            .map_err(Into::into)
+        let changed = self
+            .properties
+            .transition_task_status(&access, status_option.category(), source.cloned())
+            .await?;
+        tracing::Span::current().record("unchanged", !changed);
+        Ok(())
     }
 
     async fn set_entity_property(

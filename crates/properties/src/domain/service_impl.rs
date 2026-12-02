@@ -705,6 +705,16 @@ where
             .await
     }
 
+    async fn transition_task_status(
+        &self,
+        access: &EditReceipt,
+        category: models_properties::shared::task_status::TaskStatusCategory,
+        source: Option<PropertyChangeSource>,
+    ) -> Result<bool, PropertiesErr> {
+        self.perform_task_status_transition(access, category, source)
+            .await
+    }
+
     // The value is never recorded: a user reference carries a user id,
     // which is an email.
     #[tracing::instrument(
@@ -2264,6 +2274,7 @@ fn validate_option_color(
 /// replaced by the database on insert.
 fn build_property_option(display_order: i32, value: PropertyOptionValue) -> PropertyOption {
     PropertyOption {
+        status_metadata: None,
         id: Uuid::nil(),                     // Temporary ID, will be replaced by DB
         property_definition_id: Uuid::nil(), // Temporary ID, will be replaced by DB
         display_order,

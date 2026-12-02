@@ -103,6 +103,7 @@ fn details_become_the_schema_the_engine_builds_its_catalog_from() {
                         },
                         property_options: vec![
                             PropertyOption {
+                                status_metadata: None,
                                 id: Uuid::from_u128(0xa001),
                                 property_definition_id: Uuid::from_u128(0xc002),
                                 display_order: 0,
@@ -112,6 +113,7 @@ fn details_become_the_schema_the_engine_builds_its_catalog_from() {
                                 updated_at: Utc::now(),
                             },
                             PropertyOption {
+                                status_metadata: None,
                                 id: Uuid::from_u128(0xa002),
                                 property_definition_id: Uuid::from_u128(0xc002),
                                 display_order: 1,

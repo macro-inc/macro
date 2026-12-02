@@ -358,6 +358,7 @@ pub(super) fn apply_in_world(
                         .max()
                         .map_or(0, |highest| highest + 1);
                     definition.property_options.push(PropertyOption {
+                        status_metadata: None,
                         id: id.into_uuid(),
                         property_definition_id: *definition_id,
                         display_order,
@@ -794,6 +795,7 @@ fn store_definition(world: &mut World, database_id: DatabaseId, definition: &New
         .iter()
         .enumerate()
         .map(|(position, (id, value))| PropertyOption {
+            status_metadata: None,
             id: id.into_uuid(),
             property_definition_id: definition.id,
             display_order: i32::try_from(position).unwrap(),

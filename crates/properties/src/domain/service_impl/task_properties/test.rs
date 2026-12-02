@@ -248,3 +248,112 @@ async fn project_values_must_name_one_project() {
         ));
     }
 }
+
+#[test]
+fn hidden_review_falls_back_before_the_current_status_noop() {
+    use models_properties::shared::task_status::{
+        EffectiveTaskStatus, TaskStatusCategory, TaskStatusLifecycle,
+    };
+    let review = Uuid::from_u128(3);
+    let started = Uuid::from_u128(2);
+    let statuses = [
+        EffectiveTaskStatus::new(
+            review,
+            TaskStatusCategory::InReview,
+            TaskStatusLifecycle::Active,
+            true,
+            false,
+            true,
+        ),
+        EffectiveTaskStatus::new(
+            started,
+            TaskStatusCategory::Started,
+            TaskStatusLifecycle::Active,
+            true,
+            true,
+            true,
+        ),
+    ];
+    assert_eq!(
+        resolve_status_transition(
+            Some(review),
+            TaskStatusCategory::InReview,
+            &statuses,
+            &[(TaskStatusCategory::Started, started)],
+        )
+        .unwrap(),
+        Some(started)
+    );
+}
+
+#[test]
+fn category_noop_retains_the_precise_custom_option() {
+    use models_properties::shared::task_status::{
+        EffectiveTaskStatus, TaskStatusCategory, TaskStatusLifecycle,
+    };
+    let selected = Uuid::from_u128(99);
+    let default = Uuid::from_u128(4);
+    let statuses = [
+        EffectiveTaskStatus::new(
+            selected,
+            TaskStatusCategory::Completed,
+            TaskStatusLifecycle::Active,
+            true,
+            true,
+            false,
+        ),
+        EffectiveTaskStatus::new(
+            default,
+            TaskStatusCategory::Completed,
+            TaskStatusLifecycle::Active,
+            true,
+            true,
+            true,
+        ),
+    ];
+    assert_eq!(
+        resolve_status_transition(
+            Some(selected),
+            TaskStatusCategory::Completed,
+            &statuses,
+            &[(TaskStatusCategory::Completed, default)],
+        )
+        .unwrap(),
+        None
+    );
+    assert_eq!(
+        resolve_status_transition(
+            None,
+            TaskStatusCategory::Completed,
+            &statuses,
+            &[(TaskStatusCategory::Completed, selected)],
+        )
+        .unwrap(),
+        Some(selected)
+    );
+}
+
+#[test]
+fn disabled_cancel_refuses_even_an_existing_canceled_status() {
+    use models_properties::shared::task_status::{
+        EffectiveTaskStatus, TaskStatusCategory, TaskStatusLifecycle,
+    };
+    let canceled = Uuid::from_u128(5);
+    let statuses = [EffectiveTaskStatus::new(
+        canceled,
+        TaskStatusCategory::Canceled,
+        TaskStatusLifecycle::Active,
+        true,
+        false,
+        true,
+    )];
+    assert!(matches!(
+        resolve_status_transition(
+            Some(canceled),
+            TaskStatusCategory::Canceled,
+            &statuses,
+            &[(TaskStatusCategory::Canceled, canceled)],
+        ),
+        Err(PropertiesErr::TaskStatusActionUnavailable)
+    ));
+}

@@ -786,6 +786,7 @@ async fn shared_priority_column(seeded: &Seeded) -> Column {
     );
     for (display_order, label) in ["High", "Low"].into_iter().enumerate() {
         priority.property_options.push(PropertyOption {
+            status_metadata: None,
             id: Uuid::new_v4(),
             property_definition_id: priority.definition.id,
             display_order: display_order as i32,

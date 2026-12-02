@@ -66,7 +66,6 @@ use macro_event_broker::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use models_properties::service::property_change_source::PropertyChangeSource;
-use models_properties::service::property_value::PropertyValue;
 use notification::domain::service::SqsNotificationIngress;
 use notification::inbound::ai_tool::NotificationToolContext;
 use projects::inbound::toolset::ProjectToolContext;
@@ -911,7 +910,7 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
         skip_all,
         fields(
             task_id = %access.entity().entity_id,
-            status,
+            status_category = tracing::field::Empty,
             unchanged = tracing::field::Empty,
             credited = tracing::field::Empty
         ),
@@ -927,18 +926,7 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
         use properties::PropertiesService as _;
 
         let status_option = StatusOption::try_from(status).map_err(|e| anyhow::anyhow!(e))?;
-        let current = self
-            .properties
-            .get_system_property_value(
-                &access.clone().try_into_requirement::<ViewAccessLevel>()?,
-                system_properties::SystemPropertyKey::Status,
-            )
-            .await?;
-        // PR edits and comments re-send In Review; an unchanged status publishes nothing.
-        if current == Some(PropertyValue::SelectOption(vec![status_option.uuid()])) {
-            tracing::Span::current().record("unchanged", true);
-            return Ok(());
-        }
+        tracing::Span::current().record("status_category", status_option.category().as_ref());
         let access =
             credited_task_edit_receipt(self.entity_access_service.as_ref(), access, credited_user)
                 .await;
@@ -946,20 +934,12 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
             "credited",
             matches!(access.auth(), EntityAccessAuth::Authenticated(_)),
         );
-        self.properties
-            .set_entity_property_with_source(
-                &access,
-                system_properties::SystemPropertyKey::STATUS_UUID,
-                Some(
-                    models_properties::api::requests::SetPropertyValue::SelectOption {
-                        option_id: status_option.uuid(),
-                    },
-                ),
-                source.cloned(),
-            )
-            .await
-            .map(|_| ())
-            .map_err(Into::into)
+        let changed = self
+            .properties
+            .transition_task_status(&access, status_option.category(), source.cloned())
+            .await?;
+        tracing::Span::current().record("unchanged", !changed);
+        Ok(())
     }
 
     async fn set_entity_property(

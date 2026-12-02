@@ -72,6 +72,10 @@ pub enum PropertiesErr {
     #[error("This property is managed from its feature's settings and cannot be edited here")]
     ManagedDefinition,
 
+    /// A semantic task action has no selectable target in its catalog.
+    #[error("Task status action is unavailable")]
+    TaskStatusActionUnavailable,
+
     /// Repository/database errors - maps to 500
     #[error(transparent)]
     Repo(#[from] anyhow::Error),

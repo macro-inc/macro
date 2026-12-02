@@ -97,6 +97,15 @@ pub trait PropertiesService: Send + Sync + 'static {
         source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<EntityPropertyWithDefinition, PropertiesErr>> + Send;
 
+    /// Apply a semantic task transition using catalog defaults. Review automation
+    /// falls back to Started when its category is hidden. Returns false for a no-op.
+    fn transition_task_status(
+        &self,
+        access: &EditReceipt,
+        category: models_properties::shared::task_status::TaskStatusCategory,
+        source: Option<PropertyChangeSource>,
+    ) -> impl Future<Output = Result<bool, PropertiesErr>> + Send;
+
     /// Append the project's agent assignees to a newly added task, preserving
     /// existing assignees and concurrent edits. Both capabilities must belong
     /// to the same actor. Publishes assignment changes with the task's attribution.

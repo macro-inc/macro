@@ -129,6 +129,7 @@ fn status_column() -> ColumnDetail {
 
 fn option(label: &str, display_order: i32) -> PropertyOption {
     PropertyOption {
+        status_metadata: None,
         id: Uuid::new_v4(),
         property_definition_id: Uuid::nil(),
         display_order,

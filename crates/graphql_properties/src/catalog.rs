@@ -289,7 +289,7 @@ fn catalog_error(err: PropertiesErr) -> async_graphql::Error {
         _ => None,
     };
     let code = match &err {
-        PropertiesErr::Validation(_) => "BAD_REQUEST",
+        PropertiesErr::Validation(_) | PropertiesErr::TaskStatusActionUnavailable => "BAD_REQUEST",
         PropertiesErr::NotFound
         | PropertiesErr::OptionNotFound
         | PropertiesErr::OptionInAnotherDefinition

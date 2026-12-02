@@ -955,6 +955,7 @@ fn stored_definition(
             .iter()
             .enumerate()
             .map(|(order, (id, value))| PropertyOption {
+                status_metadata: None,
                 id: id.into_uuid(),
                 property_definition_id: definition.id,
                 display_order: i32::try_from(order).unwrap_or(i32::MAX),

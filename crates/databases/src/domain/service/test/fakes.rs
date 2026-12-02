@@ -695,6 +695,7 @@ impl ColumnDefinitionStore for FakeDefinitions {
             .iter()
             .enumerate()
             .map(|(position, value)| PropertyOption {
+                status_metadata: None,
                 id: Uuid::new_v4(),
                 property_definition_id: created.definition.id,
                 display_order: i32::try_from(position).unwrap(),

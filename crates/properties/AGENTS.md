@@ -37,6 +37,8 @@ events to the `macro.properties` Kafka topic.
   `services/document_storage_service`, `services/agent_trigger_service`,
   `services/search_processing_service`.
 - Keep Soup sort/group SQL in Soup; property-definition authorization must be designed consistently across filters, grouping, and sorting, not added to one path.
+- Task status read metadata comes from the stored option category through `property_option_queries::attach_status_metadata`, capped at 100 Status IDs per request; keep legacy catalog SQL unchanged and preserve unresolved options without inferred categories.
+- `transition_task_status` resolves semantic automation intents in the domain: preserve same-category selections, fall back from hidden review to started, and reject unavailable actions; exact-ID writes remain separate.
 
 ## Recipes
 
