@@ -459,6 +459,24 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     () => !disposed && socketOpen && soupUpdatesActive,
     refreshMissedAgentSessionLists
   );
+  const catchUpSessionsAfterRegistration = (
+    result: OperationResult,
+    subscriptionGeneration: number
+  ) => {
+    if (
+      subscriptionGeneration !== generation ||
+      !socketOpen ||
+      !soupUpdatesActive ||
+      !sessionCatchUpPending ||
+      result.error ||
+      result.hasNext === false
+    ) {
+      return;
+    }
+    // DSS sends its first batch after installing this subscriber.
+    sessionCatchUpPending = false;
+    fireAndForget(catchUpSessions(), 'agent-session-lists');
+  };
   // The set writes the cache (it holds SoupUpdates), and none of its
   // subscriptions has ended, failed, or failed to write the cache since.
   let attached = false;
@@ -596,18 +614,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
             if (document === SoupUpdatesDocument && result.data != null) {
               const patches = (result.data as SoupUpdatesSubscription)
                 .soupUpdates;
-              if (
-                setGeneration === generation &&
-                socketOpen &&
-                soupUpdatesActive &&
-                sessionCatchUpPending &&
-                !result.error &&
-                result.hasNext !== false
-              ) {
-                // DSS sends its first batch after installing this subscriber.
-                sessionCatchUpPending = false;
-                fireAndForget(catchUpSessions(), 'agent-session-lists');
-              }
+              catchUpSessionsAfterRegistration(result, setGeneration);
               const metadata = normalizedCacheResultMetadata(result);
               fireAndForget(
                 revalidateCallListsForSoupUpdates(patches),
