@@ -488,8 +488,7 @@ export function NewChatPage(props: {
     prompt: string,
     attachments: InputAttachmentData[]
   ) => {
-    const coder = autoCoder();
-    if (!prompt.trim() || !coder) {
+    if (!prompt.trim() || !autoCoder()) {
       start(prompt, attachments);
       return;
     }
@@ -507,8 +506,9 @@ export function NewChatPage(props: {
       setDraft(draft().trim() ? `${prompt}\n\n${draft()}` : prompt);
       return;
     }
-    const startCoder = chosen === 'code' && auto();
-    start(prompt, attachments, startCoder ? coder : undefined);
+    // Read now: the coding agent may have stopped being available meanwhile.
+    const coder = chosen === 'code' && auto() ? autoCoder() : undefined;
+    start(prompt, attachments, coder);
   };
 
   /**

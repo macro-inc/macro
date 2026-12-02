@@ -975,6 +975,40 @@ describe('agent-led new conversation', () => {
       expect(send).not.toHaveBeenCalled();
     });
 
+    it('sends to Macro when the coding agent stops being available while Auto is choosing', async () => {
+      let route!: (mode: 'chat' | 'code') => void;
+      mocks.chooseAgentMode.mockReturnValueOnce(
+        new Promise((resolve) => {
+          route = resolve;
+        })
+      );
+      const [connected, setConnected] = createSignal(true);
+      const send = vi.fn();
+      render(() => (
+        <NewChatPage
+          roster={buildAgentRoster({
+            agents: [],
+            runtimes: [],
+            cursorConnected: connected(),
+            cursorNeedsConnection: !connected(),
+            macroDefaultModel: 'chat-default',
+            cursorDefaultModel: 'cursor-default',
+          })}
+          rosterLoading={false}
+          onStart={send}
+          onOpenRoster={vi.fn()}
+        />
+      ));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(mocks.chooseAgentMode).toHaveBeenCalledWith('Prompt');
+      setConnected(false);
+      route('code');
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ botId: undefined, modelOverride: 'auto' })
+      );
+    });
+
     it('starts a coding agent on a repository while its toggle is on', () => {
       const send = page();
       const toggle = screen.getByRole('button', {
