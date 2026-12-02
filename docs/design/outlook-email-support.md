@@ -431,7 +431,7 @@ properties. A custom decline scheduler or a conference replacement would have
 additional behavior and failure modes; do not silently substitute one. Build and
 validate the equivalents, then present any remaining material limitation with
 its exact user impact. Full parity stays the release gate.
-[Current calendar contracts](../../crates/calendar/calendar_events/src/domain/models.rs),
+[Current calendar contracts](../../crates/calendar/calendar_events/core/src/models.rs),
 [Graph event model](https://learn.microsoft.com/en-us/graph/api/resources/event?view=graph-rest-1.0).
 
 **Implementation and acceptance order.**

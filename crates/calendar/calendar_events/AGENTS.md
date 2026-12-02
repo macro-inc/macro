@@ -8,19 +8,19 @@ reminder dispatch, team availability, and provider/Postgres persistence.
 
 ## Start here
 
-- `src/domain/models.rs` + `src/domain/events.rs`: the `CalendarEvent` entity and
+- `core/src/models.rs` + `core/src/events.rs`: the `CalendarEvent` entity and
   recurrence-occurrence projections.
-- `src/domain/mutations.rs`, `src/domain/invitations.rs`, `src/domain/meeting_links.rs`:
+- `core/src/mutations.rs`, `core/src/invitations.rs`, `core/src/meeting_links.rs`:
   write paths — mutations, email invitations, and Macro-call meeting links.
-- `src/domain/capabilities.rs`: Google's organizer-set `GuestPolicy` and the
+- `core/src/capabilities.rs`: Google's organizer-set `GuestPolicy` and the
   `ViewerCapabilities` every read surface exposes as `viewerCan`.
-- `src/domain/team_availability.rs` + `src/domain/team.rs`: team sharing/availability.
-- `src/outbound/google.rs`, `src/outbound/pg.rs`: Google Calendar and Postgres adapters.
+- `core/src/team_availability.rs` + `core/src/team.rs`: team sharing/availability.
+- `outbound/src/google.rs`, `outbound/src/pg.rs`: Google Calendar and Postgres adapters.
   The Google one takes its base from `GoogleCalendarApiUrl`
   (`OVERRIDE_GOOGLE_CALENDAR_API_URL`).
-- `src/outbound/pg/outlook.rs`: durable Outlook synchronization; preserve
+- `outbound/src/pg/outlook.rs`: durable Outlook synchronization; preserve
   provider-specific coverage on discovery.
-- `src/outbound/gateway_refresh.rs` (feature `gateway-refresh`): the one
+- `outbound/src/gateway_refresh.rs` (feature `gateway-refresh`): the one
   `CalendarRefreshNotifier` and `CalendarTeamNotifier` every host composes
   (`calendar_service`, `email_service`, `document_storage_service`). A
   change to an inbox's calendars is one gateway request to its owner and
@@ -28,7 +28,7 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   `with_team_refresh` (only `calendar_service`, with team sharing on). It
   sends from the host's `event_broker_tracker`, so shutdown drains it; a
   host awaits `refresh_inbox_viewers` itself only from its own tracked work.
-- `src/inbound/dispatch_worker.rs` + `src/outbound/sqs_dispatch_queue.rs`: reminder
+- `inbound/src/dispatch_worker.rs` + `outbound/src/sqs_dispatch_queue.rs`: reminder
   dispatch queue (feature `dispatch`/`dispatch-sqs`).
 
 ## Scope
@@ -50,13 +50,13 @@ reminder dispatch, team availability, and provider/Postgres persistence.
 
 ## Recipes
 
-- Add a mutation: `src/domain/mutations.rs` → `src/outbound/pg.rs` (or
-  `src/outbound/calendar_service_mutations.rs` for the HTTP client adapter) →
-  `src/inbound/mutation_router.rs` / `src/inbound/toolset.rs`.
-- Add a reminder type: `src/domain/reminder_dispatch.rs` → `src/inbound/dispatch_worker.rs`
-  → `src/outbound/notification_notifier.rs`.
-- Change team availability: `src/domain/team_availability.rs` → `src/outbound/pg_team.rs`
-  → `src/inbound/team_router.rs` / `src/inbound/team_toolset.rs`.
+- Add a mutation: `core/src/mutations.rs` → `outbound/src/pg.rs` (or
+  `outbound/src/calendar_service_mutations.rs` for the HTTP client adapter) →
+  `inbound/src/mutation_router.rs` / `inbound/src/toolset.rs`.
+- Add a reminder type: `core/src/reminder_dispatch.rs` → `inbound/src/dispatch_worker.rs`
+  → `outbound/src/notification_notifier.rs`.
+- Change team availability: `core/src/team_availability.rs` → `outbound/src/pg_team.rs`
+  → `inbound/src/team_router.rs` / `inbound/src/team_toolset.rs`.
 
 ## Checks
 
@@ -83,7 +83,7 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   raw provider payload and keep reversed dates invalid.
 - Only an organizer (or a guest the organizer lets modify) may replace an
   event's attendee list. Everyone else adds guests through `invite_guests`
-  (`src/domain/mutations/invite.rs`); a guest's `update_event` attendees are
+  (`core/src/mutations/invite.rs`); a guest's `update_event` attendees are
   routed there and removals are refused. Google refuses new attendees in
   `attendeesOmitted` mode (`omittedAttendeesSpecified`), so the invite writes
   the whole list Google returned plus the new guests, and a guest is refused
@@ -101,7 +101,7 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   any other detail change with `GuestsCannotModify` before inviting anyone.
   Someone neither organizing nor invited is left to their calendar access.
 - Only the organizer of a Google copy sets the guest policy
-  (`src/domain/mutations/guest_policy.rs`): drafts and patches carry it as
+  (`core/src/mutations/guest_policy.rs`): drafts and patches carry it as
   Google's three switches, a policy equal to the stored one (or Google's
   defaults on create) is dropped, a change from anyone else is `NotOrganizer`,
   one on Outlook, which has no such switches, is `ProviderRejected`, and one
@@ -110,7 +110,7 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   `ViewerCapabilities::set_guest_policy` is therefore Google-only, and
   `organize` is the organizer signal clients read instead.
 - The organizer's own copy decides the guest policy of every Macro-held copy
-  of a Google meeting (`src/outbound/pg/guest_policy.rs`). Google takes 4 to
+  of a Google meeting (`outbound/src/pg/guest_policy.rs`). Google takes 4 to
   12 seconds to carry an organizer's change to its guests' copies, and a guest
   invite in that window gets a 200 while Google drops the guest and mails
   nobody. The organizer's copy is the Google source on the calendar Google
@@ -134,7 +134,7 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   confidential row keeps its grants, since readers skip them and the row can
   come back. Removing one source, or cancelling one occurrence, leaves the row.
 - A channel-shared event reaches a member's calendar as a snapshot, not a
-  seat: `copy_shared_event` (`src/domain/mutations/copy.rs`) imports it under
+  seat: `copy_shared_event` (`core/src/mutations/copy.rs`) imports it under
   the meeting's iCalendar UID with no join link, behind the same
   `event_export` visibility query as the .ics route. Google imports only for
   the organizer or an attendee (`participantIsNeitherOrganizerNorAttendee`,
@@ -157,7 +157,7 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   only: never import over a UID the calendar already holds, since an import
   updates that event in place and would strip an unsynced invitation's
   guests. The agent adds a copy with `AddSharedCalendarEvent`
-  (`src/inbound/toolset/add_shared_calendar_event.rs`) only while the
+  (`inbound/src/toolset/add_shared_calendar_event.rs`) only while the
   `ENABLE_CALENDAR_ADD_SHARED_EVENT` deployment switch is on (off unless set,
   like the card's `enable-calendar-add-shared-event`); without a `calendarId`
   it takes the card's only target calendar or asks which one. An event file
@@ -185,12 +185,12 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   only `Forward` keeps the Macro call and adds the copy's conference link
   (`JoinLink`), which `Share` (the .ics download) and channel shares never
   carry.
-- Asking to join a channel-shared event (`src/domain/join_requests.rs`) is a
+- Asking to join a channel-shared event (`core/src/join_requests.rs`) is a
   Macro-stored request, not an `entity_access` row: the grant is a provider guest
   write. Eligibility is the invite path's own `copy_capabilities` on the
   sharer's copy, so a request that can be made is one the sharer can accept,
   and accepting calls `invite_guests` as the sharer
-  (`src/domain/mutations/join.rs`). A declined request stands: asking again
+  (`core/src/mutations/join.rs`). A declined request stands: asking again
   is refused with `Declined` (409 `request_declined`) and never notifies the
   sharer twice. While the requester's request is pending or accepted,
   `copy_shared_event` refuses with `JoinRequestOpen`: the answer is an
@@ -240,7 +240,7 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   delegate, a muted category never sends it, and the notifier only queues.
   `document_storage_service` hosts the ask, so it composes the gateway
   refresh adapter too.
-- `update_event_with_macro_call` (`src/domain/meeting_links.rs`) switches an
+- `update_event_with_macro_call` (`core/src/meeting_links.rs`) switches an
   existing event to a Macro call in one provider write, so attendees get one
   update: it reads the stored content through `CalendarEventDetailsReader`,
   mints the call, appends the join line and removes the provider conference.
@@ -252,7 +252,7 @@ reminder dispatch, team availability, and provider/Postgres persistence.
 - Calendar mentions reach the agent as document mentions (`blockName`
   `calendar`), but `ReadContent` and `ReadMetadata` need document access, which
   a channel-shared event never grants. The agent reads a mentioned event with
-  `ReadCalendarEvent` (`src/inbound/toolset/read_calendar_event.rs`), which goes
+  `ReadCalendarEvent` (`inbound/src/toolset/read_calendar_event.rs`), which goes
   through `mention_previews`: the hover card's visibility and fields. A preview
   that falls back to a channel share loses its Macro call there, in the
   repository and before the description cap, since the join line closes the
@@ -292,7 +292,7 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   only the organizer may make (details, guests, guest policy, deleting) go
   through the copy on the organizer's calendar
   (`CalendarEventMutationTarget::organizer_copy_calendar_id`,
-  `src/domain/mutations/organizer_copy.rs`), then the addressed copy is read
+  `core/src/mutations/organizer_copy.rs`), then the addressed copy is read
   back (`CalendarMutationProvider::refresh_event`); reminders, availability
   and answers stay on the addressed copy, written before the organizer's
   copy. Google carries the change to the invitation 15 to 30 seconds later,
@@ -442,12 +442,12 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   write of an event goes through, therefore first removes NUL characters from
   the event's text (title, description, location, names, addresses,
   recurrence lines, attendees, overrides, decline messages) and from every
-  string and key of its raw payload (`src/outbound/pg/nul_characters.rs`, as
+  string and key of its raw payload (`outbound/src/pg/nul_characters.rs`, as
   the mail store's `email_db_client::parse::nul_characters` does). One warning,
   `removing NUL characters from a calendar event`, names the `fields`, never
   their values, with `calendar_id` and `provider_event_id`. Identifiers are
   left alone.
-- The Outlook sync (`src/domain/outlook.rs`) refreshes a page's events one
+- The Outlook sync (`core/src/outlook.rs`) refreshes a page's events one
   at a time, first pending id first, and retries that id after any error, so
   one error blocks the calendar. An event the adapter cannot normalize is not
   an error: it comes back as `OutlookEventRefresh::Unreadable` with the Graph
@@ -555,7 +555,7 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   Outlook sync overwrites; `upsert_calendar_tx` is that column's only writer.
   Both calendar list readers (`list_visible_calendars` and the change log's
   `list_calendars_by_ids`) join it for the viewer as `custom_color`, so add a
-  column to both. `set_calendar_color` (`src/outbound/pg/calendar_color.rs`)
+  column to both. `set_calendar_color` (`outbound/src/pg/calendar_color.rs`)
   checks the calendar is the requester's (owned or delegated inbox), writes or
   deletes the row and, only when it changed, logs `UpsertCalendar` for the
   calendar's inbox in the same transaction; the domain then nudges the inbox's
@@ -565,7 +565,7 @@ reminder dispatch, team availability, and provider/Postgres persistence.
 - Every calendar failure writer stores its `CalendarSyncFailure` in
   `calendars.last_sync_error_kind` beside `last_sync_error`, and each round that
   clears the error clears it; a failure stored without one reads as permanent.
-  `CalendarSyncHealthReader` (`src/outbound/pg/sync_health.rs`) combines it with
+  `CalendarSyncHealthReader` (`outbound/src/pg/sync_health.rs`) combines it with
   the account status, whose meaning differs by provider: Google's `error` is a
   permanent account failure and `pending` a retry, while Outlook's `error` only
   echoes one calendar's failure. Booking availability reads it.
@@ -589,7 +589,7 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   it only re-delivers the same round (the reaper). The drain publishes by
   those two columns (`services/calendar_service`'s `AGENTS.md`), so a re-arm
   that skips them puts its row in the wrong place in the queue.
-- The team out-of-office overlay (`src/outbound/pg_team/ooo.rs`) starts from
+- The team out-of-office overlay (`outbound/src/pg_team/ooo.rs`) starts from
   the viewer's teammates and reaches sources through
   `calendar_event_sources_out_of_office_idx` on the source's typed
   `event_type`. Filtering on the payload's `eventType` alone makes Postgres

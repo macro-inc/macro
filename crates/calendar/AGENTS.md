@@ -16,6 +16,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`calcom_webhooks/inbound`](calcom_webhooks/inbound/AGENTS.md) (package `calcom_webhooks_inbound`) | Part of `calcom_webhooks`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`calcom_webhooks/outbound`](calcom_webhooks/outbound/AGENTS.md) (package `calcom_webhooks_outbound`) | Part of `calcom_webhooks`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`calendar_events`](calendar_events/AGENTS.md) | Part of Calendar: owns the stable `CalendarEvent` entity — parsing from external sources (Google Calendar, Outlook, email invitations), mutation, reminder dispatch, team … |
+| [`calendar_events/core`](calendar_events/core/AGENTS.md) (package `calendar_events_core`) | Part of `calendar_events`: the domain: models, ports and services. No I/O. |
+| [`calendar_events/inbound`](calendar_events/inbound/AGENTS.md) (package `calendar_events_inbound`) | Part of `calendar_events`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`calendar_events/outbound`](calendar_events/outbound/AGENTS.md) (package `calendar_events_outbound`) | Part of `calendar_events`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`calendar_scheduling`](calendar_scheduling/AGENTS.md) | Part of Calendar: personal and Macro-team booking pages — event types, availability, collective/round-robin hosts, booking limits, and the booking lifecycle. |
 
 ## Recipes

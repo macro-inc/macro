@@ -528,6 +528,9 @@ members = [
   "crates/comms/slack_integration/core",
   "crates/comms/slack_integration/inbound",
   "crates/comms/slack_integration/outbound",
+  "crates/calendar/calendar_events/core",
+  "crates/calendar/calendar_events/inbound",
+  "crates/calendar/calendar_events/outbound",
 ]
 
 [workspace.dependencies]
@@ -982,6 +985,9 @@ calcom_webhooks_inbound = { path = "crates/calendar/calcom_webhooks/inbound", de
 calcom_webhooks_outbound = { path = "crates/calendar/calcom_webhooks/outbound", default-features = false }
 calendar_event_id = { path = "crates/types/calendar_event_id" }
 calendar_events = { path = "crates/calendar/calendar_events" }
+calendar_events_core = { path = "crates/calendar/calendar_events/core", default-features = false }
+calendar_events_inbound = { path = "crates/calendar/calendar_events/inbound", default-features = false }
+calendar_events_outbound = { path = "crates/calendar/calendar_events/outbound", default-features = false }
 calendar_scheduling = { path = "crates/calendar/calendar_scheduling" }
 calendar_service_url = { path = "crates/platform/service_urls/calendar_service_url" }
 call = { path = "crates/comms/call", default-features = false }

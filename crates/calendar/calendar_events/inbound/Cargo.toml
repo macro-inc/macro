@@ -1,0 +1,63 @@
+[package]
+edition = "2024"
+name = "calendar_events_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+outlook = ["dep:tokio", "calendar_events_core/outlook"]
+ai_tools = [
+  "dep:ai_toolset",
+  "dep:anyhow",
+  "dep:async-trait",
+  "dep:email_validator",
+  "dep:schemars",
+  "dep:specta",
+  "calendar_events_core/ai_tools",
+]
+dispatch = ["dep:tokio", "dep:tokio-util", "calendar_events_core/dispatch"]
+dispatch-sqs = ["dispatch", "calendar_events_core/dispatch-sqs"]
+gateway-refresh = ["dep:tokio-util", "postgres", "calendar_events_core/gateway-refresh"]
+google = ["dep:urlencoding"]
+inbound = [
+  "dep:axum",
+  "dep:macro_authorization",
+  "dep:pagination_types",
+  "dep:urlencoding",
+  "schema",
+  "calendar_events_core/inbound",
+]
+postgres = ["dep:tokio", "calendar_events_core/postgres"]
+schema = ["dep:utoipa", "calendar_events_core/schema"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ai_toolset = { workspace = true, optional = true }
+anyhow = { workspace = true, optional = true }
+async-trait = { workspace = true, optional = true }
+axum = { workspace = true, optional = true }
+calendar_event_id = { workspace = true }
+calendar_events_core = { workspace = true, default-features = false }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+email_validator = { workspace = true, optional = true }
+macro_authorization = { workspace = true, features = ["axum"], optional = true }
+pagination_types = { workspace = true, optional = true }
+rootcause = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+specta = { workspace = true, optional = true, features = ["chrono", "uuid"] }
+tokio = { workspace = true, optional = true }
+tokio-util = { workspace = true, optional = true }
+tracing = { workspace = true }
+urlencoding = { workspace = true, optional = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+http-body-util = { workspace = true }
+macro_user_id = { workspace = true }
+model_user = { workspace = true }
+tokio = { workspace = true }
+tower = { workspace = true }
