@@ -112,6 +112,10 @@ export function routineSections(props: {
                 }
                 slots={props.slots}
                 unusableItems={props.unusableItems?.()}
+                subRoutines={draft().subRoutines}
+                onSubRoutinesChange={(subRoutines) =>
+                  props.onChange((current) => ({ ...current, subRoutines }))
+                }
               />
             </Show>
           </>

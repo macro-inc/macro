@@ -23,7 +23,10 @@ import {
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
-import type { StepAuthor } from '../context/routine-slots';
+import type {
+  StepAuthor,
+  SubRoutineIconRequest,
+} from '../context/routine-slots';
 import type { UnusableItem } from '../core/knobs';
 import type {
   AgentStepDraft,
@@ -50,6 +53,8 @@ export type RoutineStepSlots = {
   }>;
   /** AI that adds and changes steps; without it, steps are added by hand. */
   createStepAuthor?(routine: Accessor<RoutineSoFar>): StepAuthor;
+  /** Opens the icon picker for a sub-routine; without it its icon stays. */
+  changeSubRoutineIcon?(request: SubRoutineIconRequest): void;
 };
 
 type StepsContextValue = {
@@ -111,6 +116,10 @@ export function StepsProvider(
 export function StepList(props: {
   steps: StepDraft[];
   onChange(steps: StepDraft[]): void;
+  /** What shows under a step: the sub-routines it spawns. */
+  after?: Component<{ step: StepDraft }>;
+  /** Whether steps can be added here; a sub-routine's can't. */
+  addable?: boolean;
 }) {
   const replace = (id: string, next: StepDraft) =>
     props.onChange(props.steps.map((step) => (step.id === id ? next : step)));
@@ -132,35 +141,44 @@ export function StepList(props: {
           return (
             <Show when={props.steps[index()]}>
               {(step) => (
-                <StepCard
-                  step={step()}
-                  number={index() + 1}
-                  first={index() === 0}
-                  last={index() === props.steps.length - 1}
-                  onChange={(next) => replace(id, next)}
-                  onMove={(delta) => move(id, delta)}
-                  onDuplicate={(copy) => {
-                    const steps = [...props.steps];
-                    steps.splice(index() + 1, 0, copy);
-                    props.onChange(steps);
-                  }}
-                  onRemove={() =>
-                    props.onChange(props.steps.filter((step) => step.id !== id))
-                  }
-                />
+                <>
+                  <StepCard
+                    step={step()}
+                    number={index() + 1}
+                    first={index() === 0}
+                    last={index() === props.steps.length - 1}
+                    onChange={(next) => replace(id, next)}
+                    onMove={(delta) => move(id, delta)}
+                    onDuplicate={(copy) => {
+                      const steps = [...props.steps];
+                      steps.splice(index() + 1, 0, copy);
+                      props.onChange(steps);
+                    }}
+                    onRemove={() =>
+                      props.onChange(
+                        props.steps.filter((step) => step.id !== id)
+                      )
+                    }
+                  />
+                  <Show when={props.after}>
+                    {(after) => <Dynamic component={after()} step={step()} />}
+                  </Show>
+                </>
               )}
             </Show>
           );
         }}
       </For>
       {/* Steps are added from a tray under the last card. */}
-      <RoutineTray
-        attached={props.steps.length > 0}
-        // Into the list's gap, and behind the last card's corners.
-        class={props.steps.length > 0 ? '-mt-5' : undefined}
-      >
-        <AddStep steps={props.steps} onChange={props.onChange} />
-      </RoutineTray>
+      <Show when={props.addable ?? true}>
+        <RoutineTray
+          attached={props.steps.length > 0}
+          // Into the list's gap, and behind the last card's corners.
+          class={props.steps.length > 0 ? '-mt-5' : undefined}
+        >
+          <AddStep steps={props.steps} onChange={props.onChange} />
+        </RoutineTray>
+      </Show>
     </div>
   );
 }
