@@ -4705,6 +4705,10 @@ export type PurchaseTeamComputerData = {
 export type PurchaseTeamComputerErrors = {
     402: ErrorResponse;
     409: ErrorResponse;
+    /**
+     * The team's subscription can't bill a computer, or the body is malformed or names a field the route doesn't take, such as a size
+     */
+    422: unknown;
     503: ErrorResponse;
 };
 
@@ -5362,6 +5366,10 @@ export type CreateTeamAgentErrors = {
      * No room for a computer (`no_room`), or the invite is in flight (`invite_in_progress`); nothing was created
      */
     409: TeamAgentErrorBody;
+    /**
+     * The body is malformed or names a field the route doesn't take, such as a size
+     */
+    422: unknown;
     500: ErrorResponse;
     502: ErrorResponse;
 };
