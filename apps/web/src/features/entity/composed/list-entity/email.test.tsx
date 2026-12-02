@@ -7,7 +7,7 @@ import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, Show } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntityData } from '../../types/entity';
-import { useOwningInboxForEntity } from './email';
+import { EmailMessageCount, useOwningInboxForEntity } from './email';
 
 const mocks = vi.hoisted(() => ({
   links: vi.fn(),
@@ -81,5 +81,25 @@ describe('useOwningInboxForEntity', () => {
     expect(screen.queryByText('secondary@example.com')).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: 'Recycle row' }));
     expect(screen.getByText('secondary@example.com')).toBeTruthy();
+  });
+});
+
+describe('EmailMessageCount', () => {
+  it.each([undefined, 0, 1])('shows nothing for %s messages', (count) => {
+    const { container } = render(() => <EmailMessageCount count={count} />);
+    expect(container.textContent).toBe('');
+  });
+
+  it('shows the count once a thread holds several messages', () => {
+    render(() => <EmailMessageCount count={3} />);
+    expect(screen.getByLabelText('3 messages').textContent).toBe('3');
+  });
+
+  it('follows the thread as messages arrive', () => {
+    const [count, setCount] = createSignal<number | undefined>(1);
+    render(() => <EmailMessageCount count={count()} />);
+    expect(screen.queryByLabelText('2 messages')).toBeNull();
+    setCount(2);
+    expect(screen.getByLabelText('2 messages').textContent).toBe('2');
   });
 });

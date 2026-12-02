@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { inboxIconProps } from '@core/component/inboxIcon';
 import { UserIcon } from '@core/component/UserIcon';
 import { useEmailLinksContext } from '@core/context/emailLinks';
@@ -75,7 +76,26 @@ export function EmailIdentity(props: { entity: EmailEntity }) {
       <span class="truncate min-w-0">
         <Entity.EmailParticipants entity={props.entity} />
       </span>
+      <EmailMessageCount count={props.entity.messageCount} />
     </>
+  );
+}
+
+/** How many messages a thread holds, shown beside its senders once there is
+ * more than the one the row previews. */
+export function EmailMessageCount(props: { count: number | undefined }) {
+  return (
+    <Show when={props.count !== undefined && props.count > 1 && props.count}>
+      {(count) => (
+        <span
+          class="shrink-0 font-normal tabular-nums text-ink/50"
+          title={t('emailThread.messageCount', { count: count() })}
+          aria-label={t('emailThread.messageCount', { count: count() })}
+        >
+          {count()}
+        </span>
+      )}
+    </Show>
   );
 }
 
