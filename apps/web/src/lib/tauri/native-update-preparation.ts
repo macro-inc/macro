@@ -1,9 +1,10 @@
 /**
- * Why Restart to update refused: a call, upload or import holds reloads,
+ * Why Restart to update refused: work a reload would cut off or lose (a call,
+ * a recording, an upload or import, unsaved edits) holds reloads,
  * before saving or once saving or staging the web bundle finished.
  */
 export const RESTART_BLOCKED_MESSAGE =
-  'Finish your call, upload, or import before restarting Macro.';
+  'Finish or save your current work before restarting Macro.';
 
 /** Owned by one Tauri provider; editors register saves while they are mounted. */
 export function createNativeUpdatePreparation(options: {

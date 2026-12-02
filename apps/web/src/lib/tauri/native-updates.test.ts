@@ -170,7 +170,7 @@ it('neither stages nor restarts while a call or upload blocks the restart', asyn
   expect(native.stage).not.toHaveBeenCalled();
   expect(native.calls).not.toContain('restart_native_update');
   expect(native.toastFailure).toHaveBeenCalledWith(
-    'Finish your call, upload, or import before restarting Macro.'
+    'Finish or save your current work before restarting Macro.'
   );
   dispose();
 });
@@ -191,7 +191,7 @@ it('does not restart when a call starts while the bundle downloads', async () =>
 
   expect(native.calls).not.toContain('restart_native_update');
   expect(native.toastFailure).toHaveBeenCalledWith(
-    'Finish your call, upload, or import before restarting Macro.'
+    'Finish or save your current work before restarting Macro.'
   );
   dispose();
 });

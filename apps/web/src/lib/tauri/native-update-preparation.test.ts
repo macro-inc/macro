@@ -38,7 +38,7 @@ describe('native restart preparation', () => {
     window.addEventListener('beforeunload', disconnectCall);
     try {
       await expect(preparation.prepare()).rejects.toThrow(
-        'Finish your call, upload, or import before restarting Macro.'
+        'Finish or save your current work before restarting Macro.'
       );
       expect(save).not.toHaveBeenCalled();
       expect(flush).not.toHaveBeenCalled();
@@ -48,7 +48,7 @@ describe('native restart preparation', () => {
     }
   });
 
-  it('refuses with the same message when a call starts while it saves', async () => {
+  it('refuses with the same message when work starts while it saves', async () => {
     let blocked = false;
     const preparation = createNativeUpdatePreparation({
       isBlocked: () => blocked,
@@ -58,7 +58,7 @@ describe('native restart preparation', () => {
       blocked = true;
     });
     await expect(preparation.prepare()).rejects.toThrow(
-      'Finish your call, upload, or import before restarting Macro.'
+      'Finish or save your current work before restarting Macro.'
     );
   });
 

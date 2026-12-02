@@ -102,7 +102,7 @@ export function createNativeUpdates(flush: () => Promise<void>) {
         }),
       ]);
       await staging;
-      // A call, upload or import may have started while the bundle downloaded.
+      // Work a reload would lose may have started while the bundle downloaded.
       if (hasAutomaticReloadHolds()) throw new Error(RESTART_BLOCKED_MESSAGE);
       await invoke('restart_native_update');
     } catch (error) {
