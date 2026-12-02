@@ -488,8 +488,8 @@ A company is laid out like a project. On desktop, its split header or embedded
 breadcrumb header shows rounded view tabs for `Overview`, `Team`, `Emails`,
 `Files`, `Tasks`, and `Calls`, collapsing to icons when narrow.
 Touch headers use the section drawer described above. Its top bar, on the
-record's page and in the Customers workspace, has **Email**, **Ask Macro**,
-**Task**, and **Share** with Copy link, each its own island. Overview shows the name, then
+record's page and in the Customers workspace, has **Email**, **Task**,
+**Ask Macro**, and **Share** with Copy link, each its own island. Overview shows the name, then
 pills for each domain and `Last interacted`, then the generated description, a
 **Pipelines** section, **Recent emails**, and the Discussion. Email addresses
 the people on the company's first Team page that have an email, in a new
@@ -568,7 +568,7 @@ inaccessible), it replaces its rows with `Couldn't load this list.` and
 load more.`
 A contact has the same layout with `Overview`, `Emails`, `Files`, `Tasks`,
 `Projects`, and `Calls`: the name sits beside a profile photo when one exists,
-otherwise initials. Its top bar has **Email**, **Ask Macro**, **Task**, and
+otherwise initials. Its top bar has **Email**, **Task**, **Ask Macro**, and
 **Share** with Copy link, each its own island. Email opens a new composer to that
 person, where the sending account can be changed; it is disabled without an
 address. Ask Macro opens a new agent split with this person attached. Task opens the task composer with

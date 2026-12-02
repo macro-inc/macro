@@ -79,7 +79,7 @@ function TaskAction(props: {
 }
 
 /**
- * A company's top-bar actions: email its team, ask Macro about it, add a task,
+ * A company's top-bar actions: email its team, add a task, ask Macro about it,
  * and share it to a channel or a DM. People are added from the Team section.
  */
 export function CompanyRecordActions(props: { companyId: string }) {
@@ -118,6 +118,15 @@ export function CompanyRecordActions(props: { companyId: string }) {
           }
         />
       </HeaderActionGroup>
+      <HeaderActionGroup label={t('crmRecord.addTask')}>
+        <TaskAction
+          disabled={!company()}
+          record={() => {
+            const current = company();
+            return current ? { type: 'company', id: current.id } : undefined;
+          }}
+        />
+      </HeaderActionGroup>
       <HeaderActionGroup label={t('entityActions.askMacro')}>
         <AskMacroAction
           disabled={!company()}
@@ -129,15 +138,6 @@ export function CompanyRecordActions(props: { companyId: string }) {
               id: current.id,
               name: name(),
             });
-          }}
-        />
-      </HeaderActionGroup>
-      <HeaderActionGroup label={t('crmRecord.addTask')}>
-        <TaskAction
-          disabled={!company()}
-          record={() => {
-            const current = company();
-            return current ? { type: 'company', id: current.id } : undefined;
           }}
         />
       </HeaderActionGroup>
@@ -156,7 +156,7 @@ export function CompanyRecordActions(props: { companyId: string }) {
 }
 
 /**
- * A person's top-bar actions: email them, ask Macro about them, add a task,
+ * A person's top-bar actions: email them, add a task, ask Macro about them,
  * and share them to a channel or a DM.
  */
 export function ContactRecordActions(props: { contactId: string }) {
@@ -178,20 +178,6 @@ export function ContactRecordActions(props: { contactId: string }) {
           disabledReason={noEmailReason()}
         />
       </HeaderActionGroup>
-      <HeaderActionGroup label={t('entityActions.askMacro')}>
-        <AskMacroAction
-          disabled={!contact()}
-          onClick={() => {
-            const current = contact();
-            if (!current) return;
-            crm.openRecordChat({
-              type: 'contact',
-              id: current.id,
-              name: name(),
-            });
-          }}
-        />
-      </HeaderActionGroup>
       <HeaderActionGroup label={t('crmRecord.addTask')}>
         <TaskAction
           disabled={!contact()}
@@ -204,6 +190,20 @@ export function ContactRecordActions(props: { contactId: string }) {
                   companyId: current.companyId ?? undefined,
                 }
               : undefined;
+          }}
+        />
+      </HeaderActionGroup>
+      <HeaderActionGroup label={t('entityActions.askMacro')}>
+        <AskMacroAction
+          disabled={!contact()}
+          onClick={() => {
+            const current = contact();
+            if (!current) return;
+            crm.openRecordChat({
+              type: 'contact',
+              id: current.id,
+              name: name(),
+            });
           }}
         />
       </HeaderActionGroup>
