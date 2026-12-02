@@ -34,8 +34,7 @@ export type EntityActionNavigationHandler = (
 ) => void;
 
 export type OpenEntity = {
-  /** Undefined while what the list shows open isn't one of its rows. */
-  id: string | undefined;
+  id: string;
   /** Focuses the open entity's row again, without scrolling the list. */
   refocus: () => void;
 };

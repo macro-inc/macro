@@ -11,7 +11,7 @@ export function movesOnWithout(
 ): boolean {
   const open = list.openEntity?.();
   if (!open) return true;
-  return open.id !== undefined && entityIds.has(open.id);
+  return entityIds.has(open.id);
 }
 
 /**

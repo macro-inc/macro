@@ -28,7 +28,12 @@ import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { PullToRefresh } from '@components/app/mobile/PullToRefresh';
 import { holdRowPress } from '@components/app/mobile/rowPress';
 import { SwipableRowProvider } from '@components/app/mobile/SwipableRow';
-import type { PreviewSelection } from '@components/app/previewTarget';
+import {
+  type PreviewBlockTarget,
+  type PreviewSelection,
+  previewBlockTarget,
+  previewCalendarTarget,
+} from '@components/app/previewTarget';
 import {
   useSplitPanelOrThrow,
   withSplitPanelOwner,
@@ -65,7 +70,7 @@ import {
   markChannelNotificationsSeenOnOpen,
   openEntityInSplitFromUnifiedList,
 } from '../../next-soup/utils';
-import { createHomeOpenRow } from '../home-open-row';
+import { createHomeOpenRow, type PreviewedEntity } from '../home-open-row';
 import { useHomeView } from '../home-view-context';
 import {
   createHomeListEntryStorage,
@@ -107,6 +112,28 @@ function previewable(entity: WithNotification<EntityData> | undefined) {
     : entity;
 }
 
+// Calendar events open the Calendar view in the preview, not a block.
+const calendarPreviewKey = (eventId: string | undefined) =>
+  `calendar:${eventId ?? ''}`;
+
+const blockPreviewKey = (
+  target: Pick<PreviewBlockTarget, 'blockType' | 'blockId'>
+) => `${target.blockType}:${target.blockId}`;
+
+function previewedEntity(
+  entity: WithNotification<EntityData> | undefined
+): PreviewedEntity | undefined {
+  const previewed: PreviewSelection | undefined = previewable(entity);
+  if (!previewed) return;
+  return {
+    id: previewed.id,
+    previewKey:
+      previewed.type === 'calendar_event'
+        ? calendarPreviewKey(previewCalendarTarget(previewed).eventId)
+        : blockPreviewKey(previewBlockTarget(previewed)),
+  };
+}
+
 /**
  * Home's tutorial entry, a sidebar item like the rail's rows under it. Touch
  * devices show no tutorials.
@@ -137,6 +164,9 @@ export function HomeList(props: HomeListProps) {
     registerListFocus,
     startedSessionToHighlight,
     clearStartedSessionToHighlight,
+    previewTarget,
+    calendarOpen,
+    calendarEventId,
   } = useHomeView();
   const panel = useSplitPanelOrThrow();
   const notificationSource = useGlobalNotificationSource();
@@ -199,7 +229,7 @@ export function HomeList(props: HomeListProps) {
 
     if (sourceRow?.kind !== 'entity') return;
 
-    previewAfterNavigation.clear();
+    cancelPreviewAfterNavigation();
 
     const newSplit =
       metadata?.newSplit === true || metadata?.event?.shiftKey === true;
@@ -241,13 +271,16 @@ export function HomeList(props: HomeListProps) {
     options?: { activate?: boolean }
   ) {
     if (entity) markRowNotificationsSeenOnOpen(entity, notificationSource);
-    const previewed = previewable(entity);
-    openRow.previewed(previewed?.id);
-    props.onPreviewEntityChange(previewed, options);
+    openRow.previewed(previewedEntity(entity));
+    props.onPreviewEntityChange(previewable(entity), options);
   }
 
   const previewAfterNavigation = debounce(showPreview, 150);
-  onCleanup(() => previewAfterNavigation.clear());
+  const cancelPreviewAfterNavigation = () => {
+    previewAfterNavigation.clear();
+    openRow.setPreviewDue(false);
+  };
+  onCleanup(cancelPreviewAfterNavigation);
 
   async function openEntity(
     entity: WithNotification<EntityData>,
@@ -339,8 +372,22 @@ export function HomeList(props: HomeListProps) {
     return row?.kind === 'entity' ? row.entity : undefined;
   };
   const openRow = createHomeOpenRow({
-    hasPreview: () => props.hasPreview,
-    focusedEntityId: () => focusedEntity()?.id,
+    shownPreviewKey: () => {
+      if (!inlinePreviewLayout()) return;
+      const target = previewTarget();
+      if (target) return blockPreviewKey(target);
+      if (calendarOpen()) return calendarPreviewKey(calendarEventId());
+    },
+    focusedEntity: () => previewedEntity(focusedEntity()),
+    entityShowing: (previewKey) => {
+      const showing = new Map<string, PreviewedEntity>();
+      for (const row of rows()) {
+        if (row.kind !== 'entity') continue;
+        const entity = previewedEntity(row.entity);
+        if (entity?.previewKey === previewKey) showing.set(entity.id, entity);
+      }
+      return showing.size === 1 ? [...showing.values()][0] : undefined;
+    },
     focusEntityRow: (entityId) => {
       const row = rows().find(
         (row) => row.kind === 'entity' && row.entity.id === entityId
@@ -357,7 +404,7 @@ export function HomeList(props: HomeListProps) {
     if (!props.hasPreview) return;
 
     return ({ entity }) => {
-      previewAfterNavigation.clear();
+      cancelPreviewAfterNavigation();
       showPreview(entity);
     };
   };
@@ -400,6 +447,8 @@ export function HomeList(props: HomeListProps) {
       for (const rowId of rowIdsOf(entityId)) expand(rowId);
     },
     onFocus: (target) => {
+      // An action moved past the row whose preview a keyboard move scheduled.
+      cancelPreviewAfterNavigation();
       if (target) {
         virtualizer()?.scrollToIndex(target.index, { align: 'nearest' });
       }
@@ -416,12 +465,11 @@ export function HomeList(props: HomeListProps) {
     enabled: panel.isPanelActive,
     navigation: {
       onNavigate: (event) => {
-        previewAfterNavigation.clear();
+        cancelPreviewAfterNavigation();
 
         const row = event.result?.item;
         if (inlinePreviewLayout() && row?.kind === 'entity') {
-          // Its preview follows in a moment; actions treat it as open now.
-          openRow.previewed(previewable(row.entity)?.id);
+          openRow.setPreviewDue(true);
           previewAfterNavigation(row.entity);
         }
 
@@ -537,7 +585,7 @@ export function HomeList(props: HomeListProps) {
     if (nextTab === activeTab) return;
 
     activeTab = nextTab;
-    previewAfterNavigation.clear();
+    cancelPreviewAfterNavigation();
     listInteractions.selection.clear();
     list.focus.clear({ reason: 'programmatic' });
     setPersistedListState((current) => ({ ...current, scrollOffset: 0 }));
@@ -554,9 +602,9 @@ export function HomeList(props: HomeListProps) {
         row.entity.type === 'agent_session' &&
         row.entity.id === id
     );
-    if (!row) return;
+    if (row?.kind !== 'entity') return;
     clearStartedSessionToHighlight();
-    openRow.previewed(id);
+    openRow.previewed(previewedEntity(row.entity));
     untrack(() =>
       list.focus.set(row.id, { reason: 'programmatic', force: true })
     );

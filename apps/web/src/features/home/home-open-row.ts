@@ -1,43 +1,65 @@
 import type { OpenEntity } from '../next-soup/actions/entity-action-context';
 
+/** An entity Home can preview, with the key of the preview it opens. */
+export type PreviewedEntity = { id: string; previewKey: string };
+
 type HomeOpenRowOptions = {
-  /** Whether Home shows a preview beside its list. */
-  hasPreview: () => boolean;
-  focusedEntityId: () => string | undefined;
+  /**
+   * The key of what the preview beside the list shows, like
+   * `PreviewedEntity.previewKey`; undefined while none shows beside it.
+   */
+  shownPreviewKey: () => string | undefined;
+  focusedEntity: () => PreviewedEntity | undefined;
+  /** The entity the list's rows open as `previewKey`, if exactly one does. */
+  entityShowing: (previewKey: string) => PreviewedEntity | undefined;
   /** Focuses the row showing an entity, without scrolling the list. */
   focusEntityRow: (entityId: string) => void;
 };
 
 /**
- * The entity Home's preview shows. Home records each entity it previews, and
- * a keyboard move's row as soon as its delayed preview is due; until it has
- * recorded one (a preview restored with the page), the focused row is the
- * open one, so an action that focuses the row it acts on (a menu, a swipe)
- * pins the open one first.
+ * The entity Home's preview shows: the last one Home previewed while the
+ * preview still shows it, else the focused row's (a preview restored with the
+ * page), else the one row that opens what the preview shows (one the host
+ * kept when it refused another, or split Back). An action that focuses the
+ * row it acts on (a menu, a swipe) pins it first. While a keyboard move's
+ * preview is due, or when no row tells, actions move on from focus, as
+ * without a preview.
  */
 export function createHomeOpenRow(options: HomeOpenRowOptions) {
-  let shown: { id: string | undefined } | undefined;
-  const id = () => (shown ? shown.id : options.focusedEntityId());
+  let recorded: PreviewedEntity | undefined;
+  let previewDue = false;
+  const current = () => {
+    if (previewDue) return;
+    const key = options.shownPreviewKey();
+    if (key === undefined) return;
+    const shows = (entity: PreviewedEntity | undefined) =>
+      entity?.previewKey === key ? entity : undefined;
+    return (
+      shows(recorded) ??
+      shows(options.focusedEntity()) ??
+      options.entityShowing(key)
+    );
+  };
 
   return {
-    /** Home previewed `entityId`, is about to, or closed its preview. */
-    previewed: (entityId: string | undefined) => {
-      shown = { id: entityId };
+    /** Home asked to preview `entity`, or closed its preview. */
+    previewed: (entity: PreviewedEntity | undefined) => {
+      recorded = entity;
+      previewDue = false;
+    },
+    /** A keyboard move's delayed preview is due, or no longer is. */
+    setPreviewDue: (due: boolean) => {
+      previewDue = due;
     },
     /** Call before an action moves focus onto the row it acts on. */
     pin: () => {
-      if (options.hasPreview()) shown ??= { id: options.focusedEntityId() };
+      recorded = current() ?? recorded;
     },
-    /** What actions keep open, while Home shows a preview. */
+    /** What actions keep open, while Home shows it beside the list. */
     openEntity: (): OpenEntity | undefined => {
-      if (!options.hasPreview()) return;
-      const openId = id();
-      return {
-        id: openId,
-        refocus: () => {
-          if (openId !== undefined) options.focusEntityRow(openId);
-        },
-      };
+      const open = current();
+      if (!open) return;
+      return { id: open.id, refocus: () => options.focusEntityRow(open.id) };
     },
   };
 }
