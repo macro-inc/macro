@@ -125,5 +125,6 @@ test('the summary of bun test: counts and the names of the failing tests', () =>
     skip: 1,
     failing: ['the index is read again', 'another one'],
   });
-  expect(summaryOf('')).toEqual({ pass: 0, fail: 0, skip: 0, failing: [] });
+  // No summary means the check died before the tests ran.
+  expect(summaryOf('error: typecheck failed')).toBeUndefined();
 });

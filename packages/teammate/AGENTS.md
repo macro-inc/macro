@@ -55,6 +55,8 @@ Run from this directory, after `bun install` at the root and `bun run build`
 in `packages/sdk`:
 
 - `bun run check` (typecheck and tests); `just check` for Biome.
+- `bun run scenarios`: only `scenarios/` (full-wake scenarios built with the
+  `testing/` kit), with a longer timeout; `bun run test` already includes them.
 - `../starter-agent`: `bun run check` runs the repository against this package.
 
 ## Gotchas

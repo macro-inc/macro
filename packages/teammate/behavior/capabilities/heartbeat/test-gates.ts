@@ -82,15 +82,25 @@ export type TestSummary = {
   readonly failing: readonly string[];
 };
 
-const count = (text: string, label: string): number =>
-  Number(new RegExp(`^\\s*(\\d+) ${label}\\b`, 'm').exec(text)?.[1] ?? 0);
+const count = (text: string, label: string): number | undefined => {
+  const found = new RegExp(`^\\s*(\\d+) ${label}\\b`, 'm').exec(text)?.[1];
+  return found === undefined ? undefined : Number(found);
+};
 
-/** The summary in `bun test`'s output (stdout and stderr together). */
-export const summaryOf = (output: string): TestSummary => ({
-  pass: count(output, 'pass'),
-  fail: count(output, 'fail'),
-  skip: count(output, 'skip'),
-  failing: [
-    ...output.matchAll(/^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/gm),
-  ].flatMap((found) => (found[1] === undefined ? [] : [found[1]])),
-});
+/**
+ * The summary in `bun test`'s output (stdout and stderr together); undefined
+ * when there is none, because the check died before the tests ran.
+ */
+export const summaryOf = (output: string): TestSummary | undefined => {
+  const pass = count(output, 'pass');
+  const fail = count(output, 'fail');
+  if (pass === undefined && fail === undefined) return undefined;
+  return {
+    pass: pass ?? 0,
+    fail: fail ?? 0,
+    skip: count(output, 'skip') ?? 0,
+    failing: [
+      ...output.matchAll(/^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/gm),
+    ].flatMap((found) => (found[1] === undefined ? [] : [found[1]])),
+  };
+};

@@ -243,7 +243,7 @@ export const worktreeCheck =
     check,
     failed,
     tested,
-    now = () => new Date().toISOString(),
+    now,
   }: {
     readonly repository: Pick<Repository, 'git' | 'main'>;
     readonly checkouts: LandDeps['scratch'];
@@ -256,9 +256,9 @@ export const worktreeCheck =
     /** Told the check's output when it fails. */
     readonly failed: (sha: string, output: string) => Promise<void>;
     /** Told how the tests came out, for Activity: every check, and a branch refused for a missing test. */
-    readonly tested?: (line: TestLine) => Promise<void>;
+    readonly tested: (line: TestLine) => Promise<void>;
     /** The time of a line. */
-    readonly now?: () => string;
+    readonly now: () => string;
   }) =>
   async (sha: string): Promise<CiState> => {
     const checkout = await checkouts.make();
@@ -297,7 +297,7 @@ export const worktreeCheck =
       );
       if (untested.length > 0) {
         await failed(sha, untested.join('\n'));
-        await tested?.({
+        await tested({
           sha,
           outcome: 'untested',
           pass: 0,
@@ -312,11 +312,18 @@ export const worktreeCheck =
       const checked = await run(check, { cwd: checkout });
       const output = `${checked.stdout}\n${checked.stderr}`;
       const summary = summaryOf(output);
-      await tested?.({
+      await tested({
         sha,
         outcome: checked.code === 0 ? 'passed' : 'failed',
-        ...summary,
-        failing: summary.failing.slice(0, 20),
+        ...(summary === undefined
+          ? {
+              pass: 0,
+              fail: 0,
+              skip: 0,
+              failing: [],
+              reason: `no test summary: ${output.trim().split('\n').slice(-3).join(' ')}`,
+            }
+          : { ...summary, failing: summary.failing.slice(0, 20) }),
         at: now(),
       });
       if (checked.code === 0) return 'green';

@@ -388,6 +388,8 @@ const ownCheck = (box: Sandbox) =>
     failed: async (sha) => {
       box.logged.push(`check failed on ${sha.slice(0, 12)}`);
     },
+    tested: async () => undefined,
+    now: () => '2026-12-01T10:00:00.000Z',
   });
 
 test('without GitHub: the check runs in a worktree under .worktrees; red refuses with main untouched, green lands, pushes and restarts', async () => {

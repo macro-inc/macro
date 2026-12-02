@@ -27,7 +27,8 @@ const worldFiles = {
   self: join(here, '..', 'eval', 'world', 'self.ts'),
 } as const;
 
-export type WorldArea = Exclude<keyof typeof worldFiles, 'script'>;
+const worldAreas = ['chat', 'mailbox', 'self'] as const;
+export type WorldArea = (typeof worldAreas)[number];
 
 /**
  * A code-mode script that imports functions from the world's areas and runs
@@ -40,10 +41,14 @@ export const worldScript = (
 ): string =>
   [
     `import type { Script } from ${JSON.stringify(worldFiles.script)};`,
-    ...Object.entries(imports).map(
-      ([area, names]) =>
-        `import { ${names.join(', ')} } from ${JSON.stringify(worldFiles[area as WorldArea])};`
-    ),
+    ...worldAreas.flatMap((area) => {
+      const names = imports[area];
+      return names === undefined
+        ? []
+        : [
+            `import { ${names.join(', ')} } from ${JSON.stringify(worldFiles[area])};`,
+          ];
+    }),
     'export async function main({ context }: Script) {',
     body,
     '}',
