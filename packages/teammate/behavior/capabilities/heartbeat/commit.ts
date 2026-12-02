@@ -25,7 +25,8 @@ export type CommitResult =
   | 'locked';
 
 const noRemoteMain = /couldn't find remote ref/;
-const firstLine = (text: string): string =>
+/** The first line of git's output, cut short for a log line or a result. */
+export const firstLine = (text: string): string =>
   text.trim().split('\n')[0]?.slice(0, 300) ?? '';
 
 /** Rebases local main onto the remote's. The git lock must be held, and the checkout on main with nothing staged. */
