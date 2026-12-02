@@ -25,17 +25,6 @@
     height: 2rem;
   }
 
-  html[data-touch-device="true"] .calendar-phone-now-line::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 50%;
-    width: 0.625rem;
-    height: 0.75rem;
-    transform: translateY(-50%);
-    background: var(--color-accent);
-    clip-path: polygon(0 0, 100% 50%, 0 100%);
-  }
 
   html[data-touch-device="true"] .calendar-view .fc .calendar-now-axis-indicator {
     visibility: hidden;
@@ -71,10 +60,6 @@
     transform: translateY(-50%);
   }
 
-  /* Geometry still comes from FullCalendar; the phone overlay spans every column. */
-  html[data-touch-device="true"] .calendar-view .fc-timegrid-now-indicator-line::before {
-    background: transparent;
-  }
 
   html[data-touch-device="true"] .calendar-view .fc-timegrid .calendar-day-header-weekday {
     font-size: var(--text-xs);
@@ -88,6 +73,15 @@
     line-height: var(--text-base--line-height);
   }
 
+  /* Compact Week events keep the outer hit area and slot geometry unchanged. */
+  html[data-touch-device="true"] .calendar-view .fc .fc-timeGridWeek-view .calendar-event-title {
+    font-size: var(--text-xxs);
+    line-height: var(--leading-normal);
+  }
+
+  html[data-touch-device="true"] .calendar-view .fc .fc-timeGridWeek-view :is(.calendar-event-content-layout, .calendar-event-content-layout-single-line) {
+    padding: 1px 4px;
+  }
   html[data-touch-device="true"] .calendar-view .fc-timeGridDay-view .fc-col-header-cell {
     text-align: left;
   }

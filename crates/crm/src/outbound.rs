@@ -36,6 +36,10 @@ pub mod record_merge;
 #[cfg(feature = "outbound")]
 pub mod pipelines;
 
+/// `crm_import_requests`, the receipts of another CRM's import requests.
+#[cfg(feature = "outbound")]
+mod import_requests;
+
 /// Bounded live rule discovery for readers and owner authoring.
 #[cfg(any(feature = "outbound", feature = "email_discovery"))]
 pub mod email_rule_discovery;

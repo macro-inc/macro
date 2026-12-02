@@ -2,7 +2,20 @@
  * worker module graph and the WASM binary must not look like a wedged database.
  */
 export const COORDINATOR_CONNECT_TIMEOUT_MS = 60_000;
+/** For a page that was connected before, whose browser has the script: what is
+ * left is a SharedWorker that starts, or one that never does. */
+export const COORDINATOR_RECONNECT_TIMEOUT_MS = 10_000;
+/** How often a page that waits for an answer looks whether the others found
+ * another coordinator. */
+export const COORDINATOR_WATCH_INTERVAL_MS = 1_000;
+export const LOCK_QUERY_TIMEOUT_MS = 5_000;
 export const ENGINE_ASSET_LOAD_TIMEOUT_MS = 5 * 60_000;
+/** A hidden tab starting an engine for a queue head still out, before it
+ * reaches storage, while another tab could start one. Nothing tells a frozen
+ * page from a slow one, so this trades the time a frozen one leaves the lock
+ * free against giving up a slow one: well past the 10 s prefetch offer wait
+ * and a compile, after which another tab tries. */
+export const HIDDEN_SETTLEMENT_STARTUP_TIMEOUT_MS = 30_000;
 export const ENGINE_DATABASE_OPEN_TIMEOUT_MS = 20_000;
 /** Delays between attempts to take a busy database owner lock. The engine
  * never queues for it: a handoff between owners of one build frees it within

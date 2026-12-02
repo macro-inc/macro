@@ -9,7 +9,7 @@ use crate::service::connection::SendOutcome;
 use crate::service::redis::MessageWithConnection;
 use anyhow::Result;
 use futures::future::join_all;
-use model_entity::Entity;
+use model_entity::{Entity, EntityType};
 use redis::aio::MultiplexedConnection;
 use std::collections::HashMap;
 use std::time::Instant;
@@ -19,7 +19,17 @@ pub struct Delivery {
     pub active: bool,
 }
 
-#[tracing::instrument(skip(ctx, redis_connection, message), err)]
+// A user entity's id is an email: record only a non-user entity's id.
+#[tracing::instrument(
+    skip_all,
+    fields(
+        entity_type = entity.entity_type.as_ref(),
+        entity_id = (entity.entity_type != EntityType::User).then_some(entity.entity_id.as_ref()),
+        message_type = %message.message_type,
+        message_bytes = i64::try_from(message.data.len()).unwrap_or(i64::MAX),
+    ),
+    err
+)]
 pub async fn send_message_to_entity<Ctx>(
     ctx: Ctx,
     entity: &Entity<'_>,

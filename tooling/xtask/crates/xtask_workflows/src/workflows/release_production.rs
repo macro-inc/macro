@@ -148,7 +148,11 @@ fn build() -> CallJob {
 fn deploy() -> Job {
     Job::default()
         .name("Deploy Web App")
-        .runs_on(runners::Runner::Mid.with_cache_tag(vars::WEB_CI_CACHE_TAG))
+        .runs_on(
+            runners::Runner::Mid
+                .with_cache_tag(vars::WEB_CI_CACHE_TAG)
+                .with_priority(runners::JobPriority::Production),
+        )
         .needs(vec![
             BUILD.to_string(),
             DEPLOY_CLOUD_STORAGE.to_string(),
@@ -176,7 +180,7 @@ fn deploy() -> Job {
 fn upload() -> Job {
     Job::default()
         .name("Upload Release Artifacts")
-        .runs_on(runners::Runner::TinyNoCache.to_string())
+        .runs_on(runners::Runner::TinyNoCache.with_priority(runners::JobPriority::Production))
         .needs(vec![BUILD.to_string(), DEPLOY.to_string()])
         .add_step(build_web_app::checkout().zizmor_ignore(
             ZizmorRule::Artipacked,

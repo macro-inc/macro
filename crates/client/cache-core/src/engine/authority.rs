@@ -154,7 +154,7 @@ impl<S: Storage> Engine<S> {
         authority: &CacheAuthority,
     ) -> Result<(), EngineError<S::Error>> {
         self.storage
-            .put_batch(vec![authority.record()])
+            .put_batch_durable(vec![authority.record()])
             .await
             .map_err(EngineError::Storage)?;
         self.authority = std::sync::OnceLock::from(Some(authority.clone()));
@@ -294,7 +294,7 @@ impl<S: Storage> Engine<S> {
     }
 }
 
-impl<S: PredicateIndexStorage> Engine<S> {
+impl<S: PredicateIndexStorage + crate::store::SyncStorage> Engine<S> {
     /// Persist an incomplete permission transition before application-specific
     /// retirement. Hold the owner lock until `complete_authority_transition`.
     /// The application decides which policy changes require retirement. Initial
@@ -330,7 +330,22 @@ impl<S: PredicateIndexStorage> Engine<S> {
             policy: Some(policy),
             ready: !retire_snapshots,
         };
-        self.store_authority(&authority).await?;
+        if retire_snapshots {
+            // Retirement deletes records the sync lanes say they fetched, and a
+            // catch-up after a regrant would never return them unchanged: the
+            // marker forgets every lane, so the next sync fetches them whole.
+            self.storage
+                .put_batch_forgetting_sync(vec![authority.record()])
+                .await
+                .map_err(EngineError::Storage)?;
+            self.authority = std::sync::OnceLock::from(Some(authority.clone()));
+            // A running sync read its pages under the old access and holds the
+            // lane state just forgotten: it must write neither, even one begun
+            // before the cache had an authority, which would adopt this one.
+            self.reset_epoch = Uuid::now_v7();
+        } else {
+            self.store_authority(&authority).await?;
+        }
         Ok(authority)
     }
 

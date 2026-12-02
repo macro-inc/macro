@@ -15,12 +15,13 @@ approval, with the steps under [First apply](#first-apply).
 | --- | --- |
 | `bootstrap/state.nix` | The state bucket `macro-observability-k8s-tofu-state`: versioned, encrypted, private, TLS only. Holds the state of both configs. |
 | `modules/network.nix` | Private subnets in us-east-2b (`10.88.16.0/20`) and 2c (`10.88.32.0/20`), on the stack's private route table (its single NAT and S3 gateway endpoint). |
-| `modules/eks.nix` | EKS cluster `observability` (API access entries only, public endpoint limited to given CIDRs, control-plane logs 30 days, standard support only), managed node groups (`settings.cluster.nodeGroups`, today 3 × m7g.xlarge) on AL2023 across 2a/2b/2c, add-ons VPC CNI (network policy on), kube-proxy, Pod Identity agent, CoreDNS, EBS CSI, and one cluster-admin access entry, for the role `observability-eks-admin` ("Cluster access"). |
+| `modules/eks.nix` | EKS cluster `observability` (API access entries only, public endpoint limited to given CIDRs, control-plane logs 30 days, standard support only), managed node groups (`settings.cluster.nodeGroups`, today 6 × m7g.xlarge, two per zone) on AL2023 across 2a/2b/2c, add-ons VPC CNI (network policy on), kube-proxy, Pod Identity agent, CoreDNS, EBS CSI, and one cluster-admin access entry, for the role `observability-eks-admin` ("Cluster access"). |
 | `modules/pod-identity.nix` | One role per service account (below), bound with Pod Identity. |
 | `modules/buckets.nix` | Buckets `macro-observability-k8s-{loki,tempo,mimir}`, configured as the host's buckets. Loki and Tempo use theirs while the cluster is tested and move to the host's at the switch; Mimir keeps its own. |
-| `modules/rds.nix` | Grafana's Postgres 17, db.t4g.micro, Multi-AZ, 20 GiB gp3, reachable only from the cluster security group; its RDS-managed password rotates once a year (first Sunday of January, 05:00–06:00 UTC) instead of every 7 days. |
+| `modules/rds.nix` | Grafana's Postgres 17, db.t4g.small, Multi-AZ, 20 GiB gp3, reachable only from the cluster security group; its RDS-managed password rotates once a year (first Sunday of January, 05:00–06:00 UTC) instead of every 7 days. |
 | `modules/edge.nix` | IP target groups `obs-k8s-grafana`, `obs-k8s-otlp` and `obs-k8s-argocd` and the security group rules ALB → pods on port 8080. At the switch (`settings.switched`), listener rules for `grafana.`, `otlp.` and `argo.macro-internal.com` (priorities 10, 11 and 12). `argo.` is new, not the stack's (`own`), so this layer also makes its alias record and a DNS-validated certificate added to the stack's listener by SNI. |
 | `modules/alarms.nix` | At the switch (`settings.switched`), per target group: no healthy target, and target 5xx, to the stack's alarm topic. |
+| `modules/firehose.nix` | In us-east-1 (production's region, provider `aws.production`): the Amazon Data Firehose stream `observability-cloudwatch-logs`, which posts CloudWatch Logs subscription data to `https://otlp.macro-internal.com/awsfirehose/api/v1/push` (gzip, at least every 60 s, retried 5 minutes), its access key secret `observability/firehose-access-key` (value set by hand, "Secrets"), the failed-records bucket `macro-observability-k8s-firehose-failed` (14 days) and its error log group; the delivery role, and the role CloudWatch Logs passes in a subscription filter (`observability-k8s-cloudwatch-logs`). |
 | `modules/outputs.nix` | Names and ARNs the cluster layer needs; `nix run .#tofu -- main output`. |
 
 `settings.nix` holds every value; change it there, not in the modules.
@@ -50,10 +51,16 @@ removed first.
 
 ## Contract with the cluster layer
 
-- Pod Identity service accounts: `observability/{loki,tempo,mimir,grafana}`,
+- Pod Identity service accounts: `observability/{loki,tempo,mimir,grafana,cloudwatch-metrics}`,
   `external-secrets/external-secrets`, `kube-system/aws-load-balancer-controller`,
   `kube-system/ebs-csi-controller-sa` (bound by the EBS CSI add-on). Each role
   trusts only its own namespace and service account in this cluster.
+- Grafana may read CloudWatch metrics in us-east-1 and us-east-2, run
+  CloudWatch Logs Insights queries (read-only) on the log groups in
+  `settings.grafanaLogGroups` (us-east-1), and publish to the alarm topic. A
+  rule on another log group adds it there first.
+- cloudwatch-metrics (an Alloy copying CloudWatch metrics into Mimir) may read
+  CloudWatch metrics and resource tags in us-east-1, nothing else.
 - External Secrets may read `observability/prod`, the RDS-managed Grafana
   database secret (`grafana_db_secret_arn` output) and any secret under
   `observability/k8s/` (for cluster-only secrets such as Argo CD's deploy key).
@@ -82,6 +89,10 @@ removed first.
   on RDS refuses unencrypted connections. RDS rotates that password
   once a year (`settings.grafanaDb.passwordRotation`, not the 7-day default),
   so Grafana must pick up a changed Secret (refresh it often, restart on change).
+- CloudWatch Logs: a log group in us-east-1 sends to Loki with a subscription
+  filter to `firehose_stream_arn` with role `cloudwatch_logs_role_arn`. The
+  stream posts to the edge's `/awsfirehose/api/v1/push`, which Alloy ingest
+  serves on `macro.ingest.firehosePort` and checks against the OTLP token.
 
 ## Secrets
 
@@ -91,6 +102,28 @@ host stack. RDS generates Grafana's database password into a secret it manages
 keeps its certificate's private key. `nix flake check` fails on any resource
 type or argument that would carry a secret value (`aws_secretsmanager_secret_version`,
 `password`, `secret_string`, ...).
+
+One value is set by hand: Firehose's access key. This layer creates the secret
+`observability/firehose-access-key` in us-east-1 without a value; it holds the
+OTLP token (Doppler `observability/prd` `OTLP_TOKEN`, the cluster's
+`otlp_token`) as `{"api_key": "<token>"}`. Create the secret first, set it, then
+apply the rest:
+
+```sh
+nix run .#tofu -- main apply -target=aws_secretsmanager_secret.firehose_access_key
+doppler secrets get OTLP_TOKEN --project observability --config prd --plain |
+  jq -Rc '{api_key: .}' |
+  aws secretsmanager put-secret-value --region us-east-1 \
+    --secret-id observability/firehose-access-key --secret-string file:///dev/stdin
+nix run .#tofu -- main apply
+```
+
+Alloy accepts one token at a time, and Firehose rereads this secret only now
+and then. When the OTLP token changes, put the new one here first, wait several
+minutes, then change the cluster's `otlp_token`. Posts in between are refused
+(401) and retried for `retrySeconds`; those still refused after that land in
+the failed-records bucket, which keeps them `failedDays` for inspection. There
+is no replay: those events reach only Datadog.
 
 ## Working on it
 
@@ -107,7 +140,8 @@ into `.tofu/<config>/` (gitignored) and runs the flake's OpenTofu there, with th
 AWS provider pinned by the flake. `tofu plan` needs credentials that can read
 the Pulumi stack's resources in us-east-2 (EC2, ELB, Route 53, SNS, Secrets
 Manager describe, EKS add-on versions, `tag:GetResources` for the host's
-buckets, IAM `GetInstanceProfile` for the backfill) and the state bucket. `ReadOnlyAccess` covers all of them.
+buckets, IAM `GetInstanceProfile` for the backfill), this layer's resources in
+us-east-1 (`modules/firehose.nix`) and the state bucket. `ReadOnlyAccess` covers all of them.
 
 ## Preview
 
@@ -158,7 +192,7 @@ Multi-AZ database up to 20.
    and set up as "Cluster access" says:
    ```sh
    # kubeconfig as "Cluster access" says (people: --profile; automation: --role-arn)
-   kubectl get nodes -L topology.kubernetes.io/zone   # 3 Ready, one per zone
+   kubectl get nodes -L topology.kubernetes.io/zone   # 6 Ready, two per zone
    kubectl get pods -n kube-system                     # aws-node, kube-proxy, coredns, ebs-csi, pod identity agent Running
    nix run .#tofu -- main output
    ```

@@ -181,6 +181,8 @@ impl NotionApi for Inline {
             vec![]
         };
         Ok(RowsPage {
+            unread: 0,
+            cut: Vec::new(),
             rows,
             next: RowsNext::End,
         })

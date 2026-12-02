@@ -152,13 +152,6 @@ export function ForYouView(props: {
       ? ''
       : listName(props.list);
   };
-  const hueOf = (entry: FeedEntry) => {
-    const topics = props.feed.topics();
-    if (topics.length === 0) return undefined;
-
-    const key = entry.suggestion.topic?.key;
-    return topics.find((other) => other.key === key)?.hue ?? 'none';
-  };
   // Nothing in Today waits or runs; what settled here may still be held.
   const caughtUp = () =>
     props.list === 'today' &&
@@ -186,14 +179,10 @@ export function ForYouView(props: {
     }).format(new Date());
 
   /** The line under the page's name. */
-  const underName = () => {
-    const shown = topic();
-    if (shown) return shown.reason;
-
-    return caughtUp()
+  const underName = () =>
+    caughtUp()
       ? t('suggestions.dateNothingNeeded', { date: today() })
       : today();
-  };
 
   const openRoutines = () => props.routines.openRoutines();
 
@@ -215,8 +204,7 @@ export function ForYouView(props: {
     });
   };
 
-  const accept = async (entry: FeedEntry) => {
-    const suggestion = entry.suggestion;
+  const accept = async (suggestion: Suggestion) => {
     const taken = await props.feed.accept(suggestion);
     if (!taken || suggestion.kind !== 'routine') return;
 
@@ -275,20 +263,21 @@ export function ForYouView(props: {
       <SuggestionRow
         entry={entry()}
         parts={props.parts}
-        hue={hueOf(entry())}
         routineEnabled={(() => {
           const routineId = savedRoutineId(entry().suggestion);
           return routineId ? props.routines.enabled(routineId) : undefined;
         })()}
-        onAccept={() => fireAndForget(accept(entry()), 'suggestions.accept')}
+        onAccept={(suggestion) =>
+          fireAndForget(accept(suggestion), 'suggestions.accept')
+        }
         onLook={() =>
           fireAndForget(props.feed.look(entry().suggestion), 'suggestions')
         }
         onOpen={() =>
           fireAndForget(props.feed.open(entry().suggestion), 'suggestions')
         }
-        onMarkDone={() =>
-          fireAndForget(markDone(entry().suggestion), 'suggestions.done')
+        onMarkDone={(suggestion) =>
+          fireAndForget(markDone(suggestion), 'suggestions.done')
         }
         onUndoDone={() =>
           fireAndForget(props.feed.undoDone(entry().suggestion), 'suggestions')
@@ -306,18 +295,15 @@ export function ForYouView(props: {
           )
         }
         onRoutineEnabled={(enabled) => setRoutineEnabled(entry(), enabled)}
+        onOpenAbout={props.feed.openAbout}
       />
     </li>
   );
 
-  // Rows with no topic have a heading only where others have one. A topic
-  // shown alone is named by the page.
-  const heading = (group: TopicGroup) => {
-    if (topic()) return undefined;
-    if (group.topic) return group.topic.name;
-
-    return groups().length > 1 ? t('suggestions.everythingElse') : undefined;
-  };
+  // A section has its name over its rows, and the rows in none, which come
+  // first, have no heading. A section shown alone is named by the page.
+  const heading = (group: TopicGroup) =>
+    topic() ? undefined : group.topic?.name;
   const rowsOf = (group: Accessor<TopicGroup>) => {
     const headingId = createUniqueId();
     return (
@@ -328,13 +314,7 @@ export function ForYouView(props: {
         data-suggestion-group={group().topic?.key ?? ''}
       >
         <Show when={heading(group())}>
-          {(name) => (
-            <TopicHeading
-              id={headingId}
-              name={name()}
-              reason={group().topic?.reason}
-            />
-          )}
+          {(name) => <TopicHeading id={headingId} name={name()} />}
         </Show>
         <ul class="m-0 flex list-none flex-col p-0">
           <Key each={group().entries} by={(entry) => entry.suggestion.id}>

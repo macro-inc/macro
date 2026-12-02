@@ -544,13 +544,14 @@ async fn user_time_zone<O: CalendarOccurrenceService>(
     requester_id: &str,
 ) -> Option<String> {
     occurrences
-        .primary_time_zone(requester_id)
+        .time_zone(requester_id)
         .await
         .inspect_err(|error| {
             tracing::warn!(error = ?error, "failed to load the time zone for a tool result");
         })
         .ok()
         .flatten()
+        .map(|zone| zone.time_zone.name().to_owned())
 }
 
 impl ToolCalendarEvent {

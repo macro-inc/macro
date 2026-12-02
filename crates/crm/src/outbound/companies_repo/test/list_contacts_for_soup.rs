@@ -176,12 +176,16 @@ async fn keyset_pages_never_repeat_or_skip_deduplicated_contacts(pool: PgPool) {
                 let Some(row) = page.last() else { break };
                 query.cursor = Some(CrmCompanySoupCursor {
                     last_id: row.contact.id,
+                    last_name: None,
                     last_sort_ts: match sort {
                         CrmCompanyListSort::CreatedAt => row.contact.first_interaction,
                         CrmCompanyListSort::UpdatedAt => row.contact.last_interaction,
                         CrmCompanyListSort::ViewedAt => row.viewed_at.unwrap_or_default(),
                         CrmCompanyListSort::ViewedUpdated => {
                             row.viewed_at.unwrap_or(row.contact.last_interaction)
+                        }
+                        CrmCompanyListSort::Name { .. } => {
+                            unreachable!("this walk reads timestamp sorts")
                         }
                     },
                 });
@@ -235,4 +239,87 @@ async fn negated_email_filters_keep_email_less_contacts(pool: PgPool) {
     assert!(ids(&list(&repo, not_search).await).contains(&id(2001)));
     let email = Expr::val(Contact::Email("pat@example.com".into()));
     assert!(!ids(&list(&repo, email).await).contains(&id(2001)));
+}
+
+/// `SoupItem::name` for a contact: the trimmed name, else the address.
+fn shown_name(row: &CrmContactForSoup) -> Option<String> {
+    row.contact
+        .name
+        .as_deref()
+        .map(|name| name.trim_matches(' '))
+        .filter(|name| !name.is_empty())
+        .or(row.contact.email.as_deref())
+        .map(str::to_owned)
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn name_sort_orders_contacts_by_the_name_the_list_shows(pool: PgPool) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    super::helpers::seed_team(&pool, team, "macro|owner@example.com").await?;
+    let contact = |name: Option<&'static str>, email: Option<&'static str>, day: u32| {
+        let pool = pool.clone();
+        async move {
+            let id = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO crm_contacts (id, team_id, email, name, first_interaction, last_interaction)
+                 VALUES ($1, $2, $3, $4, $5, $5)",
+            )
+            .bind(id)
+            .bind(team)
+            .bind(email)
+            .bind(name)
+            .bind(chrono::DateTime::<chrono::Utc>::from_timestamp(i64::from(day) * 86_400, 0))
+            .execute(&pool)
+            .await
+            .map(|_| id)
+        }
+    };
+    let ann = contact(Some("ann"), Some("zed@example.com"), 1).await?;
+    // A blank name shows the address, as does a missing one.
+    let bob = contact(Some("   "), Some("bob@example.com"), 1).await?;
+    let carl = contact(None, Some("Carl@Example.com"), 1).await?;
+    let dora = contact(Some("Dora"), Some("d@example.com"), 1).await?;
+    // ICU's root order puts É with e; byte order would put it after z.
+    let eva = contact(Some("Éva"), Some("e@example.com"), 1).await?;
+    // Equal names: the newest interaction first in both directions.
+    let frank_old = contact(Some("Frank"), Some("f1@example.com"), 2).await?;
+    let frank_new = contact(Some("frank"), Some("f2@example.com"), 3).await?;
+    // Nothing to show: last in both directions.
+    let unnamed = contact(None, None, 1).await?;
+
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let scope = || CrmContactListScope::Team {
+        team_id: team,
+        include_hidden: false,
+    };
+    let a_to_z = [ann, bob, carl, dora, eva, frank_new, frank_old, unnamed];
+    let z_to_a = [frank_new, frank_old, eva, dora, carl, bob, ann, unnamed];
+    for (ascending, want) in [(true, a_to_z), (false, z_to_a)] {
+        let mut query = request(Expr::val(Contact::Include));
+        query.sort = CrmCompanyListSort::Name { ascending };
+        assert_eq!(
+            ids(&repo.list_contacts_for_soup(scope(), VIEWER, &query).await?),
+            want,
+            "ascending={ascending}"
+        );
+
+        // Every page size walks the same order, none repeated or skipped.
+        for limit in [1, 2, 3] {
+            query.limit = limit;
+            query.cursor = None;
+            let mut found = Vec::new();
+            for _ in 0..10 {
+                let page = repo.list_contacts_for_soup(scope(), VIEWER, &query).await?;
+                let Some(row) = page.last() else { break };
+                query.cursor = Some(CrmCompanySoupCursor {
+                    last_sort_ts: row.contact.last_interaction,
+                    last_id: row.contact.id,
+                    last_name: shown_name(row),
+                });
+                found.extend(ids(&page));
+            }
+            assert_eq!(found, want, "ascending={ascending} limit={limit}");
+        }
+    }
+    Ok(())
 }

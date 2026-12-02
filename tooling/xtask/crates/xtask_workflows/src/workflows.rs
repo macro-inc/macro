@@ -40,12 +40,14 @@ mod check_deploy_nix_sources;
 mod check_generated;
 mod check_node_modules_nix;
 mod check_tauri_lockfiles;
+mod check_teammate_runtime_version;
 mod checks_lock;
 mod ci_gate_fork;
 mod ci_gate_label;
 mod ci_gate_reminder;
 mod cla;
 mod cleanup_preview;
+mod code_check_analytics_proxy;
 mod code_check_cloud_storage;
 mod code_check_conventions;
 mod code_check_infra;
@@ -59,6 +61,7 @@ mod deploy_fusionauth_instance;
 mod deploy_mcp_chatgpt_worker;
 mod deploy_observability;
 mod deploy_on_push;
+mod deploy_openbao;
 mod deploy_pulumi_stack;
 mod deploy_sdk_docs;
 mod deploy_service_generic;
@@ -69,6 +72,7 @@ mod desktop_check;
 mod desktop_qa_macos;
 mod desktop_release_watch;
 mod desktop_windows;
+mod dev_deploy_alert;
 mod email_e2e;
 mod email_e2e_alert;
 mod email_e2e_browser;
@@ -103,10 +107,15 @@ mod runners;
 mod sdk_check;
 pub mod semantic_diff;
 mod steps;
+mod teammate_runtime_release;
 mod test_macrod_update;
 mod vars;
 mod web_app_check_main;
 mod web_artifact_paths;
+mod web_preview;
+
+#[cfg(test)]
+mod test;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -153,6 +162,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "deploy_observability",
         file_name: "deploy-observability.yml",
         render_yaml: || render_gh_workflow(deploy_observability::deploy_observability)(),
+    },
+    WorkflowFile {
+        slug: "deploy_openbao",
+        file_name: "deploy-openbao.yml",
+        render_yaml: || render_gh_workflow(deploy_openbao::deploy_openbao)(),
     },
     WorkflowFile {
         slug: "export_ci_telemetry",
@@ -215,6 +229,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         render_yaml: || render_gh_workflow(desktop_windows::desktop_windows_smoke)(),
     },
     WorkflowFile {
+        slug: "dev_deploy_alert",
+        file_name: "dev-deploy-alert.yml",
+        render_yaml: || render_gh_workflow(dev_deploy_alert::dev_deploy_alert)(),
+    },
+    WorkflowFile {
         slug: "desktop_release_watch",
         file_name: "desktop-release-watch.yml",
         render_yaml: || render_gh_workflow(desktop_release_watch::desktop_release_watch)(),
@@ -238,6 +257,13 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "email_e2e_full_stack",
         file_name: "email_e2e_full_stack.yml",
         render_yaml: || render_gh_workflow(email_e2e_full_stack::email_e2e_full_stack)(),
+    },
+    WorkflowFile {
+        slug: "code_check_analytics_proxy",
+        file_name: "code_check_analytics_proxy.yml",
+        render_yaml: || {
+            render_gh_workflow(code_check_analytics_proxy::code_check_analytics_proxy)()
+        },
     },
     WorkflowFile {
         slug: "code_check_infra",
@@ -322,7 +348,7 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
     },
     WorkflowFile {
         slug: "deploy_on_push",
-        file_name: "deploy_on_push.yml",
+        file_name: deploy_on_push::FILE,
         render_yaml: || {
             let yaml = render_gh_workflow(deploy_on_push::deploy_on_push)()?;
             Ok(format!("{}{yaml}", deploy_on_push::NOTICE))
@@ -516,6 +542,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         render_yaml: || render_gh_workflow(web_app_check_main::web_app_check_main)(),
     },
     WorkflowFile {
+        slug: "web_preview",
+        file_name: "web_preview.yml",
+        render_yaml: || render_gh_workflow(web_preview::web_preview)(),
+    },
+    WorkflowFile {
         slug: "sdk_check",
         file_name: "sdk-check.yml",
         render_yaml: || render_gh_workflow(sdk_check::sdk_check)(),
@@ -555,6 +586,18 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "agent_runtime_rollout",
         file_name: "agent-runtime-rollout.yml",
         render_yaml: || render_gh_workflow(agent_runtime_rollout::agent_runtime_rollout)(),
+    },
+    WorkflowFile {
+        slug: "check_teammate_runtime_version",
+        file_name: "check_teammate_runtime_version.yml",
+        render_yaml: || {
+            render_gh_workflow(check_teammate_runtime_version::check_teammate_runtime_version)()
+        },
+    },
+    WorkflowFile {
+        slug: "teammate_runtime_release",
+        file_name: "teammate-runtime-release.yml",
+        render_yaml: || render_gh_workflow(teammate_runtime_release::teammate_runtime_release)(),
     },
     WorkflowFile {
         slug: "firecracker_image_rollout",

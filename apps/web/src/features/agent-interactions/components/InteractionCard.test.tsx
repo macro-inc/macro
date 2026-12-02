@@ -8,6 +8,7 @@
 
 import type { ElicitationSchema } from '@service-agent-fold/generated/types';
 import { cleanup, fireEvent, render, within } from '@solidjs/testing-library';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   AgentInteraction,
@@ -171,5 +172,59 @@ describe('InteractionCard', () => {
     expect(card.queryByRole('button', { name: 'Cancel' })).toBeNull();
     // A card carries no primary button (design-system rule).
     expect(region.querySelector('[data-variant="primary"]')).toBeNull();
+  });
+
+  it('sends what was typed under Other for a multi-choice question', async () => {
+    const user = userEvent.setup();
+    const { value, respond } = controller(true);
+    // Claude Code's AskUserQuestion with multiSelect, as the fold collapses
+    // it: one multi-select whose "Other" companion is `question_0_custom`.
+    const features: ElicitationSchema = {
+      title: null,
+      description: null,
+      required: ['question_0'],
+      properties: [
+        {
+          name: 'question_0',
+          title: 'Features',
+          description: null,
+          schema: {
+            type: 'multi_select',
+            minItems: null,
+            maxItems: null,
+            default: [],
+            options: [
+              { value: 'auth', title: 'auth', description: null },
+              { value: 'logging', title: 'logging', description: null },
+            ],
+            customField: 'question_0_custom',
+          },
+        },
+      ],
+    };
+    const request: AgentInteraction = {
+      ...formQuestion,
+      request: { kind: 'form', schema: features },
+    };
+    const view = render(() => (
+      <InteractionCard request={request} controller={value} agentName="Macro" />
+    ));
+    const card = within(view.getByRole('region', { name: 'Agent question' }));
+    const submit = card.getByRole('button', { name: 'Submit' });
+
+    await user.click(card.getByRole('checkbox', { name: 'auth' }));
+    await user.click(card.getByRole('checkbox', { name: 'Other' }));
+    expect(submit.hasAttribute('disabled')).toBe(true);
+    await user.keyboard('  metrics  ');
+    expect(submit.hasAttribute('disabled')).toBe(false);
+    await user.click(submit);
+
+    expect(respond).toHaveBeenCalledWith({
+      ...request,
+      answer: {
+        action: 'accept',
+        content: { question_0_custom: 'metrics' },
+      },
+    });
   });
 });

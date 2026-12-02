@@ -99,13 +99,17 @@ export type MergeCommands = {
     survivorId: string;
     sourceIds: string[];
   }): Promise<MergeAnswer<MergeReview>>;
-  commit(input: {
-    survivorId: string;
-    sourceIds: string[];
-    revision: string;
-    requestKey: string;
-    sharingRules: MergeSharingChoice;
-  }): Promise<MergeAnswer<{ survivorId: string; mergedIds: string[] }>>;
+  commit(
+    input: {
+      survivorId: string;
+      sourceIds: string[];
+      revision: string;
+      requestKey: string;
+      sharingRules: MergeSharingChoice;
+    },
+    /** Called when the merge is held to send later rather than sent now. */
+    onHeld?: () => void
+  ): Promise<MergeAnswer<{ survivorId: string; mergedIds: string[] }>>;
 };
 
 /** The most records one merge takes besides the one that stays. */

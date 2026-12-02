@@ -44,6 +44,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useStartDatesOff } from '@property/hooks/useStartDateEnabled';
+import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import type { ContextProviderProps } from '@solid-primitives/context';
 import deepEqual from 'fast-deep-equal';
@@ -89,6 +90,7 @@ import {
   useTasksDataSource,
 } from './queries/use-tasks-query';
 import {
+  type TasksTabSearchParams,
   taskDateFilterSearch,
   tasksTabSearch,
   tasksTabSearchCodec,
@@ -184,8 +186,16 @@ export type TasksViewContext = {
   /** Returns false when inline detail is unavailable so the caller opens a split instead. */
   openTask: (
     task: TaskDetailTarget,
-    options?: EntityDetailNavigationOptions
+    options?: EntityDetailNavigationOptions & {
+      /**
+       * A step that follows the keyboard: when another split already shows
+       * the task, this split stays active so its keys keep working.
+       */
+      keepActive?: boolean;
+    }
   ) => boolean;
+  /** Whether another split already shows the task, so it can't open here. */
+  taskShownElsewhere: (taskId: string) => boolean;
   closeTask: () => void;
   setTab: (tab: TasksTab) => void;
   setFacets: (facets: TasksViewState['facets']) => void;
@@ -196,7 +206,7 @@ export type TasksViewContext = {
   filterByTag: (optionId: string) => void;
   /** Filters by one assignee the same way, from an assignee's hover card. */
   filterByAssignee: (userId: string) => void;
-  setPrimarySort: (id: TaskSortId) => void;
+  setPrimarySort: (id: TaskSortId, reversed?: boolean) => void;
   isSidebarSectionOpen: (id: string) => boolean;
   setSidebarSectionOpen: (id: string, open: boolean) => void;
 };
@@ -315,7 +325,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
       enabled: syncSearch,
       nonListLayoutsEnabled: () => !isTouchDevice(),
     });
-  const currentSearch = () =>
+  const currentSearch = (patch: Partial<TasksTabSearchParams> = {}) =>
     tasksTabSearchCodec.serialize({
       tab: state.tab,
       savedView: tabSearch.savedView,
@@ -334,6 +344,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
         : undefined,
       groupBy: persistedState.groupBy,
       ...taskDateFilterSearch(persistedState),
+      ...patch,
     });
   const isGroupExpanded = (groupId: string) =>
     !state.collapsedGroupIds.includes(groupId);
@@ -609,17 +620,17 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
       !(event?.shiftKey || event?.metaKey || event?.ctrlKey || event?.altKey)
     );
   };
-  const closeTask = () => {
+  const closeTask = (tab = state.tab, search = currentSearch()) => {
     if (props.onCloseTask) return props.onCloseTask();
     fireAndForget(
       navigate(
         {
-          route: isProjectTab(state.tab) ? tasksProjectsRoute : tasksSplitRoute,
+          route: isProjectTab(tab) ? tasksProjectsRoute : tasksSplitRoute,
           params: {},
         },
         {
           search: {
-            [searchNamespace]: currentSearch(),
+            [searchNamespace]: search,
           },
         }
       ),
@@ -637,7 +648,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
   };
   const openTask = (
     task: TaskDetailTarget,
-    options?: EntityDetailNavigationOptions
+    options?: EntityDetailNavigationOptions & { keepActive?: boolean }
   ) => {
     if (props.onOpenTask) {
       const opened = props.onOpenTask(task, options);
@@ -645,7 +656,16 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
       return opened;
     }
     if (!opensInline(options)) return false;
-    if (!selectPreview.canSelect(taskSelection(task.id))) return true;
+    if (
+      !selectPreview.canSelect(
+        taskSelection(task.id),
+        undefined,
+        // A click or Enter hands the split already showing the task the
+        // keyboard; a step that follows the keyboard keeps it here.
+        options?.keepActive ? { keepActive: true } : { focus: true }
+      )
+    )
+      return true;
     markTaskSeen(task.id);
     fireAndForget(
       navigate(
@@ -664,7 +684,12 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
   createEffect(
     on(selectedTask, (task, previous) => {
       if (props.scopeKey || routeParams.projectId || timeView()) return;
-      if (!selectPreview(task ? taskSelection(task.id) : undefined)) {
+      // Back and Forward leave focus in the view, as a keyboard step does.
+      if (
+        !selectPreview(task ? taskSelection(task.id) : undefined, undefined, {
+          keepActive: true,
+        })
+      ) {
         if (previous) {
           fireAndForget(
             navigate(
@@ -714,8 +739,20 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     if (leavingSavedView) {
       savedViews?.reset();
       discardNewSavedView();
+      // Navigate without applying built-in filters to the selected saved draft.
+      // Search updates commit asynchronously, so clear the ID in the destination.
+      closeTask(
+        tab,
+        currentSearch({
+          tab,
+          savedView: undefined,
+          groupBy: TASK_DEFAULT_GROUP_BY[tab],
+          ...taskDateFilterSearch({}),
+        })
+      );
+      return;
     }
-    if (persistedState.tab === tab && !leavingSavedView) {
+    if (persistedState.tab === tab) {
       closeTask();
       return;
     }
@@ -736,6 +773,23 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     closeTask();
     setState('facets', reconcile(normalizeFacetSelection(facets)));
   };
+  // Written in place, without closing the open task: nothing the person did.
+  useDropDeletedTags({
+    selected: () => state.facets.tags ?? [],
+    remove: (deleted) =>
+      setState(
+        'facets',
+        reconcile(
+          normalizeFacetSelection({
+            ...state.facets,
+            tags: (state.facets.tags ?? []).filter(
+              (id) => !deleted.includes(id)
+            ),
+          })
+        )
+      ),
+    enabled: () => !state.savedViewActive,
+  });
 
   // Filters by a single tag without changing tabs. Used by the inline
   // "filter by tag" button on entity rows.
@@ -798,6 +852,8 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     list,
     registerListActivationHandler,
     openTask,
+    taskShownElsewhere: (taskId: string) =>
+      selectPreview.shownElsewhere(taskSelection(taskId)),
     closeTask,
     setTab: (tab: TasksTab) => runViewNavigation(() => setTabNow(tab)),
     setFacets,

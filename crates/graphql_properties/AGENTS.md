@@ -21,7 +21,8 @@ edge.
   set is listed whenever the viewer is on a team, with a null definition until
   it is provisioned.
 - `src/mutations.rs`: `PropertiesMutationRoot` — setting/clearing a property
-  value on an entity.
+  value on an entity. The composed Soup mutation uses the same option-delta
+  writer and selects the entire parent through the Soup edge.
 - `src/catalog.rs`: `PropertyCatalogMutationRoot` — creating and deleting
   definitions, adding/updating/deleting their options, and provisioning,
   promoting and merging tags. Each mutation makes the same properties-service
@@ -37,7 +38,8 @@ edge.
   under a definition it cannot read answers as gone. A conflict names what it collided with in `extensions.reason`
   (`RESERVED_NAME`, `NAME_TAKEN`, `OPTION_VALUE_TAKEN`); `addPropertyOption`
   sent again with its id answers with the option it made.
-- `src/loaders.rs`: `EntityPropertiesLoader` batching.
+- `src/loaders.rs`: `EntityPropertiesLoader` batching. The loader's cache is
+  off unless the request turns it on (stream pages).
 
 ## Scope
 

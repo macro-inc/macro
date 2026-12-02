@@ -80,24 +80,36 @@ describe('connector import dialog', () => {
     expect(screen.getByText(/Encrypted in transit and at rest/)).toBeTruthy();
   });
 
-  it('connects an agent provider, then hands its import to a chat', async () => {
-    const { context, open } = setup('tasks');
-    fireEvent.click(screen.getByRole('button', { name: 'Connect Jira' }));
-    expect(context.connect).toHaveBeenCalledWith(
-      { appSlug: 'jira', name: 'Jira' },
-      expect.anything()
-    );
-    const importButton = await screen.findByRole('button', {
-      name: 'Import from Jira',
-    });
-    fireEvent.click(importButton);
-    await waitFor(() => expect(open()).toBe(false));
-    expect(context.startAgentImport).toHaveBeenCalledWith(
-      expect.objectContaining({
-        input: 'Import my Jira workspace into Macro.',
-      })
-    );
-  });
+  it.each([
+    {
+      appSlug: 'jira',
+      name: 'Jira',
+      input: 'Import my Jira workspace into Macro.',
+    },
+    {
+      appSlug: 'clickup',
+      name: 'ClickUp',
+      input: 'Import my ClickUp workspace into Macro.',
+    },
+  ])(
+    'connects $name, then hands its import to a chat',
+    async ({ appSlug, name, input }) => {
+      const { context, open } = setup('tasks');
+      fireEvent.click(screen.getByRole('button', { name: `Connect ${name}` }));
+      expect(context.connect).toHaveBeenCalledWith(
+        { appSlug, name },
+        expect.anything()
+      );
+      const importButton = await screen.findByRole('button', {
+        name: `Import from ${name}`,
+      });
+      fireEvent.click(importButton);
+      await waitFor(() => expect(open()).toBe(false));
+      expect(context.startAgentImport).toHaveBeenCalledWith(
+        expect.objectContaining({ input })
+      );
+    }
+  );
 
   it('offers no import when the connection cannot provide one', () => {
     setup('files', { connected: ['dropbox'], withoutImport: ['dropbox'] });

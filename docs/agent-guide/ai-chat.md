@@ -347,10 +347,12 @@ read-only (see [Legacy chats are read-only](#legacy-chats-are-read-only)).
 
 While an agent works, a draft can be sent to its queue; queued messages send in
 order as each turn ends. The busy composer offers **Send** with a draft and
-**Stop** without one; Enter on an empty draft does nothing. Each queued row
-offers **Steer** while a turn is running, to interrupt it and send that row next.
-Steer stays available while a previous one is starting; read-only sessions don't
-get it.
+**Stop** without one. Each queued row offers **Steer** while a turn is running,
+to interrupt it and send that row next. Steer stays available while a previous
+one is starting; read-only sessions don't get it. On desktop, a plain Enter with
+no text and no attachments presses the top row's Steer (the newest queued
+message), once per press; with no Steer to press it does nothing. A draft with
+only attachments still sends them.
 
 Phone verification: check portrait and landscape with touch emulation. In the
 Agents composer, enter multiple lines and tap Send, attach, or the model control;
@@ -549,7 +551,10 @@ the shimmer.
   **Waiting on you** appears above the desktop conversation list only while
   sessions await input. Its amber ring identifies the section; its rows use
   blue unread dots and regular-weight titles. Waiting sessions do not repeat in
-  **Open PRs** or **Conversations**. Search, filters, and Show hidden routine runs
+  **Favorites**, **Open PRs** or **Conversations**. **Favorites** follows Waiting
+  on you while any non-waiting favorited conversation is loaded; favoriting or
+  unfavoriting a row from its context menu moves it at once, as on the phone
+  list. A waiting favorite stays under Waiting on you. Search, filters, and Show hidden routine runs
   apply to every active section.
   **Sort conversations** offers **Last updated** (default) and **Date created**,
   newest first. The server query follows the selected sort. **Filter conversations**
@@ -559,11 +564,13 @@ the shimmer.
   The phone list's **Group conversations** offers Status (default) and None:
   Needs you and Working show counts above an uncounted Recent, a list that is
   all Recent has no heading, and Archived shows no count.
-  With `enable-agent-updates`, **Open PRs** remains between Waiting on you and
-  Conversations, showing non-waiting active coding sessions with open or draft
-  PRs. Each session appears in only one section; disabling Open PRs returns its
-  rows to Conversations. All sections follow the selected sort. Pinned rows do
-  not stop pagination from filling Conversations, even when Open PRs is collapsed.
+  With `enable-agent-updates`, **Open PRs** sits between Favorites and
+  Conversations, showing non-waiting, non-favorite active coding sessions with
+  open or draft PRs; a favorite with an open PR stays in Favorites. Each session
+  appears in only one section; disabling Open PRs returns its rows to
+  Conversations. All sections follow the selected sort. Pinned rows (Waiting on
+  you, Favorites, Open PRs) do not stop pagination from filling Conversations,
+  even when their sections are collapsed.
   The section stays hidden when empty.
   Desktop rows are one line: a status glyph, the title, and a PR or branch icon.
   The working glyph is the transcript's rotating five-dot plus; idle is an outline
@@ -585,6 +592,14 @@ the shimmer.
   conversation has loaded. Verify by tagging the workspace and row nodes and
   checking they survive the click. Selecting the open conversation again does
   not remount it.
+  Switching to **Agents**, **Routines**, or **Archived** changes only the destination,
+  never opens a conversation, and retains the shared conversation source. Return to
+  Conversations without a list reload or scroll reset. On phones, Conversations
+  and Archived retain independent scroll positions through the drawer and Back/Forward.
+  Verify each destination after opening a session and after scrolling the list;
+  only an explicit conversation selection opens a session.
+  Closing a create-agent editor consumes its launch request; returning to the
+  roster through history does not reopen the closed editor.
   Right-click (or long-press on mobile) opens the same entity menu as Home:
   Rename, Favorite, Copy link, Share, Archive, Delete, and the other session
   actions. On desktop, **Archived** in the footer opens `/app/agents/archive`, a searchable main-pane
@@ -656,17 +671,18 @@ the shimmer.
   Search is separated from the first section by a parent-owned 24px desktop gap or 16px phone gap. The search input fills its field on desktop and phone with normal text line-height. The phone search row does not initiate sheet dragging, so tapping, focusing, and selecting text keep the sheet open. Empty search shows a centered search icon, **No matches for “query”**, and a **Clear search** pill on every selection page. The pill clears the query and restores field focus; ArrowDown reaches it and Enter activates it. The phone card unmounts while its sheet is open, so keyboard viewport changes cannot reposition a hidden card. Navigation, hidden or detached triggers, outside taps, and Escape dismiss the selector; its portals retain the list composer's expanded interaction state. Open selector controls own keyboard dismissal, so touching their portaled card, sheet, or search does not blur the editor through the composer's outside-touch handler. The composer stays expanded through the closing transition and final focus handoff; afterward it remains expanded only if focus returns inside it. Repository, branch, and Add controls use the same focus-scope lifetime, including overlapping settings handoffs.
   Auto has its own heading-free section between the agents and model groups, including on More models, agent-model pages, and matching search results. Every section groups its heading and rows in one container; parent gaps provide 24px from the agents' names to Auto and 16px between model sections, without child layout margins. Each row in More models carries its provider logo; provider headings are text-only. Agent identities reuse the Agents view's circular, surface-1 avatars with muted glyphs. Returning from a phone sheet waits until its closing focus trap retires before showing the card again.
   The in-memory catalog leads with **Auto**, where automatic routing sorts each
-  turn's prompt: hard prompts run on **Opus 5.5**, simple ones on **Gemini 3.8
-  Flash**, and the rest on **GPT-6.2 Sol**. It then offers the closed Anthropic and OpenAI chat
+  turn's prompt: hard prompts run on **Opus 5.5**, simple ones on **Gemini 4
+  Hydrogen**, and the rest on **GPT-6.2 Sol**. It then offers the closed Anthropic and OpenAI chat
   models; Kimi, DeepSeek, Muse, GLM, Qwen, MiniMax, GPT OSS, and Nemotron
-  open-weight models; and Google's **Gemini 3.8 Flash**. The Anthropic models
+  open-weight models; and Google's **Gemini 4 Hydrogen**. The Anthropic models
   are **Sonnet 5.5**, **Opus 5.5**, and **Haiku 5.5**, and the OpenAI ones **GPT-6
   Astra**, **GPT-6.2 Sol**, and **GPT-6 Luna**; older Claude versions (Sonnet 5,
   Opus 5, Fable 5.1, Haiku 4.5) and GPT versions (GPT-6.1 Sol, GPT-5.6, GPT-5.6
-  mini, GPT-5.5, GPT-5 mini) are not offered. A retired model saved anywhere (an
+  mini, GPT-5.5, GPT-5 mini) and Gemini 3.8 Flash are not offered. A retired model saved anywhere (an
   agent, a routine step, a remembered choice, a draft, a chat, or a session
   resumed after the change) runs on its replacement: Haiku 4.5 on Haiku 5.5,
-  GPT-6.1 Sol, GPT-5.6 and GPT-5.5 on GPT-6.2 Sol, and the minis on GPT-6 Luna
+  GPT-6.1 Sol, GPT-5.6 and GPT-5.5 on GPT-6.2 Sol, the minis on GPT-6 Luna,
+  and Gemini 3.8 Flash on Gemini 4 Hydrogen
   (`chat::domain::models::RETIRED_MODELS`, mirrored by the web's
   `RETIRED_MODELS`).
   Selecting a model here selects
@@ -835,17 +851,9 @@ the shimmer.
   ones first, each with
   **Connected** or **Offline**, **Share**, **Options** and **Remove**),
   **Teammates' machines**, **Built-in machines**, and **New machine**.
-  On the desktop app, **Machines** opens with a **This computer** card that sets
-  up the bundled macrod daemon in one click: **Set up** detects installed agents,
-  then **Start running agents here** configures, pairs (auto-approved, no code),
-  and starts it. Before this computer is paired, a dismissible **Run agents on
-  this computer** invitation appears above the Home input and the Agents
-  new-conversation and active-session inputs. Clicking it opens Machines;
-  dismissing it affects only this desktop installation and signed-in user.
   Machines is available on desktop even when the newer Agents view is still
   rolling out. Each paired computer keeps its own machine identity and appears
-  separately under Your machines. The manual flow below remains for pairing
-  other machines. In the agent form, a machine that is away is labelled
+  separately under Your machines. In the agent form, a machine that is away is labelled
   **· Offline** but stays selectable: binding an agent to a sleeping computer is
   normal.
   **New machine** shows three steps: install macrod with the shown `curl … |
@@ -1532,7 +1540,8 @@ ACP call.
 Its card can appear before the program finishes and stays editable afterwards.
 Presentation means “Presented to the user,” not approved or sent. After
 presenting, the agent asks “Should I kick it off?”, unless the user said not
-to send it yet; when the person whose
+to send it yet or it is an import plan still being made (then it says to approve
+it on the card once it is ready); when the person whose
 account the review uses answers yes, it submits the review with
 **DecideReview**, and the card then reads “Started by the agent at your
 request”. The HTTP review decision endpoint requires direct user authentication;
@@ -1659,11 +1668,11 @@ Desktop composer and conversation body text use 15px type. Mobile keeps its
 existing text sizing.
 
 - Contenteditable composer (placeholder `Ask AI, @mention anything` / `Describe the edit…`).
-- Model picker button showing the current model (e.g. `Gemini 3.8 Flash`). Paid plans list
+- Model picker button showing the current model (e.g. `Gemini 4 Hydrogen`). Paid plans list
   `Sonnet 5.5`, `Opus 5.5`, `Haiku 5.5`, `GPT-6 Astra`, `GPT-6.2 Sol`, `GPT-6 Luna`,
-  and `Gemini 3.8 Flash`;
+  and `Gemini 4 Hydrogen`;
   in dev, heavy models carry a `2.5× usage` / `5× usage` hint.
-  On the free plan everything but `Gemini 3.8 Flash` is
+  On the free plan everything but `Gemini 4 Hydrogen` is
   dimmed with a lock and opens the `Smart models are premium` paywall when clicked.
 - `Send` button (disabled when empty). While streaming it becomes `Stop generating`.
 
@@ -2038,14 +2047,21 @@ way, from the view the call returns; nothing draws while the call streams.
 
 A presented view breaks tool groups before and after itself; later calls start
 a separate group. Its dashboard supports markdown, timelines, entity lists,
-channel messages, item cards, calendar agendas, tags and bot token cards
+channel messages, item cards, calendar agendas, tags, charts and bot token cards
 (minted in the viewer's browser, so the secret never reaches the agent), using
 the same full-width view as AI chat. An item card (one to four items: a document or
 spreadsheet, an email thread, an event, a project, a channel, a routine, a form
 or an initiative) loads its item with the viewer's own access and opens it; a
 routine's card can pause it or run it now. An agenda loads its events live
 from the viewer's calendars and groups them by day. A tags widget nests tags
-to any depth as coloured pills. A list holds a fixed height and says how many
+to any depth as coloured pills. A chart draws numbers the agent worked out (one
+to 300 labels, one to five series) as bars or a line, the way a saved query's
+chart draws, with a legend for several series and a tip on hover; labels that
+are all calendar days (`2026-11-20`) read as dates, in calendar order whatever
+order they came in. A chart whose series do not
+each give one value per distinct label is never presented, and the agent is
+told what to change. Data in a Macro database is charted with a saved query
+instead, which stays live. A list holds a fixed height and says how many
 items are below it. The dynamic UI gallery (`/app/component/dynamic-ui`) shows
 each widget. Task list titles wrap above their live properties and timestamps;
 side-by-side project groups stack below 672px of available container width,
@@ -2388,6 +2404,15 @@ so a session that has already resumed stays active. Verify that a transient hist
 read failure retries automatically while live messages continue, and that closing
 the chat cancels pending retries.
 
+A turn starting or ending does not refetch the log: its update carries
+`logLive`, and its frames arrive over the live follow. Only an update without it
+(crash recovery) rereads the durable log. While a reply streams, the cached log
+is written once the follow has been quiet for five seconds, the fold reports each
+changed message once per run, and the reply's markdown re-renders only its last
+section (`StaticMarkdown`'s `sections`). To check, open a long session beside a
+channel, start a long reply, and type in the channel two minutes in: keystrokes
+should not stall each time a run lands (about every 1.5 s).
+
 When a session reconnects using ACP load, the last committed conversation stays
 visible while history is reconstructed. A successful load replaces the transcript
 once, including prompts, thoughts, and tool results; it does not append another
@@ -2447,7 +2472,8 @@ must stay hidden; subsequent live messages must still appear.
   Down walks back and past the bottom row returns to the input. The queued-message
   fixture at `apps/web/src/features/block-agent/browser-test/queued.html` renders
   these rows over the real composer, with `?count=N` entries. With an empty composer the
-  busy action is Stop, and Enter does nothing; the queue drains in order, oldest first,
+  busy action is Stop, and a plain Enter steers the top (newest) row, once per press;
+  otherwise the queue drains in order, oldest first,
   as each turn ends. Steer on a queued row is the interrupt for that one message. Each
   Steer shows its message as a pending bubble at once and drops its row; consecutive
   ones never wait on each other in the UI. Their steer requests go out one at a time in press order, each after the
@@ -2637,12 +2663,18 @@ agent settings leave a usable reservation available for the default agent.
 ### Free-plan models in the new Macro agent
 
 The in-memory Macro runtime uses the session owner's current permissions.
-Free users see only Gemini 3.8 Flash in model discovery and the live session
+Free users see only Gemini 4 Hydrogen in model discovery and the live session
 picker. New and resumed sessions replace an inaccessible saved model with Gemini.
 A direct request to select a paid model is rejected, and each prompt rechecks
 permissions before inference, including after a plan downgrade. Permission
 lookup failures prevent inference. Paid users retain the full supported catalog.
 Cursor and paired external runtimes keep their own model rules.
+
+The gated dev catalog can add **Gemini 4 Neon** and **Gemini 4 Carbon** under
+Google for paid Macro users. Carbon becomes eligible on December 1, 2026 UTC.
+Any conversation can switch to Neon or Carbon, including one another model
+replied in or one that was compacted. If a saved Neon or Carbon selection
+becomes unavailable, choose another model before sending.
 
 To verify, start a Macro conversation as a free user with a previously saved
 paid-model preference: the composer should show Gemini and send that model.
@@ -2811,7 +2843,12 @@ Multiple drafts appear as a deck with subtle card edges behind the active compos
 The position button opens a searchable list of recipients/subjects or event
 titles/times. Only the active composer is mounted. A single email or event has no
 deck header, position counter, navigation, or batch action.
-Navigation and batch submission save the visible editor first. Completed and
+Navigation and batch submission save the visible editor first. In an import plan,
+untick every source, tick them back, then approve immediately: the imported set
+must match the restored selections. Repeat while the exclusion save is still in
+flight. Approval waits for the latest edit and submits its saved revision; a
+conflicting revision must offer **Reload saved review** without starting a write.
+Completed and
 dismissed items stay in the stack, with their saved state. Calendar cards reuse
 the existing event composer and offer **Create all** for a batch. Once an item's
 event is created (from the card or by the agent after approval), its preview

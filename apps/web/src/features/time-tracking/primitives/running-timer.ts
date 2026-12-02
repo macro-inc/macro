@@ -14,7 +14,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
 } from 'solid-js';
 import { v7 as uuidv7 } from 'uuid';
@@ -82,20 +81,25 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
     return deviceLooksOffline();
   };
 
-  const [offset, setOffset] = createSignal(0);
-  createEffect(
-    on([query.serverNow, query.fresh], ([serverNow, fresh]) => {
-      if (serverNow && fresh) setOffset(serverOffset(serverNow, Date.now()));
-    })
-  );
+  const offset = () => {
+    const reading = query.serverClock();
+    return reading ? serverOffset(reading.serverNow, reading.readAt) : 0;
+  };
 
   const timerId = createMemo(() => query.timer()?.id);
   const [deviceNow, setDeviceNow] = createSignal(Date.now());
   createEffect(() => {
     if (!timerId()) return;
-    setDeviceNow(Date.now());
-    const tick = setInterval(() => setDeviceNow(Date.now()), 1000);
-    onCleanup(() => clearInterval(tick));
+    const redraw = () => setDeviceNow(Date.now());
+    redraw();
+    // A hidden page's interval runs late, so the count catches up the moment
+    // the page shows again rather than at its next tick.
+    const tick = setInterval(redraw, 1000);
+    document.addEventListener('visibilitychange', redraw);
+    onCleanup(() => {
+      clearInterval(tick);
+      document.removeEventListener('visibilitychange', redraw);
+    });
   });
   // The tick only makes a running count redraw; with no timer running the
   // device clock is still read fresh, so a stop time chosen then is current.
@@ -178,7 +182,11 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
     },
     /** The server's current time, as this device best knows it, in ms. */
     now,
-    pending: query.pending,
+    /**
+     * The server has not answered this page's read of the running timer, so
+     * a cached copy can still miss a timer started elsewhere.
+     */
+    pending: () => !query.answered(),
     /** A timer write is in flight. */
     busy,
     /** Timer writes need a connection. */

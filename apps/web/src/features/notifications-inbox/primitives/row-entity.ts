@@ -1,5 +1,6 @@
 import type { EntityWithRawNotifications } from '@app/features/soup/entity-notifications';
 import type { EntityData } from '@entity';
+import { getNotificationChannelName } from '@notifications/notification-metadata';
 import { getChannelNotificationParams } from '@notifications/notification-navigation';
 import type { UnifiedNotification } from '@notifications/types';
 import type { NotificationInboxRow } from '../context/notifications-inbox-context';
@@ -27,4 +28,19 @@ export function rowEntity(
   return messageId
     ? { ...entity, notifications: read, target: { messageId, threadId } }
     : { ...entity, notifications: read };
+}
+
+/**
+ * The name of the channel a row opens, as the row shows it: a channel row's
+ * own name, which is the reader's (a direct message's other person), or else
+ * the name its notification gives the channel.
+ */
+export function rowChannelName(
+  row: NotificationInboxRow,
+  notification?: UnifiedNotification
+): string | undefined {
+  const entity = row.content.entity;
+  if (entity.type === 'channel' && entity.name) return entity.name;
+  const shown = notification ?? row.content.notifications[0];
+  return shown && getNotificationChannelName(shown);
 }
