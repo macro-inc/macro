@@ -529,6 +529,31 @@ it('names a channel it opens from a full-text match until the channel list loads
   );
 });
 
+it('names the channel a full-text message match opens until the channel list loads', () => {
+  // A message hit is listed as the message, carrying its channel's name.
+  const message: EntityData = {
+    id: 'sales-channel:message-1',
+    type: 'channel_message',
+    channelId: 'sales-channel',
+    channelName: 'sales',
+    channelType: 'public',
+    messageId: 'message-1',
+    senderId: 'macro|sender@example.com',
+    content: 'pricing notes',
+    name: 'sales',
+    ownerId: 'owner',
+  };
+  mocks.fullTextItems = [message];
+  SearchState.setQuery('pricing');
+  SearchState.searchFullText('all');
+  render(() => <MobileSearchResults />);
+  fireEvent.click(screen.getByRole('button', { name: 'sales snippet' }));
+  expect(mocks.open).toHaveBeenCalledWith(
+    message,
+    expect.objectContaining({ channelFallbackName: 'sales' })
+  );
+});
+
 it('bounds mounted recent rows while keeping the first result usable', () => {
   mocks.items = () =>
     Array.from({ length: 2000 }, (_, index) => ({

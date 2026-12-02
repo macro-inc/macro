@@ -314,9 +314,10 @@ word to the search service and lists operators alone through the feed. Typed
 operators don't count toward the length that turns a search into a composer
 draft. Commands and creation shortcuts are excluded. Empty queries show recent
 entities.
-A channel opened from a name or full-text result keeps the result's name
-until the channel list loads (`channelFallbackName`, as inbox rows pass
-it), so a slow cache shows the channel's name, not **New Channel**.
+A channel opened from a name or full-text result, a message match included,
+keeps the result's channel name until the channel list loads
+(`channelFallbackName`, as inbox rows pass it), so a slow cache shows the
+channel's name, not **New Channel**.
 Typed name searches also find known teammates and projects before their first
 DM, with or without CRM. Existing one-to-one DMs replace person rows while
 preserving name/email matches; selecting a person opens their DM, which the
