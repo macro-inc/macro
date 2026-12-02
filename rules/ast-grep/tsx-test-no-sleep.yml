@@ -28,7 +28,11 @@ rule:
             - pattern: let $TIMER = setTimeout($$$)
             - pattern: $TIMER = setTimeout($$$)
             - pattern: const $TIMER = globalThis.setTimeout($$$)
+            - pattern: let $TIMER = globalThis.setTimeout($$$)
+            - pattern: $TIMER = globalThis.setTimeout($$$)
             - pattern: const $TIMER = window.setTimeout($$$)
+            - pattern: let $TIMER = window.setTimeout($$$)
+            - pattern: $TIMER = window.setTimeout($$$)
       - has:
           stopBy: end
           any:

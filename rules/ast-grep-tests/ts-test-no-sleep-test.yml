@@ -16,6 +16,14 @@ valid:
         resolve();
       });
     });
+  - |
+    const readyWindow = new Promise<void>((resolve, reject) => {
+      let timer = window.setTimeout(() => reject(new Error('timeout')), 500);
+      emitter.addEventListener('ready', () => {
+        window.clearTimeout(timer);
+        resolve();
+      });
+    });
 invalid:
   - |
     await new Promise((resolve) => setTimeout(resolve, 50));
