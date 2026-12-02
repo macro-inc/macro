@@ -53,6 +53,10 @@ printf '%s\n' "$STUB_URL""#,
     let digest = sha256(&cli.join("source_items"));
     retry_busy(|| {
         Command::new("bash")
+            // CI's dev shell sets BASH_ENV, which every non-interactive bash, the stub CLI
+            // included, sources; it exports CI's own DATABASE_URL over the script's.
+            .env_remove("BASH_ENV")
+            .env_remove("DATABASE_URL")
             .args([
                 "-c",
                 "export PATH=\"$STUB_BIN:$PATH\"\nexec bash \"$STUB_SCRIPT\"",
@@ -220,6 +224,7 @@ fn a_cli_that_does_not_match_its_checksum_never_runs() {
     let cli = temp.path().join("source_items");
     executable(&cli, "echo ran");
     let output = Command::new("bash")
+        .env_remove("BASH_ENV")
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join(SCRIPT))
         .env("CLI_DIR", temp.path())
         .env("CLI_SHA256", "0".repeat(64))
