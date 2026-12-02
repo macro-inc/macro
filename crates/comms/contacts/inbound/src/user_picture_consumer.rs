@@ -25,7 +25,7 @@ use macro_event_broker_core::{
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use macro_user_id::user_id::MacroUserIdStr;
 use rdkafka::message::Message;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -118,14 +118,40 @@ fn records_to_mark<'a, K: Message + 'a>(
 
 /// Records whether the mark of `message` was stored. The client refuses a
 /// mark on a partition this member no longer owns and forgets the marks it
-/// stored there, so a refusal forgets this consumer's too: if the partition
-/// comes back, its redelivered records can be marked again.
+/// stored there, so a refusal forgets this consumer's too.
 fn record_mark<K: Message>(message: &K, stored: bool, marked: &mut Marked) {
     let key = (message.topic().to_owned(), message.partition());
     if stored {
         marked.insert(key, message.offset());
     } else {
         marked.remove(&key);
+    }
+}
+
+/// Forgets the partitions this member lost (`revoked`): the marks it stored
+/// there, and the records of `batch` received before the loss, whose indexes
+/// go into `unmarkable`. The client forgot its own marks there, and the
+/// partition comes back at the group's committed offset, which another member
+/// may have moved past those records.
+fn forget_revoked<'a, K: Message + 'a>(
+    revoked: &[(String, i32)],
+    batch: impl IntoIterator<Item = &'a K>,
+    marked: &mut Marked,
+    unmarkable: &mut HashSet<usize>,
+) {
+    if revoked.is_empty() {
+        return;
+    }
+    for key in revoked {
+        marked.remove(key);
+    }
+    for (index, message) in batch.into_iter().enumerate() {
+        if revoked
+            .iter()
+            .any(|(topic, partition)| topic == message.topic() && *partition == message.partition())
+        {
+            unmarkable.insert(index);
+        }
     }
 }
 
@@ -164,8 +190,16 @@ where
             result = consumer.recv() => result,
         };
         let mut messages = Vec::new();
+        // Records received before their partition was lost, by index. A
+        // rebalance runs inside a receive, before the record it returns.
+        let mut unmarkable = HashSet::new();
         match first {
-            Ok(message) => messages.push(message),
+            Ok(message) => {
+                for partition in consumer.inner().take_revoked() {
+                    marked.remove(&partition);
+                }
+                messages.push(message);
+            }
             Err(error) => {
                 tracing::error!(error = ?error, "kafka receive error");
                 continue;
@@ -174,7 +208,15 @@ where
         let deadline = tokio::time::Instant::now() + BATCH_WINDOW;
         while messages.len() < MAX_BATCH {
             match tokio::time::timeout_at(deadline, consumer.recv()).await {
-                Ok(Ok(message)) => messages.push(message),
+                Ok(Ok(message)) => {
+                    forget_revoked(
+                        &consumer.inner().take_revoked(),
+                        messages.iter().map(|message| &**message.inner()),
+                        &mut marked,
+                        &mut unmarkable,
+                    );
+                    messages.push(message);
+                }
                 Ok(Err(error)) => tracing::error!(error = ?error, "kafka receive error"),
                 Err(_) => break,
             }
@@ -221,7 +263,18 @@ where
             }
             () = work => {}
         }
-        for message in records_to_mark(messages.iter().map(|message| &**message.inner()), &marked) {
+        forget_revoked(
+            &consumer.inner().take_revoked(),
+            messages.iter().map(|message| &**message.inner()),
+            &mut marked,
+            &mut unmarkable,
+        );
+        let markable = messages
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !unmarkable.contains(index))
+            .map(|(_, message)| &**message.inner());
+        for message in records_to_mark(markable, &marked) {
             let stored = consumer.inner().mark_handled(message);
             record_mark(message, stored, &mut marked);
         }

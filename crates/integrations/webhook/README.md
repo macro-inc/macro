@@ -287,7 +287,9 @@ for every send. It succeeds only if all sends complete. Repository,
 directory, queue, and database/internal access failures are
 transient: the consumer makes up to five in-process attempts with 1, 2, 4, and
 8-second delays. If all five fail, it exits without committing the Kafka offset;
-the service supervisor restarts it and Kafka redelivers the event. Invalid
+the service supervisor restarts it and Kafka redelivers the event, except on a
+partition the group has never committed: the group starts those at the newest
+record (`InitialOffset::Latest`), so a restart skips the failed event. Invalid
 entity IDs, invalid broker contracts, empty Kafka payloads, and undecodable
 Kafka messages are traced and skipped so they do not block a partition.
 
