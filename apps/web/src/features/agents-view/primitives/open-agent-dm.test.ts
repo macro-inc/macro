@@ -1,3 +1,4 @@
+import type { OpenSplitResult } from '@components/app/split-layout/layoutManager';
 import { createRoot } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,7 +20,10 @@ vi.mock('@core/component/Toast/Toast', () => ({
 import { createOpenAgentDm } from './open-agent-dm';
 
 function setup(currentId = 'agents') {
-  const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+  // Anything but `reused` from another pane: the DM simply shows.
+  const openWithSplit = vi.fn(
+    (): OpenSplitResult => ({ status: 'unavailable' })
+  );
   const dm = createRoot(() =>
     createOpenAgentDm({
       layout: { openWithSplit },
