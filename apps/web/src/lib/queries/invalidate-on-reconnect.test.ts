@@ -54,7 +54,7 @@ const seed = (queryKey: readonly unknown[]) => {
 };
 
 describe('gateway reconnect', () => {
-  it('marks the gateway-fed queries stale and leaves the rest', () => {
+  it('marks the gateway-fed queries stale and leaves the rest', async () => {
     useInvalidateQueriesOnReconnect();
     const allActiveCalls = seed(callKeys.allActive.queryKey);
     const requestState = seed(
@@ -74,7 +74,7 @@ describe('gateway reconnect', () => {
 
     mocks.onReconnect?.();
 
-    expect(allActiveCalls()).toBe(true);
+    await vi.waitFor(() => expect(allActiveCalls()).toBe(true));
     expect(requestState()).toBe(true);
     expect(recentlyViewed()).toBe(true);
     expect(chat()).toBe(true);
@@ -100,32 +100,38 @@ describe('gateway reconnect', () => {
     );
   });
 
-  it('drops an active-calls read started during the outage and reads again', async () => {
-    useRefreshActiveCallsOnReconnect();
-    const queryKey = callKeys.allActive.queryKey;
-    const answers: Array<(value: string[]) => void> = [];
-    const observer = new QueryObserver(mocks.client, {
-      queryKey,
-      queryFn: ({ signal }) =>
-        new Promise<string[]>((resolve, reject) => {
-          answers.push(resolve);
-          signal.addEventListener('abort', () => reject(signal.reason));
-        }),
-      retry: false,
-    });
-    const unsubscribe = observer.subscribe(() => {});
-    await vi.waitFor(() => expect(answers).toHaveLength(1));
+  it.each([
+    ['web and desktop', useRefreshActiveCallsOnReconnect],
+    ['native mobile', useInvalidateQueriesOnReconnect],
+  ])(
+    'on %s drops an active-calls read started during the outage and reads again',
+    async (_platform, mount) => {
+      mount();
+      const queryKey = callKeys.allActive.queryKey;
+      const answers: Array<(value: string[]) => void> = [];
+      const observer = new QueryObserver(mocks.client, {
+        queryKey,
+        queryFn: ({ signal }) =>
+          new Promise<string[]>((resolve, reject) => {
+            answers.push(resolve);
+            signal.addEventListener('abort', () => reject(signal.reason));
+          }),
+        retry: false,
+      });
+      const unsubscribe = observer.subscribe(() => {});
+      await vi.waitFor(() => expect(answers).toHaveLength(1));
 
-    mocks.onReconnect?.();
-    await vi.waitFor(() => expect(answers).toHaveLength(2));
-    // The answer from before the reconnect never lands.
-    answers[0]?.(['call-that-ended']);
-    answers[1]?.(['call-still-live']);
-    await vi.waitFor(() =>
-      expect(mocks.client.getQueryData(queryKey)).toEqual(['call-still-live'])
-    );
-    unsubscribe();
-  });
+      mocks.onReconnect?.();
+      await vi.waitFor(() => expect(answers).toHaveLength(2));
+      // The answer from before the reconnect never lands.
+      answers[0]?.(['call-that-ended']);
+      answers[1]?.(['call-still-live']);
+      await vi.waitFor(() =>
+        expect(mocks.client.getQueryData(queryKey)).toEqual(['call-still-live'])
+      );
+      unsubscribe();
+    }
+  );
 
   it('names only real query-key roots', () => {
     const factories = [

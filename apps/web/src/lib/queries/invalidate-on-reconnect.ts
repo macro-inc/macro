@@ -39,16 +39,25 @@ export const GATEWAY_FED_QUERY_ROOTS: ReadonlySet<string> = new Set([
   'whatsapp-linked',
 ]);
 
-/** Marks the gateway-fed queries stale; active ones read again in the background. */
-export function invalidateGatewayFedQueries(): void {
-  queryClient.invalidateQueries({
-    predicate: ({ queryKey: [root] }) =>
-      typeof root === 'string' && GATEWAY_FED_QUERY_ROOTS.has(root),
-  });
+const GATEWAY_FED = {
+  predicate: ({ queryKey: [root] }: { queryKey: readonly unknown[] }) =>
+    typeof root === 'string' && GATEWAY_FED_QUERY_ROOTS.has(root),
+};
+
+/**
+ * Marks the gateway-fed queries stale; active ones read again in the
+ * background. A read started during the outage could answer from before a
+ * frame it missed, and invalidating would join it, so it is dropped first.
+ */
+export async function invalidateGatewayFedQueries(): Promise<void> {
+  await queryClient.cancelQueries(GATEWAY_FED);
+  queryClient.invalidateQueries(GATEWAY_FED);
 }
 
 export function useInvalidateQueriesOnReconnect(): void {
-  createReconnectEffect(ws, invalidateGatewayFedQueries);
+  createReconnectEffect(ws, () =>
+    fireAndForget(invalidateGatewayFedQueries(), 'gateway-reconnect')
+  );
 }
 
 /**
