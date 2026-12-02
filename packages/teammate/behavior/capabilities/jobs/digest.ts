@@ -14,6 +14,7 @@
  */
 import { match } from 'ts-pattern';
 import { z } from 'zod';
+import { type ModelRole, modelRoles } from '../../agent/roles.ts';
 
 /** What the digest format is, so a reader can refuse one it doesn't know. */
 export const digestVersion = 2;
@@ -83,9 +84,9 @@ export const Blocker = z.object({
 });
 export type Blocker = z.infer<typeof Blocker>;
 
-/** The model roles a job may ask for: never `decide`, which runs no wake. */
-export const Role = z.enum(['brain', 'quick', 'vision', 'deep']);
-export type Role = z.infer<typeof Role>;
+/** The model role a job may ask for (`agent/roles.ts`): never `decide`, which runs no wake. */
+export const Role = z.enum(modelRoles);
+export type Role = ModelRole;
 
 /** How soon a job should run: the queue goes by this first, then by age. */
 export const Priority = z.enum(['urgent', 'high', 'normal', 'low']);
