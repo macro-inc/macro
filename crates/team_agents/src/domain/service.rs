@@ -1007,7 +1007,8 @@ where
         // removed) may have revoked the agent's credentials before they
         // existed: revoke the key again and void the repo token by issuing
         // one nobody gets, as removing an agent does. The repository stays:
-        // a removal keeps it, and a decline's take-back deletes it.
+        // a removal keeps it, and a decline holds the agent with its repo
+        // (`hold_declined`) until it is bought a computer again.
         if self.released(record.team_id, computer_id).await? {
             self.api_keys.revoke_all(&agent).await.map_err(|error| {
                 tracing::error!(error = ?error, "could not revoke a released computer's agent key");
