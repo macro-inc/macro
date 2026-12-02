@@ -1,9 +1,10 @@
 //! A dev server for benchmarking an agent teammate's brain routes without
 //! the rest of the harness: `/brain/captcha/runs`, `/brain/captcha/solve` and
 //! `/brain/fireworks/v1/chat/completions`, and the teammate brain's
-//! `/brain/openai/v1/responses`, over the real router constructors, the real
-//! CapSolver, Fireworks and OpenAI adapters and the Postgres solver-run
-//! store, behind a fixed bench key.
+//! `/brain/openai/v1/responses` and `/brain/google/v1beta/models/*`, over
+//! the real router constructors, the real CapSolver, Fireworks, OpenAI and
+//! Gemini adapters and the Postgres solver-run store, behind a fixed bench
+//! key.
 //!
 //! - `--database-url` (required): a migrated MacroDB holding the solver
 //!   runs and solves; `--agent` must be a `"User"` row in it.
@@ -14,6 +15,11 @@
 //!   at `capsolver_emulator`.
 //! - `OPENAI_API_KEY` (optional): forwarded to OpenAI; unset leaves
 //!   `/brain/openai` unmounted. The bench has no screens, so no notices.
+//! - `GOOGLE_GENERATIVE_AI_API_KEY` (optional): Gemini 4 Hydrogen; unset
+//!   leaves `/brain/google` unmounted. `GOOGLE_GEMINI_FRONTIER_API_KEY`
+//!   (optional) adds Gemini 4 Neon, always on Google's own host.
+//!   `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL` points Hydrogen at
+//!   `model_emulator`.
 //!
 //! Every usage row is printed to stdout as one JSON line and served as a JSON
 //! array at `GET /_bench/usage`. Never deployed: the binary needs the
@@ -51,10 +57,14 @@ macro_env_var::env_vars!(
 macro_env_var::maybe_env_vars!(
     /// Macro's OpenAI key; unset leaves `/brain/openai` unmounted.
     struct OpenaiApiKey;
+    /// Macro's shared Gemini key; unset leaves `/brain/google` unmounted.
+    struct GoogleGenerativeAiApiKey;
+    /// The dedicated Gemini 4 key, for Gemini 4 Neon.
+    struct GoogleGeminiFrontierApiKey;
 );
 
 #[derive(Parser)]
-#[command(about = "Serve the brain CAPTCHA, Fireworks and OpenAI routes for benchmarking")]
+#[command(about = "Serve the brain CAPTCHA, Fireworks, OpenAI and Gemini routes for benchmarking")]
 struct Args {
     /// Address to serve on.
     #[arg(long, default_value = "127.0.0.1:8490")]
@@ -214,6 +224,42 @@ async fn serve() -> anyhow::Result<()> {
         })
         .transpose()?
         .unwrap_or_default();
+    let gemini_key = GoogleGenerativeAiApiKey::new();
+    let gemini_key = gemini_key
+        .as_ref()
+        .and_then(GoogleGenerativeAiApiKey::value)
+        .map(str::trim)
+        .filter(|key| !key.is_empty());
+    let gemini_4_key = GoogleGeminiFrontierApiKey::new();
+    let gemini_4_key = gemini_4_key
+        .as_ref()
+        .and_then(GoogleGeminiFrontierApiKey::value)
+        .map(str::trim)
+        .filter(|key| !key.is_empty());
+    tracing::info!(
+        gemini = gemini_key.is_some(),
+        gemini_4 = gemini_4_key.is_some(),
+        "brain bench Gemini"
+    );
+    let gemini_4_host = macro_service_urls::GoogleGenerativeAiApiUrl::dev();
+    let google = gemini_key
+        .map(|key| {
+            anyhow::Ok(brain_gateway::inbound::axum_router::google_router(
+                brain_gateway::domain::service::BrainGateway::new(
+                    brain_gateway::outbound::google::GoogleWire::new(
+                        macro_service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
+                        key,
+                        gemini_4_key.map(|key| (gemini_4_host.as_str(), key)),
+                    )?,
+                    crate::brain_gateways::AccessCallers(access.clone()),
+                    Arc::new(brain_gateway::domain::ports::NoScreenNotices),
+                    recorder.clone(),
+                    tokio_util::task::TaskTracker::new(),
+                ),
+            ))
+        })
+        .transpose()?
+        .unwrap_or_default();
     let fireworks = fireworks_gateway::FireworksGateway::new(
         access,
         recorder.clone(),
@@ -226,6 +272,7 @@ async fn serve() -> anyhow::Result<()> {
     let app = captcha_gateway::router(captcha)
         .merge(fireworks_gateway::router(fireworks))
         .merge(openai)
+        .merge(google)
         .merge(
             Router::new()
                 .route("/_bench/usage", get(usage))

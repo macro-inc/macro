@@ -6,8 +6,8 @@ use super::access::EngineAccess;
 use super::authority::AuthorityListener;
 use super::{AffectedOperationsResultWire, EngineState, WriteResultWire, wire_write_result};
 use cache_core::sync::{
-    SyncApplied, SyncFailureKind, SyncRun, SyncStartArgs, SyncStateError, SyncStreamError,
-    SyncStreamFailureClass, SyncWriteError,
+    SyncApplied, SyncFailureKind, SyncLaneState, SyncRun, SyncStartArgs, SyncStateError,
+    SyncStreamError, SyncStreamFailureClass, SyncWriteError,
 };
 use cache_core::value::EntityKey;
 use soup_filter_cache_adapter::host_projections::{SoupSyncHooks, SyncClock};
@@ -301,5 +301,20 @@ impl super::EngineHandle {
         let keys: Vec<EntityKey<'static>> =
             keys.into_iter().map(|key| EntityKey(key.into())).collect();
         self.inner.lock().await.engine.fence_sync_records(&keys);
+    }
+
+    /// Saved state of every lane that has run against this database, for
+    /// the app's sync debug view. It takes the engine as a read (no turn):
+    /// a run applies each frame under its own lock, so the read waits for at
+    /// most the frame being applied, and the run's next frame waits for at
+    /// most this one load of the lane table. It never touches the run.
+    pub async fn sync_lane_states(&self) -> Result<Vec<SyncLaneState>, String> {
+        self.inner
+            .read()
+            .await
+            .engine
+            .sync_lane_states()
+            .await
+            .map_err(|error| error.to_string())
     }
 }
