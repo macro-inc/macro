@@ -6,7 +6,7 @@
 import type { Macro } from '@macro-inc/sdk';
 import { passthrough, type Trace } from '../../agent/trace.ts';
 import { pushed } from '../../context/stream.ts';
-import type { Attachment, Incoming } from './entry.ts';
+import { type Attachment, type Incoming, Traceparent } from './entry.ts';
 import type { Probabilities } from './listen.ts';
 
 /** A message as the agent reads it back from Macro. */
@@ -409,6 +409,8 @@ export const sdkChat = ({
         const { metadata } = event;
         const facts = await channelFacts(channel);
         const sender = metadata.sender;
+        // The poster's trace, handed on by the stream; its screen continues it.
+        const traceparent = Traceparent.parse(event.traceparent);
         deliver({
           channelId: channel.id,
           channel: facts.name,
@@ -424,6 +426,7 @@ export const sdkChat = ({
             text: metadata.content,
             ...attachmentsOf(metadata.attachments),
           },
+          ...(traceparent === undefined ? {} : { traceparent }),
         });
       });
 

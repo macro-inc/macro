@@ -193,6 +193,8 @@ export type TasksViewContext = {
       keepActive?: boolean;
     }
   ) => boolean;
+  /** Whether another split already shows the task, so it can't open here. */
+  taskShownElsewhere: (taskId: string) => boolean;
   closeTask: () => void;
   setTab: (tab: TasksTab) => void;
   setFacets: (facets: TasksViewState['facets']) => void;
@@ -203,7 +205,7 @@ export type TasksViewContext = {
   filterByTag: (optionId: string) => void;
   /** Filters by one assignee the same way, from an assignee's hover card. */
   filterByAssignee: (userId: string) => void;
-  setPrimarySort: (id: TaskSortId) => void;
+  setPrimarySort: (id: TaskSortId, reversed?: boolean) => void;
   isSidebarSectionOpen: (id: string) => boolean;
   setSidebarSectionOpen: (id: string, open: boolean) => void;
 };
@@ -832,6 +834,8 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     list,
     registerListActivationHandler,
     openTask,
+    taskShownElsewhere: (taskId: string) =>
+      selectPreview.shownElsewhere(taskSelection(taskId)),
     closeTask,
     setTab: (tab: TasksTab) => runViewNavigation(() => setTabNow(tab)),
     setFacets,

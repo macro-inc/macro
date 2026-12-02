@@ -318,6 +318,28 @@ describe('relayHandler', () => {
     expect(await forwarded?.text()).toBe('{"title":"a"}');
   });
 
+  test("drops a script's credential delivery header, so the vault never hands it a value", async () => {
+    const macro = upstream();
+    await handler(macro.fetch)(
+      new Request(
+        'http://127.0.0.1:9/storage/passwords/agent/teams/t/items/i/credential',
+        {
+          method: 'POST',
+          headers: {
+            'x-macro-user-api-key': capability,
+            'X-Macro-Credential-Delivery': '1',
+            'x-macro-passwords': '1',
+          },
+          body: '{}',
+        }
+      )
+    );
+    const [forwarded] = macro.seen;
+    expect(forwarded?.headers.get('x-macro-credential-delivery')).toBeNull();
+    expect(forwarded?.headers.get('x-macro-passwords')).toBe('1');
+    expect(forwarded?.headers.get('x-macro-user-api-key')).toBe(apiKey);
+  });
+
   test('refuses a wrong or missing capability, and forwards nothing', async () => {
     const macro = upstream();
     for (const headers of [

@@ -2900,6 +2900,9 @@ and its location parameters. Collapse/Expand Reference is only
 available on mentions; cards (including sent-message cards) never offer collapse.
 Title navigation preserves the reference's block parameters, including message,
 thread, annotation, and document locations.
+A channel message card (in an AI chat or a document) shows Open in channel,
+Copy text and Copy link at the top right of every message in it, parent and
+replies, always visible rather than on hover; clicking a message still opens it.
 Click the card frame to select its editor node; controls and embedded content
 handle their own clicks. Full embeds remain vertically resizable and scroll
 inside the inset preview. Panning and zooming a canvas embed are local to the

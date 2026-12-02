@@ -34,6 +34,7 @@ import {
 } from '@macro-inc/muppet/core/capability';
 import { calling, execute, resultLine } from '@macro-inc/muppet/core/code';
 import { parallel } from '@macro-inc/muppet/runtimes/parallel';
+import { sourceHash } from '@macro-inc/muppet/utilities/scripts';
 import { z } from 'zod';
 import { checkDesktop } from './behavior/agent/desktop-doctor.ts';
 import { refusal } from './behavior/agent/guard.ts';
@@ -60,13 +61,17 @@ import { maskSecrets, maskSecretsInJson } from './behavior/redaction/index.ts';
 import {
   base,
   assistant as built,
+  checkedVariable,
+  checkScriptsOnThread,
   childSandbox,
   claude,
   launcherFiles,
+  loadScript,
   mcpServers,
   resultFlag,
   sandboxProgram,
   scripts,
+  warmScripts,
   wiring,
 } from './index.ts';
 
@@ -115,6 +120,8 @@ const Hook = z.object({
 });
 
 const run = async (): Promise<void> => {
+  // This process lives long: its script checks go on a thread of their own.
+  checkScriptsOnThread();
   // Everything the agent needs to run is checked before anything starts,
   // including the files it tells its launcher through (`launcherFiles`): a
   // healthy boot, or a restart onto code it landed.
@@ -246,6 +253,10 @@ const run = async (): Promise<void> => {
             });
             await reportRuntimeReady();
           });
+          // The script checker, built and warmed on its own thread after the
+          // start, in a trace of its own: so the agent's first script is
+          // checked warm, and nothing waits for it.
+          void outsideStart.run(() => warmScripts());
           // Wrapped, so the start's span ends here instead of awaiting the loop.
           return { running: started };
         },
@@ -306,7 +317,14 @@ switch (command) {
           'agent.capability_script.context',
           () => built()
         );
-        const ran = await execute(decorations, scripts.load)(source);
+        // The agent's process checked this script already, if it says so
+        // and the hash is this text's: then it isn't checked again here.
+        const checked = process.env[checkedVariable];
+        span.set(
+          'agent.script_checked_before',
+          checked !== undefined && sourceHash(source) === checked
+        );
+        const ran = await execute(decorations, loadScript(checked))(source);
         span.set('agent.script_outcome', ran.kind);
         // Why it failed, as a class: the error's text went to the agent.
         if (ran.kind === 'failed' && ran.reason !== undefined)

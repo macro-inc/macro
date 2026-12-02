@@ -578,7 +578,7 @@ test('verdicts: only a clean yes is a yes', () => {
 test('the model is tried twice; a failure is a no with the reason on record', async () => {
   const candidate = engineers([said('m1')]);
   const context = { about: 'c', work: 'w' };
-  const asked: string[] = [];
+  const asked: unknown[] = [];
   const flaky = await judgeWithClaude(candidate, context, async (_, model) => {
     asked.push(model);
     if (asked.length === 1) throw new Error('claude exited 1');

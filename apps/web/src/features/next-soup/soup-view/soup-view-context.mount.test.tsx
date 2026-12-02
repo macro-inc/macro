@@ -347,7 +347,8 @@ describe('SoupViewContextProvider setup', () => {
     ));
 
     expect(screen.getByTestId('child').textContent).toBe('ready');
-    expect(mocks.itemsOptionsEvaluated).toHaveBeenCalledTimes(2);
+    // The list, then the featured rows' two reads: listed, and unfolded chats.
+    expect(mocks.itemsOptionsEvaluated).toHaveBeenCalledTimes(3);
     expect(mocks.itemsOptionsEvaluated).toHaveBeenLastCalledWith(
       expect.objectContaining({ enabled: false, graphqlCacheFirstEntities: [] })
     );

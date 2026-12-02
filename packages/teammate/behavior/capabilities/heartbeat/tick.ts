@@ -1,5 +1,6 @@
 /**
- * One heartbeat tick: commit and sync the agent's repository, prune, and
+ * One heartbeat tick: commit the library's records and sync the agent's
+ * repository (never the agent's own changes), prune, and
  * snapshot what the agent watches; wake it when the snapshot changed and has
  * something in it. When only stale work changed (`stuck.ts`), and only by
  * getting more stuck, it wakes the agent to check itself instead, a shorter
@@ -9,6 +10,7 @@
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
+import type { Held } from '../telemetry/diagnosis.ts';
 import {
   type Finding,
   findingKey,
@@ -143,8 +145,11 @@ export type Beat = {
   readonly stuck: () => Promise<readonly Finding[]>;
   /** The request of a check on stale work, for its section. */
   readonly stuckRequest: (section: string) => string;
-  /** Wakes the agent to check on stale work: a short run of its own. */
-  readonly check: (prompt: string, stale: Stale) => Promise<Woke>;
+  /**
+   * Wakes the agent to check on stale work, a short run of its own, or
+   * says why its limits held it back.
+   */
+  readonly check: (prompt: string, stale: Stale) => Promise<Checked>;
   readonly cursor: {
     readonly read: () => Promise<Cursor | undefined>;
     readonly write: (cursor: Cursor) => Promise<void>;
@@ -169,8 +174,17 @@ export type Stale = {
   readonly fresh: number;
 };
 
+/** A check that went ahead (and how its run ended), or one its limits held back. */
+export type Checked =
+  /** Handed to its own wake, which records how it went. */
+  | { readonly kind: 'started' }
+  | { readonly kind: 'held'; readonly why: Held }
+  | { readonly kind: 'failed'; readonly error: string };
+
 export type Beaten =
   | { readonly kind: 'asleep' }
+  /** A check on stale work went to a wake of its own: the tick is done. */
+  | { readonly kind: 'checking' }
   | {
       readonly kind: 'woke';
       readonly reason: string;
@@ -178,7 +192,7 @@ export type Beaten =
       readonly finished: Promise<Woke>;
     };
 
-export const syncMessage = 'sync: changes made outside a run';
+export const syncMessage = 'teammate: sync';
 
 /** One tick. It returns as soon as the agent is woken; `finished` is the rest. */
 export const beat = async (deps: Beat): Promise<Beaten> => {
@@ -248,17 +262,37 @@ export const beat = async (deps: Beat): Promise<Beaten> => {
       // rest went empty meanwhile, that is remembered as on the quiet path.
       if (restHash !== cursor?.restHash) await deps.last.write('');
       const kinds = [...new Set(findings.map(({ kind }) => kind))];
-      return {
-        kind: 'woke',
+      const checked = await deps
+        .check(`${deps.stuckRequest(section)}\n\n${section}`, {
+          kinds,
+          fresh: fresh.length,
+        })
+        .catch(
+          (error: unknown): Checked => ({
+            kind: 'failed',
+            error: String(error),
+          })
+        );
+      if (checked.kind === 'held') {
+        // Not seen: the next tick tries again, within the limits.
+        await deps.cursor.write({
+          ...remembered(cursor?.lastRun),
+          stuck: [...(cursor?.stuck ?? [])],
+        });
+        await deps.log({ woke: false, reason: 'stuck', held: checked.why });
+        return { kind: 'asleep' };
+      }
+      // Started, or not: recorded, so a failure isn't retried every tick.
+      await deps.cursor.write(remembered(isoText(started)));
+      await deps.log({
+        woke: true,
         reason: 'stuck',
-        finished: recorded(
-          deps.check(`${deps.stuckRequest(section)}\n\n${section}`, {
-            kinds,
-            fresh: fresh.length,
-          }),
-          { reason: 'stuck', kinds, fresh: fresh.length }
-        ),
-      };
+        kinds,
+        fresh: fresh.length,
+        result: checked.kind,
+        ...(checked.kind === 'failed' ? { error: checked.error } : {}),
+      });
+      return { kind: 'checking' };
     }
     // Gone empty, or only less stuck: remembered, so the same thing coming
     // back is a change again.

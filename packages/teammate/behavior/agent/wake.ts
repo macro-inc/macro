@@ -21,6 +21,13 @@ import {
 import { type Guard, refusal } from './guard.ts';
 import type { Trace, TraceSpan } from './trace.ts';
 
+/**
+ * The name of the agent's own tools' MCP server under Claude Code, which no
+ * server it is given may take; guards see the agent's own tools as
+ * `mcp__<it>__<tool>` under every brain.
+ */
+export const capabilityServer = 'agent';
+
 /** How one wake is run: what it may spend, how long it may take, and where it works. */
 export type Profile = {
   readonly budgetUsd: number;
@@ -37,6 +44,14 @@ export type Profile = {
  * harness gives it, and no side call, the notices of a person taking over
  * its screen.
  */
+/**
+ * The header that names the wake a model request belongs to: the wake id,
+ * the same on every request of the wake, whatever its provider. The harness
+ * bills the request to that wake, and lets a wake already running finish
+ * when the spending limit refuses new work.
+ */
+export const wakeHeader = 'x-macro-agent-session-id';
+
 export const mainLoopHeader = {
   name: 'x-macro-agent-loop',
   value: 'main',
@@ -71,7 +86,11 @@ export type WakeTool<Shape extends z.ZodRawShape> = {
   readonly name: string;
   readonly description: string;
   readonly shape: Shape;
-  readonly run: (input: z.infer<z.ZodObject<Shape>>) => Promise<ToolAnswer>;
+  /** `invocationId` is the brain's id of this tool call, when it gives one. */
+  readonly run: (
+    input: z.infer<z.ZodObject<Shape>>,
+    invocationId?: string
+  ) => Promise<ToolAnswer>;
 };
 
 /** How many secrets were masked out of a wake's script results; never which. */
@@ -97,8 +116,11 @@ export const capabilityTools = (
     description:
       'Type-check a TypeScript module that exports `async function main({ context, log })`, then run it with your context, and get back what main returned and everything it passed to log, or the type errors that kept it from running. Use it to use your capabilities.',
     shape: { source: z.string() },
-    run: async ({ source }) => {
-      const executed = await state.code.execute(source, { wakeId });
+    run: async ({ source }, invocationId) => {
+      const executed = await state.code.execute(source, {
+        wakeId,
+        ...(invocationId === undefined ? {} : { invocationId }),
+      });
       const result = maskedJson(executed);
       if (result.count > 0) {
         masked += result.count;

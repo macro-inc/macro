@@ -254,6 +254,14 @@ export function isTaskDateSort(id: TaskSortId): boolean {
   return id.startsWith('due_date_') || id.startsWith('start_date_');
 }
 
+/**
+ * Whether a list query rerun for a text search keeps this sort. It swaps a
+ * date sort for Updated, newest first.
+ */
+export function searchKeepsTaskSort(id: TaskSortId): boolean {
+  return !isTaskDateSort(id);
+}
+
 export function taskPropertySort(id: TaskSortId): TaskPropertySort | undefined {
   return TASK_SORT_OPTIONS.find((option) => option.id === id)?.property;
 }
