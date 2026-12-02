@@ -9,6 +9,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 pub enum Provider {
     /// OpenAI's Responses API.
     Openai,
+    /// Google's Gemini API.
+    Google,
 }
 
 impl Provider {
@@ -21,6 +23,7 @@ impl Provider {
     pub fn protocol(self) -> WireProtocol {
         match self {
             Self::Openai => WireProtocol::Responses,
+            Self::Google => WireProtocol::Gemini,
         }
     }
 }
@@ -35,6 +38,11 @@ pub enum BrainModel {
     Gpt62Sol,
     /// OpenAI GPT-6 Luna.
     Gpt6Luna,
+    /// Google Gemini 4 Hydrogen, on Macro's shared Gemini key.
+    Gemini4Hydrogen,
+    /// Google Gemini 4 Neon, on the dedicated Gemini 4 key, only where that
+    /// catalog is on.
+    Gemini4Neon,
 }
 
 impl BrainModel {
@@ -42,6 +50,7 @@ impl BrainModel {
     pub fn provider(self) -> Provider {
         match self {
             Self::Gpt6Astra | Self::Gpt62Sol | Self::Gpt6Luna => Provider::Openai,
+            Self::Gemini4Hydrogen | Self::Gemini4Neon => Provider::Google,
         }
     }
 
@@ -51,6 +60,17 @@ impl BrainModel {
             Self::Gpt6Astra => "gpt-6-astra",
             Self::Gpt62Sol => "gpt-6.2-sol",
             Self::Gpt6Luna => "gpt-6-luna",
+            Self::Gemini4Hydrogen => "gemini-4-hydrogen",
+            Self::Gemini4Neon => "gemini-4-neon",
+        }
+    }
+
+    /// Whether its thoughts and its provider's error text stay inside
+    /// Macro, as the product's own Gemini 4 Neon path keeps them.
+    pub fn keeps_thoughts_private(self) -> bool {
+        match self {
+            Self::Gemini4Neon => true,
+            Self::Gpt6Astra | Self::Gpt62Sol | Self::Gpt6Luna | Self::Gemini4Hydrogen => false,
         }
     }
 

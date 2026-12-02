@@ -20,6 +20,7 @@ import {
   type EntityData,
   filterNotDoneNotifications,
   filterValidNotifications,
+  isEmailEntity,
   isSearchEntity,
   isWithNotification,
   type SearchLocation,
@@ -262,9 +263,12 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
       const contentHitData = isSearchEntity(entity)
         ? entity.search.contentHitData
         : undefined;
-      // Only navigate to specific location if there's exactly one hit
+      // An email opens at its one hit; other results open at their first hit
+      // through the row's own rule, as a click does.
       const location =
-        contentHitData?.length === 1 ? contentHitData[0]?.location : undefined;
+        isEmailEntity(entity) && contentHitData?.length === 1
+          ? contentHitData[0]?.location
+          : undefined;
 
       openEntityFromList(entity, { location }).catch(reportSoupViewError);
       return true;

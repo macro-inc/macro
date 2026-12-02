@@ -53,6 +53,10 @@ macro_env_var::env_vars!(
     /// Responses calls with (the same key `crates/agent` runs OpenAI
     /// models on); never leaves the gateway.
     pub struct OpenaiApiKey;
+    /// Macro's shared Gemini key, which `/brain/google` forwards agent
+    /// teammates' Gemini 4 Hydrogen calls with (the same key `crates/agent`
+    /// runs Gemini on); never leaves the gateway.
+    pub struct GoogleGenerativeAiApiKey;
 );
 
 macro_env_var::maybe_env_vars!(
@@ -214,6 +218,8 @@ pub struct Config {
     pub firework_api_key: FireworkApiKey,
     /// OpenAI key for agent teammates' brains on OpenAI models.
     pub openai_api_key: OpenaiApiKey,
+    /// Shared Gemini key for agent teammates' brains on Gemini 4 Hydrogen.
+    pub google_generative_ai_api_key: GoogleGenerativeAiApiKey,
     /// CapSolver key for agent teammates' CAPTCHA solves.
     pub capsolver_api_key: CapsolverApiKey,
     /// Opt-in for the Gemini 4 catalog, pending replay and billing readiness.

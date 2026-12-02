@@ -28,7 +28,8 @@ key issuance, and account merge/link flows.
   eligibility and subscription checkout, and Macro computer purchase and
   billing (the `hosted_runtimes` team and internal routers, mounted with a
   `ComputerService` built here), and agent teammates (`crates/team_agents`
-  at `/team_agents`, plus its internal enrollment route; computer-facing
+  at `/team_agents`, plus its internal enrollment and finish-removal
+  routes; computer-facing
   addresses come from `outbound/agent_addresses.rs`).
 - Not here: authorization/permission decisions on other entities →
   `crates/macro_authorization`; metered AI credits → `crates/ai_billing`;
@@ -395,6 +396,11 @@ subscription reconciliation still use them. Prices have no fallback. See [requir
 - Account deletion and agent removal (team_agents) delete an agent's email
   mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
   fails and is retried if that fails; removal goes on and logs it.
+- Agent removal (team_agents) removes and revokes the agent's connections
+  through document cognition's internal connectors route
+  (`outbound/agent_connections.rs`, `DELETE /internal/connectors/user/{id}`);
+  a failure fails the removal, which the admin retries. Account deletion
+  does not call it yet: there the rows go by FK cascade, unrevoked upstream.
 - Keep account deletion and membership compensation independent of vault items;
   team items retain their immutable creator after a person leaves.
 - Account deletion queues contacts `user_deleted` just before deleting each
