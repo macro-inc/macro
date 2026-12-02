@@ -8,7 +8,7 @@ import {
   recordedFirstPage,
 } from '@queries/soup/graphql/first-page-golden';
 import { createRoot, createSignal } from 'solid-js';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   createMobileCategoryFullTextSearch,
   createMobileFullTextSearch,
@@ -57,6 +57,10 @@ vi.mock('@queries/soup/items', () => ({
     return capture.browseState;
   },
 }));
+
+afterEach(() => {
+  capture.serviceError = undefined;
+});
 
 const LOOKUP: SearchOperatorLookup = {
   userId: 'macro|me@example.com',
@@ -309,7 +313,6 @@ it('waits rather than failing when the service refuses a search for want of a wo
     capture.serviceError = WANTS_A_WORD;
     expect(search.error()).toBeUndefined();
     expect(search.waits()).toBe('sender');
-    capture.serviceError = undefined;
     dispose();
   });
 });
@@ -325,7 +328,6 @@ it('reads a refused minus-word search as waiting without typed search', () => {
     capture.serviceError = new Error('boom');
     expect(search.error()).toBe(capture.serviceError);
     expect(search.waits()).toBeUndefined();
-    capture.serviceError = undefined;
     dispose();
   });
 });

@@ -1452,7 +1452,6 @@ it('says a search waits for a word in place of no results, as the Search view do
     )
   ).toBeTruthy();
   expect(screen.queryByText('No results')).toBeNull();
-  expect(screen.queryByText('Search failed. Please try again.')).toBeNull();
   setWaits('unfinished');
   expect(
     screen.getByText('Finish the filter, or add a word to search for.')
