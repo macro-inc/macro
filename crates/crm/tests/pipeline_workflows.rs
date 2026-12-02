@@ -1123,3 +1123,6 @@ mod record_imports;
 
 #[path = "pipeline_workflows/record_resolves.rs"]
 mod record_resolves;
+
+#[path = "pipeline_workflows/record_import_team.rs"]
+mod record_import_team;

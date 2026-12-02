@@ -113,6 +113,10 @@ tools/HTTP/GraphQL surfaces over them.
   company or contact by its merge survivor in that team
   (`CrmService::imported_record_now`) and the viewer's visibility of it, a
   pipeline or its entry by `PipelineWorkflowService::imported_live`.
+  `CrmRecordImports::company_by_domain` and `contact_by_email` take the
+  import's team too and look only in it, refusing with `ImportTeamChanged`
+  once it is no longer the viewer's, so a lookup after a team move never
+  matches another team's record.
   Import spans (`crm.import.*`) record `request_id` and `outcome` (or
   `error.kind`); a failure emits an error event with only its kind
   (`import_error_kind`), never the message, which can quote a record's

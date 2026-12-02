@@ -304,17 +304,6 @@ where
     Access: EntityAccessService,
     Workflows: PipelineWorkflowService,
 {
-    async fn team(&self, viewer: &Viewer) -> Result<CrmTeamReceipt<MemberTeamRole>, TransferError> {
-        let team = self
-            .access
-            .get_user_team(&viewer.user_id)
-            .await?
-            .ok_or_else(|| {
-                TransferError::Invalid("The user is not in a team, so they have no CRM.".into())
-            })?;
-        team_receipt(viewer, team)
-    }
-
     /// The viewer's team for an import request, from one read of their
     /// membership: a viewer in no team any more left the request's team,
     /// which is a team change, not a refusal.
@@ -330,6 +319,20 @@ where
         team_receipt(viewer, team)
     }
 
+    /// The viewer's team for an import's natural-key lookup, which must
+    /// still be `team`, the one the import is written for.
+    async fn lookup_team(
+        &self,
+        viewer: &Viewer,
+        team: Uuid,
+    ) -> Result<CrmTeamReceipt<MemberTeamRole>, TransferError> {
+        let receipt = self.import_team(viewer).await?;
+        if receipt.team_id() != team {
+            return Err(CrmError::ImportTeamChanged.into());
+        }
+        Ok(receipt)
+    }
+
     /// The viewer's team, when they may use its CRM.
     #[tracing::instrument(skip_all, err)]
     pub async fn crm_team(&self, viewer: &Viewer) -> Result<Option<Uuid>, TransferError> {
@@ -340,14 +343,17 @@ where
             .and_then(|(team, access)| access.then_some(team)))
     }
 
-    /// The team's company for `domain`.
-    #[tracing::instrument(skip_all, err)]
+    /// `team`'s company for `domain`, looked up only while `team` is still
+    /// the viewer's (else a team change): a lookup after the viewer moved
+    /// never finds another team's company.
+    #[tracing::instrument(skip_all, fields(%team), err)]
     pub async fn company_by_domain(
         &self,
         viewer: &Viewer,
+        team: Uuid,
         domain: &str,
     ) -> Result<Option<Uuid>, TransferError> {
-        let team = self.team(viewer).await?;
+        let team = self.lookup_team(viewer, team).await?;
         Ok(self
             .crm
             .get_company_by_domain(&team, domain)
@@ -444,10 +450,7 @@ where
                             .await;
                     }
                 };
-                let receipt = self.import_team(viewer).await?;
-                if receipt.team_id() != team {
-                    return Err(CrmError::ImportTeamChanged.into());
-                }
+                let receipt = self.lookup_team(viewer, team).await?;
                 let Some(now) = self.crm.imported_record_now(&receipt, kind, id).await? else {
                     return Ok(Resolved::Unavailable);
                 };
@@ -565,14 +568,16 @@ where
         )
     }
 
-    /// The team's contact holding `email` as any of its addresses.
-    #[tracing::instrument(skip_all, err)]
+    /// `team`'s contact holding `email` as any of its addresses, looked up
+    /// only while `team` is still the viewer's (else a team change).
+    #[tracing::instrument(skip_all, fields(%team), err)]
     pub async fn contact_by_email(
         &self,
         viewer: &Viewer,
+        team: Uuid,
         email: &str,
     ) -> Result<Option<Uuid>, TransferError> {
-        let team = self.team(viewer).await?;
+        let team = self.lookup_team(viewer, team).await?;
         Ok(self
             .crm
             .get_contact_by_email(&team, email)

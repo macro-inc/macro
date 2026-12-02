@@ -15,8 +15,8 @@ use crate::domain::models::{CrmLoss, CrmLossCount, NotionImportReport};
 use crate::domain::models::{WrittenKind, WrittenObject};
 use crate::domain::ports::ImportError;
 use crate::domain::ports::{
-    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMember, CrmRecordKind, CrmRequested,
-    CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry,
+    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch, CrmMember, CrmRecordKind,
+    CrmRequested, CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry,
 };
 use crate::domain::service::WorkspaceImporter;
 
@@ -24,6 +24,7 @@ mod contacts;
 mod deals;
 mod recorded;
 mod resume;
+mod team;
 mod teammates;
 
 fn id(value: &str) -> RecordId {
@@ -313,15 +314,19 @@ impl CrmImportWriter for Crm {
     async fn company_by_domain(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: Uuid,
         domain: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
+    ) -> anyhow::Result<CrmMatch> {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmMatch::TeamChanged);
+        }
         Ok(self
             .companies
             .lock()
             .unwrap()
             .iter()
             .find(|(_, _, d)| d.as_deref() == Some(domain))
-            .map(|(id, _, _)| *id))
+            .map_or(CrmMatch::Missing, |(id, _, _)| CrmMatch::Existing(*id)))
     }
     async fn create_company(
         &self,
@@ -380,8 +385,12 @@ impl CrmImportWriter for Crm {
     async fn contact_by_email(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: Uuid,
         email: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
+    ) -> anyhow::Result<CrmMatch> {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmMatch::TeamChanged);
+        }
         self.email_lookups.lock().unwrap().push(email.to_owned());
         Ok(self
             .contacts
@@ -389,7 +398,7 @@ impl CrmImportWriter for Crm {
             .unwrap()
             .iter()
             .find(|(_, c)| c.emails.iter().any(|e| e == email))
-            .map(|(id, _)| *id))
+            .map_or(CrmMatch::Missing, |(id, _)| CrmMatch::Existing(*id)))
     }
     async fn create_contact(
         &self,

@@ -1783,6 +1783,19 @@ pub enum CrmRequested {
     TeamChanged,
 }
 
+/// What a natural-key lookup (a company's domain, a contact's primary
+/// address) found in the team an import is written for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmMatch {
+    /// The team's record holding the key.
+    Existing(Uuid),
+    /// No record of the team holds it.
+    Missing,
+    /// The user's team is not the one the import is written for: nothing
+    /// was looked up.
+    TeamChanged,
+}
+
 /// A CRM record an import recorded: the marker a stopped write journaled,
 /// or the copy a teammate's write linked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1913,12 +1926,14 @@ pub trait CrmImportWriter: Send + Sync + 'static {
     fn company_domain(&self, raw: &str) -> Option<String>;
     /// Whether a Sales pipeline amount may carry this currency code.
     fn supports_currency(&self, code: &str) -> bool;
-    /// The team's company for `domain`, including hidden ones.
+    /// `team`'s company for `domain`, including hidden ones, looked up only
+    /// while `team` is still the user's.
     async fn company_by_domain(
         &self,
         user: &MacroUserIdStr<'static>,
+        team: Uuid,
         domain: &str,
-    ) -> anyhow::Result<Option<Uuid>>;
+    ) -> anyhow::Result<CrmMatch>;
     /// Create a company; `domain` was accepted by [`Self::company_domain`].
     /// A repeated `request` returns the company the first one made.
     async fn create_company(
@@ -1928,12 +1943,14 @@ pub trait CrmImportWriter: Send + Sync + 'static {
         domain: Option<&str>,
         request: CrmCreateRequest,
     ) -> anyhow::Result<CrmCreated>;
-    /// The team's contact holding `email` as any of its addresses.
+    /// `team`'s contact holding `email` as any of its addresses, looked up
+    /// only while `team` is still the user's.
     async fn contact_by_email(
         &self,
         user: &MacroUserIdStr<'static>,
+        team: Uuid,
         email: &str,
-    ) -> anyhow::Result<Option<Uuid>>;
+    ) -> anyhow::Result<CrmMatch>;
     /// Create a contact with every address it can take. A repeated `request`
     /// returns the contact the first one made.
     async fn create_contact(

@@ -250,7 +250,10 @@ async fn a_contact_stopped_before_its_further_addresses_is_finished_by_the_next_
     assert_eq!(again, Imported::Resumed(made));
     for email in &emails {
         assert_eq!(
-            imports.contact_by_email(&owner, email).await.unwrap(),
+            imports
+                .contact_by_email(&owner, team_id, email)
+                .await
+                .unwrap(),
             Some(made),
             "{email}"
         );
@@ -409,7 +412,10 @@ async fn an_unfinished_contact_moved_away_from_a_deleted_company_is_finished_by_
 
     assert_eq!(again, Imported::Resumed(made));
     assert_eq!(
-        imports.contact_by_email(&owner, &emails[1]).await.unwrap(),
+        imports
+            .contact_by_email(&owner, team_id, &emails[1])
+            .await
+            .unwrap(),
         Some(made)
     );
     assert_eq!(
@@ -515,7 +521,10 @@ async fn a_contact_stopped_after_one_further_address_gets_the_rest(pool: PgPool)
     assert_eq!(again, Imported::Resumed(made));
     for email in &emails {
         assert_eq!(
-            imports.contact_by_email(&owner, email).await.unwrap(),
+            imports
+                .contact_by_email(&owner, team_id, email)
+                .await
+                .unwrap(),
             Some(made),
             "{email}"
         );

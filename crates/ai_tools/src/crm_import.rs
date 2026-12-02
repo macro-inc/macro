@@ -11,8 +11,9 @@ use crm::domain::record_import::{
 };
 use databases::domain::models::Viewer;
 use import::domain::ports::{
-    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMember, CrmRecordKind, CrmRequested,
-    CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry, WorkspaceWriter,
+    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch, CrmMember, CrmRecordKind,
+    CrmRequested, CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry,
+    WorkspaceWriter,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -90,12 +91,21 @@ impl CrmImportWriter for CrmRecordWriter {
     async fn company_by_domain(
         &self,
         user: &MacroUserIdStr<'static>,
+        team: Uuid,
         domain: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
-        Ok(self
-            .records
-            .company_by_domain(&self.viewer(user), domain)
-            .await?)
+    ) -> anyhow::Result<CrmMatch> {
+        Ok(
+            match self
+                .records
+                .company_by_domain(&self.viewer(user), team, domain)
+                .await
+            {
+                Ok(Some(id)) => CrmMatch::Existing(id),
+                Ok(None) => CrmMatch::Missing,
+                Err(error) if error.team_changed() => CrmMatch::TeamChanged,
+                Err(error) => return Err(error.into()),
+            },
+        )
     }
 
     async fn create_company(
@@ -115,12 +125,21 @@ impl CrmImportWriter for CrmRecordWriter {
     async fn contact_by_email(
         &self,
         user: &MacroUserIdStr<'static>,
+        team: Uuid,
         email: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
-        Ok(self
-            .records
-            .contact_by_email(&self.viewer(user), email)
-            .await?)
+    ) -> anyhow::Result<CrmMatch> {
+        Ok(
+            match self
+                .records
+                .contact_by_email(&self.viewer(user), team, email)
+                .await
+            {
+                Ok(Some(id)) => CrmMatch::Existing(id),
+                Ok(None) => CrmMatch::Missing,
+                Err(error) if error.team_changed() => CrmMatch::TeamChanged,
+                Err(error) => return Err(error.into()),
+            },
+        )
     }
 
     async fn create_contact(

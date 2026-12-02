@@ -673,9 +673,15 @@ before any natural key, so a record the request made is found again even
 after a merge, a rename or a moved address; an unfinished contact is finished
 by its id, without resolving its company; a record deleted in Macro (or no
 longer visible) fails the object (`CrmRecordUnavailable`) and is never made
-again; a user whose team is no longer the one captured when the write
-started (the plan itself is staged against the roster and does not carry
-the team yet) gets `ImportError::CrmTeamChanged` and nothing is written.
+again. Every plan row records the CRM team it was staged for
+(`CrmMeta::team`), and the write is bound to it: a user whose current team
+differs when the write starts has every object refused with
+`ImportError::CrmTeamChanged` before anything is claimed or asked of CRM;
+requests, natural-key lookups (`company_by_domain`, `contact_by_email`,
+which CRM answers only while that team is still the user's, else
+`CrmMatch::TeamChanged`) and `resolve` all name that team. A row an older
+build staged names no team and is written for the user's team at write
+start.
 A held object's `CrmRecord` marker and its finish go through
 `record_held_written` and `mark_held_imported` with a `HeldClaim` (the team and
 the process's lease owner, `WorkspaceJobs::instance`): each statement checks

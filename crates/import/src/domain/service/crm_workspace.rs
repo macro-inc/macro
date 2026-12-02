@@ -23,7 +23,7 @@ use crate::domain::models::{
     NotionPlanItem, ScanCounts, TeamClaim, WrittenKind, WrittenObject,
 };
 use crate::domain::ports::{
-    CanonicalImportRepo, CrmCreateRequest, CrmCreated, CrmImportWriter, CrmRecordKind,
+    CanonicalImportRepo, CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch, CrmRecordKind,
     CrmRequested, CrmResolved, CrmTarget, DealOutcome, EntityCreator, HeldClaim, ImportError,
     ImportRepo, NewCrmContact, NewDealEntry, NotionPlanRepo, NotionRunRepo, Result,
     SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
@@ -171,6 +171,10 @@ pub(in crate::domain::service) struct CrmMeta {
         skip_serializing_if = "Option::is_none"
     )]
     pub summary: Option<PlanSummary>,
+    /// The CRM team the plan was staged for, which the write must still be
+    /// in. Absent on rows an older build staged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<Uuid>,
 }
 
 /// What a write links objects to, kept across its phases.
@@ -304,7 +308,7 @@ where
         // scheduled), so a source whose rollout went off writes nothing.
         self.check_rolled_out(user).await?;
         let writer = self.crm_writer()?;
-        let team = self.repo.user_team_id(user).await?;
+        let current = self.repo.user_team_id(user).await?;
         // One read of the ledger serves every phase: each phase adds the
         // records it writes, so later phases link to them.
         let rows = self
@@ -320,6 +324,35 @@ where
                     && row.waiting_on.is_none()
             })
             .collect();
+        // The plan is written into the team it was reviewed for, never the
+        // one the user is in now: a user who moved since gets every object
+        // refused before anything is claimed or asked of CRM. A plan an older
+        // build staged names no team and is written for the current one.
+        let expected = todo.iter().find_map(|row| {
+            serde_json::from_value::<CrmMeta>(row.metadata.clone())
+                .ok()?
+                .team
+        });
+        let team = match expected {
+            Some(expected) if current != Some(expected) => {
+                for row in &todo {
+                    self.repo
+                        .mark_import_failed(user, row.id, &ImportError::CrmTeamChanged.to_string())
+                        .await?;
+                }
+                self.notify(user).await;
+                let span = tracing::Span::current();
+                span.record("written", 0);
+                span.record("failed", todo.len());
+                tracing::warn!(
+                    error.kind = crm_error_kind(&ImportError::CrmTeamChanged),
+                    "the CRM write was refused before it started"
+                );
+                return Ok(todo.len());
+            }
+            Some(expected) => Some(expected),
+            None => current,
+        };
         // Records a stopped write already made, read once for the whole write.
         let ids: Vec<Uuid> = todo.iter().map(|row| row.id).collect();
         let earlier = self
@@ -461,6 +494,9 @@ where
     ) -> Result<(Option<Uuid>, WriteOutcome)> {
         let meta: CrmMeta = serde_json::from_value(row.metadata.clone())?;
         let team = team.ok_or(ImportError::CrmAccessRequired)?;
+        if meta.team.is_some_and(|planned| planned != team) {
+            return Err(ImportError::CrmTeamChanged);
+        }
         let resolved = claim::resolve(
             || async {
                 if control.reason().is_some() {
@@ -668,10 +704,17 @@ where
                     CrmRequested::TeamChanged => return Err(ImportError::CrmTeamChanged),
                     CrmRequested::Fresh => {}
                 }
-                if let Some(domain) = domain
-                    && let Some(existing) = writer.company_by_domain(user, domain).await?
-                {
-                    return Ok((existing, WriteOutcome::Matched));
+                if let Some(domain) = domain {
+                    match writer
+                        .company_by_domain(user, request.team(), domain)
+                        .await?
+                    {
+                        CrmMatch::Existing(existing) => {
+                            return Ok((existing, WriteOutcome::Matched));
+                        }
+                        CrmMatch::TeamChanged => return Err(ImportError::CrmTeamChanged),
+                        CrmMatch::Missing => {}
+                    }
                 }
                 made(
                     writer
@@ -703,10 +746,17 @@ where
                 }
                 // Only the primary address identifies a contact: a further
                 // address another contact holds must not merge the two.
-                if let Some(primary) = emails.first()
-                    && let Some(existing) = writer.contact_by_email(user, primary).await?
-                {
-                    return Ok((existing, WriteOutcome::Matched));
+                if let Some(primary) = emails.first() {
+                    match writer
+                        .contact_by_email(user, request.team(), primary)
+                        .await?
+                    {
+                        CrmMatch::Existing(existing) => {
+                            return Ok((existing, WriteOutcome::Matched));
+                        }
+                        CrmMatch::TeamChanged => return Err(ImportError::CrmTeamChanged),
+                        CrmMatch::Missing => {}
+                    }
                 }
                 let company = match company.as_deref() {
                     None => None,
