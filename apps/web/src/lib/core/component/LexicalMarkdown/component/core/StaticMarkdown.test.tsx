@@ -454,3 +454,70 @@ describe('StaticMarkdown GitHub details', () => {
     await waitFor(() => expect(details?.open).toBe(true));
   });
 });
+
+describe('sectioned static markdown', () => {
+  const REPLY = [
+    'An intro paragraph with **bold** and `code`.',
+    '',
+    '## Design',
+    '',
+    '- one',
+    '- two',
+    '',
+    '1. first',
+    '2. second',
+    '',
+    '```rust',
+    'fn main() {',
+    '    println!("hi");',
+    '}',
+    '```',
+    '',
+    '> A quote.',
+    '',
+    '| a | b |',
+    '| - | - |',
+    '| 1 | 2 |',
+    '',
+    '### Closing',
+    '',
+    'The last paragraph.',
+  ].join('\n');
+
+  it('renders the same DOM as rendering the markdown whole', () => {
+    const whole = render(() => (
+      <StaticMarkdownContext>
+        <StaticMarkdown markdown={REPLY} lazy={false} />
+      </StaticMarkdownContext>
+    ));
+    const sectioned = render(() => (
+      <StaticMarkdownContext>
+        <StaticMarkdown sections markdown={REPLY} lazy={false} />
+      </StaticMarkdownContext>
+    ));
+    expect(sectioned.container.innerHTML).toBe(whole.container.innerHTML);
+    whole.unmount();
+    sectioned.unmount();
+  });
+
+  it('keeps the sections a streamed reply has finished as they were', () => {
+    const [markdown, setMarkdown] = createSignal(
+      `${REPLY.split('### Closing')[0]}### Closing\n\nThe last`
+    );
+    const rendered = render(() => (
+      <StaticMarkdownContext>
+        <StaticMarkdown sections markdown={markdown()} lazy={false} />
+      </StaticMarkdownContext>
+    ));
+    const heading = rendered.container.querySelector('h2');
+    const code = rendered.container.querySelector('code');
+    expect(heading?.textContent).toBe('Design');
+
+    setMarkdown(REPLY);
+
+    expect(rendered.container.querySelector('h2')).toBe(heading);
+    expect(rendered.container.querySelector('code')).toBe(code);
+    expect(rendered.container.textContent).toContain('The last paragraph.');
+    rendered.unmount();
+  });
+});
