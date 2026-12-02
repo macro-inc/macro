@@ -205,6 +205,11 @@ pub struct DraftedRoutine {
     /// connects each one, or removes it, before saving.
     #[serde(default)]
     pub missing_apps: Vec<AgentMcpServer>,
+    /// The routines each run spawns, defined on it as its task's
+    /// `sub_routines` holds them, each code step named as saving names it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(value_type = Vec<routine_program::SubRoutineDefinition>)]
+    pub sub_routines: Vec<Value>,
 }
 
 /// Something a draft's session created. It exists whether or not the draft
@@ -242,7 +247,12 @@ pub struct DraftedStep {
 /// A drafted step whose code still fails the type checker.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct StepProblem {
-    /// Its place among the steps, from zero.
+    /// The sub-routine whose step it is, by id; absent for the routine's
+    /// own steps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub sub_routine: Option<String>,
+    /// Its place among the steps of its routine or sub-routine, from zero.
     pub index: usize,
     pub problems: Vec<String>,
 }
@@ -1387,7 +1397,7 @@ fn drafted(
         check
             .steps
             .iter()
-            .filter(|step| step.index == index)
+            .filter(|step| step.sub_routine.is_none() && step.index == index)
             .flat_map(|step| step.problems.clone())
             .collect()
     };
@@ -1408,10 +1418,18 @@ fn drafted(
                     .steps
                     .iter()
                     .map(|step| StepProblem {
+                        sub_routine: step.sub_routine.clone(),
                         index: step.index,
                         problems: step.problems.clone(),
                     })
                     .collect(),
+                sub_routines: check
+                    .routine
+                    .task
+                    .get("sub_routines")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default(),
                 steps,
                 created,
                 apps,
