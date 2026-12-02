@@ -107,22 +107,6 @@ function SharedReadRow(props: {
         </Switch>
       </div>
       <Show when={props.overview.callerIsOwner}>
-        <Show
-          when={
-            props.onOpenRoutine &&
-            (props.refresh.approved ?? props.refresh.declared)?.routineId
-          }
-        >
-          {(routineId) => (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => props.onOpenRoutine?.(routineId())}
-            >
-              {t('artifactAccess.openRoutine')}
-            </Button>
-          )}
-        </Show>
         <Show when={pending()}>
           <Button
             size="sm"
