@@ -26,7 +26,8 @@ import { MergeDialog } from '../views/merge-dialog';
 // online too, as the queue does during a cache owner handoff, until the page
 // gets a `release-held` event. `people=1` gives the companies two groups of
 // people who share an address, merged in the same merge; `people=archived`
-// archives one of them, which keeps the block.
+// archives one of them, which keeps the block; `people=grows` files a third
+// Imani with the address before the second review, so her group grows.
 const params = new URLSearchParams(location.search);
 applyTheme(params.get('theme') === 'dark' ? 'Macro Dark' : 'Macro Light');
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
@@ -124,9 +125,21 @@ const SHARED: MergeGroupedPerson[][] = [
   ],
 ];
 
+const LATE_IMANI: MergeGroupedPerson = {
+  contactId: 'imani-new',
+  name: 'Imani O.',
+  companyId: 'northwind-ltd',
+  addresses: ['imani@northwind.example'],
+  archived: false,
+};
+
 /** The groups as a company merge keeping `survivorId` reviews them. */
 function peopleMergesOf(survivorId: string, keepPeople: string[]) {
-  const groups: MergePeopleGroup[] = SHARED.map((people, index) => {
+  const shared =
+    sharedPeople === 'grows' && keepPeople.length > 0
+      ? [[...SHARED[0]!, LATE_IMANI], SHARED[1]!]
+      : SHARED;
+  const groups: MergePeopleGroup[] = shared.map((people, index) => {
     const keep =
       people.find((person) => keepPeople.includes(person.contactId)) ??
       people.find((person) => person.companyId === survivorId)!;
@@ -192,7 +205,7 @@ function peopleMergesOf(survivorId: string, keepPeople: string[]) {
   return {
     blocked: {
       kind: 'same_address_people' as const,
-      people: SHARED.flat().map((person) => ({
+      people: shared.flat().map((person) => ({
         contactId: person.contactId,
         name: person.name,
         address: person.addresses[0]!,

@@ -389,6 +389,55 @@ for (const device of DEVICES) {
       );
     });
 
+    test('a group’s choice to stop sharing holds when the group grows between reviews', async ({
+      page,
+    }) => {
+      await open(page, 'kind=company&people=grows');
+      const dialog = page.getByRole('dialog');
+      await reviewKeeping(page, device, 'Northwind Ceramics');
+
+      await press(
+        device,
+        dialog.locator('label', { hasText: 'Stop sharing it' })
+      );
+      const stop = dialog.getByRole('radio', { name: 'Stop sharing it' });
+      await expect(stop).toBeChecked();
+
+      // Choosing the other Sam reviews again; meanwhile a third Imani was
+      // filed with the address, so her group has grown.
+      await press(
+        device,
+        dialog.locator('label', { hasText: 'Samuel Reyes in Northwind Ltd' })
+      );
+      await expect(calls(page)).toHaveText([
+        'review:ok',
+        'review:ok:keep=sam-ltd',
+      ]);
+      await expect(
+        dialog
+          .getByRole('radiogroup', {
+            name: 'Person to keep for imani@northwind.example',
+          })
+          .getByRole('radio', { name: /Imani O\. in Northwind Ltd/ })
+      ).toBeVisible();
+      await expect(stop).toBeChecked();
+      await stop.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: test.info().outputPath('people-group-grew-stop-kept.png'),
+      });
+
+      await press(
+        device,
+        dialog.getByRole('button', { name: 'Merge 2 companies' })
+      );
+      await expect(dialog).toBeHidden();
+      const log = await calls(page).allTextContents();
+      expect(log).toContain(
+        'commit:people:imani-ceramics<-imani-ltd,imani-new:stop'
+      );
+      expect(log).toContain('commit:people:sam-ltd<-sam-ceramics:keep');
+    });
+
     test('a group with an archived person keeps the block and says what to do', async ({
       page,
     }) => {
