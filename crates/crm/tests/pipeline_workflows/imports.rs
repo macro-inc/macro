@@ -1122,7 +1122,7 @@ async fn a_pipeline_or_deal_import_by_a_member_who_left_is_a_team_change(pool: P
 
     let pipeline = pipelines
         .import_pipeline(
-            pipeline_team,
+            &pipeline_team,
             create_deals(),
             pipeline_request,
             vec!["Open".into()],
@@ -1163,7 +1163,7 @@ async fn a_pipeline_or_deal_import_by_a_member_without_crm_access_is_denied(pool
 
     let pipeline = pipelines
         .import_pipeline(
-            pipeline_team,
+            &pipeline_team,
             create_deals(),
             pipeline_request,
             vec!["Open".into()],
@@ -1495,4 +1495,67 @@ async fn a_pipeline_whose_team_is_deleted_before_it_is_provisioned_is_a_team_cha
 
     let error = imported.unwrap_err();
     assert!(error.team_changed(), "{error:?}");
+}
+
+/// The receipt a fresh pipeline import rereads when its pipeline comes back
+/// unavailable: present for a pipeline removed in a live team, even once the
+/// member lost CRM access (the import's view stays `Unavailable`, never a
+/// second membership refusal); gone with a deleted team.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_made_pipelines_receipt_outlives_its_pipeline_but_not_its_team(pool: PgPool) {
+    let Fixture {
+        pipelines, access, ..
+    } = fixture(&pool).await;
+    let team = owner_team(&access).await;
+    let requested = request(&access, &viewer(OWNER)).await;
+    let made = pipelines
+        .import_pipeline(
+            &team,
+            create_deals(),
+            requested,
+            vec!["Open".into()],
+            Vec::new(),
+        )
+        .await
+        .unwrap();
+    let crm::domain::pipelines::ImportedPipeline::Live { pipeline, .. } = made else {
+        panic!("the pipeline was not made");
+    };
+    sqlx::query!(
+        "DELETE FROM crm_pipeline_entities WHERE id = $1",
+        pipeline.pipeline.id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE team_user SET crm_access = false WHERE user_id = $1",
+        OWNER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let removed = pipelines
+        .reread_import_pipeline(&team, requested)
+        .await
+        .unwrap();
+    // The full lookup would refuse instead: it checks membership again.
+    let looked_up = pipelines.imported_pipeline(&team, requested).await;
+
+    assert!(removed.is_some_and(|receipt| receipt.made), "{removed:?}");
+    assert!(
+        matches!(looked_up, Err(PipelineError::Crm(CrmError::AccessDenied))),
+        "{looked_up:?}"
+    );
+
+    sqlx::query!("DELETE FROM team WHERE id = $1", requested.team_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let gone = pipelines
+        .reread_import_pipeline(&team, requested)
+        .await
+        .unwrap();
+    assert!(gone.is_none(), "{gone:?}");
 }

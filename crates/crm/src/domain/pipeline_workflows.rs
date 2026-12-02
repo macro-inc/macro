@@ -1171,7 +1171,7 @@ where
         let imported = self
             .pipelines
             .import_pipeline(
-                team,
+                &team,
                 CreatePipeline {
                     name: input.name.clone(),
                     record_type: input.record_type,
@@ -1185,9 +1185,14 @@ where
         match self.imported_overview(viewer, imported).await? {
             // This call made it, so its receipt says why it is gone: still
             // there for a pipeline removed since, gone with a deleted team.
+            // No second membership check: this call's one classification
+            // stands.
             ImportedPipelineOverview::Unavailable => {
-                let team = self.import_team(viewer, &request).await?;
-                match self.pipelines.imported_pipeline(&team, request).await? {
+                match self
+                    .pipelines
+                    .reread_import_pipeline(&team, request)
+                    .await?
+                {
                     Some(_) => Ok(ImportedPipelineOverview::Unavailable),
                     None => Err(WorkflowError::Crm(CrmError::ImportTeamChanged)),
                 }

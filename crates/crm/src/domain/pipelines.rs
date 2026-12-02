@@ -566,7 +566,7 @@ pub trait PipelineService: Send + Sync + 'static {
     /// caller no longer in the request's team is refused.
     fn import_pipeline(
         &self,
-        team: CrmTeamReceipt<MemberTeamRole>,
+        team: &CrmTeamReceipt<MemberTeamRole>,
         input: CreatePipeline,
         request: ImportRequest,
         stages: Vec<String>,
@@ -603,6 +603,18 @@ pub trait PipelineService: Send + Sync + 'static {
     /// reserved with, if it was. A caller no longer in the request's team, or
     /// without CRM access, is refused.
     fn read_import_entry(
+        &self,
+        team: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+    ) -> impl Future<Output = Result<Option<ImportReceipt>, PipelineError>> + Send {
+        let _ = (team, request);
+        async { Err(PipelineError::Invalid("This CRM does not take imports.")) }
+    }
+    /// The pipeline receipt `request` made, read without a membership check
+    /// of its own (only the request's team is checked), for a call whose
+    /// check already ran: a receipt goes only with its team, so `None` after
+    /// this call made the pipeline means the team was deleted.
+    fn reread_import_pipeline(
         &self,
         team: &CrmTeamReceipt<MemberTeamRole>,
         request: ImportRequest,
@@ -1276,6 +1288,15 @@ where
         self.reserve(&request, ImportRecordKind::DealEntry).await
     }
 
+    async fn reread_import_pipeline(
+        &self,
+        team: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+    ) -> Result<Option<ImportReceipt>, PipelineError> {
+        check_request_team(&request, team)?;
+        self.made_pipeline(&request).await
+    }
+
     async fn reread_import_entry(
         &self,
         team: &CrmTeamReceipt<MemberTeamRole>,
@@ -1398,14 +1419,14 @@ where
     #[tracing::instrument(name = "crm.import.pipeline", skip_all, fields(team_id = %team.team_id(), request_id = %request.id, outcome = tracing::field::Empty))]
     async fn import_pipeline(
         &self,
-        team: CrmTeamReceipt<MemberTeamRole>,
+        team: &CrmTeamReceipt<MemberTeamRole>,
         input: CreatePipeline,
         request: ImportRequest,
         stages: Vec<String>,
         fields: Vec<ProvisionedColumn>,
     ) -> Result<ImportedPipeline, PipelineError> {
         let imported = async {
-            self.authorize_import(&team, &request).await?;
+            self.authorize_import(team, &request).await?;
             let creator = actor(team.receipt())?;
             // What the request made comes before any check of this call's
             // input, which describes a pipeline to make.
