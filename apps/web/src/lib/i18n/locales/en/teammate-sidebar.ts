@@ -62,12 +62,8 @@ export default {
   untitledChannel: 'Untitled channel',
 
   monthToDate: 'This month',
-  costsTotal: 'Total',
-  costsModels: 'AI models',
-  costsComputer: 'Computer',
-  costsComputerUnavailable: 'n/a',
   costsPerDay: 'Per day',
   costsEmpty: 'No usage this month',
   costsFailed: 'Costs couldn’t be loaded.',
-  costsNote: 'AI models at API prices. Computer time is billed per minute.',
+  costsNote: 'AI models at API prices.',
 };

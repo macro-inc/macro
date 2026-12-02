@@ -213,8 +213,6 @@ const days = Array.from({ length: daysInMonth }, (_, index) => ({
   date: `${month}-${String(index + 1).padStart(2, '0')}`,
   modelCostCents:
     EMPTY || index + 1 > today ? 0 : [412, 655, 380, 921, 2154, 760][index % 6],
-  computerCostCents: null,
-  computerMinutes: null,
 }));
 const modelCostCents = days.reduce((sum, day) => sum + day.modelCostCents, 0);
 const costs: TeamAgentCosts = {
@@ -222,8 +220,6 @@ const costs: TeamAgentCosts = {
   currency: 'usd',
   totalCostCents: modelCostCents,
   modelCostCents,
-  computerCostCents: null,
-  computerMinutes: null,
   days,
 };
 queryClient.setQueryData(teamAgentKeys.costs(AGENT, month).queryKey, costs);
