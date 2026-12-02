@@ -9,7 +9,7 @@ use tauri::{AppHandle, Runtime};
 #[cfg(desktop)]
 mod desktop;
 #[cfg(desktop)]
-pub use desktop::{on_exit_requested, setup};
+pub use desktop::{on_exit_requested, on_focus, setup};
 
 #[tauri::command]
 pub fn get_native_update_status<R: Runtime>(app: AppHandle<R>) -> Snapshot {
