@@ -132,9 +132,12 @@ export const agentClaude = ({
   wakeId,
   trace = passthrough,
   screenDriver,
+  ownerRefused,
   processStopped = () => 0,
   started,
   shownInRequest = [],
+  notes,
+  running,
 }: {
   /** The SDK's `query`, injected. */
   readonly query: Query;
@@ -168,13 +171,51 @@ export const agentClaude = ({
   readonly trace?: Trace;
   /** Who drives the computer's screen: a desktop call runs only while the agent does, and its span records who drove. Required: without it nothing would hold a desktop call. */
   readonly screenDriver: () => Promise<ScreenDriver>;
+  /** A desktop call was refused because the owner drives (`desktopActions`' `ownerRefused`). */
+  readonly ownerRefused?: () => Promise<void>;
   /** How many times this process was stopped so far (`processStops`), so a desktop call that a take-over froze says so. */
   readonly processStopped?: () => number;
   /** Told each wake's id as it starts, with its event (`wakes.ts`). */
   readonly started?: (event: EventContext, id: string) => void;
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
   readonly shownInRequest?: readonly string[];
+  /**
+   * A running wake's notes (a message about its job, a change to its
+   * computer), as one text, each taken once: shown to it after each tool
+   * call. Undefined when there are none.
+   */
+  readonly notes: (wakeId: string) => Promise<string | undefined>;
+  /**
+   * Told as each wake starts (with its event and request: a job's run is
+   * known by the request it is asked) and as it ends, so others can find it
+   * while it runs.
+   */
+  readonly running: {
+    readonly started: (
+      wake: Pick<WakeContext, 'event' | 'request'>,
+      wakeId: string
+    ) => Promise<void>;
+    readonly ended: (wakeId: string) => Promise<void>;
+  };
 }): Agent => {
+  // A note that can't be read now waits for the next tool call: it never
+  // fails this one. A subagent's tool call never takes them: it would see
+  // them in its own context, and the run never would.
+  const notesFor = (
+    id: string,
+    input: { readonly agent_id?: string },
+    span: TraceSpan
+  ): Promise<string | undefined> =>
+    input.agent_id === undefined
+      ? notes(id).catch((error: unknown) => {
+          // The tool call goes on; the notes wait for the next one.
+          span.set(
+            'agent.note.error',
+            error instanceof Error ? error.name : 'unknown'
+          );
+          return undefined;
+        })
+      : Promise.resolve(undefined);
   const wakeOnce = async (
     { request, systemPrompt, event, state }: WakeContext,
     id: string,
@@ -228,6 +269,7 @@ export const agentClaude = ({
     const desktop = desktopActions({
       trace,
       driver: screenDriver,
+      ownerRefused,
       stopped: processStopped,
       parent: span.traceparent(),
     });
@@ -315,15 +357,28 @@ export const agentClaude = ({
                       input.tool_use_id,
                       failedResult(input.tool_response) ? 'error' : 'ok'
                     );
-                    if (fileTools.includes(input.tool_name)) return {};
-                    const clean = maskSecretsIn(input.tool_response);
-                    if (clean.count === 0) return {};
-                    toolMasked += clean.count;
-                    span.set(toolMaskedAttribute, toolMasked);
+                    const noted = await notesFor(id, input, span);
+                    const clean = fileTools.includes(input.tool_name)
+                      ? undefined
+                      : maskSecretsIn(input.tool_response);
+                    const masked =
+                      clean === undefined || clean.count === 0
+                        ? undefined
+                        : clean.value;
+                    if (clean !== undefined && clean.count > 0) {
+                      toolMasked += clean.count;
+                      span.set(toolMaskedAttribute, toolMasked);
+                    }
+                    if (masked === undefined && noted === undefined) return {};
                     return {
                       hookSpecificOutput: {
                         hookEventName: 'PostToolUse',
-                        updatedToolOutput: clean.value,
+                        ...(masked === undefined
+                          ? {}
+                          : { updatedToolOutput: masked }),
+                        ...(noted === undefined
+                          ? {}
+                          : { additionalContext: noted }),
                       },
                     };
                   },
@@ -334,12 +389,21 @@ export const agentClaude = ({
               {
                 hooks: [
                   async (input) => {
-                    if (input.hook_event_name === 'PostToolUseFailure')
-                      desktop.finish(
-                        input.tool_use_id,
-                        input.is_interrupt === true ? 'interrupted' : 'error'
-                      );
-                    return {};
+                    if (input.hook_event_name !== 'PostToolUseFailure')
+                      return {};
+                    desktop.finish(
+                      input.tool_use_id,
+                      input.is_interrupt === true ? 'interrupted' : 'error'
+                    );
+                    const noted = await notesFor(id, input, span);
+                    return noted === undefined
+                      ? {}
+                      : {
+                          hookSpecificOutput: {
+                            hookEventName: 'PostToolUseFailure',
+                            additionalContext: noted,
+                          },
+                        };
                   },
                 ],
               },
@@ -398,9 +462,14 @@ export const agentClaude = ({
         started?.(wake.event, id);
         span.set('agent.event', wake.event.name);
         span.set('agent.wake_id', id);
-        const woke = await wakeOnce(wake, id, span);
-        span.set('agent.outcome', woke.kind);
-        return woke;
+        await running.started(wake, id);
+        try {
+          const woke = await wakeOnce(wake, id, span);
+          span.set('agent.outcome', woke.kind);
+          return woke;
+        } finally {
+          await running.ended(id);
+        }
       }),
   };
 };

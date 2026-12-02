@@ -7,7 +7,11 @@ import {
 } from '../../capabilities/calls/brain.ts';
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
 import { openCodeConfig } from '../../capabilities/captcha/opencode.ts';
-import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
+import {
+  passedOnNote,
+  replyPrompt,
+  rescueTask,
+} from '../../capabilities/chat/prompt.ts';
 import { tickRequest } from '../../capabilities/heartbeat/prompt.ts';
 import {
   introduce,
@@ -20,7 +24,15 @@ import {
   reflectPrompt,
 } from '../../capabilities/people/appraise.ts';
 import { section } from '../../capabilities/people/card.ts';
+import { returnedWake } from '../../capabilities/screen/wake.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
+import { renderNotes } from '../../capabilities/steer/deliver.ts';
+import {
+  controlNote,
+  jobsSection,
+  orphanedWork,
+  steeredNote,
+} from '../../capabilities/steer/index.ts';
 import { charter } from '../charter.ts';
 import { fill } from '../fill.ts';
 
@@ -129,6 +141,24 @@ test('wake requests', () => {
   ];
   expect(decidedWake(resolved)).toMatchSnapshot('secrets decided, wake');
   expect(decidedNote(resolved)).toMatchSnapshot('secrets decided, note');
+});
+
+test('a hand-back after a take-over cut work short', () => {
+  const base = {
+    kind: 'controlReturned' as const,
+    driveId: 'd1',
+    at: '2026-12-01T12:05:00Z',
+  };
+  expect(
+    returnedWake({
+      ...base,
+      driver: { name: 'Alex Rivera' },
+      note: 'Signed you in to the bank.',
+    })
+  ).toMatchSnapshot('screen returned, wake');
+  expect(returnedWake({ ...base, driver: { name: null } })).toMatchSnapshot(
+    'screen returned without a name or note, wake'
+  );
 });
 
 test('people card', () => {
@@ -241,6 +271,66 @@ test('side models', () => {
 
 /** A new teammate's `AGENT.md`: no standing instructions yet. */
 const standing = '## Standing instructions\n\nNone yet.\n';
+
+test('notes for a running wake', () => {
+  expect(
+    renderNotes([
+      {
+        id: 'note-1',
+        kind: 'message',
+        at: '2026-11-30T12:00:00Z',
+        text: 'A message about this task: use the work email.',
+      },
+      {
+        id: 'note-2',
+        kind: 'computer',
+        at: '2026-11-30T12:01:00Z',
+        text: 'Your owner drove your screen.',
+      },
+    ])
+  ).toMatchSnapshot('notes');
+  expect(steeredNote('Owner: "use the work email instead"')).toMatchSnapshot(
+    'passed on'
+  );
+  expect(
+    controlNote({
+      kind: 'controlTaken',
+      driveId: 'd1',
+      driver: { name: 'Ada' },
+      at: '2026-11-30T12:00:00Z',
+    })
+  ).toMatchSnapshot('control taken');
+  expect(
+    controlNote({
+      kind: 'controlReturned',
+      driveId: 'd1',
+      driver: { name: null },
+      note: 'logged you in',
+      at: '2026-11-30T12:05:00Z',
+    })
+  ).toMatchSnapshot('control returned');
+  expect(
+    jobsSection([
+      {
+        wakeId: 'wake-1',
+        event: 'schedules',
+        startedAt: '2026-11-30T12:00:00Z',
+        job: { taskId: 'later-1', label: 'sign up for Slack' },
+      },
+    ])
+  ).toMatchSnapshot('tasks running now');
+  expect(
+    orphanedWork({ taskId: 'later-1', label: 'sign up for Slack' }, [
+      {
+        id: 'note-1',
+        kind: 'message',
+        at: '2026-11-30T12:00:00Z',
+        text: steeredNote('Owner: "use the work email instead"'),
+      },
+    ])
+  ).toMatchSnapshot('messages its run never read');
+  expect(passedOnNote(message)).toMatchSnapshot('posted in the task thread');
+});
 
 test('charter', () => {
   expect(charter(standing)).toMatchSnapshot('new teammate');

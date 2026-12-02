@@ -175,6 +175,8 @@ const agent = ({
     after: () => () => undefined,
     record: async () => undefined,
     wakeId: () => '0190e3b0-0000-7000-8000-00000000000f',
+    notes: async () => undefined,
+    running: { started: async () => {}, ended: async () => {} },
   });
 
 const desktopSpans = (spans: ReturnType<typeof recording>['spans']) =>
@@ -569,4 +571,194 @@ test('any other tool passes its guard verdict through without a span or a driver
   await actions.settle();
   expect(reads).toBe(0);
   expect(spans).toEqual([]);
+});
+
+test('a wake is shown its notes after a tool call, and is on record while it runs', async () => {
+  const shown: string[] = [];
+  const outputs: unknown[] = [];
+  const lifecycle: string[] = [];
+  const agent = agentClaude({
+    claude: () => 'claude',
+    mcpServers: {},
+    model: 'claude-test',
+    profile: () => ({
+      budgetUsd: 1,
+      timeoutMs: 60_000,
+      cwd: '/w',
+      directories: [],
+    }),
+    environment: async () => ({}),
+    after: () => () => undefined,
+    guards: [],
+    record: async () => undefined,
+    screenDriver: async () => 'agent',
+    wakeId: () => '0190e3b0-0000-7000-8000-000000000003',
+    notes: async (id) => {
+      shown.push(id);
+      return shown.length === 1 ? 'Note n1 (message): stop' : undefined;
+    },
+    running: {
+      started: async ({ event }, id) => {
+        lifecycle.push(`started ${event.name} ${id}`);
+      },
+      ended: async (id) => {
+        lifecycle.push(`ended ${id}`);
+      },
+    },
+    query: (params) =>
+      (async function* (): AsyncGenerator<SDKMessage, void> {
+        for (const [index, event] of (
+          ['PostToolUse', 'PostToolUseFailure'] as const
+        ).entries())
+          outputs.push(
+            ...(await call(
+              hooksOf(params.options, event),
+              event === 'PostToolUse'
+                ? {
+                    ...base,
+                    hook_event_name: event,
+                    tool_name: 'Bash',
+                    tool_input: {},
+                    tool_response: { content: [] },
+                    tool_use_id: `toolu_${index}`,
+                  }
+                : {
+                    ...base,
+                    hook_event_name: event,
+                    tool_name: 'Bash',
+                    tool_input: {},
+                    tool_use_id: `toolu_${index}`,
+                    error: 'boom',
+                  }
+            ))
+          );
+        yield* [];
+      })(),
+  });
+  await agent.wake(wake);
+  expect(outputs).toEqual([
+    {
+      hookSpecificOutput: {
+        hookEventName: 'PostToolUse',
+        additionalContext: 'Note n1 (message): stop',
+      },
+    },
+    {},
+  ]);
+  expect(lifecycle).toEqual([
+    'started later 0190e3b0-0000-7000-8000-000000000003',
+    'ended 0190e3b0-0000-7000-8000-000000000003',
+  ]);
+});
+
+test('notes that cannot be read never fail the tool call', async () => {
+  const outputs: unknown[] = [];
+  const agent = agentClaude({
+    claude: () => 'claude',
+    mcpServers: {},
+    model: 'claude-test',
+    profile: () => ({
+      budgetUsd: 1,
+      timeoutMs: 60_000,
+      cwd: '/w',
+      directories: [],
+    }),
+    environment: async () => ({}),
+    after: () => () => undefined,
+    guards: [],
+    record: async () => undefined,
+    screenDriver: async () => 'agent',
+    wakeId: () => '0190e3b0-0000-7000-8000-000000000004',
+    notes: async () => {
+      throw new Error('disk gone');
+    },
+    running: { started: async () => {}, ended: async () => {} },
+    query: (params) =>
+      (async function* (): AsyncGenerator<SDKMessage, void> {
+        outputs.push(
+          ...(await call(hooksOf(params.options, 'PostToolUse'), {
+            ...base,
+            hook_event_name: 'PostToolUse',
+            tool_name: 'Bash',
+            tool_input: {},
+            tool_response: { content: [] },
+            tool_use_id: 'toolu_0',
+          }))
+        );
+        yield* [];
+      })(),
+  });
+  await agent.wake(wake);
+  expect(outputs).toEqual([{}]);
+});
+
+test("a subagent's tool call never takes the run's notes", async () => {
+  const outputs: unknown[] = [];
+  let asked = 0;
+  const agent = agentClaude({
+    claude: () => 'claude',
+    mcpServers: {},
+    model: 'claude-test',
+    profile: () => ({
+      budgetUsd: 1,
+      timeoutMs: 60_000,
+      cwd: '/w',
+      directories: [],
+    }),
+    environment: async () => ({}),
+    after: () => () => undefined,
+    guards: [],
+    record: async () => undefined,
+    screenDriver: async () => 'agent',
+    wakeId: () => '0190e3b0-0000-7000-8000-000000000005',
+    notes: async () => {
+      asked += 1;
+      return 'Note n1 (message): stop';
+    },
+    running: { started: async () => {}, ended: async () => {} },
+    query: (params) =>
+      (async function* (): AsyncGenerator<SDKMessage, void> {
+        outputs.push(
+          ...(await call(hooksOf(params.options, 'PostToolUse'), {
+            ...base,
+            agent_id: 'subagent-1',
+            hook_event_name: 'PostToolUse',
+            tool_name: 'Bash',
+            tool_input: {},
+            tool_response: { content: [] },
+            tool_use_id: 'toolu_0',
+          }))
+        );
+        yield* [];
+      })(),
+  });
+  await agent.wake(wake);
+  expect(outputs).toEqual([{}]);
+  expect(asked).toBe(0);
+});
+
+test('only a call refused because the owner drives is reported as refused, not one that ran while a take-over began', async () => {
+  const { trace } = recording();
+  let refused = 0;
+  let driver: ScreenDriver = 'agent';
+  const actions = desktopActions({
+    trace,
+    driver: async () => driver,
+    ownerRefused: async () => {
+      refused += 1;
+    },
+    parent: undefined,
+  });
+  expect(await actions.start('toolu_a', desktopTool('click'), undefined)).toBe(
+    undefined
+  );
+  // A take-over begins while the call runs: its end reads the owner.
+  driver = 'owner';
+  actions.finish('toolu_a', 'ok');
+  expect(refused).toBe(0);
+  expect(
+    await actions.start('toolu_b', desktopTool('click'), undefined)
+  ).toBeDefined();
+  await actions.settle();
+  expect(refused).toBe(1);
 });

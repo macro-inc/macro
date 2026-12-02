@@ -4,10 +4,10 @@
  */
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { wakeVariable } from '../../context/children.ts';
 import type { Base } from '../../context/index.ts';
 import { attributionProblem, mintWakeId } from './attribution.ts';
 import { xClipboard } from './clipboard.ts';
-import { wakeVariable } from './config.ts';
 import { polling, type SecretsPorts } from './ports.ts';
 import { vault } from './vault.ts';
 
