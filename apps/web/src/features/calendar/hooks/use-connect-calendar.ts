@@ -1,6 +1,7 @@
 import { useUserId } from '@core/context/user';
 import { useAddInboxFlow } from '@core/email-link';
 import { useEmailLinksQuery } from '@queries/email/link';
+import { queryReadyGate } from '@queries/gate';
 import type { Link as EmailLink } from '@service-email/generated/schemas';
 import { toCalendarAccounts } from './use-calendar-accounts';
 
@@ -42,12 +43,15 @@ export function useConnectCalendar() {
   const linksQuery = useEmailLinksQuery();
   const userId = useUserId();
   const startAddInbox = useAddInboxFlow();
-  return () =>
-    startAddInbox({
-      ...connectCalendarOptions(
-        linksQuery.isSuccess ? linksQuery.data.links : [],
-        userId()
-      ),
+  return async () => {
+    // Without the current list, an inbox without calendar access would read
+    // as none; a list that still can't be read connects another account.
+    const links = queryReadyGate(linksQuery)
+      ? linksQuery.data.links
+      : (await linksQuery.refetch()).data?.links;
+    return startAddInbox({
+      ...connectCalendarOptions(links ?? [], userId()),
       purpose: 'calendar',
     });
+  };
 }
