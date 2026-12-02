@@ -6,6 +6,9 @@ import { CREATOR_STEPS, type CreatorStep } from '../core/steps';
 export function stepLabel(step: CreatorStep): string {
   return match(step)
     .with('name', () => t('agentCreator.stepName'))
+    .with('face', () => t('agentCreator.stepFace'))
+    .with('role', () => t('agentCreator.stepRole'))
+    .with('personality', () => t('agentCreator.stepPersonality'))
     .with('confirm', () => t('agentCreator.stepConfirm'))
     .exhaustive();
 }

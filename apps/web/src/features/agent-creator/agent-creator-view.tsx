@@ -4,6 +4,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { agentInitial } from '@core/user/agent-initial';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-message';
+import { getWebOrigin } from '@core/util/webOrigin';
 import { useComputerOfferQuery } from '@queries/computers/computers';
 import { queryReadyGate } from '@queries/gate';
 import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
@@ -13,6 +14,7 @@ import { Button } from '@ui';
 import { type JSX, Match, onCleanup, Show, Switch } from 'solid-js';
 import { useInviteAgentsAccess } from '../settings/primitives/can-invite-agents';
 import type { ConfirmComputer } from './components/confirm-step';
+import { agentFacePath } from './core/character';
 import { createAgentCreator } from './primitives/create-agent-creator';
 import { AgentCreator } from './views/agent-creator';
 import { MobileAgentCreator } from './views/mobile/agent-creator';
@@ -99,6 +101,8 @@ function ProductionAgentCreator(props: { teamId: string }) {
     teamId: props.teamId,
     computerOnSale: () => onSale() !== undefined,
     computerKnown: () => loaded() !== undefined,
+    // The server keeps a picture's address; the preset faces are the app's.
+    faceUrl: (preset) => `${getWebOrigin()}${agentFacePath(preset)}`,
     create: (request, span) =>
       create.mutateAsync({
         teamId: props.teamId,
