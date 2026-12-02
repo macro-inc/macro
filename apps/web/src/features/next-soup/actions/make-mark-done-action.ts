@@ -82,7 +82,8 @@ type MarkDoneVariables = {
   notificationIds: string[];
   /** Entity-wide targets used only by the initial committed mark-done. */
   notificationEntities: NotificationEntityRef[];
-  restoreFocus?: () => void;
+  /** `undone` settles once the Undo's write has, for rows it brings back. */
+  restoreFocus?: (undone?: Promise<unknown>) => void;
   /** Suppress the "Marked as done" toast, e.g. for send-triggered mark done
    *  where it would replace the send toast. */
   silent?: boolean;
@@ -124,12 +125,13 @@ function restoreFocusTo(soup: EntityActionListState, rowId: string) {
   const listed = () =>
     soup.items.get(rowId)?.id ??
     (entityId === undefined ? undefined : soup.items.get(entityId)?.id);
-  return () =>
+  return (undone?: Promise<unknown>) =>
     fireAndForget(
       focusRestoredRow({
         listed,
         cursor: soup.focus.id,
         focus: soup.focus.set,
+        undone,
       }),
       'next-soup'
     );
@@ -139,6 +141,13 @@ function restoreFocusTo(soup: EntityActionListState, rowId: string) {
 function refocusListAfterUndo(variables: ToastVariables) {
   if (variables.keepFocusOnUndo) return;
   fireAndForget(restoreSoupFocus(variables.entities[0]?.id), 'next-soup');
+}
+
+/** Puts the cursor, the keyboard and the preview back where the done left. */
+function returnAfterUndo(variables: ToastVariables, undone?: Promise<unknown>) {
+  variables.restoreFocus?.(undone);
+  refocusListAfterUndo(variables);
+  variables.navigateBack?.();
 }
 
 type DelegatedMarkDoneVariables = ToastVariables & {
@@ -156,6 +165,18 @@ type DelegatedMarkDoneContext = {
   committed: boolean;
   handle?: UndoHandle;
 };
+
+/** Reverses a delegated done once its commit lands. Rows hidden before the
+ *  commit show only then, or the list's removal of them would hide them again. */
+async function reverseDelegatedDone(
+  variables: DelegatedMarkDoneVariables,
+  context: DelegatedMarkDoneContext,
+  committed: boolean
+) {
+  if (!(await context.commit.result)) return;
+  await variables.undo.current?.();
+  if (!committed) context.show();
+}
 
 /** The notice's Undo: reverses that done, saying so when it can't. */
 function undoFromNotice(handle: UndoHandle) {
@@ -249,9 +270,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     const dismiss = notice.dismiss;
     const restoreFocus = () => {
       dismiss();
-      variables.restoreFocus?.();
-      refocusListAfterUndo(variables);
-      variables.navigateBack?.();
+      returnAfterUndo(variables);
     };
     const showToast = () => {
       if (variables.silent || disposed) return;
@@ -372,9 +391,10 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
         dismiss();
         const committed = context.committed;
         if (committed) context.show();
-        if (!(await context.commit.result)) return;
-        await variables.undo.current?.();
-        if (!committed) context.show();
+        const undone = reverseDelegatedDone(variables, context, committed);
+        // Before the write lands, so a key pressed meanwhile keeps its row.
+        returnAfterUndo(variables, undone);
+        await undone;
       },
       redo: async () => {
         const show = variables.prepared.hide();
@@ -395,11 +415,6 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
         commit.finish(true);
       },
       redoAppliesAtOnce: true,
-      onUndone: () => {
-        variables.restoreFocus?.();
-        refocusListAfterUndo(variables);
-        variables.navigateBack?.();
-      },
       onRedone: showToast,
     });
     const handle: UndoHandle = {
@@ -482,7 +497,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
 
   const execute = async (
     entities: EntityData[],
-    restoreFocus?: () => void,
+    restoreFocus?: (undone?: Promise<unknown>) => void,
     opts?: MarkDoneExecuteOpts
   ): Promise<void> => {
     // Skip already-done emails so a mixed selection (e.g. done + not-done rows
