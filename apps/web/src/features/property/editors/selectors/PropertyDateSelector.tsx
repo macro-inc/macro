@@ -24,29 +24,31 @@ export const PropertyDateSelector = (props: DateSelectorProps) => {
   const [query, setQuery] = createSignal(props.initialQuery ?? '');
   const [input, setInput] = createSignal<HTMLInputElement>();
   const dates = useDateSearch({ query, showTimeInResults: false });
-  const options = createMemo(() => {
-    const all = dates();
-    // Retain the existing fixed-height suggestions when a Clear row is present.
-    const visible =
-      props.selectedDate != null && all.length ? all.slice(0, -1) : all;
-    return visible.map((option) => ({
+  const options = createMemo(() =>
+    dates().map((option) => ({
       value: option.date,
       displayText: option.displayText,
       secondaryText: option.secondaryText,
-    }));
-  });
+    }))
+  );
   useSearchInputFocus(input, () => true);
   return (
-    <DateSelector
+    <DateSelector<Date>
       options={options()}
       query={query()}
       onQueryChange={setQuery}
-      currentLabel={
+      currentOption={
         props.selectedDate
-          ? formatDate(props.selectedDate)
-          : t('taskDates.noValue', {
-              name: props.property.displayName.toLowerCase(),
-            })
+          ? {
+              value: props.selectedDate,
+              displayText: formatDate(props.selectedDate),
+            }
+          : undefined
+      }
+      isSameValue={(a, b) =>
+        a.getFullYear() === b.getFullYear() &&
+        a.getMonth() === b.getMonth() &&
+        a.getDate() === b.getDate()
       }
       placeholder={t('taskDates.setDate', {
         name: props.property.displayName.toLowerCase(),

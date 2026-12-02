@@ -1,6 +1,8 @@
 import { formatLocale, t } from '@app/lib/i18n';
+import FlagIcon from '@icon/system/regular/flag.svg';
 import { Property } from '@property/property';
 import type { DateProperty } from '@property/types';
+import { Tooltip } from '@ui';
 import { Show } from 'solid-js';
 import type {
   TemplateDateDefaults,
@@ -44,19 +46,45 @@ export function TemplateDatePill(props: TemplateDatePillProps) {
       Intl.DateTimeFormat().resolvedOptions().timeZone
     );
   };
+  const compactLabel = () => {
+    const value = rule();
+    if (value?.type !== 'relative') return '';
+    const fromStart =
+      props.field === 'due' &&
+      !props.defaults.dueFromApplyDate &&
+      props.defaults.resolved().start;
+    if (value.days === 0 && !fromStart && !props.anchorLabel)
+      return t('calendar.today');
+    const weeks = value.days !== 0 && value.days % 7 === 0;
+    const offset = new Intl.NumberFormat(formatLocale(), {
+      style: 'unit',
+      unit: weeks ? 'week' : 'day',
+      unitDisplay: 'narrow',
+      signDisplay: 'always',
+    }).format(weeks ? value.days / 7 : value.days);
+    const anchor = props.anchorLabel ?? (fromStart ? t('taskDates.start') : '');
+    return anchor ? `${offset} · ${anchor}` : offset;
+  };
   return (
     <Property.Root property={props.property} canEdit={!props.disabled}>
-      <Property.Pill variant="secondary" size="xs">
-        <Property.Icon property={props.property} />
-        <span>{props.property.displayName}</span>
-        <Show when={label()}>{(text) => <span>{text()}</span>}</Show>
-        <Show when={props.property.value}>
-          <span class="text-ink-muted">
-            <Property.Text property={props.property} hideIcon />
-          </span>
-        </Show>
-        <Property.Caret />
-      </Property.Pill>
+      <Tooltip label={label()} disabled={!label()}>
+        <Property.Pill variant="secondary" size="xs">
+          <Show
+            when={props.field === 'due'}
+            fallback={<Property.Icon property={props.property} />}
+          >
+            <FlagIcon class="size-3.5 shrink-0" />
+          </Show>
+          <span>{props.property.displayName}</span>
+          <Show when={compactLabel()}>{(text) => <span>{text()}</span>}</Show>
+          <Show when={props.property.value && !compactLabel()}>
+            <span class="text-ink-muted">
+              <Property.Text property={props.property} hideIcon />
+            </span>
+          </Show>
+          <Property.Caret />
+        </Property.Pill>
+      </Tooltip>
       <TemplateDateEditor {...props} />
     </Property.Root>
   );

@@ -14,12 +14,13 @@ Source-agnostic date/rule choices shared by property dates and entity-template d
 
 - Keep feature types and date parsing out of the shared list.
 - Mark the saved choice with `SingleSelectCheck`; prepend missing current choices only for the default, unfiltered list.
+- Keep the keyboard cursor separate from the saved checkmark and expose it with `aria-activedescendant`.
 - Preserve arrows, Ctrl+J/K, Enter, and empty Backspace/Delete clearing without closing.
 - Keep Escape dismissing the editor in both list and calendar modes, matching the existing property picker.
 - Keep keyboard events scoped to the active selector; do not consume another field's typing.
 - Use `closeOnSelect={false}` for sheets that commit on Done, while retaining Escape cancellation.
 - Use `fillHeight` for a sized sheet; keep the list's own scrolling.
-- Keep property-date suggestion trimming and its delayed focus in the property wrapper.
+- Keep the complete property-date suggestion list and its delayed focus in the property wrapper.
 
 ## Checks
 

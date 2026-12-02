@@ -3,7 +3,7 @@ import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { cleanup, render } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
-import { ok } from 'neverthrow';
+import { ok, type Result } from 'neverthrow';
 import { createComponent, createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { validStarterTasks } from '../../project-templates/core/template';
@@ -16,7 +16,11 @@ import type {
 import type { ProjectDetail } from '../core/project';
 import { createProjectComposer, failedProjectDraft } from './create-project';
 
-const templateApi = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn() }));
+const templateApi = vi.hoisted(() => ({
+  list: vi.fn(),
+  get: vi.fn(),
+  remove: vi.fn(),
+}));
 vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: () => () => ({ enabled: true }),
 }));
@@ -38,6 +42,7 @@ vi.mock('@queries/properties/definitions', () => ({
 vi.mock('@service-storage/project-templates', () => ({
   listProjectTemplates: templateApi.list,
   getProjectTemplate: templateApi.get,
+  deleteProjectTemplate: templateApi.remove,
 }));
 
 const project: ProjectDetail = {
@@ -438,4 +443,102 @@ it('loads one page on opening, then follows the last ID and resolves a selected 
   expect(source.hasMore()).toBe(false);
   expect((await source.findById('later'))?.id).toBe('later');
   expect(templateApi.get).toHaveBeenCalledWith('later');
+});
+
+it('removes a template immediately without losing the server pagination cursor or waiting for refresh', async () => {
+  const first = Array.from({ length: 100 }, (_, index) => ({
+    id: `deleting-${index}`,
+    name: `Template ${index}`,
+    revision: 1,
+    teamId: null,
+    canManage: true,
+    configuration: { descriptionMarkdown: '', propertyIds: [], defaults: [] },
+  }));
+  const deletion = Promise.withResolvers<ReturnType<typeof ok<void>>>();
+  const refresh = Promise.withResolvers<Result<typeof first, never>>();
+  templateApi.list
+    .mockReset()
+    .mockResolvedValueOnce(ok(first))
+    .mockReturnValueOnce(refresh.promise);
+  templateApi.remove.mockReset().mockReturnValueOnce(deletion.promise);
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  let templates!: ReturnType<typeof useProjectTemplates>;
+  let source!: ReturnType<ReturnType<typeof useProjectTemplates>['source']>;
+  render(() =>
+    createComponent(QueryClientProvider, {
+      client,
+      get children() {
+        templates = useProjectTemplates();
+        source = templates.source(() => true);
+        return null;
+      },
+    })
+  );
+  await vi.waitFor(() => expect(source.templates()).toHaveLength(100));
+  const target = source.templates()[99];
+  const pending = templates.remove(target);
+  await vi.waitFor(() => expect(source.templates()).toHaveLength(99));
+  expect(source.hasMore()).toBe(true);
+  await source.loadMore();
+  await source.refresh();
+  expect(templateApi.list).toHaveBeenCalledTimes(1);
+  deletion.resolve(ok(undefined));
+  await pending;
+  await vi.waitFor(() => expect(templateApi.list).toHaveBeenCalledTimes(2));
+  refresh.resolve(ok(first.slice(0, 99)));
+});
+
+it('does not refetch over a pending deletion and restores only failed deletions', async () => {
+  const first = ['first', 'second'].map((id) => ({
+    id,
+    name: id,
+    revision: 1,
+    teamId: null,
+    canManage: true,
+    configuration: { descriptionMarkdown: '', propertyIds: [], defaults: [] },
+  }));
+  const firstDelete = Promise.withResolvers<ReturnType<typeof ok<void>>>();
+  const secondDelete = Promise.withResolvers<ReturnType<typeof ok<void>>>();
+  templateApi.list
+    .mockReset()
+    .mockResolvedValueOnce(ok(first))
+    .mockResolvedValue(ok([first[1]]));
+  templateApi.remove
+    .mockReset()
+    .mockReturnValueOnce(firstDelete.promise)
+    .mockReturnValueOnce(secondDelete.promise);
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  let templates!: ReturnType<typeof useProjectTemplates>;
+  let source!: ReturnType<ReturnType<typeof useProjectTemplates>['source']>;
+  render(() =>
+    createComponent(QueryClientProvider, {
+      client,
+      get children() {
+        templates = useProjectTemplates();
+        source = templates.source(() => true);
+        return null;
+      },
+    })
+  );
+  await vi.waitFor(() => expect(source.templates()).toHaveLength(2));
+  const [firstTemplate, secondTemplate] = source.templates();
+  const firstPending = templates.remove(firstTemplate);
+  const secondPending = templates
+    .remove(secondTemplate)
+    .catch((error: unknown) => error);
+  await vi.waitFor(() => expect(source.templates()).toHaveLength(0));
+  firstDelete.resolve(ok(undefined));
+  await firstPending;
+  expect(templateApi.list).toHaveBeenCalledTimes(1);
+  secondDelete.reject(new Error('Delete failed'));
+  expect(await secondPending).toBeInstanceOf(Error);
+  await vi.waitFor(() =>
+    expect(source.templates().map((template) => template.id)).toEqual([
+      'second',
+    ])
+  );
 });

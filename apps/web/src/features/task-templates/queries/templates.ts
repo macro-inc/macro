@@ -3,6 +3,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import type { CreateTaskTemplateRequest } from '@service-storage/generated/schemas/createTaskTemplateRequest';
+import type { TaskTemplate } from '@service-storage/generated/schemas/taskTemplate';
 import type { UpdateTaskTemplateRequest } from '@service-storage/generated/schemas/updateTaskTemplateRequest';
 import {
   createTaskTemplate,
@@ -12,6 +13,7 @@ import {
 } from '@service-storage/task-templates';
 import {
   queryOptions,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -36,8 +38,15 @@ export function useTaskTemplatesQuery(scope: {
   teamId: Accessor<string | undefined>;
   enabled: Accessor<boolean>;
 }) {
+  const removing = useIsMutating(() => ({
+    mutationKey: ['task-template-delete', scope.viewerId()],
+  }));
   return useQuery(() =>
-    taskTemplatesOptions(scope.viewerId(), scope.teamId(), scope.enabled())
+    taskTemplatesOptions(
+      scope.viewerId(),
+      scope.teamId(),
+      scope.enabled() && removing() === 0
+    )
   );
 }
 
@@ -99,6 +108,7 @@ export function useDeleteTaskTemplate() {
   const client = useQueryClient();
   const viewerId = useUserId();
   return useMutation(() => ({
+    mutationKey: ['task-template-delete', viewerId()],
     mutationFn: (input: { viewerId: string; id: string; revision: number }) => {
       if (!viewerId() || viewerId() !== input.viewerId)
         throw new Error('Task template account changed');
@@ -107,13 +117,47 @@ export function useDeleteTaskTemplate() {
         return throwOnErr(() => deleteTaskTemplate(input.id, input.revision));
       });
     },
-    onSuccess: (_deleted, input) => {
-      fireAndForget(
-        client.invalidateQueries({
-          queryKey: ['task-templates', input.viewerId],
-        }),
-        'task-templates'
+    onMutate: async (input) => {
+      if (!viewerId() || viewerId() !== input.viewerId)
+        throw new Error('Task template account changed');
+      const filter = { queryKey: ['task-templates', input.viewerId] };
+      await client.cancelQueries(filter);
+      if (viewerId() !== input.viewerId)
+        throw new Error('Task template account changed');
+      const previous = client.getQueriesData<TaskTemplate[]>(filter);
+      client.setQueriesData<TaskTemplate[]>(filter, (templates) =>
+        templates?.filter((template) => template.id !== input.id)
       );
+      return previous;
+    },
+    onError: (_error, input, previous) => {
+      if (viewerId() !== input.viewerId) return;
+      for (const [key, templates] of previous ?? []) {
+        const index =
+          templates?.findIndex((template) => template.id === input.id) ?? -1;
+        const deleted = templates?.[index];
+        if (!deleted) continue;
+        client.setQueryData<TaskTemplate[]>(key, (current) => {
+          if (!current || current.some((template) => template.id === input.id))
+            return current;
+          const restored = [...current];
+          restored.splice(index, 0, deleted);
+          return restored;
+        });
+      }
+    },
+    onSettled: (_deleted, _error, input) => {
+      if (
+        client.isMutating({
+          mutationKey: ['task-template-delete', input.viewerId],
+        }) === 1
+      )
+        fireAndForget(
+          client.invalidateQueries({
+            queryKey: ['task-templates', input.viewerId],
+          }),
+          'task-templates'
+        );
     },
   }));
 }

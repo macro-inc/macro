@@ -1,6 +1,7 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { enableProjectTemplates } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import { entityPropertyFromApi } from '@property/api/converters';
@@ -17,7 +18,13 @@ import {
   listProjectTemplates,
   updateProjectTemplate,
 } from '@service-storage/project-templates';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/solid-query';
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  useIsMutating,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/solid-query';
 import { createEffect, createMemo, createSignal } from 'solid-js';
 import { useTaskTemplatesQuery } from '../../task-templates/queries/templates';
 import {
@@ -30,30 +37,45 @@ import type {
   SavedProjectTemplate,
 } from '../core/template';
 
+type ProjectTemplatePage = { items: ProjectTemplate[]; next?: string };
+type ProjectTemplateDelete = {
+  viewer: string;
+  teamId?: string;
+  template: SavedProjectTemplate;
+};
 function projectTemplatesOptions(
   viewer: string | undefined,
   teamId: string | undefined,
   enabled: boolean
 ) {
   return {
-    queryKey: ['project-templates', viewer, teamId ?? null],
-    queryFn: ({
+    queryKey: ['project-templates', viewer, teamId ?? null, 'cursor-pages'],
+    queryFn: async ({
       signal,
       pageParam,
     }: {
       signal: AbortSignal;
       pageParam: string | undefined;
-    }) => throwOnErr(() => listProjectTemplates(teamId, signal, pageParam)),
+    }): Promise<ProjectTemplatePage> => {
+      const items = await throwOnErr(() =>
+        listProjectTemplates(teamId, signal, pageParam)
+      );
+      const next = items.length === 100 ? items.at(-1)?.id : undefined;
+      if (next && next === pageParam)
+        throw new Error('Project template cursor did not advance');
+      return { items, next };
+    },
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page: ProjectTemplate[], pages: ProjectTemplate[][]) => {
-      if (page.length < 100) return undefined;
-      const after = page.at(-1)?.id;
+    getNextPageParam: (
+      page: ProjectTemplatePage,
+      pages: ProjectTemplatePage[]
+    ) => {
       if (
-        !after ||
-        pages.slice(0, -1).some((previous) => previous.at(-1)?.id === after)
+        page.next &&
+        pages.slice(0, -1).some((previous) => previous.next === page.next)
       )
         throw new Error('Project template cursor did not advance');
-      return after;
+      return page.next;
     },
     enabled: Boolean(viewer) && enabled,
     staleTime: 0,
@@ -65,6 +87,9 @@ export function useProjectTemplates(): ProjectTemplates {
   const flag = useFeatureFlag(enableProjectTemplates);
   const enabled = () => flag().enabled;
   const cache = useQueryClient();
+  const removing = useIsMutating(() => ({
+    mutationKey: ['project-template-delete', userId()],
+  }));
   const teams = useUserTeamsQuery();
   const team = () => (teams.isSuccess ? teams.data.at(0) : undefined);
   const [needsDefinitions, setNeedsDefinitions] = createSignal(false);
@@ -145,6 +170,89 @@ export function useProjectTemplates(): ProjectTemplates {
     if (!viewer || viewer !== userId() || teamId !== team()?.id || !enabled())
       throw new Error('Project template scope changed');
   };
+  const deleteMutation = useMutation(() => ({
+    mutationKey: ['project-template-delete', userId()],
+    mutationFn: async (input: ProjectTemplateDelete) => {
+      assertCurrent(input.viewer, input.teamId);
+      await Telemetry.span('project_template.delete', () =>
+        throwOnErr(() =>
+          deleteProjectTemplate(input.template.id, input.template.revision)
+        )
+      );
+      assertCurrent(input.viewer, input.teamId);
+    },
+    onMutate: async (input: ProjectTemplateDelete) => {
+      assertCurrent(input.viewer, input.teamId);
+      const filter = {
+        queryKey: ['project-templates', input.viewer],
+        predicate: (query: { queryKey: readonly unknown[] }) =>
+          query.queryKey[3] === 'cursor-pages',
+      };
+      await cache.cancelQueries(filter);
+      assertCurrent(input.viewer, input.teamId);
+      const previous =
+        cache.getQueriesData<InfiniteData<ProjectTemplatePage>>(filter);
+      cache.setQueriesData<InfiniteData<ProjectTemplatePage>>(filter, (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((page) => ({
+                ...page,
+                items: page.items.filter(
+                  (item) => item.id !== input.template.id
+                ),
+              })),
+            }
+          : data
+      );
+      return previous;
+    },
+    onError: (_error, input, previous) => {
+      if (userId() !== input.viewer || team()?.id !== input.teamId) return;
+      for (const [key, data] of previous ?? []) {
+        if (!data) continue;
+        cache.setQueryData<InfiniteData<ProjectTemplatePage>>(
+          key,
+          (current) => {
+            if (
+              !current ||
+              current.pages.some((page) =>
+                page.items.some((item) => item.id === input.template.id)
+              )
+            )
+              return current;
+            return {
+              ...current,
+              pages: current.pages.map((page, pageIndex) => {
+                const index =
+                  data.pages[pageIndex]?.items.findIndex(
+                    (item) => item.id === input.template.id
+                  ) ?? -1;
+                const deleted = data.pages[pageIndex]?.items[index];
+                if (!deleted) return page;
+                const items = [...page.items];
+                items.splice(index, 0, deleted);
+                return { ...page, items };
+              }),
+            };
+          }
+        );
+      }
+    },
+    onSettled: (_data, _error, input) => {
+      if (
+        cache.isMutating({
+          mutationKey: ['project-template-delete', input.viewer],
+        }) === 1
+      )
+        fireAndForget(
+          cache.invalidateQueries({
+            queryKey: ['project-templates', input.viewer],
+          }),
+          'project-templates'
+        );
+    },
+  }));
   return {
     enabled,
     userId,
@@ -157,18 +265,25 @@ export function useProjectTemplates(): ProjectTemplates {
         projectTemplatesOptions(
           userId(),
           team()?.id,
-          enabled() && open() && !teams.isPending
+          enabled() && open() && !teams.isPending && removing() === 0
         )
       );
       return {
-        templates: () => query.data?.pages.flat().map(saved) ?? [],
+        templates: () =>
+          query.data?.pages.flatMap((page) => page.items).map(saved) ?? [],
         loading: () => query.isPending || definitions.isPending,
         error: () =>
           query.isError || definitions.isError || query.isFetchNextPageError,
         hasMore: () => Boolean(query.hasNextPage),
         loadingMore: () => query.isFetchingNextPage,
         async loadMore() {
-          if (!open() || !enabled() || query.isFetching || !query.hasNextPage)
+          if (
+            !open() ||
+            !enabled() ||
+            removing() > 0 ||
+            query.isFetching ||
+            !query.hasNextPage
+          )
             return;
           await query.fetchNextPage();
         },
@@ -186,8 +301,12 @@ export function useProjectTemplates(): ProjectTemplates {
             throw error;
           }
         },
-        refresh: () =>
-          query.isFetchNextPageError ? query.fetchNextPage() : query.refetch(),
+        async refresh() {
+          if (removing() > 0) return;
+          return query.isFetchNextPageError
+            ? query.fetchNextPage()
+            : query.refetch();
+        },
       };
     },
     editorSources() {
@@ -277,13 +396,8 @@ export function useProjectTemplates(): ProjectTemplates {
       const viewer = userId();
       const teamId = team()?.id;
       assertCurrent(viewer, teamId);
-      await throwOnErr(() =>
-        deleteProjectTemplate(template.id, template.revision)
-      );
-      assertCurrent(viewer, teamId);
-      await cache.invalidateQueries({
-        queryKey: ['project-templates', viewer],
-      });
+      if (!viewer) return;
+      await deleteMutation.mutateAsync({ viewer, teamId, template });
     },
     async capture(projectId) {
       const viewer = userId();

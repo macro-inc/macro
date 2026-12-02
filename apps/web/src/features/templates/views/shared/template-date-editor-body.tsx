@@ -54,11 +54,11 @@ export function TemplateDateEditorBody(
   };
   const selected = createMemo(() => {
     const rule = current();
+    if (!rule) return undefined;
     return {
-      label: rule
-        ? templateDateRuleLabel(rule, anchorKind(), timeZone)
-        : t('create.templateNoDate'),
-      detail:
+      value: rule,
+      displayText: templateDateRuleLabel(rule, anchorKind(), timeZone),
+      secondaryText:
         rule?.type === 'relative'
           ? templateDateResolvedLabel(rule, anchor(), timeZone)
           : undefined,
@@ -69,8 +69,12 @@ export function TemplateDateEditorBody(
       options={choices()}
       query={query()}
       onQueryChange={setQuery}
-      currentLabel={selected().label}
-      currentSecondaryText={selected().detail}
+      currentOption={selected()}
+      isSameValue={(a, b) =>
+        a.type === 'relative' && b.type === 'relative'
+          ? a.days === b.days
+          : a.type === 'fixed' && b.type === 'fixed' && a.date === b.date
+      }
       placeholder={t('create.templateDateSearch')}
       hasClear={Boolean(current())}
       onSelect={select}
@@ -88,7 +92,6 @@ export function TemplateDateEditorBody(
         return false;
       })}
       labels={{
-        current: t('taskDates.current'),
         customDate: t('taskDates.customDate'),
         calendarHint: t('taskDates.calendarHint'),
         clearDate: t('taskDates.clearDate'),

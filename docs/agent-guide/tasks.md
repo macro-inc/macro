@@ -1267,7 +1267,7 @@ Change the draft start and verify the due date follows; edit due directly and
 verify later start changes leave that due date unchanged. Template rules must
 remain unchanged by those draft edits. Verify midnight and daylight-saving
 boundaries in the device's time zone, cancellation/recovery, and Create More.
-Pause or close a template editor before local midnight and resume it afterward;
+Recover an interrupted or flag-suspended template editor after local midnight;
 its relative dates must retain the original apply day, separately from the task draft.
 Existing templates with absolute property defaults keep using fixed dates.
 

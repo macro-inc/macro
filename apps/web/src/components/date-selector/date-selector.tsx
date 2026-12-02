@@ -2,10 +2,11 @@ import { t } from '@app/lib/i18n';
 import { onElementConnect } from '@core/util/onElementConnect';
 import { useKeyPressed } from '@core/util/useKeyPressed';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
-import { cn, Input } from '@ui';
+import { cn, Input, SingleSelectCheck } from '@ui';
 import {
   createMemo,
   createSignal,
+  createUniqueId,
   For,
   type JSX,
   onCleanup,
@@ -22,8 +23,8 @@ export type DateSelectorProps<T> = {
   options: readonly DateSelectorOption<T>[];
   query: string;
   onQueryChange(query: string): void;
-  currentLabel: string;
-  currentSecondaryText?: string;
+  currentOption?: DateSelectorOption<T>;
+  isSameValue(a: T, b: T): boolean;
   placeholder: string;
   searchIcon?: JSX.Element;
   hasClear: boolean;
@@ -40,7 +41,6 @@ export type DateSelectorProps<T> = {
   inputRef?(input: HTMLInputElement): void;
   children?: JSX.Element;
   labels?: Partial<{
-    current: string;
     customDate: string;
     calendarHint: string;
     clearDate: string;
@@ -52,13 +52,30 @@ export type DateSelectorProps<T> = {
 /** Search and keyboard presentation only; callers own parsing, values, and calendars. */
 export function DateSelector<T>(props: DateSelectorProps<T>) {
   let root!: HTMLDivElement;
+  const listId = createUniqueId();
   const [requestedIndex, setSelectedIndex] = createSignal(
     Math.max(0, props.initialIndex ?? 0)
   );
+  const options = createMemo(() => {
+    const current = props.currentOption;
+    if (
+      !props.query.trim() &&
+      current &&
+      !props.options.some((option) =>
+        props.isSameValue(option.value, current.value)
+      )
+    )
+      return [current, ...props.options];
+    return props.options;
+  });
+  const isCurrent = (value: T) => {
+    const current = props.currentOption;
+    return current !== undefined && props.isSameValue(value, current.value);
+  };
   const keyboardMode = useKeyPressed(100);
-  const calendarIndex = () => props.options.length;
-  const clearIndex = () => props.options.length + 1;
-  const total = () => props.options.length + 1 + (props.hasClear ? 1 : 0);
+  const calendarIndex = () => options().length;
+  const clearIndex = () => options().length + 1;
+  const total = () => options().length + 1 + (props.hasClear ? 1 : 0);
   const selectedIndex = createMemo(() =>
     Math.min(requestedIndex(), total() - 1)
   );
@@ -120,7 +137,7 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
       if (selectedIndex() === calendarIndex()) props.onCustomDate();
       else if (props.hasClear && selectedIndex() === clearIndex()) clear();
       else {
-        const option = props.options[selectedIndex()];
+        const option = options()[selectedIndex()];
         if (option) select(option.value);
       }
     }
@@ -147,6 +164,14 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
         <Input
           variant="bare"
           type="text"
+          role="combobox"
+          aria-controls={listId}
+          aria-expanded={props.showOptions !== false}
+          aria-activedescendant={
+            props.showOptions === false
+              ? undefined
+              : `${listId}-${selectedIndex()}`
+          }
           size="sm"
           class="min-w-0 flex-1"
           ref={(input) => {
@@ -160,18 +185,6 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
           disabled={props.showOptions === false}
         />
       </div>
-      <p class="flex items-center gap-2 border-b border-edge-muted px-3 py-2">
-        <CalendarIcon class="size-4 shrink-0 text-ink-muted" />
-        <span class="text-ink-muted">
-          {props.labels?.current ?? t('taskDates.current')}
-        </span>
-        <span class="min-w-0 flex-1 truncate">{props.currentLabel}</span>
-        <Show when={props.currentSecondaryText}>
-          {(text) => (
-            <span class="shrink-0 text-xs text-ink-muted">{text()}</span>
-          )}
-        </Show>
-      </p>
       <Show when={props.showOptions !== false}>
         <div
           class="flex min-h-0 flex-1 p-1.5"
@@ -179,6 +192,7 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
           onMouseDown={keepSearchFocus}
         >
           <div
+            id={listId}
             role="listbox"
             aria-label={props.placeholder}
             class={cn(
@@ -187,7 +201,7 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
             )}
           >
             <Show
-              when={props.options.length > 0}
+              when={options().length > 0}
               fallback={
                 <Show
                   when={props.query.trim()}
@@ -206,11 +220,12 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
                 </Show>
               }
             >
-              <For each={props.options}>
+              <For each={options()}>
                 {(option, index) => (
                   <div
                     role="option"
-                    aria-selected={index() === selectedIndex()}
+                    id={`${listId}-${index()}`}
+                    aria-selected={isCurrent(option.value)}
                     data-date-index={index()}
                     class={rowClass(index())}
                     onClick={() => select(option.value)}
@@ -220,6 +235,7 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
                     <span class="shrink-0 text-xs text-ink-muted">
                       {option.secondaryText}
                     </span>
+                    <SingleSelectCheck active={isCurrent(option.value)} />
                   </div>
                 )}
               </For>
@@ -227,7 +243,8 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
             <div class="border-t border-edge-muted mt-1 pt-1">
               <div
                 role="option"
-                aria-selected={selectedIndex() === calendarIndex()}
+                id={`${listId}-${calendarIndex()}`}
+                aria-selected={false}
                 data-date-index={calendarIndex()}
                 class={rowClass(calendarIndex())}
                 onClick={() => props.onCustomDate()}
@@ -243,7 +260,8 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
               <Show when={props.hasClear}>
                 <div
                   role="option"
-                  aria-selected={selectedIndex() === clearIndex()}
+                  id={`${listId}-${clearIndex()}`}
+                  aria-selected={false}
                   data-date-index={clearIndex()}
                   class={rowClass(clearIndex())}
                   onClick={() => clear()}

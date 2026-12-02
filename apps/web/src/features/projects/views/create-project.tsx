@@ -275,7 +275,7 @@ export function CreateProject(props: {
           <EntityComposer.Title>
             <input
               ref={titleInput}
-              autofocus
+              autofocus={!props.templateEditor}
               aria-label="Project name"
               {...{ [PROJECT_NAME_ATTRIBUTE]: '' }}
               placeholder="Project name"
