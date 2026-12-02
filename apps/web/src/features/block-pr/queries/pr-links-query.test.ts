@@ -7,8 +7,9 @@ import { fetchPrLinks } from './pr-links-query';
 const soup = vi.hoisted(() => ({
   requests: [] as { variables: { input: unknown }; options: unknown }[],
   rows: [] as { id: string }[],
-  withSessions: true,
 }));
+// Whether the harness opens an agent session for each pull request.
+const harness = vi.hoisted(() => ({ opensSessions: true }));
 
 // The transport answers with the rows a request names; mapping runs for real.
 vi.mock('@service-storage/graphql-soup-fetch', async (importOriginal) => {
@@ -41,22 +42,22 @@ const SESSION = (n: number) => id(3, n);
 
 vi.mock('@service-agent-harness/client', () => ({
   agentHarnessServiceClient: {
-    sessionsForPullRequests: async (urls: string[]) => {
-      if (!soup.withSessions) return ok({ pullRequests: [] });
-      return ok({
-        pullRequests: urls.map((url, n) => ({
-          url,
-          sessions: [
-            {
-              sessionId: SESSION(n),
-              source: 'agent',
-              threadParent: null,
-              originMessageId: null,
-            },
-          ],
-        })),
-      });
-    },
+    sessionsForPullRequests: async (urls: string[]) =>
+      ok({
+        pullRequests: harness.opensSessions
+          ? urls.map((url, n) => ({
+              url,
+              sessions: [
+                {
+                  sessionId: SESSION(n),
+                  source: 'agent',
+                  threadParent: null,
+                  originMessageId: null,
+                },
+              ],
+            }))
+          : [],
+      }),
   },
 }));
 
@@ -204,7 +205,7 @@ const pullRequest = (n: number) => ({
 beforeEach(() => {
   soup.requests.length = 0;
   soup.rows = [];
-  soup.withSessions = true;
+  harness.opensSessions = true;
 });
 
 it('reads tasks, opening sessions and companies by id, once per kind', async () => {
@@ -249,7 +250,7 @@ it('reads tasks, opening sessions and companies by id, once per kind', async () 
 });
 
 it('sends no Soup request for a kind with no ids', async () => {
-  soup.withSessions = false;
+  harness.opensSessions = false;
   soup.rows = [task(0)];
 
   await fetchPrLinks([pullRequest(0)]);

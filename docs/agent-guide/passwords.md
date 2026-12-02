@@ -108,7 +108,8 @@ that changed meanwhile shows the latest state with a notice after a successful
 refresh. The section loads inside the item pane using a local skeleton; a
 failed read offers Retry, and obsolete actions stay hidden until that retry
 succeeds. The section is
-hidden when the agent vault is off or the viewer can't review, and ordinary
+hidden when the agent vault is off (it needs both `enable-agent-teammates` and
+`enable-passwords-v1`) or the viewer can't review, and ordinary
 sharing never lists agents.
 
 ## Importing from 1Password or Bitwarden

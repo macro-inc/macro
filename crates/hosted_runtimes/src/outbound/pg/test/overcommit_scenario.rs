@@ -10,7 +10,7 @@ use crate::domain::enrollment::EnrollmentGeneration;
 use crate::domain::fakes::{FakeSetupNotices, FixedDeployment, MovingClock};
 use crate::domain::image::GuestImage;
 use crate::domain::models::{ControlPlaneId, HostName, HostRecord};
-use crate::domain::operator::{ComputerOperator, Wake};
+use crate::domain::operator::{AgentWake, ComputerOperator, Wake};
 use crate::domain::overcommit::telemetry::WakeReason;
 use crate::domain::ports::{
     ComputersInUse, ComputersInUseFuture, DefaultAgent, Fleet, FleetEnrollment, FleetError,
@@ -553,16 +553,29 @@ async fn a_purchase_burst_spreads_over_hosts_and_pressure_hibernates_only_idle_c
                 && reading.cpu_usage_microseconds == 2_000_000),
         "{readings:?}"
     );
+    // And kept those guests' awake minutes for billing: at least the minutes
+    // they were read in.
+    let awake = sqlx::query_scalar!(
+        r#"SELECT COALESCE(sum(bit_count(minutes)), 0)::bigint AS "awake!" FROM hosted_runtime_awake_hour WHERE computer_id = ANY($1)"#,
+        &pressured.iter().map(|id| id.as_uuid()).collect::<Vec<_>>(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(awake >= 12, "{awake}");
 
-    // Its team powers one on: it wakes through the admission it freed.
-    assert_eq!(
-        operator
-            .wake(hibernated[0], WakeReason::Power)
-            .await
-            .unwrap(),
-        Wake::Woken
-    );
+    // Its agent has a reminder in five minutes: the next pass wakes it,
+    // through the admission it freed.
+    OvercommitRepo::set_next_wake(
+        &repo,
+        hibernated[0],
+        Some(clock.now() + Duration::minutes(5)),
+    )
+    .await
+    .unwrap();
+    operator.overcommit().await.unwrap();
     assert_eq!(a.state.lock().unwrap().woken, vec![hibernated[0]]);
+    // Its team powering it on finds it awake.
     assert_eq!(
         operator
             .wake(hibernated[0], WakeReason::Power)
@@ -571,6 +584,31 @@ async fn a_purchase_burst_spreads_over_hosts_and_pressure_hibernates_only_idle_c
         Wake::Awake
     );
     assert_eq!(a.running(), 11);
+
+    // A message for the agent teammate another one runs wakes it, once.
+    let agent = super::agents::insert_agent(&repo.pool).await;
+    sqlx::query!(
+        "UPDATE hosted_runtime SET agent_user_id = $1 WHERE id = $2",
+        agent.as_ref(),
+        hibernated[1].as_uuid(),
+    )
+    .execute(&repo.pool)
+    .await
+    .unwrap();
+    assert_eq!(operator.wake_agent(&agent).await.unwrap(), AgentWake::Woken);
+    assert_eq!(
+        a.state.lock().unwrap().woken,
+        vec![hibernated[0], hibernated[1]]
+    );
+    assert_eq!(operator.wake_agent(&agent).await.unwrap(), AgentWake::Awake);
+    let stranger =
+        macro_user_id::user_id::MacroUserIdStr::try_from("macro|bea@example.com".to_owned())
+            .unwrap();
+    assert_eq!(
+        operator.wake_agent(&stranger).await.unwrap(),
+        AgentWake::NotAComputer
+    );
+    assert_eq!(a.running(), 12);
 }
 
 /// The simulated host named `name`.

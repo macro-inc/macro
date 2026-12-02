@@ -33,6 +33,12 @@ export type EntityActionNavigationHandler = (
   event: EntityActionNavigationEvent
 ) => void;
 
+export type OpenEntity = {
+  id: string;
+  /** Focuses the open entity's row again, without scrolling the list. */
+  refocus: () => void;
+};
+
 /** Soup list capabilities used by entity actions. */
 export type EntityActionListState = {
   focus: Pick<SoupState['focus'], 'id' | 'index' | 'set'>;
@@ -47,6 +53,19 @@ export type EntityActionListState = {
   expandEntity?: { callback: () => ((entityId: string) => void) | undefined };
   /** Lists that can keep rows in place while an action changes their sort. */
   positions?: Pick<SoupState['positions'], 'hold'>;
+  /**
+   * The entity a list shows open, while it shows one, for a list whose focus
+   * can leave it: Home's preview stays while a row's menu or a swipe focuses
+   * the row it acts on. An action that takes rows away moves the list on only
+   * when it takes this entity; with nothing open it moves on from focus.
+   */
+  openEntity?: () => OpenEntity | undefined;
+  /**
+   * Gives the list the keyboard back once something an action opened over it
+   * (an editor, a dialog) has closed. Without it `restoreSoupFocus` looks for
+   * a Soup view in the active split, so every other list passes its own.
+   */
+  restoreFocus?: (entityId?: string) => MaybePromise<void>;
 };
 
 export type EntityActionListFocusTarget = {
@@ -68,6 +87,8 @@ export type ToEntityActionListStateOptions<TItem, TMetadata> = {
   /** Unfolds an entity's rows that a done folded but the list kept. */
   expand?: (entityId: string) => void;
   positions?: EntityActionListState['positions'];
+  openEntity?: EntityActionListState['openEntity'];
+  restoreFocus?: EntityActionListState['restoreFocus'];
 };
 
 type AdaptedRow = {
@@ -277,6 +298,8 @@ export function toEntityActionListState<TItem, TMetadata>(
     },
     expandEntity: { callback: () => options.expand },
     positions: options.positions,
+    openEntity: options.openEntity,
+    restoreFocus: options.restoreFocus,
   };
 }
 

@@ -4,10 +4,7 @@ import {
   ViewShell,
   ViewSidebar,
 } from '@app/components/view-shell';
-import {
-  ListHeader,
-  ListHeaderSearch,
-} from '@app/components/view-shell/ListHeader';
+import { ListHeader } from '@app/components/view-shell/ListHeader';
 import { ViewSkeleton } from '@app/components/view-shell/ViewSkeleton';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
@@ -71,6 +68,7 @@ import { createVault, type VaultController } from '../primitives/vault';
 import type { AgentRequestSource } from '../queries/agent-requests';
 import { ImportDialog } from './import-dialog';
 import { ItemAgentRequests } from './item-agent-requests';
+import { VaultSearch } from './vault-search';
 
 type MobileTab = 'all' | 'favorites' | 'recent' | 'shared' | 'folders';
 
@@ -799,12 +797,9 @@ export function VaultView(props: {
                   onCreate={create}
                   onImport={openImport}
                 />
-                <ListHeaderSearch
-                  label={t('passwords.search')}
-                  placeholder={t('passwords.search')}
+                <VaultSearch
                   value={vault.search()}
                   onValueChange={vault.setSearch}
-                  registerFocus={() => {}}
                 />
               </ListHeader>
             }

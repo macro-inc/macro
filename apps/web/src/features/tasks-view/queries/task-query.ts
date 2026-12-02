@@ -28,6 +28,7 @@ import type {
 import { match } from 'ts-pattern';
 import {
   isTaskDateSort,
+  searchKeepsTaskSort,
   taskPropertySort,
   taskSortDirection,
 } from '../constants';
@@ -149,12 +150,17 @@ function taskSoupSort(options: BuildTaskQueryOptions): TaskSoupSort {
   const primarySort = options.sort[0];
   const requestedSort = primarySort?.id ?? 'updated_at';
   const featureSort =
-    (options.searching || options.nameContains) && isTaskDateSort(requestedSort)
+    (options.searching || options.nameContains) &&
+    !searchKeepsTaskSort(requestedSort)
       ? 'updated_at'
       : requestedSort;
   const propertySort = taskPropertySort(featureSort);
   let sortDirection = SORT_DIRECTIONS[taskSortDirection(featureSort)];
-  if (primarySort?.reversed && !isTaskDateSort(featureSort)) {
+  if (
+    primarySort?.reversed &&
+    featureSort === requestedSort &&
+    !isTaskDateSort(featureSort)
+  ) {
     sortDirection = sortDirection === 'ASC' ? 'DESC' : 'ASC';
   }
   const sortMethod = match(featureSort)

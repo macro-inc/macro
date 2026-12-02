@@ -100,6 +100,35 @@ pub trait OvercommitRepo: Send + Sync {
         host: HostId,
     ) -> impl Future<Output = Result<Vec<ComputerId>, Self::Err>> + Send;
 
+    /// Record when the computer's agent next has something scheduled, as its
+    /// guest reported it; `None` when nothing is.
+    fn set_next_wake(
+        &self,
+        computer_id: ComputerId,
+        at: Option<DateTime<Utc>>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// The host's computers with something scheduled in `[after, before]`:
+    /// relief keeps them awake. One due before `after` is stale (its guest
+    /// stopped reporting) and keeps nothing awake.
+    fn due_by(
+        &self,
+        host: HostId,
+        after: DateTime<Utc>,
+        before: DateTime<Utc>,
+    ) -> impl Future<Output = Result<std::collections::HashSet<ComputerId>, Self::Err>> + Send;
+
+    /// Ask for a wake of each of the host's hibernated computers with
+    /// something scheduled in `[after, before]`, as [`Self::request_wake`]
+    /// does; returns them.
+    fn request_due_wakes(
+        &self,
+        host: HostId,
+        after: DateTime<Utc>,
+        before: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<std::collections::HashSet<ComputerId>, Self::Err>> + Send;
+
     /// Admit a hibernated computer's wake against its host, like a start,
     /// under the host's lock; an admitted computer counts against the host
     /// again at once. Undo with [`Self::mark_hibernated`] if the restore fails.

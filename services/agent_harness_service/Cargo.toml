@@ -31,6 +31,7 @@ path = "src/brain_bench_main.rs"
 required-features = ["brain-bench"]
 
 [dependencies]
+agent_wake = { path = "../../crates/agent_wake" }
 agent_correlation = { path = "../../crates/agent_correlation", features = ["http", "postgres"] }
 clap = { workspace = true }
 computer_id = { workspace = true }
@@ -122,6 +123,9 @@ harnessd_protocol = { workspace = true }
 harnesses = { path = "../../crates/harnesses", default-features = false, features = ["inbound", "outbound", "ports"] }
 user_api_key = { path = "../../crates/user_api_key", features = ["postgres"] }
 agent_credentials = { path = "../../crates/agent_credentials", features = ["postgres"] }
+computer_wake_client = { path = "../../crates/computer_wake_client" }
+teammate_work_log = { path = "../../crates/teammate_work_log", features = ["outbound"] }
+teammate_billing = { path = "../../crates/teammate_billing", features = ["outbound"] }
 hosted_runtimes = { path = "../../crates/hosted_runtimes", default-features = false, features = ["outbound", "ports"] }
 http = { workspace = true }
 http-body-util = { workspace = true }
@@ -131,10 +135,11 @@ import_notion = { path = "../../crates/import_notion" }
 import_linear = { path = "../../crates/import_linear" }
 import_clickup = { path = "../../crates/import_clickup" }
 import_hubspot = { path = "../../crates/import_hubspot" }
+import_attio = { path = "../../crates/import_attio" }
 import_jira = { path = "../../crates/import_jira" }
 import_asana = { path = "../../crates/import_asana" }
 initiative = { path = "../../crates/initiative", default-features = false, features = ["postgres"] }
-jev = { path = "../../crates/jev", features = ["decisions", "outbound"] }
+jev = { path = "../../crates/jev", features = ["batches", "decisions", "outbound"] }
 jsonwebtoken = { workspace = true }
 kafka_util = { path = "../../crates/kafka_util" }
 lexical_client = { path = "../../crates/lexical_client" }

@@ -592,6 +592,35 @@ mod brain_route {
         }
     }
 
+    /// Every stamp the gateway made.
+    #[derive(Default)]
+    struct Stamps(Mutex<Vec<teammate_billing::domain::models::WakeStamp>>);
+
+    impl crate::teammates::WakeStamper for Stamps {
+        fn stamp(
+            &self,
+            stamp: teammate_billing::domain::models::WakeStamp,
+        ) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+            self.0.lock().unwrap().push(stamp);
+            Box::pin(async {})
+        }
+    }
+
+    /// The brain route on `authenticator`, stamping on `wakes`.
+    fn brains_with(
+        authenticator: Arc<dyn BrainAuthenticator>,
+        rollout: BrainRollout,
+        wakes: Arc<Stamps>,
+        tasks: &tokio_util::task::TaskTracker,
+    ) -> AnthropicBrains {
+        AnthropicBrains {
+            authenticator,
+            rollout,
+            wakes,
+            tasks: tasks.clone(),
+        }
+    }
+
     /// Agent teammates on or off for [`CREATOR`], who invited [`AGENT`], and
     /// the other way round for the agent's own account.
     fn rollout_for_creator(on: bool) -> BrainRollout {
@@ -642,7 +671,12 @@ mod brain_route {
         )
         .unwrap();
         if let Some(brains) = brains {
-            state = state.with_brains(brains, rollout);
+            state = state.with_brains(brains_with(
+                brains,
+                rollout,
+                Arc::default(),
+                &tokio_util::task::TaskTracker::new(),
+            ));
         }
         (router(state), usage)
     }
@@ -674,6 +708,59 @@ mod brain_route {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].user.as_ref(), AGENT);
         assert_eq!(events[0].entity, None);
+    }
+
+    #[tokio::test]
+    async fn a_brain_message_is_stamped_on_its_wake_at_its_start_and_its_answers_end() {
+        let (upstream_url, _) = fake_anthropic().await;
+        let stamps = Arc::new(Stamps::default());
+        let tasks = tokio_util::task::TaskTracker::new();
+        let state = GatewayState::new(
+            Arc::new(InMemoryAgentSessionRepo::new()),
+            FixedComputer(None),
+            Arc::new(DisabledAiAdmissionService),
+            Arc::new(RecordingUsage::default()),
+            &upstream_url,
+            "upstream-key",
+        )
+        .unwrap()
+        .with_brains(brains_with(
+            Arc::new(OneAgent),
+            rollout_for_creator(true),
+            Arc::clone(&stamps),
+            &tasks,
+        ));
+        let app = router(state);
+        let wake = uuid::Uuid::now_v7();
+        let mut named = brain_request("mak_agent");
+        named.headers_mut().insert(
+            agent_wake::WAKE_HEADER,
+            HeaderValue::from_str(&wake.to_string()).unwrap(),
+        );
+        let response = app.clone().oneshot(named).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        tasks.close();
+        tasks.wait().await;
+        let seen: Vec<_> = stamps.0.lock().unwrap().iter().map(|s| s.wake.0).collect();
+        assert_eq!(seen, vec![wake, wake]);
+
+        // No header: on no wake, not stamped. A header naming no wake: refused.
+        let response = app
+            .clone()
+            .oneshot(brain_request("mak_agent"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let mut bad = brain_request("mak_agent");
+        bad.headers_mut().insert(
+            agent_wake::WAKE_HEADER,
+            HeaderValue::from_static("not-a-wake"),
+        );
+        let response = app.oneshot(bad).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(stamps.0.lock().unwrap().len(), 2);
     }
 
     #[tokio::test]
@@ -863,7 +950,12 @@ mod brain_route {
             "upstream-key",
         )
         .unwrap()
-        .with_brains(Arc::new(OneAgent), rollout_for_creator(true))
+        .with_brains(brains_with(
+            Arc::new(OneAgent),
+            rollout_for_creator(true),
+            Arc::default(),
+            &tokio_util::task::TaskTracker::new(),
+        ))
         .with_screen_notices(screens);
         router(state)
     }

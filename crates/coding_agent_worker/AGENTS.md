@@ -16,7 +16,7 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   locked by `<config>.lock` while running. Name, ownership, and permission
   bypass live only on the web (Settings → Machines); a file that still
   has `[identity]` or a `scope` in `[credentials]` fails to load with an error
-  naming that page; desktop setup (`macrod service --agent/--workspace`)
+  naming that page; `macrod service --agent/--workspace`
   drops those and the retired `[server]` table instead (`drop_retired_settings`).
 - `src/profiles.rs`: which config a macrod serves. One runtime per config:
   the default one and named profiles at `~/.macrod/profiles/<name>.toml`
