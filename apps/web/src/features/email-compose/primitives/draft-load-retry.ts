@@ -46,26 +46,33 @@ export function createDraftLoadRetry(reload: () => unknown) {
 /**
  * Focuses a composer whose load the user retried once it can be edited: it
  * can mount while editing still waits on draft readers recovering from the
- * same failure. The user's next press or key ends the wait.
+ * same failure. The user's next press or key ends the wait, and focus they
+ * put anywhere is left there, also during a delay the focus itself takes
+ * (`stillWanted`). Focus traps may move focus back onto the skeleton as it
+ * leaves, so a focus change alone does not end the wait.
  */
 export function focusOnceEditable(options: {
   editable: Accessor<boolean>;
-  focus: () => void;
+  focus: (stillWanted: () => boolean) => void;
 }) {
-  let waiting = true;
+  let wanted = true;
+  let started = false;
   const listeners: Array<() => void> = [];
   const stop = () => {
-    waiting = false;
+    wanted = false;
     for (const clear of listeners.splice(0)) clear();
   };
   listeners.push(
     makeEventListener(document, 'pointerdown', stop, true),
     makeEventListener(document, 'keydown', stop, true)
   );
-  createEffect(() => {
-    if (!waiting || !options.editable()) return;
+  const stillWanted = () => {
     const active = document.activeElement;
-    if (!active || active === document.body) options.focus();
-    stop();
+    return wanted && (!active || active === document.body);
+  };
+  createEffect(() => {
+    if (started || !wanted || !options.editable()) return;
+    started = true;
+    if (stillWanted()) options.focus(stillWanted);
   });
 }

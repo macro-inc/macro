@@ -274,15 +274,18 @@ export function createReplyComposer(
   // A pending undo-send restore that belongs to this thread (inline reply
   // remount case). It carries a just-undone send. Consumed below.
   const restoredSnapshot = replyUndo.takePending(undoKey);
-  let mountFocus = takesFocusOnMount({
-    savedReply: draftSeed !== undefined && replyTarget !== undefined,
-    requested: untrack(() => ctx.replyRequest.replyType()) !== undefined,
-    restoredSend: restoredSnapshot !== undefined,
-    desktop: untrack(props.focusAfterReplyRequest),
-  });
-  // A retried load the mount itself leaves unfocused takes the keyboard once
-  // the reply can be edited.
-  const focusWhenEditable = !!props.retriedLoad && !mountFocus;
+  // A retried load takes the keyboard once the reply can be edited, not as it
+  // mounts: editing can still wait on draft readers recovering from the same
+  // failure.
+  const focusWhenEditable = !!props.retriedLoad;
+  let mountFocus =
+    !focusWhenEditable &&
+    takesFocusOnMount({
+      savedReply: draftSeed !== undefined && replyTarget !== undefined,
+      requested: untrack(() => ctx.replyRequest.replyType()) !== undefined,
+      restoredSend: restoredSnapshot !== undefined,
+      desktop: untrack(props.focusAfterReplyRequest),
+    });
 
   // Switching inboxes can move a draft out of the displayed thread. Keep its
   // persisted identity together for subsequent saves, discard, schedule and undo.
@@ -1866,8 +1869,10 @@ export function createReplyComposer(
   if (focusWhenEditable) {
     focusOnceEditable({
       editable: () => editorConnected() && !editingDisabled(),
-      focus: () =>
-        untrack(form.replyType) === 'forward' ? focus.forward() : focus.reply(),
+      focus: (stillWanted) =>
+        untrack(form.replyType) === 'forward'
+          ? focus.forward(stillWanted)
+          : focus.reply(stillWanted),
     });
   }
   const sendUnavailableReason = () => {
