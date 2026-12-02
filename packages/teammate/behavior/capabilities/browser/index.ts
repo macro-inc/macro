@@ -11,10 +11,10 @@ import { fill as fillPrompt } from '../../prompt/fill.ts';
 import { solveCaptcha } from '../captcha/index.ts';
 import type { MailboxContext } from '../mailbox/index.ts';
 import { onPage, type Stepped, type Target } from './browse.ts';
+import type { BrowserContext, Saved, SaveToVault } from './context.ts';
 import { type Outcome, runSubgoal as runFast } from './fast/loop.ts';
 import { beginMail } from './fast/mailbox.ts';
 import { decideThroughMacro, writeThroughMacro } from './fast/platform.ts';
-import type { BrowserContext, Saved, SaveToVault } from './context.ts';
 import docs from './prompt.md' with { type: 'text' };
 
 type Needs = Pick<BrowserContext, 'browser' | 'trace' | 'join' | 'clock'>;
