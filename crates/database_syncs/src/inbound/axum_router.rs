@@ -274,8 +274,8 @@ where
         (status = 401, description = "Missing or invalid credentials", body = ErrorResponse),
         (status = 403, description = "No edit access to the database", body = ErrorResponse),
         (status = 404, description = "The source was not found, or the connection may not read it", body = ErrorResponse),
-        (status = 409, description = "The source is not connected, the id names another sync, or the database changed while the table was made", body = ErrorResponse),
-        (status = 429, description = "The source is rate limiting the connection; retry after `Retry-After`", body = ErrorResponse),
+        (status = 409, description = "The source is not connected; the id names another sync (retry once under a new id); the sync was stopped or its table removed while it was being made; or the database changed while the table was made", body = ErrorResponse),
+        (status = 429, description = "The source is rate limiting the connection, or another create of the same source is in progress; retry after `Retry-After`", body = ErrorResponse),
         (status = 502, description = "The source could not be read", body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )

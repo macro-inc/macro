@@ -164,8 +164,9 @@ export class DatabaseNamespace {
   }
 
   /**
-   * Create a database synced with `source`. It holds one table, and the
-   * first sync runs at once.
+   * Create a database synced with `source`. The new database keeps its
+   * starter table, and the synced table is added beside it; the first sync
+   * runs at once.
    *
    * The database is named after the source, and rows are upserted from it on
    * a schedule, acting as the caller. The sync's `database` is the new
