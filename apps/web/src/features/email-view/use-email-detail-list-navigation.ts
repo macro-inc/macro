@@ -6,7 +6,9 @@ import type {
   EmailThreadCommands,
   EmailThreadListNavigation,
 } from '@app/features/email-thread/context/email-thread-context';
+import { focusRestoredRow } from '@app/features/next-soup/actions/restore-row-focus';
 import { toast } from '@core/component/Toast/Toast';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
 import type { Accessor } from 'solid-js';
 import { useEmailView } from './email-view-context';
@@ -21,7 +23,37 @@ export function useEmailDetailListNavigation(
   const { source, openThread, list } = useEmailView();
   // Beside the list, the reader steps like the list cursor: the cursor moves
   // with it and each step replaces history instead of adding an entry.
-  const inPane = useEmailReaderPane() !== undefined;
+  const pane = useEmailReaderPane();
+  const inPane = pane !== undefined;
+  const rowOf = (threadId: string) =>
+    source
+      .items()
+      .find((item) => item.kind === 'entity' && item.entity.id === threadId)
+      ?.id;
+  // Undo of a done returns after this thread's view has moved on to the next
+  // thread, so it goes through the Email view, which outlives both.
+  const returnToThread = (entity: EntityData) => {
+    if (entity.type !== 'email') return;
+    const thread = { id: entity.id, fallbackName: entity.name };
+    if (!openThread(thread, { replace: inPane })) return;
+    // The done was made in the thread, so the thread takes the keyboard back.
+    pane?.requestFocus(entity.id);
+    fireAndForget(
+      focusRestoredRow({
+        listed: () => rowOf(entity.id),
+        cursor: () => {
+          const key = list.focus.key();
+          return key === undefined ? undefined : String(key);
+        },
+        // As the view does for the thread it opens, once its row is listed.
+        focus: (rowId) => {
+          list.focus.set(rowId, { reason: 'programmatic', force: true });
+          list.selection.setAnchor(rowId);
+        },
+      }),
+      'email-view'
+    );
+  };
   const navigation = useListDetailNavigation<EmailDataSourceItem, EntityData>({
     currentId: threadId,
     source,
@@ -38,10 +70,10 @@ export function useEmailDetailListNavigation(
         openThread(thread);
         return;
       }
-      const row = source
-        .items()
-        .find((item) => item.kind === 'entity' && item.entity.id === entity.id);
-      if (row) list.focus.set(row.id, { reason: 'programmatic' });
+      const rowId = rowOf(entity.id);
+      if (rowId !== undefined) {
+        list.focus.set(rowId, { reason: 'programmatic' });
+      }
       openThread(thread, { replace: true });
     },
     onError: () => toast.failure('Unable to open the next or previous email'),
@@ -64,11 +96,7 @@ export function useEmailDetailListNavigation(
             navigate: false,
             nextEntityId: next?.id,
             navigateBack:
-              current && next
-                ? () => {
-                    navigation.open(current);
-                  }
-                : undefined,
+              current && next ? () => returnToThread(current) : undefined,
           });
           return archived;
         },

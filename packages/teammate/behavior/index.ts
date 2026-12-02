@@ -22,6 +22,7 @@ import {
 } from './capabilities/captcha/index.ts';
 import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
+import { gitCapabilities } from './capabilities/git/index.ts';
 import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
 import { limits, logs } from './capabilities/heartbeat/config.ts';
@@ -238,6 +239,7 @@ export const assistant = (
     .use(peopleHandlers())
     .use(heartbeat)
     .use(heartbeatCapabilities)
+    .use(gitCapabilities)
     .use(selfCapabilities)
     .use(heartbeatHandlers(scheduled))
     .use(tools)
