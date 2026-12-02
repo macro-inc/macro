@@ -298,12 +298,14 @@ export function usePurchaseComputerMutation() {
     gcTime: 0,
     mutationFn: purchaseComputer,
     onSettled: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: computerKeys.list.queryKey }),
-        queryClient.invalidateQueries({
-          queryKey: computerKeys.offer.queryKey,
-        }),
-      ]);
+      // A refusal answers at once; the offer it may have changed reloads
+      // behind it.
+      void queryClient.invalidateQueries({
+        queryKey: computerKeys.offer.queryKey,
+      });
+      await queryClient.invalidateQueries({
+        queryKey: computerKeys.list.queryKey,
+      });
     },
   }));
 }

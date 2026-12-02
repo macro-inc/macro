@@ -88,14 +88,15 @@ export function useTeamAgentsQuery(
 
 async function invalidateAfterAgentChange(teamId: string) {
   // The agent is a team member with its own computer on the subscription,
-  // and that computer is one of the team's harnesses.
+  // and that computer is one of the team's harnesses. The offer it may have
+  // changed reloads behind the answer, so a refusal shows at once.
+  void queryClient.invalidateQueries({ queryKey: computerKeys.offer.queryKey });
   await Promise.all([
     queryClient.invalidateQueries({
       queryKey: teamAgentKeys.list(teamId).queryKey,
     }),
     invalidateTeam(teamId),
     queryClient.invalidateQueries({ queryKey: computerKeys.list.queryKey }),
-    queryClient.invalidateQueries({ queryKey: computerKeys.offer.queryKey }),
     invalidateHarnesses(),
     invalidateAiBillingSummary(),
   ]);
