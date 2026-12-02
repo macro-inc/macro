@@ -193,6 +193,8 @@ export type TasksViewContext = {
       keepActive?: boolean;
     }
   ) => boolean;
+  /** Whether another split already shows the task, so it can't open here. */
+  taskShownElsewhere: (taskId: string) => boolean;
   closeTask: () => void;
   setTab: (tab: TasksTab) => void;
   setFacets: (facets: TasksViewState['facets']) => void;
@@ -832,6 +834,8 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     list,
     registerListActivationHandler,
     openTask,
+    taskShownElsewhere: (taskId: string) =>
+      selectPreview.shownElsewhere(taskSelection(taskId)),
     closeTask,
     setTab: (tab: TasksTab) => runViewNavigation(() => setTabNow(tab)),
     setFacets,

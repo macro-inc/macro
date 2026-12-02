@@ -2201,8 +2201,10 @@ so the view keeps its keys: the arrows and `j`/`k` in the Notifications, Home,
 Chat and Mail lists (Mail with its reading pane), stepping to the next or
 previous thread from a Mail thread or task from the Tasks view (`j`/`k` or the
 header's arrows), and moving on from a done
-(`createPreviewSelectionGuard.focus.test.tsx`). Back and Forward skip such
-entries, as above.
+(`createPreviewSelectionGuard.focus.test.tsx`). From an open thread or task,
+the next step the same way moves past that item, as the lists' cursors do
+(`use-list-detail-navigation.test.ts`). Back and Forward skip such entries, as
+above.
 A list whose detail cannot claim that entity keeps its previous selection and history.
 Opening an entity already in a split focuses that split when activation is
 requested; the sidebar's **Open in new split** also shows a **Content already open** toast.

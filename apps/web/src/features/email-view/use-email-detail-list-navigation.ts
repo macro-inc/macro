@@ -36,7 +36,7 @@ export function useEmailDetailListNavigation(
   threadId: Accessor<string>
 ): EmailThreadListNavigation &
   Pick<ListDetailNavigation<EntityData>, 'navigate'> {
-  const { source, openThread, list } = useEmailView();
+  const { source, openThread, threadShownElsewhere, list } = useEmailView();
   // Beside the list, the reader steps like the list cursor: the cursor moves
   // with it and each step replaces history instead of adding an entry.
   const pane = useEmailReaderPane();
@@ -101,6 +101,7 @@ export function useEmailDetailListNavigation(
       const opened = openThread(thread, { replace: true, keepActive: true });
       if (opened && keepsKeyboard) pane.requestFocus(entity.id);
     },
+    isHeldElsewhere: (entity) => threadShownElsewhere(entity.id),
     onError: () => toast.failure('Unable to open the next or previous email'),
   });
 

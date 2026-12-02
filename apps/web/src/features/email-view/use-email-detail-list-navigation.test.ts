@@ -69,6 +69,7 @@ function setup(
       error: () => undefined,
     },
     openThread: mocks.open,
+    threadShownElsewhere: () => true,
     list: {
       focus: { set: mocks.focus, key: cursor },
       selection: { setAnchor: mocks.setAnchor },
