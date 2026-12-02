@@ -2294,7 +2294,10 @@ approximated views use a short **≈** suffix; never parse user-visible view nam
 to infer typed view state.
 Desktop shows every import run in the corner's import tray
 (`features/import-jobs`, in `ToastRegion`), independent of the import dialog
-and never on phones. Its backend-free check is
+and never on phones. A row's Dismiss and the system status banner's close
+button cancel only the focus move of their mouse press, as a notice's × does:
+the click still closes them, and the keyboard stays where it was instead of
+falling to the page as they unmount. The tray's backend-free check is
 `bunx playwright test --config src/features/import-jobs/browser-test/playwright.config.ts`.
 
 ### Agent backend hosting
