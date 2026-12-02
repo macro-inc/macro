@@ -620,6 +620,35 @@ impl AccessRepository for PgAccessRepository {
         )
     }
 
+    #[tracing::instrument(err, skip_all, fields(database_count = database_ids.len(), source_id_count = tracing::field::Empty))]
+    async fn get_databases_access(
+        &self,
+        database_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<std::collections::HashMap<Uuid, AccessLevel>, AccessError> {
+        if database_ids.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        Ok(
+            queries::database_access::get_databases_access(&self.pool, database_ids, &source_ids)
+                .await?,
+        )
+    }
+
+    #[tracing::instrument(err, skip_all, fields(form_count = form_ids.len(), source_id_count = tracing::field::Empty))]
+    async fn get_forms_access(
+        &self,
+        form_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<std::collections::HashMap<Uuid, AccessLevel>, AccessError> {
+        if form_ids.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        Ok(queries::form_access::get_forms_access(&self.pool, form_ids, &source_ids).await?)
+    }
+
     #[tracing::instrument(err, skip(self, user_id), fields(source_id_count = tracing::field::Empty))]
     async fn get_scheduled_action_access(
         &self,
