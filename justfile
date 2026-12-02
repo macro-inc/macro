@@ -130,6 +130,7 @@ import 'tooling/just/local_stack.just'
 import 'tooling/just/xtask.just'
 import 'tooling/just/check.just'
 import 'tooling/just/rust.just'
+import 'tooling/just/teammate_broadcast.just'
 
 # Sets up local database
 setup_local_dbs:

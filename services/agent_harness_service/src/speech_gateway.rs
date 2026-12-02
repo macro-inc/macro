@@ -270,6 +270,7 @@ async fn open(
         Err(refusal) => {
             let outcome = match refusal {
                 BrainRefusal::Held { .. } => "agent_held",
+                BrainRefusal::Stopped => "teammate_stopped",
                 _ => "unauthorized",
             };
             return refusal.with_retry_after(refused(refusal.status(), outcome));

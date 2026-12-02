@@ -866,6 +866,12 @@ impl BootStubEnv {
             "15000".into(),
         );
         env.insert("AI_USAGE_OVERAGE_MARKUP_PERCENT".into(), "25".into());
+        // The harness refuses to boot without a sender of teammate
+        // broadcasts; a local stack's is the local staff placeholder.
+        env.insert(
+            "TEAMMATE_BROADCAST_SENDERS".into(),
+            "macro|local-ops@macro.com".into(),
+        );
         // Browser clients exchange FusionAuth sessions for Macro API tokens
         // for actions such as enabling CRM. Both issuance and validation need
         // the same usable local key pair, even without Doppler.

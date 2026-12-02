@@ -620,6 +620,11 @@ impl Rejection {
                 "agent_held",
                 "a person is driving this agent's computer; retry after they hand it back",
             ),
+            BrainRefusal::Stopped => (
+                "permission_error",
+                "teammate_stopped",
+                "Macro staff stopped this teammate; do nothing until they resume it",
+            ),
         };
         let retry_after = match refusal {
             BrainRefusal::Held { retry_after } => Some(retry_after),
