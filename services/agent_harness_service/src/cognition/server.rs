@@ -806,13 +806,13 @@ pub async fn build(
             Arc::new(import_jira::client::JiraConnections::new(Arc::clone(
                 &connections,
             ))),
-            Arc::new(import_asana::outbound::client::AsanaConnections::new(
-                Arc::clone(&connections),
-            )),
+            Arc::new(import_asana::client::AsanaConnections::new(Arc::clone(
+                &connections,
+            ))),
         )
-        .with_clickup(Arc::new(
-            import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),
-        ))
+        .with_clickup(Arc::new(import_clickup::client::ClickupConnections::new(
+            Arc::clone(&connections),
+        )))
         .with_import_rollout(agent_tools::import_rollout(
             side_effect_clients.feature_flags.clone(),
         ))

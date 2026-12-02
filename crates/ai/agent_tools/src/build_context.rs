@@ -737,13 +737,13 @@ pub async fn build_tool_service_context_from_env(
                 Arc::new(import_jira::client::JiraConnections::new(Arc::clone(
                     &connections,
                 ))),
-                Arc::new(import_asana::outbound::client::AsanaConnections::new(
-                    Arc::clone(&connections),
-                )),
+                Arc::new(import_asana::client::AsanaConnections::new(Arc::clone(
+                    &connections,
+                ))),
             )
-            .with_clickup(Arc::new(
-                import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),
-            ))
+            .with_clickup(Arc::new(import_clickup::client::ClickupConnections::new(
+                Arc::clone(&connections),
+            )))
             .with_import_rollout(import_rollout(side_effect_clients.feature_flags.clone()))
             .with_notion_connections(Arc::new(
                 import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),

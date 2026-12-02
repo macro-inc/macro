@@ -3,14 +3,11 @@ use connectors::ApiResponse;
 use connectors::fake::{FakeConnection, FakeConnectors};
 use http::StatusCode;
 use serde_json::json;
-#[path = "../../../../import_tracker/test_support.rs"]
+#[path = "../../../import_tracker/test_support.rs"]
 mod support;
 
 fn fixture(name: &str) -> Value {
-    let path = format!(
-        "{}/src/outbound/client/fixtures/{name}",
-        env!("CARGO_MANIFEST_DIR")
-    );
+    let path = format!("{}/src/client/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
