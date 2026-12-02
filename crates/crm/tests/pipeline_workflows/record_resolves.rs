@@ -202,3 +202,79 @@ async fn recorded_records_resolve_to_what_they_are_now(pool: PgPool) {
         assert!(moved.team_changed(), "{moved:?}");
     }
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_resume_whose_pipeline_stays_locked_is_contended_and_retriable(pool: PgPool) {
+    let Fixture {
+        pipelines,
+        crm,
+        access,
+        globex,
+        ..
+    } = fixture(&pool).await;
+    let workflows = Arc::new(Workflows::new(pipelines, crm.clone(), access.clone()));
+    let imports = CrmRecordImports::new(crm, access.clone(), workflows);
+    let owner = viewer(OWNER);
+    let team = access
+        .get_user_team(&owner.user_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .team_id;
+    let request = || ImportRequest {
+        team_id: team,
+        id: Uuid::now_v7(),
+    };
+    let pipeline = made(
+        imports
+            .create_deal_pipeline(&owner, "Imported deals", &["Open".into()], request())
+            .await
+            .unwrap(),
+    );
+    let entry = made(
+        imports
+            .add_deal_entry(
+                &owner,
+                pipeline,
+                &ImportedDeal {
+                    company: globex,
+                    name: "Renewal".into(),
+                    stage: None,
+                    outcome: ImportedOutcome::Open,
+                    amount: None,
+                    close_date: None,
+                    owner: None,
+                    link: "https://crm.example.com/1".into(),
+                },
+                request(),
+            )
+            .await
+            .unwrap(),
+    );
+    // A pipeline write holds the row past the resume's five-second lock
+    // timeout: it is released only once the resume has answered.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM crm_pipeline_entities WHERE id = $1 FOR NO KEY UPDATE",
+        pipeline
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+
+    let resumed = imports
+        .resolve(
+            &owner,
+            team,
+            ImportTarget::DealEntry {
+                pipeline,
+                row: entry,
+            },
+        )
+        .await;
+    held.rollback().await.unwrap();
+
+    let error = resumed.unwrap_err();
+    assert_eq!(error.import_error_kind(), "contended", "{error:?}");
+    assert!(!error.team_changed());
+}

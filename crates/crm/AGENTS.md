@@ -72,7 +72,8 @@ tools/HTTP/GraphQL surfaces over them.
   after the team row. A lock timeout or deadlock (55P03,
   40P01) on the import statements wrapped for it (the member locks, the
   company, contact and pipeline stamps, the deal's team, pipeline and
-  receipt locks, and completion's locks and update) is `Contended`; other
+  receipt locks, completion's locks and update, and the pipeline read lock
+  of an import's resume, `lock_live_for_import`) is `Contended`; other
   import statements, the deal's stamp among them, fail as storage errors.
   A made receipt is resolved as a
   replay before this call's input is validated; otherwise the request is

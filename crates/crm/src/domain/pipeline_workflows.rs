@@ -445,9 +445,11 @@ where
     ) -> Result<bool, WorkflowError> {
         let id = RowId::from_uuid(row);
         // Trashed after the pipeline was read, its row read finds it gone.
-        let rows = match self.pipelines.read_rows(view, &[id]).await {
+        let rows = match self.pipelines.read_import_rows(view, &[id]).await {
             Ok(rows) => rows,
             Err(PipelineError::NotFound) => return Ok(false),
+            // Contended keeps its CRM classification for the import.
+            Err(PipelineError::Crm(error)) => return Err(error.into()),
             Err(error) => return Err(error.into()),
         };
         Ok(rows.iter().any(|stored| stored.row_id == id))
