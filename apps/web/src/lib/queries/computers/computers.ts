@@ -305,9 +305,12 @@ export function usePurchaseComputerMutation() {
     onSettled: async () => {
       // A refusal answers at once; the offer it may have changed reloads
       // behind it.
-      void queryClient.invalidateQueries({
-        queryKey: computerKeys.offer.queryKey,
-      });
+      fireAndForget(
+        queryClient.invalidateQueries({
+          queryKey: computerKeys.offer.queryKey,
+        }),
+        'macro-computers'
+      );
       await queryClient.invalidateQueries({
         queryKey: computerKeys.list.queryKey,
       });
