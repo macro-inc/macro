@@ -201,9 +201,15 @@ const runSolver = (needs: Needs, runId: string): Promise<RunOutcome> =>
           timeoutMs: config.runLimitMs + backstopMs,
         }
       );
+      const exitedAt = Date.now();
       span.set('captcha.opencode_exit', ran.code);
       const attempts = recorded(await readOrMissing(record));
       span.set('captcha.attempts', attempts.length);
+      // OpenCode's own time after the last tool answered (its next model
+      // turn and exit): no span of ours covers it, so it is measured here.
+      const answeredAt = attempts.at(-1)?.answeredAt;
+      if (answeredAt !== undefined)
+        span.set('captcha.after_last_tool_ms', exitedAt - answeredAt);
       const outcome = bestOutcome(attempts);
       if (outcome !== undefined) return outcome;
       // An owner who took the screen mid-run holds the run's brain calls, so

@@ -58,12 +58,15 @@ impl BrainCallers for Callers {
     }
 }
 
+/// Where each claim's settling is reported: delivered, and the claims.
+type Settled = tokio::sync::mpsc::UnboundedSender<(bool, Vec<u32>)>;
+
 /// Hands out its pending notices once and says how each claim settled.
 #[derive(Default)]
 struct Notices {
     pending: Mutex<Vec<u32>>,
     claimed: Mutex<u32>,
-    settled: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(bool, Vec<u32>)>>>,
+    settled: Mutex<Option<Settled>>,
 }
 
 impl ScreenNotices for Notices {
@@ -157,6 +160,12 @@ enum Answer {
     BrokenBody,
     /// A whole JSON answer served at a tier Macro has no price for.
     Flex,
+    /// Half a JSON body; `headed` fires when the rest is asked for, which
+    /// comes once `release` fires.
+    HeldBody {
+        headed: Arc<tokio::sync::Notify>,
+        release: Arc<tokio::sync::Notify>,
+    },
 }
 
 async fn fake_openai(answer: Answer) -> (String, Arc<Mutex<Vec<Seen>>>) {
@@ -227,6 +236,22 @@ async fn fake_openai(answer: Answer) -> (String, Arc<Mutex<Vec<Seen>>>) {
                         StatusCode::OK,
                         "application/json",
                         Body::from_stream(broken),
+                    )
+                }
+                Answer::HeldBody { headed, release } => {
+                    let head = Bytes::from_static(&UPSTREAM_JSON.as_bytes()[..20]);
+                    let rest = Bytes::from_static(&UPSTREAM_JSON.as_bytes()[20..]);
+                    let tail = futures::stream::once(async move {
+                        headed.notify_one();
+                        release.notified().await;
+                        Ok::<_, std::io::Error>(rest)
+                    });
+                    (
+                        StatusCode::OK,
+                        "application/json",
+                        Body::from_stream(
+                            futures::stream::once(std::future::ready(Ok(head))).chain(tail),
+                        ),
                     )
                 }
                 Answer::Flex => (
@@ -527,12 +552,41 @@ async fn a_caller_that_hangs_up_mid_stream_still_pays_for_the_whole_answer() {
     assert!(!first.is_empty());
     drop(body);
 
-    // The pump hears of the hang-up with the next chunk: the notices go
-    // back, and the rest is drained for its usage.
-    release.notify_one();
+    // The notices go back while the provider is still quiet, and the rest
+    // is drained for its usage.
     assert_eq!(rig.settled.recv().await.unwrap(), (false, vec![7]));
+    release.notify_one();
     let event = rig.usage.recv().await.unwrap();
     assert_eq!(event.model, "gpt-6.2-sol");
+    let observed = rig.finals.recv().await.unwrap();
+    assert_eq!(observed.outcome, ProviderOutcome::Succeeded);
+}
+
+#[tokio::test]
+async fn a_caller_that_hangs_up_before_a_whole_answer_came_still_pays_for_it() {
+    let headed = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let mut rig = rig(
+        Answer::HeldBody {
+            headed: headed.clone(),
+            release: release.clone(),
+        },
+        None,
+        Vec::new(),
+    )
+    .await;
+
+    let call = tokio::spawn(rig.router.clone().oneshot(request(json!({
+        "model": "gpt-6-luna",
+        "input": "hi",
+    }))));
+    headed.notified().await;
+    call.abort();
+    assert!(call.await.unwrap_err().is_cancelled());
+
+    release.notify_one();
+    let event = rig.usage.recv().await.unwrap();
+    assert_eq!(event.model, "gpt-6-luna");
     let observed = rig.finals.recv().await.unwrap();
     assert_eq!(observed.outcome, ProviderOutcome::Succeeded);
 }

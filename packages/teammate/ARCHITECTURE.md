@@ -27,6 +27,7 @@ behavior/
   events/sources/<area>.ts     where events come from
   events/handlers/<area>.ts    what happens when one fires
   prompt/                      the charter (`charter.ts`, `charter/*.md`) and `fill`
+  redaction/                   secrets masked out of what the agent sees and records
   capabilities/<area>/         what the agent can do, its prompts (`*.md`), and all of the area's logic
 ```
 
@@ -38,7 +39,6 @@ agent.json                     who it is in Macro, who owns it, the name it comm
 AGENT.md                       the owner's standing instructions, part of the charter
 config/                        data it reads: screen.json (tuned by the agent), persona.json (from the invite)
 capabilities/<name>/index.ts   its own capabilities, exporting `capability`, in its catalog beside these
-secrets.enc.json, .sops.yaml   a self-hosted agent's credentials (SOPS, age); hosted ones come from enrollment
 state/
   memory/<owner>/              committed: what the agent knows, and its durable records
   private/<owner>/             committed: people, their messages, screenshots
@@ -170,6 +170,11 @@ keep the same rules as this package's code.
   environment (`behavior/context/children.ts`), never this process's. Only
   the agent's own process can read one; in a script's process `get` refuses.
   A hosted agent's credentials are its enrollment's and can't be `set`.
+- **What the agent sees or records is masked** (`behavior/redaction`:
+  known token shapes and long random strings): browser snapshots, script
+  results, other tools' output (not a file's content, which may be written
+  back), `log.event` entries and span attributes. It is best effort, not a
+  reason to print a secret.
 - **State by bucket.** Choose the bucket by what the data is; anything about
   a person or from a person is `private`. One writer per file. Whole-file
   writes go through `disk.write` (atomic).

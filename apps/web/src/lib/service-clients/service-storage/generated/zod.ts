@@ -91374,7 +91374,8 @@ export const discardTimerBody = zod
 
 /**
  * @summary Start timing a task. A timer running on another task stops and is saved in
-the same call, unless it ran past the limit (`timer_over_limit`).
+the same call, or is dropped when it ran under half a minute, unless it ran
+past the limit (`timer_over_limit`).
  */
 export const startTimerBody = zod
   .object({
@@ -91479,9 +91480,10 @@ export const startTimerResponse = zod
   .describe('A started timer, and the entry saved for the timer it replaced.');
 
 /**
- * @summary Stop the caller's timer and save its entry. A timer past the limit needs
-`endedAt` or `logAll`. Stopping a timer that already stopped returns its
-entry; one that was discarded returns `logged: null`.
+ * @summary Stop the caller's timer and save its entry; one that ran under half a minute
+saves none. A timer past the limit needs `endedAt` or `logAll`. Stopping a
+timer that already stopped returns its entry; one that was discarded returns
+`logged: null`.
  */
 export const stopTimerBody = zod
   .object({
@@ -91568,7 +91570,9 @@ export const stopTimerResponse = zod
       ])
       .optional(),
   })
-  .describe('The entry a stop saved, or none when the timer was discarded.');
+  .describe(
+    'The entry a stop saved; none when the timer was discarded or ran under half a minute.'
+  );
 
 /**
  * @summary List the caller's API keys.

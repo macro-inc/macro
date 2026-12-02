@@ -1,13 +1,20 @@
 import { parseLocalDate } from '@core/util/local-date';
-import { addDays, startOfDay } from 'date-fns';
-import type { CalendarEvent } from '../types';
+import { addDays, startOfDay, startOfWeek } from 'date-fns';
+import type { CalendarEvent, CalendarWeekStart } from '../types';
 
 const AGENDA_WINDOW_DAYS = 14;
 const AGENDA_MOUNTED_WINDOWS = 5;
 
 /** End-exclusive local-day window; date arithmetic follows DST. */
-export function agendaWindow(anchor: Date, index: number) {
-  const start = addDays(startOfDay(anchor), index * AGENDA_WINDOW_DAYS);
+export function agendaWindow(
+  anchor: Date,
+  index: number,
+  weekStartsOn: CalendarWeekStart
+) {
+  const start = addDays(
+    startOfWeek(anchor, { weekStartsOn }),
+    index * AGENDA_WINDOW_DAYS
+  );
   return { start, end: addDays(start, AGENDA_WINDOW_DAYS) };
 }
 
