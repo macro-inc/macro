@@ -1,6 +1,9 @@
 import { ContentLoading } from '@app/components/app/ContentLoading';
 import {
+  ArtifactGalleryIcon,
   RailArtifactIcon,
+  useArtifactGalleryEntry,
+  useOpenArtifactGallery,
   useOpenRailArtifact,
   useRailArtifactPins,
 } from '@app/features/block-artifact/components/rail-pins';
@@ -64,6 +67,8 @@ function MoreViewsDrawer(props: {
   // they are rows here, after the views the dock hides.
   const artifactPins = useRailArtifactPins();
   const openArtifact = useOpenRailArtifact();
+  const artifactGallery = useArtifactGalleryEntry();
+  const openGallery = useOpenArtifactGallery();
   let customizeButton: HTMLButtonElement | undefined;
 
   return (
@@ -170,8 +175,18 @@ function MoreViewsDrawer(props: {
                       </MobileDrawer.Close>
                     )}
                   </For>
-                  <Show when={artifactPins().length > 0}>
+                  <Show when={artifactGallery() || artifactPins().length > 0}>
                     <div class="-mx-1 h-px shrink-0 bg-edge" />
+                    <Show when={artifactGallery()}>
+                      <MobileDrawer.Close
+                        as={MobileDrawer.Item}
+                        aria-label={t('artifacts.gallery')}
+                        onClick={() => openGallery()}
+                      >
+                        <ArtifactGalleryIcon class="size-4 shrink-0" />
+                        <span>{t('artifacts.gallery')}</span>
+                      </MobileDrawer.Close>
+                    </Show>
                     <For each={artifactPins()}>
                       {(pin) => (
                         <MobileDrawer.Close

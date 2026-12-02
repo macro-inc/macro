@@ -1,15 +1,17 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { useCurrentTeamQuery } from '@queries/team/teams';
 import type { RefreshesResponse } from '@service-storage/generated/schemas/refreshesResponse';
 import type { RefreshResponse } from '@service-storage/generated/schemas/refreshResponse';
 import type { SharedReadResponse } from '@service-storage/generated/schemas/sharedReadResponse';
 import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
-import { Button } from '@ui';
+import { Button, ToggleSwitch } from '@ui';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { useArtifact } from '../queries/artifact';
 import { useViewerConsent } from '../queries/consent';
+import { useGalleryListing, useSetGalleryListing } from '../queries/gallery';
 import { useRefreshActions, useRefreshes } from '../queries/refresh';
 import {
   sharesData,
@@ -275,6 +277,48 @@ function RefreshRow(props: {
 }
 
 /**
+ * The owner's switch for listing the artifact in their team's gallery, which
+ * shares it with the team at Can view. It says what the team will see when
+ * the artifact shares data.
+ */
+function GallerySection(props: { documentId: string; sharesData: boolean }) {
+  const listing = useGalleryListing(
+    () => props.documentId,
+    () => true
+  );
+  const setListing = useSetGalleryListing();
+  const listed = () =>
+    setListing.isPending
+      ? (setListing.variables?.listed ?? false)
+      : listing.isSuccess && listing.data;
+
+  return (
+    <section
+      aria-label={t('artifactAccess.galleryHeading')}
+      class="flex flex-col gap-2 border-t border-edge-muted pt-3"
+    >
+      <h3 class="text-xs text-ink-muted">
+        {t('artifactAccess.galleryHeading')}
+      </h3>
+      <ToggleSwitch
+        label={t('artifactAccess.galleryListed')}
+        size="md"
+        checked={listed()}
+        disabled={!listing.isSuccess || setListing.isPending}
+        onChange={(checked) =>
+          setListing.mutate({ documentId: props.documentId, listed: checked })
+        }
+      />
+      <p class="text-ink-muted">
+        {props.sharesData
+          ? t('artifactAccess.galleryBodyData')
+          : t('artifactAccess.galleryBody')}
+      </p>
+    </section>
+  );
+}
+
+/**
  * The share dialog's Access tab for an artifact: that the page uses each
  * viewer's own access, its own data, and the reads its owner shares through
  * it. It never lists the calls a page makes; Macro does not know them.
@@ -285,6 +329,7 @@ export function ArtifactAccessTab(props: { documentId: string }) {
   const refreshData = () => (refreshes.isSuccess ? refreshes.data : undefined);
   const artifact = useArtifact(() => props.documentId);
   const consent = useViewerConsent(() => props.documentId);
+  const team = useCurrentTeamQuery(() => true);
   const [failed, setFailed] = createSignal(false);
 
   const data = () => (overview.isSuccess ? overview.data : undefined);
@@ -359,6 +404,13 @@ export function ArtifactAccessTab(props: { documentId: string }) {
           )}
         </Show>
       </section>
+      {/* A gallery is a team's: an owner on no team has none to list in. */}
+      <Show when={data()?.callerIsOwner && team.isSuccess && team.data}>
+        <GallerySection
+          documentId={props.documentId}
+          sharesData={!!ownDatabase() || sharesData(data())}
+        />
+      </Show>
       <section
         aria-label={t('artifactAccess.sharedDataHeading')}
         class="flex flex-col gap-2 border-t border-edge-muted pt-3"

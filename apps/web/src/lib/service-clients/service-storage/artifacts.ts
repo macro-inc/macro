@@ -7,6 +7,9 @@ import type { ApproveSharedReadRequest } from './generated/schemas/approveShared
 import type { ArtifactConsentResponse } from './generated/schemas/artifactConsentResponse';
 import type { ArtifactConsentStateResponse } from './generated/schemas/artifactConsentStateResponse';
 import type { ArtifactCredentialResponse } from './generated/schemas/artifactCredentialResponse';
+import type { ArtifactGalleryEntryResponse } from './generated/schemas/artifactGalleryEntryResponse';
+import type { ArtifactGalleryListing } from './generated/schemas/artifactGalleryListing';
+import type { ArtifactGalleryResponse } from './generated/schemas/artifactGalleryResponse';
 import type { ArtifactRailPinResponse } from './generated/schemas/artifactRailPinResponse';
 import type { ArtifactRailPinsResponse } from './generated/schemas/artifactRailPinsResponse';
 import type { ArtifactReportDecision } from './generated/schemas/artifactReportDecision';
@@ -21,6 +24,7 @@ import type { ExposingArtifactsResponse } from './generated/schemas/exposingArti
 import type { RefreshesResponse } from './generated/schemas/refreshesResponse';
 import type { RefreshPreviewResponse } from './generated/schemas/refreshPreviewResponse';
 import type { RefreshResponse } from './generated/schemas/refreshResponse';
+import type { RemixArtifactRequest } from './generated/schemas/remixArtifactRequest';
 import type { ReportArtifactRequest } from './generated/schemas/reportArtifactRequest';
 import type { RestoreArtifactVersionRequest } from './generated/schemas/restoreArtifactVersionRequest';
 import type { ReviewArtifactReportsRequest } from './generated/schemas/reviewArtifactReportsRequest';
@@ -63,6 +67,9 @@ export type ArtifactCredential = ArtifactCredentialResponse;
 
 /** An artifact on the person's sidebar rail. */
 export type ArtifactRailPin = ArtifactRailPinResponse;
+
+/** One artifact in the team gallery. */
+export type ArtifactGalleryEntry = ArtifactGalleryEntryResponse;
 
 /**
  * The `/artifacts` routes the web app uses: the artifact block, its runtime,
@@ -165,6 +172,32 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
       return await fetch(`${base(documentId)}/pin`, {
         method: 'DELETE',
       });
+    },
+    /** Remix the artifact into a new one the caller owns. */
+    async remix(documentId: string, request: RemixArtifactRequest) {
+      return await fetch<ArtifactResponse>(`${base(documentId)}/remix`, {
+        method: 'POST',
+        body: JSON.stringify(request),
+      });
+    },
+    /** The caller's team's gallery: listed artifacts they can open. */
+    async gallery() {
+      return await fetch<ArtifactGalleryResponse>('/artifacts/gallery');
+    },
+    /** Whether the artifact is listed in its team's gallery; its owner only. */
+    async galleryListing(documentId: string) {
+      return await fetch<ArtifactGalleryListing>(`${base(documentId)}/gallery`);
+    },
+    /** List or unlist the artifact in its team's gallery; its owner only. */
+    async setGalleryListing(documentId: string, listed: boolean) {
+      const request: ArtifactGalleryListing = { listed };
+      return await fetch<ArtifactGalleryListing>(
+        `${base(documentId)}/gallery`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(request),
+        }
+      );
     },
     /** Save `version` again as the newest version. */
     async restore(

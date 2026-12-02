@@ -1,5 +1,6 @@
 import {
   RailArtifactPins,
+  useArtifactGalleryEntry,
   useRailArtifactPins,
 } from '@app/features/block-artifact/components/rail-pins';
 import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
@@ -73,6 +74,7 @@ export const SidebarRail = () => {
   const unread = useNavigationUnread();
   const [calendarPreferences] = useCalendarPreferences();
   const artifactPins = useRailArtifactPins();
+  const artifactGallery = useArtifactGalleryEntry();
 
   // The nav and the spacer under More share the rail's free height: the
   // spacer (flex-basis 0) only takes what the nav leaves, and an overflowing
@@ -174,7 +176,7 @@ export const SidebarRail = () => {
 
       <MoreMenu gates={gates()} overflowItems={overflowItems()} />
 
-      <RailArtifactPins pins={artifactPins()} />
+      <RailArtifactPins pins={artifactPins()} gallery={artifactGallery()} />
 
       <div ref={spacer} class="min-h-0 flex-1" />
 

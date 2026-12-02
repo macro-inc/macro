@@ -1474,6 +1474,40 @@ export const listArtifactsExposingDatabaseResponse = zod
   .describe('`GET \/artifacts\/databases\/{database_id}\/exposing`.');
 
 /**
+ * @summary The caller's team's gallery: the artifacts its members listed that the
+caller can open, most recently saved first.
+ */
+export const getArtifactGalleryResponseArtifactsItemCurrentVersionMin = 0;
+
+export const getArtifactGalleryResponseArtifactsItemRemixCountMin = 0;
+
+export const getArtifactGalleryResponse = zod
+  .object({
+    artifacts: zod
+      .array(
+        zod
+          .object({
+            currentVersion: zod
+              .number()
+              .min(getArtifactGalleryResponseArtifactsItemCurrentVersionMin),
+            documentId: zod.string().describe('The artifact document.'),
+            name: zod.string().describe('Its name.'),
+            ownerId: zod.string().describe("Its owner's user id."),
+            remixCount: zod
+              .number()
+              .min(getArtifactGalleryResponseArtifactsItemRemixCountMin)
+              .describe('How many artifacts were remixed from it.'),
+            updatedAt: zod.iso
+              .datetime({})
+              .describe('When that version was saved.'),
+          })
+          .describe('One artifact in the team gallery.')
+      )
+      .describe('Most recently saved first.'),
+  })
+  .describe('`GET \/artifacts\/gallery`.');
+
+/**
  * @summary The artifacts on the caller's rail that they can still open.
  */
 export const listArtifactRailPinsResponse = zod
@@ -1585,6 +1619,8 @@ export const getArtifactResponseCurrentDeclaresRefreshGapSecondsMin = 0;
 export const getArtifactResponseCurrentFilesSizeMin = 0;
 
 export const getArtifactResponseCurrentNumberMin = 0;
+
+export const getArtifactResponseRemixedFromVersionMin = 0;
 
 export const getArtifactResponse = zod
   .object({
@@ -1767,6 +1803,20 @@ export const getArtifactResponse = zod
       ),
     documentId: zod.string().describe('The artifact document.'),
     name: zod.string().describe('Its name.'),
+    remixedFrom: zod.union([
+      zod.null(),
+      zod
+        .object({
+          documentId: zod
+            .string()
+            .nullable()
+            .describe(
+              'The artifact it was copied from; `null` once that one is deleted.'
+            ),
+          version: zod.number().min(getArtifactResponseRemixedFromVersionMin),
+        })
+        .describe('The artifact and version a remix was copied from.'),
+    ]),
   })
   .describe('An artifact and the version it serves.');
 
@@ -5304,6 +5354,42 @@ export const applyArtifactDatabaseOpsResponse = zod
   .describe('What each op of a batch did.');
 
 /**
+ * @summary Whether the artifact is listed in its team's gallery. Its recorded owner
+only.
+ */
+export const getArtifactGalleryListingParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+export const getArtifactGalleryListingResponse = zod
+  .object({
+    listed: zod.boolean().describe('It is listed.'),
+  })
+  .describe("Whether an artifact is listed in its team's gallery.");
+
+/**
+ * @summary List or unlist the artifact in its team's gallery. Its recorded owner, a
+person in the app, only. Listing shares it with the owner's team at Can
+view when the team had no share of it; unlisting removes a share listing
+made, while it is still Can view.
+ */
+export const setArtifactGalleryListingParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+export const setArtifactGalleryListingBody = zod
+  .object({
+    listed: zod.boolean().describe('It is listed.'),
+  })
+  .describe("Whether an artifact is listed in its team's gallery.");
+
+export const setArtifactGalleryListingResponse = zod
+  .object({
+    listed: zod.boolean().describe('It is listed.'),
+  })
+  .describe("Whether an artifact is listed in its team's gallery.");
+
+/**
  * @summary Pin the artifact to the caller's rail. Anyone who can open it can pin it;
 pinning it again changes nothing.
  */
@@ -5664,6 +5750,25 @@ export const revokeArtifactRefreshParams = zod.object({
   document_id: zod.string().describe('The artifact document'),
   name: zod.string().describe("The refresh's name"),
 });
+
+/**
+ * @summary Remix an artifact: a new one the caller owns, link sharing off, whose
+version 1 is the current version's files and declarations. Its own
+database, when the original keeps one, is an empty copy of that one's
+structure. Approvals, data, consents and sharing stay with the original.
+ */
+export const remixArtifactParams = zod.object({
+  document_id: zod.string().describe('The artifact to remix'),
+});
+
+export const remixArtifactBody = zod
+  .object({
+    name: zod
+      .string()
+      .nullish()
+      .describe('The new artifact\'s name; \"<name> remix\" when omitted.'),
+  })
+  .describe('`POST \/artifacts\/{document_id}\/remix`.');
 
 /**
  * @summary "Report this page": a visitor's report of a public page, for the owner's

@@ -36,6 +36,10 @@ const ForYouRouteView = lazyNamed(
   () => import('@app/features/suggestions/route-views'),
   'ForYouRouteView'
 );
+const ArtifactGalleryRouteView = lazyNamed(
+  () => import('@app/features/block-artifact/gallery-route-view'),
+  'ArtifactGalleryRouteView'
+);
 const PasswordsRouteView = lazyNamed(
   () => import('@app/features/passwords/route-views'),
   'PasswordsRouteView'
@@ -326,6 +330,7 @@ registerComponent(
   () => <PasswordsRouteView />,
   () => composableLayout()
 );
+registerComponent('artifact-gallery', () => <ArtifactGalleryRouteView />);
 registerComponent(
   'notifications',
   () => <NotificationsRouteView />,

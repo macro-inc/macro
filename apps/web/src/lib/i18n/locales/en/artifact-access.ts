@@ -8,6 +8,13 @@ export default {
   withdrawConsent: 'Stop letting it act as me',
   allowConsent: 'Let it act as me',
   ownData: 'Its own data',
+  galleryHeading: 'Team gallery',
+  galleryListed: 'List in your team’s gallery',
+  galleryBody:
+    'Your team can find this artifact in the gallery and remix it into their own. Listing shares it with your team at Can view.',
+  galleryBodyData:
+    'Listing shares it with your team at Can view, so everyone on your team also sees its own data and the reads you share through it.',
+  galleryFailed: 'Couldn’t change the gallery listing.',
   ownDataNone: 'This artifact keeps no data of its own.',
   openOwnDatabase: 'Open its database',
   sharedDataHeading: 'Data this page shares',

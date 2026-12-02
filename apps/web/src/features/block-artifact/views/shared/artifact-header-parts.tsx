@@ -1,10 +1,12 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import type { BlockTool } from '@components/app/block-tool';
 import type { FileOperation } from '@components/app/split-layout/components/SplitFileMenu';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useBlockId } from '@core/block';
 import { getShareDrawerRecipientInput } from '@core/component/TopBar/ShareButton';
 import IconShared from '@icon/share.svg';
 import ClockCounterClockwise from '@icon/system/regular/clock-counter-clockwise.svg';
+import GitFork from '@icon/system/regular/git-fork.svg';
 import PushPin from '@icon/system/regular/push-pin.svg';
 import PushPinSlash from '@icon/system/regular/push-pin-slash.svg';
 import Stack from '@icon/system/regular/stack.svg';
@@ -14,6 +16,7 @@ import { createMemo } from 'solid-js';
 import type { ArtifactSelection } from '../../primitives/create-artifact-selection';
 import { useArtifactShare } from '../../primitives/use-artifact-share';
 import { useArtifact, useArtifactVersions } from '../../queries/artifact';
+import { useRemixArtifact } from '../../queries/gallery';
 import { useArtifactPins, useToggleArtifactPin } from '../../queries/pins';
 import { useRefreshes, waitingRefreshCount } from '../../queries/refresh';
 import { useSharedReads, waitingCount } from '../../queries/shared-reads';
@@ -51,6 +54,8 @@ export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
   const versions = useArtifactVersions(() => blockId);
   const pins = useArtifactPins(() => true);
   const togglePin = useToggleArtifactPin();
+  const remix = useRemixArtifact();
+  const layout = useSplitLayout();
   const pinned = () =>
     pins.isSuccess && pins.data.some((pin) => pin.documentId === blockId);
 
@@ -134,6 +139,27 @@ export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
         return pinned() ? PushPinSlash : PushPin;
       },
       action: () => togglePin.mutate({ documentId: blockId, pinned: pinned() }),
+    });
+    // Anyone who can open it can remix it into their own: a copy of its
+    // page with an empty copy of its database, opened in its place.
+    rows.push({
+      group: 'file',
+      get label() {
+        return remix.isPending
+          ? t('artifacts.galleryRemixing')
+          : t('artifacts.remix');
+      },
+      icon: GitFork,
+      action: () => {
+        if (remix.isPending) return;
+        remix.mutate(blockId, {
+          onSuccess: (created) =>
+            layout.openWithSplit(
+              { type: 'artifact', id: created.documentId },
+              { activate: true }
+            ),
+        });
+      },
     });
     // An artifact's content is its versions, so it has no copy or download.
     // Its own database outlives it; only access through the page ends.
