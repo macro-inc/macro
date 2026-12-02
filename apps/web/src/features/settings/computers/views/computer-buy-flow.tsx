@@ -4,19 +4,17 @@ import { useUserId } from '@core/context/user';
 import { getDisplayNameParts, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
-import { useComputerOffersQuery } from '@queries/computers/computers';
+import { useComputerOfferQuery } from '@queries/computers/computers';
 import { useHarnessesQuery } from '@queries/harnesses/harnesses';
 import { isTeamAgentComputer } from '@queries/harnesses/runnable';
 import type { ClaudeMode } from '@service-agent-harness/generated/schemas';
-import type { ComputerStatus, SizeOffer } from '@service-auth/computers';
+import type { ComputerStatus } from '@service-auth/computers';
 import { ActionDialogShell, Button, Dialog } from '@ui';
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { ComputerPurchaseStep } from '../components/computer-purchase-dialog';
-import {
-  computerFailureMessage,
-  offersFailure,
-} from '../core/computer-display';
+import { computerFailureMessage, offerFailure } from '../core/computer-display';
+import { noRoomStands } from '../core/purchase-refusal';
 import { useBuyComputer } from '../primitives/buy-computer';
 import {
   holdSetupNotices,
@@ -119,7 +117,7 @@ export function ComputerBuyFlow(props: {
   const afterPurchase = () => props.afterPurchase ?? 'ready';
   const guided = () => afterPurchase() === 'guided';
   const firstName = useViewerFirstName();
-  const offers = useComputerOffersQuery(() => props.open && !props.computerId);
+  const offer = useComputerOfferQuery(() => props.open && !props.computerId);
   const { computers } = useTeamComputers();
   const harnesses = useHarnessesQuery();
   const settings = useSettingsState();
@@ -229,9 +227,10 @@ export function ComputerBuyFlow(props: {
       ? computerFailureMessage(state.error, t('computers.purchaseFailed'))
       : undefined;
   };
-  const noRoomSize = () => {
+
+  const noRoomAt = () => {
     const state = buyState();
-    return state.kind === 'no_room' ? state.size : undefined;
+    return state.kind === 'no_room' ? state.at : undefined;
   };
 
   // Billing is where a trial ends or a plan starts; the dialog is done.
@@ -290,7 +289,7 @@ export function ComputerBuyFlow(props: {
                 when={!computerId()}
                 fallback={
                   // Resuming, or just bought: wait for the computer in the
-                  // team's list, not for sizes.
+                  // team's list, not for the offer.
                   <ResumingStep
                     step={setupStep()}
                     steps={guided()}
@@ -310,27 +309,24 @@ export function ComputerBuyFlow(props: {
                       ? t('computers.buyHeadsUp')
                       : t('computers.buyReadyHeadsUp')
                   }
-                  offers={offers.isSuccess ? offers.data : undefined}
+                  offer={offer.isSuccess ? offer.data : undefined}
                   failure={
-                    offers.isError ? offersFailure(offers.error) : undefined
+                    offer.isError ? offerFailure(offer.error) : undefined
                   }
-                  retrying={offers.isFetching}
+                  retrying={offer.isFetching}
                   defaultName={defaultComputerName(firstName())}
                   pending={buying()}
                   error={failureMessage()}
                   declined={buyState().kind === 'declined'}
-                  noRoomSize={noRoomSize()}
+                  noRoom={noRoomStands(noRoomAt(), offer.dataUpdatedAt)}
                   onEdit={buyer.edit}
                   onClose={close}
                   onRetry={() =>
-                    fireAndForget(offers.refetch(), 'macro-computers')
+                    fireAndForget(offer.refetch(), 'macro-computers')
                   }
                   onBilling={openBilling}
-                  onConfirm={(offer: SizeOffer, computerName) =>
-                    fireAndForget(
-                      buyer.buy(offer.size, computerName),
-                      'macro-computers'
-                    )
+                  onConfirm={(computerName) =>
+                    fireAndForget(buyer.buy(computerName), 'macro-computers')
                   }
                 />
               </Show>

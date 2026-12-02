@@ -3,7 +3,11 @@
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use crate::domain::jobs::{DigestListing, IndexOutcome, IndexedJob};
+use crate::domain::jobs::{IndexOutcome, IndexedJob, JobListing};
+use crate::domain::migrations::service::BrainMigrationError;
+use crate::domain::migrations::{
+    IndexedMigration, ManifestListing, MigrationIndexOutcome, MigrationNumber,
+};
 use crate::domain::models::{
     AgentGitError, AgentRepo, AuthorizedRepo, CreatedRepo, GitCredential, GitHold, GitRequest,
     GitResponse, MintedCloneToken, RepoToken, RepoTokenHash, StoredCloneToken,
@@ -93,7 +97,7 @@ pub trait RepoRepository: Send + Sync + 'static {
         token_hash: &RepoTokenHash,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
-    /// The repo's indexed jobs: each job id with the digest blob it was read from.
+    /// The repo's indexed jobs: each job id with the job file's blob it was read from.
     fn indexed_jobs(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
@@ -141,12 +145,12 @@ pub trait RepoStore: Send + Sync + 'static {
         path: &str,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Err>> + Send;
 
-    /// The job digests on `main` (`state/jobs/*.json`) and the commit read;
+    /// The job files on `main` (`.jobs/*.md`) and the commit read;
     /// `None` when there is no `main` yet.
-    fn job_digests(
+    fn job_files(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<Option<DigestListing>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Option<JobListing>, Self::Err>> + Send;
 
     /// A blob's contents, by its id.
     fn read_blob(
@@ -252,7 +256,7 @@ pub trait AgentGitService: Send + Sync + 'static {
         voice: &VoiceConfig,
     ) -> impl Future<Output = Result<(), AgentGitError>> + Send;
 
-    /// Bring the repo's job index level with the digests on its `main`.
+    /// Bring the repo's job index level with the job files on its `main`.
     /// Run after each push; any pass heals what an earlier one missed.
     fn index_jobs(
         &self,
@@ -277,4 +281,90 @@ pub trait AgentGitService: Send + Sync + 'static {
         agent_user_id: &MacroUserIdStr<'_>,
         request: GitRequest,
     ) -> impl Future<Output = Result<GitResponse, AgentGitError>> + Send;
+}
+
+/// Brain migration rows (`teammate_repo_migration`) and the repo lock that
+/// serializes indexing with pushes.
+pub trait MigrationRecords: Send + Sync + 'static {
+    /// Adapter error.
+    type Err: std::error::Error + Send + Sync + 'static;
+    /// Holds a repo's lock until dropped.
+    type Lock: Send + 'static;
+
+    /// Wait for the repo's lock, the one pushes and management take.
+    fn lock_repo(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Self::Lock, Self::Err>> + Send;
+
+    /// Whether the agent has a repo row.
+    fn repo_exists(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// The repo's rows.
+    fn migrations(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Vec<IndexedMigration>, Self::Err>> + Send;
+
+    /// Write these rows, replacing any for the same migration, and delete
+    /// the rows of `removed`, in one transaction.
+    fn replace_migrations(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        rows: &[IndexedMigration],
+        removed: &[MigrationNumber],
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Up to `limit` agents with a repo that haven't answered `number`.
+    fn unanswered(
+        &self,
+        number: MigrationNumber,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Self::Err>> + Send;
+}
+
+/// The migration records in the bare repos.
+pub trait MigrationStore: Send + Sync + 'static {
+    /// Adapter error.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// The records on `main` (`.migrations/<NN>/MIGRATION.md`) and the
+    /// commit read; `None` when there is no `main` yet.
+    fn migration_manifests(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<ManifestListing>, Self::Err>> + Send;
+
+    /// A blob's contents, by its id.
+    fn read_blob(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        blob_sha: &str,
+    ) -> impl Future<Output = Result<Vec<u8>, Self::Err>> + Send;
+}
+
+/// The brain migration use cases inbound adapters drive.
+pub trait BrainMigrations: Send + Sync + 'static {
+    /// One brain's answers.
+    fn status(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Vec<IndexedMigration>, BrainMigrationError>> + Send;
+
+    /// Bring the repo's rows level with the records on its `main`. Run
+    /// after each push; any pass heals what an earlier one missed.
+    fn index(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<MigrationIndexOutcome, BrainMigrationError>> + Send;
+
+    /// Up to `limit` agents that haven't answered `number`.
+    fn unanswered(
+        &self,
+        number: MigrationNumber,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, BrainMigrationError>> + Send;
 }

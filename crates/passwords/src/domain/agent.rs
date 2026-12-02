@@ -4,6 +4,7 @@
 use super::models::{
     Error, ItemId, ItemKind, LoginUrl, Permission, Record, SecretString, SecretValues, TeamId,
 };
+use agent_wake::WakeId;
 use chrono::{DateTime, Utc};
 use credential::CredentialUse;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -33,21 +34,16 @@ pub struct DirectoryAgent {
     pub computer_live: bool,
 }
 
-/// Untrusted wake correlation: a UUIDv7 inside the accepted time window.
-/// It authorizes nothing and proves no session or process binding.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WakeId(pub Uuid);
-
 /// Untrusted run correlation: the UUIDv7 an agent process mints at start and
 /// sends on credential fetches made outside a wake. Like a wake, it authorizes
 /// nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RunId(pub Uuid);
 
-/// Untrusted correlation of a credential fetch: the wake it ran in, or, for a
-/// long-running process between wakes, its run.
+/// Untrusted correlation of an agent action: the wake it ran in, or, for a
+/// credential fetch by a long-running process between wakes, its run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CredentialAttribution {
+pub enum Attribution {
     /// `X-Macro-Agent-Session-Id`.
     Wake(WakeId),
     /// `X-Macro-Agent-Run-Id`.

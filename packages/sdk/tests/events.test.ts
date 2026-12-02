@@ -83,6 +83,32 @@ describe('MacroEvents', () => {
     ]);
   });
 
+  test("listen() hands on the publisher's traceparent when the server sends one", async () => {
+    const traceparent = `00-${'1'.repeat(32)}-${'2'.repeat(16)}-01`;
+    const delivered: (string | undefined)[] = [];
+    const both = Promise.withResolvers<void>();
+    globalThis.fetch = (async (_input) =>
+      new Response(
+        `${sseBody({ ...created, traceparent })}${sseBody(created)}`,
+        { status: 200, headers: { 'content-type': 'text/event-stream' } },
+      )) as typeof fetch;
+
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+    macro.events.on('document.created', (event) => {
+      delivered.push(event.traceparent);
+      if (delivered.length === 2) both.resolve();
+    });
+    const stop = await macro.events.listen();
+    await both.promise;
+    stop();
+
+    // An older server sends the envelope alone.
+    expect(delivered).toEqual([traceparent, undefined]);
+  });
+
   test('listen() skips the stream heartbeats a newer server sends', async () => {
     const delivered = Promise.withResolvers<string>();
     const errors: unknown[] = [];
@@ -492,6 +518,54 @@ describe('MacroEvents', () => {
 
     expect(response.status).toBe(200);
     await expect(received.promise).resolves.toBe('doc_1');
+  });
+
+  test("an agent's credential-change hint reaches its handler; other vault events don't", async () => {
+    const secret = 'whsec_test';
+    const timestamp = '1710000000';
+    const macro = new Macro({
+      token: 'agent-token',
+      webhookSecret: secret,
+      hosts: { storage: 'https://storage.example.test' },
+    });
+    const changed: string[] = [];
+    let resolved = 0;
+    macro.events.on('passwords.credential.changed', (event) => {
+      changed.push(`${event.team.id}/${event.metadata.itemId}`);
+    });
+    macro.events.on('passwords.access_request.resolved', () => {
+      resolved += 1;
+    });
+    const deliver = async (event: unknown) => {
+      const rawBody = JSON.stringify(event);
+      return macro.events.webhook()(
+        new Request('https://example.test/webhook', {
+          method: 'POST',
+          body: rawBody,
+          headers: {
+            'x-macro-timestamp': timestamp,
+            'x-macro-signature': await sign(secret, timestamp, rawBody),
+          },
+        }),
+      );
+    };
+
+    await deliver({
+      event_type: 'passwords.credential.changed',
+      metadata: { teamId: 'team-1', itemId: 'item-1' },
+    });
+    await deliver({
+      event_type: 'passwords.access_request.resolved',
+      metadata: {
+        teamId: 'team-1',
+        itemId: 'item-1',
+        requestId: 'request-1',
+        status: 'approved',
+      },
+    });
+
+    expect(changed).toEqual(['team-1/item-1']);
+    expect(resolved).toBe(0);
   });
 
   test('webhook() rejects a bad signature', async () => {

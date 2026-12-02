@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO teammate_work_log_entity (log_id, entity_type, entity_id)\n            SELECT $1, entity_type, entity_id\n            FROM UNNEST($2::text[], $3::text[]) AS link(entity_type, entity_id)\n            ON CONFLICT DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "55d3ba29a49bef7849320ad434f65f1832fc40ea9e6a0b3ccbd084d3fca0723e"
+}

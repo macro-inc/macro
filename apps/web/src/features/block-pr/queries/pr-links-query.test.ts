@@ -8,6 +8,8 @@ const soup = vi.hoisted(() => ({
   requests: [] as { variables: { input: unknown }; options: unknown }[],
   rows: [] as { id: string }[],
 }));
+// Whether the harness opens an agent session for each pull request.
+const harness = vi.hoisted(() => ({ opensSessions: true }));
 
 // The transport answers with the rows a request names; mapping runs for real.
 vi.mock('@service-storage/graphql-soup-fetch', async (importOriginal) => {
@@ -38,15 +40,12 @@ const TASK = (n: number) => id(1, n);
 const COMPANY = (n: number) => id(2, n);
 const SESSION = (n: number) => id(3, n);
 
-const harness = vi.hoisted(() => ({ noSessions: false }));
-
 vi.mock('@service-agent-harness/client', () => ({
   agentHarnessServiceClient: {
     sessionsForPullRequests: async (urls: string[]) =>
       ok({
-        pullRequests: harness.noSessions
-          ? []
-          : urls.map((url, n) => ({
+        pullRequests: harness.opensSessions
+          ? urls.map((url, n) => ({
               url,
               sessions: [
                 {
@@ -56,7 +55,8 @@ vi.mock('@service-agent-harness/client', () => ({
                   originMessageId: null,
                 },
               ],
-            })),
+            }))
+          : [],
       }),
   },
 }));
@@ -205,7 +205,7 @@ const pullRequest = (n: number) => ({
 beforeEach(() => {
   soup.requests.length = 0;
   soup.rows = [];
-  harness.noSessions = false;
+  harness.opensSessions = true;
 });
 
 it('reads tasks, opening sessions and companies by id, once per kind', async () => {
@@ -250,7 +250,7 @@ it('reads tasks, opening sessions and companies by id, once per kind', async () 
 });
 
 it('sends no Soup request for a kind with no ids', async () => {
-  harness.noSessions = true;
+  harness.opensSessions = false;
   soup.rows = [task(0)];
 
   await fetchPrLinks([pullRequest(0)]);

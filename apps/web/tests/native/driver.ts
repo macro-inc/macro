@@ -285,3 +285,88 @@ export async function clippedHeaderControls(browser: Browser, search: string) {
       );
   }, search);
 }
+
+/**
+ * Opens Home and checks it shows the fixture user's empty feed, with the
+ * tutorial entry, and not the load error. Offline, it first waits for Home's
+ * refresh to fail ("Home could not be refreshed"). The empty state says
+ * "Welcome home" when the email links can't be read (after an offline
+ * reload) and "No activity yet" otherwise; either is the empty feed.
+ */
+export async function expectHomeEmpty(
+  browser: Browser,
+  options: { offline: boolean }
+) {
+  const home = browser.$('[data-sidebar-next-item="home"]');
+  await home.waitForExist({ timeout: 30_000 });
+  await home.execute((element) => element.click());
+  const homeText = () =>
+    browser.execute(
+      () =>
+        document.querySelector('[role="grid"][aria-label="Home"]')
+          ?.textContent ?? ''
+    );
+  const showsEmptyFeed = (text: string) =>
+    text.includes('Watch tutorial') &&
+    (text.includes('No activity yet') || text.includes('Welcome home'));
+  const settled = (text: string) =>
+    text.includes('couldn’t be loaded') ||
+    (showsEmptyFeed(text) &&
+      (!options.offline || text.includes('could not be refreshed')));
+  let text = '';
+  await browser.waitUntil(
+    async () => {
+      text = await homeText();
+      return settled(text);
+    },
+    {
+      timeout: 30_000,
+      timeoutMsg: 'Home did not show its empty feed',
+    }
+  );
+  assert(
+    !text.includes('couldn’t be loaded'),
+    `Home replaced its feed with the load error: ${JSON.stringify(text)}`
+  );
+}
+
+/**
+ * The Home composer's mode options (Auto, Chat, Code) whose name is cut off:
+ * its text ellipsized, or the option outside the switch's track or the window.
+ * An empty list means every option reads in full.
+ */
+export async function clippedModeOptions(browser: Browser) {
+  return browser.execute(() => {
+    const track = document.querySelector('[aria-label="Conversation mode"]');
+    if (!track) return ['no Conversation mode switch'];
+    const bounds = track.getBoundingClientRect();
+    const options = [...track.querySelectorAll('label')].filter(
+      (option) => option.getBoundingClientRect().width > 0
+    );
+    if (options.length === 0) return ['no visible mode options'];
+    return options.flatMap((option) => {
+      const name = option.textContent?.trim() ?? '';
+      const text = [...option.querySelectorAll('span')].find(
+        (span) =>
+          span.children.length === 0 && span.textContent?.trim() === name
+      );
+      const box = option.getBoundingClientRect();
+      // Layout widths are fractional and scrollWidth is rounded up.
+      const shown = text ? Math.ceil(text.getBoundingClientRect().width) : 0;
+      const needed = text?.scrollWidth ?? 0;
+      const problems: string[] = [];
+      if (!text) problems.push(`${name}: no visible name`);
+      else if (needed > shown)
+        problems.push(`${name}: text ${shown}px of ${needed}px`);
+      if (
+        box.left < bounds.left - 0.5 ||
+        box.right > bounds.right + 0.5 ||
+        box.right > window.innerWidth + 0.5
+      )
+        problems.push(
+          `${name}: at ${Math.round(box.left)}..${Math.round(box.right)} outside the switch ${Math.round(bounds.left)}..${Math.round(bounds.right)} or the ${window.innerWidth}px window`
+        );
+      return problems;
+    });
+  });
+}

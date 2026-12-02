@@ -21,8 +21,11 @@ before changing ingestion or delivery behavior.
   clients that ask `resume=true` with a `Last-Event-ID` (`StreamCursor`);
   without `resume=true` the stream is live-only, as before. Heartbeats flow
   while the stream's Kafka consumer progresses (`kafka_stream_consumer.rs`,
-  `kafka_util::progress`); a lagging resuming subscriber's stream ends. See README's
-  "Live event stream and resuming".
+  `kafka_util::progress`); a lagging resuming subscriber's stream ends. For a
+  subscriber that is an agent teammate (`WebhookTeamAgentChecker`, once per
+  stream), each delivery opens a `webhook.stream.deliver` span under the
+  broker record's context and its SSE data adds that span's `traceparent`;
+  nobody else gets one, and the persisted envelope never does. See README's "Live event stream and resuming".
 - `src/inbound/worker.rs`: the SQS delivery worker.
 - `src/outbound/http_delivery.rs`: signed HTTPS POST to the webhook endpoint.
 - `src/domain/blocked_address.rs`: the one blocked-address classifier, used by
