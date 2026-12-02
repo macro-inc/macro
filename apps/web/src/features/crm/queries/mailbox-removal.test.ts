@@ -1,0 +1,197 @@
+import { ThrownResultError } from '@core/util/result';
+import { QueryClient } from '@tanstack/solid-query';
+import { err, ok } from 'neverthrow';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { crmKeys } from './keys';
+import { createMailboxRemovalSource } from './mailbox-removal';
+
+const effects = vi.hoisted(() => ({
+  remove: vi.fn(),
+  restore: vi.fn(),
+  forget: vi.fn(async () => {}),
+  contacts: vi.fn(async () => {}),
+  refresh: vi.fn(async () => {}),
+}));
+vi.mock('@service-storage/graphql-crm-edits', () => ({
+  removeGraphqlCrmMailboxRecords: effects.remove,
+  restoreGraphqlCrmTrashRecords: effects.restore,
+}));
+vi.mock('@service-storage/crm-record-merge', () => ({
+  forgetRemovedCrmRecords: effects.forget,
+}));
+vi.mock('@service-storage/crm-contacts', () => ({
+  invalidateCachedCrmContacts: effects.contacts,
+}));
+vi.mock('@queries/soup/graphql/active-queries', () => ({
+  refreshActiveGraphqlSoupQueries: effects.refresh,
+}));
+
+const MAILBOX = {
+  linkId: 'link-1',
+  email: 'sam@acme.example',
+  userId: 'macro|sam@acme.example',
+  sharing: false,
+};
+const PREVIEW = { mailbox: MAILBOX, companies: 2, contacts: 3, revision: 'r1' };
+
+let client: QueryClient;
+beforeEach(() => {
+  vi.clearAllMocks();
+  client = new QueryClient();
+});
+
+function source(removals: Record<string, unknown> = {}) {
+  return createMailboxRemovalSource(
+    {
+      client,
+      hasLiveCache: () => false,
+      removals: removals as never,
+    },
+    () => 'team-1',
+    () => 'macro|me@acme.example'
+  );
+}
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+it('reads a preview, and a refusal by its code', async () => {
+  const preview = vi
+    .fn()
+    .mockResolvedValueOnce(ok(PREVIEW))
+    .mockResolvedValueOnce(
+      err([{ code: 'removal_permission_required', message: 'no' }])
+    )
+    .mockResolvedValueOnce(err([{ code: 'NETWORK_ERROR', message: 'down' }]));
+  const removals = source({ preview });
+
+  expect(await removals.preview('link-1')).toEqual({
+    ok: true,
+    value: PREVIEW,
+  });
+  expect(await removals.preview('link-1')).toEqual({
+    ok: false,
+    refusal: 'permission',
+  });
+  expect(await removals.preview('link-1')).toEqual({
+    ok: false,
+    refusal: 'failed',
+  });
+});
+
+it('tells a stale preview and a refusal apart from an answer that never came', async () => {
+  effects.remove
+    .mockRejectedValueOnce(
+      new ThrownResultError([{ code: 'removal_preview_stale', message: '' }])
+    )
+    .mockRejectedValueOnce(
+      new ThrownResultError([{ code: 'storage_error', message: '' }])
+    )
+    .mockRejectedValueOnce(new Error('CRM write could not be confirmed'));
+  const removals = source();
+  const remove = () => removals.remove({ preview: PREVIEW, requestKey: 'k' });
+
+  expect(await remove()).toEqual({ ok: false, refusal: 'stale' });
+  expect(await remove()).toEqual({ ok: false, refusal: 'failed' });
+  expect(await remove()).toEqual({ ok: false, refusal: 'unconfirmed' });
+  expect(effects.remove).toHaveBeenLastCalledWith(
+    { linkId: 'link-1', revision: 'r1', requestKey: 'k' },
+    expect.anything(),
+    expect.any(Function)
+  );
+});
+
+it('drops what a removal took from the cache and the reads it leaves behind', async () => {
+  effects.remove.mockResolvedValueOnce({
+    payload: {
+      removalId: 'removal-1',
+      stoppedSharing: true,
+      companyIds: ['Company-1'],
+      contactIds: ['contact-1'],
+    },
+    effectsResolved: false,
+    cacheRevalidates: false,
+    listsReadAgain: false,
+  });
+  client.setQueryData(crmKeys.company('company-1').queryKey, { id: 'x' });
+  client.setQueryData(crmKeys.contact('contact-1').queryKey, { id: 'y' });
+  client.setQueryData(crmKeys.company('kept').queryKey, { id: 'z' });
+
+  expect(await source().remove({ preview: PREVIEW, requestKey: 'k' })).toEqual({
+    ok: true,
+    value: { removalId: 'removal-1', companies: 1, contacts: 1 },
+  });
+  await settled();
+  expect(effects.forget).toHaveBeenCalledWith({
+    companies: ['Company-1'],
+    contacts: ['contact-1'],
+    removed: true,
+  });
+  expect(
+    client.getQueryData(crmKeys.company('company-1').queryKey)
+  ).toBeUndefined();
+  expect(
+    client.getQueryData(crmKeys.contact('contact-1').queryKey)
+  ).toBeUndefined();
+  expect(client.getQueryData(crmKeys.company('kept').queryKey)).toEqual({
+    id: 'z',
+  });
+  expect(effects.contacts).toHaveBeenCalled();
+});
+
+it('reports the counts it was shown for a removal the queue sent later', async () => {
+  effects.remove.mockResolvedValueOnce({
+    payload: undefined,
+    effectsResolved: true,
+    cacheRevalidates: true,
+    listsReadAgain: false,
+  });
+
+  expect(await source().remove({ preview: PREVIEW, requestKey: 'k' })).toEqual({
+    ok: true,
+    value: { removalId: null, companies: 2, contacts: 3 },
+  });
+  await settled();
+  expect(effects.forget).not.toHaveBeenCalled();
+});
+
+it('restores what was named and keeps restored records in the cache', async () => {
+  effects.restore.mockResolvedValueOnce({
+    payload: {
+      restoredCompanyIds: ['company-1'],
+      restoredContactIds: ['contact-1', 'contact-2'],
+      skippedCompanies: 1,
+      skippedContacts: 0,
+      remainingCompanies: 0,
+      remainingContacts: 1,
+    },
+    effectsResolved: false,
+    cacheRevalidates: false,
+    listsReadAgain: false,
+  });
+
+  expect(
+    await source().restore({
+      removalId: 'removal-1',
+      records: [{ type: 'company', id: 'company-1' }],
+    })
+  ).toEqual({
+    ok: true,
+    value: {
+      counted: true,
+      restoredCompanies: 1,
+      restoredContacts: 2,
+      skippedCompanies: 1,
+      skippedContacts: 0,
+      remaining: 1,
+    },
+  });
+  expect(effects.restore).toHaveBeenCalledWith(
+    {
+      removalId: 'removal-1',
+      records: [{ id: 'company-1', recordType: 'COMPANY' }],
+    },
+    expect.anything()
+  );
+  await settled();
+  expect(effects.forget).not.toHaveBeenCalled();
+});

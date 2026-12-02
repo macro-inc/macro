@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from '@solidjs/testing-library';
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -14,6 +20,10 @@ const state = vi.hoisted(() => ({
   teamDomains: [] as string[],
   archivedTeamDomains: {} as Record<string, string>,
   canRemoveTeamDomains: false,
+  preview: vi.fn(),
+  remove: vi.fn(),
+  success: vi.fn(),
+  failure: vi.fn(),
 }));
 
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -23,6 +33,11 @@ vi.mock('@app/observability/flow', () => ({ usePending: () => {} }));
 vi.mock('../context/crm-context', () => ({
   useCrmContext: () => ({
     connectMailbox: state.connectMailbox,
+    feedback: { success: state.success, failure: state.failure },
+    createMailboxRemoval: () => ({
+      preview: state.preview,
+      remove: state.remove,
+    }),
     createNavigation: () => ({ openWithSplit: state.openWithSplit }),
     createEmailPolicy: () => ({
       scope: () => 'team-1',
@@ -75,6 +90,132 @@ afterEach(() => {
   state.teamDomains = [];
   state.archivedTeamDomains = {};
   state.canRemoveTeamDomains = false;
+  state.preview.mockReset();
+  state.remove.mockReset();
+  state.success.mockReset();
+  state.failure.mockReset();
+});
+
+const MAILBOX = {
+  linkId: 'link-1',
+  email: 'sam@acme.example',
+  userId: 'macro|sam@acme.example',
+  sharing: false,
+};
+
+function stopSharing() {
+  state.enabled = true;
+  state.mailboxEmail = MAILBOX.email;
+  state.mailboxLinkId = MAILBOX.linkId;
+  state.mutate.mockImplementation(
+    (
+      variables: { enabled: boolean },
+      options?: { onSuccess?: (data: { enabled: boolean }) => void }
+    ) => options?.onSuccess?.({ enabled: variables.enabled })
+  );
+}
+
+it('asks to remove what only the mailbox added once its owner stops sharing, and removes exactly that', async () => {
+  stopSharing();
+  state.preview.mockResolvedValue({
+    ok: true,
+    value: { mailbox: MAILBOX, companies: 3, contacts: 12, revision: 'r1' },
+  });
+  state.remove.mockResolvedValue({
+    ok: true,
+    value: { removalId: 'removal-1', companies: 3, contacts: 12 },
+  });
+  const user = userEvent.setup();
+  render(() => <CrmEmailPrivacySettings />);
+
+  await user.click(
+    screen.getByRole('button', { name: 'Stop sharing my emails' })
+  );
+  expect(state.preview).toHaveBeenCalledWith('link-1');
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Also remove the 3 companies and 12 people only your mailbox added?',
+  });
+  expect(within(dialog).getByRole('button', { name: 'Keep' })).toBeTruthy();
+
+  await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+  // jsdom never ends the closing animation, so the closed dialog stays mounted.
+  await waitFor(() => expect(dialog.hasAttribute('data-closed')).toBe(true));
+  expect(state.remove).toHaveBeenCalledWith({
+    preview: expect.objectContaining({ revision: 'r1', companies: 3 }),
+    requestKey: expect.any(String),
+  });
+  expect(state.success).toHaveBeenCalledWith(
+    'Moved 3 companies and 12 people to Trash.'
+  );
+});
+
+it('keeps everything when its owner chooses Keep', async () => {
+  stopSharing();
+  state.preview.mockResolvedValue({
+    ok: true,
+    value: { mailbox: MAILBOX, companies: 1, contacts: 0, revision: 'r1' },
+  });
+  const user = userEvent.setup();
+  render(() => <CrmEmailPrivacySettings />);
+
+  await user.click(
+    screen.getByRole('button', { name: 'Stop sharing my emails' })
+  );
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Also remove the 1 company only your mailbox added?',
+  });
+  await user.click(within(dialog).getByRole('button', { name: 'Keep' }));
+  await waitFor(() => expect(dialog.hasAttribute('data-closed')).toBe(true));
+  expect(state.remove).not.toHaveBeenCalled();
+});
+
+it('asks nothing when the mailbox added nothing only it holds', async () => {
+  stopSharing();
+  state.preview.mockResolvedValue({
+    ok: true,
+    value: { mailbox: MAILBOX, companies: 0, contacts: 0, revision: 'r1' },
+  });
+  const user = userEvent.setup();
+  render(() => <CrmEmailPrivacySettings />);
+
+  await user.click(
+    screen.getByRole('button', { name: 'Stop sharing my emails' })
+  );
+  expect(state.preview).toHaveBeenCalledWith('link-1');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(state.success).not.toHaveBeenCalled();
+});
+
+it('asks again with the new counts when what the mailbox added changed before Remove', async () => {
+  stopSharing();
+  state.preview
+    .mockResolvedValueOnce({
+      ok: true,
+      value: { mailbox: MAILBOX, companies: 2, contacts: 2, revision: 'r1' },
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      value: { mailbox: MAILBOX, companies: 1, contacts: 2, revision: 'r2' },
+    });
+  state.remove.mockResolvedValueOnce({ ok: false, refusal: 'stale' });
+  const user = userEvent.setup();
+  render(() => <CrmEmailPrivacySettings />);
+
+  await user.click(
+    screen.getByRole('button', { name: 'Stop sharing my emails' })
+  );
+  await user.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: 'Remove',
+    })
+  );
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Also remove the 1 company and 2 people only your mailbox added?',
+  });
+  expect(within(dialog).getByRole('status').textContent).toBe(
+    'What this mailbox added changed since you were asked. These are the new counts.'
+  );
+  expect(state.success).not.toHaveBeenCalled();
 });
 
 it('opens an archived company in this split, or beside it on shift-click, without taking focus', async () => {

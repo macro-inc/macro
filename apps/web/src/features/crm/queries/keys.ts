@@ -46,4 +46,14 @@ export const crmKeys = createQueryKeys('crm', {
   contactByEmail: (teamId: string, email: string) => [teamId, email],
   quickAccessContacts: null,
   blockedDomains: null,
+  sharedMailboxes: (teamId: string | undefined) => [teamId],
+  trash: (teamId: string | undefined, userId: string | undefined) => [
+    teamId,
+    userId,
+  ],
+  trashRemoval: (
+    teamId: string | undefined,
+    userId: string | undefined,
+    removalId: string | undefined
+  ) => [teamId, userId, removalId],
 });
