@@ -254,9 +254,11 @@ skips the turn before any model call; unset or unreadable, summaries run.
   and delete it makes in the index, so it must stay one clock for all workers,
   never a process clock.
 - `modified_at` is Agents/Home list recency. Bump it for user-visible work
-  (`moves_session_list`: starting/running/stopping/blocked) and metadata
-  the viewer asked to change. Do not bump it for claim, release, recovery,
-  ACP session id, or system events (`acp_ready`, `disconnected`).
+  (`moves_session_list`: starting/running/stopping/blocked), metadata
+  the viewer asked to change, and a warm claim (the session becomes its
+  owner's then, not when the warm row was prepared). Do not bump it for a
+  runtime's claim or release of the session, recovery, ACP session id, or
+  system events (`acp_ready`, `disconnected`).
 
 ## Related
 
