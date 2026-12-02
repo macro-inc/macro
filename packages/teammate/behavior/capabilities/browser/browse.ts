@@ -4,15 +4,19 @@
  * a script the page (`page`). Each is a `browser.step` span with its kind, the
  * host, who was driving the screen and the outcome (`agent/computer.ts`);
  * never a page's content, a target's text or a full URL, which can carry
- * tokens. What a page says comes back wrapped as untrusted data.
+ * tokens. What a page says comes back with the secrets in it masked
+ * (`redaction`), wrapped as untrusted data.
  */
 import type { Page } from 'playwright-core';
-import type { Trace } from '../../agent/claude.ts';
+import { match, P } from 'ts-pattern';
 import {
   type ComputerOutcome,
   computerAttributes,
 } from '../../agent/computer.ts';
+import type { Trace } from '../../agent/trace.ts';
+import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
 import { type Driver, refusal } from './driver.ts';
+import { type BrowserEvent, eventLine } from './events.ts';
 
 /**
  * An element: by its `ref` from the latest snapshot (best), or by its role and
@@ -124,12 +128,14 @@ export type Seen = {
   readonly url: string;
   readonly title: string;
   /** Tabs opened or closed, downloads saved, dialogs shown, since the last step. */
-  readonly events: readonly string[];
+  readonly events: readonly BrowserEvent[];
   readonly dialog?: OpenDialog;
   /** The accessibility snapshot, cut at `mostSnapshot`. */
   readonly snapshot?: string;
   /** The whole snapshot's file, when it was cut. */
   readonly fullSnapshot?: string;
+  /** How many secrets the session masked out of the snapshot before cutting it. */
+  readonly snapshotMasked?: number;
   readonly text?: string;
   readonly tabs?: readonly TabInfo[];
   /** A screenshot's file. */
@@ -139,7 +145,7 @@ export type Seen = {
 };
 
 /** What a step returns to the agent: `Seen`, with what pages say wrapped as untrusted data. */
-export type Stepped = Omit<Seen, 'events'> & {
+export type Stepped = Omit<Seen, 'events' | 'snapshotMasked'> & {
   /** What happened since the last step, one per line, as untrusted data; absent when nothing did. */
   readonly events?: string;
 };
@@ -229,8 +235,83 @@ const blocked = (driver: Driver): ComputerOutcome =>
 const pageSays = (text: string): string =>
   text === '' ? text : untrusted(text);
 
+/**
+ * `Seen` with the secrets a page shows masked, wherever its words go: the
+ * snapshot (a ref stays, its value goes), text, titles, the URL, a dialog and
+ * the events. Nothing is masked in the page itself, so a step on a ref still
+ * acts on the real element. The count includes those the session already
+ * masked out of the snapshot.
+ */
+export const maskSeen = (seen: Seen): Masked<Seen> => {
+  let count = seen.snapshotMasked ?? 0;
+  const mask = (text: string): string => {
+    const masked = maskSecrets(text);
+    count += masked.count;
+    return masked.value;
+  };
+  // Each event counts once, by the words its line shows (`eventLine`).
+  const maskEvent = (event: BrowserEvent): BrowserEvent =>
+    match(event)
+      // The browser names the dialog's type; the page can't put words in it.
+      .with({ name: 'computer.browser.dialog' }, (dialog) => dialog)
+      .with({ name: 'computer.browser.tab' }, (tab) => ({
+        ...tab,
+        url: mask(tab.url),
+      }))
+      .with(
+        { name: 'computer.browser.download', change: 'saved', path: P.string },
+        // The line shows the path, which holds the file's name: the name is
+        // masked too, but counted once.
+        (saved) => ({
+          ...saved,
+          path: mask(saved.path),
+          file: maskSecrets(saved.file).value,
+        })
+      )
+      .with({ name: 'computer.browser.download' }, (download) => ({
+        ...download,
+        file: mask(download.file),
+      }))
+      .exhaustive();
+
+  const value: Seen = {
+    ...seen,
+    url: mask(seen.url),
+    title: mask(seen.title),
+    events: seen.events.map(maskEvent),
+    ...(seen.snapshot === undefined ? {} : { snapshot: mask(seen.snapshot) }),
+    ...(seen.text === undefined ? {} : { text: mask(seen.text) }),
+    ...(seen.dialog === undefined
+      ? {}
+      : {
+          dialog: {
+            ...seen.dialog,
+            message: mask(seen.dialog.message),
+            defaultValue: mask(seen.dialog.defaultValue),
+          },
+        }),
+    ...(seen.tabs === undefined
+      ? {}
+      : {
+          tabs: seen.tabs.map((tab) => ({
+            ...tab,
+            url: mask(tab.url),
+            title: mask(tab.title),
+          })),
+        }),
+  };
+  return { value, count };
+};
+
+/** How many secrets were masked out of what a step or `withPage` returned; never which. */
+export const maskedAttribute = 'browser.secrets_masked';
+
 /** `Seen` as the model gets it: what pages say wrapped, titles and dialogs included. */
-export const wrapped = ({ events, ...seen }: Seen): Stepped => ({
+export const wrapped = ({
+  events,
+  snapshotMasked: _counted,
+  ...seen
+}: Seen): Stepped => ({
   ...seen,
   title: pageSays(seen.title),
   ...(seen.snapshot === undefined
@@ -251,7 +332,9 @@ export const wrapped = ({ events, ...seen }: Seen): Stepped => ({
     : {
         tabs: seen.tabs.map((tab) => ({ ...tab, title: pageSays(tab.title) })),
       }),
-  ...(events.length === 0 ? {} : { events: untrusted(events.join('\n')) }),
+  ...(events.length === 0
+    ? {}
+    : { events: untrusted(events.map(eventLine).join('\n')) }),
 });
 
 /**
@@ -294,8 +377,11 @@ export const step = async (
       try {
         const bad = invalid(action, places);
         if (bad !== undefined) throw new Error(bad);
-        const seen = await session(action, ready);
+        const { value: seen, count: masked } = maskSeen(
+          await session(action, ready)
+        );
         span.set('browser.host', hostOf(seen.url));
+        if (masked > 0) span.set(maskedAttribute, masked);
         span.set('browser.dialog_open', seen.dialog !== undefined);
         if (seen.events.length > 0)
           span.set('browser.events', seen.events.length);
@@ -399,7 +485,9 @@ export const onPage = async <PageLike>(
     try {
       const value = await Promise.race([run(attached.page), stopped]);
       span.set('browser.with_page_outcome', 'ok');
-      return untrusted(JSON.stringify(value ?? null));
+      const masked = maskedJson(value ?? null);
+      if (masked.count > 0) span.set(maskedAttribute, masked.count);
+      return untrusted(masked.value);
     } catch (error) {
       span.set('browser.with_page_outcome', 'error');
       span.fail?.('browser_with_page_failed');

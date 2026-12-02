@@ -67,12 +67,12 @@ describe('startup', () => {
     });
   });
 
-  test('a self-hosted agent keeps SOPS when it asks for it', () => {
+  test("the enrollment's credentials file is the only source: asking for SOPS still needs it", () => {
     expect(
       startup({ AGENT_WORKSPACE: '/w', MUPPET_CREDENTIALS: 'sops' }, reserved)
-    ).toMatchObject({
-      kind: 'configured',
-      value: { credentials: { kind: 'sops' } },
+    ).toEqual({
+      kind: 'invalid',
+      message: 'MUPPET_CREDENTIALS_FILE is not set',
     });
   });
 
@@ -127,12 +127,6 @@ describe('startup', () => {
     expect(startup({ AGENT_WORKSPACE: '/w' }, reserved)).toEqual({
       kind: 'invalid',
       message: 'MUPPET_CREDENTIALS_FILE is not set',
-    });
-    expect(
-      startup({ AGENT_WORKSPACE: '/w', MUPPET_CREDENTIALS: 'vault' }, reserved)
-    ).toMatchObject({
-      kind: 'invalid',
-      message: expect.stringContaining('MUPPET_CREDENTIALS'),
     });
     expect(
       startup(

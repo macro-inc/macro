@@ -1,5 +1,6 @@
 import {
   enableAsanaImport,
+  enableAttioImport,
   enableClickupImport,
   type RemoteFlag,
 } from '@core/constant/featureFlags';
@@ -21,6 +22,7 @@ import IconTrello from '@icon/import/trello.svg';
 import IconGithub from '@icon/mcp-github.svg';
 import IconLinear from '@icon/mcp-linear.svg';
 import IconSlack from '@icon/slack-color.svg';
+import IconAddressBook from '@icon/system/regular/address-book.svg';
 import type {
   ImportCategory,
   ImportCategoryConfig,
@@ -160,6 +162,16 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
         detail: 'Companies, contacts and deals',
         ledger: 'hubspot',
         icon: IconHubSpot as ImportIcon,
+      },
+      {
+        appSlug: 'attio',
+        name: 'Attio',
+        detail: 'Companies, people and deals',
+        ledger: 'attio',
+        // Off until the REST reader is proved against a real Attio workspace.
+        flag: enableAttioImport,
+        // No Attio logo in the icon set yet: Macro's address-book glyph.
+        icon: IconAddressBook as ImportIcon,
       },
       {
         appSlug: 'salesforce_rest_api',

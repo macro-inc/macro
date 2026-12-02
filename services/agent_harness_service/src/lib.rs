@@ -25,6 +25,8 @@ mod api;
 mod bots_directory;
 #[cfg(feature = "brain-bench")]
 pub mod brain_bench;
+mod brain_gateways;
+mod brain_status;
 mod captcha_gateway;
 mod code_mode;
 mod coding_agent;
@@ -247,6 +249,18 @@ struct PendingHarnessWork {
 
 const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 
+/// TypeSafe's Jev at [`macro_service_urls::TypesafeApiUrl`], so a local stack
+/// can point it at a stand-in with `OVERRIDE_TYPESAFE_API_URL`.
+fn typesafe_jev(api_key: &str) -> anyhow::Result<jev::outbound::SystemOneJev> {
+    let url = macro_service_urls::TypesafeApiUrl::new()?;
+    jev::outbound::SystemOneJev::typesafe_at(api_key, url.as_ref()).with_context(|| {
+        format!(
+            "TypeSafe's API base {url} is unusable; check {}",
+            url.override_env_var_name()
+        )
+    })
+}
+
 fn macro_mcp_endpoint(base_url: &McpServiceUrl) -> Result<url::Url, url::ParseError> {
     // Append rather than Url::join("/mcp"), which would discard the gateway prefix.
     url::Url::parse(&format!("{}/mcp", base_url.trim_end_matches('/')))
@@ -395,7 +409,7 @@ pub async fn run() -> anyhow::Result<()> {
         config
             .typesafe_api_key
             .value()
-            .map(jev::outbound::SystemOneJev::typesafe)
+            .map(typesafe_jev)
             .transpose()?
             .map(|provider| jev::domain::JevClassifier::new(provider, recorder.clone())),
         universal_input::domain::temporal::WithTemporalExtraction::new(
@@ -453,7 +467,7 @@ pub async fn run() -> anyhow::Result<()> {
                 config
                     .typesafe_api_key
                     .value()
-                    .map(jev::outbound::SystemOneJev::typesafe)
+                    .map(typesafe_jev)
                     .transpose()?
                     .map(|provider| jev::domain::JevClassifier::new(provider, recorder.clone())),
             ),
@@ -1465,6 +1479,11 @@ pub async fn run() -> anyhow::Result<()> {
         redis.clone(),
     )
     .await?;
+    // Agent teammates' computers, woken for messages, mentions and mail.
+    let agent_waker = computer_operator
+        .clone()
+        .map(|operator| Arc::new(computers::agent_wake::CoalescedWaker::new(operator)));
+    let message_waker = agent_waker.clone();
     let computer_tasks = tokio_util::task::TaskTracker::new();
     // Watching and driving agents' screens; the hold below keeps an agent's
     // brain waiting while a person drives its computer.
@@ -1499,6 +1518,18 @@ pub async fn run() -> anyhow::Result<()> {
                 hosted_runtimes::outbound::pg::PgComputerAgents::new(pool.clone()),
             ),
             computers::screen::access::MacroPeople::new(pool.clone()),
+        ));
+    // Agents' status lines for the screen sockets, changes heard from
+    // every replica.
+    let screen_activity: Arc<computers::screen::ScreenActivity> =
+        Arc::new(team_agents::domain::activity::ActivityFeed::new(
+            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            team_agents::outbound::pg_activity::PgActivityChanges::listen(
+                pool.clone(),
+                &computer_tasks,
+                service_shutdown.clone(),
+            )
+            .await,
         ));
     // Freezes again (while live) or ends drives a renewal found unfrozen:
     // each computer's one at a time, the latest request coalesced.
@@ -1550,7 +1581,8 @@ pub async fn run() -> anyhow::Result<()> {
         });
     }
     // Every /brain/* route authenticates through this one, held while a
-    // person drives the agent's computer.
+    // person drives the agent's computer; /brain/status authenticates on
+    // its own, unheld.
     let brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> =
         Arc::new(anthropic_gateway::brain::HeldBrains::new(
             Arc::new(anthropic_gateway::brain::PgBrainAuthenticator::new(
@@ -1570,6 +1602,20 @@ pub async fn run() -> anyhow::Result<()> {
             )
         })
         .unwrap_or_default();
+    // Agents' live status lines: reported on the egress listener, shown on
+    // screen sockets through every replica's listener.
+    let brain_status = brain_status::BrainStatus::new(
+        pool.clone(),
+        brain_rollout.clone(),
+        team_agents::domain::activity::ActivityReports::new(
+            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            brain_status::HarnessActivityAudience::new(
+                pool.clone(),
+                channels::outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone()),
+                connection_gateway.clone(),
+            ),
+        ),
+    );
     let speech = Arc::new(speech_gateway::SpeechGateway::new(
         brains.clone(),
         brain_rollout.clone(),
@@ -1591,8 +1637,8 @@ pub async fn run() -> anyhow::Result<()> {
         config.capsolver_api_key.as_ref(),
         macro_service_urls::CapsolverApiUrl::new()?.as_str(),
     )?;
-    // CAPTCHA solves and Fireworks slot releases outlive their requests;
-    // shutdown waits for them.
+    // CAPTCHA solves, Fireworks slot releases and brain answers still being
+    // read for their usage outlive their requests; shutdown waits for them.
     let brain_tasks = tokio_util::task::TaskTracker::new();
     let run_limits = solver_runs::RunLimits::default();
     let solver_runs = Arc::new(solver_runs::pg::PgSolverRuns::new(pool.clone(), run_limits));
@@ -1603,10 +1649,41 @@ pub async fn run() -> anyhow::Result<()> {
         captcha_gateway::Ledgers {
             runs: solver_runs.clone(),
             solves: solver_runs.clone(),
+            recognitions: solver_runs.clone(),
             run_limits,
             solve_limits: captcha_gateway::SolveLimits::default(),
             tasks: brain_tasks.clone(),
         },
+    );
+    let openai_brain = brain_gateway::inbound::axum_router::openai_router(
+        brain_gateway::domain::service::BrainGateway::new(
+            brain_gateway::outbound::openai::OpenaiWire::new(
+                brain_gateway::outbound::openai::OPENAI_API_URL,
+                config.openai_api_key.as_ref(),
+            )?,
+            brain_gateways::AccessCallers(brain_access.clone()),
+            Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
+            recorder.clone(),
+            brain_tasks.clone(),
+        ),
+    );
+    // Gemini 4 Neon only where its catalog is on, like the in-process agent,
+    // and only to Google's own host.
+    let gemini_4_host = macro_service_urls::GoogleGenerativeAiApiUrl::dev();
+    let google_brain = brain_gateway::inbound::axum_router::google_router(
+        brain_gateway::domain::service::BrainGateway::new(
+            brain_gateway::outbound::google::GoogleWire::new(
+                macro_service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
+                config.google_generative_ai_api_key.as_ref(),
+                config
+                    .gemini_4_api_key()
+                    .map(|key| (gemini_4_host.as_str(), key)),
+            )?,
+            brain_gateways::AccessCallers(brain_access.clone()),
+            Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
+            recorder.clone(),
+            brain_tasks.clone(),
+        ),
     );
     let fireworks = fireworks_gateway::FireworksGateway::new(
         brain_access,
@@ -1630,7 +1707,10 @@ pub async fn run() -> anyhow::Result<()> {
     )
     .merge(speech_gateway::router(speech.clone()))
     .merge(captcha_gateway::router(captcha))
-    .merge(fireworks_gateway::router(fireworks));
+    .merge(fireworks_gateway::router(fireworks))
+    .merge(openai_brain)
+    .merge(google_brain)
+    .merge(brain_status::router(brain_status));
     let sign_in_ahead = Arc::new(std::sync::OnceLock::new());
     let runtimes = RuntimeRegistry::with_presence(
         Arc::new(computers::ComputerPresence::new(
@@ -2361,6 +2441,7 @@ pub async fn run() -> anyhow::Result<()> {
     let screen_router = computer_operator.as_ref().map(|operator| {
         computers::screen::router(computers::screen::ScreenRoutes {
             screens: Arc::clone(&screens),
+            activity: Arc::clone(&screen_activity),
             tunnel: Arc::new(computers::screen::tunnel::FleetTunnel::new(
                 Arc::clone(operator) as _,
                 computer_tasks.clone(),
@@ -2405,14 +2486,22 @@ pub async fn run() -> anyhow::Result<()> {
             .with_routine_sessions(routine_sessions)
             .with_conversations(conversations)
             .with_coding_agents(coding_agents)
-            .with_claude_access(match &computer_operator {
-                Some(operator) => computer_claude
+            .with_claude_access(match (&computer_operator, &agent_waker) {
+                (Some(operator), Some(agent_waker)) => computer_claude
                     .merge(computers::moves::router(
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
+                    .merge(computers::agent_wake::router(
+                        Arc::clone(agent_waker),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
+                    .merge(computers::next_wake::router(
+                        Arc::clone(operator),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
                     .merge(screen_router.unwrap_or_default()),
-                None => computer_claude,
+                _ => computer_claude,
             })
             .with_capabilities(capabilities)
             .with_voices(voices)
@@ -2595,7 +2684,7 @@ pub async fn run() -> anyhow::Result<()> {
     let trigger_classifier = config
         .typesafe_api_key
         .value()
-        .map(jev::outbound::SystemOneJev::typesafe)
+        .map(typesafe_jev)
         .transpose()
         .context("invalid TYPESAFE_API_KEY")?
         .map(|provider| Arc::new(jev::domain::JevClassifier::new(provider, recorder.clone())));
@@ -2643,6 +2732,26 @@ pub async fn run() -> anyhow::Result<()> {
             pull_request_archive_shutdown.cancel();
         }
     });
+
+    if let Some(agent_waker) = message_waker {
+        let agent_wake_shutdown = service_shutdown.clone();
+        let agent_wake_brokers = config.kafka_brokers.as_ref().to_owned();
+        let agent_wake_audience =
+            computers::agent_wake::messages::PgTeammateAudience::new(pool.clone());
+        tokio::spawn(async move {
+            if let Err(error) = computers::agent_wake::messages::run(
+                &agent_wake_brokers,
+                agent_wake_audience,
+                agent_waker,
+                agent_wake_shutdown.clone(),
+            )
+            .await
+            {
+                tracing::error!(error = ?error, "agent teammate wake consumer stopped");
+                agent_wake_shutdown.cancel();
+            }
+        });
+    }
 
     let egress_port = config.egress_port;
     let egress_shutdown = service_shutdown.clone();
@@ -2905,7 +3014,7 @@ pub async fn run() -> anyhow::Result<()> {
         .await
         .is_err()
     {
-        tracing::warn!("CAPTCHA solves were still running at shutdown");
+        tracing::warn!("CAPTCHA solves or brain answers were still running at shutdown");
     }
     scheduling_runtime.stop();
     cognition_runtime.stop();

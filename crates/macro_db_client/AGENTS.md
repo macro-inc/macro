@@ -68,6 +68,12 @@ presigned download URL, which is cleared when an outcome is written.
 `from_version`, `fenced_at`, `restarted_at` and `back_online_at` time how
 long an update keeps the teammate unavailable (`crates/hosted_runtimes`).
 
+`release_channel` (one row per teammate runtime release channel) and
+`hosted_runtime.runtime_channel` / `runtime_version` belong to
+`hosted_runtimes` (`domain/release_channel.rs`). Rows are environment data
+written by its `release-channel` CLI; migrations never seed them. Deleting
+a channel returns its computers to the default channel.
+
 ## Boundaries
 
 - Depends on: `entity_access_db_utils`, `entity_registry_db_utils`,
@@ -123,6 +129,14 @@ restarts, just like `root_folder_id`; they identify the user's persistent
 owner-only Notion mirror. No existing folders or import rows are backfilled.
 
 ## Gotchas
+
+- `scheduling_profile_calendarless_removal` (migration `20261201165416`) holds the
+  personal booking pages migration `20261201170119` deleted: untouched default
+  pages whose owner had no calendar that could take bookings. It exists so they
+  can be restored (that migration's down puts back each page whose owner has not
+  started a new one) and cascades with its user. The table is created in its own
+  migration so its foreign key's lock on "User" is not held through the delete.
+  Drop it in a later migration once the removal is settled; nothing reads it.
 
 - `entity_access`, `"Document"`, `"Chat"`, `"Project"` and `document_sub_type`
   carry the `source_items` triggers. Each commit that wrote one of them takes

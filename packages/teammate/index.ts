@@ -29,7 +29,12 @@ import { guards } from './behavior/agent/guards/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
-import { conversationsSource } from './behavior/capabilities/chat/entry.ts';
+import { receiptsDirectoryOf } from './behavior/capabilities/chat/context.ts';
+import {
+  conversationChannel,
+  conversationsSource,
+} from './behavior/capabilities/chat/entry.ts';
+import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
@@ -133,7 +138,22 @@ const check = (): Promise<Checker> => {
 const load = loader({
   directory: base.config.scripts,
   script: { file: base.config.scriptType, name: 'Script' },
-  check: async (files) => (await check()).check(files),
+  // The type check of one script: with the checker's build, most of a
+  // script's start, so it is a span of its own.
+  check: (files) =>
+    trace('agent.capability_script.check', async (span) => {
+      const errors = (await check()).check(files);
+      span.set(
+        'agent.script_check.outcome',
+        errors === undefined ? 'passed' : 'type_errors'
+      );
+      if (errors !== undefined)
+        span.set(
+          'agent.script_check.errors',
+          errors.match(/error TS\d+/g)?.length ?? 0
+        );
+      return errors;
+    }),
   id: () => crypto.randomUUID(),
   write: async (path, text) => {
     await Bun.write(path, text);
@@ -238,6 +258,15 @@ setInterval(stops.tick, 1_000).unref();
 
 /** Which wake ran for which event, so a handler can read back its own wake's receipts. */
 const wakeIds = wakes();
+/** Marks each reply run before it runs, so its scripts answer its conversation once. */
+const replyRuns = receipts({
+  disk: base.disk,
+  join: base.join,
+  directory: receiptsDirectoryOf(base.state, base.join),
+  clock: base.clock,
+  wakeId: undefined,
+  id: () => crypto.randomUUID(),
+});
 
 const claudeAgent = agentClaude({
   query,
@@ -252,7 +281,11 @@ const claudeAgent = agentClaude({
   },
   guards,
   wakeId: () => Bun.randomUUIDv7(),
-  started: wakeIds.started,
+  started: async (event, id) => {
+    wakeIds.started(event, id);
+    const channelId = conversationChannel(event);
+    if (channelId !== undefined) await replyRuns.replying(id, channelId);
+  },
   trace,
   screenDriver: async () => (await screen.driver()).kind,
   // A reply's request lists its conversation's messages already.
@@ -304,7 +337,12 @@ export const assistant = (): Promise<Assistant> => {
         load: (path) => import(path),
       }),
       restart,
-      wakeIds
+      wakeIds,
+      // So the Macro computer it runs on is awake for its schedules.
+      async (at) =>
+        (await base.macro()).me.setNextScheduledWake(
+          at === null ? undefined : new Date(at)
+        )
     ))();
   return assembled;
 };

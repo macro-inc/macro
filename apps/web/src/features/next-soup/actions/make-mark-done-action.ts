@@ -9,7 +9,6 @@ import { toast } from '@core/component/Toast/Toast';
 import type { HotkeyGroup } from '@core/hotkey/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
-import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
 import type { NotificationSource } from '@notifications';
 import {
   type NotificationEntityRef,
@@ -27,6 +26,8 @@ import {
   doneEntityKey,
 } from './graphql-done-operation';
 import type { MarkDoneDelegate, PreparedMarkDone } from './mark-done-delegate';
+import { createMarkedDoneNotice } from './marked-done-notice';
+import { movesOnWithout, stayOnOpenEntity } from './open-entity';
 
 // Valid list views where the mark done should be allowed to run
 const VALID_MARK_DONE_LIST_VIEWS: `${ListView}-${string}`[] = [
@@ -90,11 +91,14 @@ type MarkDoneVariables = {
   /** Navigates the view back to the marked entity on undo, when marking done
    *  navigated away to the next item. */
   navigateBack?: () => void;
+  /** Undo leaves focus where it is: the done left the list on the entity it
+   *  shows open. */
+  keepFocusOnUndo?: boolean;
 };
 
 type MarkDoneExecuteOpts = Pick<
   MarkDoneVariables,
-  'silent' | 'onUndoHandle' | 'navigateBack'
+  'silent' | 'onUndoHandle' | 'navigateBack' | 'keepFocusOnUndo'
 >;
 
 type MarkDoneExecuteWithSoupOpts = MarkDoneExecuteOpts & {
@@ -104,8 +108,19 @@ type MarkDoneExecuteWithSoupOpts = MarkDoneExecuteOpts & {
 
 type ToastVariables = Pick<
   MarkDoneVariables,
-  'entities' | 'restoreFocus' | 'silent' | 'onUndoHandle' | 'navigateBack'
+  | 'entities'
+  | 'restoreFocus'
+  | 'silent'
+  | 'onUndoHandle'
+  | 'navigateBack'
+  | 'keepFocusOnUndo'
 >;
+
+/** Undo hands the keyboard back to the list, unless the done kept it open. */
+function refocusListAfterUndo(variables: ToastVariables) {
+  if (variables.keepFocusOnUndo) return;
+  fireAndForget(restoreSoupFocus(variables.entities[0]?.id), 'next-soup');
+}
 
 type DelegatedMarkDoneVariables = ToastVariables & {
   prepared: PreparedMarkDone;
@@ -123,33 +138,14 @@ type DelegatedMarkDoneContext = {
   handle?: UndoHandle;
 };
 
-/** The "Marked as done" notice with Undo; returns its toast id. */
-function showMarkedDoneToast(
-  message: string,
-  handle: UndoHandle,
-  show: typeof toast.success = toast.success
-) {
-  return show(message, {
-    dismissStyle: 'icon',
-    actionLayout: 'inline',
-    actions: [
-      {
-        label: t('entityActions.undo'),
-        icon: ArrowCounterClockwise,
-        onClick: () => {
-          fireAndForget(
-            handle.undo({
-              onError: () => toast.failure(t('entityActions.toastUndoFailed')),
-            }),
-            'next-soup'
-          );
-        },
-      },
-    ],
-    duration: 3_000,
-    stack: true,
-    hideOnMobile: true,
-  });
+/** The notice's Undo: reverses that done, saying so when it can't. */
+function undoFromNotice(handle: UndoHandle) {
+  fireAndForget(
+    handle.undo({
+      onError: () => toast.failure(t('entityActions.toastUndoFailed')),
+    }),
+    'next-soup'
+  );
 }
 
 /** Says what was saved: rows that stayed open, or only their notifications. */
@@ -229,16 +225,13 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     variables: MarkDoneVariables,
     context: MarkDoneContext
   ) => {
-    const firstEntityId = variables.entities[0]?.id;
-    let toastId: number | undefined;
     let disposed = false;
-    const dismiss = () => {
-      if (toastId !== undefined) toast.dismiss(toastId);
-    };
+    const notice = createMarkedDoneNotice(() => undoFromNotice(handle));
+    const dismiss = notice.dismiss;
     const restoreFocus = () => {
       dismiss();
       variables.restoreFocus?.();
-      fireAndForget(restoreSoupFocus(firstEntityId), 'next-soup');
+      refocusListAfterUndo(variables);
       variables.navigateBack?.();
     };
     const showToast = () => {
@@ -247,11 +240,8 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       const failed = context.operation.hasFailures();
       const partial = failed || context.operation.hasNoopRows();
       const message = markDoneToastMessage(total, context.operation);
-      toastId = showMarkedDoneToast(
-        message,
-        handle,
-        partial ? toast.alert : toast.success
-      );
+      if (partial) notice.alert(message);
+      else notice.show(message);
     };
     const stackHandle = pushUndo({
       label: 'Mark Done',
@@ -345,20 +335,17 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     variables: DelegatedMarkDoneVariables,
     context: DelegatedMarkDoneContext
   ) => {
-    const firstEntityId = variables.entities[0]?.id;
     const count = variables.entities.length;
-    let toastId: number | undefined;
     let disposed = false;
-    const dismiss = () => {
-      if (toastId !== undefined) toast.dismiss(toastId);
-    };
+    const notice = createMarkedDoneNotice(() => undoFromNotice(handle));
+    const dismiss = notice.dismiss;
     const showToast = () => {
       if (variables.silent || disposed) return;
-      const message =
+      notice.show(
         count > 1
           ? t('entityActions.toastMarkedDoneCount', { count })
-          : t('entityActions.toastMarkedDone');
-      toastId = showMarkedDoneToast(message, handle);
+          : t('entityActions.toastMarkedDone')
+      );
     };
     const stackHandle = pushUndo({
       label: 'Mark Done',
@@ -391,7 +378,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       redoAppliesAtOnce: true,
       onUndone: () => {
         variables.restoreFocus?.();
-        fireAndForget(restoreSoupFocus(firstEntityId), 'next-soup');
+        refocusListAfterUndo(variables);
         variables.navigateBack?.();
       },
       onRedone: showToast,
@@ -500,6 +487,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
         silent: opts?.silent,
         onUndoHandle: opts?.onUndoHandle,
         navigateBack: opts?.navigateBack,
+        keepFocusOnUndo: opts?.keepFocusOnUndo,
       });
       return;
     }
@@ -556,6 +544,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       silent: opts?.silent,
       onUndoHandle: opts?.onUndoHandle,
       navigateBack: opts?.navigateBack,
+      keepFocusOnUndo: opts?.keepFocusOnUndo,
     });
   };
 
@@ -573,6 +562,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
 
     const focusedIdBeforeMarkDone = opts?.anchorKey ?? soup.focus.id();
     const markedEntityIds = new Set(targets.map((entity) => entity.id));
+    const movesOnBeforeFold = movesOnWithout(soup, markedEntityIds);
     const adjacentRow = (direction: 1 | -1) => {
       let previousCandidateIndex: number | undefined;
 
@@ -612,6 +602,37 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       }
     }
 
+    // A row opened while the rows fold is the one the list shows. With
+    // nothing open by then (a closed preview, a keyboard move's preview still
+    // due), the list goes on as it was when the done began.
+    const movesOn = soup.openEntity?.()
+      ? movesOnWithout(soup, markedEntityIds)
+      : movesOnBeforeFold;
+
+    // Only a delegating list keeps rows on purpose; elsewhere a row still
+    // listed now is about to leave with the next read.
+    const unfoldKept = () => {
+      if (!folded) return;
+      unfoldKeptRows(
+        soup,
+        targets.filter(
+          (entity) => options.delegate?.()?.canComplete(entity) !== undefined
+        )
+      );
+    };
+
+    if (!movesOn) {
+      // Other rows than the open one went: the open row, its preview and
+      // undo all stay where they are.
+      stayOnOpenEntity(soup, markedEntityIds);
+      try {
+        await execute(targets, undefined, { ...opts, keepFocusOnUndo: true });
+      } finally {
+        unfoldKept();
+      }
+      return;
+    }
+
     const restoreFocus = focusedIdBeforeMarkDone
       ? () => soup.focus.set(focusedIdBeforeMarkDone)
       : undefined;
@@ -647,12 +668,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     try {
       await execute(targets, restoreFocus, { ...opts, navigateBack });
     } finally {
-      // Only a delegating list keeps rows on purpose; elsewhere a row still
-      // listed now is about to leave with the next read.
-      const kept = targets.filter(
-        (entity) => options.delegate?.()?.canComplete(entity) !== undefined
-      );
-      if (folded) unfoldKeptRows(soup, kept);
+      unfoldKept();
     }
   };
 

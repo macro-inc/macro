@@ -10,11 +10,22 @@ import type {
   Schedules,
 } from '@macro-inc/muppet/utilities/schedules';
 import { z } from 'zod';
+import reflectWake from '../../../skills/reflect-week/wake.md' with {
+  type: 'text',
+};
+import { fill } from '../../prompt/fill.ts';
 
 /** The heartbeat: every 30 minutes. */
 export const tick = 'tick';
+/** The weekly reflection: Friday afternoon, in the agent's time zone. */
+export const reflection = 'reflect-week';
 /** The schedules that must exist for the agent to run. */
 export const standing: Readonly<Record<string, Schedule>> = {
+  [reflection]: {
+    rule: 'FREQ=WEEKLY;BYDAY=FR;BYHOUR=16;BYMINUTE=0',
+    why: 'the weekly reflection: look back on the week with the reflect-week skill, and propose what to change',
+    data: { wake: fill(reflectWake) },
+  },
   [tick]: {
     rule: 'FREQ=HOURLY;BYMINUTE=1,31',
     // A tick missed while the agent was down still runs once when it is back.
