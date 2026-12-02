@@ -6,6 +6,7 @@ import {
   formatTokens,
   type StepLabel,
   tokensIn,
+  totalTokens,
   type UsageUnit,
   usageText,
 } from '../core/usage';
@@ -65,8 +66,14 @@ export function stepLabelName(label: StepLabel): string {
     .exhaustive();
 }
 
-/** What kind of step it is, under its name; undefined when the name says. */
-export function stepLabelKind(label: StepLabel): string | undefined {
+/**
+ * What kind of step it is, under its name; undefined when the name says.
+ * A code rewrite says its tokens here, since no total or share counts it.
+ */
+export function stepLabelKind(
+  label: StepLabel,
+  totals: UsageTotals
+): string | undefined {
   return match(label)
     .with({ kind: 'code' }, ({ index }) =>
       index < 0 ? undefined : t('routineUsage.stepCode')
@@ -75,11 +82,18 @@ export function stepLabelKind(label: StepLabel): string | undefined {
       index === undefined ? undefined : t('routineUsage.stepAskAi')
     )
     .with({ kind: 'condition' }, () => undefined)
-    .with({ kind: 'upgrade' }, () => t('routineUsage.notBilled'))
+    .with({ kind: 'upgrade' }, () => upgradeNote(totals))
     .with({ kind: 'created' }, ({ routines }) =>
       t('routineUsage.createdRow', { count: routines })
     )
     .exhaustive();
+}
+
+/** A code rewrite's usage, apart from every total: "12.3k tokens, not counted". */
+export function upgradeNote(totals: UsageTotals): string {
+  return t('routineUsage.upgradeNotCounted', {
+    tokens: tokens(totalTokens(totals)),
+  });
 }
 
 /** A model's name, or Web search for the searches recorded apart. */

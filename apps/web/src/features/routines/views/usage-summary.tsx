@@ -32,9 +32,9 @@ import {
   addTotals,
   billedTotal,
   chartDays,
+  createdTotals,
   directTotals,
   hasUsage,
-  heavierFirst,
   heaviestRuns,
   modelRows,
   NO_USAGE,
@@ -205,10 +205,12 @@ function SummaryBody(
   const runs = () =>
     windowRuns(props.records, props.summary.from, props.summary.to);
   const created = () =>
-    props.summary.routines.filter(
-      (routine) => routine.routineId !== props.routineId
+    createdTotals(props.summary, props.routineId, props.unit);
+  const createdTotal = () =>
+    created().reduce<UsageTotals>(
+      (sum, routine) => addTotals(sum, routine.totals),
+      NO_USAGE
     );
-  const createdTotal = () => created().reduce<UsageTotals>(addTotals, NO_USAGE);
   const short = (totals: UsageTotals) => usageShort(totals, props.unit);
   const steps = () => stepRows(props.summary, props.routineId, props.steps);
   const models = () => modelRows(props.summary.models, props.unit);
@@ -301,13 +303,18 @@ function SummaryBody(
           {(row) => (
             <StepUsageRow
               name={stepLabelName(row.label)}
-              kind={stepLabelKind(row.label)}
+              kind={stepLabelKind(row.label, row.totals)}
               runs={row.runs}
               avgTokens={tokens(
                 row.runs > 0 ? totalTokens(row.totals) / row.runs : 0
               )}
-              usage={short(row.totals)}
-              share={shareOf(row.totals, routineTotal(), props.unit)}
+              // A rewrite counts in no total, so it has no usage or share.
+              usage={row.label.kind === 'upgrade' ? '–' : short(row.totals)}
+              share={
+                row.label.kind === 'upgrade'
+                  ? undefined
+                  : shareOf(row.totals, routineTotal(), props.unit)
+              }
               muted={row.label.kind === 'upgrade'}
             />
           )}
@@ -370,13 +377,14 @@ function CreatedRoutines(
         .map((row) => row.runs)
     );
   const rows = () => {
-    const spent = props.summary.routines
-      .filter((routine) => routine.routineId !== props.routineId)
-      .sort((a, b) => heavierFirst(a, b, props.unit))
-      .map((routine): { id: string; totals: UsageTotals } => ({
-        id: routine.routineId,
-        totals: routine,
-      }));
+    const spent = createdTotals(
+      props.summary,
+      props.routineId,
+      props.unit
+    ).map((routine): { id: string; totals: UsageTotals } => ({
+      id: routine.routineId,
+      totals: routine.totals,
+    }));
     const listed = new Set(spent.map((row) => row.id));
     const idle = props.created
       .filter((routine) => !listed.has(routine.id))

@@ -72,7 +72,8 @@ export default {
   stepAskAi: 'Ask AI',
   stepCondition: 'Condition check',
   stepUpgrade: 'Code update for a new SDK',
-  notBilled: 'Not billed',
+  /** A rewrite of the routine's code for a new SDK: Macro's, never billed. */
+  upgradeNotCounted: '{{tokens}} tokens, not counted',
   createdRow: {
     one: '{{count}} routine, rolled up below',
     other: '{{count}} routines, rolled up below',

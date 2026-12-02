@@ -15,6 +15,7 @@ import type { StepDraft } from '../core/routine-steps';
 import {
   billedTotal,
   hasUsage,
+  runBilledTotal,
   type UsageUnit,
   type UsageWindow,
   windowRuns,
@@ -83,8 +84,10 @@ export function createDetailUsage(
   const runText = (read: UsageRead<RunUsage>) => {
     const unit = usage.unit();
     if (!unit || read.status !== 'ready') return undefined;
-    if (!hasUsage(read.value.total)) return undefined;
-    return atLeast(usageShort(read.value.total, unit), read.value.partial);
+    // A run's share leaves out its code rewrites, as every total does.
+    const total = runBilledTotal(read.value);
+    if (!hasUsage(total)) return undefined;
+    return atLeast(usageShort(total, unit), read.value.partial);
   };
   const history: HistoryUsage = {
     get summaryOpen() {

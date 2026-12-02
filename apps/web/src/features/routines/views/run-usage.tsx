@@ -10,7 +10,7 @@ import { RunUsageDetails } from '../components/run-usage-details';
 import { atLeast, usageLong } from '../components/usage-text';
 import type { UsageRead } from '../context/usage';
 import type { StepDraft } from '../core/routine-steps';
-import type { UsageUnit } from '../core/usage';
+import { runBilledTotal, type UsageUnit } from '../core/usage';
 
 type RunUsageChipProps = {
   usage: UsageRead<RunUsage>;
@@ -38,7 +38,7 @@ export function RunUsageChip(props: RunUsageChipProps) {
       {(read) => {
         const label = () =>
           atLeast(
-            usageLong(read().usage.total, read().unit),
+            usageLong(runBilledTotal(read().usage), read().unit),
             read().usage.partial
           );
         const details = () => (

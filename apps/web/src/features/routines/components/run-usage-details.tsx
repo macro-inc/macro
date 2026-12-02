@@ -6,6 +6,7 @@ import type { StepDraft } from '../core/routine-steps';
 import {
   hasUsage,
   type RunStepRow,
+  runBilledTotal,
   runModelRows,
   runStepRows,
   type StepLabel,
@@ -18,6 +19,7 @@ import {
   stepLabelName,
   tokens,
   tokensInOut,
+  upgradeNote,
   usageShort,
 } from './usage-text';
 
@@ -64,7 +66,7 @@ function stepDetail(
         .filter(Boolean)
         .join(' · ');
     })
-    .with({ kind: 'upgrade' }, () => t('routineUsage.notBilled'))
+    .with({ kind: 'upgrade' }, () => upgradeNote(row.totals))
     .otherwise(() => models.join(' · '));
 }
 
@@ -86,13 +88,15 @@ export function RunUsageDetails(props: {
 }) {
   const steps = () => runStepRows(props.usage, props.steps);
   const models = () => runModelRows(props.usage, props.unit);
+  // Code rewrites in the run show in their step, not in what it counted.
+  const total = () => runBilledTotal(props.usage);
   return (
     <div class="grid min-w-0 text-sm">
       <div class="grid gap-0.5 px-4 pb-3 pt-3.5">
         <p class="flex flex-wrap items-baseline gap-x-2">
           <span class="text-xl font-semibold tabular-nums text-ink">
             {atLeast(
-              usageShort(props.usage.total, props.unit),
+              usageShort(total(), props.unit),
               props.usage.partial
             )}
           </span>
@@ -104,8 +108,8 @@ export function RunUsageDetails(props: {
         </p>
         <p class="text-xs text-ink-muted">
           {t('routineUsage.runTokens', {
-            tokensIn: tokens(tokensIn(props.usage.total)),
-            tokensOut: tokens(props.usage.total.outputTokens),
+            tokensIn: tokens(tokensIn(total())),
+            tokensOut: tokens(total().outputTokens),
           })}
         </p>
         <Show when={props.usage.partial}>
@@ -138,7 +142,9 @@ export function RunUsageDetails(props: {
                     </span>
                   </span>
                   <span class="tabular-nums text-ink">
-                    {usageShort(row.totals, props.unit)}
+                    {row.label.kind === 'upgrade'
+                      ? '–'
+                      : usageShort(row.totals, props.unit)}
                   </span>
                 </li>
               )}

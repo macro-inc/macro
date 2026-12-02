@@ -11,14 +11,18 @@ import {
   allowancePercent,
   billedTotal,
   chartDays,
+  createdTotals,
+  directTotals,
   formatPercent,
   formatTokens,
   heaviestRuns,
   modelRows,
   NO_USAGE,
+  runBilledTotal,
   runStepRows,
   shareOf,
   stepRows,
+  totalTokens,
   usageText,
   usageUnit,
   windowRuns,
@@ -245,6 +249,86 @@ describe('billedTotal', () => {
         summary({ total: addTotals(upgrade, code), steps: [upgrade, code] })
       )
     ).toEqual(totals({ inputTokens: 100, countedCostMicros: 10 }));
+  });
+});
+
+describe('rewrites for a new SDK', () => {
+  const rewrite = (routineId: string, inputTokens: number) => ({
+    ...totals({ inputTokens, costMicros: 40 }),
+    routineId,
+    runs: 1,
+    source: 'sdk_upgrade' as const,
+    step: 0,
+  });
+  const code = (routineId: string, countedCostMicros: number) => ({
+    ...totals({ inputTokens: 100, countedCostMicros }),
+    routineId,
+    runs: 2,
+    source: 'code' as const,
+    step: 0,
+  });
+  const read = summary({
+    total: [
+      rewrite(ROUTINE, 500),
+      code(ROUTINE, 10),
+      rewrite(CHILD, 700),
+      code(CHILD, 4),
+    ].reduce<UsageTotals>(addTotals, NO_USAGE),
+    routines: [
+      { ...addTotals(rewrite(ROUTINE, 500), code(ROUTINE, 10)), routineId: ROUTINE },
+      { ...addTotals(rewrite(CHILD, 700), code(CHILD, 4)), routineId: CHILD },
+    ],
+    steps: [
+      rewrite(ROUTINE, 500),
+      code(ROUTINE, 10),
+      rewrite(CHILD, 700),
+      code(CHILD, 4),
+    ],
+    models: [
+      { ...code(ROUTINE, 14), feature: 'routine', model: 'haiku' },
+      { ...rewrite(ROUTINE, 1200), feature: 'routine_code_upgrade', model: 'sonnet' },
+    ],
+    days: [
+      { ...rewrite(CHILD, 700), day: '2026-11-02', direct: false },
+      { ...code(CHILD, 4), day: '2026-11-02', direct: false },
+    ],
+  });
+  const tokensUnit = { kind: 'tokens' } as const;
+
+  it('count in no total, a created routine’s included', () => {
+    expect(totalTokens(directTotals(read, ROUTINE))).toBe(100);
+    expect(
+      createdTotals(read, ROUTINE, tokensUnit).map((row) => [
+        row.routineId,
+        totalTokens(row.totals),
+      ])
+    ).toEqual([[CHILD, 100]]);
+    expect(modelRows(read.models, tokensUnit).map((row) => row.model)).toEqual(
+      ['haiku']
+    );
+    const [, day] = chartDays(read, []);
+    expect(totalTokens(day?.usage.created ?? NO_USAGE)).toBe(100);
+  });
+
+  it('show apart in one row of their own, after what the routine created', () => {
+    const rows = stepRows(read, ROUTINE, STEPS);
+    expect(rows.map((row) => [row.key, totalTokens(row.totals)])).toEqual([
+      ['code:0', 100],
+      ['created', 100],
+      ['upgrade', 1200],
+    ]);
+  });
+
+  it('leave a run’s total', () => {
+    expect(
+      runBilledTotal({
+        total: totals({ calls: 2, inputTokens: 300, countedCostMicros: 9 }),
+        parts: [
+          part({ inputTokens: 100, countedCostMicros: 9 }),
+          part({ inputTokens: 200, source: 'sdk_upgrade' }),
+        ],
+      })
+    ).toEqual(totals({ inputTokens: 100, countedCostMicros: 9 }));
   });
 });
 

@@ -130,14 +130,17 @@ export function StepUsageHead() {
   );
 }
 
-/** A step's usage: its runs, tokens per run, usage and share of the total. */
+/**
+ * A step's usage: its runs, tokens per run, usage and share of the total.
+ * A step no total counts has no share.
+ */
 export function StepUsageRow(props: {
   name: string;
   kind?: string;
   runs: number;
   avgTokens: string;
   usage: string;
-  share: number;
+  share?: number;
   /** Never billed, so greyed. */
   muted?: boolean;
 }) {
@@ -181,10 +184,18 @@ export function StepUsageRow(props: {
         {props.usage}
       </span>
       <span class="flex items-center gap-2 @max-[560px]/usage:hidden">
-        <ShareMeter percent={props.share} />
-        <span class="w-8 text-right text-xs tabular-nums text-ink-muted">
-          {shareText(props.share)}
-        </span>
+        <Show
+          when={props.share !== undefined ? { percent: props.share } : undefined}
+        >
+          {(share) => (
+            <>
+              <ShareMeter percent={share().percent} />
+              <span class="w-8 text-right text-xs tabular-nums text-ink-muted">
+                {shareText(share().percent)}
+              </span>
+            </>
+          )}
+        </Show>
       </span>
     </li>
   );

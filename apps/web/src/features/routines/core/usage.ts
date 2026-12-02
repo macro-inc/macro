@@ -4,6 +4,7 @@ import type {
   RoutineUsageSummary,
   RunUsage,
   RunUsagePart,
+  StepUsage,
   UsageSource,
   UsageTotals,
 } from '@service-scheduled-action/generated/schemas';
@@ -184,6 +185,31 @@ function sumTotals(rows: readonly UsageTotals[]): UsageTotals {
   return rows.reduce(addTotals, NO_USAGE);
 }
 
+function subtractTotals(a: UsageTotals, b: UsageTotals): UsageTotals {
+  return {
+    calls: a.calls - b.calls,
+    costMicros: a.costMicros - b.costMicros,
+    countedCostMicros: a.countedCostMicros - b.countedCostMicros,
+    ownKeyCostMicros: a.ownKeyCostMicros - b.ownKeyCostMicros,
+    unpricedCalls: a.unpricedCalls - b.unpricedCalls,
+    inputTokens: a.inputTokens - b.inputTokens,
+    outputTokens: a.outputTokens - b.outputTokens,
+    cacheReadTokens: a.cacheReadTokens - b.cacheReadTokens,
+    cacheWriteTokens: a.cacheWriteTokens - b.cacheWriteTokens,
+  };
+}
+
+/**
+ * The feature Macro's rewrites of a routine's code for a new SDK are
+ * recorded under (source `sdk_upgrade`). They are never billed (D4), so no
+ * total counts them, in tokens either; they show apart as not counted.
+ */
+const UPGRADE_FEATURE = 'routine_code_upgrade';
+
+function isUpgrade(row: { source: UsageSource }): boolean {
+  return row.source === 'sdk_upgrade';
+}
+
 /** What a group of usage rows is: a step of the routine, or what it created. */
 export type StepLabel =
   | { kind: 'code'; index: number; title?: string }
@@ -235,39 +261,65 @@ function ownStepLabel(
 }
 
 /**
- * The summary's "By step" rows: the routine's own steps in order, then what
- * the routines it created spent, as one row.
+ * The summary's "By step" rows: the routine's own steps in order, what the
+ * routines it created spent as one row, then the code rewrites, which no
+ * total counts, as one row apart.
  */
 export function stepRows(
   summary: Pick<RoutineUsageSummary, 'steps'>,
   routineId: string,
   steps: readonly StepDraft[] | undefined
 ): StepRow[] {
-  const own = summary.steps.filter((row) => row.routineId === routineId);
-  const created = summary.steps.filter((row) => row.routineId !== routineId);
+  const own = summary.steps.filter(
+    (row) => row.routineId === routineId && !isUpgrade(row)
+  );
+  const created = summary.steps.filter(
+    (row) => row.routineId !== routineId && !isUpgrade(row)
+  );
+  const upgrades = summary.steps.filter(isUpgrade);
   const rows: StepRow[] = own.map((row) => ({
     key: `${row.source}:${row.step ?? ''}`,
     label: ownStepLabel(row.source, row.step, steps),
     runs: row.runs,
     totals: row,
   }));
-  if (created.length === 0) return rows;
-
-  // A created routine's runs are those of its busiest step; its steps share
-  // the same runs, so adding them would count a run once per step.
-  const runsByRoutine = new Map<string, number>();
-  for (const row of created)
-    runsByRoutine.set(
-      row.routineId,
-      Math.max(runsByRoutine.get(row.routineId) ?? 0, row.runs)
-    );
-  rows.push({
-    key: 'created',
-    label: { kind: 'created', routines: runsByRoutine.size },
-    runs: [...runsByRoutine.values()].reduce((sum, runs) => sum + runs, 0),
-    totals: sumTotals(created),
-  });
+  if (created.length > 0) rows.push(createdRow(created));
+  // Every rewrite, its own and its created routines', in one row apart.
+  if (upgrades.length > 0)
+    rows.push({
+      key: 'upgrade',
+      label: { kind: 'upgrade' },
+      runs: busiestRuns(upgrades),
+      totals: sumTotals(upgrades),
+    });
   return rows;
+}
+
+/**
+ * Runs across routines' step rows: each routine's busiest step, since its
+ * steps share the same runs and adding them would count a run once per step.
+ */
+function busiestRuns(rows: readonly StepUsage[]): number {
+  const byRoutine = new Map<string, number>();
+  for (const row of rows)
+    byRoutine.set(
+      row.routineId,
+      Math.max(byRoutine.get(row.routineId) ?? 0, row.runs)
+    );
+  return [...byRoutine.values()].reduce((sum, runs) => sum + runs, 0);
+}
+
+function createdRow(created: readonly StepUsage[]): StepRow {
+
+  return {
+    key: 'created',
+    label: {
+      kind: 'created',
+      routines: new Set(created.map((row) => row.routineId)).size,
+    },
+    runs: busiestRuns(created),
+    totals: sumTotals(created),
+  };
 }
 
 /** The feature web searches are recorded under; they read as their own row. */
@@ -281,7 +333,7 @@ export type ModelRow = {
 
 /**
  * The summary's "By model" rows, heaviest first as `unit` reads usage, with
- * web searches apart.
+ * web searches apart and code rewrites left out, as from every total.
  */
 export function modelRows(
   models: readonly Pick<ModelUsage, 'model' | 'feature' | keyof UsageTotals>[],
@@ -289,6 +341,7 @@ export function modelRows(
 ): ModelRow[] {
   const byModel = new Map<string | null, UsageTotals>();
   for (const row of models) {
+    if (row.feature === UPGRADE_FEATURE) continue;
     const key = row.feature === WEB_SEARCH ? null : row.model;
     byModel.set(key, addTotals(byModel.get(key) ?? NO_USAGE, row));
   }
@@ -308,17 +361,16 @@ export const DAY_SERIES: readonly DaySeries[] = [
 ];
 
 function daySeries(row: Pick<DayUsage, 'direct' | 'source'>): DaySeries | null {
+  // No total counts a rewrite, a created routine's included.
+  if (isUpgrade(row)) return null;
   if (!row.direct) return 'created';
-  return (
-    match(row.source)
-      .returnType<DaySeries | null>()
-      .with('ask_ai', () => 'askAi')
-      .with('code', () => 'code')
-      .with('condition', () => 'condition')
-      // Upgrades don't count toward the allowance (D4).
-      .with('sdk_upgrade', () => null)
-      .exhaustive(() => null)
-  );
+  return match(row.source)
+    .returnType<DaySeries | null>()
+    .with('ask_ai', () => 'askAi')
+    .with('code', () => 'code')
+    .with('condition', () => 'condition')
+    .with('sdk_upgrade', () => null)
+    .exhaustive(() => null);
 }
 
 export type ChartDay = {
@@ -405,24 +457,10 @@ export function windowRuns(
 export function billedTotal(
   summary: Pick<RoutineUsageSummary, 'total' | 'steps'>
 ): UsageTotals {
-  const upgrades = sumTotals(
-    summary.steps.filter((row) => row.source === 'sdk_upgrade')
+  return subtractTotals(
+    summary.total,
+    sumTotals(summary.steps.filter(isUpgrade))
   );
-  return subtractTotals(summary.total, upgrades);
-}
-
-function subtractTotals(a: UsageTotals, b: UsageTotals): UsageTotals {
-  return {
-    calls: a.calls - b.calls,
-    costMicros: a.costMicros - b.costMicros,
-    countedCostMicros: a.countedCostMicros - b.countedCostMicros,
-    ownKeyCostMicros: a.ownKeyCostMicros - b.ownKeyCostMicros,
-    unpricedCalls: a.unpricedCalls - b.unpricedCalls,
-    inputTokens: a.inputTokens - b.inputTokens,
-    outputTokens: a.outputTokens - b.outputTokens,
-    cacheReadTokens: a.cacheReadTokens - b.cacheReadTokens,
-    cacheWriteTokens: a.cacheWriteTokens - b.cacheWriteTokens,
-  };
 }
 
 /** Heavy runs the summary lists. */
@@ -442,15 +480,53 @@ export function heaviestRuns<T extends UsageTotals>(
     .slice(0, HEAVIEST_SHOWN);
 }
 
-/** The routine's own spend in the summary: everything but what it created. */
+/**
+ * What each routine in the summary spent, without its code rewrites: the
+ * server's per-routine rows count them.
+ */
+export function billedRoutines(
+  summary: Pick<RoutineUsageSummary, 'routines' | 'steps'>
+): { routineId: string; totals: UsageTotals }[] {
+  return summary.routines.map((routine) => ({
+    routineId: routine.routineId,
+    totals: subtractTotals(
+      routine,
+      sumTotals(
+        summary.steps.filter(
+          (row) => row.routineId === routine.routineId && isUpgrade(row)
+        )
+      )
+    ),
+  }));
+}
+
+/** The routine's own counted spend: everything but what it created. */
 export function directTotals(
-  summary: Pick<RoutineUsageSummary, 'routines'>,
+  summary: Pick<RoutineUsageSummary, 'routines' | 'steps'>,
   routineId: string
 ): UsageTotals {
   return (
-    summary.routines.find((routine) => routine.routineId === routineId) ??
-    NO_USAGE
+    billedRoutines(summary).find((routine) => routine.routineId === routineId)
+      ?.totals ?? NO_USAGE
   );
+}
+
+/** What the routines it created spent, counted, heaviest first by `unit`. */
+export function createdTotals(
+  summary: Pick<RoutineUsageSummary, 'routines' | 'steps'>,
+  routineId: string,
+  unit: UsageUnit
+): { routineId: string; totals: UsageTotals }[] {
+  return billedRoutines(summary)
+    .filter((routine) => routine.routineId !== routineId)
+    .sort((a, b) => heavierFirst(a.totals, b.totals, unit));
+}
+
+/** What a run counted: its total without the code rewrites made in it. */
+export function runBilledTotal(
+  run: Pick<RunUsage, 'total' | 'parts'>
+): UsageTotals {
+  return subtractTotals(run.total, sumTotals(run.parts.filter(isUpgrade)));
 }
 
 /** One step of a run's usage, as its popover lists them. */

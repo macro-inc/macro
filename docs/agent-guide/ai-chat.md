@@ -984,7 +984,10 @@ usage by step, by model, by routine it created, and the heaviest runs. Each
 run row shows its share (a skipped run its condition check, tiny ones
 `<0.01%`, none when it spent nothing), and a run's
 header chip opens its usage by step and model (a sheet on touch); its follow-up
-chat is shown but not counted. The Routines list shows each routine's 30 days.
+chat is shown but not counted. Macro's rewrites of a routine's code for a new
+SDK count in no total, share, chart or model row: they show as their own step
+row, in tokens, marked not counted. The Routines list shows each routine's 30
+days.
 A `≥` marks a lower bound, when more calls were made than one read covers.
 Other people's routines show no usage.
 
