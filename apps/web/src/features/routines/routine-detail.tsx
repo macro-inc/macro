@@ -28,6 +28,7 @@ import {
   createChatHistoryMetadata,
 } from './queries/history-metadata';
 import { createRoutineDetailSource } from './queries/routine-sources';
+import { runRefusalMessage } from './queries/run-refusal';
 import {
   createRoutineConnectedApps,
   RoutineApps,
@@ -85,7 +86,9 @@ export function RoutineDetail(props: {
       : openAgentsPage(layout, 'routines', { routineId: id });
   const source = createRoutineDetailSource(() => props.scheduleId, userId, {
     onError: (title, error) =>
-      toast.alert(title, { subtext: getErrorMessage(error) }),
+      toast.alert(title, {
+        subtext: runRefusalMessage(error) ?? getErrorMessage(error),
+      }),
     onDuplicated: (id) => {
       toast.success('Duplicated');
       open(id);
@@ -151,9 +154,13 @@ export function RoutineDetail(props: {
     fireAndForget(openChatWithInput(`${mentions.join(' ')} `), 'routines');
   };
   // Routines run as their owner, so everyone else sees the shared template.
+  // The server reads a routine only to its owner, so for anyone else the
+  // routine never loads and its refused read is what says so. Until then
+  // (loading, or a failure that could be passing) the owner's view shows.
   const ownedByViewer = () => {
     const routine = source.routine();
-    return routine ? routine.ownerId === userId() : true;
+    if (routine) return routine.ownerId === userId();
+    return !source.readRefused();
   };
   /** The routine's icon as the owner's Change icon button. */
   const changeIcon = (icon: JSX.Element) => (

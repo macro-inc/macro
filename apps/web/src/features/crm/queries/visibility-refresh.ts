@@ -7,7 +7,6 @@ import {
   patchCompanyContacts,
 } from './company-contacts';
 import { crmKeys } from './keys';
-import { listCanIncludeCrm, listCanIncludeCrmContacts } from './list-refresh';
 
 export type CrmVisibilityChange = {
   kind: 'company' | 'contact';
@@ -15,20 +14,12 @@ export type CrmVisibilityChange = {
   hidden: boolean;
 };
 
-/** REST Soup and paginated suggestions are separate from the normalized cache. */
+/** Recently viewed, search and paginated suggestions are separate from the normalized cache. */
 export function visibilityQueryFilter(change: CrmVisibilityChange) {
   return (query: Query): boolean => {
     const key = query.queryKey;
     if (key[0] !== 'soup') return false;
     if (key[1] === 'crmPeople') return true;
-    if (key[1] === 'astItems')
-      return change.kind === 'company'
-        ? listCanIncludeCrm(key[3])
-        : listCanIncludeCrmContacts(key[3]);
-    if (key[1] === 'groupedGroup')
-      return change.kind === 'company'
-        ? listCanIncludeCrm(key[6])
-        : listCanIncludeCrmContacts(key[6]);
     if (change.kind !== 'company') return false;
     let body = key[3];
     if (key[1] === 'search') {

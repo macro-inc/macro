@@ -13,6 +13,9 @@ pub mod set_company_name;
 /// Toggle the `hidden` flag on a `crm_contacts` row.
 pub mod set_contact_hidden;
 
+/// Add or remove one of a company's domains.
+pub mod company_domains;
+
 pub mod contact_emails;
 pub mod set_contact_company;
 pub mod set_contact_email;
@@ -34,6 +37,9 @@ pub mod get_contact;
 /// Look up a CRM contact by email in the caller's team. Role-aware: members
 /// receive null for hidden rows; admin/owner reach hidden contacts.
 pub mod get_contact_by_email;
+
+/// Resolve a team's CRM company by one of its domains.
+pub mod get_company_by_domain;
 
 /// Search the caller's team's CRM contacts by email or name.
 pub mod search_contacts;
@@ -210,6 +216,15 @@ where
             put(set_company_name::handler::<C, St, Eas, Auth>),
         )
         .route(
+            "/companies/{company_id}/domains",
+            put(company_domains::add_handler::<C, St, Eas, Auth>)
+                .delete(company_domains::remove_handler::<C, St, Eas, Auth>),
+        )
+        .route(
+            "/companies/by-domain",
+            get(get_company_by_domain::handler::<C, St, Eas, Auth>),
+        )
+        .route(
             "/companies/{company_id}",
             get(get_company::handler::<C, St, Eas, Auth>),
         )
@@ -307,6 +322,12 @@ impl IntoResponse for CrmError {
                     message: reason.to_string().into(),
                 }),
             ),
+            CrmError::ImportTeamChanged | CrmError::ImportRequestAlreadyMade => (
+                StatusCode::CONFLICT,
+                Json(ErrorResponse {
+                    message: self.to_string().into(),
+                }),
+            ),
             CrmError::AccessDenied => (
                 StatusCode::FORBIDDEN,
                 Json(ErrorResponse {
@@ -385,10 +406,23 @@ impl IntoResponse for CrmError {
                     message: "crm company is archived; restore it before making this change".into(),
                 }),
             ),
+            CrmError::CompanyDomainTaken(holder) => {
+                return (
+                    StatusCode::CONFLICT,
+                    Json(company_domains::CompanyDomainTakenResponse::from(holder)),
+                )
+                    .into_response();
+            }
+            CrmError::CompanyDomainAdminRequired => (
+                StatusCode::FORBIDDEN,
+                Json(ErrorResponse {
+                    message: "this company's email sync is off, so only a team admin or owner can remove its domains: removing one lets that domain's mail back into the CRM".into(),
+                }),
+            ),
             CrmError::CompanyAlreadyExistsForTeam => (
                 StatusCode::CONFLICT,
                 Json(ErrorResponse {
-                    message: "a crm company already exists for this domain".into(),
+                    message: "a crm company already exists for this domain; get it with GET /crm/companies/by-domain, which returns an archived company to team admins only".into(),
                 }),
             ),
             CrmError::ContactAlreadyExistsForCompany => (

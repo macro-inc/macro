@@ -8,6 +8,9 @@ pub(crate) mod helpers;
 
 mod activity_property_edges;
 mod blocked_domains;
+mod company_aliases;
+mod company_domains;
+mod contact_aliases;
 mod contact_emails;
 mod contact_filing;
 mod contact_update;
@@ -17,13 +20,16 @@ mod create_team_contact;
 mod domain_directory;
 mod email_policy;
 mod email_privacy;
+mod get_company_by_domain;
 mod get_company_for_team;
 mod get_contact_by_email_for_team;
 mod get_contact_detail_for_team;
 mod get_contact_for_team;
 mod has_depopulate_target;
+mod import_team_deletion;
 mod link_contact_pairs_with_sources;
 mod list_companies_for_soup;
+mod list_companies_for_soup_plan;
 mod list_company_contacts_page;
 mod list_contacts_for_company;
 mod list_contacts_for_soup;
@@ -36,6 +42,8 @@ mod population_locks;
 mod population_scans;
 #[cfg(feature = "inbound")]
 mod previews;
+#[cfg(feature = "merge")]
+mod record_merge;
 mod resolve_association;
 mod search_contacts_for_team;
 mod selected_email_policy;

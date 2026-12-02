@@ -7,12 +7,36 @@
 //! that volume backs Cargo/Nix state while compiled objects use Namespace's
 //! official remote sccache (see
 //! [`crate::workflows::steps::mount_cache_volume`]).
+//!
+//! Release and deploy jobs add a [`JobPriority`] to their label so they start
+//! ahead of PR CI when the workspace hits Namespace's concurrency limit.
+//! `workflows::test` lists the workflows allowed one and checks that nothing
+//! a pull request runs has one.
 
 use std::fmt;
 
-/// The in-VPC self-hosted runner with network access to the databases. Stays
-/// off Namespace deliberately — migrations need to reach RDS.
+use gh_workflow::expr::typed::{Expr, Str};
+
+#[cfg(test)]
+mod test;
+
+/// The in-VPC self-hosted runner with network access to RDS. Jobs here must not
+/// build anything. Build on Namespace and pass the runner prebuilt tools.
 pub const DB_MIGRATOR: &str = "db-migrator";
+
+/// The GitHub-hosted larger runner that builds the Rust CI custom image. Its
+/// CPU, RAM and disk stay at or below the smallest runner size that should be
+/// allowed to use the image.
+pub const RUST_CI_IMAGE_GENERATION: &str = "linux-rust-ci-image-generation-small";
+
+/// GitHub's hosted Linux image, for a job that must still run when Namespace
+/// or the in-VPC runner gives the deploys none. It has Node, `jq` and `curl`.
+pub const GITHUB_LINUX: &str = "ubuntu-latest";
+
+/// The GitHub-hosted Windows Server 2025 runner that launches the desktop app.
+/// [`Runner::Windows`] runs jobs elevated in non-interactive session 0, where
+/// WebView2 cannot start.
+pub const GITHUB_WINDOWS: &str = "windows-2025";
 
 /// A Namespace runner profile. The set of profiles we're allowed to target is
 /// closed; `Display` renders the `runs-on` label.
@@ -75,7 +99,134 @@ impl Runner {
     /// jobs that read back what they wrote apart from jobs that would overwrite
     /// it. A new tag starts empty, so its first jobs fetch the whole Nix store.
     /// Compiled objects use the separately named remote sccache.
-    pub fn with_cache_tag(self, tag: &str) -> String {
-        format!("{self};overrides.cache-tag={tag}")
+    pub fn with_cache_tag(self, tag: &str) -> RunnerLabel {
+        RunnerLabel::new(self).with_cache_tag(tag)
+    }
+
+    /// Render the `runs-on` label with a Namespace job priority; see
+    /// [`RunnerLabel::with_priority`].
+    pub fn with_priority(self, priority: JobPriority) -> RunnerLabel {
+        RunnerLabel::new(self).with_priority(priority)
+    }
+
+    /// Render the `runs-on` label with the job priority of the environment a
+    /// deploy targets; see [`RunnerLabel::with_environment_priority`].
+    pub fn with_environment_priority(self, environment: Expr<Str>) -> RunnerLabel {
+        RunnerLabel::new(self).with_environment_priority(environment)
+    }
+}
+
+/// Which waiting jobs Namespace starts first while the workspace is at its
+/// concurrency limit: the lowest `job.priority` first, and any job with a
+/// priority before every job without one. Below the limit every job starts
+/// at once and priority does nothing.
+///
+/// PR CI and scheduled checks take no priority, so a deploy never waits
+/// behind a queue of pull request runs. Namespace documents no range; the
+/// gaps leave room for tiers in between.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobPriority {
+    /// Production releases and deploys, and the release builds they ship.
+    Production,
+    /// Deploys to dev: after production, before PR CI.
+    Dev,
+}
+
+impl JobPriority {
+    /// The number Namespace orders by; lower starts first.
+    pub const fn value(self) -> u8 {
+        match self {
+            JobPriority::Production => 10,
+            JobPriority::Dev => 50,
+        }
+    }
+
+    /// [`JobPriority::Production`] when `environment` is `prod`, otherwise
+    /// [`JobPriority::Dev`], as the expression a reusable or dispatched deploy
+    /// sets from its `environment` input or matrix leg.
+    pub fn for_environment(environment: Expr<Str>) -> Expr<Str> {
+        environment.eq("prod").then_else(
+            JobPriority::Production.value().to_string(),
+            JobPriority::Dev.value().to_string(),
+        )
+    }
+}
+
+/// The value after `job.priority=`: a fixed tier, or an expression GitHub
+/// resolves before it queues the job, which is what Namespace then sees.
+#[derive(Debug, Clone)]
+enum PrioritySetting {
+    Fixed(JobPriority),
+    ForEnvironment(Expr<Str>),
+}
+
+impl fmt::Display for PrioritySetting {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PrioritySetting::Fixed(priority) => write!(f, "{}", priority.value()),
+            PrioritySetting::ForEnvironment(environment) => {
+                write!(f, "{}", JobPriority::for_environment(environment.clone()))
+            }
+        }
+    }
+}
+
+/// A `runs-on` label: a [`Runner`] plus the Namespace settings appended to it
+/// as `;key=value` pairs. Namespace takes `job.priority` inline on both
+/// profiles and machine labels, unlike settings that machine labels take
+/// through a separate `namespace-features:` label.
+#[derive(Debug, Clone)]
+pub struct RunnerLabel {
+    runner: Runner,
+    cache_tag: Option<String>,
+    priority: Option<PrioritySetting>,
+}
+
+impl RunnerLabel {
+    fn new(runner: Runner) -> Self {
+        Self {
+            runner,
+            cache_tag: None,
+            priority: None,
+        }
+    }
+
+    /// Use the cache volume `tag`; see [`Runner::with_cache_tag`].
+    pub fn with_cache_tag(mut self, tag: &str) -> Self {
+        self.cache_tag = Some(tag.to_owned());
+        self
+    }
+
+    /// Start this job ahead of lower-priority and unprioritized jobs while
+    /// Namespace is at its concurrency limit.
+    pub fn with_priority(mut self, priority: JobPriority) -> Self {
+        self.priority = Some(PrioritySetting::Fixed(priority));
+        self
+    }
+
+    /// Like [`RunnerLabel::with_priority`], with the tier
+    /// [`JobPriority::for_environment`] picks for `environment`.
+    pub fn with_environment_priority(mut self, environment: Expr<Str>) -> Self {
+        self.priority = Some(PrioritySetting::ForEnvironment(environment));
+        self
+    }
+}
+
+impl fmt::Display for RunnerLabel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.runner)?;
+        if let Some(tag) = &self.cache_tag {
+            write!(f, ";overrides.cache-tag={tag}")?;
+        }
+        if let Some(priority) = &self.priority {
+            write!(f, ";job.priority={priority}")?;
+        }
+        Ok(())
+    }
+}
+
+impl From<RunnerLabel> for serde_json::Value {
+    fn from(label: RunnerLabel) -> Self {
+        Self::String(label.to_string())
     }
 }

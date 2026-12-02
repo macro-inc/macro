@@ -7,6 +7,7 @@ import {
 import { useActivityFeedFlag } from '@app/features/activity/use-activity-feed-flag';
 import { calendarPath } from '@app/features/calendar-view/calendar-url';
 import { CALENDAR_VIEW_ID } from '@app/features/calendar-view/types';
+import { driveFacetsSearchUpdate } from '@app/features/drive-view/primitives/drive-search';
 import { DEFAULT_EMAIL_TAB } from '@app/features/email-view/constants';
 import { emailTabSearchUpdate } from '@app/features/email-view/email-route';
 import { requestSearchFocus } from '@app/features/next-soup/soup-view/search-controllers';
@@ -121,6 +122,17 @@ const SIDEBAR_LINKS = [
     hotkeyToken: TOKENS.sidebar.goTo.agents,
   },
   {
+    id: 'routines',
+    get label() {
+      return t('agentWork.routines');
+    },
+    href: '/routines',
+    // Opens the list, as the Agents sidebar does, even from an open routine.
+    search: {},
+    icon: getIconConfig('routine').icon,
+    hotkeyToken: TOKENS.sidebar.goTo.routines,
+  },
+  {
     id: 'mail',
     get label() {
       return t('nav.email');
@@ -158,9 +170,9 @@ const SIDEBAR_LINKS = [
       return t('nav.documents');
     },
     href: LIST_VIEW_PATHS.documents,
-    params: {
-      initialFacets: { type: ['doc-markdown'] },
-    },
+    // Drive's filter lives in its URL, so a resumed or already-open Drive
+    // still lands filtered.
+    search: driveFacetsSearchUpdate({ type: ['doc-markdown'] }),
     icon: getIconConfig('md').icon,
     hotkey: 'd',
     hotkeyToken: TOKENS.sidebar.goTo.markdownDocuments,

@@ -2,7 +2,7 @@
 //! splits between that root disk and the data disk that survives updates.
 
 use crate::domain::enrollment::Enrollment;
-use crate::domain::size::ComputerResources;
+use crate::domain::spec::{ComputerResources, DiskGib};
 
 /// The root disk's share of a computer's disk quota, in GiB: the NixOS
 /// system, Docker images and anything else that an image update replaces.
@@ -43,11 +43,20 @@ impl<Image> GuestImages<Image> {
     }
 }
 
-/// The `/home` sizes the current catalog sells, in GiB, smallest first.
-pub fn sold_home_disk_gib() -> Vec<u32> {
-    let mut sizes: Vec<u32> = crate::domain::size::current_catalog()
+/// The `/home` sizes hosts prepare, in GiB, smallest first: what a new
+/// computer gets, and the data disk of every computer that still holds
+/// capacity (`held_disk_gib`), so a computer bought at a larger size before
+/// there was one computer can still be created again on any host.
+pub fn sold_home_disk_gib(held_disk_gib: impl IntoIterator<Item = DiskGib>) -> Vec<u32> {
+    let mut sizes: Vec<u32> = held_disk_gib
         .into_iter()
-        .filter_map(|entry| data_disk_gib(entry.resources))
+        .filter_map(|disk_gib| {
+            data_disk_gib(ComputerResources {
+                disk_gib,
+                ..crate::domain::spec::COMPUTER_SPEC.resources()
+            })
+        })
+        .chain([crate::domain::spec::COMPUTER_SPEC.home_disk_gib.get()])
         .collect();
     sizes.sort_unstable();
     sizes.dedup();

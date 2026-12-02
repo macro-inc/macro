@@ -38,7 +38,6 @@ it('shows partial account visibility and toggles every calendar in the account',
         )
       }
       accountColor={() => undefined}
-      sourceColor={() => undefined}
       onAccountColor={() => {}}
       onSourceColor={() => {}}
       countsAsBusy={() => true}
@@ -72,7 +71,12 @@ it('keeps the color control mounted across updates and supports resetting the ov
           canManage: true,
           needsPermission: false,
           calendars: [
-            { id: 'primary', name: 'Work', color: color() ?? '#123456' },
+            {
+              id: 'primary',
+              name: 'Work',
+              color: color() ?? '#123456',
+              hasCustomColor: color() !== undefined,
+            },
           ],
         },
       ]}
@@ -87,7 +91,6 @@ it('keeps the color control mounted across updates and supports resetting the ov
       isVisible={() => true}
       onVisibilityChange={() => {}}
       accountColor={() => undefined}
-      sourceColor={() => color()}
       onAccountColor={() => {}}
       onSourceColor={(_, next) => setColor(next)}
       countsAsBusy={() => undefined}
@@ -151,7 +154,6 @@ it('saves Busy per calendar apart from showing it, and waits for the setting bef
         )
       }
       accountColor={() => undefined}
-      sourceColor={() => undefined}
       onAccountColor={() => {}}
       onSourceColor={() => {}}
       countsAsBusy={(id) => busy()[id]}
@@ -175,4 +177,50 @@ it('saves Busy per calendar apart from showing it, and waits for the setting bef
   expect(
     ui.queryByRole('switch', { name: 'Not loaded counts as busy' })
   ).toBeNull();
+});
+
+it('marks a subscription calendar as it is marked in the sidebar', () => {
+  const ui = render(() => (
+    <ConnectedCalendars
+      accounts={[
+        {
+          id: 'work',
+          email: 'work@example.com',
+          canManage: true,
+          needsPermission: false,
+          calendars: [
+            { id: 'primary', name: 'Work', color: '#123456', isPrimary: true },
+            {
+              id: 'by-link',
+              name: 'Sports schedule',
+              color: '#654321',
+              isSubscription: true,
+            },
+          ],
+        },
+      ]}
+      loading={false}
+      error={false}
+      connecting={false}
+      canConnect={true}
+      onRetry={() => {}}
+      onConnect={() => {}}
+      onEnable={() => {}}
+      onDisconnect={() => {}}
+      isVisible={() => true}
+      onVisibilityChange={() => {}}
+      accountColor={() => undefined}
+      onAccountColor={() => {}}
+      onSourceColor={() => {}}
+      countsAsBusy={() => true}
+      onCountsAsBusyChange={() => {}}
+      busyError={false}
+      onBusyRetry={() => {}}
+    />
+  ));
+  expect(
+    ui.getByRole('checkbox', { name: 'Sports schedule Subscription calendar' })
+  ).toBeTruthy();
+  expect(ui.getByRole('checkbox', { name: 'Work Primary' })).toBeTruthy();
+  expect(ui.getAllByLabelText('Subscription calendar')).toHaveLength(1);
 });

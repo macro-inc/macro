@@ -9,7 +9,8 @@ use async_trait::async_trait;
 pub struct UserInputRequest {
     /// The question shown to the user.
     pub question: String,
-    /// Allowed answers. An empty list requests free text.
+    /// Suggested answers, offered beside an "Other" box for the user's own.
+    /// An empty list requests free text.
     pub options: Vec<String>,
 }
 
@@ -18,7 +19,7 @@ pub struct UserInputRequest {
 pub enum UserInputOutcome {
     /// The user supplied an answer.
     Answered(String),
-    /// The user explicitly declined to answer.
+    /// The user explicitly declined to answer (the card's Skip).
     Declined,
     /// The question was dismissed or the turn was stopped.
     Cancelled,

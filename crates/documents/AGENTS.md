@@ -15,6 +15,11 @@ word docs, Illustrator/Photoshop files).
 - `src/domain/service/lifecycle.rs`: `DocumentLifecycleReads` supplies physical
   existence/trash facts to trusted imports through the owning repository port.
   Missing rows are false; read failures propagate. No viewer or content access.
+- `src/domain/service/upload_ready.rs`: `DocumentUploadReadyService`, behind
+  DSS's internal `POST /internal/documents/{id}/upload-ready`, marks a document
+  ready as soon as its uploader asks, once object storage holds the object at
+  the version its upload was signed for, by the upload finalizer's rule
+  (`upload_alone_makes_ready`). Markdown and Word stay with the finalizer.
 - `src/domain/content.rs`: document content storage model (markdown vs legacy
   Office formats, S3 locations).
 - `src/domain/docx_export.rs`: DOCX export readiness policy; empty parts mean
@@ -122,10 +127,18 @@ word docs, Illustrator/Photoshop files).
 - Add a document route: `src/domain/service.rs` (new domain method) →
   `src/inbound/axum_router.rs` → `src/domain/ports.rs` if it needs a new
   outbound capability.
+- Create tasks with explicit title pins by passing property definition IDs through `MarkdownSubtype::Task`; `MarkdownInitializationOptions` carries optional pins across the domain ports, leaving omitted pins implicit and preserving explicit empty lists.
+- Persist explicitly pinned empty fields as task-owned null assignments so every authorized task viewer can resolve them.
 - Create a document from a Notion page: `DocumentCreator::create_notion_markdown`
   (`src/domain/create.rs`) with a `NotionMarkdown` (`src/domain/notion_markdown.rs`);
   lexical-service converts it through `MarkdownInitializationPort::initialize_existing_notion`
-  and returns the Macro markdown that mention tracking reads.
+  and returns the Macro markdown that mention tracking reads. If the import
+  supplied a source last-edited time, its one-time ready transition persists
+  that time. Normal edits continue to advance the document timestamp.
+- Set creation-time link access with the canonical
+  `models_permissions::share_permission::InitialLinkShare` (re-exported from
+  `domain::models`); `NewDocumentMetadata::builder(..).initial_link_share(Off)`
+  selects `Exact(Off)` before the document row is inserted.
 - Create a document with its source's dates (an import): set
   `NewDocumentMetadata::builder(..).created_at(..).updated_at(..)`. Its folder
   and every folder above it then widen to those dates (`extend_project_dates`)
@@ -182,6 +195,13 @@ realtime appearance events do not re-ingest history.
   the drain's `FOR UPDATE`, so a document the drain trashed after a reuse
   lookup is never linked. The orphan scan (`released_attachments/orphans.rs`)
   previews the drain through the same `classify` query; keep it shared.
+- A sharing change or a move to another folder reads the document's audience
+  uncached (`DocumentAudience`, set with `DocumentServiceImpl::with_audience`)
+  before and after the write and
+  names the users it left out on `document.updated` (`lost_access`), so Soup
+  realtime removes the document from their lists. Wire it wherever sharing can
+  change (DSS, the AI tool context, the agent harness); a failed read never
+  fails the write.
 - `edit_document.rs` refuses a share permission change from a scoped agent
   session (`agent_correlation::context::refuse_sharing`, 403); a new sharing
   field that isn't a grant joins that check. Grants are checked where they are
@@ -260,3 +280,8 @@ one as they do a document released today.
   Skill: `collab-surface-core`
 
 - Signed document grants carry agent correlation into Sync; editor deduplication and activity debounce include the invocation ID.
+
+Notion markdown initialization carries page-local database occurrence targets
+through `domain/notion_markdown.rs` to lexical-service. Keep UUIDs typed inside
+this domain and stringify them only at the outbound HTTP boundary; database
+sharing is independent of a document containing a card.

@@ -47,6 +47,12 @@ pub struct SearchHandlerState {
     /// How many unified searches each caller runs at once in this process.
     /// One instance per process, shared by every router that mounts search.
     pub search_lanes: Arc<crate::SearchLanes>,
+    /// The search allowance each account's user API keys share, counted in
+    /// buckets every process reads.
+    pub api_key_search_buckets: Arc<dyn crate::SearchTokenBuckets>,
+    /// The people a name after `from:`, `assignee:` or `author:` names in the
+    /// caller's directory.
+    pub people_names: Arc<dyn crate::SearchPeopleNames>,
 }
 
 impl SearchHandlerState {
@@ -59,6 +65,23 @@ impl SearchHandlerState {
         crate::domain::email_search::EmailSearchService(
             crate::outbound::email_search::EmailSearchPgSource {
                 db: self.db.clone(),
+                favorites: favorites::outbound::pg_favorites_repo::PgFavoritesRepo::new(
+                    (*self.db).clone(),
+                ),
+            },
+        )
+    }
+
+    /// Assemble the lookup of the names typed into search operators.
+    pub(crate) fn operator_names(
+        &self,
+    ) -> crate::domain::operator_names::OperatorNamesService<
+        crate::outbound::operator_names::OperatorNamesPgSource,
+    > {
+        crate::domain::operator_names::OperatorNamesService(
+            crate::outbound::operator_names::OperatorNamesPgSource {
+                db: self.db.clone(),
+                people: self.people_names.clone(),
             },
         )
     }

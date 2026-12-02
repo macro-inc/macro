@@ -12,14 +12,7 @@ import {
 } from '@app/features/soup/search';
 import type { EntityData } from '@entity';
 import type { NotificationSource } from '@notifications';
-import {
-  type SoupApiItemFilter,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-} from '@queries/soup/transform-utils';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import { useDatabasesQuery } from '@queries/storage/databases';
 import { useFormsQuery } from '@queries/storage/forms';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
@@ -28,7 +21,7 @@ import type { DriveListSource, DriveSelection } from '../context/drive-source';
 import { DRIVE_FACETS } from '../filters/drive-facets';
 import { selectDriveDatabases } from './drive-databases';
 import { hiddenFormDatabases, selectDriveForms } from './drive-forms';
-import { buildDriveQuery } from './drive-query';
+import { buildDriveSoupInput } from './drive-query';
 import {
   driveEntityMatchesLocation,
   orderDriveEntities,
@@ -38,26 +31,20 @@ import { buildDriveSearchRequest } from './drive-search';
 // Cached query meta outlives the view, so these filters are built at module
 // scope over plain snapshots and cannot retain the data source's scope.
 
-// REST inserts omit attachment status. Let a scoped server refetch admit them
-// rather than inserting an unverifiable document.
-function driveInsertFilter(current: DriveSelection): SoupApiItemFilter {
-  return (item) => current.scope === 'all' || item.tag !== 'document';
+// Inserted rows carry no attachment status. Let a scoped server refetch admit
+// them rather than inserting an unverifiable document.
+function driveInsertFilter(current: DriveSelection): SoupEntityFilter {
+  return (entity) => current.scope === 'all' || entity.type !== 'document';
 }
 
 function driveItemFilter(
   current: DriveSelection,
   viewer: string | undefined,
   context: ReturnType<typeof createTagFacetContext>
-): SoupApiItemFilter {
-  return (item) => {
-    if (!isDisplayableSoupItem(item)) return false;
-
-    const entity = mapApiSoupItemToEntity(item);
-
-    if (!driveEntityMatchesLocation(entity, current, viewer)) return false;
-
-    return testFacets(current.facets, DRIVE_FACETS, entity, context);
-  };
+): SoupEntityFilter {
+  return (entity) =>
+    driveEntityMatchesLocation(entity, current, viewer) &&
+    testFacets(current.facets, DRIVE_FACETS, entity, context);
 }
 
 /** Query, local/service search and row assembly owned by Drive. */
@@ -114,9 +101,9 @@ export function createDriveDataSource(options: {
   const facetsReady = () =>
     tagFacetReady(selection().facets, options.tagSetsReady());
 
-  const query = useSoupAstItemsQuery(
+  const query = useSoupItemsQuery(
     () =>
-      buildDriveQuery({
+      buildDriveSoupInput({
         selection: selection(),
         userId: userId(),
         facetContext: facetContext(),

@@ -2,7 +2,13 @@ import type {
   ApiChannelWithLatest,
   ChannelType,
 } from '../../../generated/storage/types.gen';
-import { type IterationOptions, iterate, paginate, unwrap } from '../../utils';
+import {
+  type IterationOptions,
+  iterate,
+  MacroError,
+  paginate,
+  unwrap,
+} from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { SearchOpts } from '../search/options';
 import type { Team } from '../teams/team';
@@ -13,6 +19,12 @@ import { ChannelLabelsNamespace } from './labels';
 
 /** The largest page `GET /comms/channels` serves. */
 const CHANNEL_PAGE_SIZE = 100;
+
+/**
+ * How far before a post's own time its channel's `updated_at` may read: the
+ * server stamps it after the post, from another clock.
+ */
+const UPDATED_AT_SKEW_MS = 60_000;
 
 /**
  * @routing Use when reading or sending channel and direct messages, posting a poll, reacting or managing members; not email, or WhatsApp and other external chats (`macro.externalChats`).
@@ -100,6 +112,46 @@ export class ChannelNamespace {
    */
   list(opts?: IterationOptions): AsyncGenerator<Channel> {
     return iterate('channels.list', opts, {}, () => this.listed());
+  }
+
+  /**
+   * The channels the authenticated user is a member of whose latest message
+   * or reply is at or after `after`: the ones worth reading after a gap,
+   * the most recently active first; `maxItems` caps how many. Pages through
+   * the channels updated since then, newest first, before yielding; reads no
+   * messages.
+   *
+   * @readonly
+   */
+  activeSince(
+    after: Date | string,
+    opts?: IterationOptions,
+  ): AsyncGenerator<Channel> {
+    const since = (after instanceof Date ? after : new Date(after)).getTime();
+    if (Number.isNaN(since))
+      throw new MacroError(
+        `channels.activeSince: not an instant: ${String(after)}`,
+      );
+    return iterate('channels.activeSince', opts, {}, () => this.active(since));
+  }
+
+  private async *active(since: number): AsyncGenerator<Channel> {
+    const active: {
+      readonly latest: number;
+      readonly record: ApiChannelWithLatest;
+    }[] = [];
+    for await (const record of this.records(CHANNEL_PAGE_SIZE)) {
+      // The listing is newest `updated_at` first, and a post moves its
+      // channel's `updated_at` to at least the post's time, so no later
+      // channel can be active. The skew allows for the two clocks.
+      if (Date.parse(record.updated_at) < since - UPDATED_AT_SKEW_MS) break;
+      const latest = record.latest_message?.created_at;
+      if (latest !== undefined && Date.parse(latest) >= since)
+        active.push({ latest: Date.parse(latest), record });
+    }
+    active.sort((a, b) => b.latest - a.latest);
+    for (const { record } of active)
+      yield Channel.fromListing(this.client, record);
   }
 
   private async *listed(pageSize = CHANNEL_PAGE_SIZE): AsyncGenerator<Channel> {

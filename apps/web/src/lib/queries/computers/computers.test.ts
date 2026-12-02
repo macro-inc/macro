@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import {
   computerPresenceKey,
   computerStatusKey,
-  retryComputerOffers,
+  computersPollInterval,
+  retryComputerOffer,
 } from './computers';
 
 function computer(id: string, harnessId?: string): ComputerStatus {
@@ -17,7 +18,6 @@ function computer(id: string, harnessId?: string): ComputerStatus {
     memoryGib: 8,
     name: id,
     poweredOn: true,
-    size: 'standard',
     status: 'ready',
     vcpus: 4,
   } as ComputerStatus;
@@ -46,7 +46,23 @@ describe('computerStatusKey', () => {
   });
 });
 
-describe('retryComputerOffers', () => {
+describe('computersPollInterval', () => {
+  const as = (status: ComputerStatus['status']) =>
+    ({ ...computer('a'), status }) as ComputerStatus;
+
+  it('polls fast while a computer is unhealthy, so a recovery or give-up shows', () => {
+    expect(computersPollInterval([as('unhealthy')])).toBe(3000);
+  });
+
+  it('polls slowly while a computer may go unhealthy or recover on its own', () => {
+    expect(computersPollInterval([as('ready')])).toBe(30_000);
+    expect(computersPollInterval([as('failed')])).toBe(30_000);
+    expect(computersPollInterval([as('stopped')])).toBe(false);
+    expect(computersPollInterval(undefined)).toBe(false);
+  });
+});
+
+describe('retryComputerOffer', () => {
   const failure = (code: string) =>
     new ThrownResultError([{ code, message: 'server wording' }]);
 
@@ -60,7 +76,7 @@ describe('retryComputerOffers', () => {
       'HTTP_ERROR',
       'UNAUTHORIZED',
     ]) {
-      expect(retryComputerOffers(0, failure(code))).toBe(false);
+      expect(retryComputerOffer(0, failure(code))).toBe(false);
     }
   });
 
@@ -71,10 +87,10 @@ describe('retryComputerOffers', () => {
       'BILLING_PROVIDER_FAILED',
       'NETWORK_ERROR',
     ]) {
-      expect(retryComputerOffers(0, failure(code))).toBe(true);
-      expect(retryComputerOffers(1, failure(code))).toBe(false);
+      expect(retryComputerOffer(0, failure(code))).toBe(true);
+      expect(retryComputerOffer(1, failure(code))).toBe(false);
     }
-    expect(retryComputerOffers(0, failure('TIMED_OUT'))).toBe(false);
-    expect(retryComputerOffers(0, new Error('boom'))).toBe(false);
+    expect(retryComputerOffer(0, failure('TIMED_OUT'))).toBe(false);
+    expect(retryComputerOffer(0, new Error('boom'))).toBe(false);
   });
 });

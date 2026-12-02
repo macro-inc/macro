@@ -7,9 +7,6 @@ import { useSettingsState } from '@core/constant/SettingsState';
 import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode } from '@core/util/result';
-import CaretRightIcon from '@icon/system/regular/caret-right.svg';
-import CheckIcon from '@icon/system/regular/check.svg';
-import MinusIcon from '@icon/system/regular/minus.svg';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import {
   type AgentWithHarnessId,
@@ -25,12 +22,11 @@ import {
 import { invalidateHarnesses } from '@queries/harnesses/harnesses';
 import type { ClaudeMode } from '@service-agent-harness/generated/schemas';
 import type { ComputerStatus } from '@service-auth/computers';
-import { ActionDialogShell, Button, cn, Input, Spinner, Tabs } from '@ui';
+import { ActionDialogShell, Button, Input, Spinner, Tabs } from '@ui';
 import {
   createEffect,
   createSignal,
   createUniqueId,
-  For,
   type JSX,
   Match,
   on,
@@ -39,6 +35,11 @@ import {
 } from 'solid-js';
 import { match, P } from 'ts-pattern';
 import { SetupProgressHeader } from '../components/setup-progress-header';
+import {
+  StepBar,
+  type StepBarState,
+  type StepBarStep,
+} from '../components/step-bar';
 import {
   computerFailureMessage,
   isProvisioning,
@@ -115,78 +116,33 @@ export function StepHeader(props: {
   claude: ClaudeStepMark;
 }) {
   const current = () => STEP_ORDER.indexOf(props.step);
-  return (
-    <ol
-      aria-label={t('computers.setupSteps')}
-      class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs"
-    >
-      <For each={STEP_ORDER}>
-        {(step, index) => {
-          // Skipped, not cancelled: muted with a dash, never struck through.
-          const skipped = () => step === 'claude' && props.claude === 'skipped';
-          const onCredits = () =>
-            step === 'claude' && props.claude === 'credits';
-          const done = () => index() < current() && !skipped();
-          const active = () => index() === current();
-          return (
-            <li
-              class={cn(
-                'flex items-center gap-1.5',
-                active() && 'font-medium text-ink',
-                done() && 'text-ink-muted',
-                !active() && !done() && 'text-ink-extra-muted'
-              )}
-              aria-current={active() ? 'step' : undefined}
-            >
-              <Show when={index() > 0}>
-                <CaretRightIcon
-                  aria-hidden="true"
-                  class="size-3 shrink-0 text-ink-extra-muted"
-                />
-              </Show>
-              <Show
-                when={!skipped()}
-                fallback={
-                  <MinusIcon
-                    aria-hidden="true"
-                    class="size-3 shrink-0 text-ink-extra-muted"
-                  />
-                }
-              >
-                <Show
-                  when={done()}
-                  fallback={
-                    <span
-                      aria-hidden="true"
-                      class={cn(
-                        'size-1.5 shrink-0 rounded-full',
-                        active() ? 'bg-accent' : 'border border-ink-extra-muted'
-                      )}
-                    />
-                  }
-                >
-                  <CheckIcon aria-hidden="true" class="size-3 shrink-0" />
-                </Show>
-              </Show>
-              <span>
-                {stepLabel(step)}
-                {/* Phones keep the short label; the word stays for assistive tech. */}
-                <Show when={skipped() || onCredits()}>
-                  <span class={isMobile() ? 'sr-only' : undefined}>
-                    {` · ${t(
-                      skipped()
-                        ? 'computers.skippedStep'
-                        : 'computers.creditsStep'
-                    )}`}
-                  </span>
-                </Show>
-              </span>
-            </li>
-          );
-        }}
-      </For>
-    </ol>
-  );
+  const steps = (): StepBarStep[] =>
+    STEP_ORDER.map((step, index) => {
+      // Skipped, not cancelled: muted with a dash, never struck through.
+      const skipped = step === 'claude' && props.claude === 'skipped';
+      const onCredits = step === 'claude' && props.claude === 'credits';
+      const state: StepBarState = skipped
+        ? 'skipped'
+        : index < current()
+          ? 'done'
+          : index === current()
+            ? 'current'
+            : 'upcoming';
+      return {
+        label: stepLabel(step),
+        state,
+        // Phones keep the short label; the word stays for assistive tech.
+        note:
+          skipped || onCredits ? (
+            <span class={isMobile() ? 'sr-only' : undefined}>
+              {` · ${t(
+                skipped ? 'computers.skippedStep' : 'computers.creditsStep'
+              )}`}
+            </span>
+          ) : undefined,
+      };
+    });
+  return <StepBar label={t('computers.setupSteps')} steps={steps()} />;
 }
 
 /** Why the footer's primary action is disabled, beside it. */
@@ -530,7 +486,11 @@ export function ComputerSetupSteps(props: {
             entry="computer_setup"
             header={header()}
             title={t('computers.signInToClaude')}
-            onSignedIn={signedIn}
+            onSignedIn={(closed) => {
+              // Closed meanwhile: nothing on screen says it worked.
+              if (closed) toast.success(t('computers.claudeSignedIn'));
+              signedIn();
+            }}
             footnote={t('computers.claudeSharedAccount')}
             secondary={{
               label: t('computers.claudeUseCreditsInstead'),

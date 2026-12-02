@@ -77,7 +77,8 @@ where
 
     /// Create a project for a reviewed import using a stable ledger-derived
     /// identity. A replay may reuse only an existing project with this owner;
-    /// attribution is checked before either creation or reuse.
+    /// attribution is checked before either creation or reuse. An exact
+    /// `initial_link_share` overrides entity/team defaults only on creation.
     #[tracing::instrument(skip_all, fields(%id), err)]
     pub async fn create_imported(
         &self,
@@ -85,8 +86,9 @@ where
         request: CreateInitiativeRequest,
         attribution: activity::Attribution,
         id: InitiativeId,
+        initial_link_share: models_permissions::share_permission::InitialLinkShare,
     ) -> Result<InitiativeDetail, InitiativeError> {
-        self.create_with_id(user_id, request, attribution, id, true)
+        self.create_with_id(user_id, request, attribution, id, true, initial_link_share)
             .await
     }
 
@@ -113,6 +115,7 @@ where
         attribution: activity::Attribution,
         id: InitiativeId,
         reuse: bool,
+        initial_link_share: models_permissions::share_permission::InitialLinkShare,
     ) -> Result<InitiativeDetail, InitiativeError> {
         let authorized = match &attribution {
             activity::Attribution::Direct { actor } => {
@@ -146,7 +149,14 @@ where
             .get_team_default_link_share(&owner_id)
             .await
             .map_err(Into::into)?;
-        let share_permission = SharePermissionV2::new_initiative_share_permission(team_default);
+        let share_permission = match initial_link_share {
+            models_permissions::share_permission::InitialLinkShare::Exact(state) => {
+                SharePermissionV2::from_link_share_state(state)
+            }
+            models_permissions::share_permission::InitialLinkShare::EntityDefault => {
+                SharePermissionV2::new_initiative_share_permission(team_default)
+            }
+        };
         let team_share = if request.share_with_team.unwrap_or(true) {
             TeamShareCreation::Initiative
         } else {
@@ -214,6 +224,7 @@ where
         self.publish(
             id,
             InitiativeTopicEvent::Created(InitiativeChange {
+                lost_access: Vec::new(),
                 initiative_id: id,
                 attribution: Some(attribution.into()),
                 occurred_at: Utc::now(),
@@ -232,6 +243,19 @@ where
             // The write has committed. Returning an error would invite a duplicate mutation.
             tracing::error!(?error, %id, "failed to publish committed initiative event");
         }
+    }
+
+    /// The users who can see the initiative now, or `None` when they cannot be
+    /// read: the write goes ahead, and only its unshared viewers' realtime
+    /// removal is lost, so they keep a stale row until their lists reload.
+    async fn audience(&self, id: InitiativeId) -> Option<Vec<MacroUserIdStr<'static>>> {
+        self.resources
+            .audience(id)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(?error, %id, "failed to read initiative audience");
+            })
+            .ok()
     }
 
     /// Retire the description surface of an initiative that never came to exist.
@@ -380,6 +404,7 @@ where
             attribution,
             InitiativeId::generate(),
             false,
+            models_permissions::share_permission::InitialLinkShare::EntityDefault,
         )
         .await
     }
@@ -459,6 +484,7 @@ where
                 id,
                 InitiativeTopicEvent::AppearanceChanged {
                     change: InitiativeChange {
+                        lost_access: Vec::new(),
                         initiative_id: id,
                         attribution,
                         occurred_at: update.occurred_at,
@@ -515,6 +541,15 @@ where
             None
         };
 
+        // Removing members or changing sharing can leave people out; they are
+        // named on the event, since current access no longer reaches them.
+        let audience_before =
+            if !member_ids_removed.is_empty() || request.share_permission.is_some() {
+                self.audience(id).await
+            } else {
+                None
+            };
+
         let mut detail = self
             .repo
             .update(UpdateInitiativeRepoArgs {
@@ -527,12 +562,20 @@ where
             })
             .await
             .map_err(Into::into)?;
+        let lost_access = match audience_before {
+            Some(before) => match self.audience(id).await {
+                Some(after) => entity_access::domain::models::users_left_out(before, &after),
+                None => Vec::new(),
+            },
+            None => Vec::new(),
+        };
         self.publish(
             id,
             InitiativeTopicEvent::Updated(InitiativeChange {
                 initiative_id: id,
                 attribution: receipt_attribution(&receipt),
                 occurred_at: Utc::now(),
+                lost_access,
             }),
         )
         .await;

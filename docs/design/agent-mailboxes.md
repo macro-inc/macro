@@ -1,0 +1,242 @@
+# Agent mailboxes
+
+**Status:** v1. Every deployment needs `DEADSIMPLE_API_KEY`; there is no
+switch to turn agent mailboxes off. Local stacks without a real key run the
+fake vendor.
+
+Each agent teammate (an agent account, `"User"."isAgent"`) gets an email inbox
+and address of its own. The agent reads, sends and replies through routes and
+SDK methods that act only on its own mailbox. In v1 the mailbox is hosted by
+deadsimple.email, a mailbox-as-a-service provider, through its REST API. The
+provider sits behind one provider-neutral port (`MailProvider`), so an
+IMAP/SMTP-attached mailbox or a Macro-hosted one (`macro-hosted-email.md`) can
+replace it later.
+
+## Shape
+
+```mermaid
+flowchart LR
+  A[agent: SDK, MCP code mode, starter-agent mailbox capability] -- agent's own credential --> R[/email/agent-mailbox/]
+  T[authentication_service: agent removed or account deleted] -- internal key --> I[/internal/agent-mailboxes/user/agent/]
+  R --> S[AgentMailboxService]
+  I --> S
+  S --> P[(agent_mailboxes, agent_mailbox_sends)]
+  S -- one server key --> V[provider REST API]
+```
+
+| Piece | Where |
+| --- | --- |
+| Domain service, port, models | `crates/agent_mailbox/src/domain` |
+| Provider adapter, Postgres | `crates/agent_mailbox/src/outbound` |
+| Routes and wire bodies | `crates/agent_mailbox/src/inbound`, `src/wire.rs` |
+| Host | `services/email_service` (`composition/agent_mailboxes.rs`) |
+| Release callers | `services/authentication_service` (`outbound/agent_mailboxes.rs`): `team_agents` removal and account deletion |
+| Fake provider | `crates/agent_mailbox_fake_vendor`, run by `xtask_local` on keyless stacks |
+
+## Decisions
+
+- **Made on first use.** The first time an agent account calls any mailbox
+  route, the mailbox is created, named after the agent. Nothing provisions
+  ahead of time, and only a seated agent teammate (`"User"."isAgent"` with a
+  `team_agents` row) gets one (`403 not_an_agent`), so a removed agent, whose
+  account stays, can't get a new one. An agent whose creator has
+  `enable-agent-teammates` off gets the same `403 not_an_agent`: the mailbox
+  follows the agent teammates rollout, which fails closed (and so is off
+  without `POSTHOG_API_KEY`). Release is never gated.
+- **One row, one create key.** The agent's row is reserved first with a
+  UUIDv7 create key, and every attempt creates under that key as the
+  provider's idempotency key, so concurrent first calls make one mailbox. The
+  provider's mailbox is recorded on the row as soon as it exists; the row is
+  `ready` once the hourly cap is set. Any step that fails is finished by the
+  agent's next call.
+- **One server key.** A single provider key, server-only, reaches every
+  mailbox. No per-mailbox keys are minted or stored, so nothing needs KMS.
+  Confinement is Macro's: the caller selects its own row, a message id reaches
+  the provider only under that row's mailbox path, and the service drops or
+  refuses any message the provider reports in another mailbox.
+- **Provider REST, not its MCP server.** The provider's MCP server takes an inbox
+  id as a tool argument and also exposes forwarding and calendar invitations
+  that would bypass Macro's send policy.
+- **Sends go out at once.** An agent teammate sends and replies on its own,
+  with no one's approval. The provider caps each mailbox at 10 sends an hour
+  (its guardrail, set at create); Macro counts 40 a day per mailbox. A send's
+  provider key is derived from the mailbox's create key, the kind of send and
+  the caller's key; Macro counts that key once, so a retry is free and the
+  provider sends it once. A key first counted over a day ago (past the
+  provider's replay window) is refused rather than risk a second send. The send and reply routes count as sends for a session
+  scoped to sending nothing.
+- **Send records.** One row per send key (`agent_mailbox_sends`): mailbox,
+  key, time. No recipients, subjects or bodies. Rows older than two days are
+  deleted as new sends are counted.
+- **Names.** The local part is the agent's name, lowercased, words joined by
+  `-`. A role name (`admin`, `postmaster`, `support`, the CA
+  domain-validation addresses and the like) is never asked for as is: it gets
+  a six-character suffix derived from the create key, and so does a taken
+  address, once. A display name may use only letters, digits, spaces and
+  `. - ' ( ) &`, and one that names Macro or an administrator (NFKC-folded) is
+  left off.
+- **Provider content is data.** Headers, the provider's prompt-injection score and
+  any provider event never grant access or trigger an action.
+- **No payment.** The provider offers per-call payment when a key is missing; the
+  adapter treats `402` as not configured and never sends payment headers.
+
+## Release
+
+- Removing an agent teammate (`team_agents` delete, and taking back an invite
+  whose computer failed its first start) deletes its mailbox and all its mail,
+  best effort: removal finishes if email_service or the provider fails, and the
+  failure is logged on the `team_agents.release_mailbox` span. A re-added
+  teammate is a new account and gets a fresh mailbox.
+- Deleting an account (`delete_user_data`) deletes its mailbox before the
+  profile, and fails the deletion (to be retried) if that fails.
+- The release deletes the provider mailbox first, then the row, so a failure
+  leaves the row for a retry. It deletes the row only as it read it: a create
+  that recorded its mailbox in between makes it read again and delete that
+  too, and a create that finds the row gone deletes what it made.
+- The release route's parameter is `user_id`, so request spans redact it.
+
+## Mail arriving
+
+```text
+provider webhook (message.received, signed)
+  -> email_service POST /email/agent-mailbox/webhooks/deadsimple
+       verify HMAC over "<timestamp>.<body>" + 5-minute window
+       read the message back (inbound, in that mailbox, injection verdict)
+       screen in code -> agent_mailbox_messages (index + dedupe + outbox), one row
+  -> relay (every 2 s): Kafka macro.agent_mail mail.received (once), then
+       agent_harness POST /internal/computers/agents/{user_id}/wake (cause mail_received)
+  -> webhook crate -> the agent's own SSE stream
+  -> teammate mailbox capability: one turn per message, in the mail's trace
+       on (re)connect: GET /email/agent-mailbox/arrivals?after=<eventId> catches up
+```
+
+- **One account-wide webhook.** Registered once per environment (no inbox
+  list, so it covers every mailbox and never meets the provider's 100-inbox
+  cap). The URL is `EmailServiceUrl` followed by the route. See the runbook
+  below.
+- **A delivery is a hint.** Only the mailbox and message ids are read from its
+  body (the provider's documented shapes differ); the message is read back
+  through the mailbox's own path and must be inbound mail in that mailbox. A
+  message the provider can't serve yet answers `503`, so it redelivers.
+- **Screened in code, before any model.** Automated mail (`Auto-Submitted`
+  other than `no`, `Precedence: bulk|list|junk`, `List-Id`, `List-Unsubscribe`,
+  no-reply senders) is recorded and never published or woken; it is listed in
+  the Mail pane. Mail the provider rates a high injection risk is never silent:
+  it is published and wakes the computer like any other, and the teammate's
+  code (no model turn) DMs the owner that it was screened out and why, by
+  message id only. Medium risk wakes the agent, whose guidance is to tell its
+  owner rather than act on it.
+- **Outbox.** The row recording a message is its dedupe (the provider may
+  redeliver for a day) and the relay's work. The relay publishes once, then
+  wakes the computer (a hibernated one is restored), and marks the row once the
+  wake succeeds; a failed wake retries only the wake, with backoff. A message is
+  claimed for five minutes, longer than a whole relay round.
+- **One index of the mailbox.** The same table, `agent_mailbox_messages`, holds
+  every message in the mailbox, so it is listed and opened without a provider
+  call: received mail when the webhook records it, sent mail and replies when
+  the agent sends them, and older mail from one walk of the provider's
+  listing per mailbox (which never wakes anyone and never changes a row's
+  wake). Rows live until the mailbox is released. Their content is untrusted
+  mail, stored for display only and kept out of events, spans and wake text.
+- **Catch-up is exact.** An agent whose stream was down (dropped, restarted,
+  hibernated) reads the arrivals that woke it after its last cursor
+  (`GET /email/agent-mailbox/arrivals`): exactly the messages `mail.received`
+  names, never screened mail. It handles each message once, whether it learned
+  of it from the event, from catch-up, or both.
+- **One trace.** The webhook's span is stored with the row; the relay's span is
+  its child, the Kafka record carries it, and the event's `traceparent` makes the
+  agent's turn its child too.
+- **Rotation.** No second secret: register a new webhook (or rotate at the
+  provider), then update Doppler; deliveries refused in between are redelivered
+  by the provider for up to a day.
+
+- **One walk per mailbox.** Mail the webhook never recorded (from before
+  the webhook existed, or delivered while email_service could not take it)
+  is indexed by a walker in email_service: every 30 seconds it claims a
+  ready mailbox never walked (`agent_mailboxes.index_walked_at` null, held
+  for five minutes by `index_walk_after`), reads every page of its provider
+  listing (at most 20, with a warning past that) and marks it walked. A
+  failed walk is retried once its claim runs out; a mailbox the provider no
+  longer has is logged as an error and marked walked, so it is not retried
+  forever. A new mailbox is walked
+  once too, which catches mail that arrived before its row was ready.
+
+## Webhook
+
+The webhook always delivers; there is no switch. One provider account (and
+its one key) serves every environment, so each environment has its own
+account-wide webhook to its own email_service, and each is told of every
+environment's mail. A delivery for a mailbox an environment does not have is
+acknowledged (`204`, so it never counts toward the provider turning the
+webhook off) and dropped before anything reads it, with a debug log; every
+delivery is counted on `agent_mailbox.webhook.deliveries` by `outcome`
+(`unknown_mailbox` for these). An environment only reads mailboxes in its
+own database.
+
+At every startup in dev and prod, email_service makes sure its webhook
+delivers (`ensure_webhook`, span `agent_mailbox.ensure_webhook`): it turns
+the webhook back on if the provider turned it off, and fails to start when
+the webhook is missing or not account-wide. A provider it can't reach never
+stops it starting: the check fails with an error and is tried again every
+minute until it succeeds. So once an environment's webhook is registered, a deploy is
+all it needs. A local stack skips it: the provider can't reach a local URL,
+and the fake vendor registers its own webhook to the stack.
+
+Registering is done once per environment, since only the answer that creates
+a webhook shows its signing secret:
+
+1. `tooling/scripts/register-deadsimple-webhook.sh <dev|prod>` creates the
+   webhook, delivering, and prints the secret once (run again, it reports the
+   webhook and turns it back on if it was off).
+2. Put the secret in Doppler `email-service` (`dev` or `prd`) as
+   `DEADSIMPLE_WEBHOOK_SECRET`, never anywhere else. email_service fails to
+   start without it.
+
+The provider turns a webhook off after a run of failed deliveries (any
+non-`2xx`, a `404` included); the next startup turns it back on. Mail it
+failed to deliver stays in the inboxes; the walk indexes what predates a
+mailbox's walk, and it wakes no one. A lost secret means deleting the
+webhook in the provider and registering again.
+
+## Configuration
+
+| Variable | Where | Meaning |
+| --- | --- | --- |
+| `DEADSIMPLE_API_KEY` | Doppler `email-service` (required, `dev` and `prd`) | The provider key; startup fails without it. A key the provider refuses answers `500` and is logged. Local stacks get the fake vendor's key as a boot placeholder. |
+| `DEADSIMPLE_WEBHOOK_SECRET` | Doppler `email-service` (required, `dev` and `prd`) | The webhook's signing secret, from the registration script. Local stacks use the fake vendor's, which signs their deliveries; a real secret there would refuse them. |
+| `OVERRIDE_DEAD_SIMPLE_API_URL` | process env | Points the adapter at the fake provider locally. |
+
+A deployment whose provider URL is not the provider's real API reports
+`vendorMode: "fake"` and the notice "fake vendor, not live" on every mailbox.
+
+## Known limits
+
+- A create the provider accepted but Macro failed to record (the database
+  failed in between) is found again by the next call only within the
+  provider's 24-hour replay window, and a release before that call leaves it
+  at the provider.
+- The replayed create carries the agent's current name; if the agent was
+  renamed in between and the provider refuses a changed replay, the next
+  calls fail until the row is deleted. If the name and its one suffixed form
+  are both taken, creating fails the same way.
+- A request already past authorization while its agent is removed can make a
+  new mailbox between the release and the seat's removal; nothing deletes it.
+- A create that finds its row released and then fails to delete what it made
+  leaves that provider mailbox behind.
+- Restarting the local fake vendor forgets its mailboxes while the rows stay;
+  release the agent's mailbox (or reset the stack) to get a new one.
+- The first `GET` makes the mailbox, also in sessions scoped to make no
+  changes; it is idempotent and only ever the agent's own.
+- Account deletion waits on email_service: with a recorded mailbox and a
+  provider that refuses the key, it fails until the key works again.
+- One server key can reach every agent's mailbox, so a bug in the service's
+  confinement is not backstopped by the provider.
+
+## Follow-ups
+
+- A Macro inbox view of an agent's mailbox and human access to it.
+- Attaching the mailbox through IMAP/SMTP once that provider lands, and
+  bring-your-own-domain hosting.
+- Attachments, and native AI tools for direct-tool hosts.
+- Production use needs the provider's written permission to provision mailboxes
+  for customers and a Macro-owned sending domain.

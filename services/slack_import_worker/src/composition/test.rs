@@ -13,7 +13,10 @@ use slack_integration::{
         models::*,
         ports::{ExecutionRepo, HistoricalSink, ImportAuthorizer, ImportLedger, ImportRepo},
     },
-    outbound::{import_ledger::CanonicalImportLedger, pg_slack_import_repo::PgSlackImportRepo},
+    outbound::{
+        import_ledger::CanonicalImportLedger,
+        pg_slack_import_repo::{PgSlackImportRepo, channel_updates},
+    },
 };
 use sqlx::{Executor, PgPool};
 use uuid::Uuid;
@@ -401,6 +404,57 @@ async fn counts(pool: &PgPool) -> (i64, i64, i64, i64) {
 }
 
 #[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+async fn imported_channel_updates_survive_replay_and_stale_acknowledgment(pool: PgPool) {
+    let team = team(&pool).await;
+    let context = claim(&pool, team, ConversationKind::PublicChannel, 1).await;
+    let plan = target(&pool, &context).await;
+    let due = chrono::Utc::now() + chrono::Duration::seconds(3);
+    let created = channel_updates::claim(&pool, due).await.unwrap();
+    assert_eq!(created.len(), 1);
+    assert_eq!(created[0].channel_id, plan.channel_id);
+
+    let sink = sink(&pool);
+    let committed = sink
+        .commit(batch(&context, plan.channel_id, &[2], end()))
+        .await
+        .unwrap();
+    let replayed = sink
+        .commit(batch(&context, plan.channel_id, &[2], end()))
+        .await
+        .unwrap();
+    assert_eq!(committed, replayed);
+    channel_updates::acknowledge(&pool, created[0])
+        .await
+        .unwrap();
+
+    let refreshed = channel_updates::claim(&pool, due + chrono::Duration::seconds(3))
+        .await
+        .unwrap();
+    assert_eq!(refreshed.len(), 1);
+    assert_eq!(refreshed[0].channel_id, plan.channel_id);
+    assert_ne!(refreshed[0].revision, created[0].revision);
+    channel_updates::acknowledge(&pool, refreshed[0])
+        .await
+        .unwrap();
+
+    let repo = repo(&pool);
+    repo.settle(&context.lease, ConversationStatus::Completed, None)
+        .await
+        .unwrap();
+    let progress = repo
+        .progress(team, context.lease.event.job_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(progress.conversations[0].channel_updates_queued, Some(true));
+    let settled = channel_updates::claim(&pool, due + chrono::Duration::minutes(2))
+        .await
+        .unwrap();
+    assert_eq!(settled.len(), 1);
+    assert_eq!(settled[0].channel_id, plan.channel_id);
+}
+
+#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
 async fn failures_after_each_insert_roll_back_every_batch_effect(pool: PgPool) {
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::PublicChannel, 1).await;
@@ -782,4 +836,53 @@ async fn unrelated_dm_pair_is_not_granted_provenance_and_pair_races_fail_closed(
     let winner = sink(&pool).inspect(winner.id).await.unwrap().unwrap();
     assert_eq!(winner.dm_members, plan.members);
     assert!(!winner.dm_members.contains(&user()));
+}
+
+/// A live DM a bot was added to and removed from stays the people's DM in
+/// the app, but discovery keeps the stored roster: the removed bot's row still
+/// makes it a group to the importer, so the import reserves its own DM, as it
+/// did before, instead of meeting a bot row it cannot authorize.
+#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+async fn discovery_skips_a_live_dm_a_bot_was_removed_from(pool: PgPool) {
+    use channels::{
+        domain::{dm::DmPair, historical::DmCreation},
+        outbound::pg_channels_repo::historical::ensure_dm_in,
+    };
+    let team = team(&pool).await;
+    let context = claim(&pool, team, ConversationKind::DirectMessage, 0).await;
+    let mut plan = plan(&pool, &context).await;
+    let stranger = MacroUserIdStr::parse_from_str("macro|stranger@example.com").unwrap();
+    plan.owner = other();
+    plan.members = HashSet::from([other(), stranger.clone()]);
+    let mut tx = pool.begin().await.unwrap();
+    let live = ensure_dm_in(
+        &mut tx,
+        DmPair::new(other(), stranger.clone()).unwrap(),
+        DmCreation::Live(other()),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query!(
+        "INSERT INTO comms_channel_participants (channel_id, user_id, role, left_at) \
+         VALUES ($1, $2, 'member', now())",
+        live.id,
+        format!("bot|{}", Uuid::now_v7()),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let sink = sink(&pool);
+    assert!(
+        sink.find_dm(&[other(), stranger.clone()])
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let (facts, created) = sink.create(&context.lease, &plan).await.unwrap();
+    assert!(created);
+    assert_eq!(facts.id, plan.channel_id);
+    assert_ne!(facts.id, live.id);
+    assert_eq!(facts.dm_members, plan.members);
 }

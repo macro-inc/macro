@@ -1,0 +1,19 @@
+{
+  "_reference": "https://developers.asana.com/reference/getprojects with opt_fields=name,notes,permalink_url,team.name; next_page per https://developers.asana.com/docs/pagination",
+  "data": [
+    {
+      "gid": "1201",
+      "resource_type": "project",
+      "name": "Website relaunch",
+      "notes": "Ship the new site.",
+      "permalink_url": "https://app.asana.com/0/1201/1201",
+      "archived": false,
+      "team": {"gid": "1101", "resource_type": "team", "name": "Marketing"}
+    }
+  ],
+  "next_page": {
+    "offset": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.projects",
+    "path": "/projects?workspace=1100&limit=100&offset=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.projects",
+    "uri": "https://app.asana.com/api/1.0/projects?workspace=1100&limit=100&offset=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.projects"
+  }
+}

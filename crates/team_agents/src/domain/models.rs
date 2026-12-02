@@ -5,12 +5,13 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::activity::Activity;
+
 pub use agent_credentials::{AgentApiKey, RepoToken};
 pub use agent_git::domain::voice::VoiceModel;
 pub use harness_id::HarnessId;
 pub use hosted_runtimes::domain::ids::ComputerId;
 pub use hosted_runtimes::domain::models::PurchaseKey;
-pub use hosted_runtimes::domain::size::ComputerSize;
 
 /// Longest agent name, in characters.
 pub const MAX_NAME_CHARS: usize = 64;
@@ -33,9 +34,13 @@ pub enum TeamAgentStatus {
     Starting,
     /// Its computer is up, and the agent has reported itself online.
     Running,
-    /// Its computer is asleep, stopped, unreachable or ending.
+    /// Its computer is asleep, stopped or ending, or no fleet is attached.
     Paused,
-    /// Its computer gave up and needs attention.
+    /// Its computer is past setup but not answering; it comes back by
+    /// itself.
+    Unhealthy,
+    /// Its computer gave up and needs attention, or the invite died before
+    /// buying one.
     Failed,
     /// Its computer is gone.
     Released,
@@ -66,6 +71,8 @@ pub struct TeamAgent {
     pub computer_id: Option<ComputerId>,
     /// Where the agent is.
     pub status: TeamAgentStatus,
+    /// The agent's last status line, if it ever wrote one.
+    pub activity: Option<Activity>,
     /// When the agent was invited.
     pub created_at: DateTime<Utc>,
 }
@@ -82,7 +89,7 @@ pub struct TeamAgents {
 /// Input for inviting an agent teammate and buying its computer.
 #[derive(Debug, Clone, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateTeamAgent {
     /// One key per Invite dialog, reused when the invite is retried, so a
     /// retry never buys a second computer.
@@ -96,9 +103,6 @@ pub struct CreateTeamAgent {
     /// How the agent behaves and talks. Seeds its workspace.
     #[serde(default)]
     pub personality: String,
-    /// The computer to buy.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
-    pub size: ComputerSize,
     /// Profile picture URL (a static file the caller uploaded).
     pub avatar_url: Option<String>,
     /// The call voice picked in the invite; `None` keeps the starter
@@ -145,8 +149,6 @@ pub struct TeamAgentInvite {
     pub job_description: String,
     /// How the agent behaves and talks, trimmed; may be empty.
     pub personality: String,
-    /// The computer to buy.
-    pub size: ComputerSize,
     /// Profile picture URL, `https://`.
     pub avatar_url: Option<String>,
     /// The call voice picked in the invite.
@@ -216,6 +218,8 @@ pub struct TeamAgentRecord {
     pub created_at: DateTime<Utc>,
     /// When the agent first reported itself online, if it has.
     pub first_online_at: Option<DateTime<Utc>>,
+    /// The agent's last status line, if it ever wrote one.
+    pub activity: Option<Activity>,
 }
 
 /// What the agent's inviter is told when it first comes online.
@@ -264,8 +268,6 @@ pub struct ComputerPurchase {
     pub created_by: MacroUserIdStr<'static>,
     /// The agent it runs.
     pub agent: MacroUserIdStr<'static>,
-    /// The computer's size.
-    pub size: ComputerSize,
     /// Display name.
     pub name: AgentName,
 }
@@ -283,6 +285,8 @@ pub enum ComputerState {
     AwaitingAgent,
     /// Asleep, waking, stopping, stopped, or no fleet is attached.
     Paused,
+    /// Past setup, unreachable or restarting after a crash.
+    Unhealthy,
     /// Gave up.
     Failed,
     /// Released and destroyed.
@@ -300,14 +304,35 @@ impl TeamAgentStatus {
             ComputerState::AwaitingAgent if !came_online => Self::Starting,
             ComputerState::AwaitingAgent | ComputerState::Ready => Self::Running,
             ComputerState::Paused => Self::Paused,
+            ComputerState::Unhealthy => Self::Unhealthy,
             ComputerState::Failed => Self::Failed,
             ComputerState::Released => Self::Released,
         }
     }
+
+    /// An agent whose invite made its account at `created_at` but has no
+    /// computer yet: still provisioning within [`ORPHANED_INVITE_AFTER`],
+    /// then failed, since the invite that should have bought it died.
+    pub fn without_computer(created_at: DateTime<Utc>, now: DateTime<Utc>) -> Self {
+        if now - created_at < ORPHANED_INVITE_AFTER {
+            Self::Provisioning
+        } else {
+            Self::Failed
+        }
+    }
 }
 
-/// Why an invite was refused or failed.
-#[derive(Debug, thiserror::Error)]
+/// How long an invited agent may have no computer before its invite counts
+/// as dead. The invite reserves the computer in the request that made the
+/// account, and the slowest step it waits on, the charge, hands over to a
+/// worker after `hosted_runtimes::domain::lifecycle::CHARGE_TAKEOVER` (two
+/// minutes); this leaves ample room past that.
+pub const ORPHANED_INVITE_AFTER: chrono::Duration = chrono::Duration::minutes(10);
+
+/// Why an invite was refused or failed. Its snake_case variant name is the
+/// `outcome` traces record for a refused invite.
+#[derive(Debug, thiserror::Error, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum TeamAgentError {
     /// The name is empty or too long.
     #[error("the name must be 1 to {MAX_NAME_CHARS} characters")]
@@ -337,10 +362,10 @@ pub enum TeamAgentError {
     /// billing refused). The message is safe for clients.
     #[error("the computer can't be bought: {0}")]
     ComputerUnavailable(String),
-    /// No host has room for the size, checked before any charge; nothing was
-    /// created or charged.
-    #[error("there's no room for a {} computer right now", .0.label())]
-    NoRoom(ComputerSize),
+    /// No host has room for a computer, checked before any charge; nothing
+    /// was created or charged.
+    #[error("there's no room for a computer right now")]
+    NoRoom,
     /// The card was declined; nothing was created or charged.
     #[error("the card was declined")]
     PaymentDeclined,
@@ -376,3 +401,6 @@ impl TeamAgentError {
         Self::Internal(rootcause::Report::new(error).into_dynamic())
     }
 }
+
+#[cfg(test)]
+mod test;

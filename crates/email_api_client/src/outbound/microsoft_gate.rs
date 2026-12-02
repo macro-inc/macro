@@ -1,7 +1,9 @@
 //! Shared admission for every Graph request, including nested pagination.
 
 use crate::domain::{
-    models::{EmailApiError, GateLimit, MailboxAccess, RateLimitOrigin},
+    models::{
+        EmailApiError, GateLimit, IMPORT_CONCURRENT_REQUESTS, MailboxAccess, RateLimitOrigin,
+    },
     ports::MailboxRequestGate,
 };
 use redis::aio::MultiplexedConnection;
@@ -16,10 +18,10 @@ mod test;
 // https://learn.microsoft.com/en-us/graph/throttling-limits#outlook-service-limits
 const REQUESTS_PER_WINDOW: u32 = 9_000;
 const CONCURRENT_REQUESTS: u32 = 3;
-// Import work leaves one of those slots, and 1,500 requests of each window, to
-// everything else the mailbox does: new mail, calendar sync and its user's
-// own actions. An import that waits for room fills the rest.
-const IMPORT_CONCURRENT_REQUESTS: u32 = 2;
+// Import work leaves one of those slots (`IMPORT_CONCURRENT_REQUESTS`), and
+// 1,500 requests of each window, to everything else the mailbox does: new
+// mail, calendar sync and its user's own actions. An import that waits for
+// room fills the rest.
 const IMPORT_REQUESTS_PER_WINDOW: u32 = 7_500;
 const WINDOW_MS: u32 = 600_000;
 // Greater than the Graph transport's 60-second total request timeout.
@@ -36,6 +38,15 @@ const BUSY_RETRY_MS: u32 = 1_000;
 // mailbox from holding the sync workers other mailboxes need.
 const IMPORT_WAITERS: u32 = 2;
 const IMPORT_WAIT: Duration = Duration::from_secs(20);
+// A request someone is waiting on that would otherwise fail, such as copying an
+// attachment to open it, waits a few seconds in a line of its own, two per
+// slot, so a burst of conversions is paced instead of refused and an import's
+// waiters never fill its places. It stops a slot below the whole allowance, so
+// live work that is refused at once (calendar, sync, user actions) still finds
+// one while a burst waits.
+const LIVE_QUEUED_WAITERS: u32 = 6;
+const LIVE_QUEUED_WAIT: Duration = Duration::from_secs(10);
+const LIVE_QUEUED_CONCURRENT_REQUESTS: u32 = 2;
 // How often a waiting request checks for a free slot: about once per Graph
 // request. Checking every 50 ms did not speed an import up and doubled the
 // waiters' Redis calls.
@@ -108,11 +119,11 @@ return 1
 
 /// Which share of a mailbox's Graph allowance a gate admits requests to.
 ///
-/// Both budgets count against one Redis state per mailbox: every request
+/// Every budget counts against one Redis state per mailbox: every request
 /// occupies the same in-flight set and request window, and the budget only
 /// sets the limits a request is compared against and whether a refused one
-/// waits. Separate keys per budget would let the two together exceed
-/// Microsoft's per-mailbox limits.
+/// waits, in which line. A separate in-flight set or window per budget would
+/// let them together exceed Microsoft's per-mailbox limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RequestBudget {
     /// Calendar sync, user actions and incremental mail sync. They may use
@@ -122,6 +133,10 @@ pub enum RequestBudget {
     /// A mail import's folder walk and message reads. They stay below the
     /// whole allowance, and a refused request waits briefly for room.
     Import,
+    /// Live work a caller would otherwise have to retry, such as copying an
+    /// attachment to open it: the live window, one slot fewer than live, and a
+    /// refused request waits briefly for room in a waiting line of its own.
+    LiveQueued,
 }
 
 impl RequestBudget {
@@ -129,14 +144,26 @@ impl RequestBudget {
     fn limits(self) -> (u32, u32) {
         match self {
             Self::Live => (CONCURRENT_REQUESTS, REQUESTS_PER_WINDOW),
+            Self::LiveQueued => (LIVE_QUEUED_CONCURRENT_REQUESTS, REQUESTS_PER_WINDOW),
             Self::Import => (IMPORT_CONCURRENT_REQUESTS, IMPORT_REQUESTS_PER_WINDOW),
         }
     }
 
+    /// How long a refused request may wait for room; a plain live one doesn't.
     fn wait(self) -> Duration {
         match self {
             Self::Live => Duration::ZERO,
             Self::Import => IMPORT_WAIT,
+            Self::LiveQueued => LIVE_QUEUED_WAIT,
+        }
+    }
+
+    /// How many refused requests may wait for room at once, per mailbox.
+    fn waiters(self) -> u32 {
+        match self {
+            Self::Live => 0,
+            Self::Import => IMPORT_WAITERS,
+            Self::LiveQueued => LIVE_QUEUED_WAITERS,
         }
     }
 }
@@ -167,7 +194,7 @@ impl RedisMicrosoftRequestGate {
     }
 }
 
-fn keys(mailbox: MailboxAccess) -> [String; 5] {
+fn keys(mailbox: MailboxAccess) -> [String; 6] {
     // Hash tags colocate the Lua keys in Redis Cluster. Generations share the
     // quota: refreshing or reconnecting must not reset Microsoft's allowance.
     let scope = format!("outlook:{{{}}}", mailbox.link_id);
@@ -177,6 +204,7 @@ fn keys(mailbox: MailboxAccess) -> [String; 5] {
         format!("{scope}:cooldown"),
         format!("{scope}:requests"),
         format!("{scope}:waiting"),
+        format!("{scope}:live_waiting"),
     ]
 }
 
@@ -238,7 +266,7 @@ impl MailboxRequestGate for RedisMicrosoftRequestGate {
         mailbox: MailboxAccess,
     ) -> Pin<Box<dyn Future<Output = Option<u64>> + Send + '_>> {
         Box::pin(async move {
-            let [.., requests, _] = keys(mailbox);
+            let [_, _, _, requests, ..] = keys(mailbox);
             let admitted: redis::RedisResult<Option<u64>> = redis::cmd("HGET")
                 .arg(requests)
                 .arg(mailbox.sync_generation)
@@ -262,13 +290,20 @@ impl RedisMicrosoftRequestGate {
         permit: Uuid,
         wait: Duration,
     ) -> redis::RedisResult<Admission> {
-        let [inflight, window, cooldown, requests, waiting] = keys(mailbox);
-        let (concurrent_requests, requests_per_window) = self.budget.limits();
-        let waiters = if self.wait.is_zero() {
-            0
-        } else {
-            IMPORT_WAITERS
+        let [
+            inflight,
+            window,
+            cooldown,
+            requests,
+            import_waiting,
+            live_waiting,
+        ] = keys(mailbox);
+        let waiting = match self.budget {
+            RequestBudget::LiveQueued => live_waiting,
+            RequestBudget::Live | RequestBudget::Import => import_waiting,
         };
+        let (concurrent_requests, requests_per_window) = self.budget.limits();
+        let waiters = self.budget.waiters();
         let (limit, delay, waits): (u8, u64, u8) = redis::Script::new(ACQUIRE)
             .key(inflight)
             .key(window)

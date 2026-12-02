@@ -34,6 +34,15 @@ its repository and uses `CellStore` to hold the entity's lifecycle lock during w
 Both paths use the same transaction engine, table versions, cells and journal.
 An app entity's foreign key prevents deleting its storage through the core port.
 
+Imports can call `DatabasesProjectService::create_database_in_project` with a
+caller-reserved database id and owner-access receipt for the destination project. It files the new database in
+the creation transaction and deliberately grants only its owner, without
+inheriting folder access. Apply the database's reviewed sharing separately;
+ordinary database moves keep their existing inheritance behavior. Reserved creates
+reuse the same owner and filing on retry and derive stable starter table/title
+column ids with `FirstTableIds::for_database`. `create_database_with_id` provides
+the same owner-only, resumable creation at the top level.
+
 `DatabaseStorageService` reuses the typed operation planner for hosts that accept
 `DatabaseOp` batches. It reads schema and paginated cells without app metadata,
 then writes through `DatabaseStorage::apply_storage_writes`; it does not mint
@@ -104,7 +113,8 @@ and cells. The core storage adapter purges its journal in the same transaction.
    answers them. An id that already names something (a row id: in any table),
    or is minted twice in one batch, refuses the batch with a 400 whose `taken`
    is `{kind: "table" | "column" | "option" | "view" | "row", id}`; a retry of
-   a committed batch lands there instead of writing twice.
+   a committed batch whose new things all carry client-minted ids lands there
+   instead of writing twice. An `insert` without `ids` writes its rows again.
 5. The optional request-level `baseVersions` names tables and the version the
    caller read; a table at another version answers 409 and writes nothing. A
    column type change follows one cast rule for the type menu, the agent tool
@@ -131,7 +141,8 @@ and cells. The core storage adapter purges its journal in the same transaction.
    otherwise gets a property of the copy's own with the same options and
    values. Relation cells naming rows that are gone are left out, and formula values
    are computed again in the copy from its own columns. Grants, the team share, forms,
-   webhooks, saved queries, column protections and the journal stay behind; the
+   webhooks, synced tables' syncs (the copied tables keep their rows but stop
+   syncing), saved queries, column protections and the journal stay behind; the
    copy's history starts empty.
 
 SQL lives outside this crate. The browser compiles statements with the

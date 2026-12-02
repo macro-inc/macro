@@ -441,15 +441,15 @@ impl Mailbox {
         Ok((id, thread_id))
     }
 
-    /// The labels the mailbox's filters put on, and take off, an arriving
-    /// message.
-    pub(crate) fn filtered_labels(&self, raw: &[u8], labels: &mut BTreeSet<String>) {
+    /// The labels the mailbox's filters put on, and take off, a message
+    /// arriving at `now_ms`.
+    pub(crate) fn filtered_labels(&self, raw: &[u8], now_ms: i64, labels: &mut BTreeSet<String>) {
         let Ok(parsed) = mime::parse(raw) else {
             return;
         };
 
         for (_, filter) in &self.filters {
-            if !crate::query::filter_matches(&filter["criteria"], &parsed) {
+            if !crate::query::filter_matches(&filter["criteria"], &parsed, now_ms) {
                 continue;
             }
             for label in label_list(&filter["action"]["addLabelIds"]) {
@@ -462,7 +462,8 @@ impl Mailbox {
     }
 
     /// `users.messages.modify`: unknown and immutable labels are refused,
-    /// and only real changes reach history.
+    /// and only real changes reach history. A message that gains TRASH
+    /// leaves the inbox, as at Gmail.
     pub(crate) fn modify(
         &mut self,
         now_ms: i64,
@@ -471,6 +472,11 @@ impl Mailbox {
         remove: &[String],
     ) -> Result<(), ApiError> {
         self.check_labels(add, remove)?;
+        let mut remove = remove.to_vec();
+        if add.iter().any(|label| label == "TRASH") && !remove.iter().any(|label| label == "INBOX")
+        {
+            remove.push("INBOX".to_string());
+        }
         let message = self.messages.get_mut(id).ok_or_else(ApiError::not_found)?;
 
         let added: Vec<String> = add

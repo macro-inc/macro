@@ -38,13 +38,12 @@ fn computer(phase: crate::domain::lifecycle::Phase) -> Computer {
         id: COMPUTER_ID,
         team_id: Uuid::nil(),
         name: crate::domain::models::ComputerName::try_new("Fixture computer").unwrap(),
-        size: crate::domain::size::ComputerSize::Standard,
         resources: ComputerResources {
-            vcpus: crate::domain::size::Vcpus::new(4),
-            memory_gib: crate::domain::size::MemoryGib::new(8),
-            disk_gib: crate::domain::size::DiskGib::new(100),
+            vcpus: crate::domain::spec::Vcpus::new(4),
+            memory_gib: crate::domain::spec::MemoryGib::new(8),
+            disk_gib: crate::domain::spec::DiskGib::new(100),
         },
-        catalog_entry: crate::domain::size::CatalogEntryId::try_new("standard@2026-10".to_owned())
+        catalog_entry: crate::domain::spec::CatalogEntryId::try_new("standard@2026-10".to_owned())
             .unwrap(),
         funding: crate::domain::models::Funding::Stripe {
             price_id: stripe::PriceId::from_str("price_saved").unwrap(),
@@ -55,6 +54,7 @@ fn computer(phase: crate::domain::lifecycle::Phase) -> Computer {
         created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
         created_at: "2026-11-05T10:00:00Z".parse().unwrap(),
         enrolled_at: None,
+        hibernated_at: None,
         setup_completed_at: None,
         default_agent_id: None,
         image: None,
@@ -453,7 +453,7 @@ async fn resources_match_compares_the_sold_shape() {
         .await;
     let fleet = fleet(&server);
     let mut bigger = provisioning();
-    bigger.resources.memory_gib = crate::domain::size::MemoryGib::new(16);
+    bigger.resources.memory_gib = crate::domain::spec::MemoryGib::new(16);
 
     assert!(fleet.resources_match(&provisioning()).await.unwrap());
     assert!(!fleet.resources_match(&bigger).await.unwrap());

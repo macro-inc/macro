@@ -1,4 +1,4 @@
-# The EKS cluster, its managed node group, add-ons and access entries.
+# The EKS cluster, its managed node groups, add-ons and access entries.
 { lib, settings, ... }:
 let
   inherit (lib.tf) ref;
@@ -31,6 +31,8 @@ let
     }
     // extra;
 
+  nodeGroups = map (name: "aws_eks_node_group.${name}") (lib.attrNames cluster.nodeGroups);
+
   # Created before the nodes so they join with networking and Pod Identity.
   beforeNodes = [
     "aws_eks_addon.vpc_cni"
@@ -46,16 +48,6 @@ in
   }) addonNames;
 
   variable = {
-    admin_principal_arns = {
-      type = "list(string)";
-      description = "IAM role ARNs granted cluster admin through EKS access entries.";
-      validation = [
-        {
-          condition = ref "length(var.admin_principal_arns) > 0 && alltrue([for arn in var.admin_principal_arns : can(regex(\"^arn:aws:iam::${settings.accountId}:(role|user)/\", arn))])";
-          error_message = "Give at least one IAM role or user ARN in account ${settings.accountId}.";
-        }
-      ];
-    };
     public_access_cidrs = {
       type = "list(string)";
       description = "CIDRs allowed to reach the cluster's public API endpoint.";
@@ -89,6 +81,49 @@ in
         name = "observability-k8s-node";
         assume_role_policy = builtins.toJSON (iam.trust "ec2.amazonaws.com" [ "sts:AssumeRole" ]);
       };
+      # Cluster admin for IAM users tagged `settings.cluster.adminTag`. Only
+      # users: a role session's tags can come from whoever assumed it, a
+      # user's only from IAM admins. Its one IAM permission is reading this
+      # cluster (aws_iam_role_policy.admin); its power is the access entry.
+      admin = {
+        name = cluster.adminRole;
+        max_session_duration = 3600;
+        assume_role_policy = builtins.toJSON (
+          let
+            assumedBy = value: condition: {
+              Effect = "Allow";
+              Principal.AWS = "arn:aws:iam::${settings.accountId}:root";
+              Action = "sts:AssumeRole";
+              Condition = {
+                StringEquals = {
+                  "aws:PrincipalTag/${cluster.adminTag}" = value;
+                  "aws:PrincipalType" = "User";
+                };
+              }
+              // condition;
+            };
+          in
+          iam.policy [
+            (assumedBy "admin" { Bool."aws:MultiFactorAuthPresent" = "true"; })
+            (assumedBy "automation" { })
+          ]
+        );
+      };
+    };
+
+    # `update-kubeconfig` from a profile that assumes the admin role.
+    aws_iam_role_policy.admin = {
+      name = "describe-cluster";
+      role = ref "aws_iam_role.admin.id";
+      policy = builtins.toJSON (
+        iam.policy [
+          {
+            Effect = "Allow";
+            Action = "eks:DescribeCluster";
+            Resource = ref "aws_eks_cluster.observability.arn";
+          }
+        ]
+      );
     };
 
     # Nodes get what the kubelet, the VPC CNI, image pulls and SSM need, and no
@@ -132,15 +167,13 @@ in
     };
 
     aws_eks_access_entry.admin = {
-      for_each = ref "toset(var.admin_principal_arns)";
       cluster_name = ref "aws_eks_cluster.observability.name";
-      principal_arn = ref "each.value";
+      principal_arn = ref "aws_iam_role.admin.arn";
       type = "STANDARD";
     };
     aws_eks_access_policy_association.admin = {
-      for_each = ref "aws_eks_access_entry.admin";
       cluster_name = ref "aws_eks_cluster.observability.name";
-      principal_arn = ref "each.value.principal_arn";
+      principal_arn = ref "aws_eks_access_entry.admin.principal_arn";
       policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy";
       access_scope.type = "cluster";
     };
@@ -151,14 +184,13 @@ in
       };
       kube_proxy = addon "kube_proxy" { };
       pod_identity_agent = addon "pod_identity_agent" { };
-      coredns = addon "coredns" { depends_on = [ "aws_eks_node_group.observability" ]; };
+      coredns = addon "coredns" { depends_on = nodeGroups; };
       ebs_csi = addon "ebs_csi" {
         pod_identity_association = {
           service_account = settings.serviceAccounts.ebsCsi.name;
           role_arn = ref "aws_iam_role.pod_ebsCsi.arn";
         };
-        depends_on = [
-          "aws_eks_node_group.observability"
+        depends_on = nodeGroups ++ [
           "aws_iam_role_policy_attachment.pod_ebsCsi"
         ];
       };
@@ -198,23 +230,23 @@ in
       ];
     };
 
-    # One node per AZ: the group spans the three private subnets and the
-    # Auto Scaling group balances across them. Updates surge a new node before
-    # draining an old one, one at a time.
-    aws_eks_node_group.observability = {
+    # One node per AZ in each group: a group spans the three private subnets
+    # and its Auto Scaling group balances across them. Updates surge a new node
+    # before draining an old one, one at a time.
+    aws_eks_node_group = lib.mapAttrs (name: group: {
       cluster_name = ref "aws_eks_cluster.observability.name";
-      node_group_name = "observability";
+      node_group_name = name;
       node_role_arn = ref "aws_iam_role.node.arn";
       # Nodes follow the control plane in the same apply, one at a time.
       version = ref "aws_eks_cluster.observability.version";
       subnet_ids = ref "local.private_subnet_ids";
       ami_type = cluster.nodes.amiType;
       capacity_type = "ON_DEMAND";
-      instance_types = [ cluster.nodes.instanceType ];
+      instance_types = [ group.instanceType ];
       scaling_config = {
-        desired_size = cluster.nodes.count;
-        min_size = cluster.nodes.count;
-        max_size = cluster.nodes.count * 2;
+        desired_size = group.count;
+        min_size = group.count;
+        max_size = group.count * 2;
       };
       update_config.max_unavailable = 1;
       launch_template = {
@@ -230,6 +262,6 @@ in
         "aws_iam_role_policy_attachment.node_ecr"
         "aws_iam_role_policy_attachment.node_ssm"
       ];
-    };
+    }) cluster.nodeGroups;
   };
 }

@@ -54,7 +54,7 @@ fn unroutable_ids_fall_back_to_the_smart_model() {
     for id in unroutable {
         assert!(router.route(id).is_err(), "`{id}` should not route");
 
-        let RoutedModel::Anthropic(fallback) = router.route_or_default(id) else {
+        let Ok(RoutedModel::Anthropic(fallback)) = router.route_or_default(id) else {
             panic!("`{id}` fallback should be native Anthropic");
         };
         let wire_id = fallback.completion().model;
@@ -111,6 +111,44 @@ fn google_provider_routes_to_native_gemini() {
 #[test]
 fn google_provider_without_a_client_is_unroutable() {
     assert!(test_router().route("google/gemini-3.8-flash").is_err());
+}
+
+#[test]
+fn gemini_4_frontier_never_falls_back_to_the_shared_clients() {
+    let shared = gemini::Client::builder()
+        .api_key("fixture-shared")
+        .build()
+        .unwrap();
+    let router = test_router().with_gemini_client(shared);
+    for id in [crate::GEMINI_4_NEON, crate::GEMINI_4_CARBON] {
+        assert!(matches!(
+            router.route_or_default(id),
+            Err(crate::AgentError::UnknownModel(_))
+        ));
+    }
+    assert!(router.route("google/ignored/../gemini-4-neon").is_err());
+    assert!(router.route("google/gemini-4-%6eeon").is_err());
+    let frontier = gemini::Client::builder()
+        .api_key("fixture-frontier")
+        .build()
+        .unwrap();
+    let neon_only = router
+        .clone()
+        .with_gemini_4_client(frontier.clone(), &[crate::GEMINI_4_NEON]);
+    assert!(neon_only.route_or_default(crate::GEMINI_4_NEON).is_ok());
+    assert!(neon_only.route_or_default(crate::GEMINI_4_CARBON).is_err());
+    let router =
+        router.with_gemini_4_client(frontier, &[crate::GEMINI_4_NEON, crate::GEMINI_4_CARBON]);
+    for (id, slug) in [
+        (crate::GEMINI_4_NEON, "gemini-4-neon"),
+        (crate::GEMINI_4_CARBON, "gemini-4-carbon"),
+        ("google/gemini-4-hydrogen", "gemini-4-hydrogen"),
+        ("google/gemini-3.8-flash", "gemini-3.8-flash"),
+    ] {
+        let routed = router.route_or_default(id).unwrap();
+        assert!(matches!(routed, RoutedModel::Gemini(_)));
+        assert_eq!(routed.model_name(), slug);
+    }
 }
 
 #[test]
@@ -176,7 +214,9 @@ fn native_effort_profiles_preserve_defaults_and_provider_boundaries() {
         "anthropic/claude-opus-5-5",
         "openai/gpt-5.5",
         "openai/gpt-5-mini",
-        "openai/gpt-6.1-sol",
+        "openai/gpt-6.2-sol",
+        "openai/gpt-6-luna",
+        "anthropic/claude-haiku-5-5",
         "openai/gpt-6-astra",
     ] {
         assert!(!ReasoningEffort::supported(model).is_empty(), "{model}");
@@ -211,7 +251,7 @@ fn brief_structured_answers_lower_only_gemini_thinking() {
         .unwrap();
     let router = test_router().with_gemini_client(gemini);
     let params = |model: &str, thinking: CompletionThinking| {
-        thinking.params_for(&router.route_or_default(model))
+        thinking.params_for(&router.route_or_default(model).unwrap())
     };
     assert_eq!(
         params("google/gemini-3.8-flash", CompletionThinking::Low),
@@ -226,5 +266,44 @@ fn brief_structured_answers_lower_only_gemini_thinking() {
     assert_eq!(
         params("anthropic/claude-sonnet-5-5", CompletionThinking::Low),
         None
+    );
+}
+
+#[test]
+fn haiku_5_5_thinks_adaptively_and_takes_effort() {
+    let router = test_router();
+    let RoutedModel::Anthropic(haiku) = router.route("anthropic/claude-haiku-5-5").unwrap() else {
+        panic!("haiku should use the native Anthropic client");
+    };
+    let params = haiku
+        .thinking_params(Some(ReasoningEffort::Low))
+        .expect("Haiku 5.5 supports thinking and effort");
+    assert_eq!(params["thinking"]["type"], "adaptive");
+    assert!(params["thinking"].get("budget_tokens").is_none());
+    assert_eq!(params["output_config"]["effort"], "low");
+}
+
+#[test]
+fn luna_defaults_to_low_effort_like_the_mini_it_replaces() {
+    let router = test_router();
+    let RoutedModel::OpenAiResponses(luna) = router.route("openai/gpt-6-luna").unwrap() else {
+        panic!("GPT-6 Luna should use OpenAI Responses");
+    };
+    assert_eq!(
+        luna.thinking_params(Some(ReasoningEffort::Default))
+            .unwrap()["reasoning"]["effort"],
+        "low"
+    );
+    assert_eq!(
+        luna.thinking_params(Some(ReasoningEffort::None)).unwrap()["reasoning"]["effort"],
+        "none"
+    );
+    let RoutedModel::OpenAiResponses(sol) = router.route("openai/gpt-6.2-sol").unwrap() else {
+        panic!("GPT-6.2 Sol should use OpenAI Responses");
+    };
+    // GPT-6.2 Sol rejects `none`, so it is never sent.
+    assert_eq!(
+        sol.thinking_params(Some(ReasoningEffort::None)).unwrap()["reasoning"]["effort"],
+        "high"
     );
 }

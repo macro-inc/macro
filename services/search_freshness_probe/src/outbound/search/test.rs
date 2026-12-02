@@ -64,6 +64,7 @@ fn message(channel: Uuid, id: Uuid, deleted: bool) -> UnifiedSearchResponseItem 
         owner_id: None,
         channel_type: "private".to_owned(),
         channel_id: channel,
+        channel_name: None,
         message_id: id,
         thread_id: None,
         sender_id: String::new(),
@@ -81,6 +82,7 @@ async fn answering(results: Vec<UnifiedSearchResponseItem>) -> (MockServer, Unif
     let body = serde_json::to_value(UnifiedSearchResponse {
         results,
         next_cursor: None,
+        query_filters: None,
     })
     .expect("a response");
     Mock::given(method("POST"))

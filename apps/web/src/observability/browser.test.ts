@@ -40,6 +40,7 @@ vi.mock('./runtime-resources', () => ({
   startRuntimeResourceSampling: vi.fn(() => vi.fn()),
 }));
 vi.mock('./boot', () => ({ startBootTrace: vi.fn() }));
+vi.mock('./native-crashes', () => ({ reportNativeCrashes: vi.fn() }));
 vi.mock('./os-type', () => ({ osType: () => 'linux' }));
 vi.mock('./ui-operation', () => ({
   initializeUiOperationTelemetry: vi.fn(() => vi.fn()),
@@ -47,6 +48,10 @@ vi.mock('./ui-operation', () => ({
 vi.mock('./desktop', () => ({
   readDesktopDiagnostics: vi.fn(),
   readNativeBuildAttribute: () => Promise.resolve(27),
+  nativeMemoryReader: (
+    _snapshot: unknown,
+    recording?: { attributes: () => object }
+  ) => recording?.attributes,
   desktopResourceAttributes: () => ({
     'service.instance.id': 'launch-1',
     'macro.recording.id': 'recording-1',

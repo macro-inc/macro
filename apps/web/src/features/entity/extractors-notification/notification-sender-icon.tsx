@@ -3,6 +3,7 @@ import { UserIcon } from '@core/component/UserIcon';
 import type { NotificationStack } from '@notifications';
 import {
   getNotificationAgentSender,
+  getNotificationUserSenderId,
   getUniqueAgentSenders,
   type NotificationAgentSender,
 } from '@notifications/notification-sender';
@@ -26,6 +27,26 @@ interface NotificationSenderIconProps {
 type Sender =
   | { kind: 'user'; id: string }
   | { kind: 'agent'; agent: NotificationAgentSender };
+
+/** Whether two senders are the same person or agent, drawn the same way. */
+const sameSender = (a: Sender, b: Sender) =>
+  match(a)
+    .with({ kind: 'user' }, (user) => b.kind === 'user' && b.id === user.id)
+    .with(
+      { kind: 'agent' },
+      ({ agent }) =>
+        b.kind === 'agent' &&
+        b.agent.name === agent.name &&
+        b.agent.avatarUrl === agent.avatarUrl
+    )
+    .exhaustive();
+
+const sameSenders = (a: Sender[], b: Sender[]) =>
+  a.length === b.length &&
+  a.every((sender, index) => {
+    const other = b[index];
+    return other !== undefined && sameSender(sender, other);
+  });
 
 /**
  * Displays the sender icon(s) for a notification
@@ -55,7 +76,8 @@ export function NotificationSenderIcon(props: NotificationSenderIconProps) {
 
   const senderIds = () => {
     if (props.notification?.sender_id) {
-      return [props.notification.sender_id];
+      const senderId = getNotificationUserSenderId(props.notification);
+      return senderId ? [senderId] : [];
     }
     if (props.stack) {
       return getUniqueSenderIds(props.stack.notifications);
@@ -75,10 +97,17 @@ export function NotificationSenderIcon(props: NotificationSenderIconProps) {
     return [];
   };
 
-  const senders = createMemo((): Sender[] => [
-    ...senderIds().map((id) => ({ kind: 'user' as const, id })),
-    ...agentSenders().map((agent) => ({ kind: 'agent' as const, agent })),
-  ]);
+  // The list keeps its identity while it names the same senders: a row keeps
+  // its avatar mounted while its newest notification changes, so the avatars
+  // below redraw when, and only when, the senders they show change.
+  const senders = createMemo(
+    (): Sender[] => [
+      ...senderIds().map((id) => ({ kind: 'user' as const, id })),
+      ...agentSenders().map((agent) => ({ kind: 'agent' as const, agent })),
+    ],
+    [],
+    { equals: sameSenders }
+  );
 
   const maxShown = () => (senders().length === 2 ? 2 : 1);
   const remaining = () => Math.max(0, senders().length - maxShown());
@@ -107,8 +136,8 @@ export function NotificationSenderIcon(props: NotificationSenderIconProps) {
           </Avatar>
         )}
       </Match>
-      <Match when={senders().length === 1 && senders()[0]}>
-        {(sender) => renderSender(sender())}
+      <Match when={senders().length === 1 && senders()[0]} keyed>
+        {renderSender}
       </Match>
       <Match when={senders().length > 1}>
         <AvatarGroup size={size()}>

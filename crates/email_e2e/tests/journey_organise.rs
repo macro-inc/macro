@@ -1,6 +1,7 @@
 //! Organising a mailbox the way the web app does: star, trash and restore,
-//! mark as junk, Done for several threads at once, a label of the user's
-//! own from creation to deletion, and a thread filed in a project.
+//! mark as junk, Spam, Trash and Done for several threads at once, a label
+//! of the user's own from creation to deletion, and a thread filed in a
+//! project.
 //!
 //! Each change is checked in Macro's lists and at the provider, where the
 //! user's other mail clients see it.
@@ -351,6 +352,119 @@ async fn gmail_not_junk_returns_to_the_inbox() -> Result<(), Report> {
 #[tokio::test(flavor = "multi_thread")]
 async fn outlook_not_junk_returns_to_the_inbox() -> Result<(), Report> {
     not_junk_returns_to_the_inbox(Provider::Outlook).await
+}
+
+/// Spam and Trash for a selection: `setEmailThreadFolderStates` moves two of
+/// three threads into Spam and back out, then into Trash and back out. Each
+/// move answers one acknowledgement per thread, with the thread it changed
+/// as `effect`, out of the inbox after a move in and back after a move out; the provider files both messages where Macro lists them, and
+/// the third thread stays in the inbox throughout.
+///
+/// When it fails, a bulk move to Spam or Trash reaches only some of the
+/// threads, touches one that was not selected, answers no row for a thread
+/// it moved, or cannot be undone.
+async fn spam_and_trash_for_several_threads_at_once(provider: Provider) -> Result<(), Report> {
+    let stack = stack_with_graphql().await?;
+    let ada = stack.user("ada").await?;
+    let inbox = ada.link(provider, ada.email()).await?;
+    let (first, first_message) = receive(&inbox, "Offer 1").await?;
+    let (second, second_message) = receive(&inbox, "Offer 2").await?;
+    let (kept, kept_message) = receive(&inbox, "Team lunch").await?;
+    let selected = [(&first, &first_message), (&second, &second_message)];
+
+    let set_folder = async |field: &str, value: bool| -> Result<(), Report> {
+        let data = ada
+            .graphql(
+                "mutation($input: SetEmailThreadFolderStatesInput!) { \
+                 setEmailThreadFolderStates(input: $input) { threadId error effect { id inboxVisible } } }",
+                &json!({ "input": { "threadIds": [first, second], "field": field, "value": value } }),
+            )
+            .await?;
+        let outcomes = data["setEmailThreadFolderStates"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let mut moved: Vec<&str> = outcomes
+            .iter()
+            .map(|outcome| outcome["threadId"].as_str().unwrap_or_default())
+            .collect();
+        moved.sort_unstable();
+        let mut expected = [first.as_str(), second.as_str()];
+        expected.sort_unstable();
+        assert_eq!(moved, expected, "{data}");
+        for outcome in &outcomes {
+            assert_eq!(outcome["error"], Value::Null, "{data}");
+            assert_eq!(
+                outcome["effect"]["id"], outcome["threadId"],
+                "the outcome's effect is not the thread it moved: {data}"
+            );
+            assert_eq!(
+                outcome["effect"]["inboxVisible"], !value,
+                "the outcome's effect does not show where the move left the thread: {data}"
+            );
+        }
+        Ok(())
+    };
+    let kept_in_inbox = |place: Place| -> Result<(), Report> {
+        let kept_now = inbox
+            .provider_message(&kept_message.id)?
+            .ok_or_else(|| rootcause::report!("the unselected mail is gone at the provider"))?;
+        assert!(
+            !is_in(&kept_now, provider, place) && in_inbox_view(&kept_now, provider),
+            "the unselected mail moved: {kept_now:?}"
+        );
+        Ok(())
+    };
+
+    for (field, place, view) in [("JUNK", JUNK, "spam"), ("TRASHED", TRASH, "trash")] {
+        set_folder(field, true).await?;
+        for (id, message) in selected {
+            inbox
+                .wait_for_provider_message(&format!("a selected thread to move to {view}"), |at| {
+                    at.id == message.id
+                        && is_in(at, provider, place)
+                        && !in_inbox_view(at, provider)
+                })
+                .await?;
+            wait_listed(&inbox, view, id, true).await?;
+            wait_listed(&inbox, "inbox", id, false).await?;
+        }
+        kept_in_inbox(place)?;
+        assert!(
+            lists(&inbox, "inbox", &kept).await?,
+            "the unselected thread left the inbox"
+        );
+
+        set_folder(field, false).await?;
+        for (id, message) in selected {
+            inbox
+                .wait_for_provider_message(&format!("a thread to come back from {view}"), |at| {
+                    at.id == message.id
+                        && !is_in(at, provider, place)
+                        && in_inbox_view(at, provider)
+                })
+                .await?;
+            wait_listed(&inbox, view, id, false).await?;
+            wait_listed(&inbox, "inbox", id, true).await?;
+        }
+        kept_in_inbox(place)?;
+        assert!(
+            lists(&inbox, "inbox", &kept).await?,
+            "the unselected thread left the inbox"
+        );
+    }
+
+    stack.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_spam_and_trash_for_several_threads_at_once() -> Result<(), Report> {
+    spam_and_trash_for_several_threads_at_once(Provider::Gmail).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn outlook_spam_and_trash_for_several_threads_at_once() -> Result<(), Report> {
+    spam_and_trash_for_several_threads_at_once(Provider::Outlook).await
 }
 
 /// Done for a selection: `setEmailThreadsArchived` on two of three threads

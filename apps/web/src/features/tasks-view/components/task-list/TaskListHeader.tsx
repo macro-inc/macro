@@ -8,8 +8,11 @@ import ClockIcon from '@icon/system/regular/clock.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
+import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
 import { Tooltip } from '@ui';
+import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
+import { searchKeepsTaskSort } from '../../constants';
 import { useTasksView } from '../../tasks-view-context';
 import type { TaskSortId } from '../../types';
 import { type TaskGridColumnId, taskGridTemplate } from './task-grid-template';
@@ -25,10 +28,18 @@ type SortableHeaderProps = Omit<
 const SEARCH_SORT: SortSelection<TaskSortId> = { id: 'updated_at' };
 function SortableHeader(props: SortableHeaderProps) {
   const { state, source, setPrimarySort } = useTasksView();
-  const keepsSearchOrder = () =>
-    Boolean(state.search.trim()) && !source.sortsSearchResults;
-  const shownSort = () => (keepsSearchOrder() ? SEARCH_SORT : state.sort[0]);
-  const sortable = () => !keepsSearchOrder() && props.sortId !== undefined;
+  const searching = () => Boolean(state.search.trim());
+  // A search keeps the service's order, or reruns the list's query, which
+  // keeps every sort but a date sort.
+  const sortsSearch = (id: TaskSortId) =>
+    source.sortsSearchResults && searchKeepsTaskSort(id);
+  const shownSort = () => {
+    const selected = state.sort[0];
+    if (!searching()) return selected;
+    return selected && sortsSearch(selected.id) ? selected : SEARCH_SORT;
+  };
+  const sortable = () =>
+    props.sortId !== undefined && (!searching() || sortsSearch(props.sortId));
   const active = () => {
     const id = shownSort()?.id;
     return (
@@ -40,6 +51,12 @@ function SortableHeader(props: SortableHeaderProps) {
     (shownSort()?.id === props.reverseSortId || shownSort()?.reversed === true);
   const sort = () => {
     if (!props.sortId) return;
+    // Shown in place of a sort the search doesn't keep, it turns from what it shows.
+    const shown = shownSort();
+    if (shown?.id === props.sortId && state.sort[0]?.id !== props.sortId) {
+      setPrimarySort(props.sortId, !shown.reversed);
+      return;
+    }
     if (props.reverseSortId && state.sort[0]?.id === props.sortId) {
       setPrimarySort(props.reverseSortId);
       return;
@@ -61,10 +78,14 @@ export function TaskListHeader(props: {
   onTimestampWidthChange?: (width: number) => void;
 }) {
   const showTaskProject = () => props.columns.includes('initiative');
+  const startDateEnabled = useStartDateEnabled();
   return (
     <div
       role="row"
-      class="task-grid-row task-grid-icon-creator grid h-10 w-full shrink-0 items-center gap-2 px-3 text-xs font-medium text-ink-extra-muted"
+      class={cn(
+        'task-grid-row task-grid-icon-creator grid h-10 w-full shrink-0 items-center gap-2 px-3 text-xs font-medium text-ink-extra-muted',
+        startDateEnabled() && 'task-grid-dates'
+      )}
       style={taskGridTemplate(props.columns)}
     >
       <span role="columnheader" style={{ 'grid-area': 'indicator' }} />

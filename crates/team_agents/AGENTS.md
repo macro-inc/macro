@@ -14,12 +14,21 @@ hosted_runtimes' `PurchaseKey`, profile and avatar checks), so a bad field is a
 400 before anything is created →
 account rows + `team_agents` row in one transaction (`"User"."isAgent"`, a
 placeholder `@agents.macro.invalid` address, no sign-in) →
-`TeamService::add_team_agent` (included seat, no Stripe change) → workspace
-repo on agent_git (served by agent_harness_service) → `ComputerService::purchase_for_agent`, the normal
-per-computer purchase with the computer linked to the agent
-(`hosted_runtime.agent_user_id`). A failure before the purchase completes
-undoes the repo, membership and account, newest first; the charge is part of
-the purchase, so a declined card leaves nothing behind. If the computer then
+`TeamService::add_team_agent` (included seat, no Stripe change) →
+`ComputerService::purchase_for_agent`, the normal per-computer purchase with
+the computer linked to the agent (`hosted_runtime.agent_user_id`), while the
+workspace repo is seeded on agent_git (served by agent_harness_service)
+alongside the join and purchase. The seed is a head start, not a step: it
+issues no token, a failure is logged, and enrollment's `AgentRepos::create`
+makes a missing repo. A failure of the join or purchase undoes the
+credentials, repo, membership and account, newest first; the charge is part
+of the purchase, so a declined card leaves nothing behind. The computer is
+handed the agent's credentials when macrod connects, without waiting for the
+charge, so that undo also revokes the agent's keys and mailbox (the lifecycle
+also queues `undo_invite` for a decline, in case the request dies first), and
+`issue_enrollment` issues nothing to a released computer (and revokes the key
+and voids the repo token it issued as one was released). The agent can report
+online and greet before a decline takes it back. If the computer then
 fails its first start twice (its agent's online report counts, see below),
 hosted_runtimes releases and refunds it and calls `undo_invite` (the
 `AgentInvites` port), which takes the agent back as removing it does, with no
@@ -56,16 +65,22 @@ admins behind the same flag; agent_harness_service implements its
 `domain::admission::AgentAdmission::admit(agent, team)` answers whether an
 account is an agent the vault may admit, from current facts each call: its
 `team_agents` row is for that team, `"User"."isAgent"` is set, it is still a
-`team_user` member, its `created_by` is a human, and a computer that isn't
-released runs it (`ComputerAgents::has_live_computer`, one read on the pool; a
+`team_user` member, a human answers for it (its `created_by`, unless that is
+an agent; once the creator's account is deleted, the team's owner, read through
+`agent_credentials::AgentCreators` as the teammates rollout does), and a
+computer that isn't released runs it (`ComputerAgents::has_live_computer`, one read on the pool; a
 purchase still confirming doesn't count). It returns the responsible human, a
 typed `NotAdmitted` reason, or `Unavailable` when any dependency fails (fail
 closed). `resolve(agent)` admits an account to its own team, for the vault's
-`AgentDirectory`, whose adapter lives in document_storage_service's outbound.
+`AgentDirectory`, whose adapter is document_storage_service's
+`outbound/agent_directory.rs`.
 
 An agent's status comes from its computer (`provisioning`, `paused`,
-`failed`, `released`), except that an up computer is `starting` until the
-agent first reports itself online and `running` after. The agent reports with
+`unhealthy`, `failed`, `released`), except that an up computer is `starting`
+until the agent first reports itself online and `running` after. An agent
+with no computer yet is `provisioning` for `ORPHANED_INVITE_AFTER` (10
+minutes) after its account was made, then `failed`: the invite that should
+have bought it died. The agent reports with
 its own API key: `POST /team_agents/me/online` (the starter agent calls it once
 per run when its presence socket opens) stamps `team_agents.first_online_at`
 once. Every report first tells the computer
@@ -81,9 +96,28 @@ on macrod connect for an agent's computer unless the agent already counts as
 online (one invited before reports, backfilled; its workspace never reports). Not tied to the starter agent: any
 agent runtime reports the same way.
 
+An agent's live status line (`domain/activity.rs`) is one
+`team_agent_activity` row per agent (cascading with its `team_agents` row),
+written only when its line or kind changed, each write `pg_notify`ing
+`team_agent_activity_changed` with the change in JSON
+(`outbound/pg_activity.rs`, which also holds the `LISTEN` side: it uses
+`try_recv` and sends `ActivityEvent::Resync` after each reconnect, since
+changes sent while it was down are lost).
+`ActivityReports::report` (served by agent_harness_service at
+`POST /brain/status`) stores the line, pushes a changed one to the viewers of
+the agent's 1:1 DMs in one batch, and says who watches (an unchanged report
+within 3 s reuses the last answer; the DM list is kept a minute); `ActivityFeed` gives the screen
+sockets the current line and its changes. `TeamAgent.activity` is the last
+line, for first paint (OpenAPI `TeamAgentActivity`); a malformed stored line
+fails the read. The notification carries the report's `traceparent`; the
+listener opens `team_agent_activity.relay` per change under it and hands its
+own context on in `ActivityChange.traceparent`, so a screen's re-send joins
+the report's trace.
+
 ## Start here
 
-- `src/domain/service.rs`: invite, list, remove and enrollment issuance.
+- `src/domain/service.rs`: invite, list and enrollment issuance.
+- `src/domain/service/removal.rs`: removing an agent and finishing a removal.
 - `src/domain/ports.rs`: what the service needs from other crates.
 - `src/domain/admission.rs`: agent admission for the vault.
 
@@ -92,7 +126,7 @@ agent runtime reports the same way.
 - Owns: agent accounts, the `team_agents` table, enrollment issuance.
 - Not here: the computer lifecycle and billing → `crates/hosted_runtimes`;
   membership and seats → `crates/teams`; the repo server → `crates/agent_git`;
-  the agent runtime → `packages/muppet` and its template `packages/starter-agent`.
+  the agent runtime → `packages/muppet`, `packages/teammate`, and the repository template `packages/starter-agent`.
 
 ## Checks
 
@@ -109,6 +143,31 @@ agent runtime reports the same way.
   `agent_credentials::telemetry_id`.
 - Each enrollment rotates the agent's API key and repo token, so a lost
   earlier guest can no longer act as the agent.
+- Removing an agent (and taking back a failed invite) deletes its email
+  mailbox and mail through the `AgentMailboxes` port, after its keys are
+  revoked, best effort: a failure is logged on `team_agents.release_mailbox`
+  and removal goes on. A re-added agent is a new account with a fresh mailbox.
+- Removing an agent (and taking back a failed invite) removes and revokes
+  every connection its account holds through the `AgentConnections` port,
+  after its computer and keys are gone and before it leaves the team. Unlike
+  the mailbox this is not best effort: a failure fails the removal with the
+  agent still listed, and removing it again finishes. Its owner can't see or
+  revoke them once it is off the team.
+- Removal releases everything but the account, each step idempotent and the
+  seat last: computer, keys, connections, mailbox, repository (deleted, not
+  just re-tokened), membership. The account stays deactivated so what it
+  shared survives: removing the seat sets `"User"."deactivatedAt"` in the
+  same statement, and names lists answer `status: deactivated`, which the web
+  shows as a Removed DM. `finish_removal` (internal `DELETE
+  /internal/team_agent_removal/{team_id}/{agent_user_id}` on
+  authentication_service, `InternalOnly`) runs the same steps for operators,
+  with or without a seat, to finish an agent a removal left half done; it
+  refuses an account that isn't an agent's, an agent seated on another
+  team, and a seatless agent with no computer on that team (a mistyped team
+  id). A seatless agent is named as its own remover. Enrollment skips a
+  released computer, so one that redials mid-removal gets no fresh key or
+  repo. `Phase::Destroying` is a released computer's terminal phase, not a
+  stuck one: check `hosted_runtime_effect` for a pending Destroy instead.
 
 ## Related
 

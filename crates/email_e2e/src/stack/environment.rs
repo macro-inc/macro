@@ -144,6 +144,15 @@ pub(crate) fn service_env(addresses: &Addresses<'_>) -> BTreeMap<String, String>
             INTERNAL_API_KEY.to_owned(),
         ),
         ("INTERNAL_API_KEY", INTERNAL_API_KEY.to_owned()),
+        // Agent mailboxes need a vendor and its key to start. No scenario
+        // calls the vendor, so it is an address nothing answers, never the
+        // real one.
+        ("DEADSIMPLE_API_KEY", "email-e2e".to_owned()),
+        ("DEADSIMPLE_WEBHOOK_SECRET", "email-e2e".to_owned()),
+        (
+            "OVERRIDE_DEAD_SIMPLE_API_URL",
+            "http://127.0.0.1:9/deadsimple".to_owned(),
+        ),
         ("AUDIENCE", "email-e2e".to_owned()),
         ("ISSUER", "email-e2e".to_owned()),
         ("JWT_SECRET_KEY", "email-e2e".to_owned()),

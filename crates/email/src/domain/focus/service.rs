@@ -8,7 +8,7 @@ use std::{
     },
 };
 
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Duration, Utc};
 use chrono_tz::Tz;
 use futures::{StreamExt as _, stream};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -17,14 +17,15 @@ use tracing::{Instrument as _, field::Empty};
 use uuid::Uuid;
 
 use super::{
-    input::{due_date_input, jev_input},
+    dates::focus_dates,
+    input::{due_date_input, jev_input, last_written_on},
     models::{
-        FocusAnswers, FocusInboxOwner, FocusMessage, FocusRecord, FocusThread, FocusVerdict,
-        StaleThread, StoredClassification, ThreadFocus,
+        FocusAnswers, FocusDates, FocusInboxOwner, FocusMessage, FocusRecord, FocusThread,
+        FocusVerdict, StaleThread, StoredClassification, ThreadDates, ThreadFocus,
     },
     ports::{
-        DueDateExtractor, FocusClassifier, FocusClassifierError, FocusEnrollment, FocusNotifier,
-        FocusStore, ProfileSource,
+        ClassifierLane, DueDateExtractor, FocusClassifier, FocusClassifierError, FocusEnrollment,
+        FocusNotifier, FocusStore, ProfileSource,
     },
     questions::FOCUS_QUESTIONS,
     rule::{FOCUS_RULE_VERSION, decide},
@@ -35,7 +36,8 @@ use super::{
 const MAX_FOCUS_THREADS: i64 = 500;
 /// Longest window the Focus list looks back over, in days.
 const MAX_WINDOW_DAYS: u16 = 90;
-/// Days the owner waits on an answer before a thread joins Focus to follow up.
+/// Days the owner waits on an answer before a thread they wrote last on comes
+/// back to Focus to follow up.
 const FOLLOW_UP_AFTER_DAYS: i64 = 3;
 /// Rejections in a row that end a sweep: the classifier is refusing every
 /// request (a revoked key, say), not one thread.
@@ -58,8 +60,8 @@ pub enum ClassifyOutcome {
     /// The thread is out of the inbox, or outside the signal inbox without
     /// being key mail right now.
     NotSignal,
-    /// Nobody whose Focus tab shows the inbox is in the rollout, so nothing
-    /// left the system.
+    /// Nobody whose Focus tab shows the inbox is in the rollout (which leaves
+    /// out people away from Macro), so nothing left the system.
     NotEnabled,
     /// The classifier was unavailable; a later sweep retries.
     Unavailable,
@@ -79,6 +81,14 @@ pub struct SweepReport {
     /// reads them changed since they were found in it; their other threads
     /// wait for a sweep or a backfill that finds them in again.
     pub inboxes_left: usize,
+    /// Inboxes whose stale threads could not be read, as when the read timed
+    /// out; the sweep goes on to the others and the next sweep tries them
+    /// again.
+    pub inboxes_failed: usize,
+    /// Inboxes whose stale threads were all read, not only those with recent
+    /// mail: each about once a day, and every inbox in the first sweep after a
+    /// start.
+    pub inboxes_read_in_full: usize,
     /// Threads the sweep found stale.
     pub candidates: usize,
     /// Threads classified.
@@ -130,9 +140,36 @@ impl DueDates {
 /// Stale threads one backfill read asks for at a time.
 const BACKFILL_PAGE: i64 = 500;
 
+/// How often the sweep reads each inbox's stale threads in full. In between
+/// it reads only threads with mail from the last [`REREAD_MAIL`] and signal
+/// threads: the others had the same mail when last read in full, so what can
+/// put them in now is the owner writing to a sender for the first time, or a
+/// thread back in the inbox without new mail, which waits for the next full
+/// read. A full read costs a page read per message in the window's threads,
+/// which are seldom in memory an hour on.
+const FULL_READ_EVERY: Duration = Duration::days(1);
+
+/// Mail this recent is read again by every sweep between full reads, so mail
+/// that syncs late or a read that fails is covered by the next sweep.
+const REREAD_MAIL: Duration = Duration::days(1);
+
+/// How long before a start an inbox's first full read counts as made: a
+/// share of [`FULL_READ_EVERY`] set by the inbox, so the inboxes that start
+/// reads in full come due again spread over the day, not in one sweep.
+fn full_read_offset(link_id: Uuid) -> Duration {
+    let every = u128::try_from(FULL_READ_EVERY.num_seconds())
+        .unwrap_or(1)
+        .max(1);
+    Duration::seconds(i64::try_from(link_id.as_u128() % every).unwrap_or_default())
+}
+
 /// How one inbox's stale threads are walked.
+#[derive(Clone, Copy)]
 struct Walk {
     since: DateTime<Utc>,
+    /// Only threads with mail since then, and signal threads; all of them
+    /// when `None`.
+    mail_since: Option<DateTime<Utc>>,
     /// Stale threads read at a time.
     page: i64,
     /// Checks the whole sweep may make; no limit when `None`.
@@ -140,6 +177,16 @@ struct Walk {
     /// Threads at the classifier at once.
     at_once: usize,
     due_dates: DueDates,
+}
+
+/// How a walk through one inbox's stale threads ended.
+enum WalkEnd {
+    /// Every page was read, though a thread may have failed to classify.
+    Read,
+    /// The inbox left the rollout partway; the sweep goes on to the next.
+    Left,
+    /// The sweep stops here: out of budget, or the classifier said to stop.
+    Stop,
 }
 
 /// Where one sweep stands as it moves from inbox to inbox.
@@ -170,8 +217,13 @@ pub struct FocusService<S, P, C, N, D, E> {
     /// (rejected, nothing to classify, or a result already stored), so later
     /// sweeps skip them until new mail arrives. Never a thread found out of
     /// the rollout: that depends on who reads its inbox, not on its mail. In
-    /// memory: a restart retries each once.
-    settled: Mutex<HashMap<Uuid, DateTime<Utc>>>,
+    /// memory: a restart retries each once. Keyed by thread, with its inbox and
+    /// latest mail.
+    settled: Mutex<HashMap<Uuid, (Uuid, DateTime<Utc>)>>,
+    /// When the sweep last read each inbox's stale threads in full; see
+    /// [`FULL_READ_EVERY`]. In memory: the first sweep after a start reads
+    /// every inbox in full.
+    full_reads: Mutex<HashMap<Uuid, DateTime<Utc>>>,
     /// Inboxes being backfilled, which the sweep leaves to the backfill so no
     /// thread goes to the classifier twice at once.
     backfilling: Mutex<HashSet<Uuid>>,
@@ -220,6 +272,7 @@ where
             enrollment,
             enrolled: Mutex::default(),
             settled: Mutex::default(),
+            full_reads: Mutex::default(),
             backfilling: Mutex::default(),
         }
     }
@@ -230,8 +283,14 @@ where
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn settled(&self) -> MutexGuard<'_, HashMap<Uuid, DateTime<Utc>>> {
+    fn settled(&self) -> MutexGuard<'_, HashMap<Uuid, (Uuid, DateTime<Utc>)>> {
         self.settled.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn full_reads(&self) -> MutexGuard<'_, HashMap<Uuid, DateTime<Utc>>> {
+        self.full_reads
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn enrolled(&self) -> MutexGuard<'_, HashMap<Uuid, FocusInboxOwner>> {
@@ -291,11 +350,11 @@ where
     /// alone, and one classified under an older rule is decided again from its
     /// stored answers without calling the classifier.
     pub async fn classify_thread(&self, thread_id: Uuid) -> Result<ClassifyOutcome, Report> {
-        self.classify(thread_id, true).await
+        self.classify(thread_id, true, ClassifierLane::Live).await
     }
 
     /// [`Self::classify_thread`], reading the due date of newly classified mail
-    /// only when `read_due_date`.
+    /// only when `read_due_date`, and asking the classifier on `lane`.
     #[tracing::instrument(
         name = "classify_thread",
         skip(self),
@@ -315,6 +374,7 @@ where
         &self,
         thread_id: Uuid,
         read_due_date: bool,
+        lane: ClassifierLane,
     ) -> Result<ClassifyOutcome, Report> {
         let Some(inbox) = self.store.thread_inbox(thread_id).await? else {
             return Ok(ClassifyOutcome::Missing);
@@ -346,17 +406,17 @@ where
         }
         let signals = signals(&thread);
         // Same mail, older rule: nothing new for the classifier or the due date
-        // extractor to read, so the stored date stands.
+        // extractor to read, so the stored dates stand.
         if let Some(StoredClassification {
             answers: Some(answers),
             model,
-            due_on,
+            dates,
             ..
         }) = stored
         {
             let verdict = decide(answers, &signals);
             let saved = self
-                .save_verdict(&thread, latest, verdict, *answers, model.clone(), *due_on)
+                .save_verdict(&thread, latest, verdict, *answers, model.clone(), *dates)
                 .await?;
             if !saved {
                 return Ok(ClassifyOutcome::UpToDate);
@@ -379,7 +439,13 @@ where
         let input = jev_input(&thread, profile.as_deref());
         let probabilities = match self
             .classifier
-            .answer(&thread.owner, thread.thread_id, &input, &FOCUS_QUESTIONS)
+            .answer(
+                &thread.owner,
+                thread.thread_id,
+                &input,
+                &FOCUS_QUESTIONS,
+                lane,
+            )
             .await
         {
             Ok(probabilities) => probabilities,
@@ -395,13 +461,13 @@ where
         };
         let verdict = decide(&answers, &signals);
         let model = self.classifier.model().to_owned();
-        let due_on = if read_due_date {
-            self.due_on(&thread, &verdict).await
+        let dates = if read_due_date {
+            self.dates(&thread, &verdict, &answers, latest.at).await
         } else {
-            None
+            FocusDates::default()
         };
         let saved = self
-            .save_verdict(&thread, latest, verdict, answers, model, due_on)
+            .save_verdict(&thread, latest, verdict, answers, model, dates)
             .await?;
         if !saved {
             // A concurrent classification of a later message won.
@@ -411,22 +477,32 @@ where
         Ok(ClassifyOutcome::Classified(verdict))
     }
 
-    /// The day newly classified mail says the thread is due, for a thread that can
-    /// be in Focus for a reason other than a calendar hold. A failure costs the date,
-    /// never the classification, and the wait for one is bounded.
-    async fn due_on(&self, thread: &FocusThread, verdict: &FocusVerdict) -> Option<NaiveDate> {
+    /// What newly classified mail says about a thread's days, for a thread that
+    /// can be in Focus for a reason other than a calendar hold, and when they take
+    /// effect for its owner. A failure costs the dates, never the classification,
+    /// and the wait for them is bounded.
+    async fn dates(
+        &self,
+        thread: &FocusThread,
+        verdict: &FocusVerdict,
+        answers: &FocusAnswers,
+        latest_at: DateTime<Utc>,
+    ) -> FocusDates {
         if !verdict.is_focus && !verdict.awaiting_reply {
-            return None;
+            return FocusDates::default();
         }
         let span = tracing::info_span!(
             "email_focus.due_date",
             thread_id = %thread.thread_id,
             messages = Empty,
             outcome = Empty,
+            event_found = Empty,
+            event_counts = Empty,
             otel.status_code = Empty,
         );
         let extraction = async {
-            // Only sharpens which day a message counts from; carry on without it.
+            // Only sharpens which day a message counts from and when a day begins
+            // for the owner; carry on without it.
             let time_zone = self
                 .profiles
                 .time_zone(&thread.owner)
@@ -438,30 +514,50 @@ where
             let input = due_date_input(thread, time_zone);
             tracing::Span::current().record("messages", input.messages.len());
             if input.messages.is_empty() {
-                return Ok(None);
+                return Ok((ThreadDates::default(), time_zone));
             }
             self.due_dates
-                .due_on(&thread.owner, thread.thread_id, &input)
+                .dates(&thread.owner, thread.thread_id, &input)
                 .await
+                .map(|dates| (dates, time_zone))
         };
         async {
             let current = tracing::Span::current();
             match tokio::time::timeout(DUE_DATE_TIMEOUT, extraction).await {
-                Ok(Ok(due_on)) => {
-                    current.record("outcome", if due_on.is_some() { "due" } else { "no_date" });
-                    due_on
+                Ok(Ok((dates, time_zone))) => {
+                    current.record(
+                        "outcome",
+                        if dates.due_on.is_some() {
+                            "due"
+                        } else {
+                            "no_date"
+                        },
+                    );
+                    current.record("event_found", dates.event_on.is_some());
+                    let last_written_on = last_written_on(thread, time_zone);
+                    let dates = focus_dates(
+                        dates,
+                        time_zone,
+                        verdict,
+                        answers,
+                        latest_at,
+                        last_written_on,
+                    );
+                    // Whether the meeting's day decides when the thread leaves.
+                    current.record("event_counts", dates.event_over_at.is_some());
+                    dates
                 }
                 Ok(Err(error)) => {
                     current.record("outcome", "failed");
                     current.record("otel.status_code", "error");
                     tracing::warn!(error = ?error, "focus due date unavailable");
-                    None
+                    FocusDates::default()
                 }
                 Err(_) => {
                     current.record("outcome", "timeout");
                     current.record("otel.status_code", "error");
                     tracing::warn!("focus due date timed out");
-                    None
+                    FocusDates::default()
                 }
             }
         }
@@ -476,7 +572,7 @@ where
         verdict: FocusVerdict,
         answers: FocusAnswers,
         model: String,
-        due_on: Option<NaiveDate>,
+        dates: FocusDates,
     ) -> Result<bool, Report> {
         let stored = self
             .store
@@ -489,7 +585,7 @@ where
                 answers,
                 model,
                 classified_at: Utc::now(),
-                due_on,
+                dates,
             })
             .await?;
         if stored {
@@ -574,6 +670,7 @@ where
         progress.report.inboxes = 1;
         let walk = Walk {
             since: Utc::now() - window,
+            mail_since: None,
             page: BACKFILL_PAGE,
             budget: None,
             at_once: at_once.max(1),
@@ -591,7 +688,9 @@ where
     /// Check up to `limit` stale threads from the last `window` in the inboxes
     /// in the rollout, each inbox newest first, and classify those that need
     /// it. Stops at the first sign the classifier is
-    /// unavailable, or after a run of rejections.
+    /// unavailable, or after a run of rejections. An inbox whose threads can't
+    /// be read is counted in [`SweepReport::inboxes_failed`] and the sweep goes
+    /// on to the next.
     ///
     /// The inboxes are every inbox holding Focus, so none is forgotten across a
     /// restart, and every inbox seen in the rollout since; an inbox that left the
@@ -600,10 +699,15 @@ where
     /// store, so the sweep pages past those: taking only the newest `limit`
     /// would hand every sweep the same threads once enough of them pile up, and
     /// never reach older ones.
+    ///
+    /// Each inbox is read in full about once every [`FULL_READ_EVERY`], and in
+    /// between only its threads with recent mail and its signal threads.
     #[tracing::instrument(skip(self), err)]
     pub async fn sweep(&self, window: Duration, limit: i64) -> Result<SweepReport, Report> {
+        let started = Utc::now();
         let walk = Walk {
-            since: Utc::now() - window,
+            since: started - window,
+            mail_since: None,
             page: limit,
             budget: Some(limit),
             at_once: 1,
@@ -623,9 +727,11 @@ where
 
         let mut progress = SweepProgress::default();
         let mut saw_them_all = true;
+        let mut swept = HashSet::new();
         for (link_id, inbox) in inboxes {
             if self.backfilling().contains(&link_id) {
                 saw_them_all = false;
+                swept.insert(link_id);
                 continue;
             }
             match self
@@ -642,41 +748,75 @@ where
                 }
             }
             progress.report.inboxes += 1;
-            if !self.sweep_inbox(link_id, &walk, &mut progress).await? {
-                saw_them_all = false;
-                break;
+            swept.insert(link_id);
+            let last_full_read = self.full_reads().get(&link_id).copied();
+            let in_full = last_full_read.is_none_or(|at| started - at >= FULL_READ_EVERY);
+            let walk = Walk {
+                mail_since: (!in_full).then(|| (started - REREAD_MAIL).max(walk.since)),
+                ..walk
+            };
+            match self.sweep_inbox(link_id, &walk, &mut progress).await {
+                Ok(WalkEnd::Read) => {
+                    if in_full {
+                        progress.report.inboxes_read_in_full += 1;
+                        // Spread over the day the full reads that a start
+                        // lined up, so each sweep reads about as many.
+                        let at = match last_full_read {
+                            Some(_) => started,
+                            None => started - full_read_offset(link_id),
+                        };
+                        self.full_reads().insert(link_id, at);
+                        // Threads of the inbox not read now aren't stale.
+                        self.settled().retain(|thread_id, (link, _)| {
+                            *link != link_id || progress.seen.contains(thread_id)
+                        });
+                    }
+                }
+                Ok(WalkEnd::Left) => {}
+                Ok(WalkEnd::Stop) => {
+                    saw_them_all = false;
+                    break;
+                }
+                // One inbox that can't be read leaves the others to sweep.
+                Err(error) => {
+                    tracing::error!(error = ?error, %link_id, "focus sweep left out an inbox: its threads could not be read");
+                    progress.report.inboxes_failed += 1;
+                    saw_them_all = false;
+                }
             }
         }
 
-        // Only stale threads can be skipped, so the map stays as small as one
-        // full sweep. A sweep that stopped short hasn't seen the rest.
+        // A full read of an inbox forgets its threads that are no longer
+        // stale. A sweep that got through every inbox also forgets the inboxes
+        // it no longer covers; one that stopped short hasn't seen the rest.
         if saw_them_all {
             self.settled()
-                .retain(|thread_id, _| progress.seen.contains(thread_id));
+                .retain(|_, (link_id, _)| swept.contains(link_id));
+            self.full_reads()
+                .retain(|link_id, _| swept.contains(link_id));
         }
         Ok(progress.report)
     }
 
     /// Page through one inbox's stale threads as `walk` says, until the sweep
-    /// has made its budget of checks. Returns whether the sweep can go on to
-    /// the next inbox: false once it hits the budget or must stop early.
+    /// has made its budget of checks.
     async fn sweep_inbox(
         &self,
         link_id: Uuid,
         walk: &Walk,
         progress: &mut SweepProgress,
-    ) -> Result<bool, Report> {
+    ) -> Result<WalkEnd, Report> {
         let mut after = None;
         loop {
             let threads = self
                 .store
-                .stale_threads(link_id, walk.since, after, walk.page)
+                .stale_threads(link_id, walk.since, walk.mail_since, after, walk.page)
                 .await?;
             progress.report.candidates += threads.len();
             let last_page = i64::try_from(threads.len()).is_ok_and(|len| len < walk.page);
             after = threads.last().copied();
             if after.is_none() {
-                return Ok(true);
+                return Ok(WalkEnd::Read);
             }
             let mut to_check = Vec::with_capacity(threads.len());
             let mut out_of_budget = false;
@@ -686,7 +826,7 @@ where
             } in threads
             {
                 progress.seen.insert(thread_id);
-                if self.settled().get(&thread_id) == Some(&latest_at) {
+                if self.settled().get(&thread_id) == Some(&(link_id, latest_at)) {
                     progress.report.skipped += 1;
                     continue;
                 }
@@ -715,8 +855,12 @@ where
                             thread_id,
                             latest_at,
                             Some(
-                                self.classify(thread_id, walk.due_dates.reads(latest_at))
-                                    .await,
+                                self.classify(
+                                    thread_id,
+                                    walk.due_dates.reads(latest_at),
+                                    ClassifierLane::Background,
+                                )
+                                .await,
                             ),
                         )
                     }
@@ -747,7 +891,7 @@ where
                     }
                     Ok(ClassifyOutcome::Rejected) => {
                         report.failed += 1;
-                        self.settled().insert(thread_id, latest_at);
+                        self.settled().insert(thread_id, (link_id, latest_at));
                         progress.rejections_in_a_row += 1;
                         if progress.rejections_in_a_row >= MAX_REJECTIONS_IN_A_ROW
                             && !stop.swap(true, Ordering::Relaxed)
@@ -770,7 +914,7 @@ where
                     }
                     Ok(_) => {
                         report.skipped += 1;
-                        self.settled().insert(thread_id, latest_at);
+                        self.settled().insert(thread_id, (link_id, latest_at));
                     }
                     Err(error) => {
                         tracing::warn!(error = ?error, %thread_id, "focus sweep could not classify a thread");
@@ -779,10 +923,13 @@ where
                 }
             }
             if progress.report.stopped_early || out_of_budget {
-                return Ok(false);
+                return Ok(WalkEnd::Stop);
             }
-            if last_page || left.load(Ordering::Relaxed) {
-                return Ok(true);
+            if left.load(Ordering::Relaxed) {
+                return Ok(WalkEnd::Left);
+            }
+            if last_page {
+                return Ok(WalkEnd::Read);
             }
         }
     }

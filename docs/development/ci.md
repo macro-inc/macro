@@ -14,6 +14,23 @@ If the label starts nothing and `CI gate` says `PR CI can't start`, the PR
 conflicts with `main` or was last pushed before `PR CI` existed: merge `main`
 in, push, and add the label again.
 
+`PR CI` builds no web bundle and no service binary: Typecheck catches what
+fails a web build, and every push to `main` builds the real bundle and
+binaries for the dev deploy. A limit only the bundle checks, such as the
+10 MB chunk size CloudFront still compresses, first fails that deploy, so add
+`web-preview` to a PR that grows the bundle. Two labels ask for more, and
+neither gates a merge or a store release:
+
+- `web-preview` builds the app and deploys it to
+  `<branch>-<id>-preview.macro.com`, and comments the link. While the label
+  stays on, each push redeploys (`web_preview.yml`). A fork's PR gets no
+  preview.
+- `pulumi-preview` previews the Pulumi stacks the PR changes against dev and
+  comments the diff, then removes the label (`pulumi_preview_pr.yml`). Every
+  push to `main` applies the same stacks to dev, so ask for one before merging
+  a stack change you want to see first. A fork's PR gets no preview; remove
+  the label by hand.
+
 The [`run-ci` skill](../../.agents/skills/run-ci/SKILL.md) has the commands,
 what each `CI gate` state means, re-runs, and fork PRs. The workflows are
 generated from Rust; see the
@@ -50,6 +67,23 @@ way: on pushes to `main`, queued as above, and nightly at 04:00 UTC; not in
 `PR CI`. On a branch, `gh workflow run channels_e2e.yml --ref <branch>`. Its
 last job is the same `Tell Macro Alerts` job, so what follows holds for it
 too, with the nightly run in place of the sweep.
+
+The connectors suite (`connectors_e2e.yml`,
+[its guide](../../crates/connectors_e2e/AGENTS.md)) drives dev as two real test
+accounts, so it runs only nightly at 05:00 UTC and by hand
+(`gh workflow run connectors_e2e.yml --ref <branch>`): never on pull requests
+or pushes. Its last job, `Tell the connectors channel`, is the same job posting
+to the channel `CONNECTORS_E2E_ALERT_WEBHOOK_URL` names, so what follows holds
+for it too, with the nightly run in place of the sweep; its report names the
+failed scenarios, and the run's log has each one's error.
+
+The CAPTCHA vision lab's browser tests (`captcha_vision_lab.yml`) are not in
+`PR CI` either, because they stalled at random on the runners while Bun drove
+Chromium. They run nightly at 06:00 UTC, on pushes to `main` that change
+`packages/captcha-vision-lab`, and by hand
+(`gh workflow run captcha_vision_lab.yml --ref <branch>`), and post no alert: a
+failure is a red run. Their workflow's module says what they need to gate
+again.
 
 ### When an email end-to-end alert fires
 

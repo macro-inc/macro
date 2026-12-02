@@ -1,7 +1,11 @@
 //! Adapters from durable email projections to existing Macro services.
 
+use crate::outbound::inbox_source::inbox_provider;
 use chrono::{DateTime, Utc};
-use contacts::domain::{models::messages::ContactConnection, ports::ContactsIngress};
+use contacts::domain::{
+    models::{list::InboxSource, messages::ContactConnection},
+    ports::{ContactListIngress, ContactsIngress},
+};
 use email::domain::{
     events::EmailMacroEvent,
     invitation_extraction::InvitationExtractionRepository,
@@ -70,7 +74,7 @@ where
     I: InvitationExtractionRepository + 'static,
     B: MacroEventBroker,
     N: NotificationIngress + 'static,
-    C: ContactsIngress + 'static,
+    C: ContactsIngress + ContactListIngress + 'static,
 {
     async fn reauthorization(
         &self,
@@ -175,11 +179,22 @@ where
         if cfg!(feature = "contacts_sync") && !correspondence.connections.is_empty() {
             let connections = correspondence
                 .connections
-                .into_iter()
-                .map(|contact| ContactConnection::new(correspondence.owner.clone(), contact))
+                .iter()
+                .map(|contact| {
+                    ContactConnection::new(correspondence.owner.clone(), contact.clone())
+                })
                 .collect();
             self.contacts
                 .enqueue_contact_connections(connections)
+                .await
+                .map_err(failed)?;
+            let inbox = InboxSource {
+                owner: correspondence.owner.clone(),
+                link_id: correspondence.link_id,
+                provider: inbox_provider(correspondence.provider),
+            };
+            self.contacts
+                .record_inbox_contacts(inbox, correspondence.connections)
                 .await
                 .map_err(failed)?;
         }
@@ -254,16 +269,24 @@ where
         .map_err(|error| {
             database_failed(&error, error.chain().find_map(|cause| cause.downcast_ref()))
         })?;
-        let media = email_db_client::attachments::provider::upload::new_email_media_atts(
+        let media = match email_db_client::attachments::provider::upload::new_email_media_atts(
             &self.db,
             mailbox.link_id,
             provider_id,
         )
         .await
-        .map_err(|error| {
-            database_failed(&error, error.chain().find_map(|cause| cause.downcast_ref()))
-        })?;
-        for (claimed, destination) in documents
+        {
+            Ok(media) => media,
+            Err(error) => {
+                let error =
+                    database_failed(&error, error.chain().find_map(|cause| cause.downcast_ref()));
+                let claims = documents
+                    .iter()
+                    .map(|claimed| (claimed.metadata.attachment_db_id, claimed.claimed_at));
+                return Err(self.release_unprocessed(claims, error).await);
+            }
+        };
+        let claimed: Vec<_> = documents
             .into_iter()
             .map(|a| (a, AttachmentUploadDestination::Dss))
             .chain(
@@ -271,11 +294,13 @@ where
                     .into_iter()
                     .map(|a| (a, AttachmentUploadDestination::Sfs)),
             )
-        {
+            .collect();
+        let mut claimed = claimed.into_iter();
+        while let Some((claimed_attachment, destination)) = claimed.next() {
             let ClaimedAttachment {
                 metadata: attachment,
                 claimed_at,
-            } = claimed;
+            } = claimed_attachment;
             let attachment_id = attachment.attachment_db_id;
             let result = async {
                 let data = self
@@ -334,13 +359,27 @@ where
             }
             .await;
             if let Err(error) = result {
-                if self
+                let settled = self
                     .settle_failed_attachment(mailbox.link_id, attachment_id, claimed_at, &error)
-                    .await?
-                {
-                    continue;
+                    .await;
+                let error = match settled {
+                    Ok(true) => continue,
+                    Ok(false) => error,
+                    // Recording the failure failed; that error is the step's now.
+                    Err(settle_error) => settle_error,
+                };
+                // The projection names the attachment of an upload effect
+                // itself (`EffectFailure::AttachmentUpload`); a download or
+                // database failure carries none, so it is named here, once.
+                if !matches!(error, MailboxError::Effect(_)) {
+                    tracing::Span::current().record(
+                        "outlook.attachment_id",
+                        tracing::field::display(attachment_id),
+                    );
                 }
-                return Err(error);
+                let unprocessed = claimed
+                    .map(|(claimed, _)| (claimed.metadata.attachment_db_id, claimed.claimed_at));
+                return Err(self.release_unprocessed(unprocessed, error).await);
             }
         }
         let pending = email_db_client::attachments::provider::upload::oldest_pending_upload_claim(
@@ -364,6 +403,38 @@ where
 }
 
 impl<A, I, B, N, C> MailboxEffects<A, I, B, N, C> {
+    /// Releases the upload claims a pass took for attachments it never reached
+    /// because it stopped at an earlier one (a download the request gate
+    /// refused, while the mailbox's import held its slots). The event's next
+    /// try then takes them at once; left claimed, every try found them pending
+    /// as if another worker held them, and waited until the claims expired
+    /// three minutes later. Each release applies only while the claim is still
+    /// this pass's. Returns the error the pass stops with: `error`, or the
+    /// release's own failure.
+    async fn release_unprocessed(
+        &self,
+        unprocessed: impl Iterator<Item = (Uuid, DateTime<Utc>)>,
+        error: MailboxError,
+    ) -> MailboxError {
+        let (ids, claimed_at): (Vec<Uuid>, Vec<DateTime<Utc>>) = unprocessed.unzip();
+        if ids.is_empty() {
+            return error;
+        }
+        let released = sqlx::query!(
+            "UPDATE email_attachments a SET upload_claimed_at = NULL
+            FROM unnest($1::uuid[], $2::timestamptz[]) AS r(id, claimed_at)
+            WHERE a.id = r.id AND a.upload_claimed_at = r.claimed_at",
+            &ids,
+            &claimed_at
+        )
+        .execute(&self.db)
+        .await;
+        match released {
+            Ok(_) => error,
+            Err(release) => database_failed(&release, Some(&release)),
+        }
+    }
+
     /// Releases a failed attachment's claim for the event's next try, counting
     /// the failure against it unless `attachment_failure_limit` says it isn't
     /// counted. At the limit the attachment keeps its claim and is marked

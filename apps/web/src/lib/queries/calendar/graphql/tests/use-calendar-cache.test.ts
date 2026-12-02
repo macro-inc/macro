@@ -1,6 +1,6 @@
 import type { CacheHost } from '@graphql-cache/index';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calendarKeys } from '../../keys';
 import {
@@ -15,7 +15,10 @@ const mocks = vi.hoisted(() => ({
   fetchPage: vi.fn(),
   invalidateQueries: vi.fn(async () => {}),
   markStale: vi.fn(),
+  trackCreates: vi.fn(),
+  untrackCreates: vi.fn(),
   activeController: undefined as unknown,
+  gatewayReconnect: undefined as (() => void) | undefined,
 }));
 
 vi.mock('../range', async (importOriginal) => ({
@@ -25,10 +28,7 @@ vi.mock('../range', async (importOriginal) => ({
 vi.mock('@queries/client', () => ({
   queryClient: { invalidateQueries: mocks.invalidateQueries },
 }));
-vi.mock('../flag', () => ({
-  useGraphqlCalendarHost: () => () =>
-    ({ onCacheGenerationChanged: () => () => {} }) as unknown as CacheHost,
-}));
+vi.mock('../flag', () => ({ useGraphqlCalendarHost: () => host }));
 vi.mock('../sync-controller', () => ({
   CalendarSyncController: class {
     markStale = mocks.markStale;
@@ -40,11 +40,17 @@ vi.mock('../sync-controller', () => ({
   },
 }));
 vi.mock('../mutations', () => ({
-  trackCalendarCreateSettlements: () => () => {},
+  trackCalendarCreateSettlements: mocks.trackCreates,
 }));
 vi.mock('../backfill', () => ({ runCalendarBackfill: vi.fn() }));
 vi.mock('@core/cross-tab/tab-leader', () => ({
   createTabLeaderSignal: () => () => false,
+}));
+vi.mock('@service-connection/websocket', () => ({ ws: {} }));
+vi.mock('@macro-inc/collaboration/websocket', () => ({
+  createReconnectEffect: (_ws: unknown, callback: () => void) => {
+    mocks.gatewayReconnect = callback;
+  },
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: vi.fn(),
@@ -52,6 +58,9 @@ vi.mock('@service-storage/graphql-soup', () => ({
 }));
 
 const POLL_MS = 60_000;
+const cacheHost = (): CacheHost =>
+  ({ onCacheGenerationChanged: () => () => {} }) as unknown as CacheHost;
+const [host, setHost] = createSignal<CacheHost | undefined>(cacheHost());
 
 const page = (
   syncStatus: CalendarOccurrencePage['syncStatus']
@@ -73,6 +82,8 @@ const mount = () => {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  mocks.trackCreates.mockReturnValue(mocks.untrackCreates);
+  setHost(cacheHost());
   // The status is module state: every test starts from the default.
   recordCalendarSyncStatus(
     CalendarSyncStatus.ready,
@@ -159,4 +170,93 @@ describe('useCalendarCache sync status', () => {
     expect(mocks.markStale).toHaveBeenCalledWith('online');
     expect(latestCalendarSyncStatus()).toBe(CalendarSyncStatus.syncing);
   });
+});
+
+describe('useCalendarCache on becoming visible', () => {
+  let visibility: DocumentVisibilityState = 'visible';
+  const show = async (state: DocumentVisibilityState) => {
+    visibility = state;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  beforeEach(() => {
+    visibility = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  it('resyncs nothing after a short hidden spell; pokes kept it current', async () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.markStale.mockClear();
+
+    await show('hidden');
+    await vi.advanceTimersByTimeAsync(60_000);
+    await show('visible');
+    // A second visible event without hiding first changes nothing either.
+    await show('visible');
+    expect(mocks.markStale).not.toHaveBeenCalled();
+    expect(mocks.fetchPage).toHaveBeenCalledOnce();
+  });
+
+  it('resyncs once after the tab was hidden for five minutes', async () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.markStale.mockClear();
+
+    await show('hidden');
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await show('visible');
+    expect(mocks.markStale).toHaveBeenCalledExactlyOnceWith('visible');
+    expect(mocks.fetchPage).toHaveBeenCalledTimes(2);
+
+    await show('visible');
+    expect(mocks.markStale).toHaveBeenCalledOnce();
+  });
+
+  it('resyncs when the gateway reconnects, however short the hidden spell', async () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.markStale.mockClear();
+
+    await show('hidden');
+    mocks.gatewayReconnect?.();
+    await show('visible');
+    expect(mocks.markStale).toHaveBeenCalledExactlyOnceWith('reconnect');
+  });
+
+  it('counts a tab that mounts hidden as hidden since then', async () => {
+    visibility = 'hidden';
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    mocks.markStale.mockClear();
+    await show('visible');
+    expect(mocks.markStale).toHaveBeenCalledExactlyOnceWith('visible');
+  });
+});
+
+it('keeps hearing creates settle while the cache is paused', () => {
+  mocks.fetchPage.mockResolvedValue(page('READY'));
+  const paused = host();
+  mount();
+  expect(mocks.trackCreates).toHaveBeenCalledExactlyOnceWith(paused);
+
+  setHost(undefined);
+  expect(mocks.untrackCreates).not.toHaveBeenCalled();
+  setHost(paused);
+  expect(mocks.trackCreates).toHaveBeenCalledOnce();
+
+  const next = cacheHost();
+  setHost(next);
+  expect(mocks.untrackCreates).toHaveBeenCalledOnce();
+  expect(mocks.trackCreates).toHaveBeenLastCalledWith(next);
 });

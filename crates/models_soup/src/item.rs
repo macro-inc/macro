@@ -158,8 +158,20 @@ impl<T> SoupItem<T> {
             SoupItem::CalendarEvent(event) => Some(event.title.as_str()),
             SoupItem::Channel(channel) => channel.channel.channel.name.as_deref(),
             SoupItem::AgentSession(session) => Some(session.name.as_str()),
-            SoupItem::CrmCompany(company) => company.name.as_deref(),
-            SoupItem::CrmContact(contact) => contact.name.as_deref(),
+            // The name the CRM lists show, as their name-ordered queries key
+            // it: the trimmed name, else the primary domain or address.
+            SoupItem::CrmCompany(company) => company
+                .name
+                .as_deref()
+                .map(|name| name.trim_matches(' '))
+                .filter(|name| !name.is_empty())
+                .or_else(|| company.domains.first().map(|domain| domain.domain.as_str())),
+            SoupItem::CrmContact(contact) => contact
+                .name
+                .as_deref()
+                .map(|name| name.trim_matches(' '))
+                .filter(|name| !name.is_empty())
+                .or(contact.email.as_deref()),
             SoupItem::Harness(harness) => Some(harness.name.as_str()),
             SoupItem::Team(team) => Some(team.name.as_str()),
             SoupItem::EmailThread(_)

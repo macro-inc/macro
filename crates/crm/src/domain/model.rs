@@ -504,6 +504,14 @@ pub enum CrmError {
     /// The caller's team membership does not permit CRM access.
     #[error("CRM access is not enabled for this team member")]
     AccessDenied,
+    /// An import request was planned for another team than the caller's
+    /// current one: their membership changed since. Nothing was written.
+    #[error("the import was planned for another team; plan it again")]
+    ImportTeamChanged,
+    /// Another writer made this import request's record first: this write was
+    /// rolled back, and the request is read again as a replay.
+    #[error("another write already made this import request's record")]
+    ImportRequestAlreadyMade,
     /// Storage layer error
     #[error("Storage layer error {0}")]
     StorageLayerError(#[from] anyhow::Error),
@@ -561,6 +569,17 @@ pub enum CrmError {
     /// The team already tracks a company for the requested domain.
     #[error("a crm company already exists for this domain")]
     CompanyAlreadyExistsForTeam,
+    /// Another company of the team already tracks the domain being added.
+    /// `None` when the caller cannot see it (an archived company, for a
+    /// member).
+    #[error("another crm company of the team already tracks this domain")]
+    CompanyDomainTaken(Option<CompanyDomainHolder>),
+    /// Removing a domain from a company whose email sync is off lets that
+    /// domain's mail back into the CRM, which only an admin or owner may do.
+    #[error(
+        "removing a domain from a company whose email sync is off requires admin/owner team role"
+    )]
+    CompanyDomainAdminRequired,
     /// The company already has a contact with the requested email.
     #[error("a crm contact with this email already exists for the company")]
     ContactAlreadyExistsForCompany,
@@ -577,6 +596,41 @@ pub enum CrmError {
     /// held needed records for too long. Nothing was written; retry later.
     #[error("crm records are busy; retry later")]
     Contended,
+}
+
+impl CrmError {
+    /// What kind of failure this is, for telemetry: unlike its message, it
+    /// never quotes a record's name, address or domain.
+    pub fn import_error_kind(&self) -> &'static str {
+        match self {
+            CrmError::ImportTeamChanged => "team_changed",
+            CrmError::ImportRequestAlreadyMade => "already_made",
+            CrmError::StorageLayerError(_) => "storage",
+            CrmError::InvalidRequest(_) => "invalid",
+            CrmError::AccessDenied | CrmError::AdminRoleRequired | CrmError::CompanyHidden => {
+                "forbidden"
+            }
+            CrmError::CrmDisabledForTeam => "crm_disabled",
+            CrmError::Contended => "contended",
+            CrmError::CompanyNotFoundForTeam | CrmError::ContactNotFoundForTeam => "not_found",
+            CrmError::CompanyAlreadyExistsForTeam
+            | CrmError::CompanyDomainTaken(_)
+            | CrmError::ContactAlreadyExistsForCompany
+            | CrmError::ContactAlreadyExistsForTeam => "conflict",
+            _ => "rejected",
+        }
+    }
+}
+
+/// The team's other company that already tracks a domain.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompanyDomainHolder {
+    /// The company's id.
+    pub company_id: uuid::Uuid,
+    /// Its display name, if it has one.
+    pub name: Option<String>,
+    /// Whether the company is archived.
+    pub hidden: bool,
 }
 
 /// Contact fields plus the owning team/company and the viewer's history.

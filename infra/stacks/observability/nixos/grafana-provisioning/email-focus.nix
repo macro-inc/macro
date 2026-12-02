@@ -4,7 +4,9 @@
 #
 # The worker publishes the metrics to CloudWatch as `Macro/EmailFocus`, by
 # `Environment` (services/email_focus_worker/src/metrics.rs), once a minute;
-# every counter goes out each minute, 0 when idle. Each check becomes a
+# every counter goes out each minute, 0 when idle. An input can read another
+# namespace instead, with its own `namespace` and `dimensions` (a function of
+# the environment): the lag check reads MSK's. Each check becomes a
 # critical and a warning rule (`<uid>-crit`, `<uid>-warn`) in the "Email Focus"
 # group and one panel. The rules notify through GoAlert and never page: they
 # tell whoever runs the rollout to hold the next step. There are no Datadog
@@ -18,30 +20,36 @@
 #   Each query's period is the window and its range a minute shorter, so
 #   CloudWatch returns one datapoint covering the window: a longer range would
 #   add a partial bucket for the current minute.
+# - A window with no datapoints (a percentile with no samples, or a sample
+#   not yet published) gives no value and fires nothing, except the critical
+#   rule of a check with `noData = "Alerting"`. A check's optional `floor`, a
+#   math expression over its inputs, must hold too for either rule to fire.
 # - A panel draws `expression`, the same value in CloudWatch metric math over
 #   the inputs' ids, one point per window. A one-input check draws the input.
 let
   namespace = "Macro/EmailFocus";
 
-  # One worker metric over `period` seconds. `id` names it in expressions, and
-  # starts lower case as CloudWatch requires.
+  # One metric over `period` seconds, the worker's unless the input names
+  # another namespace. `id` names it in expressions, and starts lower case as
+  # CloudWatch requires.
   query =
     env: period:
     {
       id,
       metricName,
       statistic,
-    }:
+      ...
+    }@input:
     {
       refId = id;
       inherit
         id
-        namespace
         metricName
         statistic
         ;
+      namespace = input.namespace or namespace;
       region = "us-east-1";
-      dimensions.Environment = [ env ];
+      dimensions = if input ? dimensions then input.dimensions env else { Environment = [ env ]; };
       period = toString period;
       matchExact = true;
       metricQueryType = 0;
@@ -140,8 +148,10 @@ let
         }
       ];
       value = "100 * ($unavailable + $rejected) / ($calls + ($calls == 0))";
+      # One failed call in a quiet hour reads as 100%.
+      floor = "$unavailable + $rejected >= 2";
       expression = "IF(calls > 0, 100 * (unavailable + rejected) / calls, 0)";
-      description = "{{ humanize $values.B.Value }}% of classifier calls in the last hour found it unavailable or were rejected. The go/stop number is under 1%. Unavailable threads are retried by the next sweep.";
+      description = "{{ humanize $values.B.Value }}% of classifier calls in the last hour found it unavailable or were rejected. The go/stop number is under 1%; the rules page only from 2 failures in the hour. Unavailable threads are retried by the next sweep.";
     }
     {
       panelId = 3;
@@ -165,8 +175,10 @@ let
         }
       ];
       value = "100 * $failures / ($calls + ($calls == 0))";
+      # One failed ask in a quiet hour reads as 100%.
+      floor = "$failures >= 2";
       expression = "IF(calls > 0, 100 * failures / calls, 0)";
-      description = "{{ humanize $values.B.Value }}% of due date asks to the agent harness failed or timed out in the last hour. The go/stop number is under 5%. A thread whose ask failed is stored without a date.";
+      description = "{{ humanize $values.B.Value }}% of due date asks to the agent harness failed or timed out in the last hour. The go/stop number is under 5%; the rules page only from 2 failures in the hour. A thread whose ask failed is stored without a date.";
     }
     {
       panelId = 4;
@@ -284,6 +296,39 @@ let
       # that stopped publishing.
       noData = "Alerting";
       description = "The worker started {{ humanize $values.B.Value }} times in 30 minutes: a crash loop. A deploy starts it once or twice. With no value, the worker has published nothing for 30 minutes: it is down or stuck.";
+    }
+    {
+      panelId = 10;
+      uid = "email-focus-consumer-lag";
+      title = "Email Focus falling behind on new mail";
+      unit = "short";
+      # The lowest lag over 10 minutes: a stall or a slow consumer holds it
+      # up, a burst or a deploy's restart drains within minutes. From Nov 16
+      # to Dec 1 2026 the lowest 10-minute lag outside the Nov 30 stall never
+      # passed 6; a 5-minute one reached 14,079 in a burst.
+      window = 600;
+      firesWhen = "above";
+      warning = 1000;
+      critical = 10000;
+      inputs = [
+        {
+          id = "lag";
+          namespace = "AWS/Kafka";
+          metricName = "SumOffsetLag";
+          statistic = "Minimum";
+          dimensions = env: {
+            "Cluster Name" = [ "${env}-macro-event-kafka-cluster" ];
+            "Consumer Group" = [ "email-focus" ];
+            Topic = [ "macro.email" ];
+          };
+        }
+      ];
+      value = "$lag";
+      # MSK reports a group's lag only while the group is stable or empty.
+      # Over those 15 days its longest gap was 2 minutes, except the 22
+      # minutes from 22:28 UTC Nov 30, right after the consumer stopped.
+      noData = "Alerting";
+      description = "The email-focus consumer group stayed at least {{ humanize $values.B.Value }} events behind on macro.email for 10 minutes: its consumer has stopped reading or can't keep up, and new mail waits to be classified until it catches up. At the usual rate 10,000 events are about a minute of mail. With no value, MSK has reported no lag for the group for 10 minutes: it keeps rebalancing (the worker is restarting or stuck joining), or MSK stopped reporting.";
     }
   ];
 in

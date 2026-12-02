@@ -36,7 +36,6 @@ roles_and_permissions = { path = "../roles_and_permissions", default-features = 
 http = { workspace = true }
 http-body-util = { workspace = true }
 macro_uuid = { path = "../macro_uuid" }
-mcp_select = { path = "../mcp_select" }
 mcp_toolset = { path = "../mcp_toolset" }
 memory = { path = "../memory" }
 model-entity = { path = "../model-entity" }
@@ -50,6 +49,7 @@ serde_json = { workspace = true }
 skills = { path = "../skills" }
 sqlx = { workspace = true }
 sse-stream = { workspace = true }
+strum = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
 tokio-util = { workspace = true }
@@ -72,3 +72,5 @@ tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
 trigger_context = { path = "../trigger_context" }
+macro_db_migrator = { path = "../macro_db_migrator" }
+sha2 = { workspace = true }

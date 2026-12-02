@@ -2,7 +2,8 @@
 
 CRM access and email contribution are separate permissions. Existing and new
 members start with CRM access. Admins and owners can deny or restore a plain
-member in team member settings or through the API; admins and owners always retain access. A member
+member in Team > Members, in CRM settings' Who can use CRM, or through the API;
+admins and owners always retain access. A member
 can use company and contact records without contributing a mailbox. Optional CRM product surfaces retain their own rollout gates.
 Existing record hiding remains a separate admin action; blocking email never
 hides or deletes a company or contact.
@@ -115,8 +116,8 @@ result is bound to that login and host and cannot override an owner observation.
 It never commits policy: the normal proof starts after reading the owner's
 generation and commits under that generation check. This first launch uses two
 permission reads; returning launches normally use one. Native uses neither early
-UI path because CRM email-list REST pages can restore independently from IndexedDB
-before the owner finishes interrupted cleanup. Its ready allowed local owner
+UI path because CRM email lists can restore independently from native Soup
+persistence before the owner finishes interrupted cleanup. Its ready allowed local owner
 opens CRM without waiting for network proof. None of these UI paths changes
 storage admission or server authorization.
 
@@ -324,6 +325,17 @@ per call instead of once per thread and participant; change them together, and
 keep their parity tests against the functions passing.
 The Team reader calls `crm_email_thread_excluded` for each candidate and each
 competing copy before choosing the conversation's representative.
+It also applies the reader's part of direct thread access to every thread
+outside the reader's own inboxes (`hidden_veto` in
+`crates/email/src/outbound/email_pg_repo/dynamic/query/`), in the optimized and
+the general Team reads: a participant outside the reader's own domain, in any
+message including drafts, who is a team contact of a company with email sync
+off leaves the thread out for every role, and a hidden contact, or a contact of
+a hidden company, leaves it out for plain members. Admins and owners still list
+threads with hidden contacts. A member's Team list therefore leaves out the
+threads that these rules keep them from opening; it does not restate the rest
+of direct thread access, such as its need for a participant outside the
+reader's domain. Interaction dates and counts on the record are unchanged.
 The Team view's read takes the inboxes that contributed when its filters resolved
 and rechecks each thread's consent and exclusions. Every Team reader uses
 one read-only repeatable-read snapshot for mode resolution, discovery and page, like
@@ -603,6 +615,8 @@ and cleanup behavior.
 
 A deferred job goes back to the queue as a new message, after a jittered delay
 that doubles from one second up to a minute, and keeps its delivery budget. A
+job refused one of its team's four population slots is never held waiting for
+one: it goes back after 10 to 15 minutes, since the team is paused or busy. A
 policy history page (up to 100 contacts) is deferred whole: its cursor has not
 moved, so the retry scans every contact of the page again, and its writes are
 idempotent. Lock-wait contention already takes this path. Changed evidence adds

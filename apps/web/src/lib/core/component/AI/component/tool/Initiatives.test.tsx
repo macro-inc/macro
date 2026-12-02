@@ -1,4 +1,4 @@
-import { projectHostedContent } from '@app/features/projects/open-project';
+import { projectHostedContent } from '@app/features/projects/project-content';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import {
   type Component,
@@ -130,7 +130,15 @@ it('reports a failed project deletion truthfully', () => {
   expect(screen.queryByText('Project deleted.')).toBeNull();
 });
 
-it('refreshes live project queries after a completed tool mutation', async () => {
-  await initiativeToolHandlers.CreateInitiative.handleResponse?.({} as never);
-  expect(refreshProjects).toHaveBeenCalledOnce();
+it('refreshes only the written project after a completed tool mutation', async () => {
+  await initiativeToolHandlers.CreateInitiative.handleResponse?.({
+    tool: { data: { initiativeId: projectId } },
+  } as never);
+  expect(refreshProjects).toHaveBeenCalledExactlyOnceWith([projectId]);
+
+  refreshProjects.mockClear();
+  await initiativeToolHandlers.DeleteInitiative.handleResponse?.({
+    tool: { data: { success: true } },
+  } as never);
+  expect(refreshProjects).toHaveBeenCalledExactlyOnceWith(null);
 });

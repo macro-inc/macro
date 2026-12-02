@@ -26,11 +26,12 @@ vi.mock('@service-storage/client', () => ({
 vi.mock('@channel/Media/media-items', () => ({
   partitionAttachments: (attachments: unknown[]) => ({
     mediaAttachments: [],
+    audioAttachments: [],
     documentAttachments: attachments,
   }),
   mapMediaItems: () => [],
 }));
-vi.mock('./DocumentImagePreview', () => ({ DocumentImagePreview: () => null }));
+vi.mock('./DocumentImageGallery', () => ({ DocumentImageGallery: () => null }));
 vi.mock('./MediaPreview', () => ({ MediaPreview: () => null }));
 vi.mock('@ui', () => ({ cn: () => '' }));
 vi.mock('./context', () => ({

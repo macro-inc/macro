@@ -7,6 +7,7 @@ use hosted_runtimes::domain::{
     lifecycle::Rejected,
     models::{self, FleetAttachment},
     ports::{Billing, BillingError, CompPolicy, ComputerRepo, FleetAttachmentSource},
+    runtime_update::RuntimeUpdates,
     service::{Clock, ComputerError, ComputerService},
 };
 use macro_user_id::user_id::MacroUserIdStr;
@@ -45,11 +46,8 @@ fn purchase_error(error: ComputerError) -> TeamAgentError {
             "Macro computers are unavailable right now".to_owned(),
         ),
         ComputerError::RolloutDisabled => TeamAgentError::NotEnabled,
-        ComputerError::SoldOut(size) => TeamAgentError::NoRoom(size),
+        ComputerError::SoldOut => TeamAgentError::NoRoom,
         ComputerError::Billing(BillingError::PaymentFailed) => TeamAgentError::PaymentDeclined,
-        ComputerError::SizeNotOffered => {
-            TeamAgentError::ComputerUnavailable("this computer size isn't offered".to_owned())
-        }
         ComputerError::PurchaseKeyConflict => TeamAgentError::ComputerUnavailable(
             "this invite was already used for a different purchase".to_owned(),
         ),
@@ -94,6 +92,7 @@ fn computer_state(
         Kind::SettingUp => ComputerState::SettingUp,
         Kind::Ready if awaiting_agent => ComputerState::AwaitingAgent,
         Kind::Ready => ComputerState::Ready,
+        Kind::Unhealthy => ComputerState::Unhealthy,
         Kind::WaitingForCapacity | Kind::Starting | Kind::Stopping | Kind::Stopped => {
             ComputerState::Paused
         }
@@ -114,7 +113,7 @@ fn computer_state(
 impl<Repo, Bill, Time, Attachment, Policy, Agents> Computers
     for HostedRuntimesComputers<Repo, Bill, Time, Attachment, Policy, Agents>
 where
-    Repo: ComputerRepo,
+    Repo: ComputerRepo + RuntimeUpdates,
     Bill: Billing,
     Time: Clock,
     Attachment: FleetAttachmentSource,
@@ -132,7 +131,7 @@ where
             .map_err(purchase_error)
     }
 
-    #[tracing::instrument(skip_all, fields(team_id = %purchase.team_id), err)]
+    #[tracing::instrument(name = "team_agents.invite.purchase", skip_all, fields(team_id = %purchase.team_id), err)]
     async fn purchase(&self, purchase: ComputerPurchase) -> Result<ComputerId, TeamAgentError> {
         self.service
             .purchase_for_agent(
@@ -142,7 +141,6 @@ where
                     purchase_key: purchase.purchase_key,
                     team_id: purchase.team_id,
                     created_by: purchase.created_by,
-                    size: purchase.size,
                     name: Some(purchase.name.into_string()),
                     extra_items: vec![],
                 },

@@ -26,8 +26,8 @@ use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::domain::journal::{Before, JournalActor, RowImage, cell_value, row_cells};
 use crate::domain::models::{
-    ColumnProtection, NewDefinition, OptionId, PropertyDefinitionId, RowId, TableId, TakenId,
-    Write, Writes, WritesOutcome,
+    ColumnProtection, NewDefinition, OptionId, PropertyDefinitionId, RowId, SyncWriteFence,
+    TableId, TakenId, Write, Writes, WritesOutcome,
 };
 use crate::domain::ports::CellStore;
 use crate::outbound::pg_databases_repo::schema::{self, Inserted, Removed};
@@ -202,6 +202,42 @@ where
         }
         self.apply_in(transaction, writes).await
     }
+
+    #[tracing::instrument(err, skip(self, writes, fence), fields(writes = writes.writes.len(), sync_id = %fence.sync_id))]
+    async fn apply_fenced_writes(
+        &self,
+        writes: &Writes,
+        fence: &SyncWriteFence,
+    ) -> Result<WritesOutcome, Self::Error> {
+        let mut transaction = self.pool.begin().await?;
+
+        if !rows::lock_live_database(&mut transaction, writes.database_id).await?
+            || !schema::lock_database(
+                &mut transaction,
+                writes.database_id,
+                writes.changes_tables(),
+            )
+            .await?
+        {
+            return Ok(missing_database(writes));
+        }
+        // The sync's row stays locked until this transaction ends, so its
+        // delete or takeover waits for these writes to commit or roll back.
+        // It is locked after the database's own lock, as a table delete
+        // cascading to the sync takes them, so the two never deadlock.
+        let held = sqlx::query_scalar!(
+            r#"SELECT database_sync_fenced_write($1, $2, $3) AS "held!""#,
+            fence.sync_id,
+            fence.lease,
+            fence.ledger_rows,
+        )
+        .fetch_one(&mut *transaction)
+        .await?;
+        if !held {
+            return Ok(WritesOutcome::SyncLeaseLost);
+        }
+        self.apply_in(transaction, writes).await
+    }
 }
 
 /// What one write did inside its batch: the rows it inserted, or the
@@ -227,9 +263,24 @@ where
         mut transaction: Transaction<'static, Postgres>,
         writes: &Writes,
     ) -> Result<WritesOutcome, PgCellStoreError> {
+        let outcome = self.apply_within(&mut transaction, writes).await?;
+        if matches!(outcome, WritesOutcome::Applied { .. }) {
+            transaction.commit().await?;
+        }
+        Ok(outcome)
+    }
+
+    /// Apply a core storage batch in the caller's transaction. Any outcome
+    /// other than `Applied` may leave some of the batch's writes in it, so the
+    /// caller must roll back instead of committing.
+    pub(super) async fn apply_within(
+        &self,
+        transaction: &mut Transaction<'static, Postgres>,
+        writes: &Writes,
+    ) -> Result<WritesOutcome, PgCellStoreError> {
         // Parent locks precede table locks, as every writer takes them.
         if !schema::lock_database(
-            &mut transaction,
+            &mut *transaction,
             writes.database_id,
             writes.changes_tables(),
         )
@@ -284,7 +335,7 @@ where
             .filter(|table| !required.contains(table) && !created.contains(table))
             .collect();
         let locked: Vec<TableId> = required.iter().chain(&related).copied().collect();
-        let live = schema::lock_table_versions(&mut transaction, &locked).await?;
+        let live = schema::lock_table_versions(&mut *transaction, &locked).await?;
         if let Some(gone) = required.iter().find(|table| !live.contains_key(table)) {
             return Ok(WritesOutcome::TableNotFound(*gone));
         }
@@ -311,7 +362,7 @@ where
                 return Ok(WritesOutcome::SchemaMoved(table));
             }
         }
-        let before = self.before_image(&mut transaction, writes).await?;
+        let before = self.before_image(&mut *transaction, writes).await?;
 
         let mut minted: Vec<(usize, OptionId)> = Vec::new();
         for (index, write) in writes.writes.iter().enumerate() {
@@ -328,7 +379,7 @@ where
         let existing = self
             .properties
             .existing_option_ids_in(
-                &mut transaction,
+                &mut *transaction,
                 &minted
                     .iter()
                     .map(|(_, id)| id.into_uuid())
@@ -349,7 +400,7 @@ where
         let mut inserted = Vec::with_capacity(writes.writes.len());
         for (index, write) in writes.writes.iter().enumerate() {
             let outcome = self
-                .apply_write(&mut transaction, writes, index, write)
+                .apply_write(&mut *transaction, writes, index, write)
                 .await?;
             match outcome {
                 Applied::Rows(rows) => inserted.push(rows),
@@ -361,14 +412,14 @@ where
         // its version, unless another write changed it.
         let mut rederived = Vec::new();
         for derivation in &writes.derivations {
-            let rows = journal::table_rows(&mut *transaction, derivation.table_id()).await?;
-            if self.derive(&mut transaction, derivation, &rows).await? {
+            let rows = journal::table_rows(&mut **transaction, derivation.table_id()).await?;
+            if self.derive(&mut *transaction, derivation, &rows).await? {
                 rederived.push(derivation.table_id());
             }
         }
 
         if let Some(missing) = self
-            .check_required_cells(&mut transaction, writes, &inserted)
+            .check_required_cells(&mut *transaction, writes, &inserted)
             .await?
         {
             return Ok(missing);
@@ -382,7 +433,7 @@ where
             }
         }
         for (table, named) in &grouped {
-            let held = rows::hold_rows(&mut *transaction, *table, named).await?;
+            let held = rows::hold_rows(&mut **transaction, *table, named).await?;
             if let Some(row) = named.iter().find(|row| !held.contains(row)) {
                 return Ok(WritesOutcome::MissingRelatedRow(*row));
             }
@@ -407,7 +458,7 @@ where
         changed.dedup();
         let mut table_versions = HashMap::new();
         for table in changed {
-            let version = rows::bump_table_version(&mut *transaction, table).await?;
+            let version = rows::bump_table_version(&mut **transaction, table).await?;
             table_versions.insert(table, version);
         }
         let mut stamped: Vec<RowId> = inserted.iter().flatten().copied().collect();
@@ -418,10 +469,10 @@ where
         }));
         stamped.sort();
         stamped.dedup();
-        journal::stamp_rows(&mut *transaction, &stamped, writes.created_by.as_ref()).await?;
+        journal::stamp_rows(&mut **transaction, &stamped, writes.created_by.as_ref()).await?;
         let entries = crate::domain::journal::entries(writes, &before, &inserted, &table_versions);
         let changes = journal::record(
-            &mut transaction,
+            &mut *transaction,
             &JournalActor {
                 user: Some(writes.created_by.to_string()),
                 acting_bot: writes.journal.acting_bot,
@@ -429,7 +480,6 @@ where
             &entries,
         )
         .await?;
-        transaction.commit().await?;
         Ok(WritesOutcome::Applied {
             inserted,
             table_versions,

@@ -133,13 +133,29 @@ through the same service.
   The `notification.filter_recipients` span records the fallback, exclusion
   and section-muted counts.
 
+- A notification whose `NotificationExtIos::mobile_push_preference` names a
+  `MobilePushPreference` (WhatsApp chat messages: `whatsapp-mobile-notification`)
+  skips mobile push, iOS and Android alike, for recipients who disabled that
+  type; ingress drops them from the push targets only, so the inbox row and
+  desktop delivery are unchanged. Like `mobile_push_exclusions`, a dropped
+  push also drops its email digest fallback. The preference type must stay in
+  the service's `BLOCKABLE_NOTIFICATIONS` and the web
+  `notification-event-catalog.ts`.
+
 - `user_notification` carries copies of its notification's `event_item_type`,
   `event_item_id` and `notification_event_type`. Entity reads find a viewer's
   rows through `idx_user_notification_viewer_entity` on those copies, and an
   entity read's event-type filter reads the copied type from that index, so a row
   inserted without them never matches an entity read or mark-seen, and a
   migration that rewrites those `notification` columns must update
-  `user_notification` too.
+  `user_notification` too. A notification's entity changes after insert only
+  when a CRM merge files a retired company's or contact's notifications under
+  the record that stays (`outbound/merge.rs`, on the merge's transaction), and
+  it moves the copies with them. One inserted later, or while the merge
+  commits, is filed there by the `crm_notification_surviving_record` insert
+  trigger, which locks the record `FOR KEY SHARE` and so waits for a merge
+  holding it; `create_notification` copies and delivers the entity the insert
+  returns, never the request's.
 - Feature flags gate most adapters (`axum`, `ai_tool`, `clear_ios_push`,
   `schema`, and the default `kafka` for the Kafka publishers and consumer); building without the feature a caller needs silently drops the
   module instead of failing loudly — check `Cargo.toml` before assuming an
@@ -150,10 +166,14 @@ through the same service.
   delivery; keep tombstone checks when changing either delivery boundary.
 - Channel join requests count in both top-level and channel-feed notification
   filters; keep these filters aligned with the web notification classifier.
+  Channel invites count in neither: the notifications inbox lists an invite, but
+  it never makes a channel unread. Chat's dot in the app rail follows the
+  top-level filter through `notification_inbox`'s `unread_in_chat`; change them
+  together.
 - A `calendar_event_join_request` insert is skipped by a `notification` trigger
   when its event has gone or been cancelled or its request is no longer pending,
   since queued ingress can run after that cleanup. `create_notification` reads
-  the skipped insert as nothing to deliver, so keep that `rows_affected` check.
+  the skipped insert, which returns no row, as nothing to deliver; keep it so.
   The triggers read `requestId` from the stored metadata, so renaming that field
   needs a migration.
 - Crates on `macrod`'s dependency path (`teams`, `model_notifications`,
@@ -173,6 +193,10 @@ through the same service.
   `fix(notification): stop recording notification payloads` history).
 - Android call pushes carry W3C trace context inside their existing JSON offer;
   keep propagation in the outbound SNS adapter, with no baggage or payload logging.
+- Ingress queue messages carry the sender's `traceparent`/`tracestate`
+  (`IngressQueueMessage.trace_context`, `src/trace_context.rs`); the worker's
+  `notification.ingress.process` span links to it, keeping its own parent.
+  Never forward baggage or put payloads on that span.
 - iOS egress binds `recipientId` to each receiving account; channel pushes carry
   an optional typed `navigation` destination, with `threadId: null` for a root
   message. Preserve older payloads that omit these fields.

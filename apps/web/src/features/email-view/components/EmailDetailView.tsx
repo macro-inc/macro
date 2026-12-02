@@ -38,7 +38,12 @@ export function EmailDetailView(props: {
   targetMessageId?: string;
   targetRequest?: string;
 }) {
-  const { closeThread, selectedThread } = useEmailView();
+  const {
+    closeThread,
+    selectedThread,
+    threadFocusRequest,
+    requestThreadFocus,
+  } = useEmailView();
   const panel = useSplitPanelOrThrow();
   // In the reading pane the thread keeps its keys in the reader's scope, and
   // Escape hands the keyboard back to the list instead of closing it.
@@ -50,7 +55,20 @@ export function EmailDetailView(props: {
   const threadQuery = useThreadQuery(threadId, () => ({
     enabled: !!threadId(),
   }));
-  usePending('email.thread', () => threadQuery.isLoading);
+  // The route keys this view to one thread.
+  const phaseAttributes = { 'email.thread_id': threadId() };
+  usePending(
+    'email.thread.identity',
+    () => threadQuery.isResolvingIdentity,
+    phaseAttributes
+  );
+  // The thread phase covers the lookup too, so the view's flow stays open
+  // from the lookup's answer to the thread request it starts.
+  usePending(
+    'email.thread',
+    () => threadQuery.isResolvingIdentity || threadQuery.isLoading,
+    phaseAttributes
+  );
   const source = createEmailThreadSource(threadId, threadQuery);
   const threadData = source.thread;
   const title = () => {
@@ -99,8 +117,8 @@ export function EmailDetailView(props: {
     enabled: () => canAutofocus && panel.isPanelActive() && !isTouchDevice(),
   });
   createEffect(() => {
-    if (!pane || pane.focusRequest() !== props.thread.id) return;
-    pane.clearFocusRequest();
+    if (threadFocusRequest() !== props.thread.id) return;
+    requestThreadFocus(undefined);
     focusContainer();
   });
   const listNavigation = useEmailDetailListNavigation(threadId);

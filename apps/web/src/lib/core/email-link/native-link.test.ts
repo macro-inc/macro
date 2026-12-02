@@ -44,6 +44,9 @@ vi.mock('@core/mobile/isNativeMobilePlatform', () => ({
 vi.mock('@core/util/platform', () => ({
   isPlatform: () => mocks.desktop,
 }));
+vi.mock('@core/util/webOrigin', () => ({
+  getWebOrigin: () => 'https://dev.macro.com',
+}));
 vi.mock('@queries/auth', () => ({
   useInitGmailLink: () => ({ mutateAsync: mocks.start }),
 }));
@@ -63,6 +66,8 @@ vi.mock('@service-email/client', () => ({
   emailClient: { init: mocks.provision },
   ALREADY_INITIALIZED_CODE: 'ALREADY_INITIALIZED',
   INBOX_BEING_REMOVED_CODE: 'INBOX_BEING_REMOVED',
+  INBOX_CHANGED_CODE: 'INBOX_CHANGED',
+  INBOX_IDENTITY_CONFLICT_CODE: 'INBOX_IDENTITY_CONFLICT',
   NO_GMAIL_GRANT_CODE: 'NO_GMAIL_GRANT',
   SHARED_INBOX_CONFLICT_CODE: 'SHARED_INBOX_CONFLICT',
 }));
@@ -126,7 +131,7 @@ describe('desktop account linking', () => {
         emailAddress: 'second@example.com',
       });
       expect(mocks.start).toHaveBeenCalledExactlyOnceWith({
-        originalUrl: 'macro:///inbox-link-callback',
+        originalUrl: 'https://dev.macro.com/app/inbox-link-return.html',
         scopes,
       });
       expect(mocks.openDesktop).toHaveBeenCalledExactlyOnceWith(
@@ -162,7 +167,7 @@ describe('desktop account linking', () => {
       });
       expect(mocks.start).not.toHaveBeenCalled();
       expect(mocks.startOutlook).toHaveBeenCalledExactlyOnceWith({
-        originalUrl: 'macro:///inbox-link-callback',
+        originalUrl: 'https://dev.macro.com/app/inbox-link-return.html',
         calendar: scopes !== 'gmail',
         reconnectLinkId: 'existing-outlook-link',
       });
@@ -220,7 +225,8 @@ describe('desktop account linking', () => {
         expect(mocks.paywall).toHaveBeenCalledWith('multi-inbox');
       } else {
         expect(mocks.failure).toHaveBeenCalledWith(
-          'Too many inbox connections in progress.'
+          'Too many inbox connections in progress',
+          { subtext: undefined }
         );
       }
     }
@@ -367,6 +373,28 @@ describe('native account linking', () => {
     expect(mocks.alert).toHaveBeenCalledOnce();
     expect(mocks.success).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [
+      'INBOX_IDENTITY_CONFLICT',
+      'This address is connected through a different Microsoft account',
+    ],
+    ['INBOX_CHANGED', 'Something changed, try again'],
+  ])(
+    'reports a %s conflict without offering to share',
+    async (code, message) => {
+      const { requestShareInboxConfirmation } = await import(
+        './share-conflict'
+      );
+      mocks.provision.mockResolvedValue(
+        err([{ code, message: 'server text' }])
+      );
+      await useAddInboxFlow()({ provider: 'OUTLOOK' });
+      expect(mocks.failure).toHaveBeenCalledExactlyOnceWith(message);
+      expect(requestShareInboxConfirmation).not.toHaveBeenCalled();
+      expect(mocks.provision).toHaveBeenCalledOnce();
+    }
+  );
 });
 
 it('uses the provider selected from a generic connect entry point', async () => {

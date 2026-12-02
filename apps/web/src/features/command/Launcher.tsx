@@ -8,6 +8,7 @@ import { NEW_TASK_TITLE_SELECTOR } from '@app/features/task-composer/new-task-ti
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { openNewChannelModal } from '@channel/CreateChannelModal';
+import { DialogClosesOnNavigation } from '@components/app/mobile/close-on-navigation';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { BlockAlias, BlockName } from '@core/block';
 import { getIconConfig } from '@core/component/EntityIcon';
@@ -961,6 +962,40 @@ export const [createMenuOpen, setCreateMenuOpen] = createControlledOpenSignal(
   { id: 'launcher' }
 );
 
+// True from the `c` shortcut until the next key: that key finishes a
+// "C then X" chord even in search mode, and later keys type as usual.
+const [createChordPending, setCreateChordPending] = createSignal(false);
+
+function endCreateChord() {
+  setCreateChordPending(false);
+  document.removeEventListener('keydown', endChordOnKey, { capture: true });
+}
+
+const CHORD_NEUTRAL_KEYS = [
+  'Shift',
+  'Control',
+  'Alt',
+  'AltGraph',
+  'Meta',
+  'CapsLock',
+  'Fn',
+];
+
+const endChordOnKey = (e: KeyboardEvent) => {
+  if (!CHORD_NEUTRAL_KEYS.includes(e.key)) endCreateChord();
+};
+
+/** Opens the create menu from its `c` shortcut. */
+export function openCreateMenuFromShortcut() {
+  // Added after the hotkey root's listener, so it runs once the next key has
+  // been dispatched. Ending first drops any earlier listener, which would
+  // otherwise also run for this `c`; one added during its dispatch skips it.
+  endCreateChord();
+  setCreateChordPending(true);
+  document.addEventListener('keydown', endChordOnKey, { capture: true });
+  setCreateMenuOpen(true);
+}
+
 type LauncherMenuItemProps = {
   creatableBlock: CreatableBlock;
   selected?: boolean;
@@ -1043,6 +1078,7 @@ export const LauncherShell = (
   );
   const [searchQuery, setSearchQuery] = createSignal('');
   const searchMode = launcherSearchMode;
+  const itemHotkeysActive = () => !searchMode() || createChordPending();
   const recentBlocks = useRecentCreateMenuBlocks(availableBlocks);
   const filteredBlocks = createMemo(() => {
     if (!searchMode()) return sortedBlocks();
@@ -1117,10 +1153,12 @@ export const LauncherShell = (
       hotkey: item.hotkey,
       scopeId: launcherScope,
       description: item.description,
-      condition: () => !searchMode() && availableBlocks().includes(item),
+      condition: () => itemHotkeysActive() && availableBlocks().includes(item),
       registrationType: item.registrationType,
-      runWithInputFocused: item.runWithInputFocused,
-      keyDownHandler: () => {
+      runWithInputFocused: true,
+      keyDownHandler: (event) => {
+        // A held `c` repeats; that is not a chord, so let it type.
+        if (searchMode() && event?.repeat) return false;
         return runLauncherItem(item, false);
       },
     }).withGroup(hkGroup);
@@ -1134,10 +1172,12 @@ export const LauncherShell = (
           t('create.descriptionInNewSplit', {
             description: creatableDescription(item),
           }),
-        condition: () => !searchMode() && availableBlocks().includes(item),
+        condition: () =>
+          itemHotkeysActive() && availableBlocks().includes(item),
         registrationType: item.registrationType,
-        runWithInputFocused: item.runWithInputFocused,
-        keyDownHandler: () => {
+        runWithInputFocused: true,
+        keyDownHandler: (event) => {
+          if (searchMode() && event?.repeat) return false;
           return runLauncherItem(item);
         },
       }).withGroup(hkGroup);
@@ -1431,6 +1471,10 @@ const CarouselLauncher = lazy(() => import('./CarouselLauncher'));
 
 export const LauncherInner = (props: LauncherInnerProps) => {
   const carouselFlag = useFeatureFlag(enableCarouselCreateMenu);
+  // A menu closed without a key (a click outside) must not leave the chord
+  // pending for the next opening. Owned here, outside the Suspense and layout
+  // switch, so a late layout swap doesn't end it either.
+  onCleanup(endCreateChord);
   return (
     <Suspense>
       <Show
@@ -1476,6 +1520,7 @@ export const Launcher = (props: LauncherProps) => (
 const DesktopLauncher = (props: LauncherProps) => {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange} modal={true}>
+      <DialogClosesOnNavigation />
       <Dialog.Portal>
         <Dialog.Overlay class="fixed inset-0 z-modal scrim-glass dialog-overlay-open-animation" />
         <Dialog.Content

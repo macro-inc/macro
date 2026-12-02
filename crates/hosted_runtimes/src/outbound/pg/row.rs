@@ -14,16 +14,13 @@ use crate::domain::models::{
     Computer, ComputerDisplayMetadata, ComputerName, ComputerRecord, Funding, PurchaseKey,
     Reservation, SanitizedReason,
 };
-use crate::domain::size::{
-    CatalogEntryId, ComputerResources, ComputerSize, DiskGib, MemoryGib, Vcpus,
-};
+use crate::domain::spec::{CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus};
 
 pub(super) struct ComputerRow {
     pub(super) id: Uuid,
     pub(super) team_id: Uuid,
     pub(super) host_id: Uuid,
     pub(super) name: String,
-    pub(super) size: ComputerSize,
     pub(super) vcpus: i32,
     pub(super) memory_gib: i32,
     pub(super) disk_gib: i32,
@@ -39,13 +36,13 @@ pub(super) struct ComputerRow {
     pub(super) setup_completed_at: Option<DateTime<Utc>>,
     pub(super) default_agent_id: Option<Uuid>,
     pub(super) image: Option<String>,
+    pub(super) hibernated_at: Option<DateTime<Utc>>,
 }
 
 pub(super) struct ReservationRow {
     pub(super) id: Uuid,
     pub(super) team_id: Uuid,
     pub(super) host_id: Uuid,
-    pub(super) size: ComputerSize,
     pub(super) vcpus: i32,
     pub(super) memory_gib: i32,
     pub(super) disk_gib: i32,
@@ -114,7 +111,6 @@ impl TryFrom<ComputerRow> for Computer {
             team_id: row.team_id,
             name: ComputerName::try_new(&row.name)
                 .map_err(|_| invalid_row("name must contain 1..=64 characters"))?,
-            size: row.size,
             resources: resources(row.vcpus, row.memory_gib, row.disk_gib)?,
             catalog_entry: CatalogEntryId::try_new(row.catalog_entry)
                 .map_err(|_| invalid_row("catalog_entry must be a versioned catalog identifier"))?,
@@ -127,6 +123,7 @@ impl TryFrom<ComputerRow> for Computer {
                 .map_err(|_| invalid_row("created_by must be a valid Macro user identifier"))?,
             created_at: row.created_at,
             enrolled_at: row.enrolled_at,
+            hibernated_at: row.hibernated_at,
             setup_completed_at: row.setup_completed_at,
             default_agent_id: row.default_agent_id.map(BotId::new_from_uuid),
             image: row
@@ -155,7 +152,6 @@ impl TryFrom<ReservationRow> for Reservation {
                 .map_err(|_| invalid_row("purchase_key must be a valid purchase key"))?,
             name: ComputerName::try_new(&row.name)
                 .map_err(|_| invalid_row("name must contain 1..=64 characters"))?,
-            size: row.size,
             resources: resources(row.vcpus, row.memory_gib, row.disk_gib)?,
             catalog_entry: CatalogEntryId::try_new(row.catalog_entry)
                 .map_err(|_| invalid_row("catalog_entry must be a versioned catalog identifier"))?,
@@ -183,7 +179,6 @@ impl PgComputerRepo {
         let host_id = Some(HostId::new(row.host_id));
         let display = ComputerDisplayMetadata {
             name: row.name.clone(),
-            size: row.size,
             vcpus: i64::from(row.vcpus),
             memory_gib: i64::from(row.memory_gib),
             disk_gib: i64::from(row.disk_gib),

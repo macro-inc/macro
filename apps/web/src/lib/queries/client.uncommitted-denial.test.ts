@@ -12,9 +12,6 @@ const fixture = vi.hoisted(() => ({
   entries: new Map<string, PersistedQueryEntry>(),
   proof: vi.fn(),
 }));
-vi.mock('./soup/normalized-cache/normalizer', () => ({
-  initSoupNormalizer: () => {},
-}));
 vi.mock('./persistence-scopes', () => ({
   createQueryPersistenceScopes: () => [
     {
@@ -27,6 +24,7 @@ vi.mock('./persistence-scopes', () => ({
         remove: (hash: string) => fixture.entries.delete(hash),
         flush: async () => {},
         clear: async () => fixture.entries.clear(),
+        dispose: () => {},
         prune: async (keep: (entry: PersistedQueryEntry) => boolean) => {
           for (const [hash, entry] of fixture.entries)
             if (!keep(entry)) fixture.entries.delete(hash);

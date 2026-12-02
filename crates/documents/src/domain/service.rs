@@ -2,6 +2,7 @@
 
 mod content_events;
 mod lifecycle;
+mod upload_ready;
 
 #[cfg(test)]
 mod tests;
@@ -114,6 +115,9 @@ pub struct DocumentServiceImpl<
     pub foreign_entity_service: F,
     /// Macro event broker for publishing document lifecycle events
     pub macro_event_broker: B,
+    /// Who can see a document, read around a sharing change to name the users
+    /// it left out; without it, `updated` events name no one.
+    pub audience: Option<std::sync::Arc<dyn crate::domain::ports::DocumentAudience>>,
 }
 
 /// Blank native spreadsheets have no object upload; importing workbook bytes is
@@ -382,7 +386,34 @@ impl<
             entity_access_management_service,
             foreign_entity_service,
             macro_event_broker,
+            audience: None,
         }
+    }
+
+    /// Read who can see a document around sharing changes, so `updated`
+    /// events name the users a change left out.
+    #[must_use]
+    pub fn with_audience(
+        mut self,
+        audience: std::sync::Arc<dyn crate::domain::ports::DocumentAudience>,
+    ) -> Self {
+        self.audience = Some(audience);
+        self
+    }
+
+    /// The users who can see the document now; `None` without an audience
+    /// port or when the read fails. The write goes ahead either way: only the
+    /// unshared viewers' realtime removal is lost, so they keep a stale row
+    /// until their lists reload.
+    async fn document_audience(&self, document_id: &str) -> Option<Vec<MacroUserIdStr<'static>>> {
+        self.audience
+            .as_ref()?
+            .users(document_id)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(?error, document_id, "failed to read document audience");
+            })
+            .ok()
     }
 
     async fn authorize_document_team_share(
@@ -1087,6 +1118,18 @@ impl<
     async fn cleanup_created_document(&self, document_id: &str) {
         self.cleanup_document(document_id).await;
     }
+
+    #[tracing::instrument(skip_all, fields(document_id), err)]
+    async fn ready_imported_document(
+        &self,
+        document_id: &str,
+        edited_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), DocumentError> {
+        self.repo
+            .ready_imported_document(document_id, edited_at)
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))
+    }
 }
 
 impl<
@@ -1202,6 +1245,7 @@ impl<
                     project_id: None,
                     file_type: None,
                     share_permission_updated: false,
+                    lost_access: Vec::new(),
                 },
             ));
         }
@@ -1709,7 +1753,8 @@ impl<
         .await
     }
 
-    #[tracing::instrument(err, skip(self, document))]
+    // The principal names a user, whose id is an email: never recorded.
+    #[tracing::instrument(err, skip(self, principal, document))]
     async fn create_document(
         &self,
         principal: &CreationPrincipal,
@@ -1888,6 +1933,19 @@ impl<
         let share_permission_updated = args.share_permission.is_some();
         let revoke_non_owner_user_access =
             should_revoke_non_owner_user_access(args.share_permission.as_ref());
+        // A sharing change, or a move that drops the old folder's grants, can
+        // leave people out; they are named on the event, since current access
+        // no longer reaches them.
+        let moves_folder = args
+            .project_id
+            .as_ref()
+            .is_some_and(|project_id| Some(project_id) != document_context.project_id.as_ref());
+        let audience_before = if share_permission_updated || moves_folder {
+            self.document_audience(&entity_access_receipt.entity().entity_id)
+                .await
+        } else {
+            None
+        };
 
         self.repo
             .edit_document(EditDocumentRepoArgs {
@@ -1954,6 +2012,15 @@ impl<
                 tracing::error!(error=?e, "failed to send invalidation event");
             });
 
+        let lost_access = match audience_before {
+            Some(before) => self
+                .document_audience(&entity_access_receipt.entity().entity_id)
+                .await
+                .map(|after| entity_access::domain::models::users_left_out(before, &after))
+                .unwrap_or_default(),
+            None => Vec::new(),
+        };
+
         let PublishedDocumentActors {
             actor,
             on_behalf_of,
@@ -1973,6 +2040,7 @@ impl<
                 project_id: args.project_id,
                 file_type: args.file_type,
                 share_permission_updated,
+                lost_access,
             },
         ));
 
@@ -2412,7 +2480,7 @@ impl<
     }
 
     /// Assigns the task properties to a document
-    #[tracing::instrument(skip(self, request), err)]
+    #[tracing::instrument(skip_all, fields(document_id = %document_id), err)]
     async fn handle_task_properties(
         &self,
         principal: &CreationPrincipal,
@@ -2445,11 +2513,13 @@ impl<
                 .collect::<Vec<_>>()
         };
 
+        let mut assigned = std::collections::HashSet::new();
         for property_input in properties {
             let Ok(property_uuid) = uuid::Uuid::parse_str(&property_input.property_id) else {
                 tracing::warn!(property_id=?property_input.property_id, "invalid property_id UUID, skipping");
                 continue;
             };
+            assigned.insert(property_uuid);
 
             let _ = self
                 .task_properties_service
@@ -2465,6 +2535,29 @@ impl<
                             error=?e,
                             property_uuid=?property_uuid,
                             "unable to set entity property")
+                });
+        }
+
+        // An empty selected field still belongs to the task. Persist its assignment
+        // so every authorized viewer reads the definition through this entity,
+        // rather than depending on the creator's personal definition list.
+        for definition_id in request.pinned_property_definition_ids.iter().flatten() {
+            let Ok(property_uuid) = uuid::Uuid::parse_str(definition_id) else {
+                continue;
+            };
+            if !assigned.insert(property_uuid) {
+                continue;
+            }
+            let _ = self
+                .task_properties_service
+                .set_entity_property(principal, document_id, property_uuid, None)
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(
+                        error = ?error,
+                        property_uuid = %property_uuid,
+                        "unable to assign empty task property"
+                    );
                 });
         }
 

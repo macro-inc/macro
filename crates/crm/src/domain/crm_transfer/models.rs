@@ -152,6 +152,36 @@ pub enum TransferError {
     Access(#[from] AccessError),
 }
 
+impl TransferError {
+    /// Whether an import request was refused because the caller's team is
+    /// not the one it was planned for.
+    pub fn team_changed(&self) -> bool {
+        matches!(
+            self,
+            TransferError::Crm(CrmError::ImportTeamChanged)
+                | TransferError::Workflow(WorkflowError::Crm(CrmError::ImportTeamChanged))
+                | TransferError::Workflow(WorkflowError::Pipeline(
+                    crate::domain::pipelines::PipelineError::Crm(CrmError::ImportTeamChanged)
+                ))
+        )
+    }
+
+    /// What kind of failure this is, for telemetry: unlike its message, it
+    /// never quotes a record's name, address or stage.
+    pub fn import_error_kind(&self) -> &'static str {
+        if self.team_changed() {
+            return "team_changed";
+        }
+        match self {
+            TransferError::Invalid(_) | TransferError::File(_) => "invalid",
+            TransferError::Crm(error) => error.import_error_kind(),
+            TransferError::Workflow(WorkflowError::Crm(error)) => error.import_error_kind(),
+            TransferError::Workflow(_) => "pipeline",
+            TransferError::Access(_) => "access",
+        }
+    }
+}
+
 impl From<CsvError> for TransferError {
     fn from(error: CsvError) -> Self {
         match error {

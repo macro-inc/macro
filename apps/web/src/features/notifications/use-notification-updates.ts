@@ -1,5 +1,4 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { refreshSharedAccess } from '@queries/access-requests/requests';
 import { calendarKeys } from '@queries/calendar/keys';
 import { queryClient } from '@queries/client';
 import { computerKeys } from '@queries/computers/keys';
@@ -8,53 +7,24 @@ import { harnessKeys } from '@queries/harnesses/keys';
 import { messageKeys } from '@queries/messages/keys';
 import { invalidateEntityNotifications } from '@queries/notification/user-notifications';
 import { refreshEmailFollowup } from '@queries/reminders/email-refresh';
-import {
-  invalidateSoupEntity,
-  refetchSoupEntity,
-} from '@queries/soup/normalized-cache';
 import { teamKeys } from '@queries/team/keys';
 import { onCleanup } from 'solid-js';
 import { match, P } from 'ts-pattern';
-import { shareEntity } from '../access-requests/core/types';
 import { passwordKeys } from '../passwords/queries/keys';
 import { scheduledActionKeys } from '../routines/queries/keys';
 import type { NotificationSource } from './notification-source';
 import type { UnifiedNotification } from './types';
 
-function refreshSoupEntity(
-  notification: UnifiedNotification,
-  entityType: Parameters<typeof refetchSoupEntity>[1]
-) {
-  fireAndForget(
-    refetchSoupEntity(notification.entity_id, entityType),
-    'notifications'
-  );
-  invalidateSoupEntity(notification.entity_id);
-  fireAndForget(
-    invalidateEntityNotifications(notification.entity_id),
-    'notifications'
-  );
+function refreshEntityNotifications(entityId: string) {
+  fireAndForget(invalidateEntityNotifications(entityId), 'notifications');
 }
 
 function refreshChannel(
   notification: UnifiedNotification,
   threadId?: string | null
 ) {
-  refreshSoupEntity(notification, 'channel');
-
-  if (!threadId) return;
-
-  fireAndForget(refetchSoupEntity(threadId, 'channelThread'), 'notifications');
-  invalidateSoupEntity(threadId);
-  fireAndForget(invalidateEntityNotifications(threadId), 'notifications');
-}
-
-function refreshEmailThread(notification: UnifiedNotification) {
-  fireAndForget(
-    refetchSoupEntity(notification.entity_id, 'emailThread'),
-    'notifications'
-  );
-  invalidateSoupEntity(notification.entity_id);
+  refreshEntityNotifications(notification.entity_id);
+  if (threadId) refreshEntityNotifications(threadId);
 }
 
 async function refreshDeliveredEmailReminder(threadId: string) {
@@ -73,15 +43,11 @@ async function refreshDeliveredEmailReminder(threadId: string) {
  */
 export function handleNotificationUpdate(notification: UnifiedNotification) {
   match(notification.notification_metadata)
+    // The access_requests_changed push sent with each of these refreshes
+    // what it changed (`useAccessRequestInvalidations`).
     .with(
       { tag: P.union('entity_access_requested', 'entity_access_granted') },
-      () => {
-        const entity = shareEntity(
-          notification.entity_type,
-          notification.entity_id
-        );
-        if (entity) refreshSharedAccess(entity);
-      }
+      () => {}
     )
     .with(
       { tag: 'channel_mention' },
@@ -97,10 +63,10 @@ export function handleNotificationUpdate(notification: UnifiedNotification) {
       refreshChannel(notification, content.threadId?.toString());
     })
     .with({ tag: 'mentioned_in_document_comment' }, () => {
-      refreshSoupEntity(notification, 'document');
+      refreshEntityNotifications(notification.entity_id);
     })
     .with({ tag: 'replied_to_document_comment_thread' }, () => {
-      refreshSoupEntity(notification, 'document');
+      refreshEntityNotifications(notification.entity_id);
     })
     .with({ tag: 'initiative_discussion' }, () => {
       const parent = { type: 'initiative', id: notification.entity_id };
@@ -117,7 +83,7 @@ export function handleNotificationUpdate(notification: UnifiedNotification) {
       );
     })
     .with({ tag: 'commented_on_document' }, () => {
-      refreshSoupEntity(notification, 'document');
+      refreshEntityNotifications(notification.entity_id);
     })
     // An open event's details list the new request.
     .with({ tag: 'calendar_event_join_request' }, ({ content }) => {
@@ -166,9 +132,8 @@ export function handleNotificationUpdate(notification: UnifiedNotification) {
     })
     // DSS's `external_chat_changed` push already refreshes what an open page shows.
     .with({ tag: 'external_chat_message' }, () => {})
-    .with({ tag: 'new_email' }, () => {
-      refreshEmailThread(notification);
-    })
+    // No query this handler refreshes holds email threads.
+    .with({ tag: 'new_email' }, () => {})
     .with({ tag: 'reminder' }, () => {
       if (notification.entity_type !== 'email_thread') return;
       fireAndForget(
@@ -206,28 +171,28 @@ export function handleNotificationUpdate(notification: UnifiedNotification) {
       });
     })
     .with({ tag: 'task_assigned' }, () => {
-      refreshSoupEntity(notification, 'document');
+      refreshEntityNotifications(notification.entity_id);
     })
     .with({ tag: 'ai_response' }, () => {
-      refreshSoupEntity(notification, 'chat');
+      refreshEntityNotifications(notification.entity_id);
     })
     .with({ tag: 'github_pr_status_changed' }, () => {
-      refreshSoupEntity(notification, 'foreignEntity');
+      refreshEntityNotifications(notification.entity_id);
     })
     .with({ tag: 'github_pr_check_run' }, () => {
-      refreshSoupEntity(notification, 'foreignEntity');
+      refreshEntityNotifications(notification.entity_id);
     })
     .with({ tag: 'github_review_requested' }, () => {
-      refreshSoupEntity(notification, 'foreignEntity');
+      refreshEntityNotifications(notification.entity_id);
     })
     .with({ tag: 'github_pr_comment' }, () => {
-      refreshSoupEntity(notification, 'foreignEntity');
+      refreshEntityNotifications(notification.entity_id);
     })
     .with({ tag: 'github_pr_mention' }, () => {
-      refreshSoupEntity(notification, 'foreignEntity');
+      refreshEntityNotifications(notification.entity_id);
     })
     .with({ tag: 'github_pr_review' }, () => {
-      refreshSoupEntity(notification, 'foreignEntity');
+      refreshEntityNotifications(notification.entity_id);
     })
     .with(
       {
@@ -238,7 +203,7 @@ export function handleNotificationUpdate(notification: UnifiedNotification) {
         ),
       },
       () => {
-        refreshSoupEntity(notification, 'agentSession');
+        refreshEntityNotifications(notification.entity_id);
       }
     )
     .otherwise(() => {

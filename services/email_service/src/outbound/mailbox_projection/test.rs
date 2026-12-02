@@ -1,4 +1,6 @@
 use super::*;
+use crate::outbound::inbox_source::recording::{Recorded, RecordingContactLists};
+use contacts::domain::models::list::InboxProvider;
 use email_api_client::domain::models::{EmailApiError, RateLimitOrigin};
 use email_db_client::attachments::provider::upload::new_email_media_atts;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -43,7 +45,17 @@ fn effects<A: MailboxAttachmentAccess>(
     attachments: A,
     sfs_url: &str,
 ) -> impl MailboxProjectionEffects {
-    let sqs = aws_sdk_sqs::Client::from_conf(
+    let contacts = Arc::new(contacts::domain::service::SqsContactsIngress {
+        queue: contacts::outbound::ingress::SqsContactsQueue::new(
+            unused_sqs(),
+            UNUSED_URL.to_string(),
+        ),
+    });
+    effects_with_contacts(db, attachments, sfs_url, contacts)
+}
+
+fn unused_sqs() -> aws_sdk_sqs::Client {
+    aws_sdk_sqs::Client::from_conf(
         aws_sdk_sqs::Config::builder()
             .behavior_version(aws_sdk_sqs::config::BehaviorVersion::latest())
             .region(aws_sdk_sqs::config::Region::new("us-east-1"))
@@ -52,7 +64,19 @@ fn effects<A: MailboxAttachmentAccess>(
             ))
             .endpoint_url(UNUSED_URL)
             .build(),
-    );
+    )
+}
+
+fn effects_with_contacts<
+    A: MailboxAttachmentAccess,
+    C: contacts::domain::ports::ContactsIngress + ContactListIngress + 'static,
+>(
+    db: PgPool,
+    attachments: A,
+    sfs_url: &str,
+    contacts: Arc<C>,
+) -> impl MailboxProjectionEffects {
+    let sqs = unused_sqs();
     MailboxEffects {
         attachments,
         invitations: email::outbound::invitation_pg::InvitationPgRepository(db.clone()),
@@ -66,12 +90,7 @@ fn effects<A: MailboxAttachmentAccess>(
                 UNUSED_URL.to_string(),
             ),
         }),
-        contacts: Arc::new(contacts::domain::service::SqsContactsIngress {
-            queue: contacts::outbound::ingress::SqsContactsQueue::new(
-                sqs.clone(),
-                UNUSED_URL.to_string(),
-            ),
-        }),
+        contacts,
         queue: sqs_client::SQS::new(sqs),
         gateway: connection_gateway_client::client::ConnectionGatewayClient::new(
             "test".to_string(),
@@ -257,6 +276,94 @@ async fn a_throttled_download_is_never_counted_against_the_attachment(db: PgPool
     assert!(!state.claimed && !state.abandoned);
 }
 
+/// The request gate refusing the first download, as it does while the
+/// mailbox's import reads hold its slots, then Graph answering every download.
+#[derive(Default)]
+struct RefusedFirst {
+    count: AtomicUsize,
+}
+
+impl MailboxAttachmentAccess for RefusedFirst {
+    async fn download(&self, _: MailboxKey, _: &str, _: &str) -> Result<Vec<u8>, MailboxError> {
+        if self.count.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(MailboxError::Provider(EmailApiError::RateLimited {
+                retry_after: Some(std::time::Duration::from_secs(1)),
+                origin: RateLimitOrigin::Gate(
+                    email_api_client::domain::models::GateLimit::Concurrency,
+                ),
+            }));
+        }
+        Ok(b"file".to_vec())
+    }
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../crates/email_db_client/fixtures",
+        scripts("upload_claim_tests")
+    )
+)]
+async fn a_pass_stopped_by_a_refused_download_leaves_its_other_attachments_unclaimed(db: PgPool) {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let storage = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/internal/file"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "upload_url": format!("{}/upload", storage.uri()),
+            "file_location": format!("{}/file/stored", storage.uri()),
+            "id": Uuid::from_u128(0x5f5).to_string(),
+        })))
+        .mount(&storage)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/upload"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&storage)
+        .await;
+    let effects = effects(db.clone(), RefusedFirst::default(), &storage.uri());
+
+    // The message has two attachments; the first download is refused.
+    let error = effects
+        .attachments(MAILBOX, &context(), false)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            MailboxError::Provider(EmailApiError::RateLimited { .. })
+        ),
+        "{error:?}"
+    );
+    let claimed = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM email_attachments
+        WHERE message_id = $1 AND upload_claimed_at IS NOT NULL"#,
+        MESSAGE_ID
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(claimed, 0);
+
+    // The retry a second later stores both, rather than finding the second
+    // still claimed and waiting out the claim.
+    effects
+        .attachments(MAILBOX, &context(), false)
+        .await
+        .unwrap();
+    let stored = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM email_attachments_sfs WHERE attachment_id IN ($1,$2)"#,
+        IMAGE_ID,
+        VIDEO_ID
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(stored, 2);
+}
+
 /// A pass whose claim goes stale while it downloads: another pass takes the
 /// attachment over and abandons it before this download fails.
 struct OvertakenDownload<E> {
@@ -395,4 +502,285 @@ async fn a_lock_timeout_storing_the_file_mapping_is_not_counted(db: PgPool) {
     let state = upload_state(&db).await;
     assert_eq!(state.failures, 0);
     assert!(!state.claimed && !state.abandoned);
+}
+
+/// Everything the worker logs, as its formatter writes it.
+#[derive(Clone, Default)]
+struct Logs(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Logs {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Logs {
+    fn capture(&self) -> tracing::subscriber::DefaultGuard {
+        let writer = self.clone();
+        let guard = tracing::subscriber::set_default(
+            tracing_subscriber::fmt()
+                .with_max_level(tracing::Level::TRACE)
+                .with_ansi(false)
+                .with_span_events(tracing_subscriber::fmt::format::FmtSpan::CLOSE)
+                .with_writer(move || writer.clone())
+                .finish(),
+        );
+        // A callsite another test thread registered first can keep a cached
+        // "never" interest; recompute it for this subscriber.
+        tracing::callsite::rebuild_interest_cache();
+        guard
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../crates/email_db_client/fixtures",
+        scripts("upload_claim_tests")
+    )
+)]
+async fn a_failed_upload_logs_no_part_of_its_presigned_url(db: PgPool) {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    sqlx::query!("DELETE FROM email_attachments WHERE id = $1", VIDEO_ID)
+        .execute(&db)
+        .await
+        .unwrap();
+    // The upload URL carries its credentials, and nothing listens on it.
+    let storage = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/internal/file"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "upload_url": "http://127.0.0.1:9/upload?X-Amz-Credential=access-key-id&X-Amz-Security-Token=session-token-value&X-Amz-Signature=signature-value",
+            "file_location": format!("{}/file/stored", storage.uri()),
+            "id": Uuid::from_u128(0x5f5).to_string(),
+        })))
+        .mount(&storage)
+        .await;
+    let downloads = Downloads {
+        answer: Ok(b"image".to_vec()),
+        count: Arc::new(AtomicUsize::new(0)),
+    };
+    let effects = effects(db.clone(), downloads, &storage.uri());
+    let logs = Logs::default();
+    let capture = logs.capture();
+
+    let error = effects
+        .attachments(MAILBOX, &context(), false)
+        .await
+        .unwrap_err();
+    drop(capture);
+
+    assert!(
+        matches!(
+            error,
+            MailboxError::Effect(EffectFailure::AttachmentUpload { .. })
+        ),
+        "{error:?}"
+    );
+    let logged = logs.text();
+    assert!(
+        logged.contains("mailbox projection effect deferred"),
+        "{logged}"
+    );
+    for secret in [
+        "X-Amz",
+        "access-key-id",
+        "session-token-value",
+        "signature-value",
+    ] {
+        assert!(!logged.contains(secret), "{secret} in {logged}");
+    }
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../crates/email_db_client/fixtures",
+        scripts("upload_claim_tests")
+    )
+)]
+async fn a_failed_download_names_its_attachment_on_the_projection(db: PgPool) {
+    use tracing::Instrument;
+
+    sqlx::query!("DELETE FROM email_attachments WHERE id = $1", VIDEO_ID)
+        .execute(&db)
+        .await
+        .unwrap();
+    let effects = effects(db.clone(), Downloads::failing(interrupted()), UNUSED_URL);
+    let logs = Logs::default();
+    let capture = logs.capture();
+    let projection = tracing::info_span!(
+        "outlook.sync.project",
+        outlook.attachment_id = tracing::field::Empty
+    );
+
+    effects
+        .attachments(MAILBOX, &context(), false)
+        .instrument(projection)
+        .await
+        .unwrap_err();
+    drop(capture);
+
+    let logged = logs.text();
+    assert!(
+        logged.contains(&format!("outlook.attachment_id={IMAGE_ID}")),
+        "{logged}"
+    );
+}
+
+/// A download that fails while another transaction holds the attachment's
+/// row, so recording the failure waits past its lock timeout.
+struct LockedRowDownload {
+    db: PgPool,
+    lock: tokio::sync::Mutex<Option<sqlx::Transaction<'static, sqlx::Postgres>>>,
+}
+
+impl MailboxAttachmentAccess for LockedRowDownload {
+    async fn download(&self, _: MailboxKey, _: &str, _: &str) -> Result<Vec<u8>, MailboxError> {
+        let mut lock = self.db.begin().await.unwrap();
+        sqlx::query!(
+            "SELECT id FROM email_attachments WHERE id = $1 FOR UPDATE",
+            IMAGE_ID
+        )
+        .fetch_one(&mut *lock)
+        .await
+        .unwrap();
+        *self.lock.lock().await = Some(lock);
+        Err(MailboxError::Provider(interrupted()))
+    }
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../crates/email_db_client/fixtures",
+        scripts("upload_claim_tests")
+    )
+)]
+async fn a_failure_that_cannot_be_recorded_still_names_its_attachment(db: PgPool) {
+    use tracing::Instrument;
+
+    sqlx::query!("DELETE FROM email_attachments WHERE id = $1", VIDEO_ID)
+        .execute(&db)
+        .await
+        .unwrap();
+    let impatient = sqlx::postgres::PgPoolOptions::new()
+        .connect_with(
+            (*db.connect_options())
+                .clone()
+                .options([("lock_timeout", "200ms")]),
+        )
+        .await
+        .unwrap();
+    let downloads = LockedRowDownload {
+        db: db.clone(),
+        lock: tokio::sync::Mutex::new(None),
+    };
+    let effects = effects(impatient, downloads, UNUSED_URL);
+    let logs = Logs::default();
+    let capture = logs.capture();
+    let projection = tracing::info_span!(
+        "outlook.sync.project",
+        outlook.attachment_id = tracing::field::Empty
+    );
+
+    let error = effects
+        .attachments(MAILBOX, &context(), false)
+        .instrument(projection)
+        .await
+        .unwrap_err();
+    drop(capture);
+
+    assert!(error.is_lock_timeout(), "{error:?}");
+    let logged = logs.text();
+    assert!(
+        logged.contains(&format!("outlook.attachment_id={IMAGE_ID}")),
+        "{logged}"
+    );
+}
+
+fn correspondence(provider: UserProvider) -> CorrespondenceProjection {
+    CorrespondenceProjection {
+        link_id: LINK_ID,
+        owner: MacroUserIdStr::try_from("macro|claim_test@example.com".to_owned()).unwrap(),
+        provider,
+        is_sent: false,
+        // CRM contacts go to the backfill queue, which these tests leave out.
+        contacts: Vec::new(),
+        connections: vec![MacroUserIdStr::try_from_email("friend@example.com").unwrap()],
+    }
+}
+
+/// A pool that is never connected: the contacts effect touches no database.
+fn unconnected_pool() -> PgPool {
+    PgPool::connect_lazy("postgres://unused@127.0.0.1:9/unused").unwrap()
+}
+
+#[tokio::test]
+async fn correspondents_are_connected_and_join_the_owners_list_for_the_inbox_provider() {
+    for (provider, list) in [
+        (UserProvider::Outlook, InboxProvider::Outlook),
+        (UserProvider::Gmail, InboxProvider::Gmail),
+    ] {
+        let lists = Arc::new(RecordingContactLists::default());
+        let effects = effects_with_contacts(
+            unconnected_pool(),
+            Downloads::failing(interrupted()),
+            UNUSED_URL,
+            lists.clone(),
+        );
+
+        effects.contacts(correspondence(provider)).await.unwrap();
+
+        let correspondence = correspondence(provider);
+        let connections = correspondence
+            .connections
+            .iter()
+            .map(|contact| ContactConnection::new(correspondence.owner.clone(), contact.clone()))
+            .collect();
+        assert_eq!(
+            lists.calls(),
+            [
+                Recorded::Connections(connections),
+                Recorded::InboxContacts(
+                    InboxSource {
+                        owner: correspondence.owner,
+                        link_id: LINK_ID,
+                        provider: list,
+                    },
+                    correspondence.connections,
+                ),
+            ]
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_failed_contacts_publish_defers_the_projection() {
+    let effects = effects_with_contacts(
+        unconnected_pool(),
+        Downloads::failing(interrupted()),
+        UNUSED_URL,
+        Arc::new(RecordingContactLists::failing()),
+    );
+
+    let error = effects
+        .contacts(correspondence(UserProvider::Outlook))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(
+        error,
+        MailboxError::Effect(EffectFailure::Downstream)
+    ));
 }

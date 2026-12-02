@@ -59,7 +59,7 @@ use tracing::instrument::WithSubscriber as _;
 use bots::domain::models::BotId;
 
 use super::coding_preferences::CodingPreferences;
-use super::connection::RuntimeAttachment;
+use super::connection::{RuntimeAttachment, RuntimeConnectionId};
 use super::error::{AgentSessionError, Result};
 use super::lifecycle::session_identity;
 use super::model::{
@@ -119,6 +119,11 @@ struct ActiveSession {
     /// transport is already known to be gone fails immediately instead of
     /// waiting out the full command timeout for nothing.
     transport_closed: Option<CancellationToken>,
+    /// The shared runtime connection the actor is bound to, when it rides on
+    /// one. A redial evicts the old connection long before its actors finish
+    /// winding down, so being attached is not the same as being attached to
+    /// the runtime's current socket.
+    connection: Option<RuntimeConnectionId>,
 }
 
 type ActiveSessions = DashMap<AgentSessionId, ActiveSession>;
@@ -368,6 +373,11 @@ pub trait AgentSessionService: Send + Sync + 'static {
     /// next attach.
     fn attached_mcp_servers(&self, id: AgentSessionId) -> Option<Vec<McpServer>>;
 
+    /// The shared runtime connection the session's live actor on this
+    /// instance is bound to; `None` when none is attached here, or it has a
+    /// transport of its own.
+    fn attached_connection(&self, id: AgentSessionId) -> Option<RuntimeConnectionId>;
+
     /// Hand the session's agent `servers` from now on. The live connection
     /// re-resumes its ACP session with them before the next prompt reaches
     /// the agent, if the agent can resume; an agent that cannot keeps the
@@ -404,10 +414,13 @@ pub trait AgentSessionService: Send + Sync + 'static {
         id: AgentSessionId,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>>> + Send;
 
-    /// The user-message id the next prompt appended to this session will fold to.
+    /// The user-message id the next prompt appended to this session will fold
+    /// to. With the prompt's `action`, a resend of an action whose earlier
+    /// delivery failed after it was logged folds to its first send's turn.
     fn next_prompt_message_id(
         &self,
         id: AgentSessionId,
+        action: Option<AgentActionId>,
     ) -> impl Future<Output = Result<MessageId>> + Send;
 
     /// The effective ACP history of one session, oldest first, with the agent
@@ -639,6 +652,7 @@ impl<R, Folds, Rt, Namer> AgentSessionServiceImpl<R, Folds, Rt, Namer> {
                     deleting: false,
                     stopping: false,
                     transport_closed: None,
+                    connection: None,
                 });
                 Ok(AttachReservation {
                     active: self.active.clone(),
@@ -683,6 +697,7 @@ impl<R, Folds, Rt, Namer> AgentSessionServiceImpl<R, Folds, Rt, Namer> {
         active.commands = Some(commands.clone());
         active.mcp_servers = attachment.mcp_servers.clone();
         active.transport_closed = attachment.closed.clone();
+        active.connection = attachment.connection;
         let (opened, opened_rx) = watch::channel(None);
         active.opened = Some(opened_rx);
         drop(active);
@@ -859,6 +874,7 @@ impl<R, Folds, Rt, Namer> AgentSessionServiceImpl<R, Folds, Rt, Namer> {
                     deleting,
                     stopping: true,
                     transport_closed: None,
+                    connection: None,
                 });
                 (stopped, marker)
             }
@@ -1336,6 +1352,13 @@ where
             .map(|active| active.mcp_servers.clone())
     }
 
+    fn attached_connection(&self, id: AgentSessionId) -> Option<RuntimeConnectionId> {
+        self.active
+            .get(&id)
+            .filter(|active| active.commands.is_some())
+            .and_then(|active| active.connection)
+    }
+
     async fn replace_mcp_servers(&self, id: AgentSessionId, servers: Vec<McpServer>) -> Result<()> {
         let commands = {
             let mut active = self
@@ -1384,9 +1407,13 @@ where
         self.repo.participants(id).await
     }
 
-    async fn next_prompt_message_id(&self, id: AgentSessionId) -> Result<MessageId> {
+    async fn next_prompt_message_id(
+        &self,
+        id: AgentSessionId,
+        action: Option<AgentActionId>,
+    ) -> Result<MessageId> {
         Ok(MessageId {
-            turn: self.folds.next_turn_id(id).await?,
+            turn: self.folds.next_turn_id(id, action).await?,
             author: AuthorKind::User,
         })
     }
@@ -2087,7 +2114,7 @@ where
         }
 
         if turn_state.is_some()
-            && let Err(error) = self.realtime.publish_updated(session).await
+            && let Err(error) = self.realtime.publish_turn_updated(session).await
         {
             tracing::error!(error = ?error, %session, "failed to publish agent session turn update");
         }

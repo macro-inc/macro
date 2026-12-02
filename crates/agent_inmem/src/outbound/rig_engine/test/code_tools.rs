@@ -57,6 +57,7 @@ async fn remote_named(
 
 fn request(mcp_tools: Option<RemoteMcpToolSet>) -> TurnRequest {
     TurnRequest {
+        gemini: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         purpose: TurnPurpose::Conversation,
@@ -73,7 +74,7 @@ fn request(mcp_tools: Option<RemoteMcpToolSet>) -> TurnRequest {
         cancel: CancellationToken::new(),
         user_input: None,
         reviewer: None,
-        agent_key: None,
+        funding: crate::testing::macro_funding(),
     }
 }
 
@@ -121,7 +122,7 @@ async fn unseen_turns_get_only_code_mode() {
         "link_task",
     ])
     .await;
-    let set = mcp_select::CombinedToolSet::new(
+    let set = mcp_toolset::CombinedToolSet::new(
         Arc::new(AsyncToolCollection::<()>::new()),
         unseen::CodeModeOnly::new(tools),
     )

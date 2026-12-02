@@ -39,6 +39,18 @@
 //   per item), `bulk_items` when it failed them otherwise. Only bulk writes
 //   report items (documents, email messages, call segments, chat repair);
 //   a refusal of the whole request, and single-document writes, count none.
+// - `search.index.refused_stale`: email index writes and deletes OpenSearch
+//   refused because the document already held a later writer's version
+//   (counter), tagged `entity_type` (`email`) and `writer` (`live`, `bulk`,
+//   `property`, `delete`). Each writer leases its thread first, so a refusal
+//   means a lease was lost or a writer outlived its deadline. Recorded in
+//   services/search_processing_service/src/outbound/email_search.rs.
+// - `search.index.lease_wait_ms`: how long an email writer waited for its
+//   thread leases (histogram), tagged `stage` (`connection` for a lock
+//   connection, `lock` for the locks themselves), `pool` (`live` for the Kafka
+//   workers, `bulk` for queue batches and direct backfills) and `writer`.
+//   A live writer that meets a queue batch's lease waits out the batch.
+//   Recorded in src/outbound/email_thread_leases.rs.
 // - `kafka.consumer.offset_resets`: partition positions librdkafka reset after
 //   an error (counter), tagged `topic`. Usually the position was out of range,
 //   older than the topic's retention, and the consumer moved to the newest
@@ -79,7 +91,7 @@
 // for both its warning and its alert, as the other monitors in this stack do:
 // the live backlog warns at 30 s over the alert's five minutes. The retention
 // monitors repeat each topic's retention from
-// infra/stacks/kafka-cluster/topics.ts (email 10 days in prod, the others 7);
+// infra/stacks/kafka-cluster/topics.ts (7 days for every topic);
 // change them together.
 import * as datadog from '@pulumi/datadog';
 import { graphGroup, prodMonitor, thresholdGraph } from '../prod-monitor';
@@ -120,7 +132,11 @@ const DROPPED = `sum:search.index.dropped_events{${PROD}} by {entity_type}.as_co
 // recover the alert every 5 minutes.
 const FAILED_ITEMS = `default_zero(sum:search.index.failed_bulk_items{${PROD}} by {entity_type,failure}.as_rate().rollup(avg, 300)) * 300`;
 const OFFSET_RESETS = `sum:kafka.consumer.offset_resets{${PROD}} by {topic}.as_count()`;
-const READINGS = `max:search.index.oldest_pending_ms{${PROD}}.fill(null)`;
+const REFUSED_STALE = `sum:search.index.refused_stale{${PROD}} by {entity_type,writer}.as_count()`;
+// Per lane: each task reads email and the live topics on separate consumers,
+// and one that stops reporting must not hide behind the other's readings.
+const LIVE_READINGS = `max:search.index.oldest_pending_ms{${PROD},!${EMAIL}}.fill(null)`;
+const EMAIL_READINGS = `max:search.index.oldest_pending_ms{${PROD},${EMAIL}}.fill(null)`;
 // Late and unseen are counted, not timed: a slow round records its seconds
 // only when it ends, so slow rounds leave the minutes between them empty.
 // They judge each entity type's rotation rounds together, one a minute,
@@ -154,7 +170,9 @@ const TITLES = {
   dropped: 'Search events committed without reaching the index',
   failedItems: 'Search bulk index writes keep failing items',
   offsetReset: 'Search indexer reset a Kafka position after an error',
-  silent: 'Search indexer reports no backlog readings',
+  refusedStale: 'Search email writes refused as stale',
+  silent: 'Search indexer reports no live backlog readings',
+  emailSilent: 'Search indexer reports no email backlog readings',
   probeLate: 'Search shows changes late end to end',
   probeUnseen: 'Search never showed probe changes',
   probePrefixUnseen: 'Search content prefix search drops matches',
@@ -225,8 +243,8 @@ export const searchFreshnessDashboard = new datadog.Dashboard(
         thresholdGraph({
           title: TITLES.emailRetention,
           query: EMAIL_RETENTION,
-          critical: '9',
-          warning: '8',
+          critical: '6',
+          warning: '5',
         }),
         thresholdGraph({
           title: TITLES.liveRetention,
@@ -250,8 +268,19 @@ export const searchFreshnessDashboard = new datadog.Dashboard(
           critical: '0',
         }),
         thresholdGraph({
+          title: TITLES.refusedStale,
+          query: `${REFUSED_STALE}.rollup(sum, 1800)`,
+          critical: '100',
+          warning: '0',
+        }),
+        thresholdGraph({
           title: TITLES.silent,
-          query: READINGS,
+          query: LIVE_READINGS,
+          critical: '0',
+        }),
+        thresholdGraph({
+          title: TITLES.emailSilent,
+          query: EMAIL_READINGS,
           critical: '0',
         }),
       ]),
@@ -333,6 +362,14 @@ export const searchFreshnessDashboard = new datadog.Dashboard(
           `default_zero(sum:search.index.dropped_events{${INDEXER}} by {entity_type,failure}.as_count())`
         ),
         bars(
+          'Email writes refused as stale by writer',
+          `default_zero(sum:search.index.refused_stale{${INDEXER}} by {writer}.as_count())`
+        ),
+        lines(
+          'Longest email lease wait by pool and stage (s)',
+          `max:search.index.lease_wait_ms{${INDEXER}} by {pool,stage}.fill(null)${MS_TO_S}`
+        ),
+        bars(
           'Offset resets by topic',
           `default_zero(sum:kafka.consumer.offset_resets{${INDEXER}} by {topic}.as_count())`
         ),
@@ -384,11 +421,11 @@ prodMonitor('search-email-backlog', {
 prodMonitor('search-email-near-retention', {
   title: TITLES.emailRetention,
   service: SERVICE,
-  query: `max(last_5m):${EMAIL_RETENTION} > 9`,
-  monitorThresholds: { critical: '9', warning: '8' },
+  query: `max(last_5m):${EMAIL_RETENTION} > 6`,
+  monitorThresholds: { critical: '6', warning: '5' },
   pages: false,
   description:
-    "The oldest email event not yet indexed, on macro.email's worst partition, is older than the threshold, in days. The topic keeps events for 10 days; past that the indexer skips straight to the newest and the events between are lost.",
+    "The oldest email event not yet indexed, on macro.email's worst partition, is older than the threshold, in days. The topic keeps events for 7 days; past that the indexer skips straight to the newest and the events between are lost.",
   dashboard,
   runbook: `${RUNBOOK}#retention`,
 });
@@ -418,6 +455,20 @@ prodMonitor('search-failed-bulk-items', {
   alertDetail: '{{value}} items in the quietest 5 minutes',
   recoveryDetail: '{{value}} items in the quietest 5 minutes',
   evaluationDelay: 420,
+});
+
+prodMonitor('search-refused-stale', {
+  title: TITLES.refusedStale,
+  service: SERVICE,
+  query: `sum(last_30m):${REFUSED_STALE} > 100`,
+  monitorThresholds: { critical: '100', warning: '0' },
+  pages: false,
+  description:
+    'In the last 30 minutes OpenSearch refused {{entity_type.name}} index writes from {{writer.name}} writers because a later writer had already written or deleted those documents. Nothing is lost: the later write stands. But every writer leases its thread before reading, so a refusal means a writer lost its lease or outlived its 2-minute deadline, and the fence then rests on the index remembering deletes for 15 minutes alone.',
+  dashboard,
+  runbook: `${RUNBOOK}#refused-stale-writes`,
+  alertDetail: '{{value}} refused writes',
+  recoveryDetail: '{{value}} refused writes',
 });
 
 prodMonitor('search-dropped-events', {
@@ -451,11 +502,24 @@ prodMonitor('search-offset-reset', {
 prodMonitor('search-indexer-silent', {
   title: TITLES.silent,
   service: SERVICE,
-  query: `max(last_5m):${READINGS} < 0`,
+  query: `max(last_5m):${LIVE_READINGS} < 0`,
   monitorThresholds: { critical: '0' },
   pages: false,
   description:
-    'No indexer task has reported a backlog reading for 10 minutes: the consumer is down, not running, or not exporting metrics. Its lag is unknown, not zero.',
+    "No indexer task has reported a backlog reading for the live topics (every topic but macro.email) for 10 minutes: the live lane's consumer is down, not running, or not exporting metrics. Its lag is unknown, not zero.",
+  dashboard,
+  runbook: `${RUNBOOK}#no-readings`,
+  noDataTimeframe: 10,
+});
+
+prodMonitor('search-email-indexer-silent', {
+  title: TITLES.emailSilent,
+  service: SERVICE,
+  query: `max(last_5m):${EMAIL_READINGS} < 0`,
+  monitorThresholds: { critical: '0' },
+  pages: false,
+  description:
+    "No indexer task has reported a backlog reading for macro.email for 10 minutes: the email lane's consumer is down, not running, or not exporting metrics. Its lag is unknown, not zero.",
   dashboard,
   runbook: `${RUNBOOK}#no-readings`,
   noDataTimeframe: 10,

@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use std::marker::PhantomData;
+use std::{collections::HashMap, marker::PhantomData};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
@@ -144,6 +144,43 @@ pub struct CrmEntityAccess {
     pub team_role: TeamRole,
 }
 
+/// Access levels for a batch of email threads, from a check whose parts can
+/// fail independently.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EmailThreadsAccess {
+    /// Each answered thread's highest level; threads without access are left
+    /// out.
+    pub levels: HashMap<Uuid, AccessLevel>,
+    /// Threads whose check failed, with how. None of them is in `levels`:
+    /// each one is refused.
+    pub failed: HashMap<Uuid, CheckFailure>,
+}
+
+/// How part of a batched access check failed, in [`AccessError`]'s retry
+/// vocabulary.
+///
+/// `Internal` outranks `Unavailable`: a thread with one part that failed for
+/// good stays `Internal`, since a retry cannot answer it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CheckFailure {
+    /// A backing service failed transiently; retrying may succeed
+    /// ([`AccessError::Unavailable`]).
+    Unavailable,
+    /// Retrying will not help ([`AccessError::Internal`]).
+    Internal,
+}
+
+impl CheckFailure {
+    /// The error a thread whose check failed this way is refused with.
+    pub fn into_error(self, reason: &'static str) -> AccessError {
+        let report = rootcause::report!(reason).into_dynamic();
+        match self {
+            Self::Unavailable => AccessError::Unavailable(report),
+            Self::Internal => AccessError::Internal(report),
+        }
+    }
+}
+
 /// Entities of one type whose current users are the same, with those users.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntityAudience {
@@ -151,6 +188,38 @@ pub struct EntityAudience {
     pub entity_ids: Vec<String>,
     /// Users with current access to each of the entities.
     pub users: Vec<MacroUserIdStr<'static>>,
+}
+
+/// Most users [`users_left_out`] names: an event carrying them stays well under
+/// the broker's message size. Past it, the rest are left out of realtime
+/// removal and see the entity go on their next read.
+pub const MAX_NAMED_LEFT_OUT: usize = 1_000;
+
+/// Users of an audience read `before` an access change who are missing from
+/// the one read `after` it, in `before`'s order, at most
+/// [`MAX_NAMED_LEFT_OUT`].
+pub fn users_left_out(
+    before: Vec<MacroUserIdStr<'static>>,
+    after: &[MacroUserIdStr<'static>],
+) -> Vec<MacroUserIdStr<'static>> {
+    let after = after
+        .iter()
+        .map(|user| user.as_ref())
+        .collect::<std::collections::HashSet<_>>();
+    let mut seen = std::collections::HashSet::with_capacity(before.len());
+    let left_out = before
+        .into_iter()
+        .filter(|user| !after.contains(user.as_ref()))
+        .filter(|user| seen.insert(user.as_ref().to_string()))
+        .collect::<Vec<_>>();
+    if left_out.len() > MAX_NAMED_LEFT_OUT {
+        tracing::warn!(
+            left_out = left_out.len(),
+            named = MAX_NAMED_LEFT_OUT,
+            "naming only the first users an access change left out"
+        );
+    }
+    left_out.into_iter().take(MAX_NAMED_LEFT_OUT).collect()
 }
 
 /// The role a user has within a channel.
