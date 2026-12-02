@@ -11,6 +11,7 @@ import {
   allowedOperations,
   decide,
   defaultConfidence,
+  mostQuestion,
   questionsOf,
   sure,
 } from '../fast/decision.ts';
@@ -123,6 +124,22 @@ test('one cycle asks one question per allowed operation and per target', () => {
   expect(questions['SELECT:e5:0']).toContain('"France"');
   for (const question of Object.values(questions))
     expect(question.length).toBeLessThanOrEqual(500);
+});
+
+test('a long option label is cut so its question stays within the limit', () => {
+  const label = `Plan ${'x'.repeat(600)}`;
+  const controls = controlsOf(
+    parseSnapshot(`- combobox "Plan" [ref=e1] [box=0,0,100,20]:
+  - option "${label}" [ref=e2]
+  - option "Free" [ref=e3]`),
+    viewport
+  );
+  const heads = headsOf(controls);
+  const question = questionsOf(heads, controls)['SELECT:e1:0'];
+  expect(question?.length).toBeLessThanOrEqual(mostQuestion);
+  expect(question).toContain('"Plan xxx');
+  expect(question).toEndWith('the single best choice now?');
+  expect(heads.SELECT[0]?.option).toBe(label);
 });
 
 test('an operation without targets is not offered', () => {
