@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addBlocker, teamAgentRequest } from './team-agent-draft';
+import { addBlocker, teamAgentRequest } from './agent-draft';
 
 describe('team agent draft', () => {
   it('sends the trimmed name, with the role left to the agent', () => {
