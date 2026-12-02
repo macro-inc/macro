@@ -1,3 +1,26 @@
+diff --git a/crates/agents/hosted_runtimes/Cargo.toml b/crates/agents/hosted_runtimes/Cargo.toml
+index 9f9bd507aec..082f4a150ae 100644
+--- a/crates/agents/hosted_runtimes/Cargo.toml
++++ b/crates/agents/hosted_runtimes/Cargo.toml
+@@ -75,16 +75,16 @@ firecracker_host_api = { workspace = true, optional = true, features = ["client"
+ hosted_runtimes_core = { workspace = true, default-features = false }
+ hosted_runtimes_inbound = { workspace = true, default-features = false, optional = true }
+ hosted_runtimes_outbound = { workspace = true, default-features = false, optional = true }
+-macro_user_id = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+ sqlx = { workspace = true, optional = true }
+ tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
+ uuid = { workspace = true, features = ["serde", "v7"] }
+-zeroize = { workspace = true }
+ 
+ [dev-dependencies]
++zeroize = { workspace = true }
++macro_user_id = { workspace = true }
+ clap = { workspace = true }
+ firecracker_host_api = { workspace = true, features = ["client", "test-support"] }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 diff --git a/crates/agents/hosted_runtimes/core/Cargo.toml b/crates/agents/hosted_runtimes/core/Cargo.toml
 index 432f4ddc2fe..e80624b494d 100644
 --- a/crates/agents/hosted_runtimes/core/Cargo.toml
@@ -868,19 +891,37 @@ index cf45eb0d641..8bcffa9c13f 100644
  const TEAM: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00aa);
  
 diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test/agents.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test/agents.rs
-index 40fbbb284f0..fa9f5d16e95 100644
+index 40fbbb284f0..0755381da87 100644
 --- a/crates/agents/hosted_runtimes/outbound/src/pg/test/agents.rs
 +++ b/crates/agents/hosted_runtimes/outbound/src/pg/test/agents.rs
-@@ -131,6 +131,9 @@ async fn the_purchase_trace_records_only_the_agent_computer_insert_commit(pool:
+@@ -131,6 +131,15 @@ async fn the_purchase_trace_records_only_the_agent_computer_insert_commit(pool:
          .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
  
      async {
 +        // Parallel tests reach the phase span with no subscriber and can leave
-+        // its callsite cached as disabled; recompute it under this one.
++        // its callsite cached as disabled. Register it here, then recompute its
++        // interest while this subscriber is live; the probe is left out below.
++        hosted_runtimes_core::telemetry::invite_purchase_phase(true, "probe", async {
++            Ok::<_, ()>(())
++        })
++        .await
++        .unwrap();
 +        tracing::callsite::rebuild_interest_cache();
          bought(&repo, 2).await;
          let inserted = repo
              .convert_reservation(reservation.id, active(1), now())
+@@ -150,7 +159,10 @@ async fn the_purchase_trace_records_only_the_agent_computer_insert_commit(pool:
+     let spans = exporter.get_finished_spans().expect("purchase trace");
+     let phases: Vec<_> = spans
+         .iter()
+-        .filter(|span| span.name == "computer.purchase.invite_phase")
++        .filter(|span| {
++            span.name == "computer.purchase.invite_phase"
++                && !span.attributes.contains(&KeyValue::new("phase", "probe"))
++        })
+         .collect();
+     assert_eq!(phases.len(), 1);
+     assert!(
 diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs
 index 78973c85dfb..9f402bf4ed5 100644
 --- a/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs

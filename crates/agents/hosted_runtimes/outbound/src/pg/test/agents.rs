@@ -132,7 +132,13 @@ async fn the_purchase_trace_records_only_the_agent_computer_insert_commit(pool: 
 
     async {
         // Parallel tests reach the phase span with no subscriber and can leave
-        // its callsite cached as disabled; recompute it under this one.
+        // its callsite cached as disabled. Register it here, then recompute its
+        // interest while this subscriber is live; the probe is left out below.
+        hosted_runtimes_core::telemetry::invite_purchase_phase(true, "probe", async {
+            Ok::<_, ()>(())
+        })
+        .await
+        .unwrap();
         tracing::callsite::rebuild_interest_cache();
         bought(&repo, 2).await;
         let inserted = repo
@@ -153,7 +159,10 @@ async fn the_purchase_trace_records_only_the_agent_computer_insert_commit(pool: 
     let spans = exporter.get_finished_spans().expect("purchase trace");
     let phases: Vec<_> = spans
         .iter()
-        .filter(|span| span.name == "computer.purchase.invite_phase")
+        .filter(|span| {
+            span.name == "computer.purchase.invite_phase"
+                && !span.attributes.contains(&KeyValue::new("phase", "probe"))
+        })
         .collect();
     assert_eq!(phases.len(), 1);
     assert!(

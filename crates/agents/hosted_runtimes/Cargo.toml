@@ -75,16 +75,16 @@ firecracker_host_api = { workspace = true, optional = true, features = ["client"
 hosted_runtimes_core = { workspace = true, default-features = false }
 hosted_runtimes_inbound = { workspace = true, default-features = false, optional = true }
 hosted_runtimes_outbound = { workspace = true, default-features = false, optional = true }
-macro_user_id = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
 uuid = { workspace = true, features = ["serde", "v7"] }
-zeroize = { workspace = true }
 
 [dev-dependencies]
+zeroize = { workspace = true }
+macro_user_id = { workspace = true }
 clap = { workspace = true }
 firecracker_host_api = { workspace = true, features = ["client", "test-support"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
