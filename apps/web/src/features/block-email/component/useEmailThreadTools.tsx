@@ -220,10 +220,10 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
           icon: ArrowCounterClockwise,
           onClick: () => {
             if (toastId != null) toast.dismiss(toastId);
-            handle.undo().then(
-              () => toast.success('Restored from Trash'),
-              () => toast.failure('Failed to restore from Trash')
-            );
+            const failed = () => toast.failure('Failed to restore from Trash');
+            handle
+              .undo({ onRefused: failed })
+              .then(() => toast.success('Restored from Trash'), failed);
           },
         },
       ],

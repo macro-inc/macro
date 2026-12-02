@@ -8,6 +8,10 @@ const operationMocks = vi.hoisted(() => ({
   getQueryData: vi.fn(),
   invalidateQueries: vi.fn(async () => {}),
   setQueryData: vi.fn(),
+  /** Whether the cache queues writes in order; without it they are sent
+   * side by side and a later write must wait for the earlier answers. */
+  queues: true,
+  restoreRefused: undefined as (() => void) | undefined,
   setMailboxState:
     vi.fn<
       (input: {
@@ -49,16 +53,23 @@ vi.mock('@queries/client', () => ({
   },
 }));
 vi.mock('@queries/email/mailbox-state', () => ({
+  emailTrashRestorePoint: () => ({ threads: new Map() }),
+  // The cache queues every request as it is made, so dispatch is immediate.
   setEmailMailboxFolderStates: (
     ids: string[],
     field: 'TRASHED',
-    value: boolean
-  ) =>
-    Promise.allSettled(
+    value: boolean,
+    options?: { onDispatched?: () => void; onRestoreRefused?: () => void }
+  ) => {
+    const settled = Promise.allSettled(
       ids.map((threadId) =>
         operationMocks.setMailboxState({ threadId, field, value })
       )
-    ),
+    );
+    if (operationMocks.queues) options?.onDispatched?.();
+    if (!value) operationMocks.restoreRefused = options?.onRestoreRefused;
+    return settled;
+  },
 }));
 vi.mock('@queries/email/thread', () => ({
   fetchAndCacheThread: operationMocks.fetchAndCacheThread,
@@ -80,6 +91,8 @@ import { trashEmails } from './utils';
 
 afterEach(() => {
   vi.clearAllMocks();
+  operationMocks.queues = true;
+  operationMocks.restoreRefused = undefined;
   operationMocks.getQueriesData.mockReturnValue([]);
   operationMocks.getQueryData.mockReturnValue(undefined);
   operationMocks.setMailboxState.mockResolvedValue(undefined);
@@ -121,6 +134,109 @@ describe('trashEmails', () => {
       field: 'TRASHED',
       value: false,
     });
+  });
+
+  it('undoes at once: rows come back and the restore goes out before the trash is answered', async () => {
+    const list = [{ id: 'thread-a' }, { id: 'thread-b' }];
+    operationMocks.getQueriesData.mockReturnValue([
+      [['email', 'inbox'], { pages: [{ items: list }] }],
+    ] as never);
+    let answerTrash = () => {};
+    operationMocks.setMailboxState.mockImplementation((args) =>
+      args.value
+        ? new Promise<void>((resolve) => {
+            answerTrash = resolve;
+          })
+        : Promise.resolve()
+    );
+
+    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+    operationMocks.setQueryData.mockClear();
+    const undone = handle.undo();
+    await Promise.resolve();
+
+    expect(operationMocks.setQueryData).toHaveBeenCalledWith(
+      ['email', 'inbox'],
+      { pages: [{ items: list }] }
+    );
+    expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+      threadId: 'thread-a',
+      field: 'TRASHED',
+      value: false,
+    });
+
+    answerTrash();
+    await handle.done;
+    await undone;
+  });
+
+  it('rejects an undo whose restore fails, after showing the rows', async () => {
+    operationMocks.setMailboxState.mockImplementation(async (args) => {
+      if (!args.value) throw new Error('Provider unavailable');
+    });
+    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+    await expect(handle.undo()).rejects.toThrow('Provider unavailable');
+    await handle.done;
+  });
+
+  it('tells the caller when a restore the queue admitted is refused later', async () => {
+    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+    const onRefused = vi.fn();
+    await handle.undo({ onRefused });
+    operationMocks.invalidateQueries.mockClear();
+
+    // Each batch of a large restore reports on its own; the caller hears once.
+    operationMocks.restoreRefused?.();
+    operationMocks.restoreRefused?.();
+    expect(onRefused).toHaveBeenCalledTimes(1);
+    // The legacy lists read the thread's state again.
+    expect(operationMocks.invalidateQueries).toHaveBeenCalled();
+    await handle.done;
+  });
+
+  it('restores nothing when, without the queue, the trash fails while Undo waits', async () => {
+    operationMocks.queues = false;
+    let failTrash = (_error: Error) => {};
+    operationMocks.setMailboxState.mockImplementation((args) =>
+      args.value
+        ? new Promise<void>((_resolve, reject) => {
+            failTrash = reject;
+          })
+        : Promise.resolve()
+    );
+    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+    const undone = handle.undo();
+
+    failTrash(new Error('Provider unavailable'));
+    await expect(handle.done).rejects.toThrow('Provider unavailable');
+    await undone;
+    expect(operationMocks.setMailboxState).not.toHaveBeenCalledWith(
+      expect.objectContaining({ value: false })
+    );
+  });
+
+  it('reverts nothing more when a trash Undo already restored fails in part', async () => {
+    const answers: Record<string, (error?: Error) => void> = {};
+    operationMocks.setMailboxState.mockImplementation((args) =>
+      args.value
+        ? new Promise<void>((resolve, reject) => {
+            answers[args.threadId] = (error) =>
+              error ? reject(error) : resolve();
+          })
+        : Promise.resolve()
+    );
+    const handle = trashEmails([
+      { id: 'thread-a', linkId: 'link-a' },
+      { id: 'thread-b', linkId: 'link-b' },
+    ]);
+    await handle.undo();
+
+    answers['thread-a']?.();
+    answers['thread-b']?.(new Error('Provider unavailable'));
+    await expect(handle.done).rejects.toThrow('Provider unavailable');
+    expect(
+      operationMocks.setMailboxState.mock.calls.filter(([args]) => !args.value)
+    ).toHaveLength(2);
   });
 
   it('lets the server resolve the owning inbox when linkId is missing', async () => {

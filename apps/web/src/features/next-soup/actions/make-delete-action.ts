@@ -50,11 +50,14 @@ function reportTrashedEmails(
           icon: ArrowCounterClockwise,
           onClick: () => {
             if (toastId != null) toast.dismiss(toastId);
-            handle.undo().then(
-              () => toast.success(t('entityActions.toastRestoredFromTrash')),
-              () =>
-                toast.failure(t('entityActions.toastRestoreFromTrashFailed'))
-            );
+            const failed = () =>
+              toast.failure(t('entityActions.toastRestoreFromTrashFailed'));
+            handle
+              .undo({ onRefused: failed })
+              .then(
+                () => toast.success(t('entityActions.toastRestoredFromTrash')),
+                failed
+              );
           },
         },
       ],
