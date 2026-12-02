@@ -3153,6 +3153,10 @@ async fn run_server() -> anyhow::Result<()> {
             ),
             document_permission_jwt_secret: config.document_permission_jwt.as_ref().to_string(),
             non_user_owners,
+            adapters: documents_hex::outbound::adapters::ClientDocumentAdapters::new(
+                lexical_client.clone(),
+                sync_service_client.clone(),
+            ),
         },
         config: Arc::new(config),
         channel_service: channels_service.clone(),

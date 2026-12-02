@@ -1,6 +1,7 @@
 //! Task duplicate detection endpoints.
 
 use crate::axum_router::DocumentRejection;
+use documents_core::adapters::DocumentAdapters;
 use std::sync::Arc;
 
 use axum::{
@@ -76,9 +77,10 @@ pub async fn get_task_duplicates_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     _access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     Path(Params { document_id }): Path<Params>,
 ) -> Result<Json<TaskDuplicatesResponse>, DocumentRejection<DocumentError>> {
     let result: Result<_, DocumentError> = async move {
@@ -114,8 +116,9 @@ pub async fn task_similarity_search_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     optional_team: OptionalMacroUserTeamExtractorV2<MemberTeamRole, Svc, Auth>,
     Json(request): Json<TaskSimilaritySearchRequest>,
@@ -155,9 +158,10 @@ pub async fn dismiss_task_duplicates_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     _access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(Params { document_id }): Path<Params>,
     Json(request): Json<DismissTaskDuplicatesRequest>,
@@ -185,9 +189,10 @@ pub async fn delete_this_duplicate_task_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<OwnerAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     doc: Extension<DocumentBasic>,
     Path((document_id, match_id)): Path<(String, Uuid)>,
 ) -> Result<Json<GenericSuccessResponse>, DocumentRejection<DocumentError>> {

@@ -6,6 +6,7 @@ use ai_toolset::{
 };
 use async_trait::async_trait;
 use base64::{Engine, engine::general_purpose::STANDARD};
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::{
     models::{BotAccessScope, EditAccessLevel, EntityType},
     ports::EntityAccessService,
@@ -95,7 +96,8 @@ fn decode_content(content: &str) -> ToolResult<Vec<u8>> {
 }
 
 #[async_trait]
-impl<DSvc, ESvc, EDSvc> AsyncTool<DocumentToolContext<DSvc, ESvc, EDSvc>> for UploadFile
+impl<DSvc, ESvc, EDSvc, Adapters: DocumentAdapters>
+    AsyncTool<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>> for UploadFile
 where
     DSvc: DocumentService + DocumentCreationService,
     ESvc: EntityAccessService,
@@ -105,7 +107,7 @@ where
 
     async fn call(
         &self,
-        service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc>>,
+        service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>,
         request_context: RequestContext,
     ) -> ToolResult<Self::Output> {
         let bytes = decode_content(&self.content_base64)?;

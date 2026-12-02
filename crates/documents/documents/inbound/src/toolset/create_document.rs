@@ -1,6 +1,7 @@
 //! CreateDocument tool for reading document content.
 
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
+use documents_core::adapters::DocumentAdapters;
 use std::str::FromStr;
 
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
@@ -82,7 +83,8 @@ impl ToolAnnotated for CreateDocument {
 }
 
 #[async_trait]
-impl<DSvc, ESvc, EDSvc> AsyncTool<DocumentToolContext<DSvc, ESvc, EDSvc>> for CreateDocument
+impl<DSvc, ESvc, EDSvc, Adapters: DocumentAdapters>
+    AsyncTool<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>> for CreateDocument
 where
     DSvc: DocumentService + DocumentCreationService,
     ESvc: EntityAccessService,
@@ -92,7 +94,7 @@ where
 
     async fn call(
         &self,
-        service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc>>,
+        service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>,
         request_context: RequestContext,
     ) -> ToolResult<Self::Output> {
         // The name and content are the user's; log only their shape.

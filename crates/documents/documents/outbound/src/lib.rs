@@ -3,6 +3,9 @@
 //!
 //! Outbound adapters for the documents domain.
 
+/// The production adapters behind the document routes and tools.
+#[cfg(all(feature = "ai_tools", feature = "axum"))]
+pub mod adapters;
 #[cfg(feature = "service")]
 pub mod document_sync;
 

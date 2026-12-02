@@ -5,6 +5,7 @@ use axum::{
     Extension, Json,
     extract::{Path, Query, State},
 };
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
 use entity_registry::CreationPrincipalExtractor;
@@ -45,10 +46,11 @@ pub async fn copy_document_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     document_context: Extension<DocumentBasic>,
     Path(Params { document_id }): Path<Params>,
     Query(params): Query<CopyDocumentQueryParams>,

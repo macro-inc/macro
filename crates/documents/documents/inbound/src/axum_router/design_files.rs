@@ -7,6 +7,7 @@ use super::DocumentRouterState;
 use crate::axum_router::DocumentRejection;
 use axum::{Extension, Json, extract::State};
 use axum_extra::extract::Query;
+use documents_core::adapters::DocumentAdapters;
 use documents_core::{
     design::DesignError, illustrator::IllustratorError, models::DocumentError,
     photoshop::PhotoshopError, ports::DocumentService,
@@ -88,9 +89,10 @@ pub async fn read_design_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     // Request-local metadata from validate_document_exists_middleware, not a shared service.
     // ast-grep-ignore: rust-no-axum-extension-param
     Extension(document): Extension<DocumentBasic>,
@@ -134,9 +136,10 @@ pub async fn read_photoshop_document_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     // Request-local metadata from validate_document_exists_middleware, not a shared service.
     // ast-grep-ignore: rust-no-axum-extension-param
     Extension(document): Extension<DocumentBasic>,
@@ -181,9 +184,10 @@ pub async fn read_illustrator_document_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     // Request-local metadata from validate_document_exists_middleware, not a shared service.
     // ast-grep-ignore: rust-no-axum-extension-param
     Extension(document): Extension<DocumentBasic>,

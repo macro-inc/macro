@@ -1,3 +1,4 @@
+use documents_outbound::adapters::ClientDocumentAdapters;
 use std::sync::{Arc, Mutex};
 
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext};
@@ -188,8 +189,12 @@ impl MessageCommands for FakeMessages {
     }
 }
 
-type TestToolContext =
-    DocumentToolContext<FakeDocumentService, FakeEntityAccessService, FakeEditingWorker>;
+type TestToolContext = DocumentToolContext<
+    FakeDocumentService,
+    FakeEntityAccessService,
+    FakeEditingWorker,
+    ClientDocumentAdapters,
+>;
 
 fn context_with(
     access_level: AccessLevel,
@@ -205,6 +210,10 @@ fn context_with(
         editing,
         "unused-jwt-secret".to_owned(),
         Arc::new(messages),
+        ClientDocumentAdapters::new(
+            LexicalClient::new("unused".to_owned(), "http://localhost/lexical".to_owned()),
+            SyncServiceClient::new("unused".to_owned(), "http://localhost/sync".to_owned()),
+        ),
     ))
 }
 

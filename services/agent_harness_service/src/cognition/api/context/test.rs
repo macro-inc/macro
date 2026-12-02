@@ -398,6 +398,10 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             pool.clone(),
             std::sync::Arc::new(test_lexical_client.clone()),
         ),
+        documents::outbound::adapters::ClientDocumentAdapters::new(
+            test_lexical_client.clone(),
+            sync_service_client.clone(),
+        ),
     );
 
     let search_service_client = Arc::new(search_service_client);

@@ -503,8 +503,12 @@ pub(crate) type AccessRequestsState =
     >;
 
 /// Type alias for the documents router state.
-pub(crate) type DocumentsState =
-    DocumentRouterState<DocumentService, EntityAccessService, AuthorizationService>;
+pub(crate) type DocumentsState = DocumentRouterState<
+    DocumentService,
+    EntityAccessService,
+    AuthorizationService,
+    documents_hex::outbound::adapters::ClientDocumentAdapters,
+>;
 
 /// Concrete project service wired into DSS.
 pub(crate) type ProjectService = ProjectServiceImpl<

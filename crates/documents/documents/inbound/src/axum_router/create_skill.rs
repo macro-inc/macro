@@ -2,6 +2,7 @@
 
 use super::DocumentRejection;
 use axum::{Json, extract::State};
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
 use entity_registry::CreationPrincipalExtractor;
@@ -36,8 +37,9 @@ pub async fn create_skill_handler<
     T: DocumentService + DocumentCreationService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     project: ProjectBodyAccessLevelExtractorV2<EditAccessLevel, CreateSkillRequest, Svc, Auth>,
 ) -> Result<Json<CreateSkillResponse>, DocumentRejection<DocumentError>> {

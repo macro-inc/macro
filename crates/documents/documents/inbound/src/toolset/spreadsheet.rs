@@ -5,6 +5,7 @@ use ai_toolset::{
     ToolResult,
 };
 use async_trait::async_trait;
+use documents_core::adapters::DocumentAdapters;
 use documents_core::{
     ports::{DocumentService, create::DocumentCreationService, editing::EditingWorkerService},
     spreadsheet::{
@@ -105,7 +106,8 @@ async fn cancellable<T>(
 }
 
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for ReadSpreadsheet
+impl<D, A, W, Adapters: DocumentAdapters> AsyncTool<DocumentToolContext<D, A, W, Adapters>>
+    for ReadSpreadsheet
 where
     D: DocumentService + DocumentCreationService,
     A: EntityAccessService,
@@ -114,7 +116,7 @@ where
     type Output = SpreadsheetResponse;
     async fn call(
         &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
         req: RequestContext,
     ) -> ToolResult<Self::Output> {
         let receipt = ctx
@@ -146,7 +148,8 @@ where
     }
 }
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for CalculateSpreadsheet
+impl<D, A, W, Adapters: DocumentAdapters> AsyncTool<DocumentToolContext<D, A, W, Adapters>>
+    for CalculateSpreadsheet
 where
     D: DocumentService + DocumentCreationService,
     A: EntityAccessService,
@@ -155,7 +158,7 @@ where
     type Output = SpreadsheetResponse;
     async fn call(
         &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
         req: RequestContext,
     ) -> ToolResult<Self::Output> {
         let receipt = ctx
@@ -187,7 +190,8 @@ where
     }
 }
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for EditSpreadsheet
+impl<D, A, W, Adapters: DocumentAdapters> AsyncTool<DocumentToolContext<D, A, W, Adapters>>
+    for EditSpreadsheet
 where
     D: DocumentService + DocumentCreationService,
     A: EntityAccessService,
@@ -196,7 +200,7 @@ where
     type Output = SpreadsheetResponse;
     async fn call(
         &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
         req: RequestContext,
     ) -> ToolResult<Self::Output> {
         let receipt = ctx

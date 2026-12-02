@@ -41,6 +41,10 @@ word docs, Illustrator/Photoshop files).
   two in step.
 - `inbound/src/toolset.rs`: one submodule per AI document tool (`create_document`,
   `edit_document`, `word_document`, `spreadsheet`, `presentation`, ...).
+- `core/src/adapters.rs`: `DocumentAdapters`, the adapters the routes and tools
+  go through, a type parameter of `DocumentRouterState` and
+  `DocumentToolContext`; `outbound/src/adapters.rs` (`ClientDocumentAdapters`)
+  is the production set over the lexical and sync clients.
 - `inbound/src/axum_router.rs`: the HTTP surface; `axum_router/get_text.rs`
   serves `/text-content` through `core/src/text.rs`. Native Markdown comes
   from live collaborative storage, not the legacy S3 export, in the same

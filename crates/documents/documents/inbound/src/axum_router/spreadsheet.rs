@@ -13,6 +13,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use documents_core::adapters::DocumentAdapters;
 use documents_core::{
     create::NewDocumentMetadata,
     models::DocumentError,
@@ -194,8 +195,9 @@ pub async fn create_spreadsheet_handler<
     T: DocumentService + DocumentCreationService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     project: ProjectBodyAccessLevelExtractorV2<
         permissions_types::share_permission::access_level::EditAccessLevel,
@@ -245,9 +247,10 @@ pub async fn read_spreadsheet_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     request: Result<Json<ReadSpreadsheetRequest>, JsonRejection>,
 ) -> Result<Json<SpreadsheetResponse>, DocumentRejection<SpreadsheetError>> {
     let result: Result<_, SpreadsheetError> = async {
@@ -292,9 +295,10 @@ pub async fn calculate_spreadsheet_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     request: Result<Json<CalculateSpreadsheetRequest>, JsonRejection>,
 ) -> Result<Json<SpreadsheetResponse>, DocumentRejection<SpreadsheetError>> {
     let result: Result<_, SpreadsheetError> = async {
@@ -341,9 +345,10 @@ pub async fn edit_spreadsheet_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     request: Result<Json<EditSpreadsheetRequest>, JsonRejection>,
 ) -> Result<Json<SpreadsheetResponse>, DocumentRejection<SpreadsheetError>> {
     let result: Result<_, SpreadsheetError> = async {
@@ -395,9 +400,10 @@ pub async fn ai_edit_spreadsheet_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     request: Result<Json<SpreadsheetAiEditRequest>, JsonRejection>,
 ) -> Result<Json<SpreadsheetAiEdited>, DocumentRejection<SpreadsheetAiEditError>> {
     let result: Result<_, SpreadsheetAiEditError> = async {

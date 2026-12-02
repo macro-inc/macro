@@ -7,10 +7,8 @@ version = "0.1.0"
 [features]
 purge = [
   "documents_core/ports",
-  "documents_outbound/ports",
   "outbound",
   "documents_core/purge",
-  "documents_outbound/purge",
 ]
 ai_tools = [
   "dep:ai_billing",
@@ -25,18 +23,14 @@ ai_tools = [
   "document_create_adapters",
   "outbound",
   "documents_core/ports",
-  "documents_outbound/ports",
   "documents_core/ai_tools",
-  "documents_outbound/ai_tools",
 ]
 attachment = [
   "dep:ai_toolset",
   "dep:attachment",
   "dep:model_file_type",
   "documents_core/ports",
-  "documents_outbound/ports",
   "documents_core/attachment",
-  "documents_outbound/attachment",
 ]
 axum = [
   "dep:axum",
@@ -52,15 +46,11 @@ axum = [
   "messages?/inbound",
   "schema",
   "documents_core/axum",
-  "documents_outbound/axum",
 ]
 backfill_binary = [
-  "documents_outbound/markdown_init",
   "outbound",
   "documents_core/ports",
-  "documents_outbound/ports",
   "documents_core/backfill_binary",
-  "documents_outbound/backfill_binary",
 ]
 default = [
   "ai_tools",
@@ -68,32 +58,24 @@ default = [
   "inbound",
   "outbound",
   "documents_core/ports",
-  "documents_outbound/ports",
   "service",
   "documents_core/default",
-  "documents_outbound/default",
 ]
 document_create = [
   "dep:base64",
   "documents_core/ports",
-  "documents_outbound/ports",
   "documents_core/document_create",
-  "documents_outbound/document_create",
 ]
 document_create_adapters = [
   "dep:sqlx",
   "document_create",
-  "documents_outbound/markdown_init",
   "documents_core/document_create_adapters",
-  "documents_outbound/document_create_adapters",
 ]
 inbound = [
   "axum",
   "document_create_adapters",
   "documents_core/ports",
-  "documents_outbound/ports",
   "documents_core/inbound",
-  "documents_outbound/inbound",
 ]
 outbound = [
   "activity/outbound",
@@ -101,22 +83,17 @@ outbound = [
   "dep:entity_registry",
   "dep:sqlx",
   "documents_core/ports",
-  "documents_outbound/ports",
   "documents_core/outbound",
-  "documents_outbound/outbound",
 ]
 schema = [
   "dep:utoipa",
   "macro_user_id/schema",
   "pptx_engine?/openapi",
   "documents_core/schema",
-  "documents_outbound/schema",
 ]
 service = [
   "documents_core/ports",
-  "documents_outbound/ports",
   "documents_core/service",
-  "documents_outbound/service",
 ]
 
 [dependencies]
@@ -136,7 +113,6 @@ bot_id = { workspace = true }
 document_id = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 documents_core = { workspace = true, default-features = false, features = ["ports"] }
-documents_outbound = { workspace = true, default-features = false, features = ["ports"] }
 entity_access = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
 entity_registry = { workspace = true, optional = true }
@@ -169,6 +145,7 @@ utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+documents_outbound = { workspace = true, default-features = false, features = ["ai_tools", "axum"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 channel_sender = { workspace = true }
 chrono = { workspace = true }

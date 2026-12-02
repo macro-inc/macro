@@ -1,6 +1,7 @@
 //! ReadContent tool for reading document content.
 
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
+use documents_core::adapters::DocumentAdapters;
 use std::str::FromStr;
 
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
@@ -111,7 +112,8 @@ impl ToolAnnotated for ReadContent {
 }
 
 #[async_trait]
-impl<DSvc, ESvc, EDSvc> AsyncTool<DocumentToolContext<DSvc, ESvc, EDSvc>> for ReadContent
+impl<DSvc, ESvc, EDSvc, Adapters: DocumentAdapters>
+    AsyncTool<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>> for ReadContent
 where
     DSvc: DocumentService + DocumentCreationService,
     ESvc: EntityAccessService,
@@ -122,7 +124,7 @@ where
     #[tracing::instrument(skip_all, fields(user_id=?request_context.user_id, document_id=?self.document_id), err)]
     async fn call(
         &self,
-        service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc>>,
+        service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>,
         request_context: RequestContext,
     ) -> ToolResult<Self::Output> {
         tracing::info!(params=?self, "Read metadata");
@@ -312,8 +314,9 @@ async fn get_document_presigned_url<
     DSvc: DocumentService + DocumentCreationService,
     ESvc: EntityAccessService,
     EDSvc: EditingWorkerService,
+    Adapters: DocumentAdapters,
 >(
-    service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc>>,
+    service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>,
     document_context: &DocumentBasic,
     entity_access_receipt: EntityAccessReceipt<ViewAccessLevel>,
 ) -> anyhow::Result<String> {
@@ -346,8 +349,9 @@ async fn get_document_content_from_location<
     DSvc: DocumentService + DocumentCreationService,
     ESvc: EntityAccessService,
     EDSvc: EditingWorkerService,
+    Adapters: DocumentAdapters,
 >(
-    service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc>>,
+    service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>,
     document_context: &DocumentBasic,
     entity_access_receipt: EntityAccessReceipt<ViewAccessLevel>,
 ) -> anyhow::Result<String> {
@@ -376,8 +380,9 @@ async fn get_document_inline_text_or_download<
     DSvc: DocumentService + DocumentCreationService,
     ESvc: EntityAccessService,
     EDSvc: EditingWorkerService,
+    Adapters: DocumentAdapters,
 >(
-    service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc>>,
+    service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>,
     document_context: &DocumentBasic,
     entity_access_receipt: EntityAccessReceipt<ViewAccessLevel>,
 ) -> anyhow::Result<Content> {

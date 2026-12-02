@@ -2,6 +2,7 @@
 
 use crate::axum_router::DocumentRejection;
 use axum::{Json, extract::State};
+use documents_core::adapters::DocumentAdapters;
 use entity_access::{
     domain::ports::EntityAccessService, inbound::axum_extractors::DocumentAccessExtractor,
 };
@@ -27,9 +28,10 @@ pub async fn set_appearance<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     Json(appearance): Json<EntityAppearance>,
 ) -> Result<Json<EntityAppearance>, DocumentRejection<DocumentError>> {
     let result: Result<_, DocumentError> = async {

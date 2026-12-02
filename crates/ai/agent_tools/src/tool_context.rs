@@ -1302,6 +1302,7 @@ pub type ToolDocumentToolContext = DocumentToolContext<
     ToolDocumentService,
     ToolEntityAccessService,
     documents::outbound::editing_worker_client::ReqwestEditingWorkerClient,
+    documents::outbound::adapters::ClientDocumentAdapters,
 >;
 
 /// Type alias for the discussion tool context.
@@ -1701,8 +1702,10 @@ pub struct ToolEntityCreator {
     /// Internal link-only editing for newly imported markdown.
     pub notion_link_editor: Option<crate::import_workspace::NotionLinkEditor>,
     /// Backend-owned document creation use case (shared with document tools).
-    pub document_creator:
-        documents::inbound::toolset::DefaultDocumentToolCreator<ToolDocumentService>,
+    pub document_creator: documents::inbound::toolset::DocumentToolCreator<
+        ToolDocumentService,
+        documents::outbound::adapters::ClientDocumentAdapters,
+    >,
     /// Team lookup so imported tasks get the user's team task numbering.
     pub entity_access_service: Arc<ToolEntityAccessService>,
     /// Channel creation service.

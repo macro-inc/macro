@@ -17,7 +17,8 @@ use documents::domain::{
     ports::{DocumentService, create::DocumentCreationService},
     response::LocationResponseV3,
 };
-use documents::inbound::toolset::DefaultDocumentToolCreator;
+use documents::inbound::toolset::DocumentToolCreator;
+use documents::outbound::adapters::ClientDocumentAdapters;
 use entity_access::domain::{
     models::{EntityType, ViewAccessLevel},
     ports::EntityAccessService,
@@ -32,14 +33,18 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 /// [`CsvFiles`] over Macro documents: CSV uploads in, CSV documents out.
 pub struct DocumentCsvFiles<D: DocumentService + DocumentCreationService, A> {
     documents: Arc<D>,
-    creator: DefaultDocumentToolCreator<D>,
+    creator: DocumentToolCreator<D, ClientDocumentAdapters>,
     access: Arc<A>,
     http: reqwest::Client,
 }
 
 impl<D: DocumentService + DocumentCreationService, A> DocumentCsvFiles<D, A> {
     /// CSV files through `documents`, created with `creator`, authorized by `access`.
-    pub fn new(documents: Arc<D>, creator: DefaultDocumentToolCreator<D>, access: Arc<A>) -> Self {
+    pub fn new(
+        documents: Arc<D>,
+        creator: DocumentToolCreator<D, ClientDocumentAdapters>,
+        access: Arc<A>,
+    ) -> Self {
         Self {
             documents,
             creator,

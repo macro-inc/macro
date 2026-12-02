@@ -7,6 +7,7 @@ use axum::{
     http::StatusCode,
 };
 use document_id::DocumentId;
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::ports::EntityAccessService;
 use macro_authorization::{InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService};
 use serde::Deserialize;
@@ -30,8 +31,9 @@ pub async fn content_uploaded_handler<
     T: DocumentContentEventService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     _internal_authorization: MacroAuthorizationExtractor<Auth, InternalOnly>,
     Path(Params { document_id }): Path<Params>,
     Json(request): Json<ContentUploadedRequest>,

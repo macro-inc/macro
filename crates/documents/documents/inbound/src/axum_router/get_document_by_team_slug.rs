@@ -1,6 +1,7 @@
 //! Handler for `GET /documents/slug/{slug}`.
 
 use crate::axum_router::DocumentRejection;
+use documents_core::adapters::DocumentAdapters;
 use std::marker::PhantomData;
 
 use axum::{
@@ -41,7 +42,8 @@ pub struct DocumentTeamSlugAccessExtractor<Level: RequiredPermission, T, Svc, Au
     _marker: PhantomData<(T, Svc, Auth)>,
 }
 
-impl<Level, T, Svc, Auth> FromRequestParts<DocumentRouterState<T, Svc, Auth>>
+impl<Level, T, Svc, Auth, Adapters: DocumentAdapters>
+    FromRequestParts<DocumentRouterState<T, Svc, Auth, Adapters>>
     for DocumentTeamSlugAccessExtractor<Level, T, Svc, Auth>
 where
     Level: RequiredPermission,
@@ -54,7 +56,7 @@ where
     #[tracing::instrument(err(Debug), skip(state, parts))]
     async fn from_request_parts(
         parts: &mut Parts,
-        state: &DocumentRouterState<T, Svc, Auth>,
+        state: &DocumentRouterState<T, Svc, Auth, Adapters>,
     ) -> Result<Self, Self::Rejection> {
         let user = parts
             .extract_with_state::<MacroAuthorizationExtractor<Auth, UserOrInternal>, _>(state)
@@ -121,8 +123,9 @@ pub async fn get_document_by_team_slug_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     access: DocumentTeamSlugAccessExtractor<ViewAccessLevel, T, Svc, Auth>,
 ) -> Result<Json<GetDocumentResponse>, DocumentRejection<DocumentError>> {
     let result: Result<_, DocumentError> = async {

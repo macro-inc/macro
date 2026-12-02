@@ -5,6 +5,7 @@ use ai_toolset::{
     ToolResult,
 };
 use async_trait::async_trait;
+use documents_core::adapters::DocumentAdapters;
 use documents_core::{
     ports::{DocumentService, create::DocumentCreationService, editing::EditingWorkerService},
     word_document::{WordDocumentOperation, WordDocumentResponse, WordEditOptions},
@@ -85,7 +86,8 @@ async fn cancellable<T>(
 }
 
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for ReadWordDocument
+impl<D, A, W, Adapters: DocumentAdapters> AsyncTool<DocumentToolContext<D, A, W, Adapters>>
+    for ReadWordDocument
 where
     D: DocumentService + DocumentCreationService,
     A: EntityAccessService,
@@ -96,7 +98,7 @@ where
     #[tracing::instrument(skip_all, fields(document_id = %self.document_id), err)]
     async fn call(
         &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
         req: RequestContext,
     ) -> ToolResult<Self::Output> {
         let receipt = ctx
@@ -124,7 +126,8 @@ where
 }
 
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for EditWordDocument
+impl<D, A, W, Adapters: DocumentAdapters> AsyncTool<DocumentToolContext<D, A, W, Adapters>>
+    for EditWordDocument
 where
     D: DocumentService + DocumentCreationService,
     A: EntityAccessService,
@@ -135,7 +138,7 @@ where
     #[tracing::instrument(skip_all, fields(document_id = %self.document_id), err)]
     async fn call(
         &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
         req: RequestContext,
     ) -> ToolResult<Self::Output> {
         let receipt = ctx

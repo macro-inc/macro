@@ -8,6 +8,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use documents_core::adapters::DocumentAdapters;
 use documents_core::{
     models::DocumentError,
     ports::DocumentService,
@@ -170,8 +171,9 @@ pub async fn comment_on_text_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     caller: MacroAuthorizationExtractor<Auth, AnyPrincipal>,
     // Request-local metadata from ensure_document_exists, not a shared service.
     // ast-grep-ignore: rust-no-axum-extension-param

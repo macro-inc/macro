@@ -81,6 +81,7 @@ use documents_core::{
     },
     upload_finalize::UploadReadyOutcome,
 };
+use documents_outbound::adapters::ClientDocumentAdapters;
 use documents_outbound::{
     document_bytes_upload::ReqwestDocumentBytesUploader,
     markdown_init::LexicalSyncMarkdownInitializer, mention_tracker::LexicalCommsMentionTracker,
@@ -1118,7 +1119,9 @@ fn test_router_with(
 }
 
 #[cfg(feature = "ai_tools")]
-fn canvas_routes(worker_url: &str) -> super::CanvasRouteDeps {
+fn canvas_routes(
+    worker_url: &str,
+) -> super::CanvasRouteDeps<documents_outbound::editing_worker_client::ReqwestEditingWorkerClient> {
     super::CanvasRouteDeps {
         worker: Arc::new(
             documents_outbound::editing_worker_client::ReqwestEditingWorkerClient::from_url(
@@ -1131,8 +1134,12 @@ fn canvas_routes(worker_url: &str) -> super::CanvasRouteDeps {
     }
 }
 
-type TestState =
-    DocumentRouterState<FakeDocumentService, FakeEntityAccessService, FakeAuthorizationService>;
+type TestState = DocumentRouterState<
+    FakeDocumentService,
+    FakeEntityAccessService,
+    FakeAuthorizationService,
+    ClientDocumentAdapters,
+>;
 
 /// Router state whose file stores and upstream services are unreachable;
 /// file-document tests replace them.
@@ -1258,6 +1265,16 @@ fn test_state(
         )),
         document_permission_jwt_secret: "unused-jwt-secret".to_string(),
         non_user_owners,
+        adapters: ClientDocumentAdapters::new(
+            LexicalClient::new(
+                "unused-internal-key".to_string(),
+                "http://localhost/lexical".to_string(),
+            ),
+            SyncServiceClient::new(
+                "unused-internal-key".to_string(),
+                "http://localhost/sync".to_string(),
+            ),
+        ),
     };
     (
         state,
@@ -1272,7 +1289,8 @@ fn router_for(state: TestState) -> Router {
         FakeDocumentService,
         FakeEntityAccessService,
         FakeAuthorizationService,
-        DocumentRouterState<FakeDocumentService, FakeEntityAccessService, FakeAuthorizationService>,
+        TestState,
+        ClientDocumentAdapters,
     >(state.clone())
     .route(
         "/{document_id}/content-uploaded",
@@ -1281,6 +1299,7 @@ fn router_for(state: TestState) -> Router {
                 FakeDocumentService,
                 FakeEntityAccessService,
                 FakeAuthorizationService,
+                ClientDocumentAdapters,
             >,
         ),
     )
@@ -1291,6 +1310,7 @@ fn router_for(state: TestState) -> Router {
                 FakeDocumentService,
                 FakeEntityAccessService,
                 FakeAuthorizationService,
+                ClientDocumentAdapters,
             >,
         ),
     )
@@ -1301,6 +1321,7 @@ fn router_for(state: TestState) -> Router {
                 FakeDocumentService,
                 FakeEntityAccessService,
                 FakeAuthorizationService,
+                ClientDocumentAdapters,
             >,
         ),
     )
@@ -1311,6 +1332,7 @@ fn router_for(state: TestState) -> Router {
                 FakeDocumentService,
                 FakeEntityAccessService,
                 FakeAuthorizationService,
+                ClientDocumentAdapters,
             >,
         ),
     )

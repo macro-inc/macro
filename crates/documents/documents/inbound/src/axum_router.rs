@@ -82,6 +82,7 @@ pub mod upload_ready;
 #[cfg(feature = "ai_tools")]
 pub mod word_document;
 
+use documents_core::adapters::DocumentAdapters;
 use std::sync::Arc;
 
 use axum::{
@@ -223,22 +224,18 @@ impl IntoResponse for DocumentRejection<DocumentError> {
     }
 }
 
-/// Default backend-owned document creation use case for the document router.
+/// Backend-owned document creation use case for the document router, over
+/// the host's adapters.
 #[cfg(feature = "document_create_adapters")]
-pub type DefaultDocumentCreator<T> = documents_core::create::DocumentCreator<
+pub type DocumentRouterCreator<T, Adapters> = documents_core::create::DocumentCreator<
     Arc<T>,
-    documents_outbound::markdown_init::LexicalSyncMarkdownInitializer,
-    documents_outbound::document_bytes_upload::ReqwestDocumentBytesUploader,
-    documents_outbound::mention_tracker::LexicalCommsMentionTracker,
+    <Adapters as DocumentAdapters>::MarkdownInit,
+    <Adapters as DocumentAdapters>::BytesUploader,
+    <Adapters as DocumentAdapters>::MentionTracker,
 >;
 
-/// Editing worker behind the AI edit route.
-#[cfg(feature = "ai_tools")]
-pub type DefaultEditingWorker =
-    documents_outbound::editing_worker_client::ReqwestEditingWorkerClient;
-
 /// Router state containing document router dependencies.
-pub struct DocumentRouterState<T, Svc, Auth> {
+pub struct DocumentRouterState<T, Svc, Auth, Adapters: DocumentAdapters> {
     /// The document service implementation.
     pub service: Arc<T>,
     /// The entity access service for authorization.
@@ -254,28 +251,29 @@ pub struct DocumentRouterState<T, Svc, Auth> {
     pub lexical_client: Arc<LexicalClient>,
     /// Backend-owned document creation use case.
     #[cfg(feature = "document_create_adapters")]
-    pub creator: DefaultDocumentCreator<T>,
+    pub creator: DocumentRouterCreator<T, Adapters>,
     /// EditDocument's AI-editing use case, with the host's admission and metering.
     #[cfg(feature = "ai_tools")]
-    pub ai_editing: Arc<documents_core::ai_editing::AiEditingService<DefaultEditingWorker>>,
+    pub ai_editing: Arc<documents_core::ai_editing::AiEditingService<Adapters::EditingWorker>>,
     /// The editing worker that places comment marks in markdown documents and
     /// serves revision-checked markdown body reads and writes.
     #[cfg(feature = "ai_tools")]
-    pub editing_worker: Arc<DefaultEditingWorker>,
+    pub editing_worker: Arc<Adapters::EditingWorker>,
     /// The shared message service comment threads are posted through.
     #[cfg(feature = "ai_tools")]
     pub messages: Arc<dyn messages::domain::api::MessageServiceApi>,
     /// The Canvas tools' worker, admission, metering and rollout, for the
     /// SDK's canvas routes.
     #[cfg(feature = "ai_tools")]
-    pub canvas: CanvasRouteDeps,
+    pub canvas: CanvasRouteDeps<Adapters::EditingWorker>,
     /// The spreadsheet tools' read, calculate and edit workflows.
     #[cfg(feature = "ai_tools")]
-    pub spreadsheet: Arc<documents_core::spreadsheet::SpreadsheetService<T, DefaultEditingWorker>>,
+    pub spreadsheet:
+        Arc<documents_core::spreadsheet::SpreadsheetService<T, Adapters::EditingWorker>>,
     /// Spreadsheet edits by instructions, with the host's admission and metering.
     #[cfg(feature = "ai_tools")]
     pub spreadsheet_ai_edit:
-        Arc<documents_core::spreadsheet::SpreadsheetAiEditService<T, DefaultEditingWorker>>,
+        Arc<documents_core::spreadsheet::SpreadsheetAiEditService<T, Adapters::EditingWorker>>,
     /// The presentation tools' read, edit and copy use cases.
     #[cfg(feature = "ai_tools")]
     pub presentations: Arc<documents_core::presentation::PresentationService>,
@@ -284,8 +282,8 @@ pub struct DocumentRouterState<T, Svc, Auth> {
     pub word_documents: Arc<
         documents_core::word_document::WordDocumentService<
             T,
-            DefaultEditingWorker,
-            documents_outbound::clients::SyncServiceDocuments,
+            Adapters::EditingWorker,
+            Adapters::SyncDocuments,
         >,
     >,
     /// The design tool's Figma reader.
@@ -301,15 +299,16 @@ pub struct DocumentRouterState<T, Svc, Auth> {
     pub document_permission_jwt_secret: String,
     /// Whether a team bot with no acting user may own what it creates.
     pub non_user_owners: NonUserOwners,
+    /// The adapters the routes read and write through.
+    pub adapters: Adapters,
 }
 
 /// What the canvas routes need beyond the document service: the editing
 /// worker, AI admission and metering, the artifacts rollout and image storage.
 #[cfg(feature = "ai_tools")]
-#[derive(Clone)]
-pub struct CanvasRouteDeps {
+pub struct CanvasRouteDeps<Worker> {
     /// The live canvas editing peer.
-    pub worker: Arc<DefaultEditingWorker>,
+    pub worker: Arc<Worker>,
     /// AI admission for edits by instructions.
     pub admission: Arc<dyn ai_billing::domain::admission::AiAdmissionService>,
     /// Records model usage of edits by instructions.
@@ -318,8 +317,22 @@ pub struct CanvasRouteDeps {
     pub images: Arc<dyn documents_core::canvas::CanvasImageStore>,
 }
 
+#[cfg(feature = "ai_tools")]
+impl<Worker> Clone for CanvasRouteDeps<Worker> {
+    fn clone(&self) -> Self {
+        Self {
+            worker: self.worker.clone(),
+            admission: self.admission.clone(),
+            recorder: self.recorder.clone(),
+            images: self.images.clone(),
+        }
+    }
+}
+
 // Manual Clone impl so T, Svc, and Auth don't need to be Clone.
-impl<T, Svc, Auth> Clone for DocumentRouterState<T, Svc, Auth> {
+impl<T, Svc, Auth, Adapters: DocumentAdapters> Clone
+    for DocumentRouterState<T, Svc, Auth, Adapters>
+{
     fn clone(&self) -> Self {
         Self {
             service: self.service.clone(),
@@ -353,24 +366,31 @@ impl<T, Svc, Auth> Clone for DocumentRouterState<T, Svc, Auth> {
             illustrator_documents: self.illustrator_documents.clone(),
             document_permission_jwt_secret: self.document_permission_jwt_secret.clone(),
             non_user_owners: self.non_user_owners,
+            adapters: self.adapters.clone(),
         }
     }
 }
 
-impl<T, Svc, Auth> FromRef<DocumentRouterState<T, Svc, Auth>> for Arc<Svc> {
-    fn from_ref(state: &DocumentRouterState<T, Svc, Auth>) -> Self {
+impl<T, Svc, Auth, Adapters: DocumentAdapters> FromRef<DocumentRouterState<T, Svc, Auth, Adapters>>
+    for Arc<Svc>
+{
+    fn from_ref(state: &DocumentRouterState<T, Svc, Auth, Adapters>) -> Self {
         state.access_service.clone()
     }
 }
 
-impl<T, Svc, Auth> FromRef<DocumentRouterState<T, Svc, Auth>> for MacroAuthorizationState<Auth> {
-    fn from_ref(state: &DocumentRouterState<T, Svc, Auth>) -> Self {
+impl<T, Svc, Auth, Adapters: DocumentAdapters> FromRef<DocumentRouterState<T, Svc, Auth, Adapters>>
+    for MacroAuthorizationState<Auth>
+{
+    fn from_ref(state: &DocumentRouterState<T, Svc, Auth, Adapters>) -> Self {
         state.authorization_state.clone()
     }
 }
 
-impl<T, Svc, Auth> FromRef<DocumentRouterState<T, Svc, Auth>> for NonUserOwners {
-    fn from_ref(state: &DocumentRouterState<T, Svc, Auth>) -> Self {
+impl<T, Svc, Auth, Adapters: DocumentAdapters> FromRef<DocumentRouterState<T, Svc, Auth, Adapters>>
+    for NonUserOwners
+{
+    fn from_ref(state: &DocumentRouterState<T, Svc, Auth, Adapters>) -> Self {
         state.non_user_owners
     }
 }
@@ -382,7 +402,9 @@ pub struct Params {
 }
 
 /// Build the documents router with all endpoints.
-pub fn documents_router<T, Svc, Auth, S>(state: DocumentRouterState<T, Svc, Auth>) -> Router<S>
+pub fn documents_router<T, Svc, Auth, S, Adapters: DocumentAdapters>(
+    state: DocumentRouterState<T, Svc, Auth, Adapters>,
+) -> Router<S>
 where
     T: DocumentService + DocumentCreationService,
     Svc: EntityAccessService,
@@ -393,177 +415,185 @@ where
     let document_id_routes = Router::new()
         .route(
             "/{document_id}/appearance",
-            axum::routing::put(appearance::set_appearance::<T, Svc, Auth>),
+            axum::routing::put(appearance::set_appearance::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}",
-            axum::routing::get(get_document_handler::<T, Svc, Auth>)
-                .patch(edit_document_handler::<T, Svc, Auth>)
-                .delete(delete_document_handler::<T, Svc, Auth>),
+            axum::routing::get(get_document_handler::<T, Svc, Auth, Adapters>)
+                .patch(edit_document_handler::<T, Svc, Auth, Adapters>)
+                .delete(delete_document_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/text-content",
-            axum::routing::get(get_text::get_text_handler::<T, Svc, Auth>),
+            axum::routing::get(get_text::get_text_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/location_v3",
-            axum::routing::get(get_location_v3_handler::<T, Svc, Auth>),
+            axum::routing::get(get_location_v3_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/branch_name",
-            axum::routing::get(get_branch_name_handler::<T, Svc, Auth>),
+            axum::routing::get(get_branch_name_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/github_prs",
-            axum::routing::get(get_github_pull_requests_handler::<T, Svc, Auth>),
+            axum::routing::get(get_github_pull_requests_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/short_id",
-            axum::routing::get(get_short_id_handler::<T, Svc, Auth>),
+            axum::routing::get(get_short_id_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/copy",
-            axum::routing::post(copy_document_handler::<T, Svc, Auth>),
+            axum::routing::post(copy_document_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/duplicates",
-            axum::routing::get(get_task_duplicates_handler::<T, Svc, Auth>),
+            axum::routing::get(get_task_duplicates_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/duplicates/dismiss",
-            axum::routing::post(dismiss_task_duplicates_handler::<T, Svc, Auth>),
+            axum::routing::post(dismiss_task_duplicates_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/duplicates/{match_id}/delete_this",
-            axum::routing::post(delete_this_duplicate_task_handler::<T, Svc, Auth>),
+            axum::routing::post(delete_this_duplicate_task_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/cached_snapshot_url",
-            axum::routing::get(get_cached_snapshot_url_handler::<T, Svc, Auth>),
+            axum::routing::get(get_cached_snapshot_url_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/snapshot",
-            axum::routing::put(put_snapshot_handler::<T, Svc, Auth>),
+            axum::routing::put(put_snapshot_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/team_share",
-            axum::routing::get(get_team_share_handler::<T, Svc, Auth>)
-                .put(set_team_share_handler::<T, Svc, Auth>),
+            axum::routing::get(get_team_share_handler::<T, Svc, Auth, Adapters>)
+                .put(set_team_share_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/skill_description",
-            axum::routing::get(get_skill_description_handler::<T, Svc, Auth>)
-                .put(set_skill_description_handler::<T, Svc, Auth>),
+            axum::routing::get(get_skill_description_handler::<T, Svc, Auth, Adapters>)
+                .put(set_skill_description_handler::<T, Svc, Auth, Adapters>),
         );
 
     #[cfg(feature = "ai_tools")]
     let document_id_routes = document_id_routes
         .route(
             "/{document_id}/ai-edit",
-            axum::routing::post(ai_edit::ai_edit_handler::<T, Svc, Auth>),
+            axum::routing::post(ai_edit::ai_edit_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/comments/text",
-            axum::routing::post(comment_on_text::comment_on_text_handler::<T, Svc, Auth>),
+            axum::routing::post(comment_on_text::comment_on_text_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/canvas/scene",
-            axum::routing::post(canvas::canvas_scene_handler::<T, Svc, Auth>),
+            axum::routing::post(canvas::canvas_scene_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/canvas/render",
-            axum::routing::post(canvas::render_canvas_handler::<T, Svc, Auth>),
+            axum::routing::post(canvas::render_canvas_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/canvas/edits",
-            axum::routing::post(canvas::apply_canvas_edits_handler::<T, Svc, Auth>),
+            axum::routing::post(canvas::apply_canvas_edits_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/canvas/ai-edit",
-            axum::routing::post(canvas::edit_canvas_with_ai_handler::<T, Svc, Auth>),
+            axum::routing::post(canvas::edit_canvas_with_ai_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/spreadsheet/read",
-            axum::routing::post(spreadsheet::read_spreadsheet_handler::<T, Svc, Auth>),
+            axum::routing::post(spreadsheet::read_spreadsheet_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/spreadsheet/calculate",
-            axum::routing::post(spreadsheet::calculate_spreadsheet_handler::<T, Svc, Auth>),
+            axum::routing::post(
+                spreadsheet::calculate_spreadsheet_handler::<T, Svc, Auth, Adapters>,
+            ),
         )
         .route(
             "/{document_id}/spreadsheet/edits",
-            axum::routing::post(spreadsheet::edit_spreadsheet_handler::<T, Svc, Auth>),
+            axum::routing::post(spreadsheet::edit_spreadsheet_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/spreadsheet/ai-edit",
-            axum::routing::post(spreadsheet::ai_edit_spreadsheet_handler::<T, Svc, Auth>),
+            axum::routing::post(spreadsheet::ai_edit_spreadsheet_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/presentation",
-            axum::routing::get(presentation::read_presentation_handler::<T, Svc, Auth>),
+            axum::routing::get(presentation::read_presentation_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/presentation/edits",
-            axum::routing::post(presentation::edit_presentation_handler::<T, Svc, Auth>),
+            axum::routing::post(presentation::edit_presentation_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/presentation/copy",
-            axum::routing::post(presentation::copy_presentation_handler::<T, Svc, Auth>),
+            axum::routing::post(presentation::copy_presentation_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/word",
-            axum::routing::get(word_document::read_word_document_handler::<T, Svc, Auth>),
+            axum::routing::get(word_document::read_word_document_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/word/edits",
-            axum::routing::post(word_document::edit_word_document_handler::<T, Svc, Auth>),
+            axum::routing::post(
+                word_document::edit_word_document_handler::<T, Svc, Auth, Adapters>,
+            ),
         )
         .route(
             "/{document_id}/design",
-            axum::routing::get(design_files::read_design_handler::<T, Svc, Auth>),
+            axum::routing::get(design_files::read_design_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/{document_id}/photoshop",
-            axum::routing::get(design_files::read_photoshop_document_handler::<T, Svc, Auth>),
+            axum::routing::get(
+                design_files::read_photoshop_document_handler::<T, Svc, Auth, Adapters>,
+            ),
         )
         .route(
             "/{document_id}/illustrator",
-            axum::routing::get(design_files::read_illustrator_document_handler::<T, Svc, Auth>),
+            axum::routing::get(
+                design_files::read_illustrator_document_handler::<T, Svc, Auth, Adapters>,
+            ),
         );
 
     #[cfg(feature = "ai_tools")]
     let document_id_routes = document_id_routes.route(
         "/{document_id}/markdown",
-        axum::routing::get(markdown_body::get_markdown_handler::<T, Svc, Auth>)
-            .put(markdown_body::write_markdown_handler::<T, Svc, Auth>),
+        axum::routing::get(markdown_body::get_markdown_handler::<T, Svc, Auth, Adapters>)
+            .put(markdown_body::write_markdown_handler::<T, Svc, Auth, Adapters>),
     );
 
     let document_id_routes = document_id_routes.layer(middleware::from_fn_with_state(
         state.clone(),
-        ensure_document_exists::<T, Svc, Auth>,
+        ensure_document_exists::<T, Svc, Auth, Adapters>,
     ));
 
     let router = Router::new()
         .merge(document_id_routes)
         .route(
             "/slug/{slug}",
-            axum::routing::get(get_document_by_team_slug_handler::<T, Svc, Auth>),
+            axum::routing::get(get_document_by_team_slug_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/",
-            axum::routing::post(create_document_handler::<T, Svc, Auth>),
+            axum::routing::post(create_document_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/create_task",
-            axum::routing::post(create_task_handler::<T, Svc, Auth>),
+            axum::routing::post(create_task_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/github_prs/tasks",
-            axum::routing::post(get_github_pull_request_tasks_handler::<T, Svc, Auth>),
+            axum::routing::post(get_github_pull_request_tasks_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/similarity_search",
-            axum::routing::post(task_similarity_search_handler::<T, Svc, Auth>),
+            axum::routing::post(task_similarity_search_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/system_skills",
@@ -574,23 +604,23 @@ where
     let router = router
         .route(
             "/create_canvas",
-            axum::routing::post(create_canvas_handler::<T, Svc, Auth>),
+            axum::routing::post(create_canvas_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/create_markdown",
-            axum::routing::post(create_markdown_handler::<T, Svc, Auth>),
+            axum::routing::post(create_markdown_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/create_snippet",
-            axum::routing::post(create_snippet_handler::<T, Svc, Auth>),
+            axum::routing::post(create_snippet_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/create_skill",
-            axum::routing::post(create_skill_handler::<T, Svc, Auth>),
+            axum::routing::post(create_skill_handler::<T, Svc, Auth, Adapters>),
         )
         .route(
             "/upload",
-            axum::routing::post(upload_file::upload_file_handler::<T, Svc, Auth>).layer(
+            axum::routing::post(upload_file::upload_file_handler::<T, Svc, Auth, Adapters>).layer(
                 axum::extract::DefaultBodyLimit::max(
                     documents_core::create::upload::MAX_INLINE_UPLOAD_BYTES,
                 ),
@@ -600,7 +630,7 @@ where
     #[cfg(feature = "ai_tools")]
     let router = router.route(
         "/create_spreadsheet",
-        axum::routing::post(spreadsheet::create_spreadsheet_handler::<T, Svc, Auth>),
+        axum::routing::post(spreadsheet::create_spreadsheet_handler::<T, Svc, Auth, Adapters>),
     );
 
     router.with_state(state)
@@ -621,8 +651,9 @@ async fn ensure_document_exists<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     Path(Params { document_id }): Path<Params>,
     request: Request<Body>,
     next: Next,

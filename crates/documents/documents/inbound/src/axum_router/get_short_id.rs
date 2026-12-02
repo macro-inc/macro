@@ -5,6 +5,7 @@ use axum::{
     Json,
     extract::{Path, State},
 };
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
 use macro_authorization::MacroAuthorizationService;
@@ -45,8 +46,9 @@ pub async fn get_short_id_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
     Path(Params { document_id }): Path<Params>,
 ) -> Result<Json<ShortIdResponse>, DocumentRejection<DocumentError>> {

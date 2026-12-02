@@ -5,6 +5,7 @@ use axum::{
     Extension, Json,
     extract::{Path, State},
 };
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
 use macro_authorization::MacroAuthorizationService;
@@ -39,9 +40,10 @@ pub async fn delete_document_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<OwnerAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     doc: Extension<DocumentBasic>,
     Path(Params { document_id }): Path<Params>,
 ) -> Result<Json<GenericSuccessResponse>, DocumentRejection<DocumentError>> {

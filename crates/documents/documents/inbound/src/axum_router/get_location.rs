@@ -6,6 +6,7 @@ use axum::{
     extract::{Path, Query, State},
     http::HeaderMap,
 };
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
 use macro_authorization::MacroAuthorizationService;
@@ -44,9 +45,10 @@ pub async fn get_location_v3_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     Extension(document_context): Extension<DocumentBasic>,
     Path(Params { document_id }): Path<Params>,
     Query(params): Query<LocationQueryParams>,

@@ -6,6 +6,7 @@ use ai_toolset::{
     ToolResult,
 };
 use async_trait::async_trait;
+use documents_core::adapters::DocumentAdapters;
 use documents_core::{
     create::{NewDocumentMetadata, NonMarkdownFileType},
     ports::{DocumentService, create::DocumentCreationService, editing::EditingWorkerService},
@@ -87,7 +88,8 @@ fn failure(error: impl Into<anyhow::Error>) -> ToolCallError {
 }
 
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for ReadPresentation
+impl<D, A, W, Adapters: DocumentAdapters> AsyncTool<DocumentToolContext<D, A, W, Adapters>>
+    for ReadPresentation
 where
     D: DocumentService + DocumentCreationService,
     A: EntityAccessService,
@@ -98,7 +100,7 @@ where
     #[tracing::instrument(skip_all, fields(user_id = ?req.user_id, document_id = %self.document_id), err)]
     async fn call(
         &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
         req: RequestContext,
     ) -> ToolResult<Self::Output> {
         let receipt = ctx
@@ -125,7 +127,8 @@ where
 }
 
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for EditPresentation
+impl<D, A, W, Adapters: DocumentAdapters> AsyncTool<DocumentToolContext<D, A, W, Adapters>>
+    for EditPresentation
 where
     D: DocumentService + DocumentCreationService,
     A: EntityAccessService,
@@ -136,7 +139,7 @@ where
     #[tracing::instrument(skip_all, fields(user_id = ?req.user_id, document_id = %self.document_id, operations = self.operations.len()), err)]
     async fn call(
         &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
         req: RequestContext,
     ) -> ToolResult<Self::Output> {
         if let Some(save_as) = &self.save_as {
@@ -162,10 +165,10 @@ where
 
 impl EditPresentation {
     /// Applies the operations to a copy and creates it as a new presentation.
-    async fn save_copy<D, A, W>(
+    async fn save_copy<D, A, W, Adapters: DocumentAdapters>(
         &self,
         save_as: &SaveAsPresentation,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
         req: RequestContext,
     ) -> ToolResult<PresentationEditOutcome>
     where
@@ -231,8 +234,8 @@ impl EditPresentation {
 }
 
 /// The original's project, when the caller may add documents to it.
-async fn original_project<D, A, W>(
-    ctx: &ServiceContext<DocumentToolContext<D, A, W>>,
+async fn original_project<D, A, W, Adapters: DocumentAdapters>(
+    ctx: &ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
     req: &RequestContext,
     document_id: &str,
 ) -> Option<uuid::Uuid>

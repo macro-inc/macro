@@ -1,4 +1,5 @@
 use super::*;
+use documents_outbound::adapters::ClientDocumentAdapters;
 
 use std::sync::{Arc, Mutex};
 
@@ -737,8 +738,12 @@ impl EditingWorkerService for FakeEditingWorker {
     }
 }
 
-type TestToolContext =
-    DocumentToolContext<FakeDocumentService, FakeEntityAccessService, FakeEditingWorker>;
+type TestToolContext = DocumentToolContext<
+    FakeDocumentService,
+    FakeEntityAccessService,
+    FakeEditingWorker,
+    ClientDocumentAdapters,
+>;
 
 pub(in crate::toolset) fn tool_context(
     service: FakeDocumentService,
@@ -758,6 +763,10 @@ pub(in crate::toolset) fn tool_context(
         editing,
         "unused-jwt-secret".to_string(),
         std::sync::Arc::new(crate::toolset::comment_test::FakeMessages::default()),
+        ClientDocumentAdapters::new(
+            LexicalClient::new("unused".to_owned(), "http://localhost/lexical".to_owned()),
+            SyncServiceClient::new("unused".to_owned(), "http://localhost/sync".to_owned()),
+        ),
     ))
 }
 

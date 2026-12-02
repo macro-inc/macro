@@ -13,6 +13,9 @@
 
 /// Event-to-activity mappings for this domain.
 pub mod activity;
+/// The adapters the document routes and tools go through.
+#[cfg(feature = "ports")]
+pub mod adapters;
 /// Edits of markdown documents by instructions, for HTTP callers.
 #[cfg(feature = "ai_tools")]
 pub mod ai_edit;

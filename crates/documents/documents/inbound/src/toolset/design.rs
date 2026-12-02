@@ -6,6 +6,7 @@ use ai_toolset::{
     ToolResult,
 };
 use async_trait::async_trait;
+use documents_core::adapters::DocumentAdapters;
 use documents_core::ports::{
     DocumentService, create::DocumentCreationService, editing::EditingWorkerService,
 };
@@ -51,7 +52,8 @@ fn failure(error: impl Into<anyhow::Error>) -> ToolCallError {
 }
 
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for ReadDesign
+impl<D, A, W, Adapters: DocumentAdapters> AsyncTool<DocumentToolContext<D, A, W, Adapters>>
+    for ReadDesign
 where
     D: DocumentService + DocumentCreationService,
     A: EntityAccessService,
@@ -62,7 +64,7 @@ where
     #[tracing::instrument(skip_all, fields(user_id = ?req.user_id, document_id = %self.document_id), err)]
     async fn call(
         &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
         req: RequestContext,
     ) -> ToolResult<Self::Output> {
         let receipt = ctx
