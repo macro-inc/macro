@@ -167,9 +167,9 @@ class Transcriber(Agent):
                 "assemblyai/assemblyai-stt-3-7-realtime-agent",
                 extra_kwargs={
                     # ms of silence before the model must end a turn, even
-                    # without terminal punctuation. LiveKit Inference defaults
-                    # to 100, which splits hesitant speakers mid-sentence and
-                    # costs accuracy; 1000 is AssemblyAI's own default.
+                    # without terminal punctuation. Left unset, short pauses
+                    # end turns, which splits hesitant speakers mid-sentence
+                    # and costs accuracy; 1000 is AssemblyAI's API default.
                     "max_turn_silence": 1000,
                 },
             ),
@@ -201,13 +201,16 @@ class Transcriber(Agent):
         # in FINAL-delivery lag.
         self._pending_first_word_offset: float | None = None
         self._pending_last_word_offset: float | None = None
-        # Resemblyzer turn-level clustering is the only source of
-        # diarizedSpeakerId. Turns too short or noisy to embed have none and
-        # are attributed to the participant alone.
+        # Resemblyzer turn-level clustering is the source of
+        # diarizedSpeakerId. A turn too short or noisy to embed reuses the
+        # previous turn's id: on one participant's track it is most likely
+        # the same voice, and the server links a participant's voice only
+        # when every segment carries the same diarizedSpeakerId.
         self._voice_cluster_resolver = VoiceClusterResolver(
             channel_id=channel_id,
             participant_identity=participant_identity,
         )
+        self._last_diarized_speaker_id: str | None = None
 
     def _resolve_embedding_diarized_speaker_id(
         self, embedding: list[float] | None
@@ -394,7 +397,11 @@ class Transcriber(Agent):
             )
             segment_id = str(uuid.uuid5(uuid.NAMESPACE_URL, segment_seed))
 
-            diarized_speaker_id = self._resolve_embedding_diarized_speaker_id(embedding)
+            diarized_speaker_id = (
+                self._resolve_embedding_diarized_speaker_id(embedding)
+                or self._last_diarized_speaker_id
+            )
+            self._last_diarized_speaker_id = diarized_speaker_id
 
             segment = {
                 "segmentId": segment_id,
