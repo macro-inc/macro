@@ -2,13 +2,22 @@ import { queryClient } from '@queries/client';
 import { pullRequestMentionKeys } from '@queries/storage/keys';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
-import { createSignal } from 'solid-js';
+import { hashKey } from '@tanstack/solid-query';
+import { createSignal, getListener, onCleanup } from 'solid-js';
 
-const [version, setVersion] = createSignal(0);
-
-/** Reproject loaded rows after a gateway update, including rows in grouped pages. */
-export function notifyPullRequestSoupUpdated(): void {
-  setVersion((value) => value + 1);
+function cachedPullRequest(id: string): ForeignEntity | null | undefined {
+  const queryKey = pullRequestMentionKeys.foreignEntity(id).queryKey;
+  const read = () => queryClient.getQueryData<ForeignEntity | null>(queryKey);
+  // Snapshot callers do not need a subscription. A keyed row computation owns
+  // its bridge, which Solid releases before reprojecting or removing the row.
+  if (!getListener()) return read();
+  const queryHash = hashKey(queryKey);
+  const [cached, setCached] = createSignal(read());
+  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+    if (event.query.queryHash === queryHash) setCached(read());
+  });
+  onCleanup(unsubscribe);
+  return cached();
 }
 
 /** A page read that started before the push cannot replace its newer metadata. */
@@ -18,10 +27,7 @@ export function applyCachedPullRequestUpdate(
   if (record.foreignEntitySource !== 'github_pull_request') {
     return record;
   }
-  version();
-  const cached = queryClient.getQueryData<ForeignEntity | null>(
-    pullRequestMentionKeys.foreignEntity(record.id).queryKey
-  );
+  const cached = cachedPullRequest(record.id);
   if (
     cached?.foreignEntitySource === 'github_pull_request' &&
     Date.parse(cached.updatedAt) >= Date.parse(record.updatedAt)

@@ -226,7 +226,7 @@ describe('GitHub PR statistics', () => {
     }
   });
 
-  it('drains a pre-push statistics read before fetching the new totals', async () => {
+  it('replaces an in-flight first statistics read after a push', async () => {
     let release!: (
       response: Awaited<
         ReturnType<typeof authServiceClient.enrichGithubPullRequests>
