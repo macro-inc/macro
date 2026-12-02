@@ -4,7 +4,7 @@ import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler'
 import Image from '@icon/system/regular/image.svg';
 import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import { useBinaryDocumentQuery } from '@queries/storage/binary-document';
-import { createSignal, Show, Suspense } from 'solid-js';
+import { createSignal, type ParentProps, Show, Suspense } from 'solid-js';
 
 export function ImageDocumentCardHeader(props: { fileName: string }) {
   return (
@@ -24,7 +24,7 @@ export function ImageDocumentPreviewStatus(props: {
 }) {
   return (
     <div
-      class="flex h-64 items-center justify-center gap-2 bg-surface text-sm text-ink-muted"
+      class="flex size-full items-center justify-center gap-2 text-sm text-ink-muted"
       role="status"
     >
       <Show when={!props.failed}>
@@ -35,6 +35,23 @@ export function ImageDocumentPreviewStatus(props: {
           ? 'Preview unavailable'
           : (props.label ?? 'Preparing preview')}
       </span>
+    </div>
+  );
+}
+
+/**
+ * The card's preview area. It keeps one size whether it shows the pending
+ * status or the image, and the image is contained in it, so loading never
+ * changes the card's height (or its width, which would rewrap a row of
+ * cards).
+ */
+function ImageDocumentPreviewFrame(props: ParentProps) {
+  return (
+    <div
+      class="flex h-64 w-112 max-w-full items-center justify-center bg-surface"
+      data-image-document-preview
+    >
+      {props.children}
     </div>
   );
 }
@@ -73,19 +90,21 @@ export function ImageDocumentCard(props: {
       {...open}
     >
       <ImageDocumentCardHeader fileName={props.fileName} />
-      <Suspense fallback={<ImageDocumentPreviewStatus />}>
-        <Show
-          when={url() && !failed()}
-          fallback={<ImageDocumentPreviewStatus failed={failed()} />}
-        >
-          <img
-            src={url()}
-            alt={props.fileName}
-            class="block h-auto max-h-96 w-auto max-w-full"
-            onError={() => setFailedUrl(url())}
-          />
-        </Show>
-      </Suspense>
+      <ImageDocumentPreviewFrame>
+        <Suspense fallback={<ImageDocumentPreviewStatus />}>
+          <Show
+            when={url() && !failed()}
+            fallback={<ImageDocumentPreviewStatus failed={failed()} />}
+          >
+            <img
+              src={url()}
+              alt={props.fileName}
+              class="block size-full object-contain"
+              onError={() => setFailedUrl(url())}
+            />
+          </Show>
+        </Suspense>
+      </ImageDocumentPreviewFrame>
     </button>
   );
 }

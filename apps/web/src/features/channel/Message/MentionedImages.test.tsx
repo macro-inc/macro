@@ -38,7 +38,9 @@ vi.mock('@queries/preview', () => ({
 vi.mock('@core/constant/allBlocks', () => ({
   verifyBlockName: (name?: string) => name ?? 'unknown',
   fileTypeToResolvedBlockName: (fileType?: string) =>
-    fileType === 'png' || fileType === 'jpg' ? 'image' : 'unknown',
+    fileType === 'png' || fileType === 'jpg' || fileType === 'image'
+      ? 'image'
+      : 'unknown',
 }));
 
 vi.mock('@service-storage/itemType', () => ({
@@ -54,10 +56,10 @@ vi.mock('@core/component/ImageDocumentCard', () => ({
 
 import { MentionedImages } from './MentionedImages';
 
-const mention = (documentId: string, blockName = 'md') =>
+const mention = (documentId: string, blockName = 'md', documentName = '') =>
   `<m-document-mention>${JSON.stringify({
     documentId,
-    documentName: '',
+    documentName,
     blockName,
     blockParams: {},
   })}</m-document-mention>`;
@@ -117,7 +119,7 @@ describe('MentionedImages', () => {
     ).toBeNull();
   });
 
-  it('renders nothing for inaccessible or pending documents', () => {
+  it('renders nothing for inaccessible documents', () => {
     fixture.previews.set('secret', () => ({
       loading: false,
       access: 'no_access',
@@ -125,15 +127,40 @@ describe('MentionedImages', () => {
       type: 'document',
     }));
     const view = render(() => (
-      <MentionedImages
-        content={`${mention('secret', 'image')} ${mention('pending', 'image')}`}
-      />
+      <MentionedImages content={mention('secret', 'image')} />
     ));
     expect(view.queryByRole('figure')).toBeNull();
     expect(fixture.requested.map((entity) => entity.type)).toEqual([
       'document',
-      'document',
     ]);
+  });
+
+  it('holds the card of a mention that names an image before its preview', () => {
+    const view = render(() => (
+      <MentionedImages
+        content={`${mention('frog', 'png', 'frog.png')} ${mention('notes')}`}
+      />
+    ));
+    const cards = view.getAllByRole('figure');
+    expect(cards.map((card) => card.getAttribute('data-document-id'))).toEqual([
+      'frog',
+    ]);
+    expect(cards[0].textContent).toBe('frog.png');
+  });
+
+  it('drops a held card when the preview is not an image', () => {
+    const [preview, setPreview] = createSignal<Preview>({
+      loading: true,
+      id: 'frog',
+      type: 'document',
+    });
+    fixture.previews.set('frog', preview);
+    const view = render(() => (
+      <MentionedImages content={mention('frog', 'image')} />
+    ));
+    expect(view.getByRole('figure')).toBeTruthy();
+    setPreview(accessible('frog', 'Frog notes', 'md'));
+    expect(view.queryByRole('figure')).toBeNull();
   });
 
   it('shows one card when the same image is mentioned twice', () => {
@@ -153,9 +180,7 @@ describe('MentionedImages', () => {
       type: 'document',
     });
     fixture.previews.set('frog', preview);
-    const view = render(() => (
-      <MentionedImages content={mention('frog', 'image')} />
-    ));
+    const view = render(() => <MentionedImages content={mention('frog')} />);
     expect(view.queryByRole('figure')).toBeNull();
     setPreview(accessible('frog', 'frog.png', 'png'));
     expect(view.getByRole('figure').textContent).toBe('frog.png');

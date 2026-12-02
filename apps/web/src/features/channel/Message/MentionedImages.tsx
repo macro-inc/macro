@@ -16,10 +16,18 @@ function isDocumentMention(mention: DocumentMentionRef): boolean {
   return blockNameToItemType(verifyBlockName(mention.blockName)) === 'document';
 }
 
-function MentionedImage(props: { documentId: string }) {
+/**
+ * Whether the mention itself says it points at an image: its `blockName` is
+ * the image block or an image file type (the SDK writes the file type).
+ */
+function isImageMention(mention: DocumentMentionRef): boolean {
+  return fileTypeToResolvedBlockName(mention.blockName) === 'image';
+}
+
+function MentionedImage(props: { mention: DocumentMentionRef }) {
   // Same preview the mention chip in the text fetches, so this adds no request.
   const [item] = useItemPreview(() => ({
-    id: props.documentId,
+    id: props.mention.documentId,
     type: 'document',
   }));
   const image = () => {
@@ -30,17 +38,23 @@ function MentionedImage(props: { documentId: string }) {
     if (fileTypeToResolvedBlockName(preview.fileType) !== 'image') return;
     return preview;
   };
+  // A mention that names an image holds its card from the first frame, so
+  // the message doesn't grow when the preview resolves; the preview can
+  // still take it away (no access, or not an image after all). A mention
+  // that doesn't say what it points at can only show once the preview does.
+  const shown = () =>
+    item().loading ? isImageMention(props.mention) : image() !== undefined;
+  const fileName = () =>
+    image()?.name || props.mention.documentName || props.mention.documentId;
 
   return (
-    <Show when={image()}>
-      {(document) => (
-        <div class="mt-2 max-w-md">
-          <ImageDocumentCard
-            documentId={document().id}
-            fileName={document().name}
-          />
-        </div>
-      )}
+    <Show when={shown()}>
+      <div class="mt-2 max-w-md">
+        <ImageDocumentCard
+          documentId={props.mention.documentId}
+          fileName={fileName()}
+        />
+      </div>
     </Show>
   );
 }
@@ -51,17 +65,23 @@ function MentionedImage(props: { documentId: string }) {
  * points at, so a generated or shared picture is seen without opening it.
  */
 export function MentionedImages(props: { content: string }) {
-  const documentIds = createMemo(() =>
-    getDocumentMentions(props.content)
-      .filter(isDocumentMention)
-      .map((mention) => mention.documentId)
+  const mentions = createMemo(() =>
+    getDocumentMentions(props.content).filter(isDocumentMention)
   );
+  // Keyed by id, so a card stays mounted when the content is re-parsed.
+  const documentIds = createMemo(() =>
+    mentions().map((mention) => mention.documentId)
+  );
+  const mention = (documentId: string): DocumentMentionRef =>
+    mentions().find((each) => each.documentId === documentId) ?? {
+      documentId,
+    };
 
   return (
     <Show when={documentIds().length > 0}>
       <div class="flex flex-wrap gap-x-2" data-message-mentioned-images>
         <For each={documentIds()}>
-          {(documentId) => <MentionedImage documentId={documentId} />}
+          {(documentId) => <MentionedImage mention={mention(documentId)} />}
         </For>
       </div>
     </Show>
