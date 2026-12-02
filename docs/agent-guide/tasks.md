@@ -1350,8 +1350,10 @@ even between launch and mount. The next opening uses the current context.
 
 Every create (the composer, a project's or the Tasks view's New task, a subtask,
 the universal input) names the task with a UUIDv7 chosen on the device and sends
-it through GraphQL `createTask`. The task appears in mounted lists at once,
-under that id, before the server answers; a refused create removes it again and
+it through GraphQL `createTask`. The task appears at once, under that id,
+before the server answers, in mounted lists whose filters can include it (a
+list for another project or status than the task is created with gets no row
+and no count); a refused create removes it again and
 the composer offers **Recover draft**. Before the request, the composer saves a
 separate copy of the title, description/editor state, properties, sharing
 choice and that id on this device. Pending submissions do not expire and survive
@@ -1956,7 +1958,7 @@ mention, and mention menu row, including completing and reopening without a relo
 
 ![Task status icons in rows, mentions, and mention menu rows](images/task-status-icons.png)
 
-The Task, Subtask, Project, and Tag entries use a wide menu with original icons and muted descriptions. Subtask opens a parent-task picker, then the normal task composer. Saving includes the selected Parent task property; if that link cannot be confirmed, keep the created task and show a warning instead of asking the user to create it again. Canceling either step creates nothing.
+The Task, Subtask, Project, and Tag entries use a wide menu with original icons and muted descriptions. Subtask opens a parent-task picker, then the normal task composer. Saving includes the selected Parent task property; if the server's answer shows the link did not take, keep the created task and show a warning instead of asking the user to create it again. A create the cache queued and could not read back afterwards is reported created without that check. Canceling either step creates nothing.
 
 ![Described task creation choices](images/creation-menu-descriptions.png)
 

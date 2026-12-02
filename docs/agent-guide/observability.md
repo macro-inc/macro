@@ -10,7 +10,12 @@ carry a W3C `traceparent` header. That trace ID is the join key:
 
 1. Perform the UI action.
 2. `list_network_requests` (resourceTypes xhr/fetch) → find the mutating request, e.g.
-   `POST /dss/documents/create_task`.
+   the GraphQL `CreateTask` POST a task create sends (the operation name is in the
+   request body). A write the cache queued is sent later inside a
+   `graphql.mutation_queue.attempt` span; a task create parents every attempt on its
+   `task.create` span, after a reload too, so they share its trace (the
+   `task.create` span itself is missing when the page closed before the create
+   settled).
 3. `get_network_request` with its reqid → read
    `traceparent: 00-<trace_id>-<span_id>-01` from the request headers.
 4. `tempo_get-trace` with `trace_id` and `datasourceUid: "tempo"`.
