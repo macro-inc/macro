@@ -205,11 +205,17 @@ describe('PersonifiedAgentsSection', () => {
     });
     const rows = () => container.querySelectorAll('[data-personified-agent]');
 
+    // jsdom has no scrolling; folding scrolls back to the toggle.
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+
     expect(rows()).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: '2 more' }));
     expect(rows()).toHaveLength(7);
+    expect(scrollIntoView).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
     expect(rows()).toHaveLength(5);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
   });
 
   it('invites the first agent when there are none', () => {
