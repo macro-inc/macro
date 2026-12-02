@@ -257,9 +257,8 @@ case "$mode" in
     # Operator recovery for an unhealthy runtime. Like returning to the
     # image after a guest reboot, this may interrupt an unhealthy process.
     [[ ! -e $journal ]] || fail 'runtime recovery is pending'
-    exec 8>"$pause/lock"
-    flock -n 8 || fail 'agent pause or restart is in progress'
-    [[ ! -e $pause/paused ]] || fail 'agent is frozen'
+    exec 8>"$restart_state/lock"
+    flock -n 8 || fail 'agent restart is in progress'
     select_runtime image
     timeout 100 systemctl restart "$unit"
     echo "restarted $unit with image runtime"
@@ -364,11 +363,7 @@ if [[ $previous == "$version" ]]; then
 fi
 
 # A land already active can finish and ask the path unit for a restart
-# during the drain. Hold the pause/restart lock only at the switch.
-ensure_not_frozen() {
-  [[ ! -e $pause/paused && $(property FreezerState) == running ]] || fail 'agent is frozen'
-}
-ensure_not_frozen
+# during the drain. Hold the restart lock only at the switch.
 restart_before=$(as_agent stat -c '%i:%y' "$restart_marker" 2>/dev/null || true)
 token=$(cat /proc/sys/kernel/random/uuid)
 owns_transaction=yes
@@ -382,9 +377,8 @@ phase drain_wait start
 wait_for "$drain_timeout" drain_receipt "$invocation" "$token" || fail 'active work did not drain'
 phase drain_wait end
 phase switch start
-exec 8>"$pause/lock"
-flock -n 8 || fail 'agent pause or restart is in progress'
-ensure_not_frozen
+exec 8>"$restart_state/lock"
+flock -n 8 || fail 'agent restart is in progress'
 # The lock path belongs to the agent. A child takes it as that user and
 # holds it until this shell closes the pipe, including if systemd kills us.
 as_agent mkdir -p -- "$(dirname "$git_lock")"

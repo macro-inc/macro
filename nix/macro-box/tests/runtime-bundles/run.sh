@@ -142,7 +142,7 @@ before_land=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-
 submit "$version_a" "$digest" &
 land_update=$!
 wait_until 'test -e /run/macro-agent-runtime/fence'
-guest 'flock --nonblock /run/macro-agent-pause/lock true'
+guest 'flock --nonblock /run/macro-agent-restart/lock true'
 guest 'install -d -o macro -g macro /home/macro/agent/workspace/state/run/heartbeat'
 guest 'runuser -u macro -- flock /home/macro/agent/workspace/state/run/heartbeat/git.lock /run/current-system/sw/bin/bash /fixture/land.sh
 echo release > /home/macro/.fixture/release'
@@ -159,9 +159,9 @@ echo 'A concurrent update is refused; queued input crosses the service restart'
 submit "$version_a" "$digest" &
 updating=$!
 wait_until 'test -e /run/macro-agent-runtime/fence'
-# An admitted land must be able to send its restart through the pause
-# helper while the updater waits for active work.
-guest 'flock --nonblock /run/macro-agent-pause/lock true'
+# An admitted land must be able to send its restart, which takes the
+# restart lock, while the updater waits for active work.
+guest 'flock --nonblock /run/macro-agent-restart/lock true'
 expect_exit 1 submit "$version_b" "$digest"
 guest 'echo queued-dm >> /home/macro/.fixture/events; echo queued-event >> /home/macro/.fixture/events; echo queued-schedule >> /home/macro/.fixture/events; echo release > /home/macro/.fixture/release'
 wait "$updating"

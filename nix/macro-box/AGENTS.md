@@ -208,26 +208,14 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   harness, as macro, before a take-over counts and removed on the hand-back;
   hidden from the agent with `InaccessiblePaths`), so not even a Bash
   `xdotool` reaches the screen. Screenshots, accessibility and the clipboard
-  still pass. `checks.macro-box-agent-xgate` tests its framing.
-- The freeze helper, which no take-over uses any more, still freezes
-  `macro-agent.service` on request:
-  `macro-agent-pause.socket` (`/run/macro-agent-pause/sock`, in a root:macro
-  0750 directory the sandbox hides whole with `InaccessiblePaths`, since the
-  agent is in group `macro` too) runs `files/macro-agent-pause` per
-  connection: `freeze|keep|thaw <drive>`, under one `flock`, fenced by the
-  drive in `/run/macro-agent-pause/paused`; a drive the harness thawed is
-  remembered (`ended`, the last 1024, each once) and never frozen again. A freeze arms a
-  transient timer (`macro-agent-autothaw-*`, 180 s, re-armed by `keep`; a new
-  one is armed before the old one stops; a replaced timer that fires late
-  does nothing) that thaws the unit on its own. A thaw that doesn't take
-  keeps the fence and the timer, and a timer whose thaw didn't take arms
-  another. The harness no longer asks for one. A restart asked for while
-  frozen (`macro-agent-restart`) waits for the thaw. The agent's Xvnc runs
-  with `-SendPrimary=0`. `checks.macro-box-agent-pause` tests the helper
-  against a fake systemctl, including a late thaw racing a newer freeze. No
-  CI job builds the macro-box checks (`macro-box-agent-pause`,
-  `macro-box-boot`): run `nix build .#checks.x86_64-linux.<check>` by hand
-  when you change `nix/macro-box`.
+  still pass. The agent's Xvnc runs with `-SendPrimary=0`.
+  `checks.macro-box-agent-xgate` tests its framing.
+- `macro-agent-restart` (from `macro-agent.path`) and the runtime updater's
+  switch take one lock, `/run/macro-agent-restart/lock` (root only), so a
+  restart never lands mid-switch. No CI job builds the macro-box checks
+  (`macro-box-agent-xgate`, `macro-box-boot`): run
+  `nix build .#checks.x86_64-linux.<check>` by hand when you change
+  `nix/macro-box`.
 - agent.env is a systemd credential (`LoadCredential`), never process
   environment: the runtime reads `MUPPET_CREDENTIALS_FILE`
   (`/run/credentials/macro-agent.service/agent.env`). The runtime contract

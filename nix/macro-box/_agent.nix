@@ -213,13 +213,10 @@ let
     AmbientCapabilities = "";
     ProtectSystem = "strict";
     ProtectHome = "tmpfs";
-    # macro's group may enter it, and the agent runs in that group too; the
-    # directory outlives the socket, so a recreated socket stays hidden.
+    # The display gate's driver file: macro (the harness) owns the directory,
+    # and the agent runs as macro too, so only the mask keeps it out.
     # No "-": the agent doesn't start rather than start without the mask.
-    InaccessiblePaths = [
-      pauseState
-      screenState
-    ];
+    InaccessiblePaths = [ screenState ];
     BindPaths = [ home ];
     ReadWritePaths = [ desktopRuntime ];
     PrivateTmp = true;
@@ -342,28 +339,14 @@ let
     load-module module-null-sink sink_name=agent sink_properties=device.description=Agent
     set-default-sink agent
   '';
-  # Freezes or thaws the agent's unit for a person's take-over of its
-  # screen (files/macro-agent-pause): one request per connection to
-  # pauseSocket, in a directory only root and macro's group may enter, which
-  # the sandbox hides whole (the agent is in macro's group too). Each freeze
-  # arms a dead-man timer the harness keeps re-arming; a restart asked for
-  # while frozen waits for the thaw.
-  pauseState = "/run/macro-agent-pause";
-  pauseSocket = "${pauseState}/sock";
-  systemctl = lib.getExe' config.systemd.package "systemctl";
-  pauseAgent = pkgs.writeShellApplication {
-    name = "macro-agent-pause";
-    runtimeInputs = [
-      config.systemd.package
-      pkgs.coreutils
-      pkgs.util-linux
-    ];
-    text = builtins.readFile ./files/macro-agent-pause;
-  };
-  # Through the helper, under its lock: a restart asked for while the agent
-  # is frozen runs at the thaw.
+  # Agent restarts and the runtime updater's switch take one lock, in a
+  # directory only root may enter, so a restart never lands mid-switch.
+  restartState = "/run/macro-agent-restart";
   restartAgent = pkgs.writeShellScript "macro-agent-restart" ''
-    exec ${lib.getExe pauseAgent} restart -
+    set -eu
+    exec 9>${restartState}/lock
+    ${lib.getExe' pkgs.util-linux "flock"} -w 20 9
+    exec ${lib.getExe' config.systemd.package "systemctl"} restart --no-block macro-agent.service
   '';
   # A sibling unit runs inspection as the agent with the same home and
   # privilege boundaries. It starts in systemd's mount namespace.
@@ -409,7 +392,7 @@ let
       restart_marker=${restartFile}
       bundles=${runtimeBundles}
       control=${runtimeControl}
-      pause=${pauseState}
+      restart_state=${restartState}
       image_runtime=${cfg.runtime}
       agent_cgroup=/sys/fs/cgroup/macro.slice/${sandbox.Slice}/macro-agent.service
       inspection_properties=( ${lib.escapeShellArgs inspectionProperties} )
@@ -513,10 +496,10 @@ in
         group = agentGroup;
         mode = "0700";
       };
-      ${pauseState}.d = {
+      ${restartState}.d = {
         user = "root";
-        group = "macro";
-        mode = "0750";
+        group = "root";
+        mode = "0700";
       };
       # The harness (as macro) writes the driver file; the gate reads it.
       ${screenState}.d = {
@@ -616,31 +599,8 @@ in
       description = "Restart the agent teammate";
       serviceConfig = {
         Type = "oneshot";
-        # Not while a person drives: then at the thaw.
+        # Not during the runtime updater's switch: after it.
         ExecStart = restartAgent;
-      };
-    };
-
-    systemd.sockets.macro-agent-pause = {
-      description = "Freeze or thaw the agent while a person drives its screen";
-      wantedBy = [ "sockets.target" ];
-      socketConfig = {
-        ListenStream = pauseSocket;
-        SocketUser = "root";
-        SocketGroup = "macro";
-        SocketMode = "0660";
-        Accept = true;
-        MaxConnections = 4;
-      };
-    };
-    systemd.services."macro-agent-pause@" = {
-      description = "Freeze or thaw the agent teammate";
-      serviceConfig = {
-        ExecStart = lib.getExe pauseAgent;
-        StandardInput = "socket";
-        StandardOutput = "socket";
-        StandardError = "journal";
-        RuntimeMaxSec = 30;
       };
     };
 

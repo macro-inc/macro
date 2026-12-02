@@ -4,7 +4,7 @@ bin=/run/current-system/sw/bin
 export PATH="$bin:$PATH"
 bun=$(printf '%s\n' /nix/store/*-bun-1.4.2/bin/bun | head -n1)
 [[ -x $bun ]]
-install -d -m 755 /home/.macro-agent-runtime /run/macro-agent-runtime /run/macro-agent-pause
+install -d -m 755 /home/.macro-agent-runtime /run/macro-agent-runtime /run/macro-agent-restart
 install -d -m 700 -o macro -g macro /run/macro-agent-runtime/receipts /home/macro/.fixture /home/macro/agent/workspace /home/macro/agent/state
 image=/opt/fixture/image
 install -d -m 755 "$image/node_modules/@macro-inc/muppet/"{host,core} /opt/fixture/bin
@@ -56,14 +56,13 @@ boot_head=/home/macro/agent/state/boot-head
 restart_marker=/home/macro/agent/.restart
 bundles=/home/.macro-agent-runtime
 control=/run/macro-agent-runtime
-pause=/run/macro-agent-pause
+restart_state=/run/macro-agent-restart
 image_runtime=/opt/fixture/image
 agent_cgroup=/sys/fs/cgroup/macro.slice/macro-agent.slice/macro-agent.service
 inspection_properties=(
   --property=User=macro --property=Group=macro-agent
   --property=Slice=macro-agent.slice --property=ProtectHome=tmpfs
   --property=BindPaths=/home/macro/agent
-  --property=InaccessiblePaths=/run/macro-agent-pause
   --property=WorkingDirectory=/home/macro/agent/workspace
   --property=ProtectSystem=strict --property=NoNewPrivileges=yes
   --property=CapabilityBoundingSet= --property=PrivateNetwork=yes

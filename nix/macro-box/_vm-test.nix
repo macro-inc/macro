@@ -314,6 +314,8 @@ pkgs.testers.runNixOSTest {
           # One unit per call: with several, is-active succeeds when any is active.
           agent.succeed("systemctl is-active --quiet macro-agent.target")
           agent.succeed("systemctl is-active --quiet macro-agent-apply.path")
+          # Restarts and the runtime updater's switch share a lock only root reaches.
+          agent.succeed("stat -c '%U %G %a' /run/macro-agent-restart | grep -x 'root root 700'")
 
       with subtest("the agent does not run without an agent environment"):
           agent.succeed("systemctl is-active --quiet macro-agent.path")
