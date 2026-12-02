@@ -23,7 +23,7 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 - `views/shared/teammate-sidebar-body.tsx`: header, pane switcher, panes.
 - `primitives/teammate-edits.ts`: what owners and admins change from the
   head (`components/teammate-identity.tsx`) and the DM header's avatar
-  (`views/teammate-header-face.tsx`): the face through the creator's
+  (`views/teammate-header-face.tsx`, in Chat's `ChannelDetailTitle` and the channel split's `ChannelTopLeft`): the face through the creator's
   `PortraitPicker` (`views/shared/teammate-face-dialog.tsx`, stored with
   `storeFace` as its picture), the name and the role, all through
   `PATCH /team_agents/{agent}` (`useUpdateTeamAgentMutation`). Everyone else
