@@ -26,7 +26,7 @@ export function DesktopComposerFooter(props: {
           </>
         }
       >
-        <div class="flex gap-1">
+        <div class="flex items-center gap-1">
           <ComposerCancel f3 onCancel={props.onCancel} />
           <ComposerSubmit f3 />
         </div>

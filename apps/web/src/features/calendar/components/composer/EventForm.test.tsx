@@ -11,7 +11,12 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
-import { type Accessor, type ComponentProps, createSignal } from 'solid-js';
+import {
+  type Accessor,
+  type ComponentProps,
+  createSignal,
+  type JSX,
+} from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const calendar = vi.hoisted(() => ({ syncing: (): boolean => false }));
@@ -21,6 +26,12 @@ vi.mock('@queries/calendar/first-sync', () => ({
     enabled() && calendar.syncing(),
 }));
 
+vi.mock('../../hooks/use-calendar-ui-flag', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../hooks/use-calendar-ui-flag')
+  >()),
+  useCalendarTimeZoneSettingFlag: () => () => false,
+}));
 vi.mock('@components/app/split-layout/split-router/mention-links', () => ({
   useMacroMentionLinkResolver: () => () => undefined,
 }));
@@ -38,15 +49,16 @@ vi.mock('@property/editors/selectors/PropertyEntitySelector', () => ({
 
 import { createCalendarComposer } from '../../primitives/create-calendar-composer';
 import { createCalendarComposerSetup } from '../../primitives/create-calendar-composer-setup';
+import { MobileComposer } from '../../views/composer/mobile/MobileComposer';
 import { ComposerSubmit } from './actions/ComposerSubmit';
 import { createCalendarEventFormController } from './create-calendar-event-form-controller';
+import { DesktopComposerFields } from './desktop/DesktopComposerFields';
+import { DesktopComposerFooter } from './desktop/DesktopComposerFooter';
 import { EventForm } from './EventForm';
 import type { EventEditorCalendarOption } from './event-form-model';
-import { ComposerCalendar } from './parts/ComposerCalendar';
 import { ComposerConference } from './parts/ComposerConference';
 import { ComposerNotices } from './parts/ComposerNotices';
 import { ComposerRoot } from './parts/ComposerRoot';
-import { ComposerTitle } from './parts/ComposerTitle';
 
 class ObserverStub {
   observe() {}
@@ -784,69 +796,112 @@ it('lets the composer save a removed Google Meet with no notice', async () => {
   );
 });
 
-it.each([{ phone: false }, { phone: true }])(
-  'the composer waits for its first calendar to create (phone=$phone)',
-  async ({ phone }) => {
-    const [calendars, setCalendars] = createSignal<EventEditorCalendarOption[]>(
-      []
-    );
-    calendar.syncing = () => true;
-    const onSubmit = vi.fn();
-    let model!: ReturnType<typeof createCalendarComposer>;
-    render(() => {
-      const setup = createCalendarComposerSetup(
-        {
-          form: {
-            initialValue: {
-              title: 'Customer demo',
-              allDay: false,
-              start: '2030-01-01T12:00',
-              end: '2030-01-01T13:00',
-              recurrenceLines: [],
-              guests: '',
-              location: '',
-              description: '',
-              conference: 'none',
-            },
-            calendarOptions: calendars,
-            guestOptions: () => [],
+/** A new event's composer whose calendars arrive while it is open. */
+function showFirstSyncComposer(surface: () => JSX.Element) {
+  const [calendars, setCalendars] = createSignal<EventEditorCalendarOption[]>(
+    []
+  );
+  calendar.syncing = () => true;
+  const onSubmit = vi.fn();
+  let model!: ReturnType<typeof createCalendarComposer>;
+  render(() => {
+    const setup = createCalendarComposerSetup(
+      {
+        form: {
+          initialValue: {
+            title: 'Customer demo',
+            allDay: false,
+            start: '2030-01-01T12:00',
+            end: '2030-01-01T13:00',
+            recurrenceLines: [],
+            guests: '',
+            location: '',
+            description: '',
+            conference: 'none',
           },
+          calendarOptions: calendars,
+          guestOptions: () => [],
         },
-        () => ({ pending: false, onSubmit })
-      );
-      model = setup.model;
-      return (
-        <ComposerRoot model={model}>
-          <ComposerTitle autofocus={false} />
-          <ComposerCalendar />
-          <ComposerSubmit fullWidth={phone} />
-        </ComposerRoot>
-      );
-    });
-
-    expect(screen.getByRole('status').textContent).toBe(
-      'Syncing your calendar…'
+      },
+      () => ({ pending: false, onSubmit })
     );
-    expect(screen.queryByRole('button', { name: 'Calendar' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Create event' })).toBeNull();
-    const title = screen.getByRole('textbox', { name: 'Title' });
+    model = setup.model;
+    return <ComposerRoot model={model}>{surface()}</ComposerRoot>;
+  });
+  const submitForm = () =>
     fireEvent.submit(document.getElementById(model.ids.form)!);
-    expect(onSubmit).not.toHaveBeenCalled();
-    await userEvent.setup().type(title, ' revised');
+  return { onSubmit, setCalendars, submitForm };
+}
 
-    setCalendars([WORK_CALENDAR]);
+it('the desktop composer waits for its first calendar to create', async () => {
+  const user = userEvent.setup();
+  const { onSubmit, setCalendars, submitForm } = showFirstSyncComposer(() => (
+    <>
+      <DesktopComposerFields />
+      <DesktopComposerFooter onCancel={() => {}} />
+    </>
+  ));
 
-    expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Calendar' })).toBeTruthy();
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Create event' }));
-    expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: 'Customer demo revised',
-        calendarId: WORK_CALENDAR.id,
-      }),
-      undefined
-    );
-  }
-);
+  expect(screen.getByRole('status').textContent).toBe('Syncing your calendar…');
+  expect(screen.queryByRole('button', { name: 'Create event' })).toBeNull();
+  expect(screen.queryByText('Choose calendar')).toBeNull();
+  const summary = screen.getByRole('button', { name: /Add reminder/ });
+  summary.focus();
+  submitForm();
+  expect(onSubmit).not.toHaveBeenCalled();
+
+  setCalendars([WORK_CALENDAR]);
+
+  expect(document.activeElement).toBe(summary);
+  expect(summary.textContent).toContain('Work');
+  expect(screen.queryByRole('status')).toBeNull();
+  await user.click(summary);
+  expect(screen.getByRole('button', { name: 'Calendar' })).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Create event' }));
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      title: 'Customer demo',
+      calendarId: WORK_CALENDAR.id,
+    }),
+    undefined
+  );
+});
+
+it('the desktop composer hides its calendar row while the calendar syncs', async () => {
+  const user = userEvent.setup();
+  const { setCalendars } = showFirstSyncComposer(() => (
+    <DesktopComposerFields />
+  ));
+
+  await user.click(screen.getByRole('button', { name: /Add reminder/ }));
+
+  expect(screen.queryByRole('button', { name: 'Calendar' })).toBeNull();
+  setCalendars([WORK_CALENDAR]);
+  expect(screen.getByRole('button', { name: 'Calendar' })).toBeTruthy();
+});
+
+it('the phone composer waits for its first calendar to create', async () => {
+  const user = userEvent.setup();
+  const { onSubmit, setCalendars, submitForm } = showFirstSyncComposer(() => (
+    <MobileComposer scrollElement={() => undefined} />
+  ));
+
+  expect(screen.getByRole('status').textContent).toBe('Syncing your calendar…');
+  expect(screen.queryByRole('button', { name: 'Create event' })).toBeNull();
+  expect(screen.queryByText('Choose calendar')).toBeNull();
+  submitForm();
+  expect(onSubmit).not.toHaveBeenCalled();
+
+  setCalendars([WORK_CALENDAR]);
+
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(screen.getByText('Work')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Create event' }));
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      title: 'Customer demo',
+      calendarId: WORK_CALENDAR.id,
+    }),
+    undefined
+  );
+});

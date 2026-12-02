@@ -266,20 +266,13 @@ export function DesktopComposerFields(props: {
               size="md"
               icon={<CalendarIcon class="size-4.5" />}
             >
-              <Show
-                when={!model.calendarFirstSync()}
-                fallback={
-                  <Summary
-                    group="calendar"
-                    title={calendarDetail()}
-                    detail=""
-                    onOpen={openGroup}
-                  />
-                }
-              >
-                <Summary
-                  group="calendar"
-                  title={
+              <Summary
+                group="calendar"
+                title={
+                  <Show
+                    when={!model.calendarFirstSync()}
+                    fallback={calendarDetail()}
+                  >
                     <span class="flex min-h-6 items-center gap-2">
                       <CalendarSwatch
                         color={
@@ -291,17 +284,22 @@ export function DesktopComposerFields(props: {
                       {controller.selectedCalendarOption()?.label ??
                         t('calendar.chooseCalendar')}
                     </span>
-                  }
-                  detail={calendarDetail()}
-                  onOpen={openGroup}
-                />
-              </Show>
+                  </Show>
+                }
+                detail={model.calendarFirstSync() ? '' : calendarDetail()}
+                onOpen={openGroup}
+              />
             </ComposerFieldRow>
           }
         >
-          <ComposerFieldRow size="md" icon={<CalendarIcon class="size-4.5" />}>
-            <ComposerCalendar size="md" />
-          </ComposerFieldRow>
+          <Show when={!model.calendarFirstSync()}>
+            <ComposerFieldRow
+              size="md"
+              icon={<CalendarIcon class="size-4.5" />}
+            >
+              <ComposerCalendar size="md" />
+            </ComposerFieldRow>
+          </Show>
           <ComposerFieldRow size="md" icon={<BellIcon class="size-4.5" />}>
             <ComposerReminderSelect />
           </ComposerFieldRow>
