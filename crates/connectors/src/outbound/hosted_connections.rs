@@ -31,7 +31,11 @@ impl Revocation {
     /// What a revocation's outcome means for removing its row: an error
     /// only when revoking is required, and a warning otherwise. `grant`
     /// names the kind of grant in that warning.
-    pub(crate) fn settle(self, revoked: Result<(), Report>, grant: &'static str) -> Result<(), Report> {
+    pub(crate) fn settle(
+        self,
+        revoked: Result<(), Report>,
+        grant: &'static str,
+    ) -> Result<(), Report> {
         match (revoked, self) {
             (Ok(()), _) => Ok(()),
             (Err(error), Self::Required) => Err(error),

@@ -5,9 +5,9 @@
 
 use crate::domain::catalog::{ConnectSupport, Overlays};
 use crate::domain::models::{
-    AddedBy, AgentAccount, ApiHandle, ApiRequest, ApiResponse, ConnectStep, Connector, ConnectorId, ConnectorKey,
-    ClosedConnections, ConnectorsError, McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status,
-    Surfaces, Upstream, UserMcpTools,
+    AddedBy, AgentAccount, ApiHandle, ApiRequest, ApiResponse, ClosedConnections, ConnectStep,
+    Connector, ConnectorId, ConnectorKey, ConnectorsError, McpConnections, McpHandle, Permitted,
+    Result, ServerUrl, Sought, Status, Surfaces, Upstream, UserMcpTools,
 };
 use crate::domain::ports::{
     MacroConnectEnabledFlagReader, OverlayCatalog, ServerDirectory, Source, SourceConnection,
@@ -141,8 +141,7 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
     /// Holding none is not a failure. One that fails to go does not stop the
     /// rest: the answer carries both what went and the failure, and calling
     /// again finishes the job.
-    fn remove_all(&self, account: &AgentAccount)
-    -> impl Future<Output = ClosedConnections> + Send;
+    fn remove_all(&self, account: &AgentAccount) -> impl Future<Output = ClosedConnections> + Send;
 }
 
 /// How many users [`ApiConnectionsService::holders`] resolves at once.
