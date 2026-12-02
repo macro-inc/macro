@@ -1,3 +1,4 @@
+import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type {
   SplitHandle,
@@ -21,9 +22,23 @@ function List() {
     },
   });
 
+  // Rows that open an item another split may already show: some open on
+  // press, as the Agents sidebar's do, others on click.
+  const openR1 = () =>
+    globalSplitManager()?.openWithSplit(
+      { type: 'md', id: 'r1' },
+      { preferNewSplit: true }
+    );
+
   return (
     <div ref={attach} data-extended={extended()}>
       <button type="button">List row</button>
+      <button type="button" onMouseDown={openR1}>
+        Open r1 on press
+      </button>
+      <button type="button" onClick={openR1}>
+        Open r1 on click
+      </button>
     </div>
   );
 }

@@ -341,7 +341,10 @@ it('shares the in-flight final-page wait until native hydration publishes the ne
   await first;
   await observed;
   await nextEmail;
-  expect(mocks.open).toHaveBeenCalledWith({ id: 'last', fallbackName: 'last' });
+  expect(mocks.open).toHaveBeenCalledWith(
+    { id: 'last', fallbackName: 'last' },
+    { keepActive: true }
+  );
   expect(
     source
       .items()

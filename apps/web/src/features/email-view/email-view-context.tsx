@@ -238,6 +238,11 @@ export type EmailViewContext = {
     options?: EntityDetailNavigationOptions & {
       /** Replace the history entry, for opens that follow the list cursor. */
       replace?: boolean;
+      /**
+       * A step that follows the keyboard: when another split already shows
+       * the thread, this split stays active so its keys keep working.
+       */
+      keepActive?: boolean;
     }
   ) => boolean;
   /**
@@ -662,7 +667,10 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     setOpenedFromList({ id: threadId });
   const openThread = (
     thread: EmailThreadTarget,
-    options?: EntityDetailNavigationOptions & { replace?: boolean }
+    options?: EntityDetailNavigationOptions & {
+      replace?: boolean;
+      keepActive?: boolean;
+    }
   ) => {
     // A view that has left its split never navigates it again.
     if (disposed) return false;
@@ -671,7 +679,12 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     const selection = { type: 'email' as const, id: thread.id };
     // The router may refuse a claimed destination. Check compatibility without
     // claiming it until the accepted route changes.
-    if (!selectPreview.canSelect(selection)) return true;
+    if (
+      !selectPreview.canSelect(selection, undefined, {
+        keepActive: options?.keepActive,
+      })
+    )
+      return true;
     const row = source
       .items()
       .find((row) => row.kind === 'entity' && row.entity.id === thread.id);
@@ -702,7 +715,8 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
       const selection = thread
         ? { type: 'email' as const, id: thread.id }
         : undefined;
-      if (!selectPreview(selection)) {
+      // Back and Forward leave focus in the list, as a keyboard step does.
+      if (!selectPreview(selection, undefined, { keepActive: true })) {
         if (previous) {
           fireAndForget(
             navigate(

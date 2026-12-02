@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 async function compose(page: Page, text: string, options = '') {
   await page.goto(`/?command-menu&eligible${options}`);
@@ -340,6 +340,55 @@ test('ArrowDown past the last suggestion in Search for goes on to the results', 
     /Scope guide/
   );
   await expect(query).toBeFocused();
+});
+
+/** Whether the page shows `element` at its top and bottom: nothing clips or
+ * covers it there. */
+const shownWhole = (element: Locator) =>
+  element.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    const x = rect.left + Math.min(12, rect.width / 2);
+    return [rect.top + 2, rect.bottom - 2].every((y) => {
+      const hit = document.elementFromPoint(x, y);
+      return !!hit && node.contains(hit);
+    });
+  });
+
+test('a short Command K keeps every Search for suggestion it highlights in view', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  const dialog = await compose(page, 'search all my documents about Scope');
+  await expect(
+    dialog.getByRole('listbox', { name: 'Search results', exact: true })
+  ).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' type:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option')).toHaveCount(8);
+  for (let press = 0; press < 8; press++) {
+    await page.keyboard.press('ArrowDown');
+    const highlighted = rows.getByRole('option', { selected: true });
+    await expect.poll(() => shownWhole(highlighted)).toBe(true);
+  }
+  await expect(rows.getByRole('option', { selected: true })).toHaveText(
+    'type:markdown'
+  );
+  // The field stays where it was, above the rows.
+  await expect.poll(() => shownWhole(query)).toBe(true);
+  const dir = process.env.GLOBAL_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/short-command-k-suggestions-${test.info().project.name}.png`,
+    });
 });
 
 test('Search for offers no sender the search already names', async ({

@@ -312,10 +312,7 @@ export function Header(props: {
         <TouchHeader>
           <TouchHeaderLeft>
             <HeaderIsland class="min-w-0 shrink px-1">
-              <MonthDrawer
-                month={currentDate()}
-                showWeekends={calendarView.displaySettings.showWeekends}
-              />
+              <MonthDrawer month={currentDate()} />
             </HeaderIsland>
           </TouchHeaderLeft>
 
