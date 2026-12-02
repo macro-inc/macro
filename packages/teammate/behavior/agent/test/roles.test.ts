@@ -64,9 +64,11 @@ test('a wrong file fails loudly: an unknown role, a model with no provider, a le
 });
 
 test('a wake runs on the brain; a job goes deep once enough of its runs failed', () => {
-  expect(wakeRole({ job: false, failedRuns: 5 })).toBe('brain');
-  expect(wakeRole({ job: true, failedRuns: 1 })).toBe('brain');
-  expect(wakeRole({ job: true, failedRuns: 2 })).toBe('deep');
+  expect(wakeRole()).toBe('brain');
+  expect(wakeRole({ failedRuns: 1 })).toBe('brain');
+  expect(wakeRole({ failedRuns: 2 })).toBe('deep');
+  expect(wakeRole({ role: 'brain', failedRuns: 2 })).toBe('deep');
+  expect(wakeRole({ role: 'deep', failedRuns: 0 })).toBe('deep');
 });
 
 test('invalid JSON names the teammate config file', () => {

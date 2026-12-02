@@ -34,6 +34,14 @@ const agent = agentPi({
       model: { provider: 'anthropic', id: 'claude-test' },
       thinking: 'high',
     },
+    quick: {
+      model: { provider: 'anthropic', id: 'claude-test' },
+      thinking: 'off',
+    },
+    vision: {
+      model: { provider: 'anthropic', id: 'claude-test' },
+      thinking: 'off',
+    },
   },
   screenDriver: async () => 'agent',
   openSession: piSessions({

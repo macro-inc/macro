@@ -52,10 +52,13 @@ state/
 
 `behavior/agent/roles.json` ships with the runtime. Pi uses `brain` for
 wakes, `quick` for short side questions, and `vision` for image reasoning.
-The adapter selects `deep` for a job session after two failed runs. The job
-lane integration supplies that session in production. The wake span records
-the role, model, and thinking level. `decide` is fixed to the platform's Jev
-decision endpoint. Voice calls use their own Pi session on the `call` role.
+The job lane gives each Pi run its job's session and requested role. A job
+running on `brain` uses `deep` after two runs fail without a final report.
+Lost runs and budget refusals do not count. Version-2 job files with no
+`failed_runs` read as zero and gain the field when next written. The wake
+span records the role, model, and thinking level. `decide` is fixed to the
+platform's Jev decision endpoint. Voice calls use their own Pi session on
+the `call` role.
 
 A teammate can replace whole role entries in `config/models.json`.
 Each entry has a provider-qualified `model` and a `thinking` level. The
