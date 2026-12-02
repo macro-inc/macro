@@ -156,3 +156,19 @@ it('goes on past an item still opening when pressed again quickly', async () => 
 
   expect(opened).toEqual(['b', 'c']);
 });
+
+it('goes on past an item retried after its split let it go, while it opens', async () => {
+  const { navigation, opened, release } = stepper(
+    ['a', 'b', 'c'],
+    'a',
+    ['b'],
+    ['b']
+  );
+
+  await navigation.navigate(1);
+  release('b');
+  await navigation.navigate(1);
+  await navigation.navigate(1);
+
+  expect(opened).toEqual(['b', 'b', 'c']);
+});

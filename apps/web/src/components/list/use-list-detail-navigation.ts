@@ -229,10 +229,17 @@ export function useListDetailNavigation<
       if (navigationOptions.beforeOpen?.(next, current) === false) return;
       if (next) {
         const tried = { id: next.id, wasHeld: true };
+        // A retry (the other split let the item go) replaces its record.
         passedSteps =
           passedSteps?.fromId === currentId &&
           passedSteps.direction === stepDirection
-            ? { ...passedSteps, passed: [...passedSteps.passed, tried] }
+            ? {
+                ...passedSteps,
+                passed: [
+                  ...passedSteps.passed.filter((item) => item.id !== next.id),
+                  tried,
+                ],
+              }
             : { fromId: currentId, direction: stepDirection, passed: [tried] };
         open(next);
         // A refused open leaves another split holding the item; an accepted
