@@ -6,7 +6,6 @@ export default {
   askAi: 'Ask AI',
   companyActions: 'Company actions',
   contactActions: 'Contact actions',
-  agentActions: 'AI actions',
   sharing: 'Sharing',
   share: 'Share',
   shareTooltip: 'Send to a channel or a direct message',

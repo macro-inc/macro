@@ -102,8 +102,6 @@ export function CompanyRecordActions(props: { companyId: string }) {
               : undefined
           }
         />
-      </HeaderActionGroup>
-      <HeaderActionGroup label={t('crmRecord.agentActions')}>
         <AskAiAction
           disabled={!company()}
           onClick={() => {
@@ -153,8 +151,6 @@ export function ContactRecordActions(props: { contactId: string }) {
           disabled={!email()}
           disabledReason={noEmailReason()}
         />
-      </HeaderActionGroup>
-      <HeaderActionGroup label={t('crmRecord.agentActions')}>
         <AskAiAction
           disabled={!contact()}
           onClick={() => {

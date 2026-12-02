@@ -488,8 +488,8 @@ A company is laid out like a project. On desktop, its split header or embedded
 breadcrumb header shows rounded view tabs for `Overview`, `Team`, `Emails`,
 `Files`, `Tasks`, and `Calls`, collapsing to icons when narrow.
 Touch headers use the section drawer described above. Its top bar, on the
-record's page and in the Customers workspace, has **Add person** and **Email
-team**, then **Ask AI**, then **Share** with Copy link, then Archive. The icon
+record's page and in the Customers workspace, has **Add person**, **Email
+team** and **Ask AI** in one island, then **Share** with Copy link, then Archive. The icon
 actions are named by their tooltips. Overview shows the name, then pills for each domain and `Last interacted`
 follow, then the generated description, a **Pipelines** section, **Recent
 emails**, and the Discussion. Add person opens the contact dialog for the
@@ -568,8 +568,8 @@ inaccessible), it replaces its rows with `Couldn't load this list.` and
 load more.`
 A contact has the same layout with `Overview`, `Emails`, `Files`, `Tasks`,
 `Projects`, and `Calls`: the name sits beside a profile photo when one exists,
-otherwise initials. Its top bar has **Email**, then **Ask AI** and **Add task**,
-then **Share** with Copy link, then Archive. Email opens a new composer to that
+otherwise initials. Its top bar has **Email**, **Ask AI** and **Add task** in one
+island, then **Share** with Copy link, then Archive. Email opens a new composer to that
 person, where the sending account can be changed; it is disabled without an
 address. Ask AI opens a new agent split with this person attached. Add task uses
 the record's task composer. Share, on both records, sends the record to a
