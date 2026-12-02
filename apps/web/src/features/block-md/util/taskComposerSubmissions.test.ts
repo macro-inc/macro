@@ -148,29 +148,63 @@ it('retains failed input without restoring over a newer draft', async () => {
   expect(loadTaskComposerDraft()?.title).toBe('Newer input');
 });
 
-it('moves a refused draft and its edits to a new id', async () => {
-  await submitTaskDraft(client, submission, async () => null);
+it('moves a refused draft and its edits to a key no send reuses', async () => {
+  const sent = { ...submission, id: uuidv7() };
+  await submitTaskDraft(client, sent, async () => null);
   localStorage.setItem(
-    taskSubmissionDraftStorage('alice', 'first').storageKey,
+    taskSubmissionDraftStorage('alice', sent.id).storageKey,
     'edited'
   );
 
-  expect(moveTaskSubmission('alice', 'first', 'second')).toBe(true);
+  const moved = moveTaskSubmission('alice', sent.id);
 
-  expect(loadTaskSubmissions('alice')).toEqual([
-    { ...submission, id: 'second' },
-  ]);
+  expect(moved).toBeDefined();
+  const [recovered] = loadTaskSubmissions('alice');
+  expect(recovered).toEqual({ ...sent, id: moved });
+  // Sent again unchanged, it still goes out as a new create.
+  expect(resendsSubmission(recovered, sent.draft, sent.shareWithTeam)).toBe(
+    false
+  );
   expect(
     localStorage.getItem(
-      taskSubmissionDraftStorage('alice', 'second').storageKey
+      taskSubmissionDraftStorage('alice', moved ?? '').storageKey
     )
   ).toBe('edited');
   expect(
     localStorage.getItem(
-      taskSubmissionDraftStorage('alice', 'first').storageKey
+      taskSubmissionDraftStorage('alice', sent.id).storageKey
     )
   ).toBeNull();
-  expect(moveTaskSubmission('alice', 'first', 'third')).toBe(false);
+  expect(moveTaskSubmission('alice', sent.id)).toBeUndefined();
+});
+
+it('leaves one draft when moving it fails partway', async () => {
+  const sent = { ...submission, id: uuidv7() };
+  await submitTaskDraft(client, sent, async () => null);
+  const setItem = Storage.prototype.setItem;
+  let writes = 0;
+  const quota = vi
+    .spyOn(Storage.prototype, 'setItem')
+    .mockImplementation(function (this: Storage, key, value) {
+      // The edits copy lands; the record write runs out of space.
+      if (++writes === 2) throw new DOMException('full', 'QuotaExceededError');
+      setItem.call(this, key, value);
+    });
+  localStorage.setItem(
+    taskSubmissionDraftStorage('alice', sent.id).storageKey,
+    'edited'
+  );
+  writes = 0;
+
+  expect(moveTaskSubmission('alice', sent.id)).toBeUndefined();
+  quota.mockRestore();
+
+  expect(loadTaskSubmissions('alice')).toEqual([sent]);
+  expect(
+    Object.keys(localStorage).filter(
+      (key) => localStorage.getItem(key) === 'edited'
+    )
+  ).toHaveLength(1);
 });
 
 it('does not resend the same pending submission from another composer', async () => {

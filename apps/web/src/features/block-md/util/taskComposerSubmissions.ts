@@ -72,24 +72,24 @@ export function clearTaskSubmission(userId: string, id: string) {
 }
 
 /**
- * Keep a recovery copy under `toId` instead of `fromId`, for an id the server
- * refused (`CONFLICT`): sending it again would be refused again. Returns
- * whether a copy moved.
+ * Move the recovery copy saved under `fromId`, an id the server refused
+ * (`CONFLICT`): sending it again would be refused again. Its new key is local
+ * only and never a task id, so the next send is a new create under a new id,
+ * sharing only with a team the composer knows of. Returns the new key, or
+ * `undefined` when nothing moved.
  */
 export function moveTaskSubmission(
   userId: string,
-  fromId: string,
-  toId: string
-): boolean {
+  fromId: string
+): string | undefined {
+  const toId = crypto.randomUUID();
   try {
     const parsed = taskSubmissionSchema.safeParse(
       JSON.parse(localStorage.getItem(storageKey(userId, fromId)) ?? 'null')
     );
-    if (!parsed.success) return false;
-    localStorage.setItem(
-      storageKey(userId, toId),
-      JSON.stringify({ ...parsed.data, id: toId })
-    );
+    if (!parsed.success) return undefined;
+    // The edits go first: recovery lists only the record, so a write that
+    // fails before the record lands leaves one draft, under the old key.
     const editing = localStorage.getItem(
       taskSubmissionDraftStorage(userId, fromId).storageKey
     );
@@ -98,11 +98,20 @@ export function moveTaskSubmission(
         taskSubmissionDraftStorage(userId, toId).storageKey,
         editing
       );
+    localStorage.setItem(
+      storageKey(userId, toId),
+      JSON.stringify({ ...parsed.data, id: toId })
+    );
     clearTaskSubmission(userId, fromId);
-    return true;
+    return toId;
   } catch (error) {
     console.warn('Failed to move a refused task draft:', error);
-    return false;
+    try {
+      clearTaskSubmission(userId, toId);
+    } catch {
+      // Storage is unavailable; nothing under the new key can be listed.
+    }
+    return undefined;
   }
 }
 

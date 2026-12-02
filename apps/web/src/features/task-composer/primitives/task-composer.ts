@@ -631,8 +631,7 @@ export function createTaskComposer(
               showFailureToast: false,
               onCreated: confirm,
               onIdSpent: () => {
-                const next = taskCreateId();
-                if (moveTaskSubmission(draftOwner, id, next)) recoveryId = next;
+                recoveryId = moveTaskSubmission(draftOwner, id) ?? recoveryId;
               },
               onMutate: () => {
                 discardSavedDraft();
