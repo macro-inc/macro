@@ -23,7 +23,7 @@ queries used across Rust services.
 
 `activity_events.agent_verb` is nullable so older writers and historical rows remain valid during a rolling deploy.
 
-`property_options.task_status_category` is nullable metadata owned by `properties`; five builtin rows initialize it without changing task selections. `task_status_category` and `task_status_category_from_value` retain unknown/null semantics and resolve option IDs through the primary key. Category constraint validation runs separately from column addition.
+`property_options.task_status_category` is nullable metadata owned by `properties`; five builtin rows initialize it without changing task selections. `task_status_option_id` immutably decodes only one valid string UUID in a SelectOption JSONB value; `task_status_category` resolves that ID through the primary key. `task_status_category_from_value` retains unknown/null semantics for existing readers. Category constraint validation runs separately from column addition.
 
 `agent_session_notification` is an additive leased outbox owned by
 `agent_session`. Review adapters use its transaction-aware producer port;

@@ -7,7 +7,7 @@ use model::item::{
     Item,
     map_item::{map_chat_item, map_document_item, map_project_item},
 };
-use system_properties::{StatusOption, SystemPropertyKey};
+use system_properties::SystemPropertyKey;
 pub use upsert_history::{
     add_user_history_for_project_tree, upsert_item_last_accessed,
     upsert_item_last_accessed_timestamp, upsert_user_history, upsert_user_history_timestamp,
@@ -17,7 +17,6 @@ pub use upsert_history::{
 #[tracing::instrument(skip(db))]
 pub async fn get_user_history(db: &Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec<Item>> {
     let status_property_id = SystemPropertyKey::STATUS_UUID;
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     let result: Vec<Item> = sqlx::query!(
         r#"
@@ -27,6 +26,15 @@ pub async fn get_user_history(db: &Pool<Postgres>, user_id: &str) -> anyhow::Res
             h."itemType" as item_type
         FROM "UserHistory" h
         WHERE h."userId" = $1
+    ), StatusOptionIds AS MATERIALIZED (
+        SELECT DISTINCT task_status_option_id(ep.values) AS option_id
+        FROM UserHistories uh
+        JOIN entity_properties ep ON ep.entity_id = uh.item_id
+            AND ep.entity_type = 'TASK' AND ep.property_definition_id = $2
+        WHERE uh.item_type = 'document'
+    ), StatusCategories AS MATERIALIZED (
+        SELECT option_id, task_status_category(option_id) AS category
+        FROM StatusOptionIds WHERE option_id IS NOT NULL
     ), Combined AS (
         SELECT
             'document' as "item_type!",
@@ -47,7 +55,7 @@ pub async fn get_user_history(db: &Pool<Postgres>, user_id: &str) -> anyhow::Res
             dt.sub_type as "sub_type?: DocumentSubType",
             CASE 
                 WHEN dt.sub_type = 'task' 
-                    AND ep_status.values->'value' ? $2
+                    AND status_category.category = 'completed'
                 THEN true 
                 WHEN dt.sub_type = 'task'
                 THEN false
@@ -59,8 +67,10 @@ pub async fn get_user_history(db: &Pool<Postgres>, user_id: &str) -> anyhow::Res
             ON dt.sub_type = 'task'
             AND ep_status.entity_id = d.id 
             AND ep_status.entity_type = 'TASK'
-            AND ep_status.property_definition_id = $3
+            AND ep_status.property_definition_id = $2
         INNER JOIN UserHistories uh ON uh.item_id = d.id AND uh.item_type = 'document'
+        LEFT JOIN StatusCategories status_category
+            ON status_category.option_id = task_status_option_id(ep_status.values)
         LEFT JOIN LATERAL (
             SELECT
                 b.id
@@ -134,7 +144,6 @@ pub async fn get_user_history(db: &Pool<Postgres>, user_id: &str) -> anyhow::Res
     ORDER BY updated_at DESC
     "#,
         user_id,
-        completed_option_id,
         status_property_id,
     )
     .try_map(|r| match r.item_type.as_ref() {

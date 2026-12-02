@@ -1,7 +1,7 @@
 use anyhow::Context;
 use document_sub_type::DocumentSubType;
 use sqlx::{Pool, Postgres};
-use system_properties::{StatusOption, SystemPropertyKey};
+use system_properties::SystemPropertyKey;
 
 use model::{
     activity::map_item::{map_chat_item, map_document_item},
@@ -57,7 +57,6 @@ pub async fn get_pins(db: Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec<P
     }
 
     let status_property_id = SystemPropertyKey::STATUS_UUID;
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     let result: Vec<PinnedItem> = sqlx::query!(
         r#"
@@ -68,6 +67,15 @@ pub async fn get_pins(db: Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec<P
             p."pinIndex" as pin_index
         FROM "Pin" p
         WHERE p."userId" = $1
+    ), StatusOptionIds AS MATERIALIZED (
+        SELECT DISTINCT task_status_option_id(ep.values) AS option_id
+        FROM PinnedItems pi
+        JOIN entity_properties ep ON ep.entity_id = pi.pin_item_id
+            AND ep.entity_type = 'TASK' AND ep.property_definition_id = $2
+        WHERE pi.pin_item_type = 'document'
+    ), StatusCategories AS MATERIALIZED (
+        SELECT option_id, task_status_category(option_id) AS category
+        FROM StatusOptionIds WHERE option_id IS NOT NULL
     ), Combined AS (
         SELECT
             'document' as "item_type!",
@@ -88,7 +96,7 @@ pub async fn get_pins(db: Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec<P
             pi.pin_index as "pin_index",
             CASE 
                 WHEN dt.sub_type = 'task' 
-                    AND ep_status.values->'value' ? $2
+                    AND status_category.category = 'completed'
                 THEN true 
                 WHEN dt.sub_type = 'task'
                 THEN false
@@ -100,8 +108,10 @@ pub async fn get_pins(db: Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec<P
             ON dt.sub_type = 'task'
             AND ep_status.entity_id = d.id 
             AND ep_status.entity_type = 'TASK'
-            AND ep_status.property_definition_id = $3
+            AND ep_status.property_definition_id = $2
         INNER JOIN PinnedItems pi ON pi.pin_item_id = d.id AND pi.pin_item_type = 'document'
+        LEFT JOIN StatusCategories status_category
+            ON status_category.option_id = task_status_option_id(ep_status.values)
         LEFT JOIN LATERAL (
             SELECT
                 b.id
@@ -175,7 +185,6 @@ pub async fn get_pins(db: Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec<P
     ORDER BY pin_index ASC
     "#,
         user_id,
-        completed_option_id,
         status_property_id,
     )
     .try_map(|r| {
