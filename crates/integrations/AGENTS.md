@@ -29,6 +29,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`granola_sync/inbound`](granola_sync/inbound/AGENTS.md) (package `granola_sync_inbound`) | Part of `granola_sync`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`granola_sync/outbound`](granola_sync/outbound/AGENTS.md) (package `granola_sync_outbound`) | Part of `granola_sync`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`import`](import/AGENTS.md) | Belongs to AI chat and Settings: the import pipeline tracking external items (Linear and Jira issues, Notion pages, Slack channels) as they're discovered, accepted, and … |
+| [`import/core`](import/core/AGENTS.md) (package `import_core`) | Part of `import`: the domain: models, ports and services. No I/O. |
+| [`import/inbound`](import/inbound/AGENTS.md) (package `import_inbound`) | Part of `import`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`import/outbound`](import/outbound/AGENTS.md) (package `import_outbound`) | Part of `import`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`import_hubspot`](import_hubspot/AGENTS.md) | HubSpot import source and connection handling. |
 | [`import_hubspot/core`](import_hubspot/core/AGENTS.md) (package `import_hubspot_core`) | Part of `import_hubspot`: the domain: models, ports and services. No I/O. |
 | [`import_hubspot/outbound`](import_hubspot/outbound/AGENTS.md) (package `import_hubspot_outbound`) | Part of `import_hubspot`: the outbound adapters behind the core's ports: storage, queues and external clients. |

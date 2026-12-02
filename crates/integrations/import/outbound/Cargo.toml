@@ -1,0 +1,36 @@
+[package]
+edition = "2024"
+name = "import_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_session = { workspace = true }
+ai_toolset = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+connection_gateway_client = { workspace = true }
+connectors = { workspace = true }
+databases_types = { workspace = true }
+dateparser = { workspace = true }
+entity_kind = { workspace = true }
+feature_flags = { workspace = true }
+import_core = { workspace = true, default-features = false }
+import_notion = { workspace = true }
+macro_user_id = { workspace = true }
+properties = { workspace = true, features = ["ports"] }
+properties_types = { workspace = true }
+regex = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+connectors = { workspace = true, features = ["test-fakes"] }
+macro_db_migrator = { workspace = true }
+strum = { workspace = true }
+tokio = { workspace = true }

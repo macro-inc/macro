@@ -131,28 +131,28 @@ from this import's other databases into it are not linked.
 
 ## Start here
 
-- `src/domain/models.rs`: `ImportEntity` and its state machine — read the
+- `core/src/models.rs`: `ImportEntity` and its state machine — read the
   module doc comment for the staged/importing/imported/discarded distinction.
-- `src/domain/service.rs` + `src/domain/service/admission.rs`: Slack
+- `core/src/service.rs` + `core/src/service/admission.rs`: Slack
   discovery, staging, and acceptance logic.
-- `src/outbound/mcp_slack_source.rs`: Slack discovery via MCP tool calls, with
+- `outbound/src/mcp_slack_source.rs`: Slack discovery via MCP tool calls, with
   `fixtures/*.json` backing its tests. It and the single-page Notion import
   load one app's tools with `service::source_tools`: the handle the
   `connectors` `McpConnectionsService` gives for `ImportSource::connector`,
   never a slug or server URL of its own. Tests use `connectors`'
   `FakeConnectors`.
-- `src/domain/service/workspace.rs` (+ `run`, `events`, `scan`): shared source-scoped
+- `core/src/service/workspace.rs` (+ `run`, `events`, `scan`): shared source-scoped
   leases, adoption, reviews, notifications and the `Importer` plan/write contract.
-- `src/domain/service/tracker_workspace.rs` (+ `plan`, `values`): Linear/Jira/Asana/ClickUp
+- `core/src/service/tracker_workspace.rs` (+ `plan`, `values`): Linear/Jira/Asana/ClickUp
   group decisions, frozen source snapshots, task/project writes and relationships.
-- `src/domain/service/notion_workspace.rs` (+ `plan`, `triage`, `sharing`,
+- `core/src/service/notion_workspace.rs` (+ `plan`, `triage`, `sharing`,
   `object`, `databases`, `links`, `reserve`, `start`, `dependency_review`, `write`, `values`, `report`): the Notion workspace import —
   planning, the decision model, who sees what, writing one object (claim,
   link or write), cancel and the report. Database columns and cells come
   from `import_notion::domain::macro_cells`.
-- `src/inbound/toolset.rs`: the AI-chat-facing import tools
+- `inbound/src/toolset.rs`: the AI-chat-facing import tools
   (`toolset/import_from_notion.rs` is the workspace import tool).
-- `src/inbound/axum_router.rs`: the `/import/*` routes (state, accept/decline,
+- `inbound/src/axum_router.rs`: the `/import/*` routes (state, accept/decline,
   Slack discovery, the Notion import report and cancel).
   `axum_router/ledger.rs` serves the ledger tools' operations to the SDK's
   `macro.imports`: `GET|POST /import/entities` (list, stage or record),
@@ -182,10 +182,10 @@ from this import's other databases into it are not linked.
 
 ## Recipes
 
-- Add an import source: `src/outbound/<source>.rs` (implement the source port)
-  → `src/source_binding.rs` → `src/domain/service.rs`.
-- Add a toolset action: `src/inbound/toolset.rs` → `src/domain/service.rs`.
-- Add a route: `src/inbound/axum_router.rs` → `src/domain/service.rs`.
+- Add an import source: `outbound/src/<source>.rs` (implement the source port)
+  → `outbound/src/source_binding.rs` → `core/src/service.rs`.
+- Add a toolset action: `inbound/src/toolset.rs` → `core/src/service.rs`.
+- Add a route: `inbound/src/axum_router.rs` → `core/src/service.rs`.
 
 ## Checks
 

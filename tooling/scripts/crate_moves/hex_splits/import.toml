@@ -1,0 +1,3 @@
+# Preserve the original facade activation while core uses the core crates.
+[deps]
+facade = ["agent_session", "ai_billing", "ai_usage", "connectors", "import_hubspot", "import_notion", "import_tracker"]

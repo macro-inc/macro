@@ -543,6 +543,9 @@ members = [
   "crates/calendar/calendar_scheduling/outbound",
   "crates/integrations/import_hubspot/core",
   "crates/integrations/import_hubspot/outbound",
+  "crates/integrations/import/core",
+  "crates/integrations/import/inbound",
+  "crates/integrations/import/outbound",
 ]
 
 [workspace.dependencies]
@@ -1233,6 +1236,9 @@ illustrator_engine = { path = "crates/engines/illustrator_engine" }
 image_generation = { path = "crates/ai/image_generation" }
 image_proxy_service_url = { path = "crates/platform/service_urls/image_proxy_service_url" }
 import = { path = "crates/integrations/import" }
+import_core = { path = "crates/integrations/import/core", default-features = false }
+import_inbound = { path = "crates/integrations/import/inbound", default-features = false }
+import_outbound = { path = "crates/integrations/import/outbound", default-features = false }
 import_asana = { path = "crates/integrations/import_asana" }
 import_clickup = { path = "crates/integrations/import_clickup" }
 import_hubspot = { path = "crates/integrations/import_hubspot" }
