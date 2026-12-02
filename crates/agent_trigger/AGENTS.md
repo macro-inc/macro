@@ -67,8 +67,9 @@ session that results.
 - A new trigger variant must also be taught to `crates/webhook` ingestion
   and the SSE fan-out, or it will be silently dropped end to end.
 - Mentioned bots come from `messages::domain::mentions::mentioned_bot_ids`:
-  the message's chips plus plain-text handles of bots that answer to them
-  (only Grok Build: `@build`, and `@cursor` from before its rename).
+  the message's chips plus, on a person's message, plain-text handles of bots
+  that answer to them (only Grok Build: `@build`, and `@cursor` from before
+  its rename). A bot's message reaches only the bots it chips.
 - Attributed bot messages (`MessagePostedMetadata::invoking_user`) trigger
   exactly like human ones: explicit, reply-target and inferred. The agent hop
   limit (`messages::domain::agent_hops`) is the loop guard and runs before any

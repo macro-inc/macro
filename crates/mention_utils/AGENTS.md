@@ -38,17 +38,14 @@ AI editors, lexical, and notification text.
 - Add a new mention chip type: `src/parse.rs` (new `nom` parser + tag) →
   `src/serialize.rs` (render it back) → `src/tests.rs`.
 
-## Gotchas
-
-- Grok Build's chip renders as `@build` in plain text whatever name it was
-  written with (older ones say Cursor); other bots render their name.
-
 ## Checks
 
 - `cargo test -p mention_utils` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 
+- Grok Build's chip renders as `@build` in plain text whatever name it was
+  written with (older ones say Cursor); other bots render their name.
 - New chip parsers should use `nom`, matching the rest of this crate, rather
   than hand-rolled string scanning.
 - Agents leave `documentName` empty or omit it (the app shows the live name),

@@ -5,6 +5,9 @@ use super::models::SimpleMention;
 use bot_id::{BotId, BotIdStr};
 use std::collections::HashSet;
 
+#[cfg(test)]
+mod test;
+
 /// Entity type used by message mentions that target a bot.
 pub const BOT_MENTION_ENTITY_TYPE: &str = "bot";
 
@@ -36,15 +39,23 @@ pub fn bot_mention_ids(mentions: &[SimpleMention]) -> Vec<BotId> {
         .collect()
 }
 
-/// Every bot a posted message reaches: its explicit bot mentions, then the
-/// first-party bots that answer to a plain-text `@handle`
-/// ([`bot_id::system_bot_by_text_handle`]), so `@build` or the former
-/// `@cursor` typed without picking the mention chip, or sent through the
-/// SDK, reaches Grok Build.
+/// Every bot a posted message reaches: its explicit bot mentions, then, for
+/// a person's message, the first-party bots that answer to a plain-text
+/// `@handle` ([`bot_id::system_bot_by_text_handle`]), so `@build` or the
+/// former `@cursor` typed without picking the mention chip, or sent through
+/// the SDK, reaches Grok Build.
+///
+/// A bot's message reaches only the bots it mentions with a chip: an agent's
+/// reply that tells someone to "mention @build" must not start a session.
 ///
 /// Shared by message consumers that resolve agent mentions.
 pub fn mentioned_bot_ids(posted: &MessagePostedMetadata) -> Vec<BotId> {
-    let text_bots = mention_utils::text_handles::plain_text_handles(&posted.content)
+    let text = if posted.sender.as_user().is_some() {
+        posted.content.as_str()
+    } else {
+        ""
+    };
+    let text_bots = mention_utils::text_handles::plain_text_handles(text)
         .into_iter()
         .filter_map(|handle| bot_id::system_bot_by_text_handle(&handle))
         .map(|bot| bot.id);

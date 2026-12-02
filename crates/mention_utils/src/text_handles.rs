@@ -18,15 +18,16 @@ fn handle(input: &str) -> IResult<&str, &str> {
 
 /// Every handle written as `@handle` in plain text, in order, as written.
 ///
-/// Only text counts: not mention chips or other `<m-*>` tags, and not code
-/// (between backticks), where `@build` is a name being shown, not someone
-/// being addressed. The `@` must start a word, so an email address
-/// (`me@build.test`) names no handle, and the handle must end the word.
+/// Only someone being addressed counts: not mention chips or other `<m-*>`
+/// tags, not code (between backticks) or quoted lines (`> ...`), where
+/// `@build` is shown or repeated rather than said. The `@` must start a word
+/// and the handle must end it, so an email address (`me@build.test`), a URL
+/// (`https://site.test/@build`) or a package scope (`@build/sdk`) names no
+/// handle.
 #[must_use]
 pub fn plain_text_handles(content: &str) -> Vec<String> {
-    let Ok(parsed) = ParsedXmlText::parse(content) else {
-        return Vec::new();
-    };
+    // Lenient: a coding request often holds a `<` (`Option<T>`) that opens no tag.
+    let parsed = ParsedXmlText::parse_lenient(content);
 
     // Code spans can run across tags, so the text is read as one run, with a
     // tag between two pieces of text keeping them apart.
@@ -38,30 +39,45 @@ pub fn plain_text_handles(content: &str) -> Vec<String> {
         }
     }
     let text = pieces.concat();
+    let unquoted = text
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('>'))
+        .collect::<Vec<_>>()
+        .join("\n");
 
     // Splitting on backticks leaves text outside code at even positions,
     // for inline code and fenced blocks alike.
-    text.split('`')
+    unquoted
+        .split('`')
         .step_by(2)
         .flat_map(handles_in_prose)
         .map(str::to_owned)
         .collect()
 }
 
+/// What may sit right before the `@` of a handle: not part of a word, an
+/// address (`a.b@`, `a@@`) or a URL path (`/@`, `:@`).
+fn can_precede(ch: char) -> bool {
+    !is_handle_char(ch) && !matches!(ch, '.' | '@' | '/' | ':')
+}
+
 fn handles_in_prose(prose: &str) -> impl Iterator<Item = &str> {
     prose.match_indices('@').filter_map(move |(at, _)| {
-        let starts_word = prose[..at]
-            .chars()
-            .next_back()
-            .is_none_or(|before| !is_handle_char(before) && before != '.' && before != '@');
+        let starts_word = prose[..at].chars().next_back().is_none_or(can_precede);
         if !starts_word {
             return None;
         }
         let (rest, name) = handle(&prose[at..]).ok()?;
-        let ends_word = rest
-            .chars()
-            .next()
-            .is_none_or(|after| after != '@' && !(after == '.' && rest[1..].starts_with(is_handle_char)));
+
+        // A handle ends its word: not a domain (`@build.test`), a package
+        // path (`@build/sdk`) or another address.
+        let mut after = rest.chars();
+        let ends_word = match after.next() {
+            None => true,
+            Some('@' | '/') => false,
+            Some('.') => !after.next().is_some_and(is_handle_char),
+            Some(_) => true,
+        };
         ends_word.then_some(name)
     })
 }

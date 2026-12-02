@@ -17,6 +17,28 @@ fn skips_email_addresses_and_domains() {
 }
 
 #[test]
+fn skips_urls_and_package_scopes() {
+    assert!(plain_text_handles("see https://video.test/@cursor").is_empty());
+    assert!(plain_text_handles("[post](https://blog.test/@build/x)").is_empty());
+    assert!(plain_text_handles("npm i @cursor/sdk").is_empty());
+}
+
+#[test]
+fn reads_text_with_a_stray_angle_bracket() {
+    assert_eq!(
+        plain_text_handles("@build fix the `Option<T>` handling"),
+        ["build"]
+    );
+    assert_eq!(plain_text_handles("@cursor the <div> is off"), ["cursor"]);
+}
+
+#[test]
+fn skips_quoted_lines() {
+    assert!(plain_text_handles("> @build fix it\nagreed").is_empty());
+    assert_eq!(plain_text_handles("> earlier\n@build go"), ["build"]);
+}
+
+#[test]
 fn skips_code() {
     assert!(plain_text_handles("run `@build` now").is_empty());
     assert!(plain_text_handles("```\n@cursor\n```").is_empty());
