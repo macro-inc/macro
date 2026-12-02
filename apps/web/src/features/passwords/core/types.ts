@@ -1,4 +1,3 @@
-import type { PasswordCredentialUse } from '@service-storage/generated/schemas/passwordCredentialUse';
 import { PASSWORD_KINDS } from './kinds';
 
 export type PasswordKind =
@@ -35,8 +34,15 @@ export type PasswordItem = {
   updatedAt: string;
   lastUsedAt: string | null;
 };
-/** Hosts an agent may send the item's value to, and how it is sent. */
-export type { PasswordCredentialUse } from '@service-storage/generated/schemas/passwordCredentialUse';
+/**
+ * Hosts an agent may send the item's value to, and how it is sent. Mapped from
+ * the vault's `PasswordCredentialUse` in the source, which fails to compile if
+ * the two drift.
+ */
+export type PasswordCredentialUse = {
+  hosts: string[];
+  scheme: 'bearer' | { header: string };
+};
 export type PasswordValues = {
   username: string;
   password: string;
