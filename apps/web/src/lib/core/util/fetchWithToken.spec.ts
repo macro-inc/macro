@@ -665,6 +665,28 @@ describe('session refresh while signing out', () => {
     expect(refreshCalls()).toBe(2);
   });
 
+  test('waits for a refresh a login reset detached', async () => {
+    const response = deferred<Response>();
+    mockFetch
+      .mockReturnValueOnce(response.promise)
+      .mockResolvedValue(jsonResponse(200));
+    const detached = fetchToken();
+    // A login completing: the shared promise is dropped, the request is not.
+    unsetTokenPromise();
+    let suspended = false;
+    const suspending = (async () => {
+      await suspendSessionRefresh();
+      suspended = true;
+    })();
+    await tick();
+    expect(suspended).toBe(false);
+
+    response.resolve(jsonResponse(200));
+    await detached;
+    await suspending;
+    expect(suspended).toBe(true);
+  });
+
   test('still refreshes once for the sign-out itself', async () => {
     mockFetch.mockResolvedValue(jsonResponse(200));
     await suspendSessionRefresh();

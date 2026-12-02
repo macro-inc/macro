@@ -49,6 +49,11 @@ let refreshGeneration = 0;
 // back on the device.
 let signingOut = false;
 
+// Every refresh request not yet settled, including those a reset detached
+// from tokenPromise: any of them can still set cookies, so a sign-out waits
+// for all of them.
+const refreshesInFlight = new Set<Promise<TokenResult>>();
+
 function signingOutResult(): TokenResult {
   // Transient, so no caller treats it as an expired session or latches it.
   return err([{ code: 'NETWORK_ERROR', message: 'Signing out' }]);
@@ -210,11 +215,15 @@ async function requestRefresh(
 }
 
 async function refreshSession(generation: number): Promise<TokenResult> {
+  let refresh: Promise<TokenResult> | undefined;
   try {
-    return await Telemetry.span('auth.refresh', (span) =>
+    refresh = Telemetry.span('auth.refresh', (span) =>
       requestRefresh(span, generation)
     );
+    refreshesInFlight.add(refresh);
+    return await refresh;
   } finally {
+    if (refresh) refreshesInFlight.delete(refresh);
     // The span's operation is async, so even a setup failure lands here after
     // fetchToken has assigned tokenPromise and cannot leave it poisoned.
     if (generation === refreshGeneration) tokenPromise = null;
@@ -290,14 +299,15 @@ export function unsetTokenPromise() {
 }
 
 /**
- * Stops session refreshes for a sign-out and settles once a refresh already
- * under way has (within REFRESH_TIMEOUT_MS). Every later refresh fails as
+ * Stops session refreshes for a sign-out and settles once every refresh
+ * already under way has (each within REFRESH_TIMEOUT_MS), including one a
+ * login's reset detached from the shared promise. Every later refresh fails as
  * transient until `resumeSessionRefresh`; the page leaves or reloads after a
  * sign-out, so only a sign-out that fails resumes them.
  */
 export async function suspendSessionRefresh(): Promise<void> {
   signingOut = true;
-  if (tokenPromise) await tokenPromise;
+  await Promise.allSettled(refreshesInFlight);
 }
 
 export function resumeSessionRefresh(): void {
