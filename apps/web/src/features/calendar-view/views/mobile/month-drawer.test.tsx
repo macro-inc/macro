@@ -10,10 +10,25 @@ import type { CalendarPeriodView } from '@app/features/calendar/types';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { addDays, startOfWeek } from 'date-fns';
 import { createSignal } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MonthDrawer } from './month-drawer';
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.stubGlobal('scrollTo', vi.fn());
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function renderDrawer(view: CalendarPeriodView, initialDate: Date) {
   const [date, setDate] = createSignal(initialDate);
