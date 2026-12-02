@@ -698,8 +698,9 @@ non-modal and fail without their guard, plus the month picker and a modal
 menu like Booking links:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts menus.browser.e2e.ts`.
 The composer suite (`composer.browser.e2e.ts`, `?grid` puts the week beside
-the composer) checks the same for its date picker and guest picker: the click
-closes the picker and leaves the draft's title, dates and times alone.
+the composer) checks the same for its date picker, start time list, time zone
+list and guest picker: the click closes the picker and leaves the draft's
+title, dates and times alone.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a

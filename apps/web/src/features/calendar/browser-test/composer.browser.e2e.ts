@@ -359,13 +359,26 @@ test.describe('a click on empty grid time with a composer menu open', () => {
   const MENUS = [
     {
       name: 'the date picker',
-      dialog: 'Choose date range',
+      popup: (page: Page) =>
+        page.getByRole('dialog', { name: 'Choose date range' }),
       open: (composer: Locator) =>
         composer.getByRole('button', { name: 'Edit Event start date' }).click(),
     },
     {
+      name: 'the start time list',
+      popup: (page: Page) => page.getByRole('listbox'),
+      open: (composer: Locator) =>
+        composer.getByRole('combobox', { name: 'event start time' }).click(),
+    },
+    {
+      name: 'the time zone list',
+      popup: (page: Page) => page.getByRole('listbox'),
+      open: (composer: Locator) =>
+        composer.getByRole('button', { name: 'Time zone' }).click(),
+    },
+    {
       name: 'the guest picker',
-      dialog: 'Guests',
+      popup: (page: Page) => page.getByRole('dialog', { name: 'Guests' }),
       open: async (composer: Locator) => {
         await composer.getByRole('button', { name: /Add guests/ }).click();
         await composer
@@ -388,15 +401,15 @@ test.describe('a click on empty grid time with a composer menu open', () => {
       const when = await whenOf(composer);
       expect(when.length).toBeGreaterThan(0);
       await menu.open(composer);
-      const dialog = page.getByRole('dialog', { name: menu.dialog });
-      await expect(dialog).toBeVisible();
+      const popup = menu.popup(page);
+      await expect(popup).toBeVisible();
       const created = page
         .getByRole('list', { name: 'New events' })
         .getByRole('listitem');
       const slot = await emptyTime(page);
 
       await page.mouse.click(slot.x, slot.y);
-      await expect(dialog).toBeHidden();
+      await expect(popup).toBeHidden();
       await expect(composer.getByLabel('Title')).toHaveValue('Planning');
       expect(await whenOf(composer)).toEqual(when);
       await expect(created).toHaveCount(0);

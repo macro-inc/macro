@@ -44,9 +44,9 @@ const WEEK = createCalendarOccurrenceQueryRange(
   new Date(2030, 0, 8)
 );
 
-// `?grid` puts that week beside the composer as a selectable grid, wired as
-// the calendar page wires it: a selection the dismissing press armed is
-// dropped, and any other replaces the open draft with a new event there.
+// `?grid` puts that week beside the composer as a selectable grid: a
+// selection the dismissing press armed is dropped, and any other replaces the
+// open draft with a new event there, as a selection on the calendar page does.
 const showGrid = new URLSearchParams(location.search).has('grid');
 
 type Draft = {
