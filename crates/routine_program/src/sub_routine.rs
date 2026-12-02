@@ -115,7 +115,7 @@ pub enum InputKind {
     Boolean,
     /// A list of strings, such as ids.
     TextList,
-    /// Any JSON.
+    /// Any JSON but `null`.
     Json,
 }
 
@@ -140,7 +140,9 @@ impl InputKind {
             Self::TextList => value
                 .as_array()
                 .is_some_and(|items| items.iter().all(Value::is_string)),
-            Self::Json => true,
+            // A stored `null` reads back as no value at all, so it is never
+            // one: an input left out takes its default instead.
+            Self::Json => !value.is_null(),
         }
     }
 
@@ -150,7 +152,7 @@ impl InputKind {
             Self::Number => "a number",
             Self::Boolean => "true or false",
             Self::TextList => "a list of text",
-            Self::Json => "JSON",
+            Self::Json => "JSON other than null",
         }
     }
 }

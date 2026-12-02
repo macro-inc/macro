@@ -223,3 +223,61 @@ fn inputs_with_defaults_may_be_left_out_of_a_spawn() {
         "check_replies: RoutineSubRoutine<{ inputs?: { threadId?: string; days?: number } }>"
     ));
 }
+
+#[test]
+fn a_json_input_is_never_null() {
+    let mut definition = check_replies();
+    definition["inputs"] = json!([{ "name": "payload", "type": "json" }]);
+    let program = parent(json!([definition]));
+    let definition = program.sub_routine("check_replies").unwrap();
+    // A stored null reads back as no value, so a spawn can't give one.
+    assert_eq!(
+        definition
+            .spawn(json!({ "payload": null }).as_object().unwrap())
+            .unwrap_err()
+            .to_string(),
+        "sub-routine `check_replies` input `payload` must be JSON other than null"
+    );
+    let spawned = definition
+        .spawn(json!({ "payload": { "a": [1] } }).as_object().unwrap())
+        .unwrap();
+    // What it was given survives being stored and read back.
+    let stored = RoutineProgram::from_task(&serde_json::to_value(&spawned).unwrap()).unwrap();
+    stored.validate().unwrap();
+    assert_eq!(
+        serde_json::Value::Object(stored.input_values()),
+        json!({ "payload": { "a": [1] } })
+    );
+}
+
+#[test]
+fn a_routine_and_its_sub_routines_hold_at_most_the_checkers_code_steps() {
+    let code = |n: usize| -> Vec<serde_json::Value> {
+        (0..n)
+            .map(|i| {
+                json!({
+                    "type": "code",
+                    "title": format!("Step {i}"),
+                    "source": "export async function main() {}",
+                })
+            })
+            .collect()
+    };
+    let program = |parent: usize, each: usize| {
+        let definitions: Vec<_> = (0..2)
+            .map(|d| {
+                let mut definition = check_replies();
+                definition["id"] = json!(format!("child_{d}"));
+                definition["steps"] = json!(code(each));
+                definition
+            })
+            .collect();
+        RoutineProgram::from_task(&json!({ "steps": code(parent), "sub_routines": definitions }))
+            .unwrap()
+    };
+    program(20, 10).validate().unwrap();
+    assert_eq!(
+        program(21, 10).validate().unwrap_err(),
+        ProgramError::TooManyCodeSteps
+    );
+}

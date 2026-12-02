@@ -39,6 +39,9 @@ pub mod limits {
     pub const MAX_SENTENCE_CHARS: usize = 300;
     /// Sub-routines one routine defines.
     pub const MAX_SUB_ROUTINES: usize = 10;
+    /// Code steps a routine and its sub-routines hold between them: saving
+    /// type-checks them together, and the checker takes at most this many.
+    pub const MAX_CHECKED_CODE_STEPS: usize = 40;
     /// Characters in a sub-routine's name.
     pub const MAX_SUB_ROUTINE_NAME_CHARS: usize = 120;
     /// Characters in a sub-routine's description.
@@ -130,6 +133,11 @@ pub enum ProgramError {
     /// Too many sub-routines.
     #[error("a routine can define at most {MAX_SUB_ROUTINES} sub-routines")]
     TooManySubRoutines,
+    /// Too many code steps across a routine and its sub-routines.
+    #[error(
+        "a routine and its sub-routines can have at most {MAX_CHECKED_CODE_STEPS} code steps between them"
+    )]
+    TooManyCodeSteps,
     /// Two sub-routines with the same id.
     #[error("sub-routine id `{0}` is used twice")]
     DuplicateSubRoutine(SubRoutineId),
@@ -196,14 +204,30 @@ impl RoutineProgram {
         }
         // A spawned routine holds every input's value.
         inputs(&self.inputs, true)?;
-        sub_routines(&self.sub_routines)
+        sub_routines(&self.steps, &self.sub_routines)
     }
 }
 
 /// Each sub-routine follows a routine's rules, under a distinct id.
-fn sub_routines(definitions: &[SubRoutineDefinition]) -> Result<(), ProgramError> {
+fn sub_routines(
+    parent_steps: &[Step],
+    definitions: &[SubRoutineDefinition],
+) -> Result<(), ProgramError> {
     if definitions.len() > MAX_SUB_ROUTINES {
         return Err(ProgramError::TooManySubRoutines);
+    }
+    let code_steps = |steps: &[Step]| {
+        steps
+            .iter()
+            .filter(|step| matches!(step, Step::Code(_)))
+            .count()
+    };
+    let defined: usize = definitions
+        .iter()
+        .map(|definition| code_steps(&definition.steps))
+        .sum();
+    if defined > 0 && code_steps(parent_steps) + defined > MAX_CHECKED_CODE_STEPS {
+        return Err(ProgramError::TooManyCodeSteps);
     }
     let mut ids = HashSet::new();
     for definition in definitions {
