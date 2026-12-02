@@ -93,6 +93,13 @@ export const SCENARIOS = [
       'The team pays for this seat; billing controls belong to the owner.',
   },
   {
+    id: 'free-team-owner',
+    group: 'Teams',
+    title: 'Free team owner upgrading',
+    description:
+      'A free team of four. Upgrading buys a seat for every member and moves the whole team to the plan.',
+  },
+  {
     id: 'team-owner',
     group: 'Teams',
     title: 'Mixed-plan team owner',
@@ -173,6 +180,9 @@ export type BillingSimulation = {
   autoReload: AutoReloadSettings;
   reloadSuspended: boolean;
   reloadSpentCents: number;
+  /** Billable members of the viewer's team, when the scenario counts them.
+   * A free team's upgrade buys one seat per member. */
+  teamSeats?: number;
 };
 
 export function parseScenario(value: string | null): ScenarioId {
@@ -286,6 +296,14 @@ export function createScenario(scenario: ScenarioId): BillingSimulation {
       tier: 'max',
       role: 'member',
       usedCents: 12_000,
+    }))
+    .with('free-team-owner', () => ({
+      ...state,
+      tier: 'free',
+      interval: undefined,
+      role: 'owner',
+      usedCents: 45,
+      teamSeats: 4,
     }))
     .with('team-owner', () => teamOwner)
     .with('team-owner-exhausted', () => ({

@@ -31,7 +31,7 @@ timeline exposes the same state and also offers **Cancel scheduled change**.
 
 ## Other states and actions
 
-The 20 presets cover Free/Pro/Max (Business shares Max's code paths), a scheduled cancellation, exhausted
+The 21 presets cover Free/Pro/Max (Business shares Max's code paths), a scheduled cancellation, exhausted
 allowances, prepaid credits, paused reloads, spending limits, payment failures,
 team members and owners, unlimited access, loading, errors, and pre-launch UI.
 Controls advance time, change the usage percentage and credit balance, and
@@ -62,6 +62,15 @@ can still collect, consume the cap; manual credit purchases do not. The notice
 also appears when the remaining cap cannot fund the $0.50 minimum reload.
 A limit-reached state does not imply existing credits or the included allowance
 are exhausted. Older backends without budget facts show no cap notice.
+
+## Upgrade a free team
+
+Choose **Free team owner upgrading**. The owner of a free team of four sees
+the plan cards with `per seat / month` prices and the note that the upgrade
+covers the whole team. **Get Pro** (or Business or Max, after the billing-cycle
+dialog) opens the simulated checkout, which lists the seats it buys: one per
+member, as Stripe Checkout shows the quantity in the live app. **Complete
+simulation** moves the whole team to that plan.
 
 ## Team credit controls
 

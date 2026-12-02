@@ -19,7 +19,13 @@ import { fixtureSnapshot } from './queries/fixture-snapshot';
 export type LabSurface = 'billing' | 'usage';
 export type LabPayment =
   | { kind: 'credits'; amountCents: number }
-  | { kind: 'subscription'; tier: PaidPlanTier; interval: BillingInterval }
+  | {
+      kind: 'subscription';
+      tier: PaidPlanTier;
+      interval: BillingInterval;
+      /** One per billable member when a team owner upgrades. */
+      seats: number;
+    }
   | { kind: 'methods' };
 
 const defaultSurface = (scenario: ScenarioId): LabSurface =>
@@ -113,17 +119,24 @@ export function createBillingLab(initial: ScenarioId) {
         : state().role === 'owner'
           ? 'owner'
           : 'member',
-    teamSeatDescription: () =>
-      state().role === 'owner'
-        ? '4 users • 3 Pro seats, 1 Max seat'
-        : undefined,
+    teamSeatDescription: () => {
+      const { role, teamSeats, tier } = state();
+      if (role !== 'owner') return undefined;
+      if (!teamSeats) return '4 users • 3 Pro seats, 1 Max seat';
+      return `${teamSeats} users • ${teamSeats} ${PLAN_BY_TIER[tier].name} seats`;
+    },
     billedThroughTeam: () => state().role === 'member',
     isOwnerOrSolo: () => state().role !== 'member',
     canManageSubscription: () => state().role !== 'member',
     canChangePlan: () => state().role !== 'member',
     changingPlan: pending,
     checkout: (tier, interval) =>
-      startBillingPayment({ kind: 'subscription', tier, interval }),
+      startBillingPayment({
+        kind: 'subscription',
+        tier,
+        interval,
+        seats: state().role === 'owner' ? (state().teamSeats ?? 1) : 1,
+      }),
     manage: () => startBillingPayment({ kind: 'methods' }),
     openTeamSettings: () =>
       record('Team settings navigation requested (simulated)'),
@@ -293,7 +306,9 @@ export function createBillingLab(initial: ScenarioId) {
         if (selected.kind === 'subscription')
           update(
             (value) => changePlan(value, selected.tier, selected.interval),
-            'Simulated subscription activated'
+            selected.seats > 1
+              ? `Team upgraded: ${selected.seats} ${PLAN_BY_TIER[selected.tier].name} seats, one per member`
+              : 'Simulated subscription activated'
           );
         if (selected.kind === 'methods')
           update(

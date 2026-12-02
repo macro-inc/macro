@@ -142,6 +142,7 @@ describe('billing lab actions', () => {
       kind: 'subscription',
       tier: 'business',
       interval: 'year',
+      seats: 1,
     });
     const complete = free.completePayment();
     await vi.runAllTimersAsync();
@@ -177,5 +178,39 @@ describe('billing lab actions', () => {
     expect(lab.cycleDialogPlan()).toBe('business');
     lab.selectScenario('free');
     expect(lab.cycleDialogPlan()).toBeNull();
+  });
+
+  it('upgrades a free team by buying a seat for every member', async () => {
+    const lab = createBillingLab('free-team-owner');
+    expect(lab.surface()).toBe('billing');
+    expect(lab.billing.hasPaid()).toBe(false);
+    expect(lab.billing.teamRole()).toBe('owner');
+    const checkout = lab.billing.checkout('business', 'month');
+    await vi.runAllTimersAsync();
+    await checkout;
+    expect(lab.payment()).toEqual({
+      kind: 'subscription',
+      tier: 'business',
+      interval: 'month',
+      seats: 4,
+    });
+    const complete = lab.completePayment();
+    await vi.runAllTimersAsync();
+    await complete;
+    expect(lab.state().tier).toBe('business');
+    expect(lab.billing.teamSeatDescription()).toBe(
+      '4 users • 4 Business seats'
+    );
+    expect(lab.notice()).toBe(
+      'Team upgraded: 4 Business seats, one per member'
+    );
+  });
+
+  it('buys one seat for a person without a team', async () => {
+    const lab = createBillingLab('free');
+    const checkout = lab.billing.checkout('premium', 'month');
+    await vi.runAllTimersAsync();
+    await checkout;
+    expect(lab.payment()).toMatchObject({ kind: 'subscription', seats: 1 });
   });
 });

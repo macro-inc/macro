@@ -8,11 +8,15 @@ import { createSignal, For, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { AiUsageLimitDialogView } from '../../paywall/components/ai-usage-limit-dialog';
 import { BillingCycleDialog } from '../../paywall/components/billing-cycle-dialog';
-import { PLAN_BY_TIER } from '../../paywall/plans';
+import { PLAN_BY_TIER, planPriceAt } from '../../paywall/plans';
 import { BillingSettingsView } from '../../settings/views/billing-settings';
 import { formatCreditBalance } from '../../usage/core/usage';
 import { UsageSettingsView } from '../../usage/views/usage-settings';
-import { SCENARIOS, type ScenarioId } from '../core/billing-simulation';
+import {
+  type BillingSimulation,
+  SCENARIOS,
+  type ScenarioId,
+} from '../core/billing-simulation';
 import type { BillingLab, LabPayment } from '../create-billing-lab';
 
 function ControlSection(props: { title: string; children: JSX.Element }) {
@@ -40,6 +44,12 @@ function Metric(props: { label: string; value: string; detail: string }) {
   );
 }
 
+function teamPlanDetail(state: BillingSimulation): string {
+  if (!state.teamSeats) return '4 seats • mixed plans';
+  if (state.tier === 'free') return `${state.teamSeats} members, all free`;
+  return `${state.teamSeats} ${PLAN_BY_TIER[state.tier].name} seats`;
+}
+
 function PaymentSummary(props: { payment: LabPayment }) {
   return (
     <p>
@@ -49,11 +59,15 @@ function PaymentSummary(props: { payment: LabPayment }) {
           (payment) =>
             `Add ${formatCreditBalance(payment.amountCents)} in usage credits`
         )
-        .with(
-          { kind: 'subscription' },
-          (payment) =>
-            `Start a ${PLAN_BY_TIER[payment.tier].name} subscription (${payment.interval === 'year' ? 'billed annually' : 'billed monthly'})`
-        )
+        .with({ kind: 'subscription' }, (payment) => {
+          const name = PLAN_BY_TIER[payment.tier].name;
+          const billed =
+            payment.interval === 'year' ? 'billed annually' : 'billed monthly';
+          if (payment.seats === 1)
+            return `Start a ${name} subscription (${billed})`;
+          const price = planPriceAt(payment.tier, payment.interval);
+          return `Start a ${name} subscription for the whole team: ${payment.seats} seats × $${price} = $${payment.seats * price} / month (${billed})`;
+        })
         .with(
           { kind: 'methods' },
           () =>
@@ -233,7 +247,7 @@ export function BillingLabView(props: {
                   lab.state().role === 'member'
                     ? 'Paid by team'
                     : lab.state().role === 'owner'
-                      ? '4 seats • mixed plans'
+                      ? teamPlanDetail(lab.state())
                       : 'Personal subscription'
                 }
               />
