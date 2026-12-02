@@ -147,7 +147,12 @@ async fn an_unmet_condition_names_the_item_it_read() {
     );
 
     let verdict = gate
-        .check(&user(), &authorized(), &questions(&["Is this an invoice?"]), usage())
+        .check(
+            &user(),
+            &authorized(),
+            &questions(&["Is this an invoice?"]),
+            usage(),
+        )
         .await
         .unwrap();
 
