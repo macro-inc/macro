@@ -1,4 +1,4 @@
-import { formatLocale, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { agentInitial } from '@core/user/agent-initial';
@@ -12,11 +12,7 @@ import { Match, Show, Switch } from 'solid-js';
 import { openBilling } from '../notifications/computer-setup-toast';
 import { useCanInviteAgents } from '../settings/primitives/can-invite-agents';
 import type { ConfirmComputer } from './components/confirm-step';
-import {
-  agentComputerOffer,
-  COMPUTER_CENTS_PER_AWAKE_MINUTE,
-  formatPerMinute,
-} from './core/pricing';
+import { agentComputerOffer } from './core/pricing';
 import { createAgentCreator } from './primitives/create-agent-creator';
 import { createAgentCreatorDraft } from './primitives/creator-draft';
 import { AgentCreator } from './views/agent-creator';
@@ -96,8 +92,6 @@ function ProductionAgentCreator(props: { teamId: string }) {
       return offers.data.card ?? null;
     },
     initialOf: agentInitial,
-    perMinute: () =>
-      formatPerMinute(COMPUTER_CENTS_PER_AWAKE_MINUTE, formatLocale()),
   };
 
   return (

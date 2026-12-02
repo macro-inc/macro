@@ -669,7 +669,7 @@ test('Invite Agent: a name, then Confirm, and Add agent lands in its DM, setting
   await expectStep(page, testInfo, 'Confirm', 2);
   await expect(creator).toContainText('4 vCPU · 8 GB · 100 GB');
   await expect(creator).toContainText('API prices, per token');
-  await expect(creator).toContainText('$0.0035/min');
+  await expect(creator).toContainText('Per minute, while awake');
   await expect(creator.locator('[data-agent-card]')).toHaveText(
     'Visa •••• 4242'
   );
@@ -690,9 +690,9 @@ test('Invite Agent: a name, then Confirm, and Add agent lands in its DM, setting
   const setup = dm.locator('[data-agent-dm-setup]');
   await expect(setup).toContainText('Setting up Ada');
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Setting up');
-  await expect(setup.locator('[data-setup-stage="hello"]')).toHaveText(
-    'Says hello'
-  );
+  await expect(
+    setup.getByRole('listitem').filter({ hasText: 'Says hello' })
+  ).toBeVisible();
   // The panel says it, so the banner above the composer doesn't.
   await expect(dm.locator('[data-agent-dm-status]')).toHaveCount(0);
   await screenshot(page, testInfo, 'dm-setting-up-after-add');

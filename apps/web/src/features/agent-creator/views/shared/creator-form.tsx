@@ -16,7 +16,6 @@ export type AgentCreatorModel = {
   creator: AgentCreator;
   computer: () => ConfirmComputer;
   card: () => PaymentCard | null | undefined;
-  perMinute: () => string;
   /** The letter an agent's avatar draws for its name. */
   initialOf: (name: string) => string;
 };
@@ -64,7 +63,6 @@ export function CreatorForm(props: {
           name={creator().state.name}
           initial={props.model.initialOf(creator().state.name.trim())}
           computer={props.model.computer()}
-          perMinute={props.model.perMinute()}
           card={props.model.card()}
           onUpdateCard={creator().updateCard}
           notice={

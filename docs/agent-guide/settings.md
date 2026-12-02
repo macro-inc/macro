@@ -298,8 +298,8 @@ their two initials.
 **Confirm** shows the agent's name, its one **Computer** (no sizes: the
 first size on sale from `GET /team/computers/purchase-offers`, sent as the
 invite's `size` until the server ignores it), "4 vCPU · 8 GB · 100 GB", the
-prices (**Model usage** at API prices per token; **Computer, while awake**
-$0.0035/min), and **Pay with** the team's card from the same response
+prices (**Model usage** at API prices per token; **Computer time** per
+minute while awake, with no number until the backend serves the rate), and **Pay with** the team's card from the same response
 ("Visa •••• 4242", or "No card on file") with **Update card**. **Update
 card** opens Settings → Billing and keeps the name and step in the tab's
 sessionStorage, so the next creator for that team opens where it was left

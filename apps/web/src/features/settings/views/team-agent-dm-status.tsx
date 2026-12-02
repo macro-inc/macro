@@ -7,19 +7,22 @@ import { useChannelParticipants } from '@channel/use-channel-participants';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { isAgentAccount, tryMacroId } from '@core/user';
-import { agentInitial } from '@core/user/agent-initial';
 import { fireAndForget } from '@core/util/fireAndForget';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { useComputersQuery } from '@queries/computers/computers';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import { useRemoveTeamAgentMutation } from '@queries/team-agents/team-agents';
+import type { ComputerStatus } from '@service-auth/computers';
 import type { TeamAgent } from '@service-auth/team-agents';
-import { Avatar, Button, ConfirmDialog, cn, Spinner } from '@ui';
+import { Button, ConfirmDialog, cn, Spinner } from '@ui';
+import { EmptyStatePanel } from '@ui/components/EmptyStatePanel';
 import { createSignal, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { openBilling } from '../../notifications/computer-setup-toast';
-import { AgentSetupSteps } from '../components/agent-setup-steps';
+import { SetupProgressList } from '../computers/components/setup-progress-header';
+import { useSetupElapsed } from '../computers/primitives/setup-elapsed';
 import {
+  type AgentSetupStage,
   agentSetupStages,
   type TeamAgentRunState,
   teamAgentComputer,
@@ -348,77 +351,86 @@ function SetupPanelBody(props: { agent: TeamAgent; state: NotRunning }) {
       .exhaustive();
 
   return (
-    <div
-      data-agent-dm-setup={props.state}
-      class="flex min-h-0 grow flex-col items-center overflow-y-auto px-6"
-    >
-      <div class="basis-0 grow" />
-      <div class="flex w-full max-w-sm flex-col items-center gap-5 py-8">
-        <Avatar
-          size="lg"
-          class="size-16 bg-surface text-xl text-ink ring ring-edge-muted"
-        >
-          <Avatar.Fallback>{agentInitial(name())}</Avatar.Fallback>
-        </Avatar>
-        <div class="flex flex-col items-center gap-1.5 text-center">
-          <h2 class="text-lg font-semibold text-ink text-balance">{title()}</h2>
-          <p role="status" class="text-sm text-ink-muted text-balance">
+    <div data-agent-dm-setup={props.state} class="flex min-h-0 grow flex-col">
+      <EmptyStatePanel
+        centered
+        title={title()}
+        description={
+          <>
             {body()}
-          </p>
-          <Show when={props.state === 'payment_declined' && buyAgain.problem()}>
-            {(problem) => (
-              <p class="text-sm text-ink-muted">
-                {buyAgainProblemText(problem(), name())}
-              </p>
-            )}
+            <Show
+              when={props.state === 'payment_declined' && buyAgain.problem()}
+            >
+              {(problem) => (
+                <span class="block">
+                  {buyAgainProblemText(problem(), name())}
+                </span>
+              )}
+            </Show>
+          </>
+        }
+        descriptionClass="text-balance"
+        topSpacerClass="basis-0 mobile:basis-0 grow"
+        class="min-h-0 px-6 @4xl:px-6"
+      >
+        <div class="flex w-full flex-col items-center gap-5 text-left">
+          <Show when={props.state !== 'payment_declined'}>
+            <div class="w-full max-w-xs">
+              <Show
+                when={computer()}
+                fallback={
+                  <SetupProgressList stages={stages()} elapsed={undefined} />
+                }
+              >
+                {(bought) => (
+                  <TimedSetupList computer={bought()} stages={stages()} />
+                )}
+              </Show>
+            </div>
+          </Show>
+          <Show when={isAdmin()}>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <Show when={props.state === 'setup_failed'}>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={retry.pending()}
+                  onClick={() =>
+                    fireAndForget(retry.run(props.agent), 'team-agent.retry')
+                  }
+                >
+                  {t('teamAgents.retrySetup')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setConfirmRemove(true)}
+                >
+                  {t('teamAgents.remove')}
+                </Button>
+              </Show>
+              <Show when={props.state === 'payment_declined'}>
+                <Button size="sm" variant="secondary" onClick={openBilling}>
+                  {t('teamAgents.updateCard')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={buyAgain.pending()}
+                  onClick={() =>
+                    fireAndForget(
+                      buyAgain.run(props.agent),
+                      'team-agent.buy_computer'
+                    )
+                  }
+                >
+                  {t('teamAgents.tryAgain')}
+                </Button>
+              </Show>
+            </div>
           </Show>
         </div>
-        <Show when={props.state !== 'payment_declined'}>
-          <AgentSetupSteps stages={stages()} />
-        </Show>
-        <Show when={isAdmin()}>
-          <div class="flex flex-wrap items-center justify-center gap-2">
-            <Show when={props.state === 'setup_failed'}>
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={retry.pending()}
-                onClick={() =>
-                  fireAndForget(retry.run(props.agent), 'team-agent.retry')
-                }
-              >
-                {t('teamAgents.retrySetup')}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setConfirmRemove(true)}
-              >
-                {t('teamAgents.remove')}
-              </Button>
-            </Show>
-            <Show when={props.state === 'payment_declined'}>
-              <Button size="sm" variant="secondary" onClick={openBilling}>
-                {t('teamAgents.updateCard')}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={buyAgain.pending()}
-                onClick={() =>
-                  fireAndForget(
-                    buyAgain.run(props.agent),
-                    'team-agent.buy_computer'
-                  )
-                }
-              >
-                {t('teamAgents.tryAgain')}
-              </Button>
-            </Show>
-          </div>
-        </Show>
-      </div>
-      <div class="basis-0 grow-[2]" />
+      </EmptyStatePanel>
       <ConfirmDialog
         open={confirmRemove()}
         onOpenChange={setConfirmRemove}
@@ -440,4 +452,13 @@ function SetupPanelBody(props: { agent: TeamAgent; state: NotRunning }) {
       />
     </div>
   );
+}
+
+/** The setup list with how long the computer's current step has taken. */
+function TimedSetupList(props: {
+  computer: ComputerStatus;
+  stages: readonly AgentSetupStage[];
+}) {
+  const elapsed = useSetupElapsed(() => props.computer);
+  return <SetupProgressList stages={props.stages} elapsed={elapsed()} />;
 }

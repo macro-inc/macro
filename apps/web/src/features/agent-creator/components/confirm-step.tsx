@@ -29,8 +29,6 @@ export function ConfirmStep(props: {
   /** The letter the agent's avatar draws. */
   initial: string;
   computer: ConfirmComputer;
-  /** The computer's price per awake minute, formatted. */
-  perMinute: string;
   /** The team's card; `null` with none on file, `undefined` while loading. */
   card: PaymentCard | null | undefined;
   onUpdateCard: () => void;
@@ -53,14 +51,9 @@ export function ConfirmStep(props: {
       </Card>
 
       <section class="flex flex-col gap-1">
-        <div class="flex flex-wrap items-baseline justify-between gap-x-3">
-          <h3 class="text-sm font-medium text-ink">
-            {t('agentCreator.computer')}
-          </h3>
-          <span class="text-xs text-ink-muted">
-            {t('agentCreator.computerWhileAwake')}
-          </span>
-        </div>
+        <h3 class="text-sm font-medium text-ink">
+          {t('agentCreator.computer')}
+        </h3>
         <Switch>
           <Match when={props.computer.kind === 'loading'}>
             <ListSkeleton.Bar class="h-4 w-48" />
@@ -116,10 +109,8 @@ export function ConfirmStep(props: {
           </div>
           <div class="flex items-baseline justify-between gap-3">
             <span class="text-ink">{t('agentCreator.computerUsage')}</span>
-            <span class="text-right text-ink tabular-nums">
-              {t('agentCreator.computerUsagePrice', {
-                price: props.perMinute,
-              })}
+            <span class="text-right text-ink">
+              {t('agentCreator.computerUsagePrice')}
             </span>
           </div>
           <p class="text-xs text-ink-muted">
