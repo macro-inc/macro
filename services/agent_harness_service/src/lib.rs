@@ -248,6 +248,18 @@ struct PendingHarnessWork {
 
 const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 
+/// TypeSafe's Jev at [`macro_service_urls::TypesafeApiUrl`], so a local stack
+/// can point it at a stand-in with `OVERRIDE_TYPESAFE_API_URL`.
+fn typesafe_jev(api_key: &str) -> anyhow::Result<jev::outbound::SystemOneJev> {
+    let url = macro_service_urls::TypesafeApiUrl::new()?;
+    jev::outbound::SystemOneJev::typesafe_at(api_key, url.as_ref()).with_context(|| {
+        format!(
+            "TypeSafe's API base {url} is unusable; check {}",
+            url.override_env_var_name()
+        )
+    })
+}
+
 fn macro_mcp_endpoint(base_url: &McpServiceUrl) -> Result<url::Url, url::ParseError> {
     // Append rather than Url::join("/mcp"), which would discard the gateway prefix.
     url::Url::parse(&format!("{}/mcp", base_url.trim_end_matches('/')))
@@ -410,7 +422,7 @@ pub async fn run() -> anyhow::Result<()> {
         config
             .typesafe_api_key
             .value()
-            .map(jev::outbound::SystemOneJev::typesafe)
+            .map(typesafe_jev)
             .transpose()?
             .map(|provider| jev::domain::JevClassifier::new(provider, recorder.clone())),
         universal_input::domain::temporal::WithTemporalExtraction::new(
@@ -467,7 +479,7 @@ pub async fn run() -> anyhow::Result<()> {
                 config
                     .typesafe_api_key
                     .value()
-                    .map(jev::outbound::SystemOneJev::typesafe)
+                    .map(typesafe_jev)
                     .transpose()?
                     .map(|provider| jev::domain::JevClassifier::new(provider, recorder.clone())),
             ),
@@ -1467,6 +1479,11 @@ pub async fn run() -> anyhow::Result<()> {
         redis.clone(),
     )
     .await?;
+    // Agent teammates' computers, woken for messages, mentions and mail.
+    let agent_waker = computer_operator
+        .clone()
+        .map(|operator| Arc::new(computers::agent_wake::CoalescedWaker::new(operator)));
+    let message_waker = agent_waker.clone();
     let computer_tasks = tokio_util::task::TaskTracker::new();
     // Watching and driving agents' screens; the hold below keeps an agent's
     // brain waiting while a person drives its computer.
@@ -2432,14 +2449,22 @@ pub async fn run() -> anyhow::Result<()> {
             .with_routine_sessions(routine_sessions)
             .with_conversations(conversations)
             .with_coding_agents(coding_agents)
-            .with_claude_access(match &computer_operator {
-                Some(operator) => computer_claude
+            .with_claude_access(match (&computer_operator, &agent_waker) {
+                (Some(operator), Some(agent_waker)) => computer_claude
                     .merge(computers::moves::router(
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
+                    .merge(computers::agent_wake::router(
+                        Arc::clone(agent_waker),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
+                    .merge(computers::next_wake::router(
+                        Arc::clone(operator),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
                     .merge(screen_router.unwrap_or_default()),
-                None => computer_claude,
+                _ => computer_claude,
             })
             .with_capabilities(capabilities)
             .with_voices(voices)
@@ -2614,7 +2639,7 @@ pub async fn run() -> anyhow::Result<()> {
     let trigger_classifier = config
         .typesafe_api_key
         .value()
-        .map(jev::outbound::SystemOneJev::typesafe)
+        .map(typesafe_jev)
         .transpose()
         .context("invalid TYPESAFE_API_KEY")?
         .map(|provider| Arc::new(jev::domain::JevClassifier::new(provider, recorder.clone())));
@@ -2662,6 +2687,26 @@ pub async fn run() -> anyhow::Result<()> {
             pull_request_archive_shutdown.cancel();
         }
     });
+
+    if let Some(agent_waker) = message_waker {
+        let agent_wake_shutdown = service_shutdown.clone();
+        let agent_wake_brokers = config.kafka_brokers.as_ref().to_owned();
+        let agent_wake_audience =
+            computers::agent_wake::messages::PgTeammateAudience::new(pool.clone());
+        tokio::spawn(async move {
+            if let Err(error) = computers::agent_wake::messages::run(
+                &agent_wake_brokers,
+                agent_wake_audience,
+                agent_waker,
+                agent_wake_shutdown.clone(),
+            )
+            .await
+            {
+                tracing::error!(error = ?error, "agent teammate wake consumer stopped");
+                agent_wake_shutdown.cancel();
+            }
+        });
+    }
 
     let egress_port = config.egress_port;
     let egress_shutdown = service_shutdown.clone();

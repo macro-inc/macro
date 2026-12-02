@@ -247,6 +247,10 @@ type ToolParserMap = {
     call: types.ImportFromAsana;
     response: types.TrackerImportResponse;
   };
+  ImportFromAttio: {
+    call: types.ImportFromAttio;
+    response: types.AttioImportResponse;
+  };
   ImportFromClickup: {
     call: types.ImportFromClickup;
     response: types.TrackerImportResponse;
@@ -846,6 +850,10 @@ const toolParserMap = {
   ImportFromAsana: {
     call: schemas.ImportFromAsana,
     response: schemas.TrackerImportResponse,
+  },
+  ImportFromAttio: {
+    call: schemas.ImportFromAttio,
+    response: schemas.AttioImportResponse,
   },
   ImportFromClickup: {
     call: schemas.ImportFromClickup,
@@ -1490,6 +1498,10 @@ type ToolDataMap = {
   ImportFromAsana: {
     call: types.ImportFromAsana;
     response: types.TrackerImportResponse;
+  };
+  ImportFromAttio: {
+    call: types.ImportFromAttio;
+    response: types.AttioImportResponse;
   };
   ImportFromClickup: {
     call: types.ImportFromClickup;

@@ -174,7 +174,8 @@ describe('relayHandler: brain routes', () => {
           authorization: `Bearer ${capability}`,
           'x-macro-agent-loop': 'main',
           'x-macro-invocation': '01a1fa00-0000-7000-8000-00000000c0de',
-          traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+          traceparent:
+            '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
           'content-type': 'application/json',
         },
         body: '{"model":"gpt-6.2-sol"}',

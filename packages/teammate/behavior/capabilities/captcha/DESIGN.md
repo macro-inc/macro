@@ -16,6 +16,7 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ one `opencode run` (Kimi K
 | ------------- | -------------------------------------------------------------------------------------------- |
 | `detect.ts`   | Which check a page shows, from facts read off it. Pure.                                      |
 | `page.ts`     | The page side over CDP: read the facts, inject the token, run the widget's callback (`data-callback`, or reCAPTCHA's own `___grecaptcha_cfg` for a widget rendered from script), settle. |
+| `isolated.ts` | Runs a reading in a DevTools isolated world, with built-ins the page can't rewrite. Every reading that decides what a check is, or whether it is gone, goes through it. |
 | `brain.ts`    | The harness's solve route, through the relay; its answers are parsed, refusals are values.   |
 | `solve.ts`    | One solve start to finish, and the observed outcome.                                         |
 | `mcp.ts`      | The solver's stdio MCP server; it appends each attempt's outcome to the run's record file.   |
@@ -47,3 +48,11 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ one `opencode run` (Kimi K
   refused start says nothing: nobody waited. No task running (a shell): nobody is told.
 - **Spans:** `captcha.solve_captcha` and `captcha.solve`, with the kind, host, outcome, evidence
   and CapSolver task id. Never the token, site key, path or query.
+- **Read where the page can't lie.** The facts `detect` reads (widgets, markers, scripts, title)
+  and the count of fields holding the token are read in a DevTools isolated world (`isolated.ts`),
+  whose `querySelectorAll`, `getAttribute`, `value` and `document.title` are its own: a page that
+  rewrites its built-ins can't make its widget look gone. The frame list is the browser's own, and a
+  check whose own frame is still listed isn't gone, whatever its DOM says. "Navigated" means a new
+  document loaded (the main frame's loader changed), never a `pushState`. The page still owns its
+  DOM: a widget with no frame of its own (bare markup) that the page removes reads as gone. Filling
+  the fields and running the callback stay in the page's world: the callback is the page's own.

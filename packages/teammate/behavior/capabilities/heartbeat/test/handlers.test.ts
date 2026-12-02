@@ -9,7 +9,7 @@ import {
   scheduler,
 } from '@macro-inc/muppet/utilities/schedules';
 import { budgeted, fileLedger, recordSpend } from '../../../agent/budget.ts';
-import { passthrough, type Trace } from '../../../agent/claude.ts';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { config as makeConfig } from '../../../context/config.ts';
 import { memoryCredentials } from '../../../context/credentials.ts';
 import type { Base } from '../../../context/index.ts';
@@ -21,6 +21,7 @@ import { heartbeatHandlers } from '../../../events/handlers/heartbeat.ts';
 import { logs, paths } from '../config.ts';
 import type { HeartbeatContext } from '../context.ts';
 import { heartbeatCapabilities } from '../index.ts';
+import { lateRequest } from '../prompt.ts';
 import { tick } from '../schedules.ts';
 
 const root = '/agent';
@@ -170,11 +171,15 @@ const setup = (trace: Trace = passthrough) => {
     for (let turn = 0; turn < 50; turn += 1)
       await new Promise<void>((resolve) => setImmediate(resolve));
   };
-  const fire = async (name: string, data?: Fired['data']): Promise<void> => {
+  const fire = async (
+    name: string,
+    data?: Fired['data'],
+    when: Pick<Fired, 'due' | 'late'> = { due: '2026-11-09T15:00:00Z' }
+  ): Promise<void> => {
     await settle();
     await firings.push({
       name,
-      due: '2026-11-09T15:00:00Z',
+      ...when,
       ...(data === undefined ? {} : { data }),
     });
   };
@@ -357,6 +362,35 @@ test('schedules that say what they do: a line to the owner, a wake, a watch; oth
   await box.stop();
 });
 
+test('a schedule that fired late says so, and how late, in its wake or its line', async () => {
+  const box = setup();
+  await box.schedules.set('remind', { at: '2026-11-09T11:40:00Z' });
+  await box.schedules.set('nudge', { at: '2026-11-09T11:40:00Z' });
+  const late = { due: '2026-11-09T11:40:00Z', late: true } as const;
+
+  await box.fire('remind', { wake: 'call the dentist' }, late);
+  await box.fire('nudge', { dmOwner: 'the twilio thing' }, late);
+  await box.settle();
+  expect(box.wakes.map(({ request }) => request)).toEqual([
+    lateRequest({
+      request: 'call the dentist',
+      due: '2026-11-09T11:40:00Z',
+      now: Temporal.Instant.from('2026-11-09T15:00:00Z'),
+    }),
+  ]);
+  expect(box.wakes[0]?.request).toContain(
+    'It was due at 2026-11-09T11:40:00Z, and it is 2026-11-09T15:00:00Z now: 3h20m late'
+  );
+  expect(box.sent).toEqual([
+    `${owner}: (Late: this was due at 2026-11-09T11:40:00Z, 3h20m ago.)\n\nthe twilio thing`,
+  ]);
+  expect(await box.logged(logs.schedules)).toContainEqual(
+    expect.objectContaining({ name: 'remind', late: true })
+  );
+  box.wakes[0]?.end({ kind: 'done', reply: '' });
+  await box.stop();
+});
+
 /** A trace that records each span: its name, the parent it was given, and what was set on it. */
 const recordingTrace = () => {
   const spans: {
@@ -378,13 +412,12 @@ const recordingTrace = () => {
   return { trace, spans };
 };
 
-test('a task, or a check on one, is left to the later area', async () => {
+test('the job scan, or a check on a job, is left to the later area', async () => {
   const box = setup();
-  await box.schedules.set('later-1', { at: '2026-11-09T15:00:00Z' });
-  await box.schedules.set('quiet-later-1', { at: '2026-11-09T15:00:00Z' });
+  await box.schedules.set('quiet-job-1', { at: '2026-11-09T15:00:00Z' });
 
-  await box.fire('later-1', { wake: 'do the task' });
-  await box.fire('quiet-later-1', undefined);
+  await box.fire('jobs-scan', undefined);
+  await box.fire('quiet-job-1', undefined);
   await box.settle();
   expect(box.wakes).toEqual([]);
   await box.stop();
