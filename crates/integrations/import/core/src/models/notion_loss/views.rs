@@ -1,6 +1,6 @@
 //! Typed saved-view fidelity; diagnostic paths never reach report rendering.
-use import_notion::domain::model::NotionId;
-use import_notion::domain::views::{ViewLossKind, ViewSetting, ViewType};
+use import_notion_core::model::NotionId;
+use import_notion_core::views::{ViewLossKind, ViewSetting, ViewType};
 use serde::{Deserialize, Serialize};
 
 /// A counted semantic loss from one imported saved view.

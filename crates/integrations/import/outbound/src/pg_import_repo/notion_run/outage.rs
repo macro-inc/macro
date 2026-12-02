@@ -1,6 +1,7 @@
 //! Owned, current-review compare-and-swap for bounded outage control state.
 
 use super::*;
+use crate::pg_import_repo::map_sqlx_error;
 use import_core::models::NOTION_OUTAGE_PREFIX;
 
 impl PgImportRepo {
@@ -36,10 +37,11 @@ impl PgImportRepo {
         {
             return Err(invalid());
         }
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *tx)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         // Keep every non-key scope check behind the exact parent PK lookup.
         let owned = sqlx::query_scalar!(
             r#"SELECT entity.id
@@ -54,15 +56,16 @@ impl PgImportRepo {
             review_id,
         )
         .fetch_optional(&mut *tx)
-        .await?
+        .await
+        .map_err(map_sqlx_error)?
         .ok_or_else(invalid)?;
         let current = sqlx::query_scalar!(
             r#"SELECT object FROM import_entity_written
                WHERE import_id = $1 AND kind = 'database_reservation_failure' AND starts_with(object, $2)"#,
             owned, NOTION_OUTAGE_PREFIX,
-        ).fetch_all(&mut *tx).await?;
+        ).fetch_all(&mut *tx).await.map_err(map_sqlx_error)?;
         if current.len() == 1 && current[0] == snapshots[0].object {
-            tx.commit().await?;
+            tx.commit().await.map_err(map_sqlx_error)?;
             return Ok(());
         }
         let matches = match expected {
@@ -76,7 +79,7 @@ impl PgImportRepo {
             r#"DELETE FROM import_entity_written
                WHERE import_id = $1 AND kind = 'database_reservation_failure' AND starts_with(object, $2)"#,
             owned, NOTION_OUTAGE_PREFIX,
-        ).execute(&mut *tx).await?;
+        ).execute(&mut *tx).await.map_err(map_sqlx_error)?;
         let objects: Vec<_> = facts.iter().map(|fact| fact.object.clone()).collect();
         let ids: Vec<_> = facts.iter().map(|fact| fact.macro_id).collect();
         sqlx::query!(
@@ -89,8 +92,9 @@ impl PgImportRepo {
             &ids,
         )
         .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
+        .await
+        .map_err(map_sqlx_error)?;
+        tx.commit().await.map_err(map_sqlx_error)?;
         Ok(())
     }
 }

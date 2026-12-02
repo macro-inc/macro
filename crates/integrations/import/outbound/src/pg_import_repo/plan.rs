@@ -1,6 +1,7 @@
 //! Postgres side of Notion workspace plans: staging a plan, the user's
 //! sharing choices, and the team's claim on each object it writes.
 
+use crate::pg_import_repo::map_sqlx_error;
 use std::collections::HashMap;
 
 use agent_session::domain::model::AgentSessionId;
@@ -35,10 +36,11 @@ impl NotionPlanRepo for PgImportRepo {
         user: &MacroUserIdStr<'static>,
         review: Uuid,
     ) -> Result<Vec<Uuid>> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *tx)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         let ids = sqlx::query_scalar!(
             r#"SELECT id FROM import_entity
                WHERE review_id IS NOT NULL AND review_id = $2 AND user_id = $1 AND source = 'notion'
@@ -49,8 +51,9 @@ impl NotionPlanRepo for PgImportRepo {
             review,
         )
         .fetch_all(&mut *tx)
-        .await?;
-        tx.commit().await?;
+        .await
+        .map_err(map_sqlx_error)?;
+        tx.commit().await.map_err(map_sqlx_error)?;
         Ok(ids)
     }
 
@@ -94,10 +97,11 @@ impl NotionPlanRepo for PgImportRepo {
         source: ImportSource,
         rows: &[PlanRow],
     ) -> Result<Vec<ImportEntity>> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *transaction)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         // Locked until the plan is staged, so a review attached meanwhile
         // waits and then ties these rows too.
         let review_id = sqlx::query_scalar!(
@@ -110,7 +114,8 @@ impl NotionPlanRepo for PgImportRepo {
             source.as_ref(),
         )
         .fetch_optional(&mut *transaction)
-        .await?
+        .await
+        .map_err(map_sqlx_error)?
         .flatten();
         // Keep ancestors of finished children as well as resumable writes.
         // OFFSET 0 keeps marker lookups correlated to these ledger rows;
@@ -144,7 +149,7 @@ impl NotionPlanRepo for PgImportRepo {
             source.as_ref(),
         )
         .execute(&mut *transaction)
-        .await?;
+        .await.map_err(map_sqlx_error)?;
 
         let mut ids: HashMap<&str, Uuid> = HashMap::with_capacity(rows.len());
         let mut staged = Vec::with_capacity(rows.len());
@@ -182,7 +187,7 @@ impl NotionPlanRepo for PgImportRepo {
                 Uuid::now_v7(),
             )
             .fetch_optional(&mut *transaction)
-            .await?;
+            .await.map_err(map_sqlx_error)?;
             let id = match inserted {
                 Some(inserted) => {
                     let entity = ImportEntity::try_from(inserted)?;
@@ -191,23 +196,22 @@ impl NotionPlanRepo for PgImportRepo {
                     id
                 }
                 // Already importing or imported: children still hang under it.
-                None => {
-                    sqlx::query_scalar!(
-                        r#"
+                None => sqlx::query_scalar!(
+                    r#"
                         SELECT id FROM import_entity
                         WHERE user_id = $1 AND source = $2 AND foreign_id = $3
                         "#,
-                        user.as_ref(),
-                        source.as_ref(),
-                        row.foreign_id,
-                    )
-                    .fetch_one(&mut *transaction)
-                    .await?
-                }
+                    user.as_ref(),
+                    source.as_ref(),
+                    row.foreign_id,
+                )
+                .fetch_one(&mut *transaction)
+                .await
+                .map_err(map_sqlx_error)?,
             };
             ids.insert(row.foreign_id.as_str(), id);
         }
-        transaction.commit().await?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         Ok(staged)
     }
 
@@ -247,7 +251,8 @@ impl NotionPlanRepo for PgImportRepo {
             &metadata,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected())
     }
 
@@ -259,7 +264,7 @@ impl NotionPlanRepo for PgImportRepo {
         review_id: Uuid,
         session_id: AgentSessionId,
     ) -> Result<u64> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         // First, so a plan being staged right now finishes before the rows
         // are tied (it holds the run), or stages them with this review. Only a
         // planning or ready run can take a review; anything else is refused
@@ -275,7 +280,8 @@ impl NotionPlanRepo for PgImportRepo {
             source.as_ref(),
         )
         .fetch_optional(&mut *transaction)
-        .await?
+        .await
+        .map_err(map_sqlx_error)?
         .ok_or(UnreviewableRun::Missing)?;
         let status = RunStatus::from_str(&run.status)
             .map_err(|_| anyhow::anyhow!("unknown run status: {}", run.status))?;
@@ -301,7 +307,8 @@ impl NotionPlanRepo for PgImportRepo {
             session_id.as_uuid(),
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         let result = sqlx::query!(
             r#"
             UPDATE import_entity
@@ -314,8 +321,9 @@ impl NotionPlanRepo for PgImportRepo {
             review_id,
         )
         .execute(&mut *transaction)
-        .await?;
-        transaction.commit().await?;
+        .await
+        .map_err(map_sqlx_error)?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         Ok(result.rows_affected())
     }
 
@@ -326,7 +334,7 @@ impl NotionPlanRepo for PgImportRepo {
         source: ImportSource,
         review_id: Uuid,
     ) -> Result<()> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         // The run first, in the same order as attaching, so the two never
         // deadlock.
         sqlx::query!(
@@ -341,7 +349,8 @@ impl NotionPlanRepo for PgImportRepo {
             review_id,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         sqlx::query!(
             r#"
             UPDATE import_entity
@@ -353,8 +362,9 @@ impl NotionPlanRepo for PgImportRepo {
             review_id,
         )
         .execute(&mut *transaction)
-        .await?;
-        transaction.commit().await?;
+        .await
+        .map_err(map_sqlx_error)?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         Ok(())
     }
 
@@ -368,7 +378,7 @@ impl NotionPlanRepo for PgImportRepo {
         // The fence's connection goes back to the pool before the refusal
         // reads the run on another, so refusals never wait on each other.
         let fenced = {
-            let mut connection = self.pool.acquire().await?;
+            let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
             fence_reviewed_write(&mut connection, user, source, review_id).await?
         };
         match fenced {
@@ -394,13 +404,14 @@ impl NotionPlanRepo for PgImportRepo {
         review_id: Uuid,
         approval: &ReviewedApproval,
     ) -> Result<RunStatus> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *transaction)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         let Some(from) = fence_reviewed_write(&mut transaction, user, source, review_id).await?
         else {
-            transaction.rollback().await?;
+            transaction.rollback().await.map_err(map_sqlx_error)?;
             return Err(self.write_refusal(user, source).await);
         };
         // A run whose rows alone name the review (presented before runs
@@ -418,7 +429,8 @@ impl NotionPlanRepo for PgImportRepo {
             review_id,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         // Only this review's staged rows: a row another plan took, or one
         // already written, is not this approval's to change.
         sqlx::query!(
@@ -437,7 +449,8 @@ impl NotionPlanRepo for PgImportRepo {
             &approval.personal,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         sqlx::query!(
             r#"
             UPDATE import_entity
@@ -451,7 +464,8 @@ impl NotionPlanRepo for PgImportRepo {
             &approval.discard,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         // Team claims are taken per object while writing, so one failed
         // claimant does not hold up unrelated rows.
         sqlx::query!(
@@ -468,8 +482,9 @@ impl NotionPlanRepo for PgImportRepo {
             &approval.claim,
         )
         .execute(&mut *transaction)
-        .await?;
-        transaction.commit().await?;
+        .await
+        .map_err(map_sqlx_error)?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         Ok(from)
     }
 
@@ -498,7 +513,8 @@ impl NotionPlanRepo for PgImportRepo {
             &from,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -523,7 +539,8 @@ impl NotionPlanRepo for PgImportRepo {
             data_sources,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -545,7 +562,8 @@ impl NotionPlanRepo for PgImportRepo {
             serde_json::to_value(warnings)?,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -558,10 +576,11 @@ impl NotionPlanRepo for PgImportRepo {
         if foreign_ids.is_empty() || self.workspace_source == ImportSource::Slack {
             return Ok(Vec::new());
         }
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *transaction)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         // Spell out each partial-index predicate: PostgreSQL 14 cannot
         // infer a source-specific index from an unknown generic-plan bind.
         let rows = match self.workspace_source {
@@ -583,7 +602,7 @@ impl NotionPlanRepo for PgImportRepo {
                       AND team_id = (SELECT team_id FROM team_user WHERE user_id = $1)
                 "#,
                 user.as_ref(), foreign_ids,
-            ).fetch_all(&mut *transaction).await?,
+            ).fetch_all(&mut *transaction).await.map_err(map_sqlx_error)?,
             ImportSource::Hubspot => sqlx::query_as!(
                 ImportEntityDbRow,
                 r#"
@@ -601,7 +620,7 @@ impl NotionPlanRepo for PgImportRepo {
                       AND team_id = (SELECT team_id FROM team_user WHERE user_id = $1)
                 "#,
                 user.as_ref(), foreign_ids,
-            ).fetch_all(&mut *transaction).await?,
+            ).fetch_all(&mut *transaction).await.map_err(map_sqlx_error)?,
             ImportSource::Asana => sqlx::query_as!(
                 ImportEntityDbRow,
                 r#"
@@ -619,7 +638,7 @@ impl NotionPlanRepo for PgImportRepo {
                       AND team_id = (SELECT team_id FROM team_user WHERE user_id = $1)
                 "#,
                 user.as_ref(), foreign_ids,
-            ).fetch_all(&mut *transaction).await?,
+            ).fetch_all(&mut *transaction).await.map_err(map_sqlx_error)?,
             ImportSource::Clickup => sqlx::query_as!(
                 ImportEntityDbRow,
                 r#"
@@ -637,7 +656,7 @@ impl NotionPlanRepo for PgImportRepo {
                       AND team_id = (SELECT team_id FROM team_user WHERE user_id = $1)
                 "#,
                 user.as_ref(), foreign_ids,
-            ).fetch_all(&mut *transaction).await?,
+            ).fetch_all(&mut *transaction).await.map_err(map_sqlx_error)?,
             ImportSource::Notion | ImportSource::Linear => sqlx::query_as!(
                 ImportEntityDbRow,
                 r#"
@@ -652,10 +671,10 @@ impl NotionPlanRepo for PgImportRepo {
                       AND team_id = (SELECT team_id FROM team_user WHERE user_id = $1)
                 "#,
                 user.as_ref(), foreign_ids, self.workspace_source.as_ref(),
-            ).fetch_all(&mut *transaction).await?,
+            ).fetch_all(&mut *transaction).await.map_err(map_sqlx_error)?,
             ImportSource::Slack => return Ok(Vec::new()),
         };
-        transaction.commit().await?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         rows.into_iter().map(ImportEntity::try_from).collect()
     }
 
@@ -682,7 +701,8 @@ impl NotionPlanRepo for PgImportRepo {
             personal,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected())
     }
 
@@ -736,7 +756,7 @@ impl NotionPlanRepo for PgImportRepo {
                     );
                     attempt += 1;
                 }
-                Err(error) => return Err(error.into()),
+                Err(error) => return Err(map_sqlx_error(error)),
             }
         };
         rows.into_iter().map(ImportEntity::try_from).collect()
@@ -764,7 +784,7 @@ impl NotionPlanRepo for PgImportRepo {
                     );
                     attempt += 1;
                 }
-                Err(error) => return Err(error.into()),
+                Err(error) => return Err(map_sqlx_error(error)),
             }
         }
     }
@@ -776,7 +796,7 @@ impl NotionPlanRepo for PgImportRepo {
         import_id: Uuid,
         holder: Uuid,
     ) -> Result<bool> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         // Holding the holder's row keeps it from being imported or released
         // until this row is waiting, so whichever comes second sees the other.
         let writing = sqlx::query_scalar!(
@@ -788,7 +808,8 @@ impl NotionPlanRepo for PgImportRepo {
             holder,
         )
         .fetch_optional(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         if writing.is_none() {
             return Ok(false);
         }
@@ -802,8 +823,9 @@ impl NotionPlanRepo for PgImportRepo {
             holder,
         )
         .execute(&mut *transaction)
-        .await?;
-        transaction.commit().await?;
+        .await
+        .map_err(map_sqlx_error)?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         Ok(result.rows_affected() > 0)
     }
 }
@@ -949,7 +971,8 @@ async fn fence_reviewed_write(
         review_id,
     )
     .fetch_optional(&mut *connection)
-    .await?;
+    .await
+    .map_err(map_sqlx_error)?;
     started
         .map(|from| {
             RunStatus::from_str(&from)
@@ -972,7 +995,7 @@ impl PgImportRepo {
                 source.as_ref(),
             )
             .fetch_optional(&self.pool)
-            .await?
+            .await.map_err(map_sqlx_error)?
             .ok_or(UnreviewableRun::Missing)?;
             let status = RunStatus::from_str(&run.status)
                 .map_err(|_| anyhow::anyhow!("unknown run status: {}", run.status))?;

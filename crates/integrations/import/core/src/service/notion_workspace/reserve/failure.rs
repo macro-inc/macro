@@ -3,7 +3,7 @@
 use super::*;
 use crate::models::SourceStopReason;
 use crate::ports::DatabaseWriteFailure;
-use import_notion::domain::ports::NotionError;
+use import_notion_core::ports::NotionError;
 
 pub(super) enum Failure {
     Permanent(SourceStopReason, NotionDatabaseFallback),

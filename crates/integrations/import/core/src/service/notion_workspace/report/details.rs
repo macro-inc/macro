@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use import_notion::domain::model::NotionId;
-use import_notion::domain::views::{ViewLossKind, ViewSetting, ViewType};
+use import_notion_core::model::NotionId;
+use import_notion_core::views::{ViewLossKind, ViewSetting, ViewType};
 
 use super::REPORT_LIST_LIMIT;
 use crate::models::{

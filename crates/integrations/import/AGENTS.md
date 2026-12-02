@@ -95,7 +95,7 @@ adopted plan keeps it. A user on a team must choose it
 (`ImportError::NotionSharingRequired` tells the agent to ask); a user without
 one plans `personal` without being asked, and the report's `onTeam` says
 which. A failed plan's tool answer (`failure_reason` and `FAILED_NEXT` in
-`inbound/toolset.rs`) explains the run's `error_kind` and tells the agent to
+`core/src/toolset.rs`) explains the run's `error_kind` and tells the agent to
 say it once and not plan again until asked, since a replan fails the same way. Each
 plan item records `shared`, `sharedReason` and `shareable`
 (`notion_workspace/sharing.rs`). The owner can flip items on the review card;
@@ -150,7 +150,7 @@ from this import's other databases into it are not linked.
   planning, the decision model, who sees what, writing one object (claim,
   link or write), cancel and the report. Database columns and cells come
   from `import_notion::domain::macro_cells`.
-- `inbound/src/toolset.rs`: the AI-chat-facing import tools
+- `core/src/toolset.rs`: the AI-chat-facing import tools, in the core because the service drives them in its own agent sessions
   (`toolset/import_from_notion.rs` is the workspace import tool).
 - `inbound/src/axum_router.rs`: the `/import/*` routes (state, accept/decline,
   Slack discovery, the Notion import report and cancel).
@@ -184,7 +184,7 @@ from this import's other databases into it are not linked.
 
 - Add an import source: `outbound/src/<source>.rs` (implement the source port)
   → `outbound/src/source_binding.rs` → `core/src/service.rs`.
-- Add a toolset action: `inbound/src/toolset.rs` → `core/src/service.rs`.
+- Add a toolset action: `core/src/toolset.rs` → `core/src/service.rs`.
 - Add a route: `inbound/src/axum_router.rs` → `core/src/service.rs`.
 
 ## Checks

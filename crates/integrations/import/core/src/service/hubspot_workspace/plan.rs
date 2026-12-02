@@ -1,7 +1,7 @@
 //! A HubSpot portal as the shared CRM inventory: ledger keys, record URLs,
 //! domains from websites, and what only HubSpot records can lose.
 
-use import_hubspot::domain::{CompanyLink, Inventory, ObjectType, RecordId, Stage};
+use import_hubspot_core::{CompanyLink, Inventory, ObjectType, RecordId, Stage};
 
 use crate::models::CrmLoss;
 use crate::ports::DealOutcome;

@@ -8,12 +8,13 @@
 //! report read for that user, or by the host's sweeper, and resumed:
 //! planning restarts, writing continues from the ledger.
 
+use crate::service::ImportMcpTools;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use connectors::{McpConnectionsService, UserMcpTools};
+use connectors_core::service::McpConnectionsService;
 use futures::FutureExt;
-use import_notion::domain::ports::NotionConnections;
+use import_notion_core::ports::NotionConnections;
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
@@ -29,29 +30,26 @@ use crate::ports::{
     SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
-#[cfg(test)]
-mod test;
-
 /// How long a run stays held without a heartbeat: three missed beats.
-pub(in crate::service) const LEASE: Duration = Duration::from_secs(IMPORT_HEARTBEAT.as_secs() * 3);
+pub const LEASE: Duration = Duration::from_secs(IMPORT_HEARTBEAT.as_secs() * 3);
 /// How long a run nobody leased (started by code that predates leases) may
 /// go untouched before it is adopted.
-const STALE_UNLEASED: Duration = Duration::from_secs(LEASE.as_secs() * 3);
+pub const STALE_UNLEASED: Duration = Duration::from_secs(LEASE.as_secs() * 3);
 /// How often the sweeper looks for runs to adopt.
-const SWEEP_EVERY: Duration = Duration::from_secs(60);
+pub const SWEEP_EVERY: Duration = Duration::from_secs(60);
 /// Runs one sweep adopts at most.
-const ADOPT_PER_SWEEP: u16 = 10;
+pub const ADOPT_PER_SWEEP: u16 = 10;
 /// Adoptions after which a run is given up on: a job that keeps stopping its
 /// process would otherwise restart forever.
-const MAX_ADOPTIONS: u16 = 5;
+pub const MAX_ADOPTIONS: u16 = 5;
 /// What a run given up on, or a write row left behind, says.
-pub(in crate::service) const IMPORT_STOPPED: &str =
+pub const IMPORT_STOPPED: &str =
     "The workspace import stopped before it finished. Start it again to pick up what is left.";
 
 /// Why a job stopped before finishing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::AsRefStr)]
 #[strum(serialize_all = "snake_case")]
-pub(in crate::service) enum Stop {
+pub enum Stop {
     /// The user cancelled the import.
     Cancelled,
     /// This process is shutting down; the run was handed over.
@@ -61,7 +59,7 @@ pub(in crate::service) enum Stop {
 }
 
 /// A running job's view of its run: whether, and why, it must stop.
-pub(in crate::service) struct JobControl {
+pub struct JobControl {
     reason: OnceLock<Stop>,
     shutdown: CancellationToken,
     stopped: CancellationToken,
@@ -70,13 +68,15 @@ pub(in crate::service) struct JobControl {
 }
 
 impl JobControl {
-    fn new(shutdown: CancellationToken) -> Self {
+    test_visible! {
+    pub(self) fn new(shutdown: CancellationToken) -> Self {
         Self {
             reason: OnceLock::new(),
             stopped: shutdown.child_token(),
             shutdown,
             cancel: Arc::new(write::Cancel::default()),
         }
+    }
     }
 
     fn stop(&self, reason: Stop) {
@@ -111,7 +111,7 @@ impl JobControl {
 /// A Notion write to resume or start: every object of the plan, for the
 /// folder tree and links, and those still to write.
 #[derive(Debug, Clone, Default)]
-pub(in crate::service) struct WriteSet {
+pub struct WriteSet {
     /// The review that approved the plan.
     pub review_id: Uuid,
     /// Every planned object being written, done or not.
@@ -123,11 +123,13 @@ pub(in crate::service) struct WriteSet {
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,
 {
+    test_visible! {
     /// Hold the user's run for this process, recording `job` on it.
     pub(in crate::service) async fn take_run(
         &self,
@@ -137,6 +139,7 @@ where
         self.repo
             .take_run(user, self.jobs.instance, LEASE, job)
             .await
+    }
     }
 
     /// Watch the held run for as long as the returned guard lives: renew the
@@ -202,6 +205,7 @@ where
         }
     }
 
+    test_visible! {
     /// Adopt and resume this source's stalled runs, only `user`'s when given.
     /// Best-effort: a failure is logged and adopts nothing. Returns how many
     /// runs were adopted.
@@ -226,6 +230,7 @@ where
             self.resume(run).await;
         }
         count
+    }
     }
 
     /// Adopt stalled Notion and issue tracker imports every [`SWEEP_EVERY`]
@@ -274,7 +279,7 @@ where
             match run.job {
                 Some(NotionJob::TrackerPlan { sharing }) if run.adoptions <= MAX_ADOPTIONS => {
                     let service = self.clone();
-                    self.jobs.tracker.spawn(async move { service.plan_workspace(&user, import_notion::domain::model::ImportScope::Everything, sharing).await }.in_current_span());
+                    self.jobs.tracker.spawn(async move { service.plan_workspace(&user, import_notion_core::model::ImportScope::Everything, sharing).await }.in_current_span());
                 }
                 Some(NotionJob::Plan { scope, sharing }) if run.adoptions <= MAX_ADOPTIONS => {
                     let service = self.clone();

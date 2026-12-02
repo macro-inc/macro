@@ -1,6 +1,7 @@
 //! Postgres side of resumable Notion workspace imports: the lease on the
 //! user's run, and what a write already created.
 
+use crate::pg_import_repo::map_sqlx_error;
 use std::str::FromStr;
 use std::time::Duration;
 
@@ -94,7 +95,8 @@ impl NotionRunRepo for PgImportRepo {
             self.workspace_source.as_ref(),
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -119,7 +121,8 @@ impl NotionRunRepo for PgImportRepo {
             self.workspace_source.as_ref(),
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -137,7 +140,8 @@ impl NotionRunRepo for PgImportRepo {
             self.workspace_source.as_ref(),
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -182,7 +186,8 @@ impl NotionRunRepo for PgImportRepo {
             self.workspace_source.as_ref(),
         )
         .fetch_all(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         let mut adopted = Vec::with_capacity(rows.len());
         for row in rows {
             let user = MacroUserIdStr::parse_from_str(&row.user_id)
@@ -233,7 +238,7 @@ impl NotionRunRepo for PgImportRepo {
         Event: FnOnce(&ReviewedRun) -> Option<PendingNotification> + Send,
     {
         let from = run_status_strings(from);
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         let Some(row) = sqlx::query!(
             r#"
             UPDATE import_run
@@ -253,7 +258,8 @@ impl NotionRunRepo for PgImportRepo {
             error_kind.as_ref().map(|kind| kind.as_ref()),
         )
         .fetch_optional(&mut *transaction)
-        .await?
+        .await
+        .map_err(map_sqlx_error)?
         else {
             return Ok(None);
         };
@@ -277,7 +283,7 @@ impl NotionRunRepo for PgImportRepo {
                 .await
                 .map_err(|error| ImportError::Db(rootcause::report!(error).into_dynamic()))?;
         }
-        transaction.commit().await?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         Ok(Some(run))
     }
 
@@ -289,7 +295,8 @@ impl NotionRunRepo for PgImportRepo {
             self.workspace_source.as_ref(),
         )
         .fetch_optional(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(folder.flatten())
     }
 
@@ -303,7 +310,8 @@ impl NotionRunRepo for PgImportRepo {
             self.workspace_source.as_ref(),
         )
         .fetch_optional(&self.pool)
-        .await?
+        .await
+        .map_err(map_sqlx_error)?
         .flatten())
     }
 
@@ -323,7 +331,8 @@ impl NotionRunRepo for PgImportRepo {
             self.workspace_source.as_ref(),
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         if updated.rows_affected() != 1 {
             return Err(anyhow::anyhow!("personal mirror import run is missing").into());
         }
@@ -346,7 +355,8 @@ impl NotionRunRepo for PgImportRepo {
             key,
         )
         .fetch_optional(&self.pool)
-        .await?
+        .await
+        .map_err(map_sqlx_error)?
         .flatten();
         id.map(|id| {
             id.parse()
@@ -376,7 +386,8 @@ impl NotionRunRepo for PgImportRepo {
             folder.to_string(),
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         if updated.rows_affected() != 1 {
             return Err(anyhow::anyhow!("personal mirror import run is missing").into());
         }
@@ -403,7 +414,8 @@ impl NotionRunRepo for PgImportRepo {
             folder,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         if updated.rows_affected() != 1 {
             return Err(
                 anyhow::anyhow!("import item is missing or not owned by the caller").into(),
@@ -431,7 +443,8 @@ impl NotionRunRepo for PgImportRepo {
             folder.to_string(),
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         if updated.rows_affected() != 1 {
             return Err(
                 anyhow::anyhow!("import item is missing or not owned by the caller").into(),
@@ -469,7 +482,8 @@ impl NotionRunRepo for PgImportRepo {
             record,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         if updated.rows_affected() != 1 {
             return Err(
                 anyhow::anyhow!("import item is missing or not owned by the caller").into(),
@@ -487,13 +501,14 @@ impl NotionRunRepo for PgImportRepo {
             self.workspace_source.as_ref(),
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(())
     }
 
     #[tracing::instrument(skip(self, user), err)]
     async fn settle_importing(&self, user: &MacroUserIdStr<'static>, reason: &str) -> Result<u64> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         let settled = sqlx::query_scalar!(
             r#"
             UPDATE import_entity AS mine
@@ -516,9 +531,10 @@ impl NotionRunRepo for PgImportRepo {
             self.workspace_source.as_ref(),
         )
         .fetch_all(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         super::release_waiters(&mut transaction, &settled).await?;
-        transaction.commit().await?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         Ok(u64::try_from(settled.len()).unwrap_or(u64::MAX))
     }
 }
@@ -535,10 +551,11 @@ impl WrittenObjects for PgImportRepo {
         if import_ids.is_empty() {
             return Ok(ConfirmedNotionWrites::default());
         }
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *tx)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         // Keep the owned PK lookup driven by the passed IDs even when the
         // custom plan knows the complete array is large.
         let counts = sqlx::query!(
@@ -577,8 +594,8 @@ impl WrittenObjects for PgImportRepo {
             WrittenKind::Task.as_ref(),
         )
         .fetch_one(&mut *tx)
-        .await?;
-        tx.commit().await?;
+        .await.map_err(map_sqlx_error)?;
+        tx.commit().await.map_err(map_sqlx_error)?;
         let count = |value| u32::try_from(value).map_err(anyhow::Error::from);
         Ok(ConfirmedNotionWrites {
             documents: count(counts.documents)?,
@@ -609,10 +626,11 @@ impl WrittenObjects for PgImportRepo {
         user: &MacroUserIdStr<'static>,
         import_id: Uuid,
     ) -> Result<()> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *tx)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         // Share the outage CAS lock, then obtain a fresh snapshot for deletion.
         sqlx::query_scalar!(
             r#"SELECT entity.id
@@ -625,7 +643,8 @@ impl WrittenObjects for PgImportRepo {
             import_id,
         )
         .fetch_optional(&mut *tx)
-        .await?
+        .await
+        .map_err(map_sqlx_error)?
         .ok_or_else(|| anyhow::anyhow!("import item is missing or not owned by the caller"))?;
         let owned = sqlx::query_scalar!(
             r#"
@@ -644,13 +663,14 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
             import_id
         )
         .fetch_one(&mut *tx)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         if !owned {
             return Err(
                 anyhow::anyhow!("import item is missing or not owned by the caller").into(),
             );
         }
-        tx.commit().await?;
+        tx.commit().await.map_err(map_sqlx_error)?;
         Ok(())
     }
 
@@ -676,10 +696,11 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
         if ids.is_empty() {
             return Ok(());
         }
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *tx)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         // The lateral fence keeps each ownership check behind its requested PK.
         // Lock in id order so concurrent approvals replace one another atomically.
         let locked = sqlx::query_scalar!(
@@ -697,7 +718,8 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
             &ids,
         )
         .fetch_all(&mut *tx)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         if locked.len() != ids.len() {
             return Err(import_core::ports::ImportError::NotReady(
                 "This import review changed; reload it before approving.",
@@ -711,7 +733,8 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
             &scope,
         )
         .execute(&mut *tx)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         sqlx::query!(
             r#"INSERT INTO import_entity_written (import_id, kind, object, macro_id)
                SELECT selected.import_id, 'dependency_included', $1, $3
@@ -722,8 +745,9 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
             review,
         )
         .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
+        .await
+        .map_err(map_sqlx_error)?;
+        tx.commit().await.map_err(map_sqlx_error)?;
         Ok(())
     }
 
@@ -756,7 +780,8 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
             task_id
         )
         .fetch_one(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         if !owned {
             return Err(
                 anyhow::anyhow!("import item is missing or not owned by the caller").into(),
@@ -797,7 +822,8 @@ GROUP BY written.import_id, written.object::jsonb ->> 'reason'
             &ids
         )
         .fetch_all(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         rows.into_iter()
             .map(|row| {
                 anyhow::ensure!(row.valid == Some(true), "invalid task notice identity");
@@ -836,7 +862,8 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
             import_id
         )
         .fetch_one(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         if !owned {
             return Err(
                 anyhow::anyhow!("import item is missing or not owned by the caller").into(),
@@ -870,7 +897,7 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
                 AND (holder.user_id = $1 OR holder.team_id = (SELECT team_id FROM team_user WHERE user_id = $1))
             "#,
             user.as_ref(), source.as_str(), database, view.map(NotionId::as_str),
-        ).fetch_optional(&self.pool).await?;
+        ).fetch_optional(&self.pool).await.map_err(map_sqlx_error)?;
         Ok(
             table.map(|row| import_core::ports::RecordedDatabaseMapping {
                 table: databases_types::TableId::from_uuid(row.macro_id),
@@ -901,7 +928,7 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
             WHERE id = $2 AND user_id = $1 AND metadata->'plan' IS NOT NULL
             "#,
             user.as_ref(), import_id, warnings,
-        ).execute(&self.pool).await?;
+        ).execute(&self.pool).await.map_err(map_sqlx_error)?;
         if changed.rows_affected() != 1 {
             return Err(ImportError::Other(anyhow::anyhow!(
                 "warning ledger row unavailable"
@@ -928,7 +955,8 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
             import_ids,
         )
         .fetch_all(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         rows.into_iter().map(WrittenObject::try_from).collect()
     }
 
@@ -989,7 +1017,8 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
             &macro_ids,
         )
         .fetch_all(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         rows.into_iter().map(WrittenObject::try_from).collect()
     }
 }

@@ -4,11 +4,11 @@ use crate::models::{FidelityWarning, ImportNotice, ImportNoticeKind};
 use std::collections::{HashMap, HashSet};
 
 use futures::{StreamExt, stream};
-use import_notion::domain::databases::{DatabaseLoss, ReadFailure};
-use import_notion::domain::model::{
+use import_notion_core::databases::{DatabaseLoss, ReadFailure};
+use import_notion_core::model::{
     DataSourceSummary, Inventory, InventoryProgress, NotionId, PlanStage,
 };
-use import_notion::domain::ports::NotionApi;
+use import_notion_core::ports::NotionApi;
 
 use super::super::write::Cancel;
 use super::{read_failure, resolve_page};
@@ -17,7 +17,7 @@ use super::{read_failure, resolve_page};
 const DISCOVERY_CONCURRENCY: usize = 4;
 
 /// An external source, including one the connection cannot read.
-pub(crate) struct Dependency {
+pub struct Dependency {
     pub title: String,
     pub url: String,
     pub referenced_by: Vec<NotionId>,
@@ -25,7 +25,7 @@ pub(crate) struct Dependency {
 }
 
 /// Page-level dependencies join the review. Row-body discovery waits for writing.
-pub(crate) struct Discovery {
+pub struct Discovery {
     pub inventory: Inventory,
     pub dependencies: HashMap<NotionId, Dependency>,
     pub inline_on: HashMap<NotionId, Vec<NotionId>>,

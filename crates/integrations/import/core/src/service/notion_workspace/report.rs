@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use import_notion::domain::databases::DatabaseLoss;
+use import_notion_core::databases::DatabaseLoss;
 
 use crate::ports::{FolderSeparation, Result, TaskImportNoticeCount, TaskImportNoticeReason};
 

@@ -2,14 +2,14 @@
 
 use super::*;
 use crate::models::NotionAlreadyImported;
-use import_tracker::domain::model::{GroupKind, ObjectId};
+use import_tracker_core::model::{GroupKind, ObjectId};
 use std::collections::{HashMap, HashSet};
 
 pub(in crate::service) fn group_key(id: &ObjectId) -> String {
     format!("group:{}", id.as_str())
 }
 
-pub(in crate::service) fn rows(
+pub fn rows(
     source: ImportSource,
     inventory: &Inventory,
     sharing: NotionSharing,
@@ -195,7 +195,7 @@ pub(in crate::service) fn triage_items(
     Ok(items)
 }
 
-pub(in crate::service) fn decide(
+pub fn decide(
     rows: &[PlanRow],
     verdicts: &HashMap<String, triage::Verdict>,
     sharing: NotionSharing,

@@ -18,6 +18,14 @@
 //!
 //! Domain layer: pure models, ports, and the import service.
 
+// Not every feature set uses `test_visible!`.
+#[allow(unused_imports)]
+#[macro_use]
+extern crate test_visibility;
+
 pub mod models;
 pub mod ports;
 pub mod service;
+/// The AI tools that stage, review and run imports, also driven by the
+/// service's own agent sessions.
+pub mod toolset;

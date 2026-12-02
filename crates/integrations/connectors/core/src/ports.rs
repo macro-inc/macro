@@ -196,6 +196,14 @@ pub trait Source<Server: Send + Sync + 'static>: Send + Sync {
     ) -> Result<(), rootcause::Report>;
 }
 
+/// What a caller may ask of the tools an [`McpRuntime`] builds besides
+/// calling them as a tool set, so a domain core can bound them without naming
+/// the MCP client.
+pub trait UserToolset: Send + Sync + 'static {
+    /// Whether the dialed sessions listed no tools.
+    fn is_empty(&self) -> bool;
+}
+
 /// The live MCP session a dial opens, and the toolset built over a user's
 /// dialed sessions. The core only passes sessions through; the outbound
 /// runtime builds the tools, so no core type names the MCP client.

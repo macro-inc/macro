@@ -1,7 +1,7 @@
 //! Typed fidelity construction; sentences are rendered only by the report model.
 use crate::models::{FidelityWarning, PropertySnapshotKind, ViewWarning};
-use import_notion::domain::model::{NotionDataSource, NotionPropertyKind};
-use import_notion::domain::views::{NotionView, ViewLoss};
+use import_notion_core::model::{NotionDataSource, NotionPropertyKind};
+use import_notion_core::views::{NotionView, ViewLoss};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -125,7 +125,7 @@ fn insert_property_title<'a>(
     source: &'a NotionDataSource,
     names: &mut BTreeSet<&'a str>,
 ) {
-    if let Some(property) = import_notion::domain::views::resolve_property(
+    if let Some(property) = import_notion_core::views::resolve_property(
         &source.properties,
         reference,
         |property| &property.id,

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use import_notion::domain::model::{NotionId, OptionMatch};
+use import_notion_core::model::{NotionId, OptionMatch};
 use serde::{Deserialize, Serialize};
 
 mod notices;
@@ -174,13 +174,13 @@ pub enum FidelityWarning {
     },
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-utils"))]
 impl From<String> for FidelityWarning {
     fn from(value: String) -> Self {
         Self::Text(value)
     }
 }
-#[cfg(test)]
+#[cfg(any(test, feature = "test-utils"))]
 impl From<&str> for FidelityWarning {
     fn from(value: &str) -> Self {
         Self::Text(value.to_owned())
@@ -638,7 +638,7 @@ impl SourceLossFact {
 #[cfg(test)]
 mod warning_decode_tests {
     use super::*;
-    use import_notion::domain::views::{ViewLossKind, ViewSetting, ViewType};
+    use import_notion_core::views::{ViewLossKind, ViewSetting, ViewType};
 
     #[test]
     fn new_fidelity_variants_round_trip_without_untagged_collisions() {

@@ -10,7 +10,8 @@ use crate::ports::{
     CanonicalImportRepo, EntityCreator, ImportRepo, SlackSourceError, SlackWorkspaceSession,
     SlackWorkspaceSource,
 };
-use connectors::{McpConnectionsService, UserMcpTools};
+use crate::service::ImportMcpTools;
+use connectors_core::service::McpConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -124,7 +125,8 @@ impl<Sess: SlackWorkspaceSession> SlackBatch<Sess> {
     ) -> Vec<String>
     where
         R: ImportRepo + CanonicalImportRepo + Clone,
-        S: McpConnectionsService<Tools = UserMcpTools>,
+        S: McpConnectionsService,
+        S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
         C: EntityCreator,
         W: SlackWorkspaceSource<Session = Sess>,
     {
@@ -231,7 +233,8 @@ pub(super) async fn discover_slack<R, S, C, W, N: Send + Sync + 'static>(
 ) -> Result<usize, SlackSourceError>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator,
     W: SlackWorkspaceSource,
 {
@@ -335,7 +338,8 @@ async fn enrich_slack<R, S, C, W, N: Send + Sync + 'static>(
 ) -> Result<(), SlackSourceError>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator,
     W: SlackWorkspaceSource,
 {

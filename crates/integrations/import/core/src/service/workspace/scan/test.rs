@@ -81,7 +81,7 @@ impl NotionPlanRepo for Recorder {
         _: &MacroUserIdStr<'static>,
         _: ImportSource,
         _: Uuid,
-        _: agent_session::domain::model::AgentSessionId,
+        _: agent_session_core::model::AgentSessionId,
     ) -> Result<u64> {
         unreachable!("recording a scan never attaches a review")
     }

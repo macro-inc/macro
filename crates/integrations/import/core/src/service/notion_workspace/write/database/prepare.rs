@@ -1,8 +1,8 @@
 //! Reserve destinations, columns and saved presets before any body conversion.
 
 use databases_types::views::ViewId;
-use import_notion::domain::macro_cells::{MAX_NAME, date_range_properties};
-use import_notion::domain::views::{self, ViewLossKind, ViewScope, ViewType};
+use import_notion_core::macro_cells::{MAX_NAME, date_range_properties};
+use import_notion_core::views::{self, ViewLossKind, ViewScope, ViewType};
 
 use super::super::super::databases::{ViewTab, read_failure, read_views};
 use super::*;
@@ -89,9 +89,9 @@ pub(in super::super::super) async fn prepare_database<
         rows_read += page.rows.len();
         ranges.extend(date_range_properties(&source, &page.rows));
         match page.next {
-            import_notion::domain::model::RowsNext::More { cursor: next } => cursor = Some(next),
-            import_notion::domain::model::RowsNext::End => break,
-            import_notion::domain::model::RowsNext::Truncated => {
+            import_notion_core::model::RowsNext::More { cursor: next } => cursor = Some(next),
+            import_notion_core::model::RowsNext::End => break,
+            import_notion_core::model::RowsNext::Truncated => {
                 progress
                     .notice(
                         &item.notion_id,

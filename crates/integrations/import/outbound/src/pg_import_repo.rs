@@ -27,6 +27,8 @@ pub mod targets;
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod workspace_run_test;
 
 /// Postgres-backed import repository (MacroDB).
 #[derive(Clone)]
@@ -216,7 +218,8 @@ async fn release_waiters(
         TEAMMATE_STOPPED,
     )
     .execute(&mut **transaction)
-    .await?;
+    .await
+    .map_err(map_sqlx_error)?;
     Ok(result.rows_affected())
 }
 
@@ -241,7 +244,7 @@ impl ImportRepo for PgImportRepo {
             foreign_id,
         )
         .fetch_optional(&self.pool)
-        .await?;
+        .await.map_err(map_sqlx_error)?;
         // A row of a source this build does not know (written by a newer
         // binary during a rollout) reads as absent, not as a failure.
         row.filter(|row| known_source(&row.source))
@@ -274,7 +277,7 @@ impl ImportRepo for PgImportRepo {
             foreign_id,
         )
         .fetch_optional(&self.pool)
-        .await?;
+        .await.map_err(map_sqlx_error)?;
         row.map(ImportEntity::try_from).transpose()
     }
 
@@ -310,7 +313,7 @@ impl ImportRepo for PgImportRepo {
             kind.as_ref(),
         )
         .fetch_optional(&self.pool)
-        .await?;
+        .await.map_err(map_sqlx_error)?;
         row.map(ImportEntity::try_from).transpose()
     }
 
@@ -353,7 +356,7 @@ impl ImportRepo for PgImportRepo {
             kind.as_ref(),
         )
         .fetch_optional(&self.pool)
-        .await?;
+        .await.map_err(map_sqlx_error)?;
         if let Some(row) = row {
             return row.try_into();
         }
@@ -386,7 +389,7 @@ impl ImportRepo for PgImportRepo {
             id,
         )
         .fetch_optional(&self.pool)
-        .await?;
+        .await.map_err(map_sqlx_error)?;
         // A row of a source this build does not know (written by a newer
         // binary during a rollout) reads as absent, not as a failure.
         row.filter(|row| known_source(&row.source))
@@ -401,10 +404,11 @@ impl ImportRepo for PgImportRepo {
         source: Option<ImportSource>,
         status: Option<ImportStatus>,
     ) -> Result<Vec<ImportEntity>> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *transaction)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         let rows = sqlx::query_as!(
             ImportEntityDbRow,
             r#"
@@ -425,8 +429,8 @@ impl ImportRepo for PgImportRepo {
             status.map(|s| s.as_ref().to_string()) as Option<String>,
         )
         .fetch_all(&mut *transaction)
-        .await?;
-        transaction.commit().await?;
+        .await.map_err(map_sqlx_error)?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
 
         // Own rows come first (see ORDER BY); drop teammate rows that
         // duplicate an own row on (source, foreign_id), then restore
@@ -485,7 +489,7 @@ impl ImportRepo for PgImportRepo {
             ids,
         )
         .fetch_all(&self.pool)
-        .await?;
+        .await.map_err(map_sqlx_error)?;
         rows.into_iter().map(ImportEntity::try_from).collect()
     }
 
@@ -498,7 +502,7 @@ impl ImportRepo for PgImportRepo {
         entity_type: &str,
         team_id: Option<Uuid>,
     ) -> Result<Option<ImportEntity>> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         let row = sqlx::query_as!(
             ImportEntityDbRow,
             r#"
@@ -518,7 +522,7 @@ impl ImportRepo for PgImportRepo {
             team_id,
         )
         .fetch_optional(&mut *transaction)
-        .await?;
+        .await.map_err(map_sqlx_error)?;
         if row.is_some() {
             // Its own statement, so it sees waiters that committed while the
             // update above waited for their lock on this row.
@@ -534,9 +538,10 @@ impl ImportRepo for PgImportRepo {
                 entity_type,
             )
             .execute(&mut *transaction)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         }
-        transaction.commit().await?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         row.map(ImportEntity::try_from).transpose()
     }
 
@@ -547,7 +552,7 @@ impl ImportRepo for PgImportRepo {
         id: Uuid,
         error: &str,
     ) -> Result<bool> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         let result = sqlx::query!(
             r#"
             UPDATE import_entity
@@ -560,12 +565,13 @@ impl ImportRepo for PgImportRepo {
             error,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         let moved = result.rows_affected() > 0;
         if moved {
             release_waiters(&mut transaction, &[id]).await?;
         }
-        transaction.commit().await?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         Ok(moved)
     }
 
@@ -592,7 +598,8 @@ impl ImportRepo for PgImportRepo {
             &workspace_sources(),
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected())
     }
 
@@ -608,7 +615,8 @@ impl ImportRepo for PgImportRepo {
             ids,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected())
     }
 
@@ -624,7 +632,8 @@ impl ImportRepo for PgImportRepo {
             id,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -635,7 +644,8 @@ impl ImportRepo for PgImportRepo {
             user.as_ref(),
         )
         .fetch_optional(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(team_id)
     }
 
@@ -643,7 +653,8 @@ impl ImportRepo for PgImportRepo {
     async fn team_members(&self, team_id: Uuid) -> Result<Vec<MacroUserIdStr<'static>>> {
         let rows = sqlx::query!("SELECT user_id FROM team_user WHERE team_id = $1", team_id,)
             .fetch_all(&self.pool)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         let mut members = Vec::with_capacity(rows.len());
         for row in rows {
             match MacroUserIdStr::parse_from_str(&row.user_id).map(|id| id.into_owned()) {
@@ -672,7 +683,8 @@ impl ImportRepo for PgImportRepo {
             user.as_ref(),
         )
         .fetch_all(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         // Runs of a source this build does not know (written by a newer
         // binary during a rollout) are left out rather than failing the list.
         rows.into_iter()
@@ -706,7 +718,8 @@ impl ImportRepo for PgImportRepo {
             &from,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -734,7 +747,8 @@ impl ImportRepo for PgImportRepo {
             &workspace_sources(),
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected())
     }
 
@@ -761,18 +775,17 @@ impl ImportRepo for PgImportRepo {
             error,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(result.rows_affected() > 0)
     }
 }
 
-// The domain error stays sqlx-free; this adapter owns the mapping so `?`
-// works on sqlx results throughout the crate's outbound code. The raw sqlx
-// error travels inside the report.
-impl From<sqlx::Error> for ImportError {
-    fn from(e: sqlx::Error) -> Self {
-        Self::Db(rootcause::report!(e).into_dynamic())
-    }
+// The domain error stays sqlx-free; this adapter maps sqlx errors into it
+// throughout the crate's outbound code. The raw sqlx error travels inside the
+// report.
+pub(crate) fn map_sqlx_error(e: sqlx::Error) -> ImportError {
+    ImportError::Db(rootcause::report!(e).into_dynamic())
 }
 
 /// The sources whose reviewed workspace runs the discovery reapers skip.

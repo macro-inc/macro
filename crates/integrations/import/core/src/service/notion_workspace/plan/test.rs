@@ -1,5 +1,5 @@
 use chrono::{TimeZone, Utc};
-use import_notion::domain::model::{NotionDataSource, NotionPage, NotionPropertySchema};
+use import_notion_core::model::{NotionDataSource, NotionPage, NotionPropertySchema};
 
 use super::*;
 
@@ -38,7 +38,7 @@ fn explicitly_requested_page_overrides_template_skip_but_its_child_does_not() {
         ..Inventory::default()
     };
     let tree =
-        PlanTree::new(&inventory).for_scope(&import_notion::domain::model::ImportScope::Roots {
+        PlanTree::new(&inventory).for_scope(&import_notion_core::model::ImportScope::Roots {
             ids: vec![template.clone()],
         });
     let mut verdicts: HashMap<_, _> = [template.clone(), child]
@@ -282,7 +282,7 @@ fn objects_a_teammate_already_imported_skip_the_model_and_link_to_their_copy() {
 #[test]
 fn unreadable_dependencies_are_visible_but_cannot_be_included_or_shared() {
     use super::super::databases::discovery::{Dependency, Discovery};
-    use import_notion::domain::databases::ReadFailure;
+    use import_notion_core::databases::ReadFailure;
     let discovery = Discovery {
         inventory: Inventory {
             pages: vec![page('a', "Project", NotionParent::Workspace)],

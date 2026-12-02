@@ -6,9 +6,9 @@ use std::hash::Hash;
 use std::sync::Arc;
 
 use futures::FutureExt;
-use import_notion::domain::model::*;
-use import_notion::domain::ports::{NotionApi, NotionError};
-use import_notion::domain::views::{NotionView, ViewScope};
+use import_notion_core::model::*;
+use import_notion_core::ports::{NotionApi, NotionError};
+use import_notion_core::views::{NotionView, ViewScope};
 use tokio::sync::{Mutex, OnceCell};
 
 struct Metadata<Key, Value> {

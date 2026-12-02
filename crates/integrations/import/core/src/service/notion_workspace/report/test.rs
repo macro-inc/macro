@@ -82,7 +82,7 @@ fn a_legacy_run_error_without_a_kind_is_never_reported() {
 #[test]
 fn workspace_notion_failures_use_safe_copy_for_direct_and_wrapped_provider_errors() {
     use crate::ports::ImportError;
-    use import_notion::domain::ports::NotionError;
+    use import_notion_core::ports::NotionError;
 
     let rejected = || NotionError::Upstream {
         status: 400,
@@ -102,7 +102,7 @@ fn workspace_notion_failures_use_safe_copy_for_direct_and_wrapped_provider_error
 #[test]
 fn reports_an_unavailable_source_once_with_its_page_context() {
     use crate::models::{ImportNotice, ImportNoticeKind};
-    use import_notion::domain::{
+    use import_notion_core::{
         databases::{DatabaseLoss, ReadFailure},
         model::NotionId,
     };
@@ -198,7 +198,7 @@ fn report_counts_omissions_failures_and_notices_beyond_its_sample() {
 
 #[test]
 fn report_bounds_view_and_placement_samples_but_keeps_totals() {
-    use import_notion::domain::{
+    use import_notion_core::{
         model::NotionId,
         views::{ViewLossKind, ViewSetting, ViewType},
     };
@@ -293,7 +293,7 @@ fn tab_choices_keep_each_containing_page_and_its_title() {
 
 #[test]
 fn view_changes_keep_ids_counts_and_impact_and_review_skips_keep_reasons() {
-    use import_notion::domain::{
+    use import_notion_core::{
         model::NotionId,
         views::{ViewLossKind, ViewSetting, ViewType},
     };
@@ -1017,7 +1017,7 @@ fn unknown_warning_entries_do_not_hide_known_report_losses() {
 #[test]
 fn identical_missing_container_notices_are_reported_once() {
     use crate::models::{FidelityWarning, ImportNotice, ImportNoticeKind};
-    use import_notion::domain::model::NotionId;
+    use import_notion_core::model::NotionId;
     let mut source = row(
         "Work",
         ImportKind::Page,

@@ -36,14 +36,14 @@ async fn fable_unmapped_people_are_reported_without_losing_mapped_people_or_doub
     let people = PeopleMap::from([
         (
             id('1'),
-            import_notion::domain::macro_cells::Person {
+            import_notion_core::macro_cells::Person {
                 email: None,
                 macro_user: Some(user.clone()),
             },
         ),
         (
             id('3'),
-            import_notion::domain::macro_cells::Person {
+            import_notion_core::macro_cells::Person {
                 email: None,
                 macro_user: None,
             },

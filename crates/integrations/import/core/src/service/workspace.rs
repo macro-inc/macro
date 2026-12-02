@@ -1,9 +1,10 @@
 //! Shared reviewed workspace lifecycle. Sources implement only planning and
 //! writing; leases, adoption, reviews, reporting and notifications are shared.
 
-use agent_session::domain::model::AgentSessionId;
-use connectors::{McpConnectionsService, UserMcpTools};
-use import_notion::domain::{model::ImportScope, ports::NotionConnections};
+use crate::service::ImportMcpTools;
+use agent_session_core::model::AgentSessionId;
+use connectors_core::service::McpConnectionsService;
+use import_notion_core::{model::ImportScope, ports::NotionConnections};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::time::Duration;
 use uuid::Uuid;
@@ -16,7 +17,11 @@ use crate::ports::{
 };
 
 mod events;
+#[cfg(not(any(test, feature = "test-utils")))]
 pub(super) mod run;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod run;
 pub(super) mod scan;
 
 /// Source-independent entry points for reviewed workspace imports: Notion,
@@ -89,7 +94,7 @@ pub trait WorkspaceImporter: NotionWorkspaceImporter {
 
 /// The two source-specific phases hosted by the durable engine. The scope is
 /// provider-specific; tracker plans cover every object visible to the grant.
-pub(super) trait Importer {
+pub trait Importer {
     type Scope;
     fn plan(
         &self,
@@ -111,6 +116,7 @@ where
     R: NotionRunRepo + Clone,
     W: SlackWorkspaceSource,
 {
+    test_visible! {
     /// A source-scoped service shares the host's jobs, connections and
     /// notifier, but every lease, team claim and root folder is isolated.
     pub(super) fn scoped(&self, source: ImportSource) -> Self {
@@ -119,6 +125,7 @@ where
             workspace_source: source,
             ..self.clone()
         }
+    }
     }
 }
 
@@ -139,7 +146,8 @@ fn workspace_source(source: ImportSource) -> Result<()> {
 impl<R, S, C, W, N> WorkspaceImporter for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,
@@ -240,7 +248,8 @@ where
 impl<R, S, C, W, N> Importer for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,

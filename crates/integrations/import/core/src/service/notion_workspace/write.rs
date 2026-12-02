@@ -11,10 +11,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use futures::{FutureExt, StreamExt, stream};
-use import_notion::domain::inventory::all_rows;
-use import_notion::domain::macro_cells::{PeopleMap, capped_name, derived_id};
-use import_notion::domain::model::NotionId;
-use import_notion::domain::ports::NotionApi;
+use import_notion_core::inventory::all_rows;
+use import_notion_core::macro_cells::{PeopleMap, capped_name, derived_id};
+use import_notion_core::model::NotionId;
+use import_notion_core::ports::NotionApi;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
@@ -62,7 +62,7 @@ pub(super) struct Cancelled;
 /// down, or another process took the run over); long writes check it between
 /// batches, rows and tasks so a stop takes effect within seconds.
 #[derive(Debug, Default)]
-pub(in crate::service) struct Cancel(std::sync::atomic::AtomicBool);
+pub struct Cancel(std::sync::atomic::AtomicBool);
 
 impl Cancel {
     /// Mark the import cancelled.
@@ -86,7 +86,7 @@ impl Cancel {
 
 /// A plan row ready to write.
 #[derive(Debug, Clone, PartialEq)]
-pub(in crate::service) struct WriteItem {
+pub struct WriteItem {
     /// The ledger row.
     pub import_id: Uuid,
     /// Planned objects referencing an external source, for placement reporting.
@@ -231,7 +231,7 @@ pub(super) fn notion_links(people: &PeopleMap) -> NotionLinks {
 }
 
 /// The document plan row `import_id` becomes, the same on every attempt.
-pub(in crate::service) fn document_id(import_id: Uuid) -> Uuid {
+pub fn document_id(import_id: Uuid) -> Uuid {
     derived_id(import_id, "document")
 }
 

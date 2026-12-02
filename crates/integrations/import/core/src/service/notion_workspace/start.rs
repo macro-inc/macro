@@ -2,11 +2,13 @@
 
 use super::*;
 use crate::ports::PlanRow;
+use crate::service::ImportMcpTools;
 
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = connectors::UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,

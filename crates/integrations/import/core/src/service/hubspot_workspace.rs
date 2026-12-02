@@ -1,8 +1,9 @@
 //! HubSpot CRM imports: read the portal, convert it into the shared CRM
 //! inventory, and plan and write it through `crm_workspace`.
 
-use connectors::McpConnectionsService;
-use import_notion::domain::ports::NotionConnections;
+use crate::service::ImportMcpTools;
+use connectors_core::service::McpConnectionsService;
+use import_notion_core::ports::NotionConnections;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::ImportServiceImpl;
@@ -33,7 +34,8 @@ const NOT_AVAILABLE: ImportError = ImportError::NotReady("HubSpot imports are no
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = connectors::UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,
@@ -45,7 +47,7 @@ where
     ) -> Result<()> {
         let reader = self.hubspot.as_ref().ok_or(NOT_AVAILABLE)?;
         if !reader.connected(user).await? {
-            return Err(import_hubspot::domain::HubspotError::NotConnected.into());
+            return Err(import_hubspot_core::HubspotError::NotConnected.into());
         }
         Ok(())
     }

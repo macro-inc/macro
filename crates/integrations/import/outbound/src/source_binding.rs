@@ -1,5 +1,6 @@
 //! Transaction-aware source binding for import composition roots.
 
+use crate::pg_import_repo::map_sqlx_error;
 use import_core::models::{ImportSourceBinding, SlackWorkspaceId};
 use import_core::ports::{ImportError, Result};
 use sqlx::PgExecutor;
@@ -34,7 +35,7 @@ pub async fn bind_source<'e>(
         confirmed_unknown,
     )
     .fetch_optional(executor)
-    .await?
+    .await.map_err(map_sqlx_error)?
     .ok_or(ImportError::SourceMismatch)?;
     Ok(ImportSourceBinding {
         workspace_id: row

@@ -1,5 +1,6 @@
 //! Replace an imported ledger generation without cascading through its children.
 
+use crate::pg_import_repo::map_sqlx_error;
 use std::future::Future;
 
 use macro_user_id::user_id::MacroUserIdStr;
@@ -16,10 +17,11 @@ impl PgImportRepo {
         import_id: Uuid,
         reason: &str,
     ) -> Result<bool> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *transaction)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         let changed = sqlx::query_scalar!(
             r#"
             UPDATE import_entity
@@ -33,11 +35,11 @@ impl PgImportRepo {
             RETURNING id
             "#,
             user.as_ref(), import_id, reason,
-        ).fetch_optional(&mut *transaction).await?;
+        ).fetch_optional(&mut *transaction).await.map_err(map_sqlx_error)?;
         if changed.is_some() {
             super::release_waiters(&mut transaction, &[import_id]).await?;
         }
-        transaction.commit().await?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         Ok(changed.is_some())
     }
 
@@ -58,7 +60,7 @@ impl PgImportRepo {
             import_id,
         )
         .execute(&self.pool)
-        .await?;
+        .await.map_err(map_sqlx_error)?;
         Ok(changed.rows_affected() > 0)
     }
 
@@ -75,10 +77,11 @@ impl PgImportRepo {
         F: FnOnce() -> Fut + Send,
         Fut: Future<Output = Result<bool>> + Send,
     {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *transaction)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         let row = sqlx::query_scalar!(
             r#"
             SELECT id FROM import_entity
@@ -92,7 +95,8 @@ impl PgImportRepo {
             self.workspace_source.as_ref(),
         )
         .fetch_optional(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         if row.is_none() {
             return Ok(false);
         }
@@ -110,19 +114,22 @@ impl PgImportRepo {
             import_id,
         )
         .fetch_all(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         sqlx::query!(
             "UPDATE import_entity SET waiting_on = NULL WHERE waiting_on = $1",
             import_id,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         sqlx::query!(
             "DELETE FROM import_entity_written WHERE import_id = $1",
             import_id
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         let generation = Uuid::now_v7();
         sqlx::query!(
             r#"
@@ -140,15 +147,16 @@ impl PgImportRepo {
             reason,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await.map_err(map_sqlx_error)?;
         sqlx::query!(
             "UPDATE import_entity SET parent_id = $2 WHERE id = ANY($1::uuid[])",
             &children,
             generation,
         )
         .execute(&mut *transaction)
-        .await?;
-        transaction.commit().await?;
+        .await
+        .map_err(map_sqlx_error)?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         Ok(true)
     }
 }

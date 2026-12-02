@@ -2253,7 +2253,7 @@ pub type ToolImportService = import::domain::service::ImportServiceImpl<
 >;
 
 /// Type alias for the import tool context, wired by hosts with connector access.
-pub type ToolImportToolContext = import::inbound::toolset::ImportToolContext<ToolImportService>;
+pub type ToolImportToolContext = import::domain::toolset::ImportToolContext<ToolImportService>;
 
 /// The acting user's own activity, as `GET /activity` serves it.
 pub type ToolActivityReadService = activity::ActivityReadService<

@@ -2,6 +2,7 @@
 //! connection while the caller creates a channel or imports history.
 
 use super::PgImportRepo;
+use crate::pg_import_repo::map_sqlx_error;
 use chrono::{DateTime, Utc};
 use import_core::models::{
     ImportSourceBinding, ImportTargetKey, ImportTargetKind, ImportTargetReservation,
@@ -79,7 +80,7 @@ impl import_core::ports::ImportTargetReader for PgImportRepo {
                                    AND other.team_id <> $2)
                ORDER BY s.ordinality"#,
             &ids as _, team, workspace, binding.confirmed_unknown_at,
-        ).fetch_all(&self.pool).await?;
+        ).fetch_all(&self.pool).await.map_err(map_sqlx_error)?;
         let mut result = vec![ImportTargetLookup::Missing; channels.len()];
         for row in rows {
             let outcome = match (row.state.as_deref(), row.id, row.kind.as_deref()) {
@@ -118,7 +119,7 @@ impl CanonicalImportRepo for PgImportRepo {
             team_id,
         )
         .fetch_optional(&self.pool)
-        .await?
+        .await.map_err(map_sqlx_error)?
         .map(ImportSourceBinding::try_from)
         .transpose()
     }
@@ -140,7 +141,7 @@ impl CanonicalImportRepo for PgImportRepo {
         kind: ImportTargetKind,
         existing_channel_id: Option<Uuid>,
     ) -> Result<ImportTargetReservation> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
         lock_key(&mut tx, key).await?;
         let reserved = reservation(&mut tx, key).await?;
         if reserved.as_ref().is_some_and(|row| row.state == "conflict") {
@@ -164,7 +165,8 @@ impl CanonicalImportRepo for PgImportRepo {
             key.team_id,
         )
         .fetch_all(&mut *tx)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         let mut candidate = existing_channel_id;
         for mapping in mappings {
             if mapping.entity_type.as_deref() != Some("channel") || !mapping.compatible {
@@ -218,14 +220,15 @@ impl CanonicalImportRepo for PgImportRepo {
                     if ready { "ready" } else { "pending" },
                 )
                 .fetch_optional(&mut *tx)
-                .await?;
+                .await
+                .map_err(map_sqlx_error)?;
                 if inserted != Some(channel_id) {
                     return Err(ImportError::TargetConflict);
                 }
                 (channel_id, ready)
             }
         };
-        tx.commit().await?;
+        tx.commit().await.map_err(map_sqlx_error)?;
         Ok(ImportTargetReservation {
             key: key.clone(),
             channel_id,
@@ -239,9 +242,9 @@ impl CanonicalImportRepo for PgImportRepo {
         channel_id: Uuid,
         kind: ImportTargetKind,
     ) -> Result<ImportTargetReservation> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
         let result = complete_target_in(&mut tx, key, channel_id, kind).await?;
-        tx.commit().await?;
+        tx.commit().await.map_err(map_sqlx_error)?;
         Ok(result)
     }
 }
@@ -272,7 +275,8 @@ pub async fn complete_target_in(
         channel_id,
     )
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(map_sqlx_error)?;
     Ok(ImportTargetReservation {
         key: key.clone(),
         channel_id,
@@ -315,7 +319,8 @@ async fn lock_key(tx: &mut Transaction<'_, Postgres>, key: &ImportTargetKey) -> 
         format!("import:{}:slack:{}", key.team_id, key.foreign_id.as_str()),
     )
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(map_sqlx_error)?;
     Ok(())
 }
 
@@ -334,7 +339,8 @@ async fn reservation(
         key.foreign_id.as_str(),
     )
     .fetch_optional(&mut **tx)
-    .await?)
+    .await
+    .map_err(map_sqlx_error)?)
 }
 
 async fn validate_channel(
@@ -350,7 +356,7 @@ async fn validate_channel(
         channel_id,
     )
     .fetch_optional(&mut **tx)
-    .await?
+    .await.map_err(map_sqlx_error)?
     .ok_or(ImportError::TargetConflict)?;
     if channel.kind != kind.as_ref()
         || (kind == ImportTargetKind::Team && channel.team_id != Some(key.team_id))
@@ -373,7 +379,8 @@ async fn validate_channel(
         key.team_id,
     )
     .fetch_one(&mut **tx)
-    .await?;
+    .await
+    .map_err(map_sqlx_error)?;
     if other_team {
         return Err(ImportError::TargetConflict);
     }

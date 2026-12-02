@@ -19,3 +19,7 @@ import_tracker = { workspace = true }
 
 [dev-dependencies]
 connectors = { workspace = true, features = ["test-fakes"] }
+
+[package.metadata.cargo-shear]
+# Preserve the original facade dependency activation; the layer crates use the core crates.
+ignored = ["agent_session", "ai_billing", "ai_usage", "connectors", "import_hubspot", "import_notion", "import_tracker"]

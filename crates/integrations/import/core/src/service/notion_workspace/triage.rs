@@ -22,7 +22,7 @@ pub(in crate::service) const TRIAGE_CONCURRENCY: usize = 4;
 /// One object, as the decision model sees it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(in crate::service) struct TriageItem {
+pub struct TriageItem {
     /// The object's Notion id; the model answers by it.
     pub key: String,
     /// `page` or `data_source`.
@@ -44,7 +44,7 @@ pub(in crate::service) struct TriageItem {
 /// What the decision model sees of a data source.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(in crate::service) struct TriageTable {
+pub struct TriageTable {
     /// Column names with their Notion types, such as `Status (status)`.
     pub columns: Vec<String>,
     /// Rows counted.
@@ -56,7 +56,7 @@ pub(in crate::service) struct TriageTable {
 /// The decision model's answer for one object.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(in crate::service) struct Verdict {
+pub struct Verdict {
     /// The object's key, echoed back.
     pub key: String,
     /// What to do with it.
@@ -162,13 +162,13 @@ pub(in crate::service) fn default_verdict(item: &TriageItem, reason: &str) -> Ve
 /// batch the model fails on (or answers badly) falls back to
 /// [`default_verdict`] for its items, so planning never fails because the
 /// model did.
-pub(in crate::service) fn decide<'a, Admit, AdmitFuture>(
+pub fn decide<'a, Admit, AdmitFuture>(
     items: &'a [TriageItem],
     source: ImportSource,
     sharing: NotionSharing,
     admit: Admit,
-    recorder: &'a dyn ai_usage::UsageRecorder,
-    usage: ai_usage::UsageContext,
+    recorder: &'a dyn ai_usage_core::UsageRecorder,
+    usage: ai_usage_core::UsageContext,
     model: agent_loop::PredefinedModel,
 ) -> impl Stream<Item = HashMap<String, Verdict>> + Send + 'a
 where
@@ -206,8 +206,8 @@ async fn decide_batch(
     batch: &[TriageItem],
     source: ImportSource,
     sharing: NotionSharing,
-    recorder: &dyn ai_usage::UsageRecorder,
-    usage: ai_usage::UsageContext,
+    recorder: &dyn ai_usage_core::UsageRecorder,
+    usage: ai_usage_core::UsageContext,
     model: agent_loop::PredefinedModel,
 ) -> anyhow::Result<Vec<Verdict>> {
     let prompt = format!(

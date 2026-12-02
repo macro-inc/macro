@@ -1,13 +1,14 @@
 //! Writing one object of a plan: claiming it for the team, linking it to a
 //! teammate's copy, or writing it and sharing what it became.
 
+use crate::service::ImportMcpTools;
 use std::collections::HashMap;
 
-use connectors::McpConnectionsService;
+use connectors_core::service::McpConnectionsService;
 use futures::FutureExt;
-use import_notion::domain::macro_cells::PeopleMap;
-use import_notion::domain::model::NotionId;
-use import_notion::domain::ports::{NotionApi, NotionConnections};
+use import_notion_core::macro_cells::PeopleMap;
+use import_notion_core::model::NotionId;
+use import_notion_core::ports::{NotionApi, NotionConnections};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
@@ -36,7 +37,8 @@ const KEPT_MOVING: &str =
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = connectors::UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,
@@ -212,14 +214,11 @@ where
             let (kind, name) = match item.decision {
                 NotionDecision::Tasks => (
                     crate::models::WrittenKind::TasksFolder,
-                    import_notion::domain::macro_cells::capped_name(&item.title),
+                    import_notion_core::macro_cells::capped_name(&item.title),
                 ),
                 _ => (
                     crate::models::WrittenKind::BodiesFolder,
-                    import_notion::domain::macro_cells::capped_name(&format!(
-                        "{} pages",
-                        item.title
-                    )),
+                    import_notion_core::macro_cells::capped_name(&format!("{} pages", item.title)),
                 ),
             };
             match progress.get(kind) {

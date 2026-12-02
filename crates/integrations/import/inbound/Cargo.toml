@@ -6,15 +6,12 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-ai_toolset = { workspace = true }
+ai_admission = { workspace = true, features = ["http"] }
 anyhow = { workspace = true }
-async-trait = { workspace = true }
 axum = { workspace = true }
 import_core = { workspace = true, default-features = false }
-import_hubspot = { workspace = true }
 import_notion = { workspace = true }
 macro_authorization = { workspace = true, features = ["axum"] }
-schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -32,3 +29,7 @@ model_user = { workspace = true }
 rootcause = { workspace = true }
 tower = { workspace = true, features = ["util"] }
 tracing-subscriber = { workspace = true }
+
+[package.metadata.cargo-shear]
+# Linked only to turn on `ai_admission/http`, which gives `AiAdmissionError` its `IntoResponse`.
+ignored = ["ai_admission"]

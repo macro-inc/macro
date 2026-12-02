@@ -1,8 +1,8 @@
 //! Notion values in Macro's terms: document properties and task fields.
-//! Database columns and cells are `import_notion::domain::macro_cells`.
+//! Database columns and cells are `import_notion_core::macro_cells`.
 
-use import_notion::domain::macro_cells::{PeopleMap, date, is_web_url, text};
-use import_notion::domain::model::{NotionPage, NotionValue};
+use import_notion_core::macro_cells::{PeopleMap, date, is_web_url, text};
+use import_notion_core::model::{NotionPage, NotionValue};
 
 use crate::models::NotionTaskFields;
 use crate::ports::{

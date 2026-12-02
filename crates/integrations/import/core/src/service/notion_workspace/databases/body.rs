@@ -1,8 +1,8 @@
 //! Convert each body against destinations that already exist.
 
 use databases_types::views::ViewId;
-use import_notion::domain::databases::{DatabaseLoss, ReadFailure};
-use import_notion::domain::macro_cells::derived_id;
+use import_notion_core::databases::{DatabaseLoss, ReadFailure};
+use import_notion_core::macro_cells::derived_id;
 
 use super::super::write::Progress;
 use super::*;
@@ -24,7 +24,7 @@ pub(in super::super) async fn body_links<Api: NotionApi, Store: WrittenObjects>(
 ) -> anyhow::Result<(String, Vec<NotionDatabaseOccurrence>)> {
     let resolved = resolve_page(api, page).await?;
     let mut warnings = resolved.warnings;
-    let reference = |occurrence: &import_notion::domain::databases::DatabaseOccurrence, reason| {
+    let reference = |occurrence: &import_notion_core::databases::DatabaseOccurrence, reason| {
         progress.loss(SourceLossFact {
             object: page.clone(),
             detail: SourceLossDetail::Reference {

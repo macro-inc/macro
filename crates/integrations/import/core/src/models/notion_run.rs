@@ -1,8 +1,8 @@
 //! What makes a Notion workspace import resumable: the job recorded on its
 //! run, and what a write already created.
 
-use agent_session::domain::model::AgentSessionId;
-use import_notion::domain::model::{ImportScope, NotionId};
+use agent_session_core::model::AgentSessionId;
+use import_notion_core::model::{ImportScope, NotionId};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 

@@ -6,9 +6,9 @@ use super::models::{
     ReviewedRun, RunErrorKind, RunStatus, ScanCounts, SlackConversationId, SlackConversationPage,
     SlackMemberPage, SlackUserPage, SlackWorkspaceId, TeamClaim, WrittenObject,
 };
-use agent_session::domain::model::AgentSessionId;
-use agent_session::domain::notifications::PendingNotification;
-use import_notion::domain::model::{NotionId, NotionPage};
+use agent_session_core::model::AgentSessionId;
+use agent_session_core::notifications::PendingNotification;
+use import_notion_core::model::{NotionId, NotionPage};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -59,10 +59,10 @@ impl DatabaseWriteFailure {
 pub enum ImportError {
     /// Connected issue tracker read failed.
     #[error(transparent)]
-    Tracker(#[from] import_tracker::domain::model::TrackerError),
+    Tracker(#[from] import_tracker_core::model::TrackerError),
     /// The connected HubSpot portal could not be read.
     #[error(transparent)]
-    Hubspot(#[from] import_hubspot::domain::HubspotError),
+    Hubspot(#[from] import_hubspot_core::HubspotError),
     /// The source's import is still being rolled out and is not turned on
     /// for this user (see [`ImportRollout`]).
     #[error("the {} import is not turned on for this account yet", .0.label())]
@@ -72,7 +72,7 @@ pub enum ImportError {
     CrmAccessRequired,
     /// AI work was refused or usage validation is temporarily unavailable.
     #[error(transparent)]
-    Admission(#[from] ai_billing::AiAdmissionError),
+    Admission(#[from] ai_billing_core::AiAdmissionError),
     /// This source does not support user-triggered discovery.
     #[error("manual discovery is not supported for {source}", source = .0.as_ref())]
     UnsupportedDiscovery(ImportSource),
@@ -96,7 +96,7 @@ pub enum ImportError {
     TargetNotReserved,
     /// Notion could not be read.
     #[error(transparent)]
-    Notion(#[from] import_notion::domain::ports::NotionError),
+    Notion(#[from] import_notion_core::ports::NotionError),
     /// The user has not connected Notion, or turned it off.
     #[error("Notion is not connected")]
     NotionNotConnected,

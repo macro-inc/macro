@@ -7,8 +7,9 @@ use crate::ports::{
     CanonicalImportRepo, EntityCreator, ImportRepo, ImportVisibility, NotionPlanRepo,
     NotionRunRepo, Result, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
-use connectors::{McpConnectionsService, UserMcpTools};
-use import_notion::domain::ports::NotionConnections;
+use crate::service::ImportMcpTools;
+use connectors_core::service::McpConnectionsService;
+use import_notion_core::ports::NotionConnections;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
@@ -43,7 +44,8 @@ impl PersonalMirrorLocks {
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,

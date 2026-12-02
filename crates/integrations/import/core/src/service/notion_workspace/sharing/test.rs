@@ -1,4 +1,4 @@
-use import_notion::domain::model::NotionId;
+use import_notion_core::model::NotionId;
 
 use super::*;
 use crate::models::{ImportKind, NotionDecision, NotionTaskFields};

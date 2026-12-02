@@ -3,13 +3,13 @@
 use crate::models::{ImportNotice, ImportNoticeKind};
 use std::collections::{HashMap, HashSet};
 
-use import_notion::domain::databases::{
+use import_notion_core::databases::{
     DatabaseLoss, OccurrenceSource, PageDatabases, ReadFailure, SourceOwnership,
     read_page_databases,
 };
-use import_notion::domain::model::NotionId;
-use import_notion::domain::ports::{NotionApi, NotionError};
-use import_notion::domain::views::{NotionView, ViewScope};
+use import_notion_core::model::NotionId;
+use import_notion_core::ports::{NotionApi, NotionError};
+use import_notion_core::views::{NotionView, ViewScope};
 
 mod cache;
 pub(super) use cache::CachedNotion;

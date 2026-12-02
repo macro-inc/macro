@@ -183,7 +183,7 @@ fn service(repo: Repo, workspace: Workspace) -> Service {
         repo,
         no_connections(),
         Arc::new(Creator::default()),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     )
     .with_slack_source(Arc::new(FakeSlackSource(FakeSession(Arc::new(workspace)))))
 }

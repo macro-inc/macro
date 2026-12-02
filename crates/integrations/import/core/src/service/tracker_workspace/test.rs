@@ -1,5 +1,5 @@
 use super::*;
-use import_tracker::domain::model::{GroupKind, ObjectId};
+use import_tracker_core::model::{GroupKind, ObjectId};
 
 fn issue(id: &str, parent: Option<&str>, group: Option<&str>) -> Issue {
     Issue {
@@ -163,7 +163,7 @@ fn an_asana_task_status_comes_from_completed_then_its_section() {
 fn tracker_failures_are_classified_by_status() {
     use crate::models::RunErrorKind;
     use crate::ports::ImportError;
-    use import_tracker::domain::model::{TrackerError, UpstreamReason};
+    use import_tracker_core::model::{TrackerError, UpstreamReason};
     let kind = |status| {
         crate::service::failure_kind(&ImportError::Tracker(TrackerError::Upstream {
             status,

@@ -2,8 +2,8 @@
 
 use super::ImportServiceImpl;
 use crate::ports::SlackWorkspaceSource;
-use ai_billing::{AiAdmissionError, AiAdmissionService};
-use ai_usage::AiFeature;
+use ai_billing_core::{AiAdmissionError, AiAdmissionService};
+use ai_usage_core::AiFeature;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 

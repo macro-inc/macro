@@ -7,13 +7,14 @@
 //! [`NotionRunRepo::transition_reviewed_run`]), so the session hears of every
 //! change exactly when it happens, from whichever process made it.
 
+use crate::service::ImportMcpTools;
 use agent_runtime_protocol::domain::notification::{
     ImportItem, ImportOutcome, ImportPlan, ImportSettlement, ImportWorkspace, MAX_IMPORT_ITEMS,
     NotificationEvent, ReviewSettlement,
 };
-use agent_session::domain::notifications::{PendingNotification, ProduceNotification};
-use connectors::{McpConnectionsService, UserMcpTools};
-use import_notion::domain::ports::NotionConnections;
+use agent_session_core::notifications::{PendingNotification, ProduceNotification};
+use connectors_core::service::McpConnectionsService;
+use import_notion_core::ports::NotionConnections;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
@@ -37,11 +38,13 @@ const MAX_TEXT_CHARS: usize = 300;
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,
 {
+    test_visible! {
     /// End the user's write: move the run from `importing` to `to` (a
     /// cancelled run stays `dismissed`) and tell the session presenting its
     /// review how it went. Returns whether the run moved.
@@ -82,7 +85,9 @@ where
             .await?;
         Ok(moved.is_some())
     }
+    }
 
+    test_visible! {
     /// Finish planning: move the run from `running` to `to` and, once the
     /// plan is ready, tell the session presenting its review. Returns
     /// whether the run moved.
@@ -113,7 +118,9 @@ where
             .await?;
         Ok(moved.is_some())
     }
+    }
 
+    test_visible! {
     /// The report on the user's current plan as the ledger has it now,
     /// without adopting or settling anything.
     pub(in crate::service) async fn current_report(
@@ -121,6 +128,7 @@ where
         user: &MacroUserIdStr<'static>,
     ) -> Result<NotionImportReport> {
         self.report_with_write_counts(user, false).await
+    }
     }
 
     async fn report_with_write_counts(

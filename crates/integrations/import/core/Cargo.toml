@@ -4,23 +4,28 @@ name = "import_core"
 publish = false
 version = "0.1.0"
 
+[features]
+# Exposes the service internals the outbound crate's database tests drive.
+test-utils = []
+
 [dependencies]
+test_visibility = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_loop = { workspace = true }
 agent_runtime_protocol = { workspace = true, features = ["utoipa"] }
-agent_session = { workspace = true }
-ai_billing = { workspace = true }
+agent_session_core = { workspace = true, default-features = false }
+ai_billing_core = { workspace = true, default-features = false }
 ai_toolset = { workspace = true }
-ai_usage = { workspace = true }
+ai_usage_core = { workspace = true, default-features = false }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 chrono = { workspace = true }
-connectors = { workspace = true }
+connectors_core = { workspace = true, default-features = false }
 databases_types = { workspace = true }
 futures = { workspace = true }
-import_hubspot = { workspace = true }
-import_notion = { workspace = true }
-import_tracker = { workspace = true }
+import_hubspot_core = { workspace = true, default-features = false }
+import_notion_core = { workspace = true, default-features = false }
+import_tracker_core = { workspace = true, default-features = false }
 lazy-regex = { workspace = true }
 macro_user_id = { workspace = true }
 regex = { workspace = true }
@@ -40,6 +45,4 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 connectors = { workspace = true, features = ["test-fakes"] }
-macro_db_migrator = { workspace = true }
-sqlx = { workspace = true }
 tracing-subscriber = { workspace = true }

@@ -1,7 +1,7 @@
 use super::*;
 use crate::models::NotionDecision;
 use crate::ports::{CrmTeam, PlanRow};
-use import_hubspot::domain::{
+use import_hubspot_core::{
     Company, CompanyLink, CustomProperties, Deal, DealPipeline, Inventory, ObjectType, Owner,
     PipelineKey, Portal, RecordId, Stage,
 };
@@ -419,7 +419,7 @@ fn a_teammates_copy_counts_as_already_imported_while_under_review() {
 #[test]
 fn a_link_to_a_company_outside_the_plan_counts_as_an_extra_link() {
     let mut inventory = inventory();
-    inventory.contacts = vec![import_hubspot::domain::Contact {
+    inventory.contacts = vec![import_hubspot_core::Contact {
         id: id("20"),
         first_name: Some("Ada".into()),
         last_name: None,
@@ -526,7 +526,7 @@ fn rows_staged_before_the_crm_import_was_shared_read_and_write_back_unchanged() 
 /// deals without a company, currencies, unmatched and archived owners,
 /// duplicate, long and empty stage labels, and custom properties.
 fn rich_inventory() -> Inventory {
-    use import_hubspot::domain::Contact;
+    use import_hubspot_core::Contact;
     let mut inv = inventory();
     inv.owners.push(Owner {
         id: id("2"),

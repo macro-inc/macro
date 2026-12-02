@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use import_notion::domain::model::{
+use import_notion_core::model::{
     DataSourceSummary, ImportScope, Inventory, NotionId, NotionParent, NotionPropertyKind,
 };
 
@@ -24,7 +24,7 @@ pub(super) const UNTITLED_DATABASE: &str = "Untitled database";
 
 /// One object in the plan's tree.
 #[derive(Debug, Clone, PartialEq)]
-pub(in crate::service) struct Node {
+pub struct Node {
     /// The object's id.
     pub id: NotionId,
     /// A page or a data source.
@@ -49,19 +49,21 @@ pub(in crate::service) struct Node {
 
 /// The objects in scope, parents before children.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub(in crate::service) struct PlanTree {
+pub struct PlanTree {
     /// Every node, in breadth-first order from the roots.
     pub nodes: Vec<Node>,
     explicit_roots: HashSet<NotionId>,
 }
 
 impl PlanTree {
+    test_visible! {
     /// Remember the roots requested by the user, separately from descendants.
     pub(in crate::service) fn for_scope(mut self, scope: &ImportScope) -> Self {
         if let ImportScope::Roots { ids } = scope {
             self.explicit_roots = ids.iter().cloned().collect();
         }
         self
+    }
     }
 
     fn explicitly_selected(&self, node: &Node) -> bool {

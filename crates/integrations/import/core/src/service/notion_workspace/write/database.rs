@@ -11,14 +11,14 @@ use databases_types::{
     TableChange, TableId,
 };
 use futures::{FutureExt, StreamExt, stream};
-use import_notion::domain::inventory::all_rows;
-use import_notion::domain::macro_cells::{
+use import_notion_core::inventory::all_rows;
+use import_notion_core::macro_cells::{
     ColumnNames, ColumnPlan, ColumnShape, PeopleMap, capped_name, derived_id,
 };
-use import_notion::domain::model::{
+use import_notion_core::model::{
     NotionDataSource, NotionId, NotionPage, NotionPropertyKind, NotionPropertySchema, NotionValue,
 };
-use import_notion::domain::ports::NotionApi;
+use import_notion_core::ports::NotionApi;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 

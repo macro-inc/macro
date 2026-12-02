@@ -2,9 +2,9 @@
 // https://developers.notion.com/reference/view
 // https://developers.notion.com/reference/retrieve-page-markdown
 use super::*;
-use import_notion::domain::model::*;
-use import_notion::domain::ports::{NotionApi, NotionError};
-use import_notion::domain::views::{NotionView, ViewScope};
+use import_notion_core::model::*;
+use import_notion_core::ports::{NotionApi, NotionError};
+use import_notion_core::views::{NotionView, ViewScope};
 use serde_json::json;
 
 #[derive(Default)]

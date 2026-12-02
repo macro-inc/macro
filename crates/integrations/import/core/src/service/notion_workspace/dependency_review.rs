@@ -2,15 +2,18 @@
 
 use super::*;
 use crate::models::{NotionDependencyReview, WrittenKind, WrittenObject};
+use crate::service::ImportMcpTools;
 
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = connectors::UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,
 {
+    test_visible! {
     /// Persist the dependency selection of the saved review being approved.
     #[tracing::instrument(name = "notion.approve_review_dependencies", skip_all, fields(review_id = %review, sources = tracing::field::Empty), err)]
     pub(in crate::service) async fn approve_review_dependencies(
@@ -32,7 +35,9 @@ where
             .await?;
         Ok(())
     }
+    }
 
+    test_visible! {
     #[tracing::instrument(name = "notion.review_dependencies", skip_all, fields(review_id = %review, dependencies = tracing::field::Empty), err)]
     pub(in crate::service) async fn review_dependencies(
         &self,
@@ -52,6 +57,7 @@ where
         tracing::Span::current().record("dependencies", ids.len() as i64);
         self.reconcile_dependency_ids(user, review, &ids, excluded, saved)
             .await
+    }
     }
 
     async fn reconcile_dependency_ids(

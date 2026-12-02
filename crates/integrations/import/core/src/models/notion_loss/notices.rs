@@ -1,6 +1,6 @@
 //! Typed import notes: render only at the report boundary.
-use import_notion::domain::databases::{DatabaseLoss, ReadFailure};
-use import_notion::domain::model::NotionId;
+use import_notion_core::databases::{DatabaseLoss, ReadFailure};
+use import_notion_core::model::NotionId;
 use serde::{Deserialize, Serialize};
 
 /// Stable object identity and human context for a source-local note.

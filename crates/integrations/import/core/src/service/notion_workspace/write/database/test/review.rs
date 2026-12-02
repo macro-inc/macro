@@ -1,5 +1,5 @@
 use super::*;
-use import_notion::domain::views::NotionView;
+use import_notion_core::views::NotionView;
 
 #[tokio::test]
 async fn row_body_losses_are_flushed_at_most_once_per_source_phase() {
@@ -217,7 +217,7 @@ async fn resumed_body_markers_restore_counted_losses_without_rereading_bodies() 
 
 #[tokio::test]
 async fn resumed_selects_keep_reserved_option_ids_and_report_omissions() {
-    use import_notion::domain::model::{NotionOption, NotionOptionValue};
+    use import_notion_core::model::{NotionOption, NotionOptionValue};
     let mut notion = FakeNotion {
         views: vec![],
         fetched: Mutex::new(0),

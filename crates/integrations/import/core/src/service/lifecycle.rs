@@ -58,6 +58,7 @@ async fn keep_or_renew<R: NotionPlanRepo, T: ImportedTargetReader>(
     }
 }
 
+test_visible! {
 /// Only finished copies can be invalidated. Active leases and read failures
 /// preserve their generation. Unknown historical entity kinds stay untouched.
 #[tracing::instrument(skip(repo, reader, row, user), fields(import_id = %row.id), err)]
@@ -68,6 +69,7 @@ pub(crate) async fn live<R: NotionPlanRepo, T: ImportedTargetReader>(
     row: &ImportEntity,
 ) -> Result<bool> {
     keep_or_renew(repo, reader, user, row, read_live(reader, row).await?, None).await
+}
 }
 
 /// A deleted finished object is staged with a reported failure, not a run error.
@@ -89,6 +91,7 @@ pub(crate) async fn live_for_write<R: NotionPlanRepo, T: ImportedTargetReader>(
     .await
 }
 
+test_visible! {
 /// Inspect the owner's inventory concurrently, then renew deleted generations
 /// in order before staging the next plan.
 #[tracing::instrument(skip(repo, reader, user, rows), fields(objects = rows.len()), err)]
@@ -122,7 +125,9 @@ pub(crate) async fn replace_plan<R: ImportRepo + NotionPlanRepo, T: ImportedTarg
     }
     repo.replace_plan(user, source, rows).await
 }
+}
 
+test_visible! {
 /// Physical facts are read with bounded concurrency; mutations retain a stable
 /// lock order even when a whole deleted folder tree appears in an inventory.
 #[tracing::instrument(skip(repo, reader, user, foreign_ids), fields(objects = foreign_ids.len()), err)]
@@ -148,7 +153,9 @@ pub(crate) async fn team_copies<R: NotionPlanRepo, T: ImportedTargetReader>(
     }
     Ok(copies)
 }
+}
 
+test_visible! {
 /// Recheck immediately before linking, including deletion after approval.
 #[tracing::instrument(skip(repo, reader, user), err)]
 pub(crate) async fn claim_team_object<R: ImportRepo + NotionPlanRepo, T: ImportedTargetReader>(
@@ -186,4 +193,5 @@ pub(crate) async fn claim_team_object<R: ImportRepo + NotionPlanRepo, T: Importe
     Err(ImportError::NotReady(
         "The team's copy changed; import again.",
     ))
+}
 }

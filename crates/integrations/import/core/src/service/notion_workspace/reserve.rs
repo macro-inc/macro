@@ -4,6 +4,7 @@ use super::databases::{DatabaseDestination, DatabaseDestinations};
 use super::*;
 use crate::models::{TeamClaim, WrittenKind};
 use crate::ports::{ImportRepo, ImportedDatabase, NotionDatabaseFallback};
+use crate::service::ImportMcpTools;
 use std::collections::HashSet;
 mod failure;
 
@@ -39,7 +40,8 @@ struct ReservedSource {
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = connectors::UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,

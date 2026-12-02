@@ -1,10 +1,11 @@
 //! Issue tracker planning and writes. The shared workspace engine owns jobs,
 //! leases, approval, cancellation, adoption and session notifications.
 
-use connectors::{McpConnectionsService, UserMcpTools};
+use crate::service::ImportMcpTools;
+use connectors_core::service::McpConnectionsService;
 use futures::StreamExt;
-use import_notion::domain::ports::NotionConnections;
-use import_tracker::domain::model::{Group, Inventory, Issue, TrackerError};
+use import_notion_core::ports::NotionConnections;
+use import_tracker_core::model::{Group, Inventory, Issue, TrackerError};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -27,8 +28,16 @@ use crate::ports::{
 };
 
 pub(in crate::service) mod claim;
+#[cfg(not(any(test, feature = "test-utils")))]
 pub(in crate::service) mod plan;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod plan;
+#[cfg(not(any(test, feature = "test-utils")))]
 pub(in crate::service) mod values;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod values;
 
 #[cfg(test)]
 mod test;
@@ -63,11 +72,13 @@ struct TrackerMeta {
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,
 {
+    test_visible! {
     #[tracing::instrument(skip_all, fields(source = self.workspace_source.as_ref()), err)]
     pub(super) async fn plan_tracker(
         &self,
@@ -141,7 +152,7 @@ where
                 async move { service.admit_ai(&user).await.map_err(anyhow::Error::from) }
             },
             self.recorder.as_ref(),
-            ai_usage::UsageContext::new(ai_usage::AiFeature::Import, user.clone()),
+            ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::Import, user.clone()),
             NOTION_IMPORT_MODEL,
         );
         let mut batches = std::pin::pin!(batches);
@@ -163,6 +174,7 @@ where
             .update_plan_rows(user, self.workspace_source, &decided)
             .await?;
         Ok(())
+    }
     }
 
     /// Refuse a source whose import is not rolled out to the user, before
@@ -255,6 +267,7 @@ where
         Ok(self.report_after_start(user).await)
     }
 
+    test_visible! {
     #[tracing::instrument(skip_all, fields(source = self.workspace_source.as_ref(), %review), err)]
     pub(super) async fn write_tracker(
         &self,
@@ -471,6 +484,7 @@ where
             }
         }
         Ok(failed)
+    }
     }
 
     async fn write_tracker_object(

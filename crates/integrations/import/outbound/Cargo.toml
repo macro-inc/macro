@@ -30,6 +30,15 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+agent_runtime_protocol = { workspace = true }
+agent_session_core = { workspace = true, default-features = false }
+ai_usage_core = { workspace = true, default-features = false }
+futures = { workspace = true }
+import_core = { workspace = true, default-features = false, features = ["test-utils"] }
+import_hubspot_core = { workspace = true, default-features = false }
+import_notion_core = { workspace = true, default-features = false }
+import_tracker_core = { workspace = true, default-features = false }
+tokio-util = { workspace = true, features = ["rt"] }
 connectors = { workspace = true, features = ["test-fakes"] }
 macro_db_migrator = { workspace = true }
 strum = { workspace = true }

@@ -4,12 +4,12 @@ use super::*;
 /// The id written for ledger row `ledger`, stable across replays. Stamped as
 /// a random (v4) UUID because project descriptions are collab surfaces, which
 /// only accept random ids; the bytes come from the random ledger id.
-pub(in crate::service) fn target_id(ledger: Uuid) -> Uuid {
+pub fn target_id(ledger: Uuid) -> Uuid {
     let derived = Uuid::new_v5(&ledger, b"tracker-target");
     uuid::Builder::from_random_bytes(*derived.as_bytes()).into_uuid()
 }
 
-pub(in crate::service) fn properties(issue: &Issue) -> ImportedTaskProperties {
+pub fn properties(issue: &Issue) -> ImportedTaskProperties {
     let status = match issue.status_category.to_ascii_lowercase().as_str() {
         "backlog" | "unstarted" | "new" | "indeterminate_new" => Some("Not Started"),
         "started" | "indeterminate" => Some("In Progress"),

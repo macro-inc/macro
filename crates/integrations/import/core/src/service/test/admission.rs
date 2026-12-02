@@ -1,5 +1,5 @@
 use super::*;
-use ai_billing::{AiAdmissionError, AiAdmissionService, DenyReason};
+use ai_billing_core::{AiAdmissionError, AiAdmissionService, DenyReason};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -29,10 +29,10 @@ impl AiAdmissionService for Admission {
     fn admit<'a>(
         &'a self,
         caller: &'a MacroUserIdStr<'_>,
-        feature: ai_usage::AiFeature,
-    ) -> ai_billing::domain::admission::AdmissionFuture<'a> {
+        feature: ai_usage_core::AiFeature,
+    ) -> ai_billing_core::admission::AdmissionFuture<'a> {
         assert_eq!(caller, &user());
-        assert_eq!(feature, ai_usage::AiFeature::Import);
+        assert_eq!(feature, ai_usage_core::AiFeature::Import);
         self.calls.fetch_add(1, Ordering::SeqCst);
         let error = *self.error.lock().unwrap();
         Box::pin(async move { error.map_or(Ok(()), Err) })
@@ -431,7 +431,7 @@ fn service(admission: Arc<Admission>) -> Service {
         Repo::default(),
         no_connections(),
         Arc::new(Creator::default()),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     )
     .with_admission(admission)
 }
@@ -481,7 +481,7 @@ async fn default_constructor_keeps_admission_disabled() {
         Repo::default(),
         no_connections(),
         Arc::new(Creator::default()),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     );
     service.admit_ai(&user()).await.unwrap();
 }
@@ -589,7 +589,7 @@ async fn recording_an_import_refuses_an_entity_the_caller_cannot_see() {
             created: AtomicUsize::new(0),
             hidden_from_caller: true,
         }),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     );
 
     let result = service
@@ -620,7 +620,7 @@ async fn recording_an_import_of_a_visible_entity_writes_the_row() {
         repo.clone(),
         no_connections(),
         Arc::new(Creator::default()),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     );
 
     let row = service

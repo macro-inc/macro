@@ -16,13 +16,14 @@ use super::ports::{
     ImportedDocumentProperty, ImportedDocumentPropertyValue, ImportedTaskProperties, NotionLinks,
     Result, SlackSourceError, SlackWorkspaceSource,
 };
+use crate::toolset::{ImportToolContext, notion_import_toolset};
 use agent_loop::types::{ChatMessage, ChatMessageContent, Role};
 use agent_loop::{AgentLoop, PredefinedModel};
 use ai_toolset::{RequestContext, ToolResult, ToolSet, ToolSetError};
-use connectors::{ConnectorKey, McpConnectionsService, UserMcpTools};
+use connectors_core::ports::UserToolset;
+use connectors_core::{models::ConnectorKey, service::McpConnectionsService};
 use futures::StreamExt;
-use import_inbound::toolset::{ImportToolContext, notion_import_toolset};
-use import_notion::domain::ports::NotionConnections;
+use import_notion_core::ports::NotionConnections;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashSet;
 use std::pin::Pin;
@@ -34,11 +35,27 @@ use uuid::Uuid;
 mod admission;
 mod crm_workspace;
 mod hubspot_workspace;
+#[cfg(not(any(test, feature = "test-utils")))]
 pub(crate) mod lifecycle;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod lifecycle;
+#[cfg(not(any(test, feature = "test-utils")))]
 mod notion_workspace;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod notion_workspace;
 pub use notion_workspace::failure_kind;
+#[cfg(not(any(test, feature = "test-utils")))]
 mod tracker_workspace;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod tracker_workspace;
+#[cfg(not(any(test, feature = "test-utils")))]
 mod workspace;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod workspace;
 pub use workspace::WorkspaceImporter;
 mod prompts;
 mod slack;
@@ -74,7 +91,7 @@ const STALE_RUN_AFTER: Duration = Duration::from_secs(SLACK_DISCOVERY_TIMEOUT.as
 /// heartbeat covers every row the batch owns — queued AND in-flight — so a
 /// fresh `updated_at` means "a live process is still responsible for this
 /// row", independent of how long the row waits behind the concurrency cap.
-const IMPORT_HEARTBEAT: Duration = Duration::from_secs(30);
+pub const IMPORT_HEARTBEAT: Duration = Duration::from_secs(30);
 
 /// How long an `importing` row may go without a heartbeat before the read
 /// path declares its job dead (process crashed or restarted) and sends it
@@ -272,7 +289,7 @@ pub trait NotionWorkspaceImporter: Send + Sync + 'static {
     fn prepare_notion_import(
         &self,
         user: &MacroUserIdStr<'static>,
-        scope: import_notion::domain::model::ImportScope,
+        scope: import_notion_core::model::ImportScope,
         sharing: Option<NotionSharing>,
         wait: Duration,
     ) -> impl Future<Output = Result<NotionImportReport>> + Send;
@@ -290,7 +307,7 @@ pub trait NotionWorkspaceImporter: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'static>,
         review_id: Uuid,
-        session_id: agent_session::domain::model::AgentSessionId,
+        session_id: agent_session_core::model::AgentSessionId,
     ) -> impl Future<Output = Result<u64>> + Send;
 
     /// Write the plan tied to `review_id` with the owner's `choices`.
@@ -310,6 +327,19 @@ pub trait NotionWorkspaceImporter: Send + Sync + 'static {
     ) -> impl Future<Output = Result<bool>> + Send;
 }
 
+/// The connector tools the import service drives: listed and called outside
+/// a session, and handed to the service's own agent sessions. The connectors
+/// runtime's tools implement it for every session context.
+pub trait ImportMcpTools<Service>:
+    UserToolset + ToolSet<()> + ToolSet<ImportToolContext<Service>>
+{
+}
+
+impl<Tools, Service> ImportMcpTools<Service> for Tools where
+    Tools: UserToolset + ToolSet<()> + ToolSet<ImportToolContext<Service>>
+{
+}
+
 /// Concrete orchestrator wiring the repo, the user's MCP servers, the
 /// entity creator, and usage recording together.
 pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections> {
@@ -318,20 +348,48 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
     workspace_source: ImportSource,
     trackers: std::collections::HashMap<
         ImportSource,
-        Arc<dyn import_tracker::domain::model::TrackerConnections>,
+        Arc<dyn import_tracker_core::model::TrackerConnections>,
     >,
-    hubspot: Option<Arc<dyn import_hubspot::domain::HubspotConnections>>,
+    hubspot: Option<Arc<dyn import_hubspot_core::HubspotConnections>>,
     crm_writer: Option<Arc<dyn crate::ports::CrmImportWriter>>,
     rollout: Arc<dyn crate::ports::ImportRollout>,
     slack_source: Arc<W>,
     mcp_tools: Arc<S>,
     creator: Arc<C>,
-    recorder: Arc<dyn ai_usage::UsageRecorder>,
-    admission: Arc<dyn ai_billing::AiAdmissionService>,
+    recorder: Arc<dyn ai_usage_core::UsageRecorder>,
+    admission: Arc<dyn ai_billing_core::AiAdmissionService>,
     notifier: Option<ImportNotify>,
     jobs: WorkspaceJobs,
     mirror_locks: Arc<PersonalMirrorLocks>,
     reservation_clock: Arc<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>,
+}
+
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N> {
+    /// The ledger repository, for the outbound crate's tests.
+    pub fn repo(&self) -> &R {
+        &self.repo
+    }
+
+    /// The entity creator, for the outbound crate's tests.
+    pub fn creator(&self) -> &Arc<C> {
+        &self.creator
+    }
+
+    /// The tracker of the service's workspace jobs, for the outbound crate's tests.
+    pub fn job_tracker(&self) -> &tokio_util::task::TaskTracker {
+        &self.jobs.tracker
+    }
+
+    /// Replace the clock reservations are stamped with, for the outbound
+    /// crate's tests.
+    pub fn set_reservation_clock(
+        &mut self,
+        clock: Arc<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>,
+    ) {
+        self.reservation_clock = clock;
+    }
 }
 
 /// Weak slots keep in-run mirror exclusion per user without retaining inactive locks.
@@ -391,7 +449,7 @@ impl<R, S, C> ImportServiceImpl<R, S, C> {
         repo: R,
         mcp_tools: Arc<S>,
         creator: Arc<C>,
-        recorder: Arc<dyn ai_usage::UsageRecorder>,
+        recorder: Arc<dyn ai_usage_core::UsageRecorder>,
     ) -> Self {
         Self {
             repo,
@@ -405,7 +463,7 @@ impl<R, S, C> ImportServiceImpl<R, S, C> {
             mcp_tools,
             creator,
             recorder,
-            admission: Arc::new(ai_billing::DisabledAiAdmissionService),
+            admission: Arc::new(ai_billing_core::DisabledAiAdmissionService),
             notifier: None,
             jobs: WorkspaceJobs::new(),
             mirror_locks: Arc::new(PersonalMirrorLocks::default()),
@@ -444,9 +502,9 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
     /// the host.
     pub fn with_tracker_connections(
         mut self,
-        linear: Arc<dyn import_tracker::domain::model::TrackerConnections>,
-        jira: Arc<dyn import_tracker::domain::model::TrackerConnections>,
-        asana: Arc<dyn import_tracker::domain::model::TrackerConnections>,
+        linear: Arc<dyn import_tracker_core::model::TrackerConnections>,
+        jira: Arc<dyn import_tracker_core::model::TrackerConnections>,
+        asana: Arc<dyn import_tracker_core::model::TrackerConnections>,
     ) -> Self {
         self.trackers.insert(ImportSource::Linear, linear);
         self.trackers.insert(ImportSource::Jira, jira);
@@ -458,7 +516,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
     /// also waits on ClickUp's rollout flag (see [`Self::with_import_rollout`]).
     pub fn with_clickup(
         mut self,
-        clickup: Arc<dyn import_tracker::domain::model::TrackerConnections>,
+        clickup: Arc<dyn import_tracker_core::model::TrackerConnections>,
     ) -> Self {
         self.trackers.insert(ImportSource::Clickup, clickup);
         self
@@ -468,7 +526,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
     /// HubSpot as unavailable.
     pub fn with_hubspot(
         mut self,
-        reader: Arc<dyn import_hubspot::domain::HubspotConnections>,
+        reader: Arc<dyn import_hubspot_core::HubspotConnections>,
     ) -> Self {
         self.hubspot = Some(reader);
         self
@@ -545,7 +603,8 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
 impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator,
 {
     /// Fail discovery runs that outlived their own timeout: their process died
@@ -692,7 +751,7 @@ where
         &self,
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
-    ) -> anyhow::Result<Arc<UserMcpTools>> {
+    ) -> anyhow::Result<Arc<S::Tools>> {
         let mcp_tools = source_tools(self.mcp_tools.as_ref(), user, source)
             .await?
             .ok_or_else(|| anyhow::anyhow!("no {} connection", source.as_ref()))?;
@@ -719,7 +778,8 @@ where
         // Covers Slack/Notion fallbacks and pages waiting behind the batch's
         // concurrency limit. Never gate their preceding deterministic work.
         self.admit_ai(user).await?;
-        let usage_ctx = ai_usage::UsageContext::new(ai_usage::AiFeature::Import, user.clone());
+        let usage_ctx =
+            ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::Import, user.clone());
         let agent_loop = AgentLoop::new(self.recorder.clone())
             .with_model(model)
             .with_max_turns(max_turns);
@@ -957,7 +1017,8 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportService
     for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator,
 {
     #[tracing::instrument(skip(self, user), err)]
@@ -1058,7 +1119,8 @@ where
 impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator,
 {
     #[tracing::instrument(skip(self, user, metadata), err)]
@@ -1149,7 +1211,8 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportStager
     for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator,
 {
     async fn stage(
@@ -1241,7 +1304,8 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> NotionPageImpor
     for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator,
 {
     #[tracing::instrument(skip(self, user), fields(page = page_url_or_id), err)]
@@ -1336,7 +1400,7 @@ where
             .await;
         self.notify(user).await;
         if let Err(error) = &pipeline_result
-            && let Some(error) = error.downcast_ref::<ai_billing::AiAdmissionError>()
+            && let Some(error) = error.downcast_ref::<ai_billing_core::AiAdmissionError>()
         {
             return Err(ImportError::Admission(*error));
         }
@@ -1377,7 +1441,8 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportFinalizer
     for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator,
 {
     #[tracing::instrument(skip(self, user, name, content_markdown, properties), fields(properties = properties.values.len(), tags = properties.tags.len()), err)]
@@ -1477,11 +1542,14 @@ where
 /// as `notion-fetch` generally and as `fetch` on OpenAI-compatible surfaces.
 /// The tools of the user's connection to `source`'s app, when the connectors
 /// services count one as usable; `None` otherwise.
-pub(crate) async fn source_tools<S: McpConnectionsService<Tools = UserMcpTools>>(
+pub async fn source_tools<S>(
     service: &S,
     user: &MacroUserIdStr<'static>,
     source: ImportSource,
-) -> anyhow::Result<Option<UserMcpTools>> {
+) -> anyhow::Result<Option<S::Tools>>
+where
+    S: McpConnectionsService,
+{
     let app = ConnectorKey::App(source.connector()?);
     let connections = service.connections(user).await?;
     let Some(handle) = connections.handles().find(|handle| *handle.key() == app) else {
@@ -2023,7 +2091,7 @@ pub fn linear_task_content(meta: &LinearIssueMeta) -> (String, String) {
 /// Aborts the wrapped task when dropped — ties a background task (e.g. the
 /// import heartbeat) to the lifetime of the scope that spawned it, whatever
 /// path that scope exits through.
-struct AbortOnDrop(tokio::task::JoinHandle<()>);
+pub struct AbortOnDrop(pub tokio::task::JoinHandle<()>);
 
 impl Drop for AbortOnDrop {
     fn drop(&mut self) {

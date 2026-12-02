@@ -5,10 +5,11 @@
 //! cannot hold is counted as a loss. The shared workspace engine owns jobs,
 //! leases, approval, cancellation, adoption and session notifications.
 
+use crate::service::ImportMcpTools;
 use std::collections::{HashMap, HashSet};
 
-use connectors::McpConnectionsService;
-use import_notion::domain::ports::NotionConnections;
+use connectors_core::service::McpConnectionsService;
+use import_notion_core::ports::NotionConnections;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
@@ -174,7 +175,8 @@ const NOT_AVAILABLE: ImportError = ImportError::NotReady("CRM imports are not av
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = connectors::UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,

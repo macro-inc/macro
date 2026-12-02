@@ -2,11 +2,11 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use chrono::{TimeZone, Utc};
-use import_notion::domain::model::{
+use import_notion_core::model::{
     NotionOption, NotionParent, NotionUser, PageMarkdown, Paged, RowsNext, RowsPage, SearchHit,
     SearchObject,
 };
-use import_notion::domain::ports::NotionError;
+use import_notion_core::ports::NotionError;
 use macro_user_id::cowlike::CowLike;
 
 use super::*;
@@ -44,7 +44,7 @@ use store::FakeStore;
 
 /// A Notion workspace holding one data source with two rows.
 struct FakeNotion {
-    views: Vec<import_notion::domain::views::NotionView>,
+    views: Vec<import_notion_core::views::NotionView>,
     source: NotionDataSource,
     rows: Vec<NotionPage>,
     bodies: HashMap<NotionId, String>,
@@ -58,7 +58,7 @@ struct FakeNotion {
 impl NotionApi for FakeNotion {
     async fn list_views(
         &self,
-        _scope: &import_notion::domain::views::ViewScope,
+        _scope: &import_notion_core::views::ViewScope,
         _cursor: Option<String>,
     ) -> std::result::Result<Paged<NotionId>, NotionError> {
         Ok(Paged {
@@ -70,7 +70,7 @@ impl NotionApi for FakeNotion {
     async fn retrieve_view(
         &self,
         id: &NotionId,
-    ) -> std::result::Result<import_notion::domain::views::NotionView, NotionError> {
+    ) -> std::result::Result<import_notion_core::views::NotionView, NotionError> {
         self.views
             .iter()
             .find(|view| &view.id == id)

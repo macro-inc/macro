@@ -48,7 +48,7 @@ use documents::inbound::toolset::document_toolset;
 use email::inbound::toolset::{email_toolset, mcp_toolset as email_mcp_toolset};
 use favorites::inbound::toolset::favorites_toolset;
 use folder::inbound::toolset::project_toolset;
-use import::inbound::toolset::import_toolset;
+use import::domain::toolset::import_toolset;
 use messages::inbound::toolset::message_toolset;
 use notification_inbound::ai_tool::{item_notification_preference_toolset, notification_toolset};
 use project::inbound::toolset::initiative_toolset;

@@ -183,14 +183,13 @@ async fn resumed_row_bodies_are_neither_read_nor_created_again() {
 
 #[tokio::test]
 async fn a_committed_view_with_a_lost_response_is_reused_before_its_marker_is_written() {
-    let view: import_notion::domain::views::NotionView =
-        serde_json::from_value(serde_json::json!({
-            "id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "name":"Open", "type":"table",
-            "parent":{"database_id":"ffffffffffffffffffffffffffffffff"},
-            "data_source_id":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-            "filter":{"property":"missing","people":{"contains":"me"}}
-        }))
-        .unwrap();
+    let view: import_notion_core::views::NotionView = serde_json::from_value(serde_json::json!({
+        "id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "name":"Open", "type":"table",
+        "parent":{"database_id":"ffffffffffffffffffffffffffffffff"},
+        "data_source_id":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "filter":{"property":"missing","people":{"contains":"me"}}
+    }))
+    .unwrap();
     let view_id = view.id.clone();
     let notion = FakeNotion {
         views: vec![view],
@@ -436,7 +435,7 @@ async fn audit_resumed_schema_keeps_its_date_shape_without_scanning_rows() {
 
 #[tokio::test]
 async fn a_column_rename_and_added_option_do_not_block_schema_resume() {
-    use import_notion::domain::model::NotionOption;
+    use import_notion_core::model::NotionOption;
     let mut notion = FakeNotion {
         views: vec![],
         fetched: Mutex::new(0),

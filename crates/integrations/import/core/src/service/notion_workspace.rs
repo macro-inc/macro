@@ -9,18 +9,19 @@
 //! adopts the run and resumes the job (`run`), and every step checks the row
 //! so a cancel from any process stops the job.
 
+use crate::service::ImportMcpTools;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use futures::{FutureExt, StreamExt, stream};
-use import_notion::domain::inventory::{all_users, inventory};
-use import_notion::domain::macro_cells::{PeopleMap, Person};
-use import_notion::domain::model::{
+use import_notion_core::inventory::{all_users, inventory};
+use import_notion_core::macro_cells::{PeopleMap, Person};
+use import_notion_core::model::{
     ImportScope, NotionDataSource, NotionId, NotionPage, NotionUser, PageMarkdown, Paged, RowsPage,
     SearchHit, SearchObject,
 };
-use import_notion::domain::ports::{NotionApi, NotionConnections, NotionError};
+use import_notion_core::ports::{NotionApi, NotionConnections, NotionError};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 use uuid::Uuid;
@@ -35,7 +36,7 @@ use crate::ports::{
     CanonicalImportRepo, EntityCreator, ImportError, ImportRepo, ImportVisibility, NotionPlanRepo,
     NotionRunRepo, Result, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
-use connectors::{McpConnectionsService, UserMcpTools};
+use connectors_core::service::McpConnectionsService;
 use object::{Outcome, Target};
 use run::{IMPORT_STOPPED, JobControl, Stop, WriteSet};
 
@@ -45,7 +46,11 @@ mod fidelity;
 mod links;
 mod object;
 mod personal;
+#[cfg(not(any(test, feature = "test-utils")))]
 pub(super) mod plan;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod plan;
 mod report;
 mod reserve;
 mod start;
@@ -53,9 +58,17 @@ use super::workspace::Importer;
 use super::workspace::run;
 use super::workspace::scan;
 pub(super) mod sharing;
+#[cfg(not(any(test, feature = "test-utils")))]
 pub(super) mod triage;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod triage;
 mod values;
+#[cfg(not(any(test, feature = "test-utils")))]
 pub(super) mod write;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod write;
 
 pub(super) use report::{add_plan_warnings, confirmed_import_ids, notice_import_ids, report};
 /// How often a running write checks whether the user cancelled it.
@@ -85,7 +98,7 @@ impl NotionConnections for NoNotionConnections {
 impl NotionApi for NoNotionApi {
     async fn list_views(
         &self,
-        _scope: &import_notion::domain::views::ViewScope,
+        _scope: &import_notion_core::views::ViewScope,
         _cursor: Option<String>,
     ) -> std::result::Result<Paged<NotionId>, NotionError> {
         match *self {}
@@ -94,7 +107,7 @@ impl NotionApi for NoNotionApi {
     async fn retrieve_view(
         &self,
         _id: &NotionId,
-    ) -> std::result::Result<import_notion::domain::views::NotionView, NotionError> {
+    ) -> std::result::Result<import_notion_core::views::NotionView, NotionError> {
         match *self {}
     }
 
@@ -183,7 +196,8 @@ impl Throttle {
 impl<R, S, C, W, N> NotionWorkspaceImporter for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,
@@ -304,7 +318,8 @@ where
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
-    S: McpConnectionsService<Tools = UserMcpTools>,
+    S: McpConnectionsService,
+    S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator + WorkspaceWriter,
     W: SlackWorkspaceSource,
     N: NotionConnections,
@@ -456,7 +471,7 @@ where
         let api = databases::CachedNotion::new(api);
         let (counts, scanned) = tokio::sync::watch::channel(ScanCounts::default());
         let walk = async {
-            let publish = |progress: import_notion::domain::model::InventoryProgress| {
+            let publish = |progress: import_notion_core::model::InventoryProgress| {
                 counts.send_replace(ScanCounts {
                     pages: u32::try_from(progress.pages).unwrap_or(u32::MAX),
                     data_sources: u32::try_from(progress.data_sources).unwrap_or(u32::MAX),
@@ -500,7 +515,8 @@ where
         self.notify(user).await;
         // Objects already in Macro need no decision, so they cost no model call.
         let items = tree.triage_items(&already_imported);
-        let usage = ai_usage::UsageContext::new(ai_usage::AiFeature::Import, user.clone());
+        let usage =
+            ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::Import, user.clone());
         let batches = triage::decide(
             &items,
             ImportSource::Notion,
@@ -518,6 +534,7 @@ where
             .await
     }
 
+    test_visible! {
     /// Write each batch of verdicts onto the staged plan as it arrives, then
     /// give anything the model never answered for the default verdict, so no
     /// row is left undecided once planning is done. Writing a verdict twice
@@ -572,6 +589,7 @@ where
                 .await?;
         }
         Ok(())
+    }
     }
 
     /// Write the plan's pending objects and record the outcome on the run.
@@ -662,6 +680,7 @@ where
         self.notify(user).await;
     }
 
+    test_visible! {
     /// Write every pending object, reusing what earlier attempts wrote;
     /// returns how many failed.
     pub(super) async fn try_write_plan(
@@ -872,7 +891,9 @@ where
         }
         Ok(failed)
     }
+    }
 
+    test_visible! {
     /// The user's "Notion" folder: the one earlier imports made while it
     /// still exists, otherwise a new one.
     pub(in crate::service) async fn root_folder(
@@ -890,6 +911,7 @@ where
             .await?;
         self.repo.set_root_folder(user, folder).await?;
         Ok(folder)
+    }
     }
 
     /// Notion users matched to the user's team by email. Empty when Notion
@@ -966,8 +988,8 @@ impl Place<'_> {
 /// The kind of a plan or write failure, recorded on the run for what the
 /// user and the agent are told.
 pub fn failure_kind(error: &ImportError) -> RunErrorKind {
-    use import_notion::domain::ports::NotionError;
-    use import_tracker::domain::model::TrackerError;
+    use import_notion_core::ports::NotionError;
+    use import_tracker_core::model::TrackerError;
     match error {
         ImportError::Notion(error) => match error {
             NotionError::NotFound => RunErrorKind::NotFound,
@@ -1006,7 +1028,7 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         // Usage refusals and tracker failures often arrive wrapped.
         ImportError::Other(error) => {
             if error
-                .downcast_ref::<ai_billing::AiAdmissionError>()
+                .downcast_ref::<ai_billing_core::AiAdmissionError>()
                 .is_some()
             {
                 RunErrorKind::UsageRefused
@@ -1020,8 +1042,8 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
 }
 
 /// The kind of a HubSpot failure.
-fn hubspot_failure_kind(error: &import_hubspot::domain::HubspotError) -> RunErrorKind {
-    use import_hubspot::domain::HubspotError;
+fn hubspot_failure_kind(error: &import_hubspot_core::HubspotError) -> RunErrorKind {
+    use import_hubspot_core::HubspotError;
     match error {
         HubspotError::NotConnected => RunErrorKind::NotConnected,
         HubspotError::MissingScope(_) => RunErrorKind::Forbidden,
@@ -1037,8 +1059,8 @@ fn hubspot_failure_kind(error: &import_hubspot::domain::HubspotError) -> RunErro
 }
 
 /// The kind of an issue tracker failure.
-fn tracker_failure_kind(error: &import_tracker::domain::model::TrackerError) -> RunErrorKind {
-    use import_tracker::domain::model::{ForbiddenReason, TrackerError};
+fn tracker_failure_kind(error: &import_tracker_core::model::TrackerError) -> RunErrorKind {
+    use import_tracker_core::model::{ForbiddenReason, TrackerError};
     match error {
         TrackerError::NotConnected => RunErrorKind::NotConnected,
         TrackerError::Forbidden {
@@ -1075,7 +1097,7 @@ pub(super) struct NamedRunFailure(pub(super) String);
 /// A failure as the user and the agent read it on the run or the row,
 /// written from its kind. The raw error (which can carry a provider's
 /// response) stays on the warning the caller logs.
-pub(super) fn failure_text(error: &ImportError, source: ImportSource) -> String {
+pub fn failure_text(error: &ImportError, source: ImportSource) -> String {
     if let ImportError::Other(error) = error
         && let Some(named) = error.downcast_ref::<NamedRunFailure>()
     {
