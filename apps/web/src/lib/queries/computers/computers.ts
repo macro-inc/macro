@@ -256,7 +256,12 @@ export function useComputerOfferQuery(enabled: () => boolean) {
 
 /** Reads the offer again, e.g. after a purchase was refused for room. */
 export async function refetchComputerOffer() {
-  await queryClient.refetchQueries({ queryKey: computerKeys.offer.queryKey });
+  // A read already under way (the one a settled purchase starts) answers
+  // after the refusal too, so it is joined rather than replaced.
+  await queryClient.refetchQueries(
+    { queryKey: computerKeys.offer.queryKey },
+    { cancelRefetch: false }
+  );
 }
 
 function storeComputer(updated: ComputerStatus) {
