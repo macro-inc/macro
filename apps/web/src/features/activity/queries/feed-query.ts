@@ -118,14 +118,17 @@ export function createMyActivityQuery(
       });
     return queued;
   };
+  // A feed that is not reading takes no events: it reads the server once it
+  // is enabled. One holding a page's worth reads again, which takes them in.
   const show = (events: readonly ActivityEventFieldsFragment[]) => {
-    if (events.length === 0) return;
+    if (events.length === 0 || !options.enabled()) return;
     const known = new Set(pushed().map(({ id }) => id));
     const fresh = events
       .filter(({ id }) => !known.has(id))
       .map(decodeActivityEvent);
-    if (fresh.length > 0)
-      setPushed((current) => [...current, ...fresh].sort(newestFirst));
+    if (fresh.length === 0) return;
+    setPushed((current) => [...current, ...fresh].sort(newestFirst));
+    if (pushed().length >= ACTIVITY_FEED_PAGE_LIMIT) return readAgain();
   };
   const refresh = (
     entities: ActivityInvalidation,
@@ -137,8 +140,7 @@ export function createMyActivityQuery(
     const viewerId = context.currentUserId();
     if (options.scope === 'mine') {
       // Nothing but the viewer's own events enters their feed.
-      show(events.filter((event) => inOwnFeed(event, viewerId)));
-      return;
+      return show(events.filter((event) => inOwnFeed(event, viewerId)));
     }
     if (events.some((event) => event.subjectId !== viewerId))
       return readAgain();

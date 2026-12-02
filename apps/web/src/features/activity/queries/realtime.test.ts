@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { revalidateActivityQueries } from '../../../lib/queries/activity/push-registry';
 import { createMockGraphql } from '../tests/mock-graphql';
 import { feedPage, overviewPage } from '../tests/wire';
-import { createMyActivityQuery } from './feed-query';
+import { ACTIVITY_FEED_PAGE_LIMIT, createMyActivityQuery } from './feed-query';
 import { createdEvent } from './fixtures';
 import {
   createMyActivityOverviewQuery,
@@ -157,6 +157,47 @@ describe('activity pushes', () => {
       '100',
       '99',
     ]);
+  });
+
+  it('reads the feed again once a page of pushed events waits on top, and takes them in', async () => {
+    const { graphql, feed } = mountFeed('mine');
+    await settle();
+    const ids = Array.from({ length: ACTIVITY_FEED_PAGE_LIMIT }, (_, index) =>
+      String(200 + index)
+    );
+    const almost = ids.slice(0, -1).map((id) => pushed(id));
+    await revalidateActivityQueries(graphql.client, new Set(['doc-1']), almost);
+    await settle();
+    expect(reads(graphql, 'MyActivity')).toBe(1);
+
+    const full = revalidateActivityQueries(graphql.client, new Set(['doc-1']), [
+      pushed(ids.at(-1) ?? ''),
+    ]);
+    await settle();
+    expect(reads(graphql, 'MyActivity')).toBe(2);
+    graphql.latest('MyActivity').resolve(feedPage([...ids].reverse().map(row)));
+    await full;
+    expect(feed.data).toHaveLength(ACTIVITY_FEED_PAGE_LIMIT);
+  });
+
+  it('takes no pushed events while the feed is not reading', async () => {
+    const graphql = createMockGraphql();
+    const [enabled, setEnabled] = createSignal(true);
+    const feed = createRoot((dispose) => {
+      disposals.push(dispose);
+      return createMyActivityQuery(
+        { graphql: () => graphql.client, currentUserId: () => VIEWER },
+        { scope: 'mine', enabled }
+      );
+    });
+    graphql.latest('MyActivity').resolve(feedPage([row('100')]));
+    await settle();
+    setEnabled(false);
+    await revalidateActivityQueries(graphql.client, new Set(['doc-1']), [
+      pushed('101'),
+    ]);
+    await settle();
+    expect(feed.data?.map((event) => event.id)).toEqual(['100']);
   });
 
   it('reads nothing for activity that is not in the feed', async () => {
