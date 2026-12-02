@@ -689,6 +689,13 @@ change, and a remounted row closes its open picker. Keep the picker's `overlap`:
 without it a picker with no room for all of it above or below its square runs
 off the window.
 
+A click on empty grid time that closes an open calendar menu only closes it,
+and the next click creates: a backend-free regression over a selectable week,
+with the real New menu (its trigger stubbed) and color picker, which are
+non-modal and fail without their guard, plus the month picker and a modal
+menu like Booking links:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts menus.browser.e2e.ts`.
+
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
 booking whose answer is lost shows Finishing your booking and resends the same

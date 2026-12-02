@@ -392,9 +392,19 @@ test('names both ORed senders on the From starter and keeps them when it is tapp
   await expect(input).toHaveValue(
     'budget from:me OR from:julia@macro.com OR from:'
   );
+  const suggestions = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  // The senders it names aren't offered again; anyone else is.
   await expect(
-    page.getByRole('listbox', { name: 'Search operators', exact: true })
+    suggestions.getByRole('option', { name: /^from:john@example\.com\b/ })
   ).toBeVisible();
+  for (const named of [/^from:me\b/, /^from:julia@/]) {
+    await expect(suggestions.getByRole('option', { name: named })).toHaveCount(
+      0
+    );
+  }
   const dir = process.env.MOBILE_SEARCH_SCREENSHOT_DIR;
   if (dir)
     await page.screenshot({
