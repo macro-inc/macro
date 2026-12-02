@@ -1283,6 +1283,79 @@ describe('task dependency eligibility', () => {
     }
   );
 
+  it('refreshes replaced later permission pages without rereading the first page', async () => {
+    const tasks = Array.from({ length: 100 }, (_, index) => `task-${index}`);
+    const replacement = Array.from(
+      { length: 50 },
+      (_, index) => `replacement-${index}`
+    );
+    const [ids, setIds] = createSignal(tasks);
+    taskAccess.query.mockImplementation(() => {
+      const call = taskAccess.query.mock.calls.length;
+      let page = replacement;
+      if (call === 1) page = tasks.slice(0, 50);
+      if (call === 2) page = tasks.slice(50);
+      if (call === 4) page = ['appended-task'];
+      return {
+        toPromise: async () => ({
+          data: {
+            user: {
+              id: 'viewer',
+              soup: {
+                items: page.map((id) => ({
+                  __typename: 'GraphqlSoupDocument',
+                  id,
+                  viewerPermission: {
+                    __typename: 'GraphqlAccessLevelPermission',
+                    accessLevel: 'EDIT',
+                  },
+                })),
+              },
+            },
+          },
+        }),
+      };
+    });
+    const state = createRoot((dispose) => ({
+      access: createTaskDependencyEditAccess(ids, () => true),
+      dispose,
+    }));
+    try {
+      await waitFor(() =>
+        expect(state.access.isEligible('task-49')).toBe(true)
+      );
+      await state.access.loadMore();
+      expect(state.access.isEligible('task-99')).toBe(true);
+      expect(state.access.hasMore()).toBe(false);
+      setIds([...tasks.slice(0, 50), ...replacement]);
+      expect(state.access.isEligible('task-99')).toBe(false);
+      await waitFor(() =>
+        expect(state.access.isEligible('replacement-49')).toBe(true)
+      );
+      expect(state.access.isEligible('task-99')).toBe(false);
+      expect(state.access.isEligible('task-49')).toBe(true);
+      expect(taskAccess.query).toHaveBeenCalledTimes(3);
+      expect(taskAccess.query.mock.calls[2][1].input.initial.limit).toBe(50);
+      expect(JSON.stringify(taskAccess.query.mock.calls[2][1])).not.toContain(
+        'task-0'
+      );
+      setIds([...tasks.slice(0, 50), ...replacement, 'appended-task']);
+      expect(state.access.isEligible('replacement-49')).toBe(true);
+      expect(taskAccess.query).toHaveBeenCalledTimes(3);
+      expect(state.access.hasMore()).toBe(true);
+      await state.access.loadMore();
+      expect(taskAccess.query).toHaveBeenCalledTimes(4);
+      expect(taskAccess.query.mock.calls[3][1].input.initial.limit).toBe(1);
+      expect(state.access.isEligible('appended-task')).toBe(true);
+      expect(state.access.hasMore()).toBe(false);
+      setIds([...tasks.slice(0, 50), ...replacement]);
+      expect(state.access.isEligible('appended-task')).toBe(false);
+      expect(taskAccess.query).toHaveBeenCalledTimes(4);
+    } finally {
+      state.dispose();
+    }
+  });
+
   it('reads the current page once and discards a previous generation', async () => {
     const { cacheSessionGeneration } = await import(
       '@graphql-cache/session-generation'
