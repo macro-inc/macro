@@ -107,6 +107,15 @@ export type Publisher = {
   readonly idle: () => Promise<void>;
 };
 
+/** Records why a step failed: the error's type and message, never a line. */
+const recordError = (span: TraceSpan, error: unknown): void => {
+  span.set('error.type', error instanceof Error ? error.name : typeof error);
+  span.set(
+    'error.message',
+    error instanceof Error ? error.message : String(error)
+  );
+};
+
 export const publisher = (ports: PublisherPorts): Publisher => {
   // What the harness was last told, and the revision a working line is of.
   let posted: { readonly line: string; readonly kind: LineKind } | undefined;
@@ -189,7 +198,8 @@ export const publisher = (ports: PublisherPorts): Publisher => {
           },
           span
         );
-      } catch {
+      } catch (error) {
+        recordError(span, error);
         span.set('status.outcome', 'fallback');
         span.set('status.rejected', 'call_failed');
         span.fail?.('call_failed');
@@ -298,7 +308,8 @@ export const publisher = (ports: PublisherPorts): Publisher => {
         const worked = await workingRound(span, view, now, checks);
         span.set('status.outcome', worked.outcome);
         return worked.nextMs;
-      } catch {
+      } catch (error) {
+        recordError(span, error);
         span.set('status.outcome', 'failed');
         span.fail?.(postFailed ? 'post_failed' : 'inputs_failed');
         return idle ? idleRefreshMs : refreshMs;
@@ -349,7 +360,8 @@ export const publisher = (ports: PublisherPorts): Publisher => {
           );
           await ports.post({ line, kind: 'idle' }, span);
           span.set('status.outcome', 'idle');
-        } catch {
+        } catch (error) {
+          recordError(span, error);
           span.set('status.outcome', 'failed');
         }
       });

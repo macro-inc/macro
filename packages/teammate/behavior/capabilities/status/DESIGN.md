@@ -52,7 +52,8 @@ captcha start/end, subgoals: context.status.signal ──────┘     │
 - **Spend and telemetry.** Each model call's cost (usage at Haiku's price) goes on the daily ledger
   (`recordSpend`, event `status`). Spans `status.signal`, `status.publish` and `status.compose`
   carry kinds, counts, tokens, the harness's and the model's `http.response.status_code`, which
-  step failed (`post_failed`, `inputs_failed`, `call_failed`) and outcome (`sent`, `fallback`, `unwatched`, `debounced`,
+  step failed (`post_failed`, `inputs_failed`, `call_failed`) with the error's `error.type` and
+  `error.message`, and outcome (`sent`, `fallback`, `unwatched`, `debounced`,
   `unchanged`, `idle`, `failed`), never the line or what it was written from.
 - **Timers are ports.** Rounds never overlap; the 15 s refresh and the debounce are `after` calls,
   so tests move a clock instead of sleeping.

@@ -683,7 +683,12 @@ test('inputs that fail are not a failed post', async () => {
   expect(r.posts).toEqual([]);
   expect(
     r.spans.find(({ name }) => name === 'status.publish')?.attributes
-  ).toMatchObject({ 'status.outcome': 'failed', failed: 'inputs_failed' });
+  ).toMatchObject({
+    'status.outcome': 'failed',
+    failed: 'inputs_failed',
+    'error.type': 'Error',
+    'error.message': 'the credentials are unreadable',
+  });
   // It tries again on the next refresh.
   r.faults.secrets = false;
   await r.fire();
