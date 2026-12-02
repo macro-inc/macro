@@ -3,7 +3,7 @@
  * and a call only talk, so anything longer is handed here as a job, and the
  * agent is woken for it on its own, with time to do it, and reports back
  * where it was asked. A job is a digest in the agent's repository
- * (`jobs/digest.ts`, `state/jobs/<id>.json`): it survives a restart and a
+ * (`jobs/file.ts`, `.jobs/<id>.md`): it survives a restart and a
  * lost computer, can be handed over from any process, and says what the
  * person waiting on it has been told. One job runs at a time; the rest wait
  * their turn in order.
@@ -185,10 +185,14 @@ export const later = ({
     }),
   inFlight: async () => {
     const { digests, invalid } = await jobs.list();
-    const text = statusText(digests, clock.now());
-    return invalid.length === 0
-      ? text
-      : `${text}\n- unreadable job files, not run: ${invalid.join(', ')}`;
+    return [
+      statusText(digests, clock.now()),
+      // Someone's record: shown with why, never run, never overwritten.
+      ...invalid.map(
+        ({ id, error }) =>
+          `- job file .jobs/${id}.md can't be read, so it isn't run: ${error}. Fix the file so it is a job again.`
+      ),
+    ].join('\n');
   },
 });
 

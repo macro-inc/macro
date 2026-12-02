@@ -37,7 +37,9 @@ the gateway `/email` prefix.
 - `src/composition/agent_mailboxes.rs`: agent teammates' own mailboxes
   (`crates/agent_mailbox`) at `/email/agent-mailbox` and the internal
   `DELETE /internal/agent-mailboxes/user/{user_id}`. `DEADSIMPLE_API_KEY` is
-  required; local stacks get the fake vendor's key and URL.
+  required; local stacks get the fake vendor's key and URL. A mailbox follows
+  its agent creator's `enable-agent-teammates` (`agent_credentials`), so
+  without `POSTHOG_API_KEY` every agent mailbox call answers `not_an_agent`.
 
 - `src/pubsub/`: SQS pubsub workers, one module per concern — `inbox_sync`,
   `link_manager` (Gmail re-subscribe, health checks, inbox deletion),

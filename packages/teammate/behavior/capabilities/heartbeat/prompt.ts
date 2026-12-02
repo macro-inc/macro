@@ -1,4 +1,7 @@
+import { instant, isoText, lengthText } from '@macro-inc/muppet/utilities/time';
 import { fill } from '../../prompt/fill.ts';
+import lateText from './late.md' with { type: 'text' };
+import lateDmText from './late-dm.md' with { type: 'text' };
 import repositoryText from './repository.md' with { type: 'text' };
 import tickText from './tick.md' with { type: 'text' };
 
@@ -20,3 +23,45 @@ export const tickRequest = ({
     notes,
     repository: repository ? `${fill(repositoryText)}\n\n` : '',
   });
+
+const minute = 60_000;
+
+/** How long after `due` it is now, to the minute: `3h20m`. */
+const lateness = (due: string, now: Temporal.Instant): string =>
+  lengthText(
+    Math.max(
+      Math.round(
+        (now.epochMilliseconds - instant(due).epochMilliseconds) / minute
+      ),
+      1
+    ) * minute
+  );
+
+/** A scheduled wake's request, when its schedule fired past its grace: it says so first, and how late. */
+export const lateRequest = ({
+  request,
+  due,
+  now,
+}: {
+  readonly request: string;
+  /** When the schedule was due, ISO 8601. */
+  readonly due: string;
+  readonly now: Temporal.Instant;
+}): string =>
+  fill(lateText, {
+    due,
+    now: isoText(now),
+    late: lateness(due, now),
+    request,
+  });
+
+/** A scheduled line to the owner, when its schedule fired past its grace. */
+export const lateLine = ({
+  text,
+  due,
+  now,
+}: {
+  readonly text: string;
+  readonly due: string;
+  readonly now: Temporal.Instant;
+}): string => fill(lateDmText, { due, late: lateness(due, now), text });
