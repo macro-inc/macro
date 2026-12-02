@@ -233,12 +233,12 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
         ? { channelId: target.blockId, id: ++lastComposerFocusRequestId }
         : undefined
     );
-    // Anything but a click or Enter follows the keyboard (a cursor move, or
-    // moving on from a done), so the list keeps its keys when another split
-    // already shows the item.
+    // A click or Enter hands the split already showing the item the keyboard.
+    // Anything else follows the keyboard (a cursor move, or moving on from a
+    // done), so the list keeps its keys.
     return openPreviewTarget(
       target,
-      options?.activate === true ? undefined : { keepActive: true }
+      options?.activate === true ? { focus: true } : { keepActive: true }
     );
   };
   const [listFocus, setListFocus] = createSignal<() => boolean>();
