@@ -47,8 +47,10 @@ harness replica.
 - Discover services: `tempo_get-attribute-values` on `resource.service.name`.
 - Discover attribute names: `tempo_get-attribute-names`.
 - Search: `tempo_traceql-search` with e.g.
-  `{ span.url.path = "/documents/create_task" && resource.service.name = "document_storage_service" }`
-  (add `start`/`end` RFC3339 to narrow; default window is 1h). Note CORS preflights create
+  `{ name = "task.create" && resource.service.name = "web-app" }`, or the server side
+  `{ name = "task.graphql_create" }`
+  (add `start`/`end` RFC3339 to narrow; default window is 1h). When searching by
+  `span.url.path` instead, note CORS preflights create
   separate tiny traces for the same path — prefer the trace whose root is `web-app`.
 
 URL prefix → service mapping: `/dss/*` → document_storage_service,

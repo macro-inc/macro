@@ -1352,8 +1352,9 @@ Every create (the composer, a project's or the Tasks view's New task, a subtask,
 the universal input) names the task with a UUIDv7 chosen on the device and sends
 it through GraphQL `createTask`. The task appears at once, under that id,
 before the server answers, in mounted lists whose filters can include it (a
-list for another project or status than the task is created with gets no row
-and no count); a refused create removes it again and
+mounted grouped list whose filter requires another project or status than the
+task is created with gets no row and no count; other lists may show it until
+they read again); a refused create removes it again and
 the composer offers **Recover draft**. Before the request, the composer saves a
 separate copy of the title, description/editor state, properties, sharing
 choice and that id on this device. Pending submissions do not expire and survive
