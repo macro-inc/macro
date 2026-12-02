@@ -1,9 +1,16 @@
 import { raceTimeout, until } from '@solid-primitives/promise';
 import { untrack } from 'solid-js';
-import type { EntityActionListState } from './entity-action-context';
 
 /** How long an Undo waits for its row to be listed again. */
 const RESTORED_ROW_WAIT_MS = 2_000;
+
+type RestoredRow = {
+  /** The row showing the restored item, while the list shows one. */
+  listed: () => string | undefined;
+  /** The row the list's cursor is on. */
+  cursor: () => string | undefined;
+  focus: (rowId: string) => void;
+};
 
 /**
  * Puts the list's cursor back on the row an Undo brings back. The list shows
@@ -11,19 +18,14 @@ const RESTORED_ROW_WAIT_MS = 2_000;
  * returned, so the cursor waits for the row; a cursor moved meanwhile stays
  * where it was put.
  */
-export async function focusRestoredRow(
-  list: Pick<EntityActionListState, 'focus' | 'items'>,
-  rowId: string
-) {
-  if (untrack(() => list.items.get(rowId))) {
-    list.focus.set(rowId);
+export async function focusRestoredRow({ listed, cursor, focus }: RestoredRow) {
+  const shown = untrack(listed);
+  if (shown !== undefined) {
+    focus(shown);
     return;
   }
-  const cursorAtUndo = untrack(list.focus.id);
-  const listed = await raceTimeout(
-    until(() => list.items.get(rowId)),
-    RESTORED_ROW_WAIT_MS
-  );
-  if (!listed || untrack(list.focus.id) !== cursorAtUndo) return;
-  list.focus.set(rowId);
+  const cursorAtUndo = untrack(cursor);
+  const rowId = await raceTimeout(until(listed), RESTORED_ROW_WAIT_MS);
+  if (rowId === undefined || untrack(cursor) !== cursorAtUndo) return;
+  focus(rowId);
 }

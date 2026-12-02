@@ -117,6 +117,24 @@ type ToastVariables = Pick<
   | 'keepFocusOnUndo'
 >;
 
+/** Undo puts the cursor back on the row it was on before the done. */
+function restoreFocusTo(soup: EntityActionListState, rowId: string) {
+  // A grouped row that comes back under another group has a new id.
+  const entityId = soup.items.get(rowId)?.original.id;
+  const listed = () =>
+    soup.items.get(rowId)?.id ??
+    (entityId === undefined ? undefined : soup.items.get(entityId)?.id);
+  return () =>
+    fireAndForget(
+      focusRestoredRow({
+        listed,
+        cursor: soup.focus.id,
+        focus: soup.focus.set,
+      }),
+      'next-soup'
+    );
+}
+
 /** Undo hands the keyboard back to the list, unless the done kept it open. */
 function refocusListAfterUndo(variables: ToastVariables) {
   if (variables.keepFocusOnUndo) return;
@@ -635,11 +653,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     }
 
     const restoreFocus = focusedIdBeforeMarkDone
-      ? () =>
-          fireAndForget(
-            focusRestoredRow(soup, focusedIdBeforeMarkDone),
-            'next-soup'
-          )
+      ? restoreFocusTo(soup, focusedIdBeforeMarkDone)
       : undefined;
 
     soup.selection.clear();

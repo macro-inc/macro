@@ -758,11 +758,14 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
    * Mail's do. An Undo lists the row again only once the list's queries hear
    * of it, after the Undo returns; `relist` is that moment.
    */
-  async function markOpenRowDoneThenUndo() {
+  /** Yew's row key carries its group, as a grouped list's keys do. */
+  async function markOpenRowDoneThenUndo(yewGroup = 'today') {
     const [listed, setListed] = createSignal(rows);
+    const [group, setGroup] = createSignal(yewGroup);
     const controller = createListController({
       items: listed,
-      getKey: (entity) => entity.id,
+      getKey: (entity) =>
+        entity.id === 'yew' ? `${group()}:${entity.id}` : entity.id,
     });
     const onFocus = vi.fn();
     const list = toEntityActionListState({
@@ -771,7 +774,7 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
       onFocus,
       openEntity: () => ({ id: 'yew', refocus: vi.fn() }),
     });
-    controller.focus.set('yew', { reason: 'pointer', force: true });
+    controller.focus.set(`${yewGroup}:yew`, { reason: 'pointer', force: true });
     const onNavigate = vi.fn();
     const { action, dispose } = createAction();
 
@@ -785,7 +788,10 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
       controller,
       onFocus,
       onNavigate,
-      relist: () => setListed(rows),
+      relist: (inGroup = yewGroup) => {
+        setGroup(inGroup);
+        setListed(rows);
+      },
       dispose,
     };
   }
@@ -802,9 +808,9 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
       expect(controller.focus.key()).toBe('teak');
 
       relist();
-      await vi.waitFor(() => expect(controller.focus.key()).toBe('yew'));
+      await vi.waitFor(() => expect(controller.focus.key()).toBe('today:yew'));
       expect(onFocus).toHaveBeenCalledWith(
-        expect.objectContaining({ key: 'yew', entity: rows[0] })
+        expect.objectContaining({ key: 'today:yew', entity: rows[0] })
       );
       done.dispose();
       dispose();
@@ -813,12 +819,29 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
 
   it('leaves a cursor moved before the restored row is listed again', async () => {
     await createRoot(async (dispose) => {
-      const { controller, relist, ...done } = await markOpenRowDoneThenUndo();
+      const { controller, onFocus, relist, ...done } =
+        await markOpenRowDoneThenUndo();
 
       controller.focus.set('spruce', { reason: 'keyboard' });
       relist();
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(controller.focus.key()).toBe('spruce');
+      expect(onFocus).not.toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'today:yew' })
+      );
+      done.dispose();
+      dispose();
+    });
+  });
+
+  it('finds a restored row that comes back under another group', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, relist, ...done } = await markOpenRowDoneThenUndo();
+
+      relist('earlier');
+      await vi.waitFor(() =>
+        expect(controller.focus.key()).toBe('earlier:yew')
+      );
       done.dispose();
       dispose();
     });
