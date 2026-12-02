@@ -283,9 +283,8 @@ pub struct ComputerState {
     /// computer is released and its purchase refunded.
     #[serde(default)]
     pub first_start_failures: u8,
-    /// The agent was handed to macrod during its first start. A computer
-    /// whose macrod connected while its charge settled, before agents were
-    /// handed over then (absent in its row), gets it when the charge does.
+    /// The agent was handed to macrod during its first start. False in the
+    /// rows of computers made before the field, none of which awaits an agent.
     #[serde(default)]
     pub agent_handed_over: bool,
     /// The refund of a computer released after failing its first start.

@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 
 use super::{
     Billing, BillingPolicy, Charger, ComputerState, Context, DeclineSeen, Effect, Event, Failure,
-    HostId, LandedCharge, Phase, Power, Rejected, SetupOutcome, TimerKind, deliver_agent, destroy,
+    HostId, LandedCharge, Phase, Power, Rejected, SetupOutcome, TimerKind, destroy,
     gave_up, power_down,
 };
 
@@ -171,17 +171,8 @@ pub(super) fn transition(
                 next.billing = Billing::Active {
                     subscription_item: subscription_item.clone(),
                 };
-                // The agent is handed over when macrod connects, whatever the
-                // charge; one that connected while charging before that rule
-                // (it got nothing) gets it now; one already handed it isn't sent it again.
-                if state.awaiting_agent
-                    && state.macrod_connected
-                    && !state.agent_handed_over
-                    && !gave_up(&state.phase)
-                {
-                    next.agent_handed_over = true;
-                    deliver_agent(effects, now);
-                }
+                // The agent was handed over when macrod connected, whatever
+                // the charge.
             }
         }
 

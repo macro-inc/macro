@@ -282,9 +282,7 @@ attempt, so a busy database never fails a computer or abandons a removal.
   revokes the keys and mailbox, in case that request dies) or it was found
   later, and enrollment issues nothing to a released computer and revokes the
   key and voids the repo token it issued while the computer was released.
-  A computer that connected while charging under the old rule gets its agent
-  on `ChargeSucceeded` (`agent_handed_over`). Subscription snapshots skip the
-  computer. A
+  Subscription snapshots skip the computer. A
   release while charging (team release, team deletion, a second failed first
   start) queues `SettleCharge{landed: Remove | Refund}`, which waits on the
   billing guard, fences the add and removes (or refunds, then removes) an

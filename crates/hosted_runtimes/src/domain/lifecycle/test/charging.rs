@@ -449,42 +449,6 @@ fn an_agent_connecting_before_its_charge_settles_gets_its_credentials_at_once() 
 }
 
 #[test]
-fn an_agent_that_connected_while_charging_under_the_old_rule_gets_it_when_the_charge_settles() {
-    // Connected while charging before agents were handed over then: nothing
-    // was delivered and its row has no `agent_handed_over`.
-    let state = ComputerState {
-        awaiting_agent: true,
-        macrod_connected: true,
-        agent_handed_over: false,
-        ..charging(Phase::Running)
-    };
-
-    let (paid, effects) = transition(
-        &state,
-        &Event::ChargeSucceeded {
-            subscription_item: item(),
-        },
-        context(true),
-    )
-    .unwrap();
-    assert!(paid.agent_handed_over);
-    assert_eq!(
-        effects,
-        vec![
-            Effect::DeliverAgent,
-            Effect::ScheduleTimer {
-                kind: TimerKind::AgentStartDue,
-                at: now() + AGENT_START_DEADLINE,
-            },
-            Effect::ScheduleTimer {
-                kind: TimerKind::AgentRedeliver,
-                at: now() + AGENT_REDELIVERY,
-            },
-        ]
-    );
-}
-
-#[test]
 fn an_agent_still_waiting_is_redelivered_while_its_charge_settles() {
     let state = ComputerState {
         awaiting_agent: true,
