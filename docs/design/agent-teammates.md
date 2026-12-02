@@ -72,7 +72,10 @@ Team admins and owners can read the repo with their Macro credential.
 6. **The agent boots**: it reads its credentials, shows online, starts its
    event sources and records the healthy HEAD. With no saved identity, its
    first wake uses the configured name if present and DMs its owner to ask
-   what to take on.
+   what to take on. That wake is done only once its own receipts show the
+   DM: one that ends without it wakes again a minute later (three tries),
+   and after the last the owner gets a fixed hello with no model. The next
+   try is set before each wake runs, so a restart mid-wake still leaves one.
 
 `create_default_agent` at the computer's first connection keeps creating the
 default coding agent only on computers without an agent teammate.
