@@ -16,8 +16,9 @@ import {
   splitRootScope,
   useSplitPanel,
 } from '@components/app/split-layout/layoutUtils';
+import { Key } from '@solid-primitives/keyed';
 import { Card } from '@ui';
-import { createSignal, For, Index } from 'solid-js';
+import { createSignal, Index } from 'solid-js';
 import { GalleryCard } from '../components/gallery-entry';
 import type { ArtifactsPageModel, ArtifactsTab } from '../core/gallery';
 import { createPreviewSlotPool } from '../primitives/create-preview-slots';
@@ -91,19 +92,20 @@ export function ArtifactGalleryView(props: { model: ArtifactsPageModel }) {
       <div class="min-h-0 min-w-0 flex-1 overflow-auto px-4 pb-6">
         <GalleryBody model={props.model} skeleton={<CardSkeletons />}>
           <div class="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3 pt-2">
-            <For each={props.model.items()}>
+            {/* By artifact: a list update keeps each card, and its running preview. */}
+            <Key each={props.model.items()} by={(item) => item.documentId}>
               {(item) => (
                 <GalleryCard
-                  item={item}
-                  remixing={props.model.remixingId() === item.documentId}
+                  item={item()}
+                  remixing={props.model.remixingId() === item().documentId}
                   slots={slots}
                   onOpen={(shiftKey) =>
-                    props.model.open(item.documentId, shiftKey)
+                    props.model.open(item().documentId, shiftKey)
                   }
-                  onRemix={() => props.model.remix(item.documentId)}
+                  onRemix={() => props.model.remix(item().documentId)}
                 />
               )}
-            </For>
+            </Key>
           </div>
         </GalleryBody>
       </div>

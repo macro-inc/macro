@@ -8,7 +8,7 @@ import { SearchBar } from '@app/components/view-shell';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import { MobileHeader } from '@components/app/mobile-header/mobile-header';
-import { For } from 'solid-js';
+import { Key } from '@solid-primitives/keyed';
 import { GalleryRow } from '../../components/gallery-entry';
 import type { ArtifactsPageModel } from '../../core/gallery';
 import { createPreviewSlotPool } from '../../primitives/create-preview-slots';
@@ -55,17 +55,18 @@ export function MobileArtifactGalleryView(props: {
       <div class="min-h-0 flex-1 overflow-auto overscroll-none pb-[calc(max(var(--safe-bottom,0px),var(--mobile-content-inset-bottom,0px))+1rem)]">
         <GalleryBody model={props.model} skeleton={<RowSkeletons />}>
           <ul>
-            <For each={props.model.items()}>
+            {/* By artifact: a list update keeps each row, and its running preview. */}
+            <Key each={props.model.items()} by={(item) => item.documentId}>
               {(item) => (
                 <GalleryRow
-                  item={item}
-                  remixing={props.model.remixingId() === item.documentId}
+                  item={item()}
+                  remixing={props.model.remixingId() === item().documentId}
                   slots={slots}
-                  onOpen={() => props.model.open(item.documentId)}
-                  onRemix={() => props.model.remix(item.documentId)}
+                  onOpen={() => props.model.open(item().documentId)}
+                  onRemix={() => props.model.remix(item().documentId)}
                 />
               )}
-            </For>
+            </Key>
           </ul>
         </GalleryBody>
       </div>

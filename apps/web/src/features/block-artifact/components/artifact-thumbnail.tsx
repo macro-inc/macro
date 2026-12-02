@@ -11,7 +11,7 @@ import { createNearViewport } from '@core/util/nearViewport';
 import SquaresFour from '@icon/system/regular/squares-four.svg';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { cn } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createEffect, createSignal, on, Show } from 'solid-js';
 import type { ArtifactViewFetcher } from '../primitives/create-artifact-frame';
 import type { PreviewSlotPool } from '../primitives/create-preview-slots';
 import { fetchArtifactView } from '../queries/artifact';
@@ -38,6 +38,7 @@ function LivePreview(props: {
   documentId: string;
   mount: number;
   scale: number;
+  onFailed(): void;
 }) {
   return (
     <TraceFlow
@@ -52,7 +53,11 @@ function LivePreview(props: {
   );
 }
 
-function PreviewPage(props: { documentId: string; scale: number }) {
+function PreviewPage(props: {
+  documentId: string;
+  scale: number;
+  onFailed(): void;
+}) {
   const flow = useFlow();
   const [ready, setReady] = createSignal(false);
   // The view request joins the mount's trace while it loads; a renewal
@@ -74,7 +79,10 @@ function PreviewPage(props: { documentId: string; scale: number }) {
         host="embed"
         preview
         fetchView={fetchView}
-        onLoadState={(state) => setReady(state === 'ready')}
+        onLoadState={(state) => {
+          setReady(state === 'ready');
+          if (state === 'failed') props.onFailed();
+        }}
       />
     </div>
   );
@@ -94,7 +102,15 @@ export function ArtifactThumbnail(props: {
 }) {
   const [box, setBox] = createSignal<HTMLElement>();
   const [observe, near] = createNearViewport(PREVIEW_MARGIN);
-  const live = props.slots.claim(near);
+  // A page that couldn't be shown gives its slot to the next card, and
+  // tries again once the card comes back into view.
+  const [failed, setFailed] = createSignal(false);
+  createEffect(
+    on(near, (isNear) => {
+      if (!isNear) setFailed(false);
+    })
+  );
+  const live = props.slots.claim(() => near() && !failed());
   const size = createElementSize(box);
   const scale = () => (size.width ?? 0) / PREVIEW_WIDTH;
   let mounts = 0;
@@ -120,6 +136,7 @@ export function ArtifactThumbnail(props: {
               documentId={props.documentId}
               mount={mounts}
               scale={scale()}
+              onFailed={() => setFailed(true)}
             />
           );
         }}

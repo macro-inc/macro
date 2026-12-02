@@ -868,17 +868,20 @@ The gallery is where a team finds artifacts to open and remix
     service refuses, or whom only the link lets in, gets the placeholder.
   - The page gets no credential, so `POST /credential` and its rate limit
     are never spent, and nothing asks for consent. `macro:init` says it is
-    signed out, every SDK request answers `sign_in_required`, and only its
-    shared reads work: the stored answers, which the app reads with the
-    person's own session (`GET /artifacts/{id}/shared/{name}`, which refuses
-    a link-only person; `previewShared` in `bridge/bridge.ts`), never
+    signed out, every SDK request answers `sign_in_required`, `openUrl` is
+    refused without a dialog (nothing on a preview could have asked), and
+    only its shared reads work: the stored answers, which the app reads with
+    the person's own session (`GET /artifacts/{id}/shared/{name}`, which
+    refuses a link-only person; the bridge's `preview` dependency), never
     running a query.
   - Only a card in view (or within a quarter of the list's height of it)
     runs its page, and at most eight at once (`MAX_LIVE_PREVIEWS`,
     `primitives/create-preview-slots.ts`): a card in view takes a free slot
     or waits in line, and gives it up as it leaves the view, which unmounts
-    the page. A card without a running page, one still loading, and one that
-    can't be shown show the placeholder, the artifacts icon.
+    the page, or as its page fails, until it comes back into view. Cards are
+    keyed by artifact, so a list update keeps their pages running. A card
+    without a running page, one still loading, and one that can't be shown
+    show the placeholder, the artifacts icon.
   - It follows the current version: a save shows on the next mount, or at
     the next token renewal while the card stays in view.
   - Nothing is stored: no image, route or table.
