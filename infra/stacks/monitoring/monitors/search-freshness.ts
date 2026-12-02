@@ -30,8 +30,7 @@
 //   attempts and replay also carry `event_type`, `delivery` (`kafka` or
 //   `sqs_replay`) and the last attempt's `failure` (`bulk_items`,
 //   `overloaded`, `source_missing`, `error`); records lost outside the
-//   workers carry `failure` (`undecodable`, `cut_off_at_stop`, `not_rewound`,
-//   `rewind_unconfirmed`, `queued_without_rewind`).
+//   workers carry `failure` (`undecodable`, `cut_off_at_stop`).
 // - `search.index.failed_bulk_items`: items OpenSearch failed inside a
 //   `_bulk` response in the last attempt of an event queued for a replay or
 //   dropped (counter), tagged `entity_type`, `outcome` and that attempt's

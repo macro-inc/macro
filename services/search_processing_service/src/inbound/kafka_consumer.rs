@@ -5,29 +5,29 @@
 //! backlog cannot hold up the other topics.
 //!
 //! The poll loop shards each decoded event by its ordering key onto one of a
-//! fixed pool of bounded, sequential workers and commits the offset
-//! immediately after that handoff. Events sharing an ordering key — the
+//! fixed pool of bounded, sequential workers. Each partition is marked
+//! handled up to its first record no worker has started ([`offsets`]), and
+//! the client commits the marks every second, on revocation and when the
+//! consumer closes. Events sharing an ordering key — the
 //! entity whose search documents they mutate — stay on one worker in
 //! partition order; unrelated events process in parallel. An event that only
-//! rereads its entity is committed without a handoff while a reread for that
+//! rereads its entity is marked without a handoff while a reread for that
 //! entity is already queued, so one busy entity cannot fill its worker's
-//! channel and stall every topic in its lane. Malformed records are committed without a
-//! handoff so they cannot wedge a partition.
+//! channel and stall every topic in its lane. Malformed records are marked
+//! without a handoff so they cannot wedge a partition.
 //! Processing is retried in-process, longer while OpenSearch refuses writes
 //! ([`attempts`]); an event whose attempts fail is queued on the search event
-//! queue and replayed a minute later ([`replay`]), because its offset is
-//! already committed. It is dropped only when that queueing fails too. A
-//! graceful stop gives the
-//! workers a few seconds, then commits each partition it still owns back to its
-//! first record no worker started ([`offsets`]), so a scale-in or deploy
-//! redelivers the events still queued instead of losing them. Events a worker
-//! had started are not redelivered, so one that hangs or kills its worker is
-//! not retried on every stop.
+//! queue and replayed a minute later ([`replay`]), because its partition's
+//! mark has passed it. It is dropped only when that queueing fails too. A
+//! graceful stop gives the workers a few seconds and starts no more records,
+//! so a scale-in, deploy or crash redelivers the events still queued instead
+//! of losing them. Events a worker had started are not redelivered, so one
+//! that hangs or kills its worker is not retried on every stop.
 //!
 //! Per-entity event mapping and processing live in the [`calendar_event`],
 //! [`call`], [`channel`], [`chat`], [`document`], [`email`], [`project`], and
 //! [`property`] submodules; this module owns the poll loop, worker, retry
-//! policy, and commit semantics.
+//! policy, and offset marks.
 
 #![allow(clippy::enum_variant_names)]
 
@@ -76,11 +76,7 @@ use macro_event_broker_core::{MacroEvent as _, MacroEventCollection, MacroEventC
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use messages_core::events::MessageMacroEvent;
 use properties_core::events::PropertyMacroEvent;
-use rdkafka::{
-    Offset, TopicPartitionList,
-    consumer::CommitMode,
-    message::{BorrowedMessage, Message as _},
-};
+use rdkafka::message::Message as _;
 use rootcause::prelude::{Report, ResultExt as _};
 use tokio::{
     sync::{mpsc, watch},
@@ -188,8 +184,8 @@ impl Lane for LiveLaneEvent {
     const NAME: &'static str = "live";
 }
 
-/// Holds each lane's member in the group until every lane has committed back
-/// what it queued, so a stopping task leaves the group once.
+/// Holds each lane's member in the group until every lane has drained its
+/// workers, so a stopping task leaves the group once.
 ///
 /// A member leaving first rebalances the group while the other lane still
 /// drains, and every task's members then wait for that drain, since a member
@@ -203,9 +199,9 @@ impl LeaveTogether {
         Self(Arc::new(watch::channel(lanes).0))
     }
 
-    /// Marks one lane's rewind done, then waits until every lane's is, or
-    /// until `deadline` for a lane that is not running.
-    async fn rewound(&self, deadline: tokio::time::Instant) {
+    /// Marks one lane drained, then waits until every lane is, or until
+    /// `deadline` for a lane that is not running.
+    async fn drained(&self, deadline: tokio::time::Instant) {
         self.0.send_modify(|left| *left = left.saturating_sub(1));
         let mut left = self.0.subscribe();
         let _ = tokio::time::timeout_at(deadline, left.wait_for(|left| *left == 0)).await;
@@ -246,22 +242,20 @@ impl From<LiveLaneEvent> for DeclaredMacroEvent {
 const WORKER_COUNT: usize = 10;
 /// Maximum number of decoded events waiting for each sequential worker.
 ///
-/// Offsets are committed at handoff, so a crash can drop up to
-/// `WORKER_COUNT * WORKER_CHANNEL_CAPACITY` queued events, plus the events
-/// each queued reread absorbed. A graceful stop
-/// redelivers the queued ones: see [`SHUTDOWN_DRAIN_DEADLINE`].
+/// A partition is marked only up to its first queued event, so a stop or a
+/// crash redelivers the queued events, and with them every later event of
+/// their partitions that other workers had already finished.
 const WORKER_CHANNEL_CAPACITY: usize = 16;
 /// How long a gracefully stopping consumer lets the workers finish the events
-/// they hold, half of the 10 s ECS gives a task after its stop signal. Then it
-/// commits each partition it still owns back to its first record no worker
-/// started, which its next owner redelivers.
+/// they hold, half of the 10 s ECS gives a task after its stop signal. Closing
+/// then commits each partition's mark, its first record no worker started,
+/// which its next owner redelivers.
 const SHUTDOWN_DRAIN_DEADLINE: Duration = Duration::from_secs(5);
 /// How long aborted workers get to stop, so their last start and finish
-/// reports reach the ledger before it decides what to rewind.
+/// reports reach the ledger before the final marks.
 const ABORT_GRACE: Duration = Duration::from_millis(500);
 /// How long after its graceful stop begins a lane waits for the other lanes to
-/// commit back before leaving the group: their drain and abort, plus a second
-/// for the commit.
+/// drain before leaving the group: their drain and abort, plus a second.
 const LEAVE_TOGETHER_DEADLINE: Duration = SHUTDOWN_DRAIN_DEADLINE
     .saturating_add(ABORT_GRACE)
     .saturating_add(Duration::from_secs(1));
@@ -395,9 +389,10 @@ impl OutcomeRecord {
 
 /// Result of decoding and attempting a channel handoff.
 ///
-/// Successful handoffs, coalesced rereads, events that change nothing indexed,
-/// and malformed records are safe to commit. A closed worker channel must leave the current record uncommitted so
-/// supervision can restart the consumer and redeliver it.
+/// Coalesced rereads, events that change nothing indexed, and malformed
+/// records are finished at handoff; a handed-off record once its worker
+/// starts it. A closed worker channel leaves the current record queued, so
+/// supervision can restart the consumer and its partition redelivers it.
 #[derive(Debug)]
 enum HandoffOutcome<E> {
     HandedOff,
@@ -586,7 +581,7 @@ impl WorkerPool {
         let shard = self.shard_index(ordering_key(&event.event).as_ref());
         let sender = &self.senders[shard];
         // A dead worker may still hold a claim for a reread it will never run;
-        // leave the record uncommitted so a restart redelivers it.
+        // leave the record queued so a restart redelivers it.
         if sender.is_closed() {
             return HandoffOutcome::WorkerClosed;
         }
@@ -918,16 +913,13 @@ async fn run_event_worker(
     stop: WorkerStop,
 ) {
     let context = &context;
-    let WorkerStop {
-        stopping,
-        rewinding,
-    } = stop;
+    let WorkerStop { stopping, closing } = stop;
     let attempts = &Attempts::Retry { stopping };
     drain_worker_events(
         events,
         pending_rereads,
         reports,
-        rewinding,
+        closing,
         |received| async move {
             process_received(
                 &context.metrics,
@@ -959,16 +951,17 @@ async fn drain_worker_events<F, Fut>(
     mut events: mpsc::Receiver<ReceivedEvent>,
     pending_rereads: Arc<PendingRereads>,
     reports: mpsc::UnboundedSender<WorkerReport>,
-    rewinding: CancellationToken,
+    closing: CancellationToken,
     mut process: F,
 ) where
     F: FnMut(ReceivedEvent) -> Fut,
     Fut: Future<Output = ()>,
 {
     while let Some(received) = events.recv().await {
-        // Once a graceful stop rewinds the partitions, a record left unstarted
-        // is redelivered; one started now could be cut off and lost.
-        if rewinding.is_cancelled() {
+        // Once a graceful stop begins, a record left unstarted is
+        // redelivered from its partition's mark; one started now could be cut
+        // off and lost.
+        if closing.is_cancelled() {
             break;
         }
         if let Some(key) = coalescible_reread_key(&received.event) {
@@ -983,21 +976,13 @@ async fn drain_worker_events<F, Fut>(
     }
 }
 
-fn commit_logged<L: Lane>(consumer: &LaneConsumer<L>, message: &BorrowedMessage<'_>) {
-    match consumer.inner().commit_message(message, CommitMode::Async) {
-        Ok(()) => tracing::trace!(
-            topic = rdkafka::Message::topic(message),
-            partition = message.partition(),
-            offset = message.offset(),
-            "committed search processing event offset"
-        ),
-        Err(error) => tracing::error!(
-            error = ?error,
-            topic = rdkafka::Message::topic(message),
-            partition = message.partition(),
-            offset = message.offset(),
-            "failed to commit search processing event offset"
-        ),
+/// Marks each partition whose first unstarted record moved up since the last
+/// call.
+fn mark_progress<L: Lane>(consumer: &LaneConsumer<L>, ledger: &mut OffsetLedger) {
+    for mark in ledger.take_marks() {
+        consumer
+            .inner()
+            .mark_position(mark.topic, mark.partition, mark.offset);
     }
 }
 
@@ -1019,9 +1004,9 @@ fn track_handoff<E>(
 }
 
 /// Waits for a record's `handoff`, which a full worker channel holds. The wait
-/// is a stall, so worker reports still reach `ledger` and pending ages are
-/// still sampled meanwhile. Returns `None` if `shutdown` resolves first,
-/// without waiting: the record was never committed and stays open.
+/// is a stall, so worker reports still reach `ledger` and move the marks
+/// (`mark`), and pending ages are still sampled meanwhile. Returns `None` if
+/// `shutdown` resolves first, without waiting: the record stays queued.
 async fn await_handoff<T>(
     handoff: impl Future<Output = T>,
     shutdown: &mut (impl Future<Output = ()> + Unpin),
@@ -1029,6 +1014,7 @@ async fn await_handoff<T>(
     reports: &mut mpsc::UnboundedReceiver<WorkerReport>,
     ledger: &mut OffsetLedger,
     mut sample: impl FnMut(&OffsetLedger),
+    mut mark: impl FnMut(&mut OffsetLedger),
 ) -> Option<T> {
     let mut handoff = std::pin::pin!(handoff);
     loop {
@@ -1037,17 +1023,12 @@ async fn await_handoff<T>(
             _ = &mut *shutdown => return None,
             outcome = &mut handoff => return Some(outcome),
             _ = sample_tick.tick() => sample(ledger),
-            Some(report) = reports.recv() => ledger.report(report),
+            Some(report) = reports.recv() => {
+                ledger.report(report);
+                mark(ledger);
+            }
         }
     }
-}
-
-/// How polling ended.
-struct PollEnd {
-    result: Result<(), Report>,
-    /// The record polling took and left uncommitted, which the group
-    /// redelivers whatever the stop does with its partition.
-    uncommitted: Option<RecordPosition>,
 }
 
 async fn poll_events<L: Lane>(
@@ -1056,13 +1037,14 @@ async fn poll_events<L: Lane>(
     ledger: &mut OffsetLedger,
     reports: &mut mpsc::UnboundedReceiver<WorkerReport>,
     shutdown: impl Future<Output = ()> + Send,
-) -> PollEnd {
+) -> Result<(), Report> {
     let mut shutdown = std::pin::pin!(shutdown);
-    let mut uncommitted = None;
     let mut sampler = BacklogSampler::new(workers.metrics.pending_ages().clone());
     let mut sample_tick = tokio::time::interval(SAMPLE_INTERVAL);
     sample_tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
+        // Before each receive, so a revocation inside it commits current marks.
+        mark_progress(consumer, ledger);
         tokio::select! {
             biased;
             _ = &mut shutdown => {
@@ -1111,10 +1093,10 @@ async fn poll_events<L: Lane>(
                     reports,
                     ledger,
                     |ledger| sampler.sample_consumer(consumer, ledger),
+                    |ledger| mark_progress(consumer, ledger),
                 )
                 .await else {
                     tracing::info!("search processing event consumer shutting down");
-                    uncommitted = position;
                     break;
                 };
                 if let Some(position) = position {
@@ -1145,101 +1127,21 @@ async fn poll_events<L: Lane>(
                             topic = rdkafka::Message::topic(kafka_message),
                             partition = kafka_message.partition(),
                             offset = kafka_message.offset(),
-                            "search processing event worker channel closed; leaving offset uncommitted"
+                            "search processing event worker channel closed; leaving the record queued"
                         );
-                        return PollEnd {
-                            result: Err(rootcause::report!(
-                                "search processing event worker channel closed for topic {} at partition {} offset {}",
-                                rdkafka::Message::topic(kafka_message),
-                                kafka_message.partition(),
-                                kafka_message.offset(),
-                            )),
-                            uncommitted: position,
-                        };
+                        return Err(rootcause::report!(
+                            "search processing event worker channel closed for topic {} at partition {} offset {}",
+                            rdkafka::Message::topic(kafka_message),
+                            kafka_message.partition(),
+                            kafka_message.offset(),
+                        ));
                     }
                 }
-
-                // Deliberately commit immediately after a successful handoff. The worker
-                // owns retries and drops exhausted events without requesting redelivery.
-                span.in_scope(|| commit_logged(consumer, kafka_message));
             }
         }
     }
 
-    PollEnd {
-        result: Ok(()),
-        uncommitted,
-    }
-}
-
-/// What committing back at a stop achieved.
-#[derive(Debug, Default)]
-struct Rewind {
-    /// Partitions committed back to these records, which are redelivered.
-    rewound: Vec<RecordPosition>,
-    /// Queued records on partitions this consumer no longer owns.
-    not_rewound: Vec<RecordPosition>,
-    /// Queued records whose rewind failed, because the assignment or the
-    /// commit did; whether the next owner reads them depends on the offset
-    /// committed last.
-    unconfirmed: Vec<RecordPosition>,
-}
-
-/// Commits each partition this consumer still owns back to its first record
-/// no worker started, so its next owner redelivers it and what followed it.
-/// Partitions it no longer owns are left to their owner.
-fn rewind_queued<L: Lane>(consumer: &LaneConsumer<L>, ledger: &OffsetLedger) -> Rewind {
-    let queued = ledger.queued();
-    if queued.is_empty() {
-        return Rewind::default();
-    }
-    let assigned = match consumer.inner().assignment() {
-        Ok(assigned) => assigned,
-        Err(error) => {
-            tracing::error!(error = ?error, "could not read the consumer's assignment");
-            return Rewind {
-                unconfirmed: queued,
-                ..Rewind::default()
-            };
-        }
-    };
-    let points = ledger
-        .rewind_points(|topic, partition| assigned.find_partition(topic, partition).is_some());
-    let mut offsets = TopicPartitionList::with_capacity(points.len());
-    let mut rewound = Vec::with_capacity(points.len());
-    for point in points {
-        match offsets.add_partition_offset(
-            point.topic,
-            point.partition,
-            Offset::Offset(point.offset),
-        ) {
-            Ok(()) => rewound.push(point),
-            Err(error) => {
-                tracing::error!(error = ?error, position = %point, "invalid search processing rewind offset")
-            }
-        }
-    }
-    let mut unconfirmed = Vec::new();
-    if !rewound.is_empty()
-        && let Err(error) = consumer.inner().commit_offsets(&offsets, CommitMode::Sync)
-    {
-        tracing::error!(error = ?error, "could not commit search processing partitions back to their queued events");
-        unconfirmed = std::mem::take(&mut rewound);
-    }
-    let covered = |position: &RecordPosition, points: &[RecordPosition]| {
-        points
-            .iter()
-            .any(|point| point.topic == position.topic && point.partition == position.partition)
-    };
-    let (unconfirmed, not_rewound) = queued
-        .into_iter()
-        .filter(|position| !covered(position, &rewound))
-        .partition(|position| covered(position, &unconfirmed));
-    Rewind {
-        rewound,
-        not_rewound,
-        unconfirmed,
-    }
+    Ok(())
 }
 
 /// What a stopping consumer asks of its workers.
@@ -1247,8 +1149,9 @@ fn rewind_queued<L: Lane>(consumer: &LaneConsumer<L>, ledger: &OffsetLedger) -> 
 struct WorkerStop {
     /// Cut short any wait between attempts.
     stopping: CancellationToken,
-    /// Start no more records: the stop rewinds the partitions past them.
-    rewinding: CancellationToken,
+    /// Start no more records: the partitions' marks stay before them, so
+    /// their next owner redelivers them.
+    closing: CancellationToken,
 }
 
 /// How the workers ended.
@@ -1324,15 +1227,15 @@ async fn drain_workers(
 /// resolves.
 ///
 /// The caller is responsible for supervising this function. A closed worker
-/// channel returns an error without committing the current Kafka message.
+/// channel returns an error, leaving the current Kafka record queued.
 ///
-/// After a graceful stop the workers get [`SHUTDOWN_DRAIN_DEADLINE`] to finish
-/// what they hold; any still running are aborted. Unless a worker panicked
-/// during the run, each partition still assigned is then committed back to its
-/// first record no worker started, so its next owner redelivers it. Records a
-/// worker had started and did not finish are logged as lost, never rewound to.
-/// After an error exit the workers drain fully, as before, and nothing is
-/// rewound.
+/// After a graceful stop the workers start no more records and get
+/// [`SHUTDOWN_DRAIN_DEADLINE`] to finish what they hold; any still running are
+/// aborted. After an error exit they drain fully. Either way the last marks
+/// are then taken and closing the consumer commits them, so each partition's
+/// next owner starts at its first record no worker started. Records a worker
+/// had started and did not finish, with no queued record before them, are
+/// logged as lost.
 #[tracing::instrument(skip(context, leave, shutdown), fields(brokers, lane = L::NAME), err)]
 pub(crate) async fn run_event_consumer<L: Lane>(
     brokers: &str,
@@ -1359,17 +1262,14 @@ pub(crate) async fn run_event_consumer<L: Lane>(
     let mut ledger = OffsetLedger::default();
     // Passing the pool by value drops every sender when polling stops, which
     // closes the worker channels so the workers drain and exit.
-    let PollEnd {
-        result: poll_result,
-        uncommitted,
-    } = poll_events(&consumer, pool, &mut ledger, &mut reports, shutdown).await;
+    let poll_result = poll_events(&consumer, pool, &mut ledger, &mut reports, shutdown).await;
     let stop_began = tokio::time::Instant::now();
     // A worker waiting to retry queues its event for a replay instead. After
-    // a graceful stop it also starts no more records, which the rewind
-    // redelivers; after an error nothing is rewound, so it drains them.
+    // a graceful stop it also starts no more records, which their partitions'
+    // next owners redeliver; after an error it drains them.
     stop.stopping.cancel();
     if poll_result.is_ok() {
-        stop.rewinding.cancel();
+        stop.closing.cancel();
     }
 
     let graceful = poll_result.is_ok();
@@ -1381,9 +1281,7 @@ pub(crate) async fn run_event_consumer<L: Lane>(
         aborted_workers = field::Empty,
         worker_panicked = field::Empty,
         lost = field::Empty,
-        rewound_partitions = field::Empty,
-        not_rewound = field::Empty,
-        unconfirmed = field::Empty,
+        redelivered = field::Empty,
         leave_wait_ms = field::Empty,
     );
     let drained = async {
@@ -1399,57 +1297,30 @@ pub(crate) async fn run_event_consumer<L: Lane>(
         span.record("drain_ms", u64::try_from(drain_started.elapsed().as_millis()).unwrap_or(u64::MAX));
         span.record("aborted_workers", drained.aborted);
         span.record("worker_panicked", drained.panic.is_some());
+        mark_progress(&consumer, &mut ledger);
 
-        let lost = ledger.started_unfinished();
+        let lost = ledger.cut_off();
         span.record("lost", lost.len());
+        for record in &lost {
+            context.metrics.record_loss(record.topic, Loss::CutOffAtStop);
+        }
         if !lost.is_empty() {
             tracing::warn!(
                 events = %display_positions(&lost),
-                "search processing events a worker had started were cut off by the stop; they are replayed only when a queued event before them on their partition is"
+                "search processing events a worker had started were cut off by the stop and are not redelivered"
             );
         }
-        if graceful && drained.panic.is_none() {
-            let rewind = rewind_queued(&consumer, &ledger);
-            for (record, loss) in losses_at_stop(&lost, Some(&rewind), &[], uncommitted) {
-                context.metrics.record_loss(record.topic, loss);
-            }
-            span.record("rewound_partitions", rewind.rewound.len());
-            span.record("not_rewound", rewind.not_rewound.len());
-            span.record("unconfirmed", rewind.unconfirmed.len());
-            if !rewind.rewound.is_empty() {
-                tracing::info!(
-                    partitions = %display_positions(&rewind.rewound),
-                    "search processing partitions committed back to their first queued event; it and what follows are redelivered"
-                );
-            }
-            if !rewind.not_rewound.is_empty() {
-                tracing::warn!(
-                    events = %display_positions(&rewind.not_rewound),
-                    "queued search processing events on partitions this consumer no longer owns were not committed back"
-                );
-            }
-            if !rewind.unconfirmed.is_empty() {
-                tracing::warn!(
-                    events = %display_positions(&rewind.unconfirmed),
-                    "queued search processing events could not be committed back; check the group's committed offsets before a backfill"
-                );
-            }
-        } else {
-            let queued = ledger.queued();
-            for (record, loss) in losses_at_stop(&lost, None, &queued, uncommitted) {
-                context.metrics.record_loss(record.topic, loss);
-            }
-            span.record("not_rewound", queued.len());
-            if !queued.is_empty() {
-                tracing::warn!(
-                    events = %display_positions(&queued),
-                    "the consumer stopped after an error with queued events; those committed at handoff are not redelivered"
-                );
-            }
+        let queued = ledger.queued();
+        span.record("redelivered", queued.len());
+        if !queued.is_empty() {
+            tracing::info!(
+                events = %display_positions(&queued),
+                "queued search processing events are redelivered from their partitions' marks"
+            );
         }
         if graceful {
             let waiting = std::time::Instant::now();
-            leave.rewound(stop_began + LEAVE_TOGETHER_DEADLINE).await;
+            leave.drained(stop_began + LEAVE_TOGETHER_DEADLINE).await;
             span.record(
                 "leave_wait_ms",
                 u64::try_from(waiting.elapsed().as_millis()).unwrap_or(u64::MAX),
@@ -1459,8 +1330,9 @@ pub(crate) async fn run_event_consumer<L: Lane>(
     }
     .instrument(span)
     .await;
-    // Closing polls librdkafka until it has left the group; both lanes close
-    // at once, so keep that off the runtime's worker threads.
+    // Closing commits the marks and polls librdkafka until it has left the
+    // group; both lanes close at once, so keep that off the runtime's worker
+    // threads.
     let _ = tokio::task::spawn_blocking(move || drop(consumer)).await;
 
     poll_result?;
@@ -1468,58 +1340,6 @@ pub(crate) async fn run_event_consumer<L: Lane>(
         Err(rootcause::report!(error))?;
     }
     Ok(())
-}
-
-/// The records a stop loses, which the group will not redeliver, with why.
-///
-/// `lost` were started and cut off; a partition committed back to an offset
-/// at or before one replays it. After a `rewind`, the queued records it could
-/// not commit back are lost; without one, every `queued` record is, since it
-/// was committed at handoff. The `uncommitted` record never was, so it is
-/// redelivered either way.
-fn losses_at_stop(
-    lost: &[RecordPosition],
-    rewind: Option<&Rewind>,
-    queued: &[RecordPosition],
-    uncommitted: Option<RecordPosition>,
-) -> Vec<(RecordPosition, Loss)> {
-    let replayed = |record: &RecordPosition| {
-        rewind.is_some_and(|rewind| {
-            rewind.rewound.iter().any(|point| {
-                point.topic == record.topic
-                    && point.partition == record.partition
-                    && point.offset <= record.offset
-            })
-        })
-    };
-    let cut_off = lost
-        .iter()
-        .filter(|record| !replayed(record))
-        .map(|record| (*record, Loss::CutOffAtStop));
-    let queued_losses: Vec<_> = match rewind {
-        Some(rewind) => rewind
-            .not_rewound
-            .iter()
-            .map(|record| (*record, Loss::NotRewound))
-            .chain(
-                rewind
-                    .unconfirmed
-                    .iter()
-                    .map(|record| (*record, Loss::RewindUnconfirmed)),
-            )
-            .collect(),
-        None => queued
-            .iter()
-            .map(|record| (*record, Loss::QueuedWithoutRewind))
-            .collect(),
-    };
-    cut_off
-        .chain(
-            queued_losses
-                .into_iter()
-                .filter(|(record, _)| Some(*record) != uncommitted),
-        )
-        .collect()
 }
 
 fn display_positions(positions: &[RecordPosition]) -> String {

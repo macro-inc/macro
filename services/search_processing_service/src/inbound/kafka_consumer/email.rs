@@ -92,7 +92,7 @@ impl EmailEventDescription {
 /// Link-scoped events keep the link-id producer key, so their ordering
 /// against a buffered thread event (e.g. a link removal racing a message
 /// upsert) is not guaranteed — an accepted risk of the same order as this
-/// consumer's existing commit-at-handoff drop window.
+/// consumer's crash-loss window for records workers are processing.
 pub(super) fn email_ordering_key(event: &EmailMacroEvent) -> Cow<'_, str> {
     let thread_id = match &event.event().event {
         EmailTopicEvent::LinkConnected(_)

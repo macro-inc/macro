@@ -132,7 +132,7 @@ pub fn record_trace_context<M: Message>(message: &M) -> Option<opentelemetry::Co
 
 /// Creates a Kafka processing span parented to the message's propagated W3C context.
 ///
-/// The caller should instrument the complete decode, handling, and marking future
+/// The caller should instrument the complete decode, handling, and commit future
 /// with this span so the consumer operation represents all record processing.
 pub fn consumer_span<M: Message>(message: &M, consumer_group: &'static str) -> tracing::Span {
     let span = tracing::info_span!(
@@ -626,6 +626,27 @@ impl<T> KafkaEventConsumer<T> {
     }
 }
 
+/// Logs a mark the client refused. A partition this member no longer owns is
+/// expected after a rebalance, and its new owner reads the records again.
+fn log_unmarked(stored: KafkaResult<()>, topic: &str, partition: i32, next_offset: i64) {
+    match stored {
+        Ok(()) => {}
+        Err(KafkaError::StoreOffset(rdkafka::types::RDKafkaErrorCode::State)) => tracing::debug!(
+            topic,
+            partition,
+            next_offset,
+            "not marking a Kafka partition this member no longer owns"
+        ),
+        Err(error) => tracing::warn!(
+            error = ?error,
+            topic,
+            partition,
+            next_offset,
+            "could not mark Kafka records handled"
+        ),
+    }
+}
+
 impl<T: GroupName> KafkaEventConsumer<T> {
     /// Creates a named-group consumer, selecting plaintext or MSK IAM transport
     /// from the runtime environment.
@@ -650,20 +671,36 @@ impl<T: GroupName> KafkaEventConsumer<T> {
     /// member no longer owns cannot be marked: its new owner reads the record
     /// again (unless a `Latest` group has no committed offset there yet, when
     /// it starts at the partition's end), so the failure is only logged.
-    /// Returns whether the mark was stored, for a consumer that keeps its own
-    /// record of what it marked.
-    pub fn mark_handled(&self, message: &BorrowedMessage<'_>) -> bool {
+    pub fn mark_handled(&self, message: &BorrowedMessage<'_>) {
         let stored = either::for_both!(&self.consumer.0, consumer => consumer.store_offset_from_message(message));
-        if let Err(error) = &stored {
-            tracing::warn!(
-                error = ?error,
-                topic = message.topic(),
-                partition = message.partition(),
-                offset = message.offset(),
-                "could not mark a Kafka record handled"
-            );
+        log_unmarked(
+            stored,
+            message.topic(),
+            message.partition(),
+            message.offset() + 1,
+        );
+    }
+
+    /// Marks every record of `topic`'s `partition` before `next_offset`
+    /// handled, for a consumer that finishes records out of order and tracks
+    /// which ones itself. The same rules as [`Self::mark_handled`] apply:
+    /// never mark a partition lower than this member marked it before.
+    pub fn mark_position(&self, topic: &str, partition: i32, next_offset: i64) {
+        // `store_offsets` stores the next offset as given, so offset 0 (nothing
+        // handled yet on a new partition) can be marked too; `store_offset`
+        // takes the last handled one and can't.
+        let mut position = TopicPartitionList::with_capacity(1);
+        if let Err(error) =
+            position.add_partition_offset(topic, partition, Offset::Offset(next_offset))
+        {
+            log_unmarked(Err(error), topic, partition, next_offset);
+            return;
         }
-        stored.is_ok()
+        let stored = either::for_both!(
+            &self.consumer.0,
+            consumer => consumer.store_offsets(&position)
+        );
+        log_unmarked(stored, topic, partition, next_offset);
     }
 
     /// Commits a message using the caller-selected commit mode.

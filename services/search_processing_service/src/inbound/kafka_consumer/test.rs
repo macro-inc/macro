@@ -1540,20 +1540,20 @@ fn backlog_metrics_split_lanes_as_the_consumers_do() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_lane_leaves_the_group_once_every_lane_has_rewound() {
+async fn a_lane_leaves_the_group_once_every_lane_has_drained() {
     let leave = LeaveTogether::new(2);
     let deadline = tokio::time::Instant::now() + LEAVE_TOGETHER_DEADLINE;
     let first = tokio::spawn({
         let leave = leave.clone();
-        async move { leave.rewound(deadline).await }
+        async move { leave.drained(deadline).await }
     });
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert!(
         !first.is_finished(),
-        "a lane must wait for the other lane's rewind"
+        "a lane must wait for the other lane's drain"
     );
 
-    leave.rewound(deadline).await;
+    leave.drained(deadline).await;
     first.await.expect("first lane");
     assert!(tokio::time::Instant::now() < deadline);
 }
@@ -1563,7 +1563,7 @@ async fn a_lane_waits_no_longer_than_the_deadline_for_a_lane_that_is_not_running
     let leave = LeaveTogether::new(2);
     let deadline = tokio::time::Instant::now() + LEAVE_TOGETHER_DEADLINE;
 
-    leave.rewound(deadline).await;
+    leave.drained(deadline).await;
 
     assert_eq!(tokio::time::Instant::now(), deadline);
 }
@@ -2537,7 +2537,7 @@ async fn successful_handoff_carries_event_partition_and_offset() {
 }
 
 #[tokio::test]
-async fn closed_worker_channel_leaves_the_current_message_uncommitted() {
+async fn closed_worker_channel_leaves_the_current_message_queued() {
     let message = encoded_message(
         MacroCallsTopic::TOPIC_STR,
         CALL_ID,
@@ -2931,7 +2931,7 @@ async fn hint_arriving_mid_reread_queues_the_next_reread() {
 }
 
 #[tokio::test]
-async fn dead_worker_holding_a_claim_leaves_later_hints_uncommitted() {
+async fn dead_worker_holding_a_claim_leaves_later_hints_queued() {
     let (pool, receivers) = test_pool(1, 4);
     assert!(matches!(
         pool.handoff(Ok::<_, EventBrokerError>(received_agent_session_event(
@@ -3556,10 +3556,6 @@ fn email_position(offset: i64) -> RecordPosition {
     }
 }
 
-fn any_partition(_: &str, _: i32) -> bool {
-    true
-}
-
 #[test]
 fn a_record_keeps_one_ledger_key_from_receipt_to_completion() {
     let received = received_agent_session_event(AGENT_SESSION_ID, 3);
@@ -3614,8 +3610,8 @@ async fn after_a_graceful_stop_a_worker_starts_no_queued_record() {
         .await
         .unwrap();
     drop(sender);
-    let rewinding = CancellationToken::new();
-    rewinding.cancel();
+    let closing = CancellationToken::new();
+    closing.cancel();
     let processed = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let marked = Arc::clone(&processed);
 
@@ -3623,7 +3619,7 @@ async fn after_a_graceful_stop_a_worker_starts_no_queued_record() {
         receiver,
         Arc::default(),
         report_sender,
-        rewinding,
+        closing,
         move |_| {
             marked.store(true, std::sync::atomic::Ordering::SeqCst);
             std::future::ready(())
@@ -3634,7 +3630,7 @@ async fn after_a_graceful_stop_a_worker_starts_no_queued_record() {
     assert!(!processed.load(std::sync::atomic::Ordering::SeqCst));
     assert!(
         reports.try_recv().is_err(),
-        "an unstarted record stays queued for the rewind"
+        "an unstarted record stays queued for redelivery"
     );
 }
 
@@ -3672,7 +3668,7 @@ async fn a_worker_reports_a_record_as_started_then_done() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_stop_rewinds_to_queued_records_and_not_to_one_a_worker_was_stuck_on() {
+async fn a_stop_marks_up_to_queued_records_and_not_past_one_a_worker_was_stuck_on() {
     let mut ledger = OffsetLedger::default();
     for offset in [10, 11, 12] {
         ledger.received(email_position(offset), None);
@@ -3698,9 +3694,9 @@ async fn a_stop_rewinds_to_queued_records_and_not_to_one_a_worker_was_stuck_on()
     assert_eq!(drained.aborted, 1);
     assert!(drained.panic.is_none());
     assert!(aborted.await.is_err(), "the stuck worker was aborted");
-    assert_eq!(ledger.started_unfinished(), [email_position(10)]);
+    assert_eq!(ledger.cut_off(), [email_position(10)]);
     assert_eq!(
-        ledger.rewind_points(any_partition),
+        ledger.take_marks(),
         [email_position(11)],
         "11 and 12 were still queued"
     );
@@ -4047,6 +4043,7 @@ async fn a_held_handoff_keeps_applying_reports_and_sampling() {
         .send(WorkerReport::Done(email_position(1)))
         .expect("open reports");
     let mut oldest_at_samples = Vec::new();
+    let mut marks = Vec::new();
 
     let (outcome, ()) = tokio::join!(
         await_handoff(
@@ -4065,6 +4062,7 @@ async fn a_held_handoff_keeps_applying_reports_and_sampling() {
                         .map(|record| record.offset),
                 )
             },
+            |ledger| marks.extend(ledger.take_marks()),
         ),
         async {
             tokio::time::sleep(Duration::from_secs(25)).await;
@@ -4077,6 +4075,11 @@ async fn a_held_handoff_keeps_applying_reports_and_sampling() {
         oldest_at_samples,
         [Some(1), Some(2), Some(2)],
         "a sample at 0, 10 and 20 s; offset 1 finished while the handoff waited"
+    );
+    assert_eq!(
+        marks,
+        [email_position(2)],
+        "offset 1 started while the handoff waited, so the mark passed it"
     );
 }
 
@@ -4099,6 +4102,7 @@ async fn a_stop_during_a_held_handoff_leaves_the_record_queued() {
             &mut reports,
             &mut ledger,
             |_| {},
+            |_| {},
         ),
         async {
             tokio::time::sleep(Duration::from_secs(5)).await;
@@ -4107,52 +4111,7 @@ async fn a_stop_during_a_held_handoff_leaves_the_record_queued() {
     );
 
     assert_eq!(outcome, None);
-    assert_eq!(ledger.rewind_points(any_partition), [email_position(3)]);
-}
-
-fn on(partition: i32, offset: i64) -> RecordPosition {
-    RecordPosition {
-        topic: "macro.email",
-        partition,
-        offset,
-    }
-}
-
-#[test]
-fn a_graceful_stop_loses_what_its_rewind_does_not_redeliver() {
-    let rewind = Rewind {
-        rewound: vec![on(0, 6)],
-        not_rewound: vec![on(2, 5), on(2, 7)],
-        unconfirmed: vec![on(3, 1)],
-    };
-
-    assert_eq!(
-        losses_at_stop(
-            &[on(0, 4), on(0, 9), on(1, 2)],
-            Some(&rewind),
-            &[],
-            Some(on(2, 7)),
-        ),
-        [
-            (on(0, 4), Loss::CutOffAtStop),
-            (on(1, 2), Loss::CutOffAtStop),
-            (on(2, 5), Loss::NotRewound),
-            (on(3, 1), Loss::RewindUnconfirmed),
-        ],
-        "0@9 is replayed from 0@6, and 2@7, held at the stop, was never committed"
-    );
-}
-
-#[test]
-fn a_stop_without_a_rewind_loses_every_queued_record_but_the_uncommitted_one() {
-    assert_eq!(
-        losses_at_stop(&[on(0, 4)], None, &[on(1, 3), on(1, 8)], Some(on(1, 8))),
-        [
-            (on(0, 4), Loss::CutOffAtStop),
-            (on(1, 3), Loss::QueuedWithoutRewind),
-        ],
-        "1@8 met the closed worker channel and stays uncommitted"
-    );
+    assert_eq!(ledger.take_marks(), [email_position(3)]);
 }
 
 #[tokio::test]
