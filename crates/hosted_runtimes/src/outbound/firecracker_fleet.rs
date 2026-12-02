@@ -652,6 +652,10 @@ impl Fleet for FirecrackerFleet {
     /// enforces and each of this control plane's guests' use.
     #[tracing::instrument(name = "firecracker_fleet.memory", skip_all, fields(host = %self.config.host_name, transport = tracing::field::Empty, resident_memory_mib = tracing::field::Empty, guests = tracing::field::Empty), err)]
     async fn memory(&self) -> Result<HostMemory, FirecrackerFleetError> {
+        // Before discovery, whose gRPC check can take seconds: a start
+        // admitted meanwhile must postdate the reading, or the report
+        // clears it although the reading does not include it.
+        let measured_at = chrono::Utc::now();
         let host = self.discover().await;
         reachable(
             self.config.host_name.as_str(),
@@ -659,7 +663,6 @@ impl Fleet for FirecrackerFleet {
             host.is_ok(),
         );
         let host = host?;
-        let measured_at = chrono::Utc::now();
         let computers = self.transport.api().computers().await;
         reachable(
             self.config.host_name.as_str(),

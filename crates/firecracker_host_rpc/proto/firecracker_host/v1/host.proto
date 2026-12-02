@@ -3,8 +3,10 @@
 // means. This file is the wire's source of truth; Rust code sees only the
 // `firecracker_host_api` types (`firecracker_host_rpc`'s SDK).
 //
-// Every request is idempotent: repeating it after a lost answer does the
-// work at most once and answers the same state.
+// Every request but two is idempotent: repeating it after a lost answer
+// does the work at most once and answers the same state. The exceptions:
+// `Power` with `ACTION_RESTART` restarts again, and `Exec` runs the program
+// again; clients send those once.
 //
 // Errors: every error the agent answers carries a `google.rpc.ErrorInfo`
 // detail whose `domain` is `firecracker-host.macro.com` and whose `reason`

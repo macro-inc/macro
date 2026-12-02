@@ -2,17 +2,19 @@
 
 //! The Firecracker host agent's control API as a service, in two layers:
 //!
-//! - **Generated** (private [`generated`]): tonic + prost code from
+//! - **Generated** (the private `generated` module): tonic + prost code from
 //!   `proto/firecracker_host/v1/host.proto`, the wire's source of truth.
 //! - **SDK**, in `firecracker_host_api` types only: the service traits
 //!   [`HostControl`] and [`HostMoves`]; the server adapters
-//!   ([`server::add_control`], [`server::add_moves`]) from the generated servers to them; and
+//!   ([`server::add_control`], [`server::add_moves`]) from the generated
+//!   servers to them; and
 //!   [`client::HostRpcClient`], which implements the same traits over gRPC.
-//!   [`convert`] is the one place proto and those types meet.
+//!   The private `convert` module is the one place proto and those types
+//!   meet.
 //!
 //! What every service shares (error model, deadlines, server, client
 //! plumbing) is `macro_rpc`'s; this crate is the host API's part. With
-//! feature `rest`, [`rest::RestHost`] implements the traits over the REST
+//! feature `rest`, `rest::RestHost` implements the traits over the REST
 //! client too, and [`Either`] picks one of two implementations, so a caller
 //! written against the traits runs on either transport.
 
