@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   failure: vi.fn(),
   loadMore: vi.fn(),
   focus: vi.fn(),
+  requestReaderFocus: vi.fn(),
+  setAnchor: vi.fn(),
 }));
 vi.mock('./email-view-context', () => ({ useEmailView: mocks.view }));
 vi.mock('@core/component/Toast/Toast', () => ({
@@ -32,6 +34,9 @@ function setup(
   const [rows, setRows] = createSignal(ids);
   const [threadId, setThreadId] = createSignal(current);
   const [hasMore, setHasMore] = createSignal(false);
+  const [cursor, setCursor] = createSignal<string>();
+  mocks.focus.mockImplementation((key: string) => setCursor(key));
+  mocks.open.mockReturnValue(true);
   mocks.view.mockReturnValue({
     source: {
       items: () =>
@@ -49,9 +54,14 @@ function setup(
       error: () => undefined,
     },
     openThread: mocks.open,
-    list: { focus: { set: mocks.focus } },
+    list: {
+      focus: { set: mocks.focus, key: cursor },
+      selection: { setAnchor: mocks.setAnchor },
+    },
   });
+  let disposeNavigation!: () => void;
   const navigation = createRoot((dispose) => {
+    disposeNavigation = dispose;
     disposals.push(dispose);
     if (!options.inPane) return useEmailDetailListNavigation(threadId);
     let inPane!: ReturnType<typeof useEmailDetailListNavigation>;
@@ -60,7 +70,7 @@ function setup(
         hotkeyScope: 'email-reader',
         focusList: () => {},
         focusRequest: () => undefined,
-        requestFocus: () => {},
+        requestFocus: mocks.requestReaderFocus,
         clearFocusRequest: () => {},
       },
       get children() {
@@ -70,7 +80,14 @@ function setup(
     });
     return inPane;
   });
-  return { navigation, setRows, setHasMore, setThreadId };
+  return {
+    navigation,
+    setRows,
+    setHasMore,
+    setThreadId,
+    setCursor,
+    disposeNavigation,
+  };
 }
 describe('thread navigation after the open thread leaves the list', () => {
   it('keeps next and previous on its former neighbours', async () => {
@@ -164,6 +181,40 @@ describe('email reminder navigation', () => {
   });
 });
 
+describe('Undo of a done from a thread that replaced the list', () => {
+  it('reopens the thread and puts the cursor back on its row', async () => {
+    const { navigation, setRows, setThreadId, disposeNavigation } = setup([
+      'a',
+      'b',
+      'c',
+    ]);
+    let navigateBack: (() => void) | undefined;
+    await navigation.markDone?.((options) => {
+      navigateBack = options?.navigateBack;
+      setRows(['a', 'c']);
+      return true;
+    });
+    setThreadId('c');
+    disposeNavigation();
+    mocks.focus.mockClear();
+
+    navigateBack?.();
+
+    expect(mocks.open).toHaveBeenLastCalledWith(
+      { id: 'b', fallbackName: 'b' },
+      { replace: false }
+    );
+    setRows(['a', 'b', 'c']);
+    await vi.waitFor(() =>
+      expect(mocks.focus).toHaveBeenLastCalledWith('row:b', {
+        reason: 'programmatic',
+        force: true,
+      })
+    );
+    expect(mocks.setAnchor).toHaveBeenLastCalledWith('row:b');
+  });
+});
+
 describe('thread navigation in the reading pane', () => {
   it('moves the list cursor and replaces history with each step', async () => {
     const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
@@ -177,5 +228,82 @@ describe('thread navigation in the reading pane', () => {
     expect(mocks.focus).toHaveBeenLastCalledWith('row:c', {
       reason: 'programmatic',
     });
+  });
+
+  it('returns the pane and the cursor to the thread an Undo of its done restores', async () => {
+    const { navigation, setRows, setThreadId, disposeNavigation } = setup(
+      ['a', 'b', 'c'],
+      'b',
+      { inPane: true }
+    );
+    let navigateBack: (() => void) | undefined;
+    await navigation.markDone?.((options) => {
+      navigateBack = options?.navigateBack;
+      setRows(['a', 'c']);
+      return true;
+    });
+    expect(mocks.focus).toHaveBeenLastCalledWith('row:c', {
+      reason: 'programmatic',
+    });
+    // The pane's thread view moves on to the next thread.
+    setThreadId('c');
+    disposeNavigation();
+    mocks.focus.mockClear();
+
+    navigateBack?.();
+
+    expect(mocks.open).toHaveBeenLastCalledWith(
+      { id: 'b', fallbackName: 'b' },
+      { replace: true }
+    );
+    expect(mocks.requestReaderFocus).toHaveBeenCalledWith('b');
+    expect(mocks.focus).not.toHaveBeenCalled();
+    setRows(['a', 'b', 'c']);
+    await vi.waitFor(() =>
+      expect(mocks.focus).toHaveBeenLastCalledWith('row:b', {
+        reason: 'programmatic',
+        force: true,
+      })
+    );
+    expect(mocks.setAnchor).toHaveBeenLastCalledWith('row:b');
+  });
+
+  it('leaves the list alone when the Email view has gone before the Undo', async () => {
+    const { navigation, setRows } = setup(['a', 'b', 'c'], 'b', {
+      inPane: true,
+    });
+    let navigateBack: (() => void) | undefined;
+    await navigation.markDone?.((options) => {
+      navigateBack = options?.navigateBack;
+      setRows(['a', 'c']);
+      return true;
+    });
+    mocks.focus.mockClear();
+    mocks.open.mockReturnValue(false);
+
+    navigateBack?.();
+    setRows(['a', 'b', 'c']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(mocks.requestReaderFocus).not.toHaveBeenCalled();
+    expect(mocks.focus).not.toHaveBeenCalled();
+  });
+
+  it('leaves a cursor moved before the restored thread is listed again', async () => {
+    const { navigation, setRows, setCursor } = setup(['a', 'b', 'c'], 'b', {
+      inPane: true,
+    });
+    let navigateBack: (() => void) | undefined;
+    await navigation.markDone?.((options) => {
+      navigateBack = options?.navigateBack;
+      setRows(['a', 'c']);
+      return true;
+    });
+    navigateBack?.();
+    setCursor('row:a');
+    mocks.focus.mockClear();
+    setRows(['a', 'b', 'c']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.focus).not.toHaveBeenCalled();
   });
 });
