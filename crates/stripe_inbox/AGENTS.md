@@ -1,5 +1,7 @@
 # stripe_inbox
 
+Role model for `webhooks-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Part of billing: the Stripe event inbox. The webhook stores each verified

@@ -1,5 +1,7 @@
 # codex_connection
 
+Role model for `connected-accounts-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Part of agent sessions: owner-bound Codex OAuth connections — durable

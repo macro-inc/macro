@@ -1,5 +1,7 @@
 # agent_harness
 
+Role model for `notifications-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Part of agent sessions: orchestrates sandboxed coding-agent sessions end to

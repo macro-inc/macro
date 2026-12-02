@@ -1,5 +1,7 @@
 # forms
 
+Role model for `entity-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Backs the Forms feature: questionnaires that are views of a database table.

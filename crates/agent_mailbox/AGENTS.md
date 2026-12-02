@@ -1,5 +1,7 @@
 # agent_mailbox
 
+Role model for `external-provider-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Part of agent teammates: an email inbox and address of its own for each agent

@@ -73,13 +73,18 @@ extraction target that isn't built yet.
 | [cloudflare-worker-pattern](../cloudflare-worker-pattern/SKILL.md) | Cloudflare Workers |
 | [collab-surface-pattern](../collab-surface-pattern/SKILL.md) | Collaborative markdown inside a feature |
 | [config-pattern](../config-pattern/SKILL.md) | Config values, secrets, service URLs, queue names |
+| [connected-accounts-pattern](../connected-accounts-pattern/SKILL.md) | User OAuth connections and token stores |
 | [database-pattern](../database-pattern/SKILL.md) | Features on the reusable database engine |
+| [entity-pattern](../entity-pattern/SKILL.md) | A new entity kind end to end |
+| [external-provider-pattern](../external-provider-pattern/SKILL.md) | Calling a third-party API through a port |
 | [feature-flags-pattern](../feature-flags-pattern/SKILL.md) | Feature flags, web and backend |
 | [graphql-pattern](../graphql-pattern/SKILL.md) | GraphQL types, fields, loaders |
 | [hex-pattern](../hex-pattern/SKILL.md) | Rust crate layout: domain, inbound, outbound |
 | [http-pattern](../http-pattern/SKILL.md) | HTTP endpoints and clients |
+| [importer-pattern](../importer-pattern/SKILL.md) | Importing data from another product |
 | [lambda-pattern](../lambda-pattern/SKILL.md) | AWS Lambda handlers |
 | [metered-gateway-pattern](../metered-gateway-pattern/SKILL.md) | Paid upstream calls: admit, meter, bill |
+| [notifications-pattern](../notifications-pattern/SKILL.md) | Notifications to users |
 | [observability-pattern](../observability-pattern/SKILL.md) | Traces and spans |
 | [permissions-pattern](../permissions-pattern/SKILL.md) | Authentication, entity access, receipts |
 | [queues-pattern](../queues-pattern/SKILL.md) | SQS jobs and Kafka events |
@@ -90,6 +95,7 @@ extraction target that isn't built yet.
 | [testing-pattern](../testing-pattern/SKILL.md) | Writing and running tests |
 | [typed-urls-pattern](../typed-urls-pattern/SKILL.md) | URLs as types |
 | [web-data-pattern](../web-data-pattern/SKILL.md) | Web queries, mutations, the normalized cache |
+| [webhooks-pattern](../webhooks-pattern/SKILL.md) | Inbound webhooks from providers |
 
 ## Rules
 

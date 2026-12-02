@@ -64,6 +64,8 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 | Redis: rate limits, caches, streams | `redis-pattern` skill |
 | Workers, schedules, leases, outboxes; Lambdas; Cloudflare Workers | `background-jobs-pattern`, `lambda-pattern`, `cloudflare-worker-pattern` skills |
 | AI tools and attachments; paid provider calls and usage metering | `ai-tool-pattern`, `attachment-pattern`, `metered-gateway-pattern` skills |
+| A new entity kind; notifications; inbound webhooks | `entity-pattern`, `notifications-pattern`, `webhooks-pattern` skills |
+| Third-party APIs, user OAuth connections, importers | `external-provider-pattern`, `connected-accounts-pattern`, `importer-pattern` skills |
 | Writing or fixing tests | `testing-pattern` skill |
 | Web queries, mutations, GraphQL documents, the normalized cache | `web-data-pattern` skill |
 | Reusing database storage or separating it from an app entity | `database-pattern` skill |

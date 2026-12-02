@@ -1,5 +1,7 @@
 # import_attio
 
+Role model for `importer-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Read-only Attio CRM inventory (workspace, members, deal stages, companies,
