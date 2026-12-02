@@ -1,0 +1,48 @@
+id: rust-pure-machine
+language: rust
+severity: error
+message: A pure machine does no I/O and reads no clock, randomness or ids — take them from its Context or Input.
+note: |-
+  CS-74 and the pattern-pure-machine skill. A pure machine's transition is
+  deterministic: the same state, input and context always give the same
+  next state and effects, so table tests and proptest simulations replay
+  it exactly. The shell around it awaits, locks, reads the clock and mints
+  ids, then passes the results in. No async, no tokio/sqlx/reqwest/rand,
+  no std::env/fs/net/process/thread/sync, no `::now()` or `Uuid::new_v4`/
+  `now_v7`, no HashMap/HashSet (their iteration order is random; use
+  BTreeMap/BTreeSet), and no `extern crate std`. Add a machine's files to
+  `files:` when you make one; tests are exempt.
+files:
+  - crates/agent_harness/src/domain/service/worker.rs
+  - crates/hosted_runtimes/src/domain/lifecycle.rs
+  - crates/hosted_runtimes/src/domain/lifecycle/backoff.rs
+  - crates/hosted_runtimes/src/domain/lifecycle/billing.rs
+  - crates/hosted_runtimes/src/domain/lifecycle/capacity.rs
+  - crates/hosted_runtimes/src/domain/lifecycle/event.rs
+  - services/firecracker_host/src/domain/power.rs
+ignores:
+  - '**/test.rs'
+  - '**/tests.rs'
+  - '**/test/**'
+  - '**/tests/**'
+rule:
+  any:
+    - kind: await_expression
+    - kind: async_block
+    - kind: function_modifiers
+      regex: \basync\b
+    - kind: extern_crate_declaration
+      regex: \bstd\b
+    - kind: scoped_identifier
+      regex: ^(tokio|sqlx|reqwest|rand|std::(env|fs|net|process|thread|sync))\b
+      not:
+        inside:
+          kind: scoped_identifier
+    - kind: scoped_identifier
+      regex: (^|::)((Utc|Local|Instant|SystemTime)::now|Uuid::(new_v4|now_v7))$
+    - kind: scoped_type_identifier
+      regex: ^(tokio|sqlx|reqwest|rand|std::(env|fs|net|process|thread|sync))\b
+    - kind: use_declaration
+      regex: ^use (tokio|sqlx|reqwest|rand|std::(env|fs|net|process|thread|sync))\b
+    - kind: type_identifier
+      regex: ^(HashMap|HashSet)$
