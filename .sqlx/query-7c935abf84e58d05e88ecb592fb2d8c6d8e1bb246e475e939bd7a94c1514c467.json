@@ -1,0 +1,94 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, seq, kind, text, team_ids, channels, runtime_versions, message_id,\n                source_commit, source_pr, source_author, content_sha256, sent_at\n            FROM teammate_broadcast WHERE message_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "seq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "text",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "team_ids",
+        "type_info": "UuidArray"
+      },
+      {
+        "ordinal": 5,
+        "name": "channels",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "runtime_versions",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 7,
+        "name": "message_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "source_commit",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "source_pr",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 10,
+        "name": "source_author",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "content_sha256",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 12,
+        "name": "sent_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7c935abf84e58d05e88ecb592fb2d8c6d8e1bb246e475e939bd7a94c1514c467"
+}

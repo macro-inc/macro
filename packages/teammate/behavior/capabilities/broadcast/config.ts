@@ -1,8 +1,14 @@
 /** The broadcast area's settings: routes, waits, files and names, in one place. */
 
-/** The harness's routes, through the agent's relay (`context/relay.ts` `brainRoutes`). */
-export const pullRoute = 'brain/broadcasts/pull';
-export const ackRoute = 'brain/broadcasts/ack';
+/**
+ * The harness's routes under its brain address (`Base.brain`), called from
+ * the agent's own process only: a script never reaches them.
+ */
+export const pullRoute = 'broadcasts/pull';
+export const ackRoute = 'broadcasts/ack';
+
+/** The most ids one acknowledgement takes. */
+export const ackBatch = 100;
 
 /** How long one pull may wait at the harness for a broadcast (it allows up to 25 s). */
 export const waitMs = 25_000;
@@ -18,12 +24,20 @@ export const stateFile = 'state.json';
 /** The log stream every broadcast is recorded in: ids, kinds and seqs, never the text. */
 export const logStream = 'broadcast';
 
-/** Spans: one pull round, one broadcast handled, one notice's wake. */
+/** Spans: one pull round, the standing it reported changing, one broadcast handled, one notice's wake. */
 export const spans = {
   poll: 'agent.broadcast.poll',
+  standing: 'agent.broadcast.standing',
   handle: 'agent.broadcast.handle',
   wake: 'agent.broadcast.wake',
 } as const;
 
-/** The event a notice's wake carries: the source the handler pushes notices to. */
-export const wakeEvent = 'macro.broadcast';
+/**
+ * The event a notice's wake carries, and the name of the one source that
+ * produces it (the broadcast context's channel, fed only from Macro's own
+ * broadcast stream). The event alone marks a wake as Macro's, so no other
+ * source may take this name; muppet refuses a second source under a name.
+ * The verified-sender PR (#12615) exports the same constant from
+ * `behavior/agent/origin.ts`; it moves there when that lands.
+ */
+export const macroNoticeEvent = 'macroNotices';

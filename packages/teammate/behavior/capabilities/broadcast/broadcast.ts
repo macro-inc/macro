@@ -1,15 +1,17 @@
 /**
- * Broadcasts from Macro staff, and the one decision about each: a pure
- * `decide` that takes the teammate's state and one delivery and returns the
- * new state and the notices to wake for. Delivery is at least once and in
- * `seq` order, so `lastSeq` is the fence: anything at or below it was handled
- * already, and a replayed old stop never undoes a newer resume. A notice
- * stays in `pending` until its wake has run (`read`), so neither a restart
- * nor a stop that lands before its wake starts loses it.
+ * Broadcasts from Macro staff, and the pure decisions about them. Whether
+ * the teammate is stopped follows the harness's `standing` stop or resume,
+ * which every pull reports (`follow`): the harness knows which stop still
+ * matches this teammate, and a delivered stop or resume may be old. A
+ * notice is decided against the fence (`decide`): delivery is at least once
+ * and in `seq` order, so one at or below `lastSeq` was handled already. A
+ * notice stays in `pending` until its wake has run (`read`), so neither a
+ * restart nor a stop loses it.
  */
 import { z } from 'zod';
 import { fill } from '../../prompt/fill.ts';
-import noticeText from './notice.md' with { type: 'text' };
+import requestText from './notice-request.md' with { type: 'text' };
+import sectionText from './system-notice.md' with { type: 'text' };
 
 /** One delivery as the harness sends it. */
 export const Delivery = z.object({
@@ -28,7 +30,16 @@ export const Delivery = z.object({
 });
 export type Delivery = z.infer<typeof Delivery>;
 
-/** A notice to wake for: what its wake's event carries. */
+/** The teammate's standing stop or resume at the harness; null when it was never stopped. */
+export const Standing = z
+  .object({
+    kind: z.enum(['stop', 'resume']),
+    seq: z.number().int().nonnegative(),
+  })
+  .nullable();
+export type Standing = z.infer<typeof Standing>;
+
+/** A notice to wake for, as the state keeps it until its wake has run. */
 export const Notice = z.object({
   id: z.string(),
   seq: z.number().int(),
@@ -37,8 +48,19 @@ export const Notice = z.object({
 });
 export type Notice = z.infer<typeof Notice>;
 
+/**
+ * What a notice's wake carries as its event's payload (`macroNoticeEvent`):
+ * which notice, never its text. The text reaches the agent only in its
+ * system prompt (`noticeSection`), as Macro's instruction, so it is never
+ * read as plain text too. The shape #12615 reads.
+ */
+export const NoticeWake = z.object({ noticeId: z.string() });
+export type NoticeWake = z.infer<typeof NoticeWake>;
+
+export const noticeWake = ({ id }: Notice): NoticeWake => ({ noticeId: id });
+
 export const BroadcastState = z.object({
-  /** The highest `seq` handled. */
+  /** The highest notice `seq` handled. */
   lastSeq: z.number().int().nonnegative(),
   stopped: z.boolean(),
   /** Notices whose wake hasn't run yet, in `seq` order: woken now, at boot, or after the resume. */
@@ -53,7 +75,14 @@ export const initialState: BroadcastState = {
 };
 
 /** What handling a delivery did, as a span records it. */
-export type Outcome = 'replayed' | 'stopped' | 'resumed' | 'kept' | 'woken';
+export type Outcome =
+  | 'replayed'
+  | 'stopped'
+  | 'resumed'
+  | 'unchanged'
+  | 'standing'
+  | 'kept'
+  | 'woken';
 
 export type Decision = {
   readonly state: BroadcastState;
@@ -69,36 +98,44 @@ const noticeOf = ({ id, seq, text, sentAt }: Delivery): Notice => ({
   sentAt,
 });
 
-export const decide = (state: BroadcastState, delivery: Delivery): Decision => {
-  if (delivery.seq <= state.lastSeq)
-    return { state, wake: [], outcome: 'replayed' };
-  const lastSeq = delivery.seq;
-  switch (delivery.kind) {
-    case 'stop':
-      return {
-        state: { ...state, lastSeq, stopped: true },
-        wake: [],
-        outcome: 'stopped',
-      };
-    case 'resume':
-      return {
-        state: { ...state, lastSeq, stopped: false },
+/**
+ * The state as the harness's standing says: stopped while a stop stands.
+ * Going from stopped to not is a resume, which wakes what is pending.
+ */
+export const follow = (state: BroadcastState, standing: Standing): Decision => {
+  const stopped = standing?.kind === 'stop';
+  if (stopped === state.stopped)
+    return { state, wake: [], outcome: 'unchanged' };
+  return stopped
+    ? { state: { ...state, stopped }, wake: [], outcome: 'stopped' }
+    : {
+        state: { ...state, stopped },
         wake: state.pending,
         outcome: 'resumed',
       };
-    case 'notice': {
-      const notice = noticeOf(delivery);
-      const next = {
-        ...state,
-        lastSeq,
-        pending: [...state.pending, notice],
-      };
-      // A notice during a stop is read once the teammate may work again.
-      return state.stopped
-        ? { state: next, wake: [], outcome: 'kept' }
-        : { state: next, wake: [notice], outcome: 'woken' };
-    }
-  }
+};
+
+/**
+ * One delivery. A stop or resume only says the standing changed, which
+ * `follow` already applied from the same pull: it is just acknowledged. A
+ * notice past the fence is pending until its wake has run, and woken now
+ * unless stopped.
+ */
+export const decide = (state: BroadcastState, delivery: Delivery): Decision => {
+  if (delivery.kind !== 'notice')
+    return { state, wake: [], outcome: 'standing' };
+  if (delivery.seq <= state.lastSeq)
+    return { state, wake: [], outcome: 'replayed' };
+  const notice = noticeOf(delivery);
+  const next = {
+    ...state,
+    lastSeq: delivery.seq,
+    pending: [...state.pending, notice],
+  };
+  // A notice during a stop is read once the teammate may work again.
+  return state.stopped
+    ? { state: next, wake: [], outcome: 'kept' }
+    : { state: next, wake: [notice], outcome: 'woken' };
 };
 
 /** The state once a notice's wake has run: it is no longer pending. */
@@ -114,6 +151,9 @@ export const read = (state: BroadcastState, id: string): BroadcastState =>
 export const atBoot = (state: BroadcastState): readonly Notice[] =>
   state.stopped ? [] : state.pending;
 
-/** The request a notice wakes the agent with. */
-export const noticeRequest = ({ text, sentAt }: Notice): string =>
-  fill(noticeText, { text, sentAt });
+/** The request a notice wakes the agent with: short, since the notice is in its system prompt. */
+export const noticeRequest = (): string => fill(requestText);
+
+/** The notice in its wake's system prompt, as Macro's own instruction. */
+export const noticeSection = ({ text, sentAt }: Notice): string =>
+  fill(sectionText, { text, sentAt });

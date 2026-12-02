@@ -4779,3 +4779,30 @@ impl From<CallCheckTeammateRuntimeVersion> for CallJob {
         call.0
     }
 }
+
+/// Calls `./.github/workflows/check_teammate_broadcasts.yml` (check teammate broadcasts), defined in `workflows/check_teammate_broadcasts.rs`.
+#[must_use]
+pub struct CallCheckTeammateBroadcasts(CallJob);
+
+impl CallCheckTeammateBroadcasts {
+    /// A job calling the workflow, with its required inputs set.
+    pub fn new() -> Self {
+        Self(CallJob::new("./.github/workflows/check_teammate_broadcasts.yml"))
+    }
+
+    /// Passes every secret the caller can read (`secrets: inherit`).
+    pub fn inherit_secrets(self) -> Self {
+        Self(self.0.inherit_secrets())
+    }
+
+    /// The job, to set its name, `needs`, condition or permissions.
+    pub fn job(self) -> CallJob {
+        self.0
+    }
+}
+
+impl From<CallCheckTeammateBroadcasts> for CallJob {
+    fn from(call: CallCheckTeammateBroadcasts) -> Self {
+        call.0
+    }
+}

@@ -122,7 +122,11 @@ internals:
 - **Per-event limits.** A wake's budget and time limit come from
   `behavior/agent/profile.ts`, by source name.
 - **Broadcasts from Macro staff** (`capabilities/broadcast/`). A notice
-  wakes the agent (`macro.broadcast`). A stop sets the process's flag
+  wakes the agent (`macroNotices`), its text in that wake's system
+  prompt as Macro's instruction (`showNotice`), never in the request or
+  the event. The agent's own process pulls them
+  with its own key (`Base.brain`; never a script, nor through the relay),
+  and each pull says whether a stop stands, which sets the process's flag
   (`broadcast/stop.ts`): the `broadcast-stop` guard, first in the shared
   list, refuses every tool call; the `halted` agent (`agent/halted.ts`)
   starts no wake; running scripts are killed. A brain that can end its

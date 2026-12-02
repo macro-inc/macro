@@ -11,7 +11,10 @@ import { boot } from '@macro-inc/muppet/utilities/boot';
 import { fileStore, scheduling } from '@macro-inc/muppet/utilities/schedules';
 import packageJson from '../package.json' with { type: 'json' };
 import { type Wakes, wakes as wakeRegistry } from './agent/wakes.ts';
-import { broadcastContext } from './capabilities/broadcast/context.ts';
+import {
+  type BroadcastContext,
+  broadcastContext,
+} from './capabilities/broadcast/context.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
 import { callsContext } from './capabilities/calls/context.ts';
@@ -51,7 +54,7 @@ import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
-import { broadcastHandlers } from './events/handlers/broadcast.ts';
+import { broadcastHandlers, showNotice } from './events/handlers/broadcast.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
@@ -213,17 +216,18 @@ export const assistant = (
     .use(broadcast)
     .use(broadcastEvents)
     .use(
-      broadcastHandlers(
-        broadcastEvents,
-        broadcast.sources['macro.broadcast'],
-        booted
-      )
+      broadcastHandlers(broadcastEvents, broadcast.sources.macroNotices, booted)
     )
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<
-        Base & LaterContext & PeopleContext & ChatContext & SecretsNeeds
-      >([showIdentity, showTasks, showPeople, noteAccess])
+        Base &
+          LaterContext &
+          PeopleContext &
+          ChatContext &
+          SecretsNeeds &
+          Pick<BroadcastContext, 'broadcast'>
+      >([showIdentity, showTasks, showPeople, noteAccess, showNotice])
     );
   // The agent's own capabilities join the catalog beside the package's.
   const withOwn = unclaimed(built.capabilities, own).reduce(

@@ -1,72 +1,63 @@
 //! Sending broadcasts, and each teammate reading and acknowledging its own.
 
 use chrono::Utc;
-use macro_user_id::user_id::MacroUserIdStr;
 use tracing::{Span, field::Empty};
 use uuid::Uuid;
 
 use crate::domain::models::{
-    BroadcastError, BroadcastKind, Delivery, NewBroadcast, Report, Senders, Sent,
+    BroadcastError, BroadcastKind, NewBroadcast, Pending, Received, Report, Sent,
 };
 use crate::domain::ports::{BroadcastRepo, Sending};
 
 /// The most broadcast ids one acknowledgement may carry.
 pub const MAX_ACK_IDS: usize = 100;
 
-/// Broadcasts: only the configured senders send or read the audit; each
-/// teammate reads and acknowledges only its own deliveries.
+/// Broadcasts: CI sends each message once, by its id, through the internal
+/// key; each teammate reads and acknowledges only its own deliveries.
 pub struct Broadcasts<R> {
     repo: R,
-    senders: Senders,
 }
 
 impl<R: BroadcastRepo> Broadcasts<R> {
-    pub fn new(repo: R, senders: Senders) -> Self {
-        Self { repo, senders }
+    pub fn new(repo: R) -> Self {
+        Self { repo }
     }
 
-    /// Sends `broadcast` from `sender`. The span records the kind, the
-    /// sender's telemetry id, how many teammates matched and the outcome,
-    /// never the text; a refusal is recorded the same way.
+    /// Sends `broadcast`, once: the same id with the same content again is
+    /// a replay (nothing new is sent), with different content a conflict.
+    /// The span records the kind, the message id, how many teammates got a
+    /// delivery and the outcome, never the text.
     #[tracing::instrument(
         name = "broadcast.send",
         skip_all,
         fields(
             broadcast.kind = broadcast.kind.as_str(),
-            broadcast.sender = agent_credentials::telemetry_id(sender.as_ref()),
+            broadcast.message_id = %broadcast.id,
             broadcast.id = Empty,
             broadcast.seq = Empty,
-            broadcast.matched = Empty,
+            broadcast.deliveries = Empty,
             broadcast.outcome = Empty,
         ),
         err
     )]
     pub async fn send(
         &self,
-        sender: &MacroUserIdStr<'_>,
         broadcast: NewBroadcast,
         traceparent: Option<&str>,
     ) -> Result<Sent, BroadcastError> {
         let span = Span::current();
-        if !self.senders.allows(sender) {
-            span.record("broadcast.outcome", "not_allowed");
-            return Err(BroadcastError::NotAllowed);
-        }
-
         if let Some(reason) = broadcast.invalid() {
             span.record("broadcast.outcome", "invalid");
             return Err(BroadcastError::Invalid(reason));
         }
 
-        let id = Uuid::now_v7();
         let sha = broadcast.content_sha256();
         let sent = self
             .repo
             .insert(
                 &broadcast,
                 Sending {
-                    id,
-                    sent_by: sender.as_ref(),
+                    id: Uuid::now_v7(),
                     content_sha256: &sha,
                     traceparent,
                 },
@@ -76,29 +67,28 @@ impl<R: BroadcastRepo> Broadcasts<R> {
                 span.record("broadcast.outcome", "storage_failed");
                 BroadcastError::Storage(report)
             })?;
+        let Some(sent) = sent else {
+            span.record("broadcast.outcome", "conflict");
+            return Err(BroadcastError::Conflict(broadcast.id));
+        };
         span.record("broadcast.id", tracing::field::display(sent.broadcast.id));
         span.record("broadcast.seq", sent.broadcast.seq);
-        span.record("broadcast.matched", sent.matched);
-        span.record("broadcast.outcome", "sent");
+        span.record("broadcast.deliveries", sent.deliveries);
+        span.record(
+            "broadcast.outcome",
+            if sent.replayed { "replayed" } else { "sent" },
+        );
         Ok(sent)
     }
 
-    /// The broadcast `id` and who has it, for a sender.
+    /// The broadcast `id` and who has it.
     #[tracing::instrument(
         name = "broadcast.report",
         skip_all,
         fields(broadcast.id = %id, broadcast.outcome = Empty),
         err
     )]
-    pub async fn report(
-        &self,
-        caller: &MacroUserIdStr<'_>,
-        id: Uuid,
-    ) -> Result<Option<Report>, BroadcastError> {
-        if !self.senders.allows(caller) {
-            Span::current().record("broadcast.outcome", "not_allowed");
-            return Err(BroadcastError::NotAllowed);
-        }
+    pub async fn report(&self, id: Uuid) -> Result<Option<Report>, BroadcastError> {
         let report = self
             .repo
             .report(id)
@@ -116,7 +106,7 @@ impl<R: BroadcastRepo> Broadcasts<R> {
     }
 
     /// The agent's broadcasts it hasn't acknowledged, oldest first.
-    pub async fn pending(&self, agent_user_id: &str) -> Result<Vec<Delivery>, BroadcastError> {
+    pub async fn pending(&self, agent_user_id: &str) -> Result<Pending, BroadcastError> {
         self.repo
             .pending(agent_user_id, Utc::now())
             .await
@@ -161,6 +151,23 @@ impl<R: BroadcastRepo> Broadcasts<R> {
             );
         }
         Ok(())
+    }
+
+    /// The broadcasts the agent received, newest first, for its owner's
+    /// Activity; `None` unless it is `team_id`'s teammate. The caller checks
+    /// that its caller is an owner or admin of `team_id`.
+    pub async fn received(
+        &self,
+        team_id: Uuid,
+        agent_user_id: &str,
+        since: chrono::DateTime<Utc>,
+        before_seq: Option<i64>,
+        limit: u16,
+    ) -> Result<Option<Vec<Received>>, BroadcastError> {
+        self.repo
+            .received(team_id, agent_user_id, since, before_seq, limit)
+            .await
+            .map_err(BroadcastError::Storage)
     }
 
     /// The stop standing for the agent, if one does.

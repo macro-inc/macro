@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            INSERT INTO teammate_broadcast\n                (id, kind, text, team_ids, channels, runtime_versions, sent_by, content_sha256, traceparent)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n            RETURNING id, seq, kind, text, team_ids, channels, runtime_versions, sent_by,\n                content_sha256, sent_at\n            ",
+  "query": "\n            INSERT INTO teammate_broadcast\n                (id, kind, text, team_ids, channels, runtime_versions, message_id, source_commit,\n                 source_pr, source_author, content_sha256, traceparent)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)\n            RETURNING id, seq, kind, text, team_ids, channels, runtime_versions, message_id,\n                source_commit, source_pr, source_author, content_sha256, sent_at\n            ",
   "describe": {
     "columns": [
       {
@@ -40,16 +40,31 @@
       },
       {
         "ordinal": 7,
-        "name": "sent_by",
+        "name": "message_id",
         "type_info": "Text"
       },
       {
         "ordinal": 8,
+        "name": "source_commit",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "source_pr",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 10,
+        "name": "source_author",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
         "name": "content_sha256",
         "type_info": "Bytea"
       },
       {
-        "ordinal": 9,
+        "ordinal": 12,
         "name": "sent_at",
         "type_info": "Timestamptz"
       }
@@ -62,6 +77,9 @@
         "UuidArray",
         "TextArray",
         "TextArray",
+        "Text",
+        "Text",
+        "Int4",
         "Text",
         "Bytea",
         "Text"
@@ -77,8 +95,11 @@
       true,
       false,
       false,
+      true,
+      false,
+      false,
       false
     ]
   },
-  "hash": "62ce5a5345dd06d159352abbafe3701176b94e622b2aa91f3068db0458c4784d"
+  "hash": "745098f6c3b4e3824a80adb43bd6cd67e26b8e041937730a9f3830c585a03826"
 }

@@ -124,9 +124,6 @@ const forwardAnthropic = async ({
   }
 };
 
-/** The broadcast pull: a long poll at the harness. */
-const broadcastPull = /^broadcasts\/pull$/;
-
 /** A Gemini model call: the model in the path, as Google's API takes it. */
 const geminiRoute =
   /^google\/v1beta\/models\/[a-z0-9.-]+:(?:generateContent|streamGenerateContent)$/;
@@ -152,9 +149,8 @@ const brainCapability = (request: Request): string =>
 
 /**
  * The harness's brain routes a script may use, exactly: the CAPTCHA
- * solver's runs, its model (Kimi on Fireworks) and its solves, the
- * teammate's own brain on OpenAI (Responses) and Gemini, and the broadcasts
- * Macro staff send every teammate (a long poll, and its acknowledgement). The harness
+ * solver's runs, its model (Kimi on Fireworks) and its solves, and the
+ * teammate's own brain on OpenAI (Responses) and Gemini. The harness
  * accepts a CAPTCHA model call or a solve only under a live run of the
  * agent's. On the relay each is `/brain/<path>`, upstream `<brain>/<path>`,
  * POST only.
@@ -166,24 +162,9 @@ export const brainRoutes = [
   /^captcha\/solve$/,
   /^openai\/v1\/responses$/,
   geminiRoute,
-  broadcastPull,
-  /^broadcasts\/ack$/,
 ] as const;
 
 const brainPrefix = 'brain';
-
-/**
- * A long poll the relay must not cut for being quiet: the broadcast pull
- * waits at the harness up to its own bound (25 s), past Bun's idle timeout.
- */
-export const longPoll = (request: Request): boolean => {
-  const [, first = '', ...rest] = new URL(request.url).pathname.split('/');
-  return (
-    request.method === 'POST' &&
-    first === brainPrefix &&
-    broadcastPull.test(rest.join('/'))
-  );
-};
 
 /** A request to one of `brainRoutes`, on with the agent's key as the bearer token. */
 const forwardBrain = async ({
@@ -481,10 +462,7 @@ export const startRelay = ({
     fetch: (request, server) => {
       // A local route (a browser step) may be quiet for longer than Bun's
       // idle timeout while it waits its turn and runs: it ends on its own.
-      if (
-        new URL(request.url).pathname.startsWith(`/${localPrefix}/`) ||
-        longPoll(request)
-      )
+      if (new URL(request.url).pathname.startsWith(`/${localPrefix}/`))
         server.timeout(request, 0);
       if (!isUpgrade(request)) return http(request);
       const target = socket(request);

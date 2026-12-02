@@ -6,12 +6,17 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    Broadcast, BroadcastKind, Delivery, NewBroadcast, Receipt, Report, Sent, Targets,
+    Broadcast, BroadcastKind, Delivery, NewBroadcast, Pending, Receipt, Received, Report, Sent,
+    Source, Standing, Targets,
 };
 use crate::domain::ports::{BroadcastRepo, Sending};
 
 /// The channel a sent broadcast is announced on, so waiting pulls look again.
 pub const SENT_CHANNEL: &str = "teammate_broadcast_sent";
+
+/// The advisory lock sends hold until they commit, so `seq` order is commit
+/// order: a teammate that has applied seq 12 never later sees an 11 commit.
+const SEND_LOCK: i64 = 0x7465_616d_6d61_7465;
 
 /// [`BroadcastRepo`] on MacroDB.
 #[derive(Clone)]
@@ -42,7 +47,10 @@ struct Row {
     team_ids: Option<Vec<Uuid>>,
     channels: Option<Vec<String>>,
     runtime_versions: Option<Vec<String>>,
-    sent_by: String,
+    message_id: String,
+    source_commit: String,
+    source_pr: Option<i32>,
+    source_author: String,
     content_sha256: Vec<u8>,
     sent_at: DateTime<Utc>,
 }
@@ -59,7 +67,16 @@ impl Row {
                 channels: self.channels,
                 runtime_versions: self.runtime_versions,
             },
-            sent_by: self.sent_by,
+            message_id: self.message_id,
+            source: Source {
+                commit: self.source_commit,
+                pr: self
+                    .source_pr
+                    .map(u32::try_from)
+                    .transpose()
+                    .map_err(|_| rootcause::report!("a negative source_pr"))?,
+                author: self.source_author,
+            },
             content_sha256: hex(&self.content_sha256),
             sent_at: self.sent_at,
         })
@@ -72,16 +89,51 @@ impl BroadcastRepo for PgBroadcastRepo {
         &self,
         broadcast: &NewBroadcast,
         sent: Sending<'_>,
-    ) -> Result<Sent, rootcause::Report> {
+    ) -> Result<Option<Sent>, rootcause::Report> {
         let mut tx = self.pool.begin().await?;
+        sqlx::query!("SELECT pg_advisory_xact_lock($1)", SEND_LOCK)
+            .execute(&mut *tx)
+            .await?;
+
+        // CI may send a message again (a rerun, the break-glass dispatch):
+        // the same content is the same broadcast, different content is refused.
+        let earlier = sqlx::query_as!(
+            Row,
+            r#"
+            SELECT id, seq, kind, text, team_ids, channels, runtime_versions, message_id,
+                source_commit, source_pr, source_author, content_sha256, sent_at
+            FROM teammate_broadcast WHERE message_id = $1
+            "#,
+            broadcast.id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(earlier) = earlier {
+            if earlier.content_sha256.as_slice() != sent.content_sha256.as_slice() {
+                return Ok(None);
+            }
+            let deliveries = sqlx::query_scalar!(
+                r#"SELECT count(*) AS "count!" FROM teammate_broadcast_delivery WHERE broadcast_id = $1"#,
+                earlier.id,
+            )
+            .fetch_one(&mut *tx)
+            .await?;
+            return Ok(Some(Sent {
+                broadcast: earlier.into_broadcast()?,
+                deliveries: u64::try_from(deliveries).unwrap_or(0),
+                replayed: true,
+            }));
+        }
+
         let row = sqlx::query_as!(
             Row,
             r#"
             INSERT INTO teammate_broadcast
-                (id, kind, text, team_ids, channels, runtime_versions, sent_by, content_sha256, traceparent)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            RETURNING id, seq, kind, text, team_ids, channels, runtime_versions, sent_by,
-                content_sha256, sent_at
+                (id, kind, text, team_ids, channels, runtime_versions, message_id, source_commit,
+                 source_pr, source_author, content_sha256, traceparent)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            RETURNING id, seq, kind, text, team_ids, channels, runtime_versions, message_id,
+                source_commit, source_pr, source_author, content_sha256, sent_at
             "#,
             sent.id,
             broadcast.kind.as_str(),
@@ -89,7 +141,15 @@ impl BroadcastRepo for PgBroadcastRepo {
             broadcast.targets.teams.as_deref(),
             broadcast.targets.channels.as_deref(),
             broadcast.targets.runtime_versions.as_deref(),
-            sent.sent_by,
+            broadcast.id,
+            broadcast.source.commit.to_ascii_lowercase(),
+            broadcast
+                .source
+                .pr
+                .map(i32::try_from)
+                .transpose()
+                .map_err(|_| rootcause::report!("a pull request number past i32"))?,
+            broadcast.source.author,
             sent.content_sha256.as_slice(),
             sent.traceparent,
         )
@@ -98,7 +158,7 @@ impl BroadcastRepo for PgBroadcastRepo {
 
         // Every teammate it matches now gets a delivery. A stop or resume
         // also reaches teammates matched later, through `pending`.
-        let matched = sqlx::query!(
+        let deliveries = sqlx::query!(
             r#"
             INSERT INTO teammate_broadcast_delivery (broadcast_id, agent_user_id, seq)
             SELECT t.broadcast_id, t.agent_user_id, $2
@@ -117,10 +177,11 @@ impl BroadcastRepo for PgBroadcastRepo {
             .await?;
         tx.commit().await?;
 
-        Ok(Sent {
+        Ok(Some(Sent {
             broadcast: row.into_broadcast()?,
-            matched,
-        })
+            deliveries,
+            replayed: false,
+        }))
     }
 
     #[tracing::instrument(name = "broadcast.pending", skip_all, err)]
@@ -128,31 +189,56 @@ impl BroadcastRepo for PgBroadcastRepo {
         &self,
         agent_user_id: &str,
         now: DateTime<Utc>,
-    ) -> Result<Vec<Delivery>, rootcause::Report> {
+    ) -> Result<Pending, rootcause::Report> {
         let mut tx = self.pool.begin().await?;
 
-        // A teammate created or matched after a stop or resume was sent has
-        // no delivery of it yet: give it one, so it learns why it is stopped.
-        sqlx::query!(
+        // The stop or resume standing for it now. The teammate is stopped by
+        // this, not by the deliveries it has seen: a stop that came to match
+        // it later, or one it stopped matching, is only known here.
+        let standing = sqlx::query!(
             r#"
-            INSERT INTO teammate_broadcast_delivery (broadcast_id, agent_user_id, seq)
-            SELECT s.broadcast_id, s.agent_user_id, s.seq
+            SELECT s.broadcast_id AS "broadcast_id!", s.seq AS "seq!", s.kind AS "kind!"
             FROM teammate_broadcast_standing s
             WHERE s.agent_user_id = $1
-            ON CONFLICT (broadcast_id, agent_user_id) DO NOTHING
             "#,
             agent_user_id,
         )
-        .execute(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
 
+        // A teammate created or matched after that stop or resume was sent
+        // has no delivery of it yet: give it one, for the audit.
+        if let Some(standing) = &standing {
+            sqlx::query!(
+                r#"
+                INSERT INTO teammate_broadcast_delivery (broadcast_id, agent_user_id, seq)
+                VALUES ($1, $2, $3)
+                ON CONFLICT (broadcast_id, agent_user_id) DO NOTHING
+                "#,
+                standing.broadcast_id,
+                agent_user_id,
+                standing.seq,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        // The first pull that returns a delivery stamps it; later pulls only
+        // read. One statement, so it returns exactly the rows it could stamp:
+        // a delivery committed between two statements would come back
+        // unstamped, and its ack would be refused.
         let rows = sqlx::query!(
             r#"
-            UPDATE teammate_broadcast_delivery d
-            SET delivered_at = COALESCE(d.delivered_at, $2)
-            FROM teammate_broadcast b
-            WHERE d.agent_user_id = $1 AND d.acked_at IS NULL AND b.id = d.broadcast_id
-            RETURNING b.id, b.seq, b.kind, b.text, b.sent_at, b.traceparent
+            WITH stamped AS (
+                UPDATE teammate_broadcast_delivery
+                SET delivered_at = $2
+                WHERE agent_user_id = $1 AND acked_at IS NULL AND delivered_at IS NULL
+            )
+            SELECT b.id, b.seq, b.kind, b.text, b.sent_at, b.traceparent
+            FROM teammate_broadcast_delivery d
+            JOIN teammate_broadcast b ON b.id = d.broadcast_id
+            WHERE d.agent_user_id = $1 AND d.acked_at IS NULL
+            ORDER BY d.seq
             "#,
             agent_user_id,
             now,
@@ -175,7 +261,17 @@ impl BroadcastRepo for PgBroadcastRepo {
             })
             .collect::<Result<Vec<_>, rootcause::Report>>()?;
         deliveries.sort_by_key(|delivery| delivery.seq);
-        Ok(deliveries)
+        Ok(Pending {
+            deliveries,
+            standing: standing
+                .map(|standing| {
+                    Ok::<_, rootcause::Report>(Standing {
+                        kind: kind_of(&standing.kind)?,
+                        seq: standing.seq,
+                    })
+                })
+                .transpose()?,
+        })
     }
 
     #[tracing::instrument(name = "broadcast.ack_rows", skip_all, err)]
@@ -229,6 +325,10 @@ impl BroadcastRepo for PgBroadcastRepo {
             SELECT b.kind, count(*) AS "count!"
             FROM teammate_broadcast_delivery d
             JOIN teammate_broadcast b ON b.id = d.broadcast_id
+            -- Only teammates that are up: a hibernated or deleted one reads
+            -- its broadcasts when it next wakes, if ever.
+            JOIN hosted_runtime r
+                ON r.agent_user_id = d.agent_user_id AND r.hibernated_at IS NULL
             WHERE d.acked_at IS NULL AND d.created_at < $1
             GROUP BY b.kind
             "#,
@@ -241,13 +341,66 @@ impl BroadcastRepo for PgBroadcastRepo {
         .collect()
     }
 
+    #[tracing::instrument(name = "broadcast.received", skip_all, err)]
+    async fn received(
+        &self,
+        team_id: Uuid,
+        agent_user_id: &str,
+        since: DateTime<Utc>,
+        before_seq: Option<i64>,
+        limit: u16,
+    ) -> Result<Option<Vec<Received>>, rootcause::Report> {
+        let teammate = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM team_agents WHERE user_id = $1 AND team_id = $2) AS "teammate!""#,
+            agent_user_id,
+            team_id,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        if !teammate {
+            return Ok(None);
+        }
+
+        let received = sqlx::query!(
+            r#"
+            SELECT b.id, b.seq, b.kind, b.text, b.sent_at, d.delivered_at, d.acked_at
+            FROM teammate_broadcast_delivery d
+            JOIN teammate_broadcast b ON b.id = d.broadcast_id
+            WHERE d.agent_user_id = $1 AND b.sent_at >= $2
+                AND ($3::BIGINT IS NULL OR d.seq < $3)
+            ORDER BY d.seq DESC
+            LIMIT $4
+            "#,
+            agent_user_id,
+            since,
+            before_seq,
+            i64::from(limit),
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(|row| {
+            Ok(Received {
+                broadcast_id: row.id,
+                seq: row.seq,
+                kind: kind_of(&row.kind)?,
+                text: row.text,
+                sent_at: row.sent_at,
+                delivered_at: row.delivered_at,
+                acked_at: row.acked_at,
+            })
+        })
+        .collect::<Result<Vec<_>, rootcause::Report>>()?;
+        Ok(Some(received))
+    }
+
     #[tracing::instrument(name = "broadcast.report_rows", skip_all, err)]
     async fn report(&self, id: Uuid) -> Result<Option<Report>, rootcause::Report> {
         let row = sqlx::query_as!(
             Row,
             r#"
-            SELECT id, seq, kind, text, team_ids, channels, runtime_versions, sent_by,
-                content_sha256, sent_at
+            SELECT id, seq, kind, text, team_ids, channels, runtime_versions, message_id,
+                source_commit, source_pr, source_author, content_sha256, sent_at
             FROM teammate_broadcast WHERE id = $1
             "#,
             id,

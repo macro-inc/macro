@@ -166,9 +166,6 @@ pub struct Config {
     /// The environment we are in.
     #[macro_config_default(Environment::new_or_prod())]
     pub environment: Environment,
-    /// Who may send emergency broadcasts to agent teammates: comma-separated
-    /// Macro staff user ids (`macro|name@macro.com`). Required; never empty.
-    pub teammate_broadcast_senders: teammate_broadcast::domain::models::Senders,
     /// Optional physical fleet selection; absence attaches no computer fleet.
     pub computers_fleet: Option<ComputerFleetKind>,
     /// Dev only: comma-separated Macro user ids that get computers without the

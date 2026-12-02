@@ -28,7 +28,7 @@ test('no wake starts while stopped, whatever its event; one does after the resum
     },
   };
   const agent = halted({ agent: inner, stopped: async () => stopped });
-  for (const name of ['conversations', 'schedules', 'macro.broadcast'])
+  for (const name of ['conversations', 'schedules', 'macroNotices'])
     expect(await agent.wake({ ...wake, event: { name, payload: {} } })).toEqual(
       { kind: 'failed', error: haltedError }
     );

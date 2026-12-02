@@ -1566,7 +1566,6 @@ pub async fn run() -> anyhow::Result<()> {
     // Emergency broadcasts from Macro staff to every agent teammate.
     let teammate_broadcasts = Arc::new(teammate_broadcast::domain::service::Broadcasts::new(
         teammate_broadcast::outbound::pg::PgBroadcastRepo::new(pool.clone()),
-        config.teammate_broadcast_senders.clone(),
     ));
     let teammate_broadcast_sent = Arc::new(tokio::sync::Notify::new());
     // The agent's key alone: the broadcast routes serve a stopped or held
@@ -2486,6 +2485,11 @@ pub async fn run() -> anyhow::Result<()> {
             .with_coding_agents(coding_agents)
             .with_claude_access(match &computer_operator {
                 Some(operator) => computer_claude
+                    .merge(teammate_broadcasts::owner_router(
+                        Arc::clone(&teammate_broadcasts),
+                        entity_access.clone(),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
                     .merge(teammate_broadcasts::staff_router(
                         Arc::clone(&teammate_broadcasts),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2495,10 +2499,16 @@ pub async fn run() -> anyhow::Result<()> {
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
                     .merge(screen_router.unwrap_or_default()),
-                None => computer_claude.merge(teammate_broadcasts::staff_router(
-                    Arc::clone(&teammate_broadcasts),
-                    MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-                )),
+                None => computer_claude
+                    .merge(teammate_broadcasts::owner_router(
+                        Arc::clone(&teammate_broadcasts),
+                        entity_access.clone(),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
+                    .merge(teammate_broadcasts::staff_router(
+                        Arc::clone(&teammate_broadcasts),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    )),
             })
             .with_capabilities(capabilities)
             .with_voices(voices)

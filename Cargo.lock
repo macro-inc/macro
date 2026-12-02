@@ -21635,7 +21635,6 @@ dependencies = [
  "agent_credentials",
  "chrono",
  "macro_db_migrator",
- "macro_user_id",
  "opentelemetry",
  "rootcause",
  "serde",

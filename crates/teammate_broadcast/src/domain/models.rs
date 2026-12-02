@@ -1,7 +1,6 @@
 //! What a broadcast is, who may send one, and what a teammate receives.
 
 use chrono::{DateTime, Utc};
-use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -64,21 +63,65 @@ pub struct Targets {
     pub runtime_versions: Option<Vec<String>>,
 }
 
-/// A broadcast as a staff member asks for it.
+/// Where a broadcast came from: the commit on main that added its file to
+/// `teammates/broadcasts/`, the pull request that merged it, and who wrote it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Source {
+    /// The full commit SHA.
+    pub commit: String,
+    pub pr: Option<u32>,
+    /// The commit author's GitHub login.
+    pub author: String,
+}
+
+/// A broadcast as CI sends it from its file in `teammates/broadcasts/`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NewBroadcast {
+    /// The file's name without `.md`, `<NNNN>-<slug>`: the same message is
+    /// sent once, however often CI sends it.
+    pub id: String,
     pub kind: BroadcastKind,
     /// Required for a notice; optional context for a stop or resume.
     #[serde(default)]
     pub text: String,
     #[serde(default)]
     pub targets: Targets,
+    pub source: Source,
+}
+
+/// What a broadcast says, as hashed: the same id must always say the same.
+#[derive(Serialize)]
+struct Content<'a> {
+    kind: BroadcastKind,
+    text: &'a str,
+    targets: &'a Targets,
 }
 
 impl NewBroadcast {
     /// Why the broadcast can't be sent, if it can't.
     pub fn invalid(&self) -> Option<&'static str> {
+        if !valid_id(&self.id) {
+            return Some(
+                "id must be <NNNN>-<slug>: four digits, a dash, lowercase letters, digits and dashes",
+            );
+        }
+
+        if !(self.source.commit.len() == 40
+            && self
+                .source
+                .commit
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit()))
+        {
+            return Some("source.commit must be a full commit SHA");
+        }
+
+        if self.source.author.trim().is_empty() {
+            return Some("source.author is required");
+        }
+
         if self.text.chars().count() > MAX_TEXT_CHARS {
             return Some("text is longer than 4000 characters");
         }
@@ -106,67 +149,32 @@ impl NewBroadcast {
         None
     }
 
-    /// SHA-256 of the broadcast as sent: its JSON, which serializes its
-    /// fields in declaration order, so the same broadcast always hashes the
-    /// same.
+    /// SHA-256 of what it says (kind, text, targets), for the audit and to
+    /// tell a resend from a different message under the same id. Fields
+    /// serialize in declaration order, so the same content always hashes the
+    /// same; where it came from is not part of it.
     pub fn content_sha256(&self) -> [u8; 32] {
-        let json = serde_json::to_vec(self).unwrap_or_default();
+        let content = Content {
+            kind: self.kind,
+            text: &self.text,
+            targets: &self.targets,
+        };
+        let json = serde_json::to_vec(&content).unwrap_or_default();
         Sha256::digest(json).into()
     }
 }
 
-/// The staff members allowed to send broadcasts: the service's required
-/// configuration, a comma-separated list of Macro user ids
-/// (`macro|name@macro.com`). Each must be Macro staff, and the list can't
-/// be empty.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Senders(Vec<MacroUserIdStr<'static>>);
-
-/// Why a sender list was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum SendersError {
-    #[error("the broadcast sender list is empty")]
-    Empty,
-    #[error("a broadcast sender is not a Macro user id: {0}")]
-    NotAUserId(String),
-    #[error("a broadcast sender is not Macro staff: {0}")]
-    NotStaff(String),
-}
-
-impl Senders {
-    /// Parses `macro|a@macro.com,macro|b@macro.com`.
-    pub fn parse(list: &str) -> Result<Self, SendersError> {
-        let senders = list
-            .split(',')
-            .map(str::trim)
-            .filter(|id| !id.is_empty())
-            .map(|id| {
-                let user = MacroUserIdStr::try_from(id.to_owned())
-                    .map_err(|_| SendersError::NotAUserId(id.to_owned()))?;
-                if user.is_macro_staff() {
-                    Ok(user)
-                } else {
-                    Err(SendersError::NotStaff(id.to_owned()))
-                }
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        if senders.is_empty() {
-            return Err(SendersError::Empty);
-        }
-        Ok(Self(senders))
-    }
-
-    /// Whether `user` may send broadcasts.
-    pub fn allows(&self, user: &MacroUserIdStr<'_>) -> bool {
-        self.0.iter().any(|sender| sender.as_ref() == user.as_ref())
-    }
-}
-
-impl<'de> Deserialize<'de> for Senders {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let list = String::deserialize(deserializer)?;
-        Self::parse(&list).map_err(serde::de::Error::custom)
-    }
+/// `<NNNN>-<slug>`: four digits, a dash, then lowercase letters, digits and
+/// dashes, at most 80 characters.
+fn valid_id(id: &str) -> bool {
+    let bytes = id.as_bytes();
+    bytes.len() > 5
+        && bytes.len() <= 80
+        && bytes[..4].iter().all(u8::is_ascii_digit)
+        && bytes[4] == b'-'
+        && bytes[5..]
+            .iter()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-')
 }
 
 /// A broadcast as stored.
@@ -179,18 +187,40 @@ pub struct Broadcast {
     pub kind: BroadcastKind,
     pub text: String,
     pub targets: Targets,
-    pub sent_by: String,
+    /// The message's id, its file's name.
+    pub message_id: String,
+    pub source: Source,
     /// Lowercase hex.
     pub content_sha256: String,
     pub sent_at: DateTime<Utc>,
 }
 
-/// A broadcast sent, with how many teammates matched it then.
+/// A broadcast sent, with how many teammates got a delivery when it was
+/// sent. `replayed` when CI sent the same message again: nothing new was sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Sent {
     pub broadcast: Broadcast,
-    pub matched: u64,
+    pub deliveries: u64,
+    pub replayed: bool,
+}
+
+/// The stop or resume standing for a teammate now: whether it is stopped,
+/// whatever deliveries it has seen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Standing {
+    pub kind: BroadcastKind,
+    pub seq: i64,
+}
+
+/// What a teammate's pull returns: its unacknowledged deliveries, oldest
+/// first, and its standing stop or resume.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pending {
+    pub deliveries: Vec<Delivery>,
+    pub standing: Option<Standing>,
 }
 
 /// One broadcast as a teammate pulls it. `id` is the broadcast's, the same
@@ -205,6 +235,21 @@ pub struct Delivery {
     pub sent_at: DateTime<Utc>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub traceparent: Option<String>,
+}
+
+/// A broadcast one teammate received, for its owner's Activity: what it was
+/// and when it was read. `seq` is the cursor: the next page is
+/// `before_seq = seq` of the last entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Received {
+    pub broadcast_id: Uuid,
+    pub seq: i64,
+    pub kind: BroadcastKind,
+    pub text: String,
+    pub sent_at: DateTime<Utc>,
+    pub delivered_at: Option<DateTime<Utc>>,
+    pub acked_at: Option<DateTime<Utc>>,
 }
 
 /// One teammate's receipt of a broadcast, for the audit. The id is the
@@ -233,9 +278,9 @@ pub struct Report {
 /// Why a broadcast operation failed.
 #[derive(Debug, thiserror::Error)]
 pub enum BroadcastError {
-    /// The caller is not on the sender list.
-    #[error("not allowed to send broadcasts")]
-    NotAllowed,
+    /// A message with the same id but different content was already sent.
+    #[error("broadcast {0} was already sent with different content")]
+    Conflict(String),
     /// The broadcast is malformed.
     #[error("invalid broadcast: {0}")]
     Invalid(&'static str),

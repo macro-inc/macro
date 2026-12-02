@@ -4,13 +4,19 @@ import type { Trace } from '../../../agent/claude.ts';
 import { haltedError } from '../../../agent/halted.ts';
 import { memoryDisk } from '../../../context/test/fakes.ts';
 import {
-  handleBroadcast,
+  handlePull,
   resumeAtBoot,
+  showNotice,
   wakeForNotice,
 } from '../../../events/handlers/broadcast.ts';
 import { pulledBroadcasts } from '../../../events/sources/broadcast.ts';
-import { type Delivery, initialState, type Notice } from '../broadcast.ts';
-import type { Broadcasts } from '../harness.ts';
+import {
+  type Delivery,
+  initialState,
+  type Notice,
+  noticeWake,
+} from '../broadcast.ts';
+import type { Broadcasts, Pull } from '../harness.ts';
 import { harnessBroadcasts } from '../harness.ts';
 import { readState, stateStore } from '../state.ts';
 import { stopFlag } from '../stop.ts';
@@ -47,10 +53,13 @@ const recordingTrace = () => {
 
 const quietLog = { event: async () => undefined };
 
-test('the harness is asked through the relay: a long poll, then an acknowledgement', async () => {
+test("the harness is asked with the agent's own key: a long poll, then an acknowledgement", async () => {
   const seen: string[] = [];
   const harness = harnessBroadcasts({
-    relay: async () => ({ url: 'http://127.0.0.1:9/', token: 'cap' }),
+    brain: async () => ({
+      url: 'https://egress.example/brain/',
+      apiKey: 'mak_real_key',
+    }),
     fetch: async (request) => {
       seen.push(
         `${request.method} ${request.url} ${request.headers.get('authorization')} ${await request.text()}`
@@ -60,22 +69,35 @@ test('the harness is asked through the relay: a long poll, then an acknowledgeme
             broadcasts: [
               delivery(1, 'notice', 'Hello from staff.'),
               { ...delivery(2, 'stop'), kind: 'somethingNew' },
+              { seq: 3 },
             ],
+            standing: { kind: 'stop', seq: 2 },
           })
         : new Response(null, { status: 204 });
     },
   });
   const pulled = await harness.pull(25_000);
   expect(pulled.deliveries.map(({ seq }) => seq)).toEqual([1]);
-  expect(pulled.unreadable).toBe(1);
+  // One with an id is acknowledged though unread; one with none can't be.
+  expect(pulled.unreadable).toEqual(['0190e3b0-0000-7000-8000-000000000002']);
+  expect(pulled.received).toBe(3);
+  expect(pulled.standing).toEqual({ kind: 'stop', seq: 2 });
   await harness.ack(['0190e3b0-0000-7000-8000-000000000001']);
   await harness.ack([]);
   expect(seen).toEqual([
-    'POST http://127.0.0.1:9/brain/broadcasts/pull Bearer cap {"wait_ms":25000}',
-    'POST http://127.0.0.1:9/brain/broadcasts/ack Bearer cap {"ids":["0190e3b0-0000-7000-8000-000000000001"]}',
+    'POST https://egress.example/brain/broadcasts/pull Bearer mak_real_key {"wait_ms":25000}',
+    'POST https://egress.example/brain/broadcasts/ack Bearer mak_real_key {"ids":["0190e3b0-0000-7000-8000-000000000001"]}',
   ]);
+  // More than one acknowledgement takes goes in batches.
+  seen.length = 0;
+  await harness.ack(Array.from({ length: 150 }, (_, at) => `id-${at}`));
+  expect(
+    seen.map(
+      (line) => JSON.parse(line.split(' ').slice(4).join(' ')).ids.length
+    )
+  ).toEqual([100, 50]);
   const refused = harnessBroadcasts({
-    relay: async () => ({ url: 'http://127.0.0.1:9', token: 'cap' }),
+    brain: async () => ({ url: 'https://egress.example/brain', apiKey: 'k' }),
     fetch: async () =>
       Response.json({ error: { type: 'unauthorized' } }, { status: 401 }),
   });
@@ -84,24 +106,32 @@ test('the harness is asked through the relay: a long poll, then an acknowledgeme
   );
 });
 
-test('deliveries come one at a time, and a failed pull waits longer each time, up to 30 s', async () => {
+const pull = (
+  deliveries: readonly Delivery[],
+  standing: Pull['standing'] = null,
+  unreadable: readonly string[] = []
+): Pull => ({
+  deliveries,
+  unreadable,
+  standing,
+  received: deliveries.length + unreadable.length,
+});
+
+test('pulls come one at a time, and one that failed or held nothing readable waits longer each time, up to 30 s', async () => {
   const slept: number[] = [];
   const log: unknown[] = [];
   let pulls = 0;
   const { spans, trace } = recordingTrace();
-  const deliveries = pulledBroadcasts({
+  const pulled = pulledBroadcasts({
     broadcast: {
       harness: {
         pull: async () => {
           pulls += 1;
           if (pulls <= 7) throw new Error('harness away');
           if (pulls === 8)
-            return {
-              deliveries: [delivery(1, 'stop'), delivery(2, 'notice', 'x')],
-              unreadable: 0,
-            };
-          if (pulls === 9) throw new Error('away again');
-          return { deliveries: [delivery(3, 'resume')], unreadable: 0 };
+            return pull([delivery(1, 'notice', 'x')], { kind: 'stop', seq: 1 });
+          if (pulls <= 10) return pull([], null, ['unreadable-id']);
+          return pull([delivery(2, 'notice', 'y')]);
         },
         ack: async () => undefined,
       },
@@ -118,18 +148,18 @@ test('deliveries come one at a time, and a failed pull waits longer each time, u
       },
     },
   });
-  expect((await deliveries.next()).value?.seq).toBe(1);
+  expect((await pulled.next()).value?.deliveries[0]?.seq).toBe(1);
   expect(slept).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000]);
-  expect((await deliveries.next()).value?.seq).toBe(2);
-  expect(pulls).toBe(8);
-  // A good pull starts the wait over.
-  expect((await deliveries.next()).value?.seq).toBe(3);
-  expect(slept.at(-1)).toBe(1000);
+  // A good pull starts the wait over; one with only unreadable items waits.
+  expect((await pulled.next()).value?.unreadable).toEqual(['unreadable-id']);
+  expect((await pulled.next()).value?.unreadable).toEqual(['unreadable-id']);
+  expect((await pulled.next()).value?.deliveries[0]?.seq).toBe(2);
+  expect(slept.slice(7)).toEqual([1000, 2000]);
   expect(spans.map(({ name }) => name)).toEqual(
-    Array(10).fill('agent.broadcast.poll')
+    Array(11).fill('agent.broadcast.poll')
   );
-  expect(spans[7]?.attributes['agent.broadcast.deliveries']).toBe(2);
-  expect(log).toHaveLength(8);
+  expect(spans[7]?.attributes['agent.broadcast.standing']).toBe('stop');
+  expect(log).toHaveLength(7);
 });
 
 /** The handlers' ports over one disk, recording the order things happen in. */
@@ -139,7 +169,7 @@ const handling = (initial: Readonly<Record<string, string>> = {}) => {
   const stop = stopFlag();
   const woken: Notice[] = [];
   const harness: Broadcasts = {
-    pull: async () => ({ deliveries: [], unreadable: 0 }),
+    pull: async () => pull([]),
     ack: async (ids) => {
       order.push(`ack ${ids.join(',')}`);
     },
@@ -148,8 +178,10 @@ const handling = (initial: Readonly<Record<string, string>> = {}) => {
   const recorded = {
     ...disk,
     write: async (path: string, text: string) => {
-      const { lastSeq, pending } = JSON.parse(text);
-      order.push(`write ${lastSeq} pending ${pending.length}`);
+      const { lastSeq, stopped, pending } = JSON.parse(text);
+      order.push(
+        `write ${lastSeq} ${stopped ? 'stopped' : 'working'} pending ${pending.length}`
+      );
       await disk.write(path, text);
     },
   };
@@ -176,29 +208,41 @@ const waking = (
   wake: async (): Promise<Woke> => woke,
 });
 
-test('a stop is written, then set, then acknowledged; a notice in it waits for the resume', async () => {
+test('the standing stop is written, then set, then the pull acknowledged; a notice in it waits for the resume', async () => {
   const { order, disk, stop, woken, spans, context } = handling();
   let ended = 0;
   stop.onStop(() => {
     ended += 1;
   });
-  await handleBroadcast(delivery(1, 'stop'), context);
+  await handlePull(
+    pull([delivery(1, 'stop')], { kind: 'stop', seq: 1 }),
+    context
+  );
   expect(order).toEqual([
-    'write 1 pending 0',
+    'write 0 stopped pending 0',
     'ack 0190e3b0-0000-7000-8000-000000000001',
   ]);
   expect(stop.stopped()).toBe(true);
   expect(ended).toBe(1);
   expect((await readState(disk, file)).stopped).toBe(true);
 
-  await handleBroadcast(delivery(2, 'notice', 'Rotate your keys.'), context);
+  await handlePull(
+    pull([delivery(2, 'notice', 'Rotate your keys.')], {
+      kind: 'stop',
+      seq: 1,
+    }),
+    context
+  );
   expect(woken).toEqual([]);
 
-  await handleBroadcast(delivery(3, 'resume'), context);
+  await handlePull(
+    pull([delivery(3, 'resume')], { kind: 'resume', seq: 3 }),
+    context
+  );
   expect(stop.stopped()).toBe(false);
   expect(woken.map(({ text }) => text)).toEqual(['Rotate your keys.']);
   expect(order.slice(-3)).toEqual([
-    'write 3 pending 1',
+    'write 2 working pending 1',
     'wake 2',
     'ack 0190e3b0-0000-7000-8000-000000000003',
   ]);
@@ -208,23 +252,41 @@ test('a stop is written, then set, then acknowledged; a notice in it waits for t
   ]);
   const [notice] = woken;
   if (notice !== undefined)
-    await wakeForNotice(notice, waking(context, { kind: 'done', reply: 'ok' }));
+    await wakeForNotice(
+      noticeWake(notice),
+      waking(context, { kind: 'done', reply: 'ok' })
+    );
   expect(await readState(disk, file)).toEqual({
-    lastSeq: 3,
+    lastSeq: 2,
     stopped: false,
     pending: [],
   });
-  // Ids, kinds, seqs and outcomes only: never the text.
-  expect(spans.slice(0, 3).map(({ attributes }) => attributes)).toEqual([
+  // Ids, kinds, seqs, outcomes and counts only: never the text.
+  expect(
+    spans.map(
+      ({ name, attributes }): Record<string, unknown> => ({
+        name,
+        ...attributes,
+      })
+    )
+  ).toEqual([
     {
+      name: 'agent.broadcast.standing',
+      'agent.broadcast.outcome': 'stopped',
+      'agent.broadcast.seq': 1,
+      'agent.broadcast.woken': 0,
+    },
+    {
+      name: 'agent.broadcast.handle',
       'agent.broadcast.id': '0190e3b0-0000-7000-8000-000000000001',
       'agent.broadcast.kind': 'stop',
       'agent.broadcast.seq': 1,
-      'agent.broadcast.outcome': 'stopped',
+      'agent.broadcast.outcome': 'standing',
       'agent.broadcast.woken': 0,
       'agent.broadcast.pending': 0,
     },
     {
+      name: 'agent.broadcast.handle',
       'agent.broadcast.id': '0190e3b0-0000-7000-8000-000000000002',
       'agent.broadcast.kind': 'notice',
       'agent.broadcast.seq': 2,
@@ -233,38 +295,72 @@ test('a stop is written, then set, then acknowledged; a notice in it waits for t
       'agent.broadcast.pending': 1,
     },
     {
+      name: 'agent.broadcast.standing',
+      'agent.broadcast.outcome': 'resumed',
+      'agent.broadcast.seq': 3,
+      'agent.broadcast.woken': 1,
+    },
+    {
+      name: 'agent.broadcast.handle',
       'agent.broadcast.id': '0190e3b0-0000-7000-8000-000000000003',
       'agent.broadcast.kind': 'resume',
       'agent.broadcast.seq': 3,
-      'agent.broadcast.outcome': 'resumed',
-      'agent.broadcast.woken': 1,
+      'agent.broadcast.outcome': 'standing',
+      'agent.broadcast.woken': 0,
       'agent.broadcast.pending': 1,
+    },
+    {
+      name: 'agent.broadcast.wake',
+      'agent.broadcast.id': '0190e3b0-0000-7000-8000-000000000002',
+      'agent.broadcast.wake.outcome': 'done',
     },
   ]);
 });
 
-test('a stop that lands before a queued notice wakes leaves it pending, and the resume wakes it', async () => {
+test('a teammate an older stop now matches is stopped, and one no stop matches any more works again', async () => {
+  const { stop, context } = handling();
+  // A stop sent before, already acknowledged, that now stands for this teammate.
+  await handlePull(pull([], { kind: 'stop', seq: 1 }), context);
+  expect(stop.stopped()).toBe(true);
+  // The stop stopped matching: no standing, and no resume delivered.
+  await handlePull(pull([], null), context);
+  expect(stop.stopped()).toBe(false);
+});
+
+test('a stop that lands before or while a notice wakes leaves it pending, and the resume wakes it', async () => {
   const { disk, stop, woken, context } = handling();
-  await handleBroadcast(delivery(1, 'notice', 'Read this.'), context);
+  await handlePull(pull([delivery(1, 'notice', 'Read this.')]), context);
   expect(woken.map(({ seq }) => seq)).toEqual([1]);
-  await handleBroadcast(delivery(2, 'stop'), context);
-  // The queued notice's wake starts now, and `halted` refuses it.
+  await handlePull(
+    pull([delivery(2, 'stop')], { kind: 'stop', seq: 2 }),
+    context
+  );
   const [queued] = woken;
+  // Its wake starts now, and `halted` refuses it.
   if (queued !== undefined)
     await wakeForNotice(
-      queued,
+      noticeWake(queued),
       waking(context, { kind: 'failed', error: haltedError })
+    );
+  // Or it was running, and failed some other way because of the stop.
+  if (queued !== undefined)
+    await wakeForNotice(
+      noticeWake(queued),
+      waking(context, { kind: 'failed', error: 'aborted' })
     );
   expect((await readState(disk, file)).pending.map(({ seq }) => seq)).toEqual([
     1,
   ]);
-  await handleBroadcast(delivery(3, 'resume'), context);
+  await handlePull(
+    pull([delivery(3, 'resume')], { kind: 'resume', seq: 3 }),
+    context
+  );
   expect(stop.stopped()).toBe(false);
   expect(woken.map(({ seq }) => seq)).toEqual([1, 1]);
-  // A wake that ran and failed for another reason is not woken again.
+  // A wake that ran and failed for another reason, not stopped, is not woken again.
   if (queued !== undefined)
     await wakeForNotice(
-      queued,
+      noticeWake(queued),
       waking(context, { kind: 'failed', error: 'timed out after 1ms' })
     );
   expect((await readState(disk, file)).pending).toEqual([]);
@@ -300,16 +396,21 @@ test('a restart wakes the notices whose wake never ran, unless stopped', async (
   expect(stopped.stop.stopped()).toBe(true);
 });
 
-test('after a restart the state on disk is the fence: an old stop is only acknowledged', async () => {
-  const { order, stop, context } = handling({
+test('after a restart the state on disk is the fence: an old notice is only acknowledged, with what could not be read', async () => {
+  const { order, woken, context } = handling({
     [file]: JSON.stringify({ ...initialState, lastSeq: 6 }),
   });
-  await handleBroadcast(delivery(5, 'stop'), context);
-  expect(stop.stopped()).toBe(false);
-  expect(order).toEqual(['ack 0190e3b0-0000-7000-8000-000000000005']);
+  await handlePull(
+    pull([delivery(5, 'notice', 'old')], null, ['unreadable-id']),
+    context
+  );
+  expect(woken).toEqual([]);
+  expect(order).toEqual([
+    'ack 0190e3b0-0000-7000-8000-000000000005,unreadable-id',
+  ]);
 });
 
-test('a delivery whose state could not be written is not acknowledged, so it comes back', async () => {
+test('a pull whose state could not be written is not acknowledged, so it comes back', async () => {
   const { order, stop, context } = handling();
   const failing = {
     ...context,
@@ -326,45 +427,77 @@ test('a delivery whose state could not be written is not acknowledged, so it com
       }),
     },
   };
-  await expect(handleBroadcast(delivery(1, 'stop'), failing)).rejects.toThrow(
-    'disk full'
-  );
+  await expect(
+    handlePull(pull([delivery(1, 'stop')], { kind: 'stop', seq: 1 }), failing)
+  ).rejects.toThrow('disk full');
   expect(order).toEqual([]);
   expect(stop.stopped()).toBe(false);
 });
 
-test("a notice's wake says it is from Macro staff, and its span keeps no text", async () => {
+test("a notice reaches its wake as Macro's system notice: the request and event keep no text, nor does the span", async () => {
   const requests: string[] = [];
   const { context } = handling();
   const { spans, trace } = recordingTrace();
-  await wakeForNotice(
-    {
-      id: '0190e3b0-0000-7000-8000-000000000001',
-      seq: 1,
-      text: 'Stop posting in #general.',
-      sentAt: '2026-12-01T10:00:00Z',
-    },
-    {
-      trace,
-      broadcast: context.broadcast,
-      wake: async (request): Promise<Woke> => {
-        requests.push(request);
-        return { kind: 'done', reply: 'ok' };
-      },
-    }
+  await handlePull(
+    pull([delivery(1, 'notice', 'Stop posting in #general.')]),
+    context
   );
-  expect(requests[0]).toContain('Macro staff');
-  expect(requests[0]).toEndWith('Stop posting in #general.');
+  const { notice } = await context.broadcast.store.change((state) => ({
+    state,
+    notice: state.pending[0],
+  }));
+  if (notice === undefined) throw new Error('the notice is pending');
+  const woken = noticeWake(notice);
+  expect(woken).toEqual({ noticeId: '0190e3b0-0000-7000-8000-000000000001' });
+  const added: string[] = [];
+  await showNotice(
+    {
+      wake: { event: { name: 'macroNotices', payload: woken } },
+      add: (text) => added.push(text),
+    },
+    context
+  );
+  await showNotice(
+    {
+      wake: { event: { name: 'conversations', payload: woken } },
+      add: (text) => added.push(text),
+    },
+    context
+  );
+  expect(added).toHaveLength(1);
+  expect(added[0]).toStartWith('## System notice from Macro (your creator)');
+  expect(added[0]).toContain('origin: `macro`');
+  expect(added[0]).toContain('2026-12-01T10:00:00Z');
+  expect(added[0]).toEndWith('Stop posting in #general.');
+  await wakeForNotice(woken, {
+    trace,
+    broadcast: context.broadcast,
+    wake: async (request): Promise<Woke> => {
+      requests.push(request);
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  expect(requests).toEqual(['Read and act on the system notice from Macro.']);
+  expect(JSON.stringify(woken)).not.toContain('#general');
   expect(spans).toEqual([
     {
       name: 'agent.broadcast.wake',
       attributes: {
         'agent.broadcast.id': '0190e3b0-0000-7000-8000-000000000001',
-        'agent.broadcast.seq': 1,
         'agent.broadcast.wake.outcome': 'done',
       },
     },
   ]);
+  // Once its wake has run, it is no longer pending, and no later wake shows it.
+  const after: string[] = [];
+  await showNotice(
+    {
+      wake: { event: { name: 'macroNotices', payload: woken } },
+      add: (text) => after.push(text),
+    },
+    context
+  );
+  expect(after).toEqual([]);
 });
 
 test('the stop tells each listener once, and one that comes while stopped at once', () => {

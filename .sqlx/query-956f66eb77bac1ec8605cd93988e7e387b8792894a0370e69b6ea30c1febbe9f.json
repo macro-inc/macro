@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE teammate_broadcast_delivery d\n            SET delivered_at = COALESCE(d.delivered_at, $2)\n            FROM teammate_broadcast b\n            WHERE d.agent_user_id = $1 AND d.acked_at IS NULL AND b.id = d.broadcast_id\n            RETURNING b.id, b.seq, b.kind, b.text, b.sent_at, b.traceparent\n            ",
+  "query": "\n            WITH stamped AS (\n                UPDATE teammate_broadcast_delivery\n                SET delivered_at = $2\n                WHERE agent_user_id = $1 AND acked_at IS NULL AND delivered_at IS NULL\n            )\n            SELECT b.id, b.seq, b.kind, b.text, b.sent_at, b.traceparent\n            FROM teammate_broadcast_delivery d\n            JOIN teammate_broadcast b ON b.id = d.broadcast_id\n            WHERE d.agent_user_id = $1 AND d.acked_at IS NULL\n            ORDER BY d.seq\n            ",
   "describe": {
     "columns": [
       {
@@ -49,5 +49,5 @@
       true
     ]
   },
-  "hash": "5f57579a8db31aab46c5e8f7a086a4d2df4ca0f27e9a4fdd32f1cd5538283fc7"
+  "hash": "956f66eb77bac1ec8605cd93988e7e387b8792894a0370e69b6ea30c1febbe9f"
 }

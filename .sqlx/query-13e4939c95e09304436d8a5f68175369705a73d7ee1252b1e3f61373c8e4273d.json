@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT s.broadcast_id AS \"broadcast_id!\", s.seq AS \"seq!\", s.kind AS \"kind!\"\n            FROM teammate_broadcast_standing s\n            WHERE s.agent_user_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "broadcast_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "seq!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "13e4939c95e09304436d8a5f68175369705a73d7ee1252b1e3f61373c8e4273d"
+}

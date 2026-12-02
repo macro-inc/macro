@@ -4,6 +4,7 @@ import {
   type BroadcastState,
   type Delivery,
   decide,
+  follow,
   initialState,
   read,
 } from '../broadcast.ts';
@@ -53,58 +54,44 @@ test('a notice is woken at once, moves the fence, and stays pending until its wa
   expect(read(done, '0190e3b0-0000-7000-8000-000000000001')).toBe(done);
 });
 
+test('stopped follows the standing, not the deliveries: a stop or resume delivered is only acknowledged', () => {
+  const ran = run([delivery(5, 'stop'), delivery(6, 'resume')]);
+  expect(ran.outcomes).toEqual(['standing', 'standing']);
+  expect(ran.state).toBe(initialState);
+  // An older stop that still stands at the harness stops the teammate.
+  const stopped = follow(initialState, { kind: 'stop', seq: 3 });
+  expect(stopped.outcome).toBe('stopped');
+  expect(stopped.state.stopped).toBe(true);
+  expect(follow(stopped.state, { kind: 'stop', seq: 3 }).outcome).toBe(
+    'unchanged'
+  );
+  // A stop that no longer matches reads as no standing: the teammate works again.
+  expect(follow(stopped.state, null).state.stopped).toBe(false);
+  expect(follow(initialState, null).outcome).toBe('unchanged');
+});
+
 test('a notice during a stop is kept, then woken on the resume, in order', () => {
-  const ran = run([
-    delivery(1, 'stop'),
-    delivery(2, 'notice', 'first'),
-    delivery(3, 'notice', 'second'),
-  ]);
-  expect(ran.outcomes).toEqual(['stopped', 'kept', 'kept']);
+  const { state: stopped } = follow(initialState, { kind: 'stop', seq: 1 });
+  const ran = run(
+    [delivery(2, 'notice', 'first'), delivery(3, 'notice', 'second')],
+    stopped
+  );
+  expect(ran.outcomes).toEqual(['kept', 'kept']);
   expect(ran.woken).toEqual([]);
-  expect(ran.state.stopped).toBe(true);
-  expect(ran.state.pending.map(({ text }) => text)).toEqual([
-    'first',
-    'second',
-  ]);
-  const resumed = decide(ran.state, delivery(4, 'resume'));
+  expect(atBoot(ran.state)).toEqual([]);
+  const resumed = follow(ran.state, { kind: 'resume', seq: 4 });
   expect(resumed.outcome).toBe('resumed');
   expect(resumed.wake.map(({ text }) => text)).toEqual(['first', 'second']);
   expect(resumed.state.stopped).toBe(false);
   expect(resumed.state.pending).toBe(ran.state.pending);
-  expect(atBoot(ran.state)).toEqual([]);
 });
 
-test('a replayed old stop after a newer resume is ignored', () => {
-  const ran = run([delivery(5, 'stop'), delivery(6, 'resume')]);
-  const replayed = decide(ran.state, delivery(5, 'stop'));
-  expect(replayed.outcome).toBe('replayed');
-  expect(replayed.state).toBe(ran.state);
-  expect(replayed.state.stopped).toBe(false);
-});
-
-test('a duplicate is handled once', () => {
+test('a duplicate notice is handled once', () => {
   const ran = run([
     delivery(1, 'notice', 'once'),
     delivery(1, 'notice', 'once'),
-    delivery(2, 'stop'),
-    delivery(2, 'stop'),
   ]);
-  expect(ran.outcomes).toEqual(['woken', 'replayed', 'stopped', 'replayed']);
+  expect(ran.outcomes).toEqual(['woken', 'replayed']);
   expect(ran.woken).toEqual([1]);
-  expect(ran.state.lastSeq).toBe(2);
-  expect(ran.state.stopped).toBe(true);
   expect(ran.state.pending.map(({ seq }) => seq)).toEqual([1]);
-});
-
-test('a stop with no wake running, and a resume with nothing stopped, only move the fence', () => {
-  expect(decide(initialState, delivery(3, 'stop')).state).toEqual({
-    lastSeq: 3,
-    stopped: true,
-    pending: [],
-  });
-  expect(decide(initialState, delivery(4, 'resume'))).toEqual({
-    state: { lastSeq: 4, stopped: false, pending: [] },
-    wake: [],
-    outcome: 'resumed',
-  });
 });

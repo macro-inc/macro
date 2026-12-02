@@ -6,14 +6,13 @@ use macro_authorization::{
     NoopMacroAuthJwtValidator,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use teammate_broadcast::domain::models::Senders;
+use teammate_broadcast::domain::models::{BroadcastKind, Source};
 use tower::ServiceExt as _;
 
 use super::*;
 use crate::anthropic_gateway::brain::{BrainCaller, BrainLookup, StoppedBrains};
 
 const INTERNAL_KEY: &str = "local-only";
-const SENDER: &str = "macro|ops@macro.com";
 const AGENT: &str = "macro|sam@agents.macro.invalid";
 
 /// Sam, a teammate on a computer of its own.
@@ -57,10 +56,7 @@ impl BrainAuthenticator for Sam {
 }
 
 fn broadcasts(pool: &PgPool) -> Arc<PgBroadcasts> {
-    Arc::new(Broadcasts::new(
-        PgBroadcastRepo::new(pool.clone()),
-        Senders::parse(SENDER).unwrap(),
-    ))
+    Arc::new(Broadcasts::new(PgBroadcastRepo::new(pool.clone())))
 }
 
 fn staff(broadcasts: Arc<PgBroadcasts>) -> Router {
@@ -86,18 +82,43 @@ fn teammate(broadcasts: Arc<PgBroadcasts>, sent: Arc<Notify>) -> Router {
     ))
 }
 
-fn send_request(acting_for: &str, body: serde_json::Value) -> Request<Body> {
+fn send_request(body: serde_json::Value) -> Request<Body> {
     Request::builder()
         .method("POST")
         .uri("/internal/teammate-broadcasts")
         .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
-        .header(
-            macro_authorization::INTERNAL_MACRO_USER_ID_HEADER,
-            acting_for,
-        )
         .header("content-type", "application/json")
         .body(Body::from(body.to_string()))
         .unwrap()
+}
+
+/// A message as CI sends it from its file.
+fn message(id: &str, kind: &str, text: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": id,
+        "kind": kind,
+        "text": text,
+        "source": {
+            "commit": "0123456789abcdef0123456789abcdef01234567",
+            "pr": 12,
+            "author": "ops",
+        },
+    })
+}
+
+/// The same, sent straight through the service.
+fn new_broadcast(id: &str, kind: BroadcastKind, text: &str) -> NewBroadcast {
+    NewBroadcast {
+        id: id.to_owned(),
+        kind,
+        text: text.to_owned(),
+        targets: Default::default(),
+        source: Source {
+            commit: "0123456789abcdef0123456789abcdef01234567".to_owned(),
+            pr: None,
+            author: "ops".to_owned(),
+        },
+    }
 }
 
 fn brain_request(path: &str, body: serde_json::Value) -> Request<Body> {
@@ -116,17 +137,10 @@ async fn json(response: Response) -> serde_json::Value {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn only_a_configured_sender_through_the_internal_key_sends(pool: PgPool) {
+async fn ci_sends_a_message_once_through_the_internal_key(pool: PgPool) {
     seed(&pool).await;
     let router = staff(broadcasts(&pool));
-    let stop = serde_json::json!({ "kind": "stop", "text": "Incident: stop now." });
-
-    let other = router
-        .clone()
-        .oneshot(send_request("macro|other@macro.com", stop.clone()))
-        .await
-        .unwrap();
-    assert_eq!(other.status(), StatusCode::FORBIDDEN);
+    let stop = message("0001-incident", "stop", "Incident: stop now.");
 
     let no_key = router
         .clone()
@@ -144,23 +158,41 @@ async fn only_a_configured_sender_through_the_internal_key_sends(pool: PgPool) {
 
     let invalid = router
         .clone()
-        .oneshot(send_request(
-            SENDER,
-            serde_json::json!({ "kind": "notice" }),
-        ))
+        .oneshot(send_request(message("0002-empty", "notice", " ")))
         .await
         .unwrap();
     assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
 
     let sent = router
         .clone()
-        .oneshot(send_request(SENDER, stop))
+        .oneshot(send_request(stop.clone()))
         .await
         .unwrap();
     assert_eq!(sent.status(), StatusCode::CREATED);
     let sent = json(sent).await;
-    assert_eq!(sent["matched"], 1);
+    assert_eq!(sent["deliveries"], 1);
     assert_eq!(sent["broadcast"]["kind"], "stop");
+    assert_eq!(sent["broadcast"]["source"]["pr"], 12);
+
+    // A rerun of the workflow sends nothing new.
+    let again = router.clone().oneshot(send_request(stop)).await.unwrap();
+    assert_eq!(again.status(), StatusCode::OK);
+    assert_eq!(
+        json(again).await["broadcast"]["id"],
+        sent["broadcast"]["id"]
+    );
+
+    // The same id saying something else is refused.
+    let changed = router
+        .clone()
+        .oneshot(send_request(message(
+            "0001-incident",
+            "stop",
+            "Something else.",
+        )))
+        .await
+        .unwrap();
+    assert_eq!(changed.status(), StatusCode::CONFLICT);
 
     let report = router
         .oneshot(
@@ -170,7 +202,6 @@ async fn only_a_configured_sender_through_the_internal_key_sends(pool: PgPool) {
                     sent["broadcast"]["id"].as_str().unwrap()
                 ))
                 .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
-                .header(macro_authorization::INTERNAL_MACRO_USER_ID_HEADER, SENDER)
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -212,12 +243,11 @@ async fn a_waiting_pull_gets_a_broadcast_sent_while_it_waits_and_acks_it(pool: P
     // its wait ends. Either way it is delivered.
     let notice = broadcasts
         .send(
-            &MacroUserIdStr::try_from(SENDER.to_owned()).unwrap(),
-            NewBroadcast {
-                kind: teammate_broadcast::domain::models::BroadcastKind::Notice,
-                text: "Read the incident note.".to_owned(),
-                targets: Default::default(),
-            },
+            new_broadcast(
+                "0001-incident",
+                BroadcastKind::Notice,
+                "Read the incident note.",
+            ),
             None,
         )
         .await
@@ -255,20 +285,10 @@ async fn a_stopped_teammates_brain_is_refused_until_resumed(pool: PgPool) {
     seed(&pool).await;
     let broadcasts = broadcasts(&pool);
     let brains = StoppedBrains::new(Arc::new(Sam), broadcasts.clone());
-    let sender = MacroUserIdStr::try_from(SENDER.to_owned()).unwrap();
-    let send = |kind| NewBroadcast {
-        kind,
-        text: String::new(),
-        targets: Default::default(),
-    };
 
     assert!(brains.authenticate("mak_sam").await.unwrap().is_some());
     broadcasts
-        .send(
-            &sender,
-            send(teammate_broadcast::domain::models::BroadcastKind::Stop),
-            None,
-        )
+        .send(new_broadcast("0001-pause", BroadcastKind::Stop, ""), None)
         .await
         .unwrap();
     assert!(matches!(
@@ -284,12 +304,13 @@ async fn a_stopped_teammates_brain_is_refused_until_resumed(pool: PgPool) {
         ))
         .await
         .unwrap();
-    assert_eq!(json(pulled).await["broadcasts"][0]["kind"], "stop");
+    let pulled = json(pulled).await;
+    assert_eq!(pulled["broadcasts"][0]["kind"], "stop");
+    assert_eq!(pulled["standing"]["kind"], "stop");
 
     broadcasts
         .send(
-            &sender,
-            send(teammate_broadcast::domain::models::BroadcastKind::Resume),
+            new_broadcast("0002-resume", BroadcastKind::Resume, ""),
             None,
         )
         .await

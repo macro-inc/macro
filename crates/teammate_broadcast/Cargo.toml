@@ -7,7 +7,6 @@ version = "0.1.0"
 [dependencies]
 agent_credentials = { path = "../agent_credentials" }
 chrono = { workspace = true, features = ["serde"] }
-macro_user_id = { path = "../macro_user_id" }
 opentelemetry = { workspace = true, features = ["metrics"] }
 rootcause = { workspace = true }
 serde = { workspace = true }
