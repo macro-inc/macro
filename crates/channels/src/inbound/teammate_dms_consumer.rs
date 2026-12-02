@@ -22,7 +22,7 @@ use kafka_util::{GroupName, KafkaEventConsumer};
 use macro_event_broker::{
     Event, KafkaConsumerAdapter, MacroEvent, MacroEventCollection as _, MacroEventConsumerService,
 };
-use rdkafka::message::{BorrowedMessage, Message};
+use rdkafka::message::Message;
 use std::future::Future;
 use std::time::Duration;
 use tokio_retry::{RetryIf, strategy::ExponentialBackoff};
