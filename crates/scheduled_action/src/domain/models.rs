@@ -340,6 +340,20 @@ pub enum ActionPolicyError {
          change one to"
     )]
     OwnerIdentityNeedsPerson,
+    #[error(
+        "only a routine's run can spawn its sub-routines; create a routine with \
+         `macro.routines.create` here"
+    )]
+    SpawnOutsideRun,
+    #[error("{0}")]
+    Spawn(#[from] routine_program::SpawnError),
+    #[error("sub-routine `{id}`: {reason}")]
+    InvalidSubRoutine {
+        /// The definition.
+        id: String,
+        /// What is wrong.
+        reason: String,
+    },
 }
 
 /// Most active sub-routines one routine can have; finished one-time ones
@@ -368,6 +382,40 @@ impl SubRoutineKey {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// A routine's run spawning one of the sub-routines its routine defines
+/// (`routine_program::SubRoutineDefinition`): the answer to
+/// `POST /scheduled-actions/spawn`. Which run and routine come from the
+/// credential, as for a create.
+#[derive(Deserialize, Debug, Clone, PartialEq, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SpawnSubRoutine {
+    /// The definition's id, as the routine's `sub_routines` names it.
+    pub sub_routine: String,
+    /// A value for each of its inputs, by name; one with a default may be
+    /// left out.
+    #[serde(default)]
+    #[schema(value_type = Object)]
+    pub inputs: serde_json::Map<String, Value>,
+    /// When a `once` definition runs; without it, `after_minutes` after now,
+    /// or now. Kept to whole seconds.
+    #[serde(default)]
+    pub at: Option<DateTime<Utc>>,
+    /// Names it among the parent's sub-routines: spawning with the same key
+    /// again updates that one instead of adding another.
+    #[serde(default)]
+    pub key: Option<String>,
+    /// A trigger to run on instead of the definition's.
+    #[serde(default)]
+    pub trigger: Option<ActionTrigger>,
+    /// A name instead of the definition's.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Whether it starts on; on unless false. A parent that is off keeps it
+    /// off.
+    #[serde(default)]
+    pub enabled: Option<bool>,
 }
 
 /// How a routine created by a routine's run belongs to that routine.

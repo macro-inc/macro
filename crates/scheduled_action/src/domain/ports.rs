@@ -313,6 +313,18 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         key: Option<SubRoutineKey>,
     ) -> impl Future<Output = Result<SavedAction>> + Send;
 
+    /// Spawn one of the sub-routines the running routine's top-level parent
+    /// defines, for a run `caller` proves, as
+    /// [`Self::create_action_from`] creates one: with the inputs given, the
+    /// definition's trigger unless the request gives one, and its name and
+    /// look. Outside a run it is `SpawnOutsideRun`.
+    fn spawn_sub_routine(
+        &self,
+        principal: &CreationPrincipal,
+        request: super::models::SpawnSubRoutine,
+        caller: RunCaller,
+    ) -> impl Future<Output = Result<SavedAction>> + Send;
+
     /// Make the receipt's sub-routine a top-level routine that no longer
     /// follows its parent. `NotSubRoutine` when it has no parent.
     fn detach_action(

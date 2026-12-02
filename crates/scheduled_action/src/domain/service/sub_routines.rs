@@ -4,10 +4,24 @@
 
 use std::collections::HashMap;
 
+use chrono::SubsecRound;
+use chrono_tz::Tz;
+use routine_program::{SubRoutineDefinition, SubRoutineTrigger};
+use serde_json::Value;
 use tracing::Instrument;
 
 use super::*;
-use crate::domain::models::{ActionExecutionRecord, CreatedRoutine};
+use crate::domain::models::{
+    ActionExecutionRecord, ActionKind, CreatedRoutine, Schedule, SpawnSubRoutine,
+};
+
+/// What a sub-routine spawned from a definition starts with, beyond its
+/// configuration: the definition's look, and its task as already checked
+/// with its parent's code, when the parent's check stands.
+pub(super) struct Spawned {
+    appearance: EntityAppearance,
+    checked: Option<Value>,
+}
 
 impl<Rpo, Exe, Grants, Targets, Github, Code, Upgrades, Rollout, Plans>
     ScheduledActionServiceImpl<Rpo, Exe, Grants, Targets, Github, Code, Upgrades, Rollout, Plans>
@@ -42,6 +56,91 @@ where
         Ok(run.filter(|run| run.owner == principal.owner()))
     }
 
+    /// Spawn one of the sub-routines the running routine's parent defines:
+    /// its steps with the inputs given, its trigger unless `request` gives
+    /// one, its name, description and look. A spawn comes only from a run,
+    /// proven by `caller` as a create's is, and is capped and keyed as one.
+    #[tracing::instrument(name = "routine.spawn", skip_all, fields(
+        routine.sub_routine = %request.sub_routine,
+        routine.id = tracing::field::Empty,
+        routine.parent_id = tracing::field::Empty,
+        routine.created_by_run_id = tracing::field::Empty,
+        routine.creating_routine_id = tracing::field::Empty,
+        routine.keyed = request.key.is_some(),
+        routine.spawn.outcome = tracing::field::Empty,
+    ), err)]
+    pub(super) async fn spawn_from_definition(
+        &self,
+        principal: &CreationPrincipal,
+        request: SpawnSubRoutine,
+        caller: RunCaller,
+    ) -> Result<SavedAction> {
+        let span = tracing::Span::current();
+        let key = request
+            .key
+            .as_deref()
+            .map(SubRoutineKey::new)
+            .transpose()?;
+        let Some(run) = self.creating_run(principal, caller).await? else {
+            span.record("routine.spawn.outcome", "refused_outside_run");
+            return Err(ActionPolicyError::SpawnOutsideRun.into());
+        };
+        // Definitions live on the top-level routine; a sub-routine's run
+        // spawns its siblings from there.
+        let parent_id = run.parent_id.unwrap_or(run.routine_id);
+        let parent = self
+            .repo
+            .get_action(&parent_id)
+            .await?
+            .ok_or(ActionPolicyError::NotFound)?;
+        let program = RoutineProgram::from_task(&parent.task)?;
+        let definition = program.sub_routine(&request.sub_routine)?;
+        let mut spawned = definition.spawn(&request.inputs)?;
+        let trigger = match request.trigger {
+            Some(trigger) => trigger,
+            None => definition_trigger(definition, request.at, Utc::now())?,
+        };
+        // Its files are checked as they were inside the parent: the parent's
+        // recorded check stands for them, and checked_task trusts it only
+        // when it is the current version's.
+        spawned.sdk = program.sdk.clone();
+        let task = serde_json::to_value(&spawned)?;
+        let checked = spawned.sdk.is_some().then(|| task.clone());
+        let input = ActionConfiguration {
+            name: request.name.unwrap_or_else(|| definition.name.clone()),
+            trigger,
+            kind: ActionKind::Agent,
+            task,
+            enabled: request.enabled.unwrap_or(true),
+            run_visibility: parent.run_visibility,
+            description: definition.description.clone(),
+            appearance: None,
+        };
+        let spawned = Spawned {
+            appearance: definition.appearance.clone().unwrap_or_default(),
+            checked,
+        };
+        let saved = self
+            .create_sub_routine(principal, input, run, key, caller.requester, Some(spawned))
+            .await;
+        let outcome = match &saved {
+            Ok(SavedAction::Created(_)) => "created",
+            Ok(SavedAction::Updated(_)) => "updated",
+            Err(error) => match error.downcast_ref::<ActionPolicyError>() {
+                Some(ActionPolicyError::TooManySubRoutines) => "refused_cap",
+                Some(ActionPolicyError::RoutineLimitReached(_)) => "refused_limit",
+                _ => "failed",
+            },
+        };
+        span.record("routine.spawn.outcome", outcome);
+        if let Ok(SavedAction::Created(action) | SavedAction::Updated(action)) = &saved
+            && let Some(id) = action.id
+        {
+            span.record("routine.id", tracing::field::display(id));
+        }
+        saved
+    }
+
     /// Create `run`'s routine's sub-routine, or update the one its parent
     /// already has under `key`.
     pub(super) async fn create_sub_routine(
@@ -51,6 +150,7 @@ where
         run: RunningRun,
         key: Option<SubRoutineKey>,
         requester: Requester,
+        spawned: Option<Spawned>,
     ) -> Result<SavedAction> {
         // One level: a sub-routine's creations follow its own parent.
         let parent_id = run.parent_id.unwrap_or(run.routine_id);
@@ -93,15 +193,20 @@ where
             key: key.clone(),
             paused_by_parent,
         };
+        let (appearance, checked) = match spawned {
+            Some(spawned) => (spawned.appearance, spawned.checked),
+            None => (EntityAppearance::default(), None),
+        };
         let created = self
             .create(
                 principal,
                 input.clone(),
                 None,
-                EntityAppearance::default(),
+                appearance,
                 None,
                 Some(link),
                 requester,
+                checked.as_ref(),
             )
             .await;
 
@@ -279,6 +384,53 @@ where
             })
             .collect())
     }
+}
+
+/// The trigger a routine spawned from `definition` runs on: once at `at`,
+/// else `after_minutes` after `now`, else at `now`; or its schedule.
+pub(super) fn definition_trigger(
+    definition: &SubRoutineDefinition,
+    at: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> Result<ActionTrigger> {
+    Ok(match &definition.trigger {
+        SubRoutineTrigger::Once { after_minutes } => ActionTrigger::Once {
+            at: at
+                .unwrap_or_else(|| {
+                    now + chrono::Duration::minutes(i64::from(after_minutes.unwrap_or(0)))
+                })
+                .trunc_subsecs(0),
+        },
+        SubRoutineTrigger::Cron { schedule, timezone } => ActionTrigger::Cron {
+            schedule: Schedule::from_cron(schedule.clone())?,
+            timezone: timezone
+                .parse::<Tz>()
+                .map_err(|_| anyhow::anyhow!("unknown time zone `{timezone}`"))?,
+        },
+    })
+}
+
+/// What saving checks of each sub-routine `task` defines beyond the
+/// program's own rules: that its schedule and look are ones a routine can
+/// have, so spawning it can't fail on them.
+pub(super) fn check_definitions(task: &Value) -> Result<(), ActionPolicyError> {
+    let Ok(program) = RoutineProgram::from_task(task) else {
+        return Ok(());
+    };
+    for definition in &program.sub_routines {
+        let invalid = |reason: String| ActionPolicyError::InvalidSubRoutine {
+            id: definition.id.to_string(),
+            reason,
+        };
+        if matches!(definition.trigger, SubRoutineTrigger::Cron { .. }) {
+            definition_trigger(definition, None, Utc::now())
+                .map_err(|error| invalid(error.to_string()))?;
+        }
+        if let Some(appearance) = &definition.appearance {
+            appearance.validate().map_err(invalid)?;
+        }
+    }
+    Ok(())
 }
 
 fn lost_key(error: &anyhow::Error) -> bool {

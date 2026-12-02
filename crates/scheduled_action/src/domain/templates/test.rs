@@ -479,3 +479,34 @@ async fn a_shared_routine_watches_every_inbox_of_whoever_activates_it() {
         .unwrap();
     assert_eq!(activated.trigger, every_inbox);
 }
+
+#[tokio::test]
+async fn a_shared_routine_carries_its_sub_routines() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let sub_routines = serde_json::json!([{
+        "id": "check_replies",
+        "name": "Check for replies",
+        "trigger": { "type": "once", "after_minutes": 60 },
+        "inputs": [{ "name": "threadId", "type": "text" }],
+        "steps": [{ "type": "agent", "model": "model", "instructions": "Nudge the sender" }],
+    }]);
+    let mut routine = configuration(false);
+    routine.task = serde_json::json!({
+        "steps": [{ "type": "agent", "model": "model", "instructions": "Summarize" }],
+        "sub_routines": sub_routines,
+    });
+    let id = actions
+        .create_action(&CreationPrincipal::User(user()), routine)
+        .await
+        .unwrap()
+        .id
+        .unwrap();
+
+    let shared = templates
+        .share_template(owner_receipt(user(), id), share_input())
+        .await
+        .unwrap();
+
+    assert_eq!(shared.task["sub_routines"], sub_routines);
+}

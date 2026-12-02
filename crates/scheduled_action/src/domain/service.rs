@@ -31,7 +31,7 @@ use super::models::{
     ActionConfiguration, ActionConfigurationUpdate, ActionPolicyError, CheckedStepProblems,
     CreatedItem, DispatchEvent, InProgressExecution, ListScope, ListedAction, ListedRun,
     MAX_DESCRIPTION_CHARS, OwnerNotUserError, Requester, RoutineCheck, RunCaller, RunningRun,
-    ScheduledAction, SubRoutine, SubRoutineKey,
+    ScheduledAction, SpawnSubRoutine, SubRoutine, SubRoutineKey,
 };
 use super::ports::{
     CodeUpgrades, DraftHandBacks, NoRoutineCode, OwnerInboxes, RequestSessions, RoutineCode,
@@ -41,6 +41,7 @@ use super::ports::{
 use super::routine_limit::RoutineLimit;
 
 mod sub_routines;
+use sub_routines::check_definitions;
 use super::run_stops::RunStops;
 use super::target_validation::{ModelOnlyTargets, require_explicit_selection};
 
@@ -476,6 +477,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         suggestion_id: Option<Uuid>,
         sub_routine: Option<SubRoutine>,
         requester: Requester,
+        checked: Option<&serde_json::Value>,
     ) -> Result<ScheduledAction>
     where
         Targets: TaskTargetValidator,
@@ -512,7 +514,8 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         self.check_conditions(&input.trigger)?;
         self.check_inboxes(&input.trigger, owner_user).await?;
         self.targets.validate_task(&input.task, owner_user).await?;
-        let task = checked_task(self.code.as_ref(), &input.task, None).await?;
+        check_definitions(&input.task)?;
+        let task = checked_task(self.code.as_ref(), &input.task, checked).await?;
         if input.enabled {
             self.check_github(&input.trigger, owner_user).await?;
         }
@@ -576,6 +579,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             self.check_event_management(&input.trigger, owner).await,
             self.check_conditions(&input.trigger),
             self.targets.validate_task(&input.task, owner).await,
+            check_definitions(&input.task).map_err(anyhow::Error::from),
         ];
         for result in found {
             if let Err(error) = result {
@@ -895,6 +899,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             self.targets
                 .validate_task(&input.task, action.owner_user()?)
                 .await?;
+            check_definitions(&input.task)?;
             self.refuse_owner_identity_over_a_rewrite(&action, &input.task)
                 .await?;
             input.task = checked_task(self.code.as_ref(), &input.task, Some(&action.task)).await?;
@@ -1259,6 +1264,7 @@ where
             None,
             None,
             Requester::Program,
+            None,
         )
         .await
     }
@@ -1285,7 +1291,7 @@ where
         }
         let saved = match self.creating_run(principal, caller).await? {
             Some(run) => {
-                self.create_sub_routine(principal, input, run, key, caller.requester)
+                self.create_sub_routine(principal, input, run, key, caller.requester, None)
                     .await
             }
             None if key.is_some() => Err(ActionPolicyError::KeyOutsideRun.into()),
@@ -1298,6 +1304,7 @@ where
                     None,
                     None,
                     caller.requester,
+                    None,
                 )
                 .await
                 .map(SavedAction::Created),
@@ -1318,6 +1325,15 @@ where
             span.record("routine.id", tracing::field::display(id));
         }
         saved
+    }
+
+    async fn spawn_sub_routine(
+        &self,
+        principal: &CreationPrincipal,
+        request: SpawnSubRoutine,
+        caller: RunCaller,
+    ) -> Result<SavedAction> {
+        self.spawn_from_definition(principal, request, caller).await
     }
 
     async fn detach_action(
@@ -1375,6 +1391,7 @@ where
             None,
             None,
             requester,
+            None,
         )
         .await
     }
@@ -1395,6 +1412,7 @@ where
                 Some(suggestion_id),
                 None,
                 requester,
+                None,
             )
             .await?;
         // Accepts by who suggested, kind and surface, for the suggestions

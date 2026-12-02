@@ -193,6 +193,39 @@ async fn problems_name_every_failing_step_for_its_author() {
 }
 
 #[tokio::test]
+async fn a_sub_routines_code_is_checked_with_the_routines_and_named_when_it_fails() {
+    let checker = Checker::default();
+    let mut parent = task(&["one"], None);
+    parent["sub_routines"] = json!([{
+        "id": "check_replies",
+        "name": "Check for replies",
+        "trigger": { "type": "once" },
+        "steps": [{ "type": "code", "title": "Look for replies", "source": "bad" }],
+    }]);
+    let error = checked_task(&checker, &parent, None).await.unwrap_err();
+    assert_eq!(*checker.checked.lock().unwrap(), [["one", "bad"]]);
+    let CodeCheckError::DoesNotCheck { steps } = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(
+        steps[0].sub_routine.as_ref().map(|id| id.as_str()),
+        Some("check_replies")
+    );
+    assert!(
+        error
+            .to_string()
+            .starts_with("code step \"Look for replies\" of sub-routine `check_replies` doesn't type-check")
+    );
+
+    parent["sub_routines"][0]["steps"][0]["source"] = json!("fine");
+    let checked = checked_task(&checker, &parent, None).await.unwrap();
+    assert_eq!(
+        checked["sub_routines"][0]["steps"][0]["id"],
+        "look_for_replies"
+    );
+}
+
+#[tokio::test]
 async fn code_needs_a_checker_but_other_programs_only_get_ids() {
     let unavailable = Checker {
         unavailable: true,

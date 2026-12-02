@@ -516,3 +516,228 @@ async fn a_repeated_key_keeps_its_sub_routines_look_and_refuses_an_unknown_icon(
     assert!(matches!(again, SavedAction::Updated(_)));
     assert_eq!(stored(&service, created.id.unwrap()).appearance, first);
 }
+
+/// A scheduler that type-checks code, counting the checks.
+fn checking_service(
+    checker: Arc<crate::domain::code_check::test::Checker>,
+) -> (impl ScheduledActionService, Arc<FakeRepo>) {
+    let repo = Arc::new(FakeRepo::default());
+    let (tx, mut rx) = tokio::sync::mpsc::channel(32);
+    tokio::spawn(async move { while rx.recv().await.is_some() {} });
+    let service = ScheduledActionServiceImpl::new(
+        Arc::clone(&repo),
+        Arc::new(FakeExecutor::default()),
+        tx,
+        grants(&repo),
+    )
+    .with_event_routines(Rollout(Some(false)))
+    .with_code(checker, Arc::new(crate::domain::code_upgrade::NoCodeUpgrades));
+    (service, repo)
+}
+
+/// `routine` has a run in progress whose id is `run`, in `repo`.
+fn start_run_in(repo: &FakeRepo, routine: &ScheduledAction, run: &str) {
+    repo.running.lock().unwrap().push(RunningRun {
+        routine_id: routine.id.unwrap(),
+        parent_id: routine.parent_id(),
+        owner: routine.owner.clone(),
+        run_id: id(run),
+    });
+}
+
+fn check_replies() -> serde_json::Value {
+    json!({
+        "id": "check_replies",
+        "name": "Check for replies",
+        "description": "Nudges the sender when nobody answered.",
+        "appearance": { "icon": { "kind": "macro", "name": "envelope-simple" }, "color": "blue" },
+        "trigger": { "type": "once", "after_minutes": 60 },
+        "inputs": [{ "name": "threadId", "type": "text" }],
+        "steps": [
+            {
+                "type": "code",
+                "title": "Look for replies",
+                "source": "export async function main({ inputs, knobs }: StepContext) { return { thread: inputs.threadId, label: knobs.label }; }",
+                "knobs": [{ "type": "text", "name": "label", "label": "Label", "value": "Waiting" }],
+            },
+        ],
+    })
+}
+
+fn defining(sub_routines: serde_json::Value) -> ActionConfiguration {
+    ActionConfiguration {
+        name: "Watch threads".into(),
+        task: json!({
+            "steps": [{
+                "type": "code",
+                "title": "Watch",
+                "source": "export async function main({ subRoutines }: StepContext) { await subRoutines.check_replies.spawn({ inputs: { threadId: 't' } }); }",
+            }],
+            "sub_routines": sub_routines,
+        }),
+        ..configuration(false)
+    }
+}
+
+fn spawn_request(value: serde_json::Value) -> SpawnSubRoutine {
+    serde_json::from_value(value).unwrap()
+}
+
+#[tokio::test]
+async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_checking_it_again() {
+    let checker = Arc::new(crate::domain::code_check::test::Checker::default());
+    let (service, repo) = checking_service(Arc::clone(&checker));
+    let parent = service
+        .create_action(&user_principal(), defining(json!([check_replies()])))
+        .await
+        .unwrap();
+    assert_eq!(checker.checked.lock().unwrap().len(), 1);
+    start_run_in(&repo, &parent, PARENT_RUN);
+
+    let before = Utc::now();
+    let spawned = service
+        .spawn_sub_routine(
+            &user_principal(),
+            spawn_request(json!({ "subRoutine": "check_replies", "inputs": { "threadId": "t1" }, "key": "t1" })),
+            from_code(&parent),
+        )
+        .await
+        .unwrap();
+    let SavedAction::Created(child) = spawned else {
+        panic!("the first spawn creates");
+    };
+    // The parent's check stands for the copy of its definition.
+    assert_eq!(checker.checked.lock().unwrap().len(), 1);
+    assert_eq!(child.parent_id(), parent.id);
+    assert_eq!(child.name, "Check for replies");
+    assert_eq!(child.description, "Nudges the sender when nobody answered.");
+    assert_eq!(
+        serde_json::to_value(&child.appearance).unwrap(),
+        check_replies()["appearance"]
+    );
+    let ActionTrigger::Once { at } = child.trigger else {
+        panic!("a once trigger: {:?}", child.trigger);
+    };
+    assert!(at >= chrono::SubsecRound::trunc_subsecs(before, 0) + chrono::Duration::minutes(60));
+    let task = &child.task;
+    assert_eq!(task["inputs"], json!([{ "name": "threadId", "type": "text", "value": "t1" }]));
+    assert_eq!(task["steps"][0]["id"], "look_for_replies");
+    assert_eq!(task["sdk"], parent.task["sdk"]);
+    assert!(task.get("sub_routines").is_none());
+
+    // Spawning for the same thread again updates it, at the time given.
+    let at = "2026-12-03T09:00:00Z";
+    let again = service
+        .spawn_sub_routine(
+            &user_principal(),
+            spawn_request(json!({ "subRoutine": "check_replies", "inputs": { "threadId": "t1" }, "key": "t1", "at": at, "name": "Check t1" })),
+            from_code(&parent),
+        )
+        .await
+        .unwrap();
+    let SavedAction::Updated(updated) = again else {
+        panic!("the same key updates");
+    };
+    assert_eq!(updated.id, child.id);
+    assert_eq!(updated.name, "Check t1");
+    assert_eq!(
+        updated.trigger,
+        ActionTrigger::Once { at: at.parse().unwrap() }
+    );
+    assert_eq!(checker.checked.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_spawn_names_what_it_got_wrong_and_only_a_run_may_spawn() {
+    let checker = Arc::new(crate::domain::code_check::test::Checker::default());
+    let (service, repo) = checking_service(checker);
+    let parent = service
+        .create_action(&user_principal(), defining(json!([check_replies()])))
+        .await
+        .unwrap();
+
+    let refused = |result: Result<SavedAction>| result.unwrap_err().to_string();
+    assert_policy(
+        service
+            .spawn_sub_routine(
+                &user_principal(),
+                spawn_request(json!({ "subRoutine": "check_replies", "inputs": { "threadId": "t" } })),
+                from_code(&parent),
+            )
+            .await,
+        ActionPolicyError::SpawnOutsideRun,
+    );
+
+    start_run_in(&repo, &parent, PARENT_RUN);
+    assert_eq!(
+        refused(
+            service
+                .spawn_sub_routine(
+                    &user_principal(),
+                    spawn_request(json!({ "subRoutine": "check_replies" })),
+                    from_code(&parent),
+                )
+                .await
+        ),
+        "sub-routine `check_replies` needs input `threadId`"
+    );
+    assert_eq!(
+        refused(
+            service
+                .spawn_sub_routine(
+                    &user_principal(),
+                    spawn_request(json!({ "subRoutine": "nope" })),
+                    from_code(&parent),
+                )
+                .await
+        ),
+        "this routine defines no sub-routine `nope`; it defines: `check_replies`"
+    );
+    let children = service
+        .get_actions(user(), true, ListScope::ChildrenOf(parent.id.unwrap()))
+        .await
+        .unwrap();
+    assert!(children.is_empty());
+}
+
+#[tokio::test]
+async fn saving_refuses_a_sub_routine_whose_schedule_or_look_a_routine_cant_have() {
+    let checker = Arc::new(crate::domain::code_check::test::Checker::default());
+    let (service, _) = checking_service(checker);
+    let mut nowhere = check_replies();
+    nowhere["trigger"] = json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "Mars/Base" });
+    assert_policy(
+        service
+            .create_action(&user_principal(), defining(json!([nowhere])))
+            .await,
+        ActionPolicyError::InvalidSubRoutine {
+            id: "check_replies".into(),
+            reason: "unknown time zone `Mars/Base`".into(),
+        },
+    );
+
+    let mut unknown_icon = check_replies();
+    unknown_icon["appearance"]["icon"]["name"] = json!("no-such-icon");
+    assert_policy(
+        service
+            .create_action(&user_principal(), defining(json!([unknown_icon])))
+            .await,
+        ActionPolicyError::InvalidSubRoutine {
+            id: "check_replies".into(),
+            reason: "Unknown Macro icon".into(),
+        },
+    );
+
+    let mut broken = check_replies();
+    broken["steps"][0]["source"] =
+        json!("export async function main({ inputs, knobs }: StepContext) { bad(inputs.threadId, knobs.label); }");
+    let error = service
+        .create_action(&user_principal(), defining(json!([broken])))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("of sub-routine `check_replies` doesn't type-check"),
+        "{error}"
+    );
+}

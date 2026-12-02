@@ -11,7 +11,7 @@ use crate::domain::models::{
     ActionConfiguration, ActionConfigurationUpdate, ActionExecutionRecord, ActionPolicyError,
     AlreadyRunningError, CreatedItem, CreatedRoutine, InProgressExecution, ListScope, ListedAction,
     ListedRun, OwnerNotUserError, Requester, RoutineAppsError, RoutineCheck, RunCaller, Schedule,
-    ScheduledAction, SubRoutineKey,
+    ScheduledAction, SpawnSubRoutine, SubRoutineKey,
 };
 use crate::domain::ports::{SavedAction, ScheduledActionService};
 use crate::domain::target_validation::TargetValidationError;
@@ -255,6 +255,10 @@ where
             "/scheduled-actions/check",
             post(check_action::<S, Svc, Auth>),
         )
+        .route(
+            "/scheduled-actions/spawn",
+            post(spawn_sub_routine::<S, Svc, Auth>),
+        )
         .route("/scheduled-actions/catalog", get(catalog::<S, Svc, Auth>))
         .with_state(state)
 }
@@ -454,6 +458,61 @@ where
     Ok((
         StatusCode::CREATED,
         Json(ScheduledActionResponse::from(created)),
+    ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/scheduled-actions/spawn",
+    tag = "scheduled actions",
+    operation_id = "spawn_sub_routine",
+    request_body = SpawnSubRoutine,
+    responses(
+        (status = 201, body = ScheduledActionResponse),
+        (status = 200, body = ScheduledActionResponse, description = "The sub-routine its key already named, updated"),
+        (status = 400, body = String, description = "Not from a routine's run, no such sub-routine, or inputs that don't fit it"),
+        (status = 401, body = String),
+        (status = 402, body = RoutineLimitErrorBody, description = "The owner's plan allows no more active routines"),
+        (status = 403, body = String),
+        (status = 409, body = String, description = "The routine already has the most active sub-routines it can"),
+        (status = 500, body = String),
+    )
+)]
+/// Spawn one of the sub-routines the running routine defines. Only a
+/// routine's run may, proven by its credential as a create is; the new
+/// routine is that routine's sub-routine.
+pub async fn spawn_sub_routine<S, Svc, Auth>(
+    State(state): State<ScheduledActionRouterState<S, Svc, Auth>>,
+    CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
+    user: Result<
+        MacroAuthorizationExtractor<Auth, UserOrInternal>,
+        macro_authorization::MacroAuthorizationRejection,
+    >,
+    headers: axum::http::HeaderMap,
+    body: Result<Json<SpawnSubRoutine>, JsonRejection>,
+) -> Result<impl IntoResponse, ScheduledActionApiError>
+where
+    S: ScheduledActionService + Send + Sync + 'static,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    let Json(req) = body.map_err(ScheduledActionApiError::InvalidRequest)?;
+    let caller = RunCaller {
+        routine: agent_correlation::context::current_routine(),
+        correlation: agent_correlation::context::current(),
+        requester: requester(user.as_ref().ok().map(|user| &user.authorization), &headers),
+    };
+    let saved = state
+        .service
+        .spawn_sub_routine(&principal, req, caller)
+        .await?;
+    let status = match saved {
+        SavedAction::Created(_) => StatusCode::CREATED,
+        SavedAction::Updated(_) => StatusCode::OK,
+    };
+    Ok((
+        status,
+        Json(ScheduledActionResponse::from(saved.into_action())),
     ))
 }
 
@@ -1012,6 +1071,9 @@ impl IntoResponse for ScheduledActionApiError {
                 | ActionPolicyError::UnknownInboxes
                 | ActionPolicyError::DescriptionTooLong
                 | ActionPolicyError::KeyOutsideRun
+                | ActionPolicyError::SpawnOutsideRun
+                | ActionPolicyError::Spawn(_)
+                | ActionPolicyError::InvalidSubRoutine { .. }
                 | ActionPolicyError::InvalidKey
                 | ActionPolicyError::NotSubRoutine => StatusCode::BAD_REQUEST,
             };
