@@ -489,9 +489,9 @@ per update until dismissed (click outside or Escape); the button stays until
 the update is applied. Its wording and action depend on the update: **New version available**
 / **Reload** for a newer web build, and **Desktop app update ready** /
 **Restart and update** for a native desktop update. A web bundle the desktop
-app downloaded offers nothing there: it applies by itself once nothing a
-reload would lose is in progress, and the reloaded app shows a **Macro
-updated** toast. When part of the app fails
+app downloaded offers nothing there: it applies by itself while the window
+is in the background or after a minute without input, once nothing a reload
+would lose is in progress, and the reloaded app says so in a toast. When part of the app fails
 to load because a newer web build replaced it, the same button appears and its
 popover opens again (even if dismissed) with **Reload**; there is no blocking
 alert. Touch layouts have no rail, so a newer web build shows a **Reload** toast

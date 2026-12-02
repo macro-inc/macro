@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  BUNDLE_APPLY_IDLE_MS,
   consumeBundleAutoApplied,
   createBundleAutoApply,
 } from './bundle-auto-apply';
@@ -14,18 +15,29 @@ function setup(initial?: {
   status?: BundleUpdateStatus['status'];
   blocked?: boolean;
   paused?: boolean;
+  background?: boolean;
+  idleMs?: number;
 }) {
   const state = {
     status: { status: initial?.status ?? 'Completed' } as BundleUpdateStatus,
     blocked: initial?.blocked ?? false,
     paused: initial?.paused ?? false,
+    // By default the window is in the background, where a bundle applies.
+    background: initial?.background ?? true,
+    idleMs: initial?.idleMs ?? 0,
   };
+  const scheduled: { ms: number; callback: () => void }[] = [];
   const events: string[] = [];
   let finishPrepare: () => void = () => {};
   const deps = {
     status: () => state.status,
     paused: () => state.paused,
     blocked: () => state.blocked,
+    background: () => state.background,
+    idleMs: () => state.idleMs,
+    schedule: vi.fn((ms: number, callback: () => void) => {
+      scheduled.push({ ms, callback });
+    }),
     prepare: vi.fn(
       () =>
         new Promise<void>((resolve) => {
@@ -45,6 +57,7 @@ function setup(initial?: {
     state,
     deps,
     events,
+    scheduled,
     autoApply,
     async prepared() {
       finishPrepare();
@@ -70,6 +83,49 @@ describe('createBundleAutoApply', () => {
     s.autoApply.attempt();
     await s.prepared();
     expect(s.deps.apply).toHaveBeenCalledOnce();
+  });
+
+  it('waits for a minute without input in a window in front', async () => {
+    const s = setup({ background: false, idleMs: 20_000 });
+    s.autoApply.attempt();
+    s.autoApply.attempt();
+    expect(s.deps.prepare).not.toHaveBeenCalled();
+    // One wait, for the rest of the idle minute.
+    expect(s.scheduled).toHaveLength(1);
+    expect(s.scheduled[0].ms).toBe(BUNDLE_APPLY_IDLE_MS - 20_000);
+    // Input came in meanwhile: wait again.
+    s.state.idleMs = 30_000;
+    s.scheduled[0].callback();
+    expect(s.deps.prepare).not.toHaveBeenCalled();
+    expect(s.scheduled[1].ms).toBe(BUNDLE_APPLY_IDLE_MS - 30_000);
+    s.state.idleMs = BUNDLE_APPLY_IDLE_MS;
+    s.scheduled[1].callback();
+    await s.prepared();
+    expect(s.deps.apply).toHaveBeenCalledOnce();
+  });
+
+  it('applies at once when the window goes to the background', async () => {
+    const s = setup({ background: false });
+    s.autoApply.attempt();
+    s.state.background = true;
+    s.autoApply.attempt();
+    await s.prepared();
+    expect(s.deps.apply).toHaveBeenCalledOnce();
+  });
+
+  it('gives up when the person comes back while it saves', async () => {
+    const s = setup();
+    s.autoApply.attempt();
+    s.state.background = false;
+    await s.prepared();
+    expect(s.deps.apply).not.toHaveBeenCalled();
+  });
+
+  it('holds still apply in the background', () => {
+    const s = setup({ blocked: true });
+    s.autoApply.attempt();
+    expect(s.deps.prepare).not.toHaveBeenCalled();
+    expect(s.scheduled).toHaveLength(0);
   });
 
   it('does nothing without a downloaded bundle or while Restart prepares', () => {

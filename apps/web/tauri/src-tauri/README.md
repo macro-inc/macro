@@ -880,13 +880,16 @@ Restart to update prepares, and not at all in a build that never checks by
 itself (debug, recording) until someone checks by hand. A production app asks
 the production auth service, which offers only the production web deploy
 (`macro.com/app/bundle-manifest.json`). A downloaded bundle applies by
-itself (`src/lib/tauri/bundle-auto-apply.tsx`) once a reload loses nothing:
-no reload hold is set, focus isn't in a text field with text in it, and
-Restart to update isn't preparing. It tries when the download finishes, when
-the last hold is released, when focus leaves a field, and when the window is
-hidden or shown. It first saves registered editors and local query
-persistence, as Restart to update does. The document the reload opens shows
-a **Macro updated** toast, once the updater acknowledges it loaded the new
+itself (`src/lib/tauri/bundle-auto-apply.tsx`) when the person won't notice
+and a reload loses nothing. The window must be in the background (hidden or
+not focused) or have had no input (pointer, keys, wheel) for 60 seconds. No
+reload hold may be set, focus may not be in a text field with text in it, and
+Restart to update may not be preparing. It tries when the download finishes,
+when the last hold is released, when focus leaves a field or the window, when
+the window is hidden, and once input has stopped for 60 seconds. It first
+saves registered editors and local query persistence, as Restart to update
+does. The document the reload opens shows a "Page reloaded to start latest
+version of Macro." toast, once the updater acknowledges it loaded the new
 bundle (`ack_bundle_update_reload`) and the page that applied it left its
 marker in session storage; an update applied at launch shows nothing. The
 rail offers no button for it. Every check the page
