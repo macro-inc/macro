@@ -58,11 +58,6 @@ result() {
   done
 }
 
-# Whether $1 is a commit on main's first-parent history.
-on_main() {
-  grep -qxF -e "$1" <<<"$first_parents"
-}
-
 # Whether $1 comes after $2 on main's first-parent history ($3 = or-equal
 # allows the same commit).
 after() {
@@ -274,10 +269,10 @@ tell_culprit() {
   local dir=$1 text=$2 pr culprit comments
   [ -f "$dir/culprit" ] || return 0
   culprit=$(cat "$dir/culprit")
-  [[ "$culprit" =~ ^[0-9a-f]{40}$ ]] && in_range "$culprit" || {
+  if ! [[ "$culprit" =~ ^[0-9a-f]{40}$ ]] || ! in_range "$culprit"; then
     echo "Not telling an author: ${culprit:0:10} is not a commit of main after ${MAIN_GUARD_GREEN:0:10} and up to ${MAIN_GUARD_RED:0:10}." >>"$MESSAGE"
     return 0
-  }
+  fi
   pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$culprit/pulls" \
     --jq '[.[] | select(.base.ref == "main" and .merged_at != null)][0].number // empty')
   if ! [[ "$pr" =~ ^[0-9]+$ ]]; then
