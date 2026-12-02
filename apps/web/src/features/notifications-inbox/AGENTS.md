@@ -46,6 +46,10 @@ in a split 720px or narrower, on touch, or with no rows, nothing changes.
   keeps the keyboard inside the split, and choosing a card moves the list's
   focus to its row: the list's keys must act on the row the reader chose.
 
+## Clear
+
+- A clear's undo, from its notice (`keepFocus` Undo) or Cmd+Z, gives the list the keyboard back as it starts, before the server answers, as a done's undo does, unless its split is no longer active or the keyboard has left the list's column (`returnToListOnUndo` in `views/notifications-view.tsx`).
+
 ## Checks
 
 From `apps/web`, run `bun run test -- src/features/notifications-inbox`.

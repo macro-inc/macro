@@ -33,7 +33,7 @@ export default {
     "Its own computer, always on. {{price}} is added to your team subscription, prorated for the rest of this billing period. The agent's seat costs nothing extra.",
   chargeIncluded:
     "Its own computer, always on. Nothing is added to your team subscription, and the agent's seat costs nothing extra.",
-  sizesFailed: "Couldn't load computer sizes.",
+  offerFailed: "Couldn't load the computer.",
   tryAgain: 'Try again',
   nameRequired: 'Give your agent a name to continue.',
   add: 'Add agent',
@@ -41,9 +41,9 @@ export default {
   declined:
     'Your card was declined. Nothing was charged and nothing was set up. Update the card, or try again if your bank has cleared it.',
   updateCard: 'Update card',
-  noSizeForSale: 'Every computer size is sold out right now. Try again later.',
+  soldOut: 'Computers are sold out right now. Try again later.',
   noRoom:
-    'No room for a {{size}} computer right now. Nothing was charged. Pick another size.',
+    'No room for a computer right now. Nothing was charged. Try again later.',
   notStarted:
     "{{name}} didn't start on its computer. Use Add agent to start it on the same computer at no extra charge.",
   refunded:

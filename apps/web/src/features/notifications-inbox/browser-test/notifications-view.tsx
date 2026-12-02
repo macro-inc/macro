@@ -6,6 +6,7 @@ import { makeMuteAction } from '@app/features/next-soup/actions/make-mute-action
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
 import { type PaneId, SplitRouter } from '@app/lib/split-router';
 import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import {
@@ -19,17 +20,21 @@ import {
 } from '@components/app/split-layout/context';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
 import { initializeLexical } from '@core/component/LexicalMarkdown/init';
+import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { QuickAccessProvider } from '@core/context/quickAccess/QuickAccessProvider';
 import { UserContextProvider } from '@core/context/user';
 import {
   attachGlobalDOMScope,
+  registerHotkey,
   useHotKeyRoot,
   useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { BlockOrchestrator } from '@core/orchestrator';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { EntityProvider } from '@entity';
 import type { NotificationSource } from '@notifications';
 import type { UnifiedNotification } from '@notifications/types';
@@ -152,6 +157,9 @@ const LINKS = new URLSearchParams(location.search).has('links');
 const PROJECT = new URLSearchParams(location.search).has('project');
 // `?three`: the first stack holds three notifications instead of two.
 const THREE = new URLSearchParams(location.search).has('three');
+// `?notices`: notices show, a clear hides the rows it takes, and Ctrl+Z
+// undoes through the undo stack, as the app's global hotkey does.
+const NOTICES = new URLSearchParams(location.search).has('notices');
 
 // `?feed`: the feed of cards takes the preview's place, as with
 // `enable-notifications-feed` on, and the list ends with other kinds of row.
@@ -383,7 +391,13 @@ function createFixtureFeed(): InboxFeedSource {
       window.__inboxDone.push({ id: notification.id, at: performance.now() });
       return hide([notification.id]);
     },
-    clear: async () => ({ count: 0, complete: true, undo: async () => {} }),
+    clear: async (request) => {
+      if (!NOTICES) return { count: 0, complete: true, undo: async () => {} };
+      const ids = ROWS.filter((row) =>
+        request.rowTypes.some((type) => type === row.type)
+      ).map((row) => row.id);
+      return { count: ids.length, complete: true, ...hide(ids) };
+    },
     markSeen: async (rows) => {
       for (const row of rows) window.__inboxSeen.push(row.id);
     },
@@ -444,6 +458,22 @@ function UndoButton() {
       Undo last done
     </button>
   );
+}
+
+function UndoHotkey() {
+  const { undo } = useMutationUndoContext();
+  registerHotkey({
+    hotkeyToken: TOKENS.global.undo,
+    hotkey: 'cmd+z',
+    scopeId: 'global',
+    description: () => t('commands.undo'),
+    keyDownHandler: (event) => {
+      event?.preventDefault();
+      fireAndForget(undo(), 'notifications-inbox');
+      return true;
+    },
+  });
+  return null;
 }
 
 function Fixture() {
@@ -517,6 +547,10 @@ function Fixture() {
         </SplitLayoutContext.Provider>
       </div>
       <UndoButton />
+      <Show when={NOTICES}>
+        <ToastRegion />
+        <UndoHotkey />
+      </Show>
     </div>
   );
 }

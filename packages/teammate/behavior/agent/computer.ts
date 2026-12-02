@@ -68,9 +68,8 @@ export const desktopAction = (tool: string): string | undefined =>
 
 /**
  * The desktop server's state as the session reports it at the start: its MCP
- * status (`connected`, `failed`, or `pending` while it is still starting:
- * Claude Code connects stdio servers in the background), or `absent` when the
- * computer didn't configure it.
+ * status (`connected`, `failed`, or `pending` while it is still starting),
+ * or `absent` when the computer didn't configure it.
  */
 export const desktopStatus = (
   servers: readonly { readonly name: string; readonly status: string }[]
@@ -161,9 +160,9 @@ type Started = {
 };
 
 /**
- * Desktop tool calls as `desktop.action` spans, from the session's tool
- * hooks: each starts at its `PreToolUse` and ends at its `PostToolUse` or
- * `PostToolUseFailure`, matched by tool-use id. `settle` ends whatever is
+ * Desktop tool calls as `desktop.action` spans, from the wake's tool gate:
+ * each starts when the call is checked and ends when it finishes, matched by
+ * tool-call id. `settle` ends whatever is
  * still open when the wake ends.
  */
 export const desktopActions = ({

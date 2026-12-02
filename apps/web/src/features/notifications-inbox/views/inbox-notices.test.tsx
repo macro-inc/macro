@@ -1,6 +1,7 @@
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { toaster } from '@kobalte/core/toast';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { INBOX_ANNOUNCEMENTS } from './inbox-notices';
 
@@ -13,6 +14,9 @@ vi.mock('@core/component/UploadProgress/UploadProgressIndicator', () => ({
 beforeEach(() => {
   mobile.value = false;
   vi.useFakeTimers();
+  // jsdom has no pointer capture, which the toast reads as a press ends.
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.releasePointerCapture = () => undefined;
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -56,4 +60,22 @@ it('announces nothing on phones', () => {
   INBOX_ANNOUNCEMENTS.announceDone(1, async () => {})();
 
   expect(openNotices()).toHaveLength(0);
+});
+
+it('leaves the keyboard where it was when a clear’s Undo is clicked', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <button type="button">Clear notifications</button>
+      <ToastRegion />
+    </>
+  ));
+  const opener = screen.getByRole('button', { name: 'Clear notifications' });
+  opener.focus();
+  const undo = vi.fn(async () => {});
+  INBOX_ANNOUNCEMENTS.announceCleared(2, undo);
+
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(undo).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(opener);
 });
