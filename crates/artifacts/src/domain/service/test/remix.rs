@@ -117,6 +117,60 @@ async fn a_remix_gets_an_empty_copy_of_the_database_the_original_keeps() {
 }
 
 #[tokio::test]
+async fn a_remix_shares_its_own_rows_where_the_original_shared_its_database() {
+    let service = service_with(true);
+    created(&service).await;
+    let (quotas, deals) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+    let mut second = page(&[("index.html", "<p>two</p>")]);
+    second.declares.database = Some(DatabaseDeclaration::Own(true));
+    second.declares.shared.insert(
+        "quotas".to_owned(),
+        SharedReadDeclaration {
+            saved_query: quotas,
+        },
+    );
+    second.declares.shared.insert(
+        "deals".to_owned(),
+        SharedReadDeclaration { saved_query: deals },
+    );
+    service.publish(&edit(), 1, second, now()).await.unwrap();
+    let kept = service.records.database(DOCUMENT).await.unwrap().unwrap();
+    // Quotas reads the original's own database; deals reads another one.
+    service
+        .databases
+        .queries
+        .lock()
+        .unwrap()
+        .extend([(quotas, kept), (deals, uuid::Uuid::now_v7())]);
+
+    let remix = service
+        .remix(
+            &ben_views(),
+            &CreationPrincipal::User(ben()),
+            remix_request(),
+            now(),
+        )
+        .await
+        .unwrap();
+
+    let copy = remix.database_id.unwrap();
+    let shared = &remix.current.declares.shared;
+    let remixed_quotas = shared["quotas"].saved_query;
+    assert_ne!(remixed_quotas, quotas);
+    assert_eq!(
+        service.databases.queries.lock().unwrap()[&remixed_quotas],
+        copy,
+        "the remix's quotas read its own copy"
+    );
+    assert_eq!(
+        shared["deals"].saved_query, deals,
+        "a read of another database waits for that database's owner"
+    );
+    let original = service.current(DOCUMENT).await.unwrap();
+    assert_eq!(original.declares.shared["quotas"].saved_query, quotas);
+}
+
+#[tokio::test]
 async fn a_remix_that_fails_leaves_no_document_or_database() {
     let service = service_with(true);
     created(&service).await;
