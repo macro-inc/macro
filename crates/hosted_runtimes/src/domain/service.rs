@@ -20,6 +20,7 @@ use crate::domain::ports::{
     Applied, Billing, BillingError, CompPolicy, ComputerRepo, FleetAttachmentSource, NoComps,
 };
 use crate::domain::runtime_update::RuntimeUpdates;
+use crate::domain::size::ComputerSize;
 use crate::domain::spec::CatalogEntry;
 
 mod agent_invites;
@@ -318,7 +319,7 @@ impl<
         if let PurchaseBilling::Stripe = billing {
             self.billing.require_paid_plan(team_id).await?;
         }
-        let quote = self.billing.quote(team_id).await;
+        let quote = self.billing.quote(team_id, ComputerSize::Standard).await;
         match billing {
             PurchaseBilling::Stripe => Ok(quote?),
             PurchaseBilling::Comped { .. } => {
@@ -358,17 +359,25 @@ impl<
         let hosts = self.repo.allocation().await.map_err(internal)?;
 
         let billing = self.purchase_billing(team_id).await?;
-        let terms = self.billing.purchase_terms(team_id, &billing).await?;
+        let terms = self
+            .billing
+            .purchase_terms(team_id, &[ComputerSize::Standard], &billing)
+            .await?;
         // A comped team is charged nothing, so no card is named.
         let card = match billing {
             PurchaseBilling::Stripe => terms.card,
             PurchaseBilling::Comped { .. } => None,
         };
         tracing::Span::current().record("card", card.is_some());
-        let PurchaseQuote {
+        let [PurchaseQuote {
             mut quote,
             due_today,
-        } = terms.quote;
+        }] = <[PurchaseQuote; 1]>::try_from(terms.quotes).map_err(|quotes| {
+            ComputerError::Internal(rootcause::report!(
+                "billing answered {} quotes for one computer",
+                quotes.len()
+            ))
+        })?;
         if let PurchaseBilling::Comped { .. } = billing {
             quote.amount = 0;
         }

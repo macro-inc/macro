@@ -96,15 +96,14 @@ maybe_env_vars! {
     /// Stripe price id of the annual Business seat ($80/month billed
     /// yearly). Until it is set, annual Business checkout answers 400.
     pub struct StripeBusinessYearlyPriceId;
-    /// Stripe price ids for a Macro computer, one per billing interval.
-    /// Absent as a pair means computers are not sold here.
-    pub struct StripeComputerMonthlyPriceId;
-    pub struct StripeComputerYearlyPriceId;
-    /// Deprecated: the same prices under the names they had when computers
-    /// came in sizes, read when the new name is unset. Removed once every
-    /// environment sets the new names.
+    /// Stripe price ids for Macro computers, one per size and billing
+    /// interval. Absent as a group means computers are not sold here.
     pub struct StripeComputerStandardMonthlyPriceId;
+    pub struct StripeComputerLargeMonthlyPriceId;
+    pub struct StripeComputerXlMonthlyPriceId;
     pub struct StripeComputerStandardYearlyPriceId;
+    pub struct StripeComputerLargeYearlyPriceId;
+    pub struct StripeComputerXlYearlyPriceId;
 }
 
 /// The configuration parameters for the application.
@@ -249,12 +248,13 @@ pub struct Config {
     /// Annual Business seat price (optional, see
     /// [`StripeBusinessYearlyPriceId`]).
     pub stripe_business_yearly_price_id: StripeBusinessYearlyPriceId,
-    /// Macro computer prices: both or neither, independent of fleet attachment.
-    pub stripe_computer_monthly_price_id: StripeComputerMonthlyPriceId,
-    pub stripe_computer_yearly_price_id: StripeComputerYearlyPriceId,
-    /// Deprecated fallbacks for the two above.
+    /// Macro computer prices: all six or none, independent of fleet attachment.
     pub stripe_computer_standard_monthly_price_id: StripeComputerStandardMonthlyPriceId,
+    pub stripe_computer_large_monthly_price_id: StripeComputerLargeMonthlyPriceId,
+    pub stripe_computer_xl_monthly_price_id: StripeComputerXlMonthlyPriceId,
     pub stripe_computer_standard_yearly_price_id: StripeComputerStandardYearlyPriceId,
+    pub stripe_computer_large_yearly_price_id: StripeComputerLargeYearlyPriceId,
+    pub stripe_computer_xl_yearly_price_id: StripeComputerXlYearlyPriceId,
     /// Days a Macro computer whose billing ended keeps its disk, restorable,
     /// before it is destroyed.
     #[macro_config_default(14)]
@@ -308,32 +308,38 @@ impl Config {
         )
     }
 
-    /// The computer's monthly and yearly price ids, each from its new name
-    /// or else its deprecated `STANDARD` name.
-    fn computer_price_values(&self) -> [(&'static str, Option<&str>); 2] {
-        [
-            (
-                "STRIPE_COMPUTER_MONTHLY_PRICE_ID",
-                nonblank_value(self.stripe_computer_monthly_price_id.value()).or(nonblank_value(
-                    self.stripe_computer_standard_monthly_price_id.value(),
-                )),
-            ),
-            (
-                "STRIPE_COMPUTER_YEARLY_PRICE_ID",
-                nonblank_value(self.stripe_computer_yearly_price_id.value()).or(nonblank_value(
-                    self.stripe_computer_standard_yearly_price_id.value(),
-                )),
-            ),
-        ]
-    }
-
-    /// Reject a lone computer price independently of physical fleet attachment.
+    /// Reject partial price groups independently of physical fleet attachment.
     pub fn validate_computer_config(&self) -> anyhow::Result<()> {
-        let prices = self.computer_price_values();
+        let prices = [
+            (
+                "STRIPE_COMPUTER_STANDARD_MONTHLY_PRICE_ID",
+                self.stripe_computer_standard_monthly_price_id.value(),
+            ),
+            (
+                "STRIPE_COMPUTER_LARGE_MONTHLY_PRICE_ID",
+                self.stripe_computer_large_monthly_price_id.value(),
+            ),
+            (
+                "STRIPE_COMPUTER_XL_MONTHLY_PRICE_ID",
+                self.stripe_computer_xl_monthly_price_id.value(),
+            ),
+            (
+                "STRIPE_COMPUTER_STANDARD_YEARLY_PRICE_ID",
+                self.stripe_computer_standard_yearly_price_id.value(),
+            ),
+            (
+                "STRIPE_COMPUTER_LARGE_YEARLY_PRICE_ID",
+                self.stripe_computer_large_yearly_price_id.value(),
+            ),
+            (
+                "STRIPE_COMPUTER_XL_YEARLY_PRICE_ID",
+                self.stripe_computer_xl_yearly_price_id.value(),
+            ),
+        ];
         if prices.iter().any(|(_, value)| value.is_some()) {
             for (name, value) in prices {
                 anyhow::ensure!(
-                    value.is_some(),
+                    nonblank_value(value).is_some(),
                     "{name} is required when any computer price is set"
                 );
             }
@@ -376,15 +382,25 @@ impl Config {
         }
     }
 
-    /// The Stripe price of a computer per billing interval.
+    /// The Stripe price of each computer size per billing interval.
     pub fn computer_prices(
         &self,
     ) -> anyhow::Result<crate::domain::computer_billing::ComputerPrices> {
         self.validate_computer_config()?;
-        let [(_, monthly), (_, yearly)] = self.computer_price_values();
+        let price = |id: Option<&str>| id.map(configured_price_id).transpose();
         Ok(crate::domain::computer_billing::ComputerPrices {
-            monthly: monthly.map(configured_price_id).transpose()?,
-            yearly: yearly.map(configured_price_id).transpose()?,
+            standard: crate::domain::computer_billing::IntervalPrices {
+                monthly: price(self.stripe_computer_standard_monthly_price_id.value())?,
+                yearly: price(self.stripe_computer_standard_yearly_price_id.value())?,
+            },
+            large: crate::domain::computer_billing::IntervalPrices {
+                monthly: price(self.stripe_computer_large_monthly_price_id.value())?,
+                yearly: price(self.stripe_computer_large_yearly_price_id.value())?,
+            },
+            xl: crate::domain::computer_billing::IntervalPrices {
+                monthly: price(self.stripe_computer_xl_monthly_price_id.value())?,
+                yearly: price(self.stripe_computer_xl_yearly_price_id.value())?,
+            },
         })
     }
 

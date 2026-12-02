@@ -13,6 +13,7 @@ use crate::domain::ids::ComputerId;
 use crate::domain::lifecycle::{
     Billing, BillingPolicy, ComputerState, HostId, Phase, Power, SubscriptionItemId,
 };
+use crate::domain::size::ComputerSize;
 use crate::domain::spec::{CatalogEntryId, ComputerResources};
 
 mod host;
@@ -469,11 +470,19 @@ pub enum BillingInterval {
     Year,
 }
 
+/// The only size a computer is priced at.
+fn priced_size() -> ComputerSize {
+    ComputerSize::Standard
+}
+
 /// What one computer costs the team.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Quote {
+    /// The pricing key it was priced at, always Standard; never sent.
+    #[serde(skip, default = "priced_size")]
+    pub size: ComputerSize,
     /// Stripe price saved for billing replay.
     #[cfg_attr(feature = "inbound", schema(value_type = String))]
     pub price_id: stripe::PriceId,
@@ -561,18 +570,18 @@ pub enum CardBrand {
     Unknown,
 }
 
-/// What buying a computer would charge a team now, read in one go.
+/// What buying each of some sizes would charge a team now, read in one go.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PurchaseTerms {
-    /// Its recurring price and what it charges today.
-    pub quote: PurchaseQuote,
+    /// One per size asked for, in order.
+    pub quotes: Vec<PurchaseQuote>,
     /// When the current billing period ends.
     pub renews_at: DateTime<Utc>,
     /// The card purchases are charged to.
     pub card: Option<PaymentCard>,
 }
 
-/// The price of one computer and what buying it charges today.
+/// The price of one computer of a size and what buying it charges today.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PurchaseQuote {
     /// Its recurring price.

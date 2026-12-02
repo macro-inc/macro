@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use super::*;
+use crate::domain::size::ComputerSize;
 use crate::domain::fakes::{FakeRepo, FixedClock, HOST, MovingClock, TEAM, now, policy};
 use crate::domain::lifecycle::{
     Billing as BillingState, ComputerState, Effect, Phase, Power, SubscriptionItemId, TimerKind,
@@ -83,16 +84,21 @@ pub(crate) struct FakeBilling {
 
 impl FakeBilling {
     /// The quote both quote reads answer with.
-    fn quoted(&self) -> Result<Quote, BillingError> {
+    fn quoted(&self, size: ComputerSize) -> Result<Quote, BillingError> {
         if self.no_subscription {
             return Err(BillingError::NoSubscription);
         }
         Ok(Quote {
-            price_id: self
-                .quote_price
-                .clone()
-                .unwrap_or_else(|| stripe::PriceId::from_str("price_standard").unwrap()),
-            amount: 2000,
+            size,
+            price_id: self.quote_price.clone().unwrap_or_else(|| {
+                stripe::PriceId::from_str(&format!("price_{}", size.as_ref())).unwrap()
+            }),
+            amount: 2000
+                * i64::from(match size {
+                    ComputerSize::Standard => 1,
+                    ComputerSize::Large => 2,
+                    ComputerSize::Xl => 4,
+                }),
             currency: "usd".to_owned(),
             interval: if self.yearly {
                 crate::domain::models::BillingInterval::Year
@@ -119,33 +125,43 @@ impl Billing for FakeBilling {
         !self.not_sold
     }
 
-    async fn quote(&self, _team_id: Uuid) -> Result<Quote, BillingError> {
+    async fn quote(&self, _team_id: Uuid, size: ComputerSize) -> Result<Quote, BillingError> {
         self.calls.lock().unwrap().push("quote");
-        self.quoted()
+        self.quoted(size)
     }
 
     async fn purchase_terms(
         &self,
         _team_id: Uuid,
+        sizes: &[ComputerSize],
         billing: &PurchaseBilling,
     ) -> Result<crate::domain::models::PurchaseTerms, BillingError> {
         self.calls.lock().unwrap().push("purchase_terms");
-        let quote = self.quoted()?;
-        // A third of the period is left.
-        let due_today = match billing {
-            PurchaseBilling::Stripe => quote.amount / 3,
-            PurchaseBilling::Comped { .. } => 0,
-        };
         Ok(crate::domain::models::PurchaseTerms {
-            quote: crate::domain::models::PurchaseQuote { quote, due_today },
+            quotes: sizes
+                .iter()
+                .map(|&size| {
+                    let quote = self.quoted(size)?;
+                    // A third of the period is left.
+                    let due_today = match billing {
+                        PurchaseBilling::Stripe => quote.amount / 3,
+                        PurchaseBilling::Comped { .. } => 0,
+                    };
+                    Ok(crate::domain::models::PurchaseQuote { quote, due_today })
+                })
+                .collect::<Result<_, BillingError>>()?,
             renews_at: DateTime::from_timestamp(1_802_678_400, 0).unwrap(),
             card: self.card.clone(),
         })
     }
 
-    async fn purchase_price(&self, _team_id: Uuid) -> Result<stripe::PriceId, BillingError> {
+    async fn purchase_price(
+        &self,
+        _team_id: Uuid,
+        size: ComputerSize,
+    ) -> Result<stripe::PriceId, BillingError> {
         self.calls.lock().unwrap().push("purchase_price");
-        Ok(self.quoted()?.price_id)
+        Ok(self.quoted(size)?.price_id)
     }
 
     async fn add_computer(

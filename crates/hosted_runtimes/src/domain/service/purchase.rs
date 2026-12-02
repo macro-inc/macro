@@ -21,6 +21,7 @@ use crate::domain::ports::{
     Applied, Billing, BillingError, CompPolicy, ComputerRepo, FleetAttachmentSource, ItemCharge,
     ReserveError,
 };
+use crate::domain::size::ComputerSize;
 use crate::domain::telemetry::invite_purchase_phase;
 
 /// How long a reservation holds capacity while its charge is confirmed;
@@ -109,7 +110,8 @@ impl<
                 price_id: invite_purchase_phase(
                     agent.is_some(),
                     "price",
-                    self.billing.purchase_price(request.team_id),
+                    self.billing
+                        .purchase_price(request.team_id, ComputerSize::Standard),
                 )
                 .await?,
             },
