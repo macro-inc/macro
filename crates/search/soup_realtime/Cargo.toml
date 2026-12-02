@@ -11,6 +11,6 @@ consumer = ["soup_realtime_outbound/consumer"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-soup_realtime_core = { workspace = true, default-features = false }
-soup_realtime_inbound = { workspace = true, default-features = false }
-soup_realtime_outbound = { workspace = true, default-features = false }
+soup_realtime_core = { workspace = true }
+soup_realtime_inbound = { workspace = true }
+soup_realtime_outbound = { workspace = true }

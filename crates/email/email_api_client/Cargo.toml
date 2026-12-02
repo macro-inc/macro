@@ -13,5 +13,5 @@ outbound-outlook = ["email_api_client_outbound/outbound-outlook"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-email_api_client_core = { workspace = true, default-features = false }
-email_api_client_outbound = { workspace = true, default-features = false }
+email_api_client_core = { workspace = true }
+email_api_client_outbound = { workspace = true }
