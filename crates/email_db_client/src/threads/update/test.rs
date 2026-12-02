@@ -623,3 +623,74 @@ async fn returned_sent_only_metadata_preserves_visibility_without_rewriting(
     );
     Ok(())
 }
+
+// Gmail keeps the INBOX label on a message in Trash, and on one in Spam until
+// its INBOX removal lands, so the folder decides; taking the message back out
+// of the folder puts the thread back in the inbox.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../email/fixtures", scripts("email_thread_labels"))
+)]
+async fn gmail_mail_in_trash_or_spam_is_not_in_the_inbox(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let link_id = Uuid::parse_str("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")?;
+    let inbox_label = Uuid::parse_str("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")?;
+    for folder in ["TRASH", "SPAM"] {
+        let folder_label = Uuid::now_v7();
+        sqlx::query!(
+            "INSERT INTO email_labels (id, link_id, provider_label_id, name, message_list_visibility, label_list_visibility, type, created_at)
+            VALUES ($1, $2, $3, $4, 'Hide', 'LabelHide', 'System', NOW())",
+            folder_label, link_id, folder, folder,
+        )
+        .execute(&pool)
+        .await?;
+        let (thread_id, message_id) = (Uuid::now_v7(), Uuid::now_v7());
+        sqlx::query!(
+            "INSERT INTO email_threads (id, link_id, provider_id) VALUES ($1, $2, $3)",
+            thread_id,
+            link_id,
+            thread_id.to_string(),
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query!(
+            "INSERT INTO email_messages (id, thread_id, link_id, provider_id, internal_date_ts) VALUES ($1, $2, $3, $4, '2025-01-01T10:00:00Z')",
+            message_id, thread_id, link_id, message_id.to_string(),
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query!(
+            "INSERT INTO email_message_labels (message_id, label_id) VALUES ($1, $2), ($1, $3)",
+            message_id,
+            inbox_label,
+            folder_label,
+        )
+        .execute(&pool)
+        .await?;
+
+        update_thread_metadata(&mut *pool.acquire().await?, thread_id, link_id).await?;
+        assert!(
+            !fetch_inbox_state(&pool, &thread_id.to_string())
+                .await?
+                .inbox_visible,
+            "mail in {folder} counts as in the inbox"
+        );
+
+        sqlx::query!(
+            "DELETE FROM email_message_labels WHERE message_id = $1 AND label_id = $2",
+            message_id,
+            folder_label,
+        )
+        .execute(&pool)
+        .await?;
+        update_thread_metadata(&mut *pool.acquire().await?, thread_id, link_id).await?;
+        assert!(
+            fetch_inbox_state(&pool, &thread_id.to_string())
+                .await?
+                .inbox_visible,
+            "mail taken out of {folder} did not come back to the inbox"
+        );
+    }
+    Ok(())
+}

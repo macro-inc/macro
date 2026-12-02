@@ -5,7 +5,7 @@
 - `bun run test` keeps a module cache in `.cache/vitest-modules` that keeps resolved import paths across a rename: delete that directory when tests fail with `Cannot find module` naming a file's old path.
 - `bun run check`: check generated entity catalogs, cache contracts, TypeScript, and Biome; `bun run check-entity-icons` runs the catalog guard and generator regression tests.
 - Forward `CacheHost.people` through the app's retiring host, resolving the current host on each call even for captured methods; retired reads return unsupported and context writes reject rather than acknowledge discarded publication.
-- Forward `CacheHost.sync` (the streamed cache sync) through the retiring host the same way: one optional capability, resolved on each call; a retired host's `start` reports `unsupported`, and `stop` and `fence` resolve with nothing to reach.
+- Forward `CacheHost.sync` (the streamed cache sync) through the retiring host the same way: one optional capability, resolved on each call; a retired host's `start` reports `unsupported`, `stop` and `fence` resolve with nothing to reach, and `lanes` resolves with none.
 - `CacheHost.people` contracts come from cache-core models: `bun run gen-cache-people-schema --rust` regenerates Rust JSON plus Zod/types; `--check --rust` verifies both. `bun run check` verifies JSON-to-frontend generation, while cache-core tests verify Rust-to-JSON drift. Missing native person commands mean unsupported, never permission to issue an unscoped write.
 - `bun run lint`: lint with biome 
 - `bun run format`: format changes with biome 
@@ -259,6 +259,16 @@ filters (the real phone filter trigger, which `?filters=12` gives a two-digit
 count, one button on desktop) and for the Tasks view's pill:
 `bunx playwright test --config src/features/projects/browser-test/tasks-header/playwright.config.ts`.
 
+A task's Project picker creating a project (the real pill, `EntityEditor`,
+picker, create row, composer dialog and `CreateProject` over an in-memory
+project create) has a backend-free desktop/phone regression: a typed name no
+project has is created, selected and listed, an existing name offers nothing,
+a create row reached by keyboard or hover keeps Enter as a page lands above it,
+and New project opens the composer, keeps a refused draft with its reason and
+selects what it creates. `CREATE_FROM_PICKER_SCREENSHOT_DIR` saves its
+screenshots:
+`bunx playwright test --config src/features/projects/browser-test/create-from-picker/playwright.config.ts`.
+
 The Reviews list header (the real `ReviewsListHeader`, status tabs, New and
 Search) has a backend-free regression for making room as the pane narrows:
 labelled tabs while everything fits, icon-only tabs and then no scope name only
@@ -268,8 +278,9 @@ and distinct icons, keyboard focus staying on a status as the tabs switch, and
 list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
-The universal input's search (operators written into **Search for**, unresolved
-people holding the search, typing in place, an edited **Search for** submitting
+The universal input's search (operators written into **Search for**, a person's
+name searched by name while an address still being typed holds the search,
+typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
@@ -278,6 +289,10 @@ long, a draft title without the editor's Markdown escapes, and a failed
 extraction leaving **Search for** with the typed words and searching them; the
 fixture's `extract-fail` stands in for the failure) are in the same suite's
 `command-drafts.browser.e2e.ts`.
+CI doesn't run that suite, so run all of it before merging a change to the
+universal input, Command K or the composers it hosts:
+`bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts --project chromium`
+(under `tests/view-parity/isolated-network.sh ""` where interfaces change).
 
 Agent image attachments preserve external and inline image URLs; only configured
 static-file endpoints receive thumbnail sizing. The backend-free regression is
@@ -383,6 +398,14 @@ Keep `KnobEntityValue` an inline grid whose name column can shrink to 0: an
 inline flex row is as wide as its whole name, which pushed the card's edge aside:
 `bunx playwright test --config src/features/routines/browser-test/playwright.config.ts knob-overflow.browser.e2e.ts`.
 
+The video review player (the real `VideoReview` over a bundled clip and
+comments kept in memory) has a backend-free desktop and phone regression:
+timeline marks, comments at the playhead and on the whole video, regions
+drawn on a paused frame, resolving, followed comment links, read-only
+viewers, and the narrow-pane layout:
+`bunx playwright test --config src/features/block-video/browser-test/playwright.config.ts`.
+Read `src/features/block-video/AGENTS.md` before changing the player.
+
 Pinch zoom on opened image files (Drive details and image splits) has a
 backend-free phone and tablet regression:
 `bunx playwright test --config src/features/block-image/browser-test/playwright.config.ts`.
@@ -485,8 +508,19 @@ has a backend-free regression over the real list, snapshot and stacking:
 `bunx playwright test --config src/features/channel-notification-stacks/browser-test/playwright.config.ts`.
 
 Channel history keeps the message being read in place when a split opens or
-closes beside the channel (the pane rewraps every message); the backend-free
-regression over the production `ThreadList` is
+closes beside the channel (the pane rewraps every message), and Back or
+Forward to a channel returns to it, in a channel split
+(`NewChannelBlockAdapter`) and in a conversation hosted by `ChannelDetail`
+(Chat, Home and Notifications previews): the scroll snapshot anchors on that
+message (or the nearest one when none is in view), the history entry's
+original target never overrides it (`historyRestoreSnapshot`; a
+`ChannelDetail` snapshot restores only into the channel it was taken in,
+since its host stays mounted across conversations; Back between two entries
+of one channel stays put when the entry's captured route target matches, as
+the history cause alone survives a search carried in after a Back), and a
+cached window that lost it loads around it without a highlight
+(`prepareUntargetedChannelWindow`). The backend-free regression over the
+production `ThreadList`, including a restore into a different loaded window, is
 `bunx playwright test --config src/features/channel/Channel/browser-test/playwright.config.ts`.
 
 Discussion link scrolling has a backend-free browser regression:
@@ -652,7 +686,11 @@ booking whose answer is lost shows Finishing your booking and resends the same
 request by itself (Playwright's clock runs the backoff), says it is taking
 longer after four unanswered retries, stops after six until Try again, fits a
 phone, and a receipt still
-processing says the page updates by itself. `SCHEDULING_SCREENSHOT_DIR` saves
+processing says the page updates by itself. Its receipt cases: one that can't be
+read offers Try again, one whose link names no booking says it isn't valid
+without Try again, and a cancellation whose answer was lost reads
+Cancelling your booking until the booking reads cancelled, then drops the
+private-link line. `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
 
@@ -664,8 +702,9 @@ Use `wrap-anywhere` alone on wrapping text: `break-words` is emitted later and
 overrides `[overflow-wrap:anywhere]`, which then no longer shrinks min-content.
 
 The desktop app's local runtime setup (find an agent, connect, create the
-agent, retry, open a session) has a backend-free browser regression over a
-scripted runtime:
+agent, retry, open a session, and a computer whose daemon is paired to another
+Macro account, which setup refuses at once instead of retrying) has a
+backend-free browser regression over a scripted runtime:
 `bunx playwright test --config src/features/local-runtime/browser-test/playwright.config.ts`.
 
 Connect Cursor's API-key field (`SecretInput` from `@ui`, which every secret
@@ -956,6 +995,10 @@ same suite's `swipe-done.browser.e2e.ts` swipes a row in the real
 `NotificationsView` at phone width and checks it folds over frames before the
 feed takes it, the row below slides up without a jump, Undo restores it, and
 reduced motion skips the fold.
+
+Its `keyboard-done.browser.e2e.ts` presses `e` again and again on rows and on
+an unfolded notification, with and without a preview, and checks each press
+completes the next one and the arrows go on from it, not from the top.
 
 Its `display-options.browser.e2e.ts` checks that desktop Notifications has
 All and Unread and Display options in place of a settings gear, that
@@ -1255,7 +1298,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   platform, and keep the desktop and Android Enable actions on the native
   notification provider.
 - Share one notification mute menu across entity rows, detail headers, conversations, and sections; offer permanent mute, timed presets, and the existing custom-time picker, with icon-free mute and unmute actions, matching mobile drill-in choices, and no separate Snooze notifications row. Channels other than one-to-one DMs also get **Only @mentions** at the top of that menu (`mentionsOnly` on the menu props, from `makeMuteAction`); a mentions-only item is not muted (`isMutedItem` is false, `isMentionsOnlyItem` true), so give it the `@` indicator, never the muted bell. With `enable-channel-notification-settings`, Mute drops Only @mentions and covers section mute, and channels and sections get a **Notification settings** choice (`NotificationSettingsMenu`, `notificationSettingsMenuFor`, `sectionNotificationMenus`); resolve both through `createChannelNotificationSettings`, which mirrors ingress's `channel_delivery`, and show no row indicator for settings.
-- Keep toast behavior in `@core/component/Toast/Toast`: desktop notices stack, mobile transients replace, and persistent notices use their own regions. A process that moves through states (an email send) shows one toast and passes its id as `replace` to change it in place, never dismissing and reopening it. Mobile notices omit the close icon and support swiping left or right. Follow the [toast presentation contract](../../.agents/rules/web/design-system.md) for shared surfaces, compact mobile notices, aligned content, and optional close controls.
+- Keep toast behavior in `@core/component/Toast/Toast`: desktop notices stack, mobile transients replace, and persistent notices use their own regions. A process that moves through states (an email send) shows one toast and passes its id as `replace` to change it in place, never dismissing and reopening it. A toast changed in place keeps its place in the region, so a notice that other toasts may open in front of checks `toast.isNewest` first and otherwise opens fresh, as the shared mark-done notice does (`next-soup/actions/marked-done-notice.ts`: one notice for a run of dones, its Undo always the latest done's). Mobile notices omit the close icon and support swiping left or right. Follow the [toast presentation contract](../../.agents/rules/web/design-system.md) for shared surfaces, compact mobile notices, aligned content, and optional close controls.
   Review current toast specimens under **Current app toasts** at `/app/component/ui?ui=toast`; keep the gallery's actions inert, regions isolated, and account details synthetic.
 - Keep signed-out Drive document routes on the shared detail viewer without
   mounting private list/sidebar sources; let document access checks decide visibility.

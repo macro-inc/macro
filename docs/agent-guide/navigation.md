@@ -28,7 +28,7 @@ Home; the `X` or a middle click closes one (the last tab cannot close).
 `Cmd+W` (File > Close Tab) closes the active tab, or the window when it is
 the only tab, as in a browser; `Shift+Cmd+W` also closes the active tab but
 never the window. `Ctrl+Tab` / `Ctrl+Shift+Tab` cycle, as do
-`Shift+Cmd+→` / `Shift+Cmd+←` outside text fields (where they select text);
+`Opt+Cmd+→` / `Opt+Cmd+←`, also from text fields and editors;
 `Cmd+1`–`Cmd+8` jump to that tab and `Cmd+9` to the last. The AI and PSD editors
 keep their own `Cmd+1` and `Cmd+7` while they have focus.
 Labels truncate at about 288px.
@@ -972,10 +972,12 @@ frogs doc Teo shared with me last week” is `type:doc author:teo@… frogs`). R
 parser strips commands or filter clauses. For example, “search messages from
 Julia in #sales about budget” fills **Search for** with `type:channel in:#sales
 from:julia@… budget`, resolving Julia through the people directory, with the
-channel bound to its id as Search openers bind it. Names must resolve uniquely:
-an unresolved one is written as typed (`from:Pat`) and holds the search, with
-“Choose a specific person or channel for Pat”, until **Search for** names
-someone (pick from its people suggestions or type an address). Editing **Search
+channel bound to its id as Search openers bind it. A person's name the
+directory doesn't resolve to one person is written as typed (`from:Pat`) and
+searched: the search resolves it to the people it names. An unresolved channel,
+or an address still being typed in **Search for** (`from:pat@`), holds the
+search with “Choose a specific person or channel for …” until it names
+something. Editing **Search
 for** makes its text the search, operators included, and later predictions
 leave it as typed: an edited search asks for no extraction, so its results and
 submission never wait for one. A sender with no keyword (“search channels for messages from

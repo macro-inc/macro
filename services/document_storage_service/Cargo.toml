@@ -51,6 +51,8 @@ access_requests = { path = "../../crates/access_requests" }
 async-trait = { workspace = true }
 ai_billing = { path = "../../crates/ai_billing" }
 teams = { path = "../../crates/teams", default-features = false, features = ["outbound"] }
+agent_credentials = { path = "../../crates/agent_credentials", features = ["postgres"] }
+team_agents = { path = "../../crates/team_agents", features = ["outbound"] }
 agent_changes = { path = "../../crates/agent_changes", default-features = false, features = ["outbound"] }
 dictation = { path = "../../crates/dictation", features = ["inbound", "outbound"] }
 initiative_description = { path = "../../crates/initiative_description" }

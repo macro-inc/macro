@@ -125,16 +125,22 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   killed (SIGKILL, OOM). The file uses the Logs tab's filter (`RUST_LOG`,
   default `info`); `RUST_LOG=trace` adds per-message ACP traces (direction
   and size only).
-- `src/outbound/stream.rs`: the owner, bound-agent and presence lookups and
-  the event stream's response head each get `ANSWER_TIMEOUT` (10 s), so a
-  stalled request fails instead of holding up trigger processing. A failed
+- `src/outbound/stream.rs`: the owner, bound-agent and presence lookups each
+  get `ANSWER_TIMEOUT` (10 s), so a stalled request fails instead of holding
+  up trigger processing. The event stream's response head gets
+  `STREAM_START_TIMEOUT` (45 s): the gateway can hold a quiet stream's headers
+  until its first keep-alive (20 s after open), so this deadline must stay
+  above the service's keep-alive interval. Keep-alive comments never reset the
+  stall deadline; only heartbeats and events do, so a replica whose consumer
+  stopped is left for one that works. A failed
   bound-agent refresh keeps the open stream and tries again on the next one.
   `src/outbound/agent_session.rs` gives the session create and control calls a
   trigger awaits inline `CALL_TIMEOUT` (60 s).
 - `src/herdr.rs` (`src/herdr/`): native herdr integration — only compiled
   `#[cfg(unix)]`. `src/herdr/cli.rs` picks herdr 0.9 (`herdr`) or herdr-core
   (`hc`, the binary the terminal's `HC_BIN` names; never `PATH`) by
-  environment; both stay supported.
+  environment; both stay supported. The hc launch send omits sender identity
+  so the login shell receives plain input.
 - `src/executable.rs`: `PATH` lookup; every spawn of a bare command name goes
   through `launchable`, which finds Windows `.cmd` shims (`npm`, `npx`) and
   never npm's extensionless shell script beside them. The Claude Code adapter

@@ -129,6 +129,12 @@ child per step, in the computer's setup trace when the image passes
 `MACRO_SETUP_TRACEPARENT`; wakes stay traces of their own. A wake is an
 `agent.wake` span (event, wake id, outcome, cost, turns); each script is an
 `agent.capability_script` span whose context reaches the script's process.
+There, `agent.capability_script.exec` (outcome, and on failure why:
+`type_errors`, `no_main`, `load_failed` or `threw`) has a child for
+building the context (`agent.capability_script.context`) and one for the
+script's type check (`agent.capability_script.check`: passed or type
+errors, and how many), whose `agent.script_checker.build` child is the
+cold start every script pays before its first call.
 A message the screen queues keeps the screen span's `traceparent`, and its
 reply run is a `chat.turn` span in that trace (last message and channel
 ids, DM or thread, messages, how long they waited, `posted` or
@@ -139,7 +145,9 @@ task's schedule keeps; the run that does it is an `agent.task` span in that
 trace (task id, lateness, outcome); any other schedule that wakes the agent
 is an `agent.scheduled_wake`. The agent's Macro SDK clients send the active
 trace context (`traceContext`), through the relay too, so each service's
-`http.request` span joins the trace. That context is the agent's claim;
+`http.request` span joins the trace, and so do its model calls: the wake
+sends its `traceparent` with each (`ANTHROPIC_CUSTOM_HEADERS`), and the
+harness's model gateways adopt it. That context is the agent's claim;
 who the request really was is the service's own finding, on the same span:
 `auth.credential` (`user_api_key` for an agent), `auth.principal_id` (the
 verified account's FusionAuth id) and, for an agent's account,
@@ -197,4 +205,5 @@ The agent's account appears only as a hash.
   left the team still decides; once the creator's account is deleted, the
   team's owner decides. A missing row, an unreachable flag service, or the
   flag off all mean off.
-- `enable-agent-vault`: the secrets capability.
+- `enable-agent-vault`: the secrets capability, with `enable-passwords-v1`.
+  The vault reads both on the agent's creator (or team owner), like the rest.

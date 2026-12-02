@@ -50,6 +50,7 @@ use agent_fold::domain::harness::{ToolFrame, tool_name};
 use agent_fold::domain::model::{Harness, ToolName, ToolStatus};
 use agent_runtime_protocol::domain::action::{MODEL_CONFIG_ID, withholds_content};
 use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
+use agent_runtime_protocol::domain::turn::failure_message;
 use genai_telemetry::messages::{self, MediaSource};
 use genai_telemetry::{
     ContentPolicy, GenAiSpanExt as _, attr, bound_messages, bound_tool_definitions,
@@ -296,7 +297,8 @@ impl GenAiProjector {
                     .is_some_and(|turn| &turn.request_id == id)
                     && let Some(turn) = self.turn.take()
                 {
-                    self.end_turn(turn, Outcome::Refused(&error.message));
+                    let message = failure_message(&error.message, error.data.as_ref());
+                    self.end_turn(turn, Outcome::Refused(&message));
                 }
             }
             RawJsonRpcMessage::Notification(notification)

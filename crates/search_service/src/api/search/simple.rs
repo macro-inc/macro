@@ -51,6 +51,9 @@ pub enum SearchError {
     /// Too many `in:#` channel names in one query
     #[error("a search names at most {0} channels with in:#")]
     TooManyChannelNames(usize),
+    /// Too many people's names after `from:`, `assignee:` or `author:`
+    #[error("a search holds at most {0} distinct names across from:, assignee: and author:")]
+    TooManyPersonNames(usize),
     /// Two `from:` in a search of calls, which can't require two speakers
     #[error("a call search names one speaker with from:; join several with OR")]
     SpeakersDontCombine,
@@ -125,6 +128,7 @@ impl IntoResponse for SearchError {
             | SearchError::TooManyTerms
             | SearchError::OperatorsNeedAWord
             | SearchError::TooManyChannelNames(_)
+            | SearchError::TooManyPersonNames(_)
             | SearchError::SpeakersDontCombine
             | SearchError::TypesDontCombine
             | SearchError::InvalidCursor

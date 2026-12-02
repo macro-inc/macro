@@ -33,8 +33,12 @@ import {
 import { createSearchResultFilter } from '../filters/search-results';
 import { buildSoupSearchRequest } from './search-request';
 
-/** The base query every search starts from, before its operators. */
-const ALL = queryStateFrom(compileSearchQuery(searchFiltersSchema.parse({})));
+/**
+ * The base query every search starts from, before its operators. Read at each
+ * request: the Search preset follows flags that may load later.
+ */
+const searchBase = () =>
+  queryStateFrom(compileSearchQuery(searchFiltersSchema.parse({})));
 
 /**
  * What embedded search browses while it has no word for the search service:
@@ -43,18 +47,18 @@ const ALL = queryStateFrom(compileSearchQuery(searchFiltersSchema.parse({})));
 export function embeddedSearchBrowseInput(
   operators: SearchOperatorFilters | undefined
 ): SoupInitialInput {
-  const all = compileGraphqlFilterTrees(ALL);
+  // As the Search view's feed does, the operators' query joins the base before
+  // compiling: a compiled base shuts every type it names no id for (calendar
+  // events), and joined after compiling, no operator could open them again.
+  const base = searchBase();
   const trees = operators
     ? bothGraphqlFilterTrees(
-        bothGraphqlFilterTrees(
-          all,
-          compileGraphqlFilterTrees(
-            queryStateFrom(searchOperatorQuery(operators))
-          )
+        compileGraphqlFilterTrees(
+          withSearchOperatorQuery(base, searchOperatorQuery(operators))
         ),
         searchOperatorTagFilterTrees(operators)
       )
-    : all;
+    : compileGraphqlFilterTrees(base);
   return soupInputFromTrees(trees, {
     limit: 25,
     sort: { method: 'UPDATED_AT' },
@@ -102,9 +106,9 @@ export function createEmbeddedSearchSource(options: {
   // as filters by id, which it joins with the operators it reads.
   const requestQuery = () => {
     const bound = parts().bound;
-    if (bound.groups.length === 0) return ALL;
+    if (bound.groups.length === 0) return searchBase();
     return withSearchOperatorQuery(
-      ALL,
+      searchBase(),
       searchOperatorQuery(
         searchOperatorFilters(bound, options.operatorLookup())
       )
@@ -120,9 +124,10 @@ export function createEmbeddedSearchSource(options: {
   const matchesIn = (
     kinds: readonly Parameters<typeof createSearchResultFilter>[0][] = []
   ) => {
-    const searchable = createSearchResultFilter('all', ALL);
+    const base = searchBase();
+    const searchable = createSearchResultFilter('all', base);
     const inOperatorTypes = kinds.map((kind) =>
-      createSearchResultFilter(kind, ALL)
+      createSearchResultFilter(kind, base)
     );
     const leftOut = parts().leftOutWords;
     return (entity: EntityData) =>

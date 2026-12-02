@@ -25,7 +25,7 @@ export function PhoneMenuChoice(props: {
       onClick={props.onChoose}
     >
       {props.icon}
-      <span class="min-w-0 flex-1">
+      <span class="min-w-0 flex-1 whitespace-normal">
         <span class="block">{props.label}</span>
         <Show when={props.detail}>
           <span class="block text-xs text-ink-subtle">{props.detail}</span>

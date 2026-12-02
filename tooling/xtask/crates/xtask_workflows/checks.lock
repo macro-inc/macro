@@ -55,6 +55,7 @@ check	check_node_modules_nix.yml	check-linux-node-modules-nix	check Linux node_m
 check	check_node_modules_nix.yml	check-darwin-node-modules-nix	check Darwin node_modules nix
 check	check_tauri_lockfiles.yml	check-tauri-lockfiles	check Tauri lockfiles
 check	check_tauri_lockfiles.yml	check-tauri-vendoring	check Tauri vendoring
+check	check_teammate_runtime_version.yml	check-teammate-runtime-version	teammate runtime version
 check	ci-gate-fork.yml	request	Take a fork's CI request
 check	ci-gate-fork.yml	report	Report a fork's CI result
 check	ci-gate-label.yml	check	Check the label can start PR CI
@@ -188,6 +189,7 @@ check	pr-ci.yml	node-modules-nix/check-darwin-node-modules-nix	node_modules nix 
 check	pr-ci.yml	deploy-nix-sources/check-deploy-nix-sources	Deploy nix sources / check deploy nix sources
 check	pr-ci.yml	tauri-lockfiles/check-tauri-lockfiles	Tauri lockfiles / check Tauri lockfiles
 check	pr-ci.yml	tauri-lockfiles/check-tauri-vendoring	Tauri lockfiles / check Tauri vendoring
+check	pr-ci.yml	teammate-runtime-version/check-teammate-runtime-version	Teammate runtime version / teammate runtime version
 check	pr-ci.yml	desktop/test-linux	Desktop app / Test on Linux
 check	pr-ci.yml	sdk/check-package	SDK / SDK Package Check
 check	pr-ci.yml	observability-aws/validate	Observability AWS layer / Render and validate
@@ -234,6 +236,7 @@ check	reusable_deploy_service.yml	check-migrations	Check ${{ inputs.service-name
 check	reusable_deploy_service.yml	deploy	Deploy ${{ inputs.service-name }}
 check	reusable_preview_service.yml	preview	preview
 check	sdk-check.yml	check-package	SDK Package Check
+check	teammate-runtime-release.yml	release	Publish the teammate runtime release
 check	test_macrod_update.yml	linux	macrod update (linux)
 check	test_macrod_update.yml	macos	macrod update (macos)
 check	test_macrod_update.yml	windows	macrod update (windows)
