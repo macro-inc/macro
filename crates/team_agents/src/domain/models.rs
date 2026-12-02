@@ -112,6 +112,48 @@ pub struct CreateTeamAgent {
     pub voice: Option<VoiceModel>,
 }
 
+/// A team admin's edit of an existing agent: any of its name, picture and
+/// job description, at least one.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateTeamAgent {
+    /// New display name, checked as at invite.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// New profile picture URL (a static file the caller uploaded); `null`
+    /// removes the picture, leaving it out keeps it.
+    #[serde(default, deserialize_with = "present")]
+    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>, required = false))]
+    pub avatar_url: Option<Option<String>>,
+    /// What the agent is now responsible for; may be empty.
+    #[serde(default)]
+    pub job_description: Option<String>,
+}
+
+/// A field that is present, `null` included, as `Some`: with `default`, a
+/// missing one stays `None`.
+fn present<'de, Value, Deserializer>(
+    deserializer: Deserializer,
+) -> Result<Option<Value>, Deserializer::Error>
+where
+    Value: Deserialize<'de>,
+    Deserializer: serde::Deserializer<'de>,
+{
+    Value::deserialize(deserializer).map(Some)
+}
+
+/// An [`UpdateTeamAgent`] whose fields have been checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamAgentProfileChange {
+    /// New display name.
+    pub name: Option<AgentName>,
+    /// New picture, `https://`; `Some(None)` removes it.
+    pub avatar_url: Option<Option<String>>,
+    /// New job description, trimmed; may be empty.
+    pub job_description: Option<String>,
+}
+
 /// An agent's display name: trimmed, 1 to [`MAX_NAME_CHARS`] characters.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentName(String);
@@ -346,6 +388,9 @@ pub enum TeamAgentError {
     /// The avatar is not an HTTPS URL.
     #[error("the avatar must be an https URL")]
     InvalidAvatar,
+    /// An edit that changes nothing.
+    #[error("give a name, picture or job description to change")]
+    NothingToChange,
     /// The path is not a Macro user id.
     #[error("that is not a user id")]
     InvalidAgentId,

@@ -4,6 +4,7 @@ pub mod agent_addresses;
 pub mod agent_connections;
 pub mod agent_mailboxes;
 pub mod agent_model_costs;
+pub mod agent_picture_events;
 pub mod computer_billing;
 pub mod crm_member_access;
 pub mod email_code_signup;
