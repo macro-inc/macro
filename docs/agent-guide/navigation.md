@@ -1378,10 +1378,11 @@ is drafted again. A step whose code still creates a routine inline with
 `macro.routines.create({...})` shows that routine read-only under it (name,
 **Once** / **Repeats**, its prompt) with a note to ask AI to define it as a
 sub-routine.
-Saving a routine that defines sub-routines needs the owner's
+Adding sub-routines to a routine that doesn't define any yet needs the owner's
 `enable-routine-sub-routines` flag (on locally without it); without it the save
 is refused with a note to start follow-up routines with
-`macro.routines.create` instead.
+`macro.routines.create` instead. A routine that already defines sub-routines
+saves its edits either way.
 
 The list's top bar has **Routines** with **All** / **On** tabs (each with a
 count) on the left and **Create routine** and search on the right;
