@@ -8,10 +8,12 @@
  * agent didn't, and hold the git lock from start to push, so no commit or
  * pull of the agent's own runs in between.
  *
- * Applying commits whatever was pending first, so the work tree is clean
- * before the brain's `main.ts` runs and what changed after is the
- * migration's alone; a change outside its `touches` (or under
- * `.migrations/`, or the secrets file) is put back and the migration fails.
+ * Applying commits the library's own pending records and pulls main first,
+ * and refuses while the agent has uncommitted changes in what the migration
+ * touches (the agent commits its own work), so what changes when the
+ * brain's `main.ts` runs is the migration's alone; a change outside its
+ * `touches` (or under `.migrations/`, or the secrets file) is put back and
+ * the migration fails.
  * The change is one commit, "migration NN: <title>" with a
  * `Macro-Migration: N` trailer; the answer is written into the brain's
  * manifest (the record Macro indexes) and committed after it, with the
@@ -273,8 +275,8 @@ const failure = (ran: Ran): string | undefined => {
 };
 
 /**
- * Commits what was pending and pulls main, so what changes next is the
- * migration's alone, and what is read next is the newest.
+ * Commits the library's pending records and pulls main, so what is read
+ * next is the newest.
  */
 const pendingFirst = async (
   repository: Repository,
@@ -282,11 +284,25 @@ const pendingFirst = async (
 ): Promise<void> => {
   const pending = await commitLocked(
     repository,
-    `migration ${folderOf(number)}: commit what was pending`
+    `migration ${folderOf(number)}: the library's records first`
   );
   if (pending === 'commit-failed')
     throw new Error(
-      "can't commit the pending changes first; see the heartbeat log"
+      "can't commit the library's pending records first; see the heartbeat log"
+    );
+};
+
+/** Throws when the agent has uncommitted changes in what the migration touches: they are its own to commit first. */
+const touchedClean = async (
+  repository: Repository,
+  touches: readonly string[]
+): Promise<void> => {
+  const dirty = (await changes(repository))
+    .map(({ path }) => path)
+    .filter((path) => covered(touches, path));
+  if (dirty.length > 0)
+    throw new Error(
+      `commit or undo your changes to ${dirty.join(', ')} first (git's commit), then apply it`
     );
 };
 
@@ -313,6 +329,7 @@ export const apply = (
     const { disk, join, migrations } = context;
     const places = await placesOf(context, number);
     answerable(places);
+    await touchedClean(repository, places.source.manifest.touches);
     await copyIn(context, places);
     const document = documentOf(places);
     const main = join(places.folder, settings.main);

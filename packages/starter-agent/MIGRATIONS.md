@@ -45,6 +45,8 @@ your answer in it (`status`: `applied`, `adapted`, `declined` or `failed`;
 `decided_at`, `decided_by`, `reason`, `commit`) and the `main.ts` that ran.
 That folder is your record of what you did and why, and what Macro reads.
 `applyMigration` commits the change as "migration NN: <title>" and pushes.
+It won't run while you have uncommitted changes in what the migration
+touches: commit or undo them first.
 A run that fails, or changes anything outside `touches`, is undone and
 recorded as `failed`; you can fix your `main.ts` and apply it again. Never
 edit `MIGRATION.md` yourself: only these commands write it.

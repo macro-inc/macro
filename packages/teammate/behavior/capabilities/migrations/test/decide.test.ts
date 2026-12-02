@@ -89,7 +89,7 @@ const changeCommit = async (box: Sandbox): Promise<string> =>
 
 test('apply copies the folder in, runs it, commits the change with its trailer, records it and pushes', async () => {
   const { box, context, catalog } = await brain();
-  // Something the agent was in the middle of: committed first, on its own.
+  // A library record not yet committed: committed first, on its own.
   await box.write(`${box.live}/state/memory/notes.md`, 'busy\n');
   expect((await listMigrations(context)).pending).toMatchObject([
     { number: 1, staged: false, askOwner: true },
@@ -110,7 +110,7 @@ test('apply copies the folder in, runs it, commits the change with its trailer, 
   expect(subjects.slice(0, 3)).toEqual([
     'migration 01: applied',
     'migration 01: config/greeting.json: rename "hello" to "greeting"',
-    'migration 01: commit what was pending',
+    "migration 01: the library's records first",
   ]);
   const change = await changeCommit(box);
   expect(answered.commit).toBe(change);
@@ -149,6 +149,22 @@ test('apply copies the folder in, runs it, commits the change with its trailer, 
   await expect(applyMigration(context, { number: 1 })).rejects.toThrow(
     'already applied'
   );
+});
+
+test('apply refuses while the agent has uncommitted changes in what it touches, and changes nothing', async () => {
+  const { box, context } = await brain();
+  await box.write(`${box.live}/config/greeting.json`, '{"hello": "Hey"}\n');
+
+  await expect(applyMigration(context, { number: 1 })).rejects.toThrow(
+    "commit or undo your changes to config/greeting.json first (git's commit), then apply it"
+  );
+  expect(await box.read(`${box.live}/config/greeting.json`)).toBe(
+    '{"hello": "Hey"}\n'
+  );
+  expect(await box.exists(`${box.live}/.migrations`)).toBe(false);
+  expect((await listMigrations(context)).pending).toMatchObject([
+    { number: 1 },
+  ]);
 });
 
 test('a staged main.ts the agent edits is adapted, and the owner who decided is recorded', async () => {

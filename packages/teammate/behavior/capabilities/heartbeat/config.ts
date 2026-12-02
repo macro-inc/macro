@@ -17,8 +17,14 @@ export const logs = { heartbeat: 'heartbeat', schedules: 'schedules' } as const;
  * git's `commit`.
  */
 export const libraryPaths = {
-  /** The library's own: jobs, the job digests and wakes, each area's own memory and private records. */
-  owned: ['.jobs/', 'state/jobs/', 'state/memory/', 'state/private/'],
+  /** The library's own: jobs, the job digests and wakes, each area's own memory and private records, and the brain migrations it staged or answered. */
+  owned: [
+    '.jobs/',
+    'state/jobs/',
+    'state/memory/',
+    'state/private/',
+    '.migrations/',
+  ],
   /** Inside those, the agent's own: its notes and shared memory. */
   agents: ['state/memory/shared/'],
 } as const;
