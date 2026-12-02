@@ -21,6 +21,7 @@ import {
   type SearchOperatorName,
   type SearchOperatorScope,
   type SearchOperatorType,
+  searchOperatorTypeNamed,
   searchOperatorTypeNames,
   splitSearchTerms,
 } from './search-operators';
@@ -62,6 +63,8 @@ export type SearchOperatorValues = {
   tags: readonly string[];
   inboxes: readonly string[];
   channels: readonly SearchOperatorChannel[];
+  /** The caller's mail labels' names, where a search's fix can offer one. */
+  labels?: readonly string[];
 };
 
 export type SearchOperatorCompletion =
@@ -235,6 +238,74 @@ const typeRows = (typed: string): SearchOperatorCompletion[] =>
     return name ? [valueRow('type', name)] : [];
   });
 
+/** The text before the token being typed. */
+function textBeforeToken(text: string): string {
+  const token = searchTokenAtEnd(text) ?? '';
+  return text.slice(0, text.length - token.length);
+}
+
+/** The `type:` operators written before the token being typed. */
+function typeGroupsBefore(text: string) {
+  return readSearchOperators(
+    splitSearchTerms(textBeforeToken(text))
+  ).groups.filter((group) => group.name === 'type');
+}
+
+/** An operator term as `name:value`, its value unquoted, in any case. */
+function operatorTerm(term: string): string | undefined {
+  const colon = term.indexOf(':');
+  if (colon <= 0) return undefined;
+  return `${term.slice(0, colon)}:${nameAsTyped(term.slice(colon + 1))}`.toLowerCase();
+}
+
+/**
+ * The operators written before the token being typed, each as
+ * `operatorTerm` reads it. These are the terms as written, so a sender Mail
+ * reads in a search of email alone counts too.
+ */
+function operatorTermsBefore(text: string): ReadonlySet<string> {
+  return new Set(
+    splitSearchTerms(textBeforeToken(text)).flatMap((term) => {
+      const read = operatorTerm(term);
+      return read ? [read] : [];
+    })
+  );
+}
+
+/**
+ * Whether the text already has the operator a person or tag row writes.
+ * `from:me` is mail from any of the person's own inboxes, so as a sender it
+ * and those addresses name the same person.
+ */
+function alreadyWritten(
+  insert: string,
+  written: ReadonlySet<string>,
+  inboxes: readonly string[]
+): boolean {
+  const term = operatorTerm(insert);
+  if (!term) return false;
+  if (written.has(term)) return true;
+  if (!term.startsWith('from:')) return false;
+  const own = inboxes.map((inbox) => `from:${inbox.toLowerCase()}`);
+  if (term === 'from:me') return own.some((address) => written.has(address));
+  return own.includes(term) && written.has('from:me');
+}
+
+/**
+ * The kinds and file types the `type:` operators before the token being
+ * typed name, each by any name it takes (`type:meeting` names the calendar).
+ */
+function typesNamed(text: string): ReadonlySet<string> {
+  return new Set(
+    typeGroupsBefore(text).flatMap((group) =>
+      group.values.flatMap((value): string[] => {
+        if (value.kind === 'type') return [value.type];
+        return value.kind === 'file-type' ? [value.fileType] : [];
+      })
+    )
+  );
+}
+
 /**
  * The kinds the `type:` operators before the token being typed narrow the
  * search to, or undefined when they name none: an item has one type, so
@@ -242,19 +313,15 @@ const typeRows = (typed: string): SearchOperatorCompletion[] =>
  * document's.
  */
 function kindsNamed(text: string): ReadonlySet<SearchOperatorType> | undefined {
-  const token = searchTokenAtEnd(text) ?? '';
-  const before = text.slice(0, text.length - token.length);
-  const named = readSearchOperators(splitSearchTerms(before))
-    .groups.filter((group) => group.name === 'type')
-    .map(
-      (group) =>
-        new Set(
-          group.values.flatMap((value): SearchOperatorType[] => {
-            if (value.kind === 'type') return [value.type];
-            return value.kind === 'file-type' ? ['doc'] : [];
-          })
-        )
-    );
+  const named = typeGroupsBefore(text).map(
+    (group) =>
+      new Set(
+        group.values.flatMap((value): SearchOperatorType[] => {
+          if (value.kind === 'type') return [value.type];
+          return value.kind === 'file-type' ? ['doc'] : [];
+        })
+      )
+  );
   if (named.length === 0) return undefined;
   return named.reduce(
     (kinds, next) => new Set([...kinds].filter((kind) => next.has(kind)))
@@ -479,5 +546,23 @@ export function searchOperatorCompletions(
   const whole = (row: SearchOperatorCompletion) =>
     row.insert.toLowerCase() === token.toLowerCase() &&
     !(bindsChannels && row.kind === 'channel' && row.channel.detail);
-  return rows.filter((row) => !whole(row) && offered(row)).slice(0, MAX_ROWS);
+  // A value the search already names adds nothing as another of its
+  // operator: a kind or file type by any of its names, a person or a tag.
+  const types = typesNamed(text);
+  const written = operatorTermsBefore(text);
+  const repeated = (row: SearchOperatorCompletion) =>
+    match(row)
+      .with(
+        { kind: 'value' },
+        ({ insert, text: value }) =>
+          insert.toLowerCase().startsWith('type:') &&
+          types.has(searchOperatorTypeNamed(value) ?? value)
+      )
+      .with({ kind: 'person' }, { kind: 'named' }, { kind: 'tag' }, (picked) =>
+        alreadyWritten(picked.insert, written, values.inboxes)
+      )
+      .otherwise(() => false);
+  return rows
+    .filter((row) => !whole(row) && !repeated(row) && offered(row))
+    .slice(0, MAX_ROWS);
 }

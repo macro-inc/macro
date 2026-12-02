@@ -116,3 +116,23 @@ test('a database grid keeps Shift+Arrow, and a text field keeps its selection ke
   await expect(draft).toHaveValue('oneJ');
   await expectFocused(page, 'l1');
 });
+
+test('a press on a row whose item another split shows gives that split the keyboard', async ({
+  page,
+}) => {
+  await openTwoBesideThree(page, 'list');
+  const list = pane(page, 'list');
+
+  for (const name of ['Open r1 on press', 'Open r1 on click']) {
+    await call(page, `activate('list')`);
+    await list.getByRole('button', { name: 'List row' }).focus();
+    await expectFocused(page, 'list');
+
+    // A real press: the browser focuses the pressed row after its handler.
+    await list.getByRole('button', { name }).click();
+    await expectFocused(page, 'r1');
+    // Still there once the split focus tracker has settled.
+    await page.waitForTimeout(200);
+    await expectFocused(page, 'r1');
+  }
+});

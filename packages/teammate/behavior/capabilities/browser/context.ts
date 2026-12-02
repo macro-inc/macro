@@ -10,6 +10,7 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { type Tab, withTab } from '@macro-inc/muppet/utilities/browser';
 import { type Page, chromium as playwright } from 'playwright-core';
+import { waitForBrowser } from '../../context/desktop-ready.ts';
 import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
 import { screenPorts } from '../screen/context.ts';
@@ -116,17 +117,22 @@ const makePorts = (base: Base): BrowserPorts => {
     },
   };
   const serve = base.serve;
+  // The image may still be starting the browser (see desktop-ready.ts).
+  const ready = () => waitForBrowser(config.endpoint);
   // Checked here too, so attaching is refused however a script reaches it.
   const attach: BrowserPorts['attach'] = async (to) => {
     const refused = refusal(await driving.driver());
     if (refused !== undefined) throw new Error(refused);
+    await ready();
     return connectTo(to);
   };
   const shared = {
     config,
     attach,
-    withTab: <Value>(use: (tab: Tab) => Promise<Value>) =>
-      withTab(config.endpoint, use),
+    withTab: async <Value>(use: (tab: Tab) => Promise<Value>) => {
+      await ready();
+      return withTab(config.endpoint, use);
+    },
     driving,
   };
   if (serve === undefined) {
@@ -161,7 +167,10 @@ const makePorts = (base: Base): BrowserPorts => {
     step(
       {
         driver: driving.driver,
-        session: session.step,
+        session: async (...request: Parameters<typeof session.step>) => {
+          await ready();
+          return session.step(...request);
+        },
         trace: base.trace,
         places,
       },

@@ -12,7 +12,7 @@
 import type { Room } from '@livekit/rtc-node';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
-import type { Trace } from '../../agent/claude.ts';
+import type { Trace } from '../../agent/trace.ts';
 import type { Disk } from '../../context/disk.ts';
 import { ringMs } from './arbiter.ts';
 import { type Brain, type BrainNeeds, uninvitedNote } from './brain.ts';

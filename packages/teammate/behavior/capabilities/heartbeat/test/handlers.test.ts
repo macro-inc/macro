@@ -8,19 +8,22 @@ import {
   memoryStore,
   scheduler,
 } from '@macro-inc/muppet/utilities/schedules';
+import { spanRing } from '@macro-inc/muppet/utilities/telemetry';
 import { budgeted, fileLedger, recordSpend } from '../../../agent/budget.ts';
-import { passthrough, type Trace } from '../../../agent/claude.ts';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { config as makeConfig } from '../../../context/config.ts';
 import { memoryCredentials } from '../../../context/credentials.ts';
 import type { Base } from '../../../context/index.ts';
 import { log as makeLog } from '../../../context/log.ts';
 import type { Ran, Shell } from '../../../context/shell.ts';
 import { state as makeState } from '../../../context/state.ts';
+import { watchedRing } from '../../../context/telemetry.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { heartbeatHandlers } from '../../../events/handlers/heartbeat.ts';
 import { logs, paths } from '../config.ts';
 import type { HeartbeatContext } from '../context.ts';
 import { heartbeatCapabilities } from '../index.ts';
+import { lateRequest } from '../prompt.ts';
 import { tick } from '../schedules.ts';
 
 const root = '/agent';
@@ -77,6 +80,7 @@ const setup = (trace: Trace = passthrough) => {
     disk,
     files: disk,
     clock,
+    ring: watchedRing(spanRing({ clock }), () => undefined),
     shell,
     credentials: memoryCredentials(),
     log: makeLog({ directory: state.log('agent'), join, disk, clock }),
@@ -140,6 +144,10 @@ const setup = (trace: Trace = passthrough) => {
     .decorate(base)
     .decorate({ agent, schedules, heartbeat })
     .decorate({
+      jobs: { list: async () => ({ digests: [], invalid: [] }) },
+      commits: { failingSince: () => undefined },
+    })
+    .decorate({
       chat: {
         dm: async (userId: string, text: string) => {
           sent.push(`${userId}: ${text}`);
@@ -170,11 +178,15 @@ const setup = (trace: Trace = passthrough) => {
     for (let turn = 0; turn < 50; turn += 1)
       await new Promise<void>((resolve) => setImmediate(resolve));
   };
-  const fire = async (name: string, data?: Fired['data']): Promise<void> => {
+  const fire = async (
+    name: string,
+    data?: Fired['data'],
+    when: Pick<Fired, 'due' | 'late'> = { due: '2026-11-09T15:00:00Z' }
+  ): Promise<void> => {
     await settle();
     await firings.push({
       name,
-      due: '2026-11-09T15:00:00Z',
+      ...when,
       ...(data === undefined ? {} : { data }),
     });
   };
@@ -354,6 +366,35 @@ test('schedules that say what they do: a line to the owner, a wake, a watch; oth
   box.wakes[0]?.end({ kind: 'done', reply: '' });
   await box.settle();
   expect(box.commits().at(-1)).toBe('standing: ok');
+  await box.stop();
+});
+
+test('a schedule that fired late says so, and how late, in its wake or its line', async () => {
+  const box = setup();
+  await box.schedules.set('remind', { at: '2026-11-09T11:40:00Z' });
+  await box.schedules.set('nudge', { at: '2026-11-09T11:40:00Z' });
+  const late = { due: '2026-11-09T11:40:00Z', late: true } as const;
+
+  await box.fire('remind', { wake: 'call the dentist' }, late);
+  await box.fire('nudge', { dmOwner: 'the twilio thing' }, late);
+  await box.settle();
+  expect(box.wakes.map(({ request }) => request)).toEqual([
+    lateRequest({
+      request: 'call the dentist',
+      due: '2026-11-09T11:40:00Z',
+      now: Temporal.Instant.from('2026-11-09T15:00:00Z'),
+    }),
+  ]);
+  expect(box.wakes[0]?.request).toContain(
+    'It was due at 2026-11-09T11:40:00Z, and it is 2026-11-09T15:00:00Z now: 3h20m late'
+  );
+  expect(box.sent).toEqual([
+    `${owner}: (Late: this was due at 2026-11-09T11:40:00Z, 3h20m ago.)\n\nthe twilio thing`,
+  ]);
+  expect(await box.logged(logs.schedules)).toContainEqual(
+    expect.objectContaining({ name: 'remind', late: true })
+  );
+  box.wakes[0]?.end({ kind: 'done', reply: '' });
   await box.stop();
 });
 

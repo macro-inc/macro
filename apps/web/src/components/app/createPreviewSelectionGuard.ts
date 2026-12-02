@@ -25,6 +25,12 @@ export type PreviewYieldOptions = {
    * pane's editor.
    */
   focus?: boolean;
+  /**
+   * Leave this pane active instead of bringing forward the pane that already
+   * shows the selection: the list stays the active split, so its keys keep
+   * working while focus stays in it.
+   */
+  keepActive?: boolean;
 };
 
 type SelectPreview = (
@@ -75,6 +81,7 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
     show: () => void,
     options: PreviewYieldOptions = {}
   ) => {
+    if (options.keepActive) return;
     show();
     if (options.focus && !isTouchDevice()) manager.returnFocus();
   };
