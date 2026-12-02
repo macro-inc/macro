@@ -1,0 +1,37 @@
+apps/web/src/lib/core/component/AI/constant/model-channels.ts
+  s_95990048167d90::t_759a195215574a 35-38,45-47,86-87,181
+apps/web/src/lib/core/component/AI/constant/model-label.ts
+  s_95990048167d90::t_759a195215574a 54-55,61
+apps/web/src/features/agents-view/views/agent-model-picker.tsx
+  s_95990048167d90::t_759a195215574a 54-61,72
+apps/web/src/lib/core/component/AI/constant/model-channels.test.ts
+  s_95990048167d90::t_759a195215574a 27,52
+apps/web/src/features/agents-view/primitives/kept-agent-model.ts
+  s_cd396360d75c69::t_f2ebb945bfb427 19-20,22,27-32
+apps/web/src/features/universal-input/actions.ts
+  s_cd396360d75c69::t_83d336532f0439 25,208-212,278-285,377
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "915b06de92e3133192caf1137658c1193db76c68",
+  "prompts": {},
+  "sessions": {
+    "s_95990048167d90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8aa08d4-d98f-408f-a3ad-d1f890f29bbb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_cd396360d75c69": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d861462-2da2-4ef8-aa26-143399b0c2d3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
