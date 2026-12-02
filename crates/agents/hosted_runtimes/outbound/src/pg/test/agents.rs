@@ -131,6 +131,9 @@ async fn the_purchase_trace_records_only_the_agent_computer_insert_commit(pool: 
         .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
 
     async {
+        // Parallel tests reach the phase span with no subscriber and can leave
+        // its callsite cached as disabled; recompute it under this one.
+        tracing::callsite::rebuild_interest_cache();
         bought(&repo, 2).await;
         let inserted = repo
             .convert_reservation(reservation.id, active(1), now())
