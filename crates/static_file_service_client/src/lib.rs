@@ -1,6 +1,7 @@
 pub mod delete_file;
 pub mod get_file;
 pub mod put_file;
+pub mod read_range;
 
 pub static INTERNAL_ACCESS_HEADER: &str = "x-internal-auth-key";
 /// Names the user an internal request acts for; the service records them as
