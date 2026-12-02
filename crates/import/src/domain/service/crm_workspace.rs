@@ -24,8 +24,9 @@ use crate::domain::models::{
 };
 use crate::domain::ports::{
     CanonicalImportRepo, CrmCreateRequest, CrmCreated, CrmImportWriter, CrmRecordKind,
-    CrmRequested, DealOutcome, EntityCreator, ImportError, ImportRepo, NewCrmContact, NewDealEntry,
-    NotionPlanRepo, NotionRunRepo, Result, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    CrmRequested, DealOutcome, EntityCreator, HeldClaim, ImportError, ImportRepo, NewCrmContact,
+    NewDealEntry, NotionPlanRepo, NotionRunRepo, Result, SlackWorkspaceSource, WorkspaceWriter,
+    WrittenObjects,
 };
 
 pub(in crate::domain::service) mod plan;
@@ -497,6 +498,13 @@ where
             TeamClaim::Waiting { .. } => return Ok((None, WriteOutcome::Waiting)),
             TeamClaim::Held | TeamClaim::Free => {}
         }
+        // Every ledger update below holds only while this write still holds
+        // the claim and its run's lease: a teammate who took the claim over
+        // finishes the object alone, and this write files nothing under it.
+        let held = HeldClaim {
+            team,
+            worker: self.jobs.instance,
+        };
         // A record created before a crash is reused, never created again.
         let (id, outcome) = match known.earlier.get(&row.id).copied() {
             Some(id) => (id, WriteOutcome::Journaled),
@@ -511,30 +519,38 @@ where
                 let (id, outcome) = self
                     .find_or_create(user, &meta, &link(row, &meta), request, known, writer)
                     .await?;
-                if outcome.own() {
-                    self.repo
-                        .record_written(
+                if outcome.own()
+                    && !self
+                        .repo
+                        .record_held_written(
                             user,
-                            &[WrittenObject::own(row.id, WrittenKind::CrmRecord, id)],
+                            &WrittenObject::own(row.id, WrittenKind::CrmRecord, id),
+                            held,
                         )
-                        .await?;
+                        .await?
+                {
+                    return Ok((None, WriteOutcome::FencedOut));
                 }
                 (id, outcome)
             }
         };
-        // The record stays journaled when its row left importing meanwhile,
-        // so a later write reconciles it; this one does not file under it.
+        // The record stays journaled when its row left importing meanwhile
+        // or the claim was lost, so a later write reconciles it; this one
+        // does not file under it.
         let marked = self
             .repo
-            .mark_imported(
+            .mark_held_imported(
                 user,
                 row.id,
                 &id.to_string(),
                 meta.object.entity_type(),
-                Some(team),
+                held,
             )
             .await?;
-        Ok((marked.map(|_| id), outcome))
+        match marked {
+            Some(_) => Ok((Some(id), outcome)),
+            None => Ok((None, WriteOutcome::FencedOut)),
+        }
     }
 
     /// The CRM record `key` became. One a teammate's write linked after this
@@ -941,6 +957,9 @@ enum WriteOutcome {
     Linked,
     /// Waiting on a teammate's write of it.
     Waiting,
+    /// Left importing: the row left `importing`, a teammate took its claim
+    /// over, or the run's lease lapsed, so this write filed nothing.
+    FencedOut,
 }
 
 impl WriteOutcome {

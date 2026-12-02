@@ -152,6 +152,26 @@ impl NotionPlanRepo for Recorder {
         unreachable!("recording a scan never claims objects")
     }
 
+    async fn record_held_written(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: &crate::domain::models::WrittenObject,
+        _: crate::domain::ports::HeldClaim,
+    ) -> Result<bool> {
+        unreachable!("recording a scan never writes objects")
+    }
+
+    async fn mark_held_imported(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: &str,
+        _: &str,
+        _: crate::domain::ports::HeldClaim,
+    ) -> Result<Option<ImportEntity>> {
+        unreachable!("recording a scan never writes objects")
+    }
+
     async fn wait_on(&self, _: &MacroUserIdStr<'static>, _: Uuid, _: Uuid) -> Result<bool> {
         unreachable!("recording a scan never waits")
     }

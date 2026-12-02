@@ -8,12 +8,15 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::{ImportEntityDbRow, PgImportRepo, decode_error_kind, run_status_strings};
-use crate::domain::models::{ImportEntity, ImportSource, RunStatus, ScanCounts, TeamClaim};
+use crate::domain::models::{
+    ImportEntity, ImportSource, RunStatus, ScanCounts, TeamClaim, WrittenObject,
+};
 use crate::domain::ports::{
-    ImportError, NotionPlanRepo, PlanRow, Result, ReviewedApproval, UnreviewableRun,
+    HeldClaim, ImportError, NotionPlanRepo, PlanRow, Result, ReviewedApproval, UnreviewableRun,
 };
 use std::str::FromStr;
 
+mod held;
 #[cfg(test)]
 mod test;
 
@@ -785,6 +788,36 @@ impl NotionPlanRepo for PgImportRepo {
                 Err(error) => return Err(error.into()),
             }
         }
+    }
+
+    #[tracing::instrument(skip(self, user, object), fields(import_id = %object.import_id), err)]
+    async fn record_held_written(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        object: &WrittenObject,
+        held: HeldClaim,
+    ) -> Result<bool> {
+        self.record_held(user, object, held).await
+    }
+
+    #[tracing::instrument(skip(self, user), err)]
+    async fn mark_held_imported(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        entity_id: &str,
+        entity_type: &str,
+        held: HeldClaim,
+    ) -> Result<Option<ImportEntity>> {
+        self.finish_importing(
+            user,
+            id,
+            entity_id,
+            entity_type,
+            Some(held.team),
+            Some(held),
+        )
+        .await
     }
 
     #[tracing::instrument(skip(self, user), err)]

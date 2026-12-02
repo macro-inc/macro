@@ -905,6 +905,18 @@ impl ImportVisibility {
     }
 }
 
+/// A team object's claim as one write holds it: the team, and the lease
+/// owner (the worker id [`NotionRunRepo::take_run`] took the run with). A
+/// teammate taking the claim over, or the run's lease lapsing, fences that
+/// write out of the row's ledger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldClaim {
+    /// The team whose claim the row holds.
+    pub team: Uuid,
+    /// The worker holding the run's lease.
+    pub worker: Uuid,
+}
+
 /// The physical app entity recorded by an import generation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportedTarget {
@@ -1300,6 +1312,32 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         team_id: Uuid,
         claim: bool,
     ) -> impl Future<Output = Result<TeamClaim>> + Send;
+
+    /// [`WrittenObjects::record_written`] for one object of a row whose team
+    /// claim `held` names: recorded only while the row is still `importing`,
+    /// still holds that claim, and the writer's run still holds a live lease
+    /// for `held.worker`, all in one statement. Returns whether the claim
+    /// held; a writer whose claim was taken over, or whose lease lapsed,
+    /// records nothing.
+    fn record_held_written(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        object: &WrittenObject,
+        held: HeldClaim,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// [`ImportRepo::mark_imported`] for a row whose team claim `held`
+    /// names, fenced as [`Self::record_held_written`] is: the team claim is
+    /// kept, never restored, and `None` comes back, as for a row that left
+    /// `importing`, when the claim or the lease no longer holds.
+    fn mark_held_imported(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        entity_id: &str,
+        entity_type: &str,
+        held: HeldClaim,
+    ) -> impl Future<Output = Result<Option<ImportEntity>>> + Send;
 
     /// Make the user's `importing` row `import_id` wait on the teammate's row
     /// `holder`, which links it once `holder` is imported. Returns `false`

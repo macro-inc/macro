@@ -667,7 +667,7 @@ company, contact, deal entry) carries a `CrmCreateRequest`: the team and
 changing the source spelling, key format or derivation strands every receipt).
 `write_crm_object` (span `import.crm.write_object`, with `request_id` and
 `outcome`: created, replayed, resumed, matched, journaled, linked, waiting,
-unavailable or failed, carried from CRM through `CrmCreated`; a failure
+fenced_out, unavailable or failed, carried from CRM through `CrmCreated`; a failure
 records only its kind) asks CRM what the request made
 before any natural key, so a record the request made is found again even
 after a merge, a rename or a moved address; an unfinished contact is finished
@@ -676,5 +676,12 @@ longer visible) fails the object (`CrmRecordUnavailable`) and is never made
 again; a user whose team is no longer the one captured when the write
 started (the plan itself is staged against the roster and does not carry
 the team yet) gets `ImportError::CrmTeamChanged` and nothing is written.
+A held object's `CrmRecord` marker and its finish go through
+`record_held_written` and `mark_held_imported` with a `HeldClaim` (the team and
+the process's lease owner, `WorkspaceJobs::instance`): each statement checks
+that the row still holds the team claim and the run still holds a live lease
+for that worker, and never restores the claim. A write fenced out by a
+teammate's takeover or a lapsed lease leaves the row importing (`fenced_out`)
+and files nothing; the teammate's write replays the same request.
 CRM keeps the receipts forever (`crates/crm/AGENTS.md`). Deleted CRM copies
 whose marker was recorded are not re-imported (their targets read as live).

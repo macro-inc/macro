@@ -498,46 +498,8 @@ impl ImportRepo for PgImportRepo {
         entity_type: &str,
         team_id: Option<Uuid>,
     ) -> Result<Option<ImportEntity>> {
-        let mut transaction = self.pool.begin().await?;
-        let row = sqlx::query_as!(
-            ImportEntityDbRow,
-            r#"
-            UPDATE import_entity
-            SET status = 'imported', entity_id = $3, entity_type = $4,
-                team_id = COALESCE($5, team_id), waiting_on = NULL,
-                last_error = NULL, updated_at = NOW()
-            WHERE user_id = $1 AND id = $2 AND status = 'importing'
-            RETURNING id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,
-                      initiator, metadata, entity_id, entity_type, last_error, waiting_on, created_at,
-                      updated_at
-            "#,
-            user.as_ref(),
-            id,
-            entity_id,
-            entity_type,
-            team_id,
-        )
-        .fetch_optional(&mut *transaction)
-        .await?;
-        if row.is_some() {
-            // Its own statement, so it sees waiters that committed while the
-            // update above waited for their lock on this row.
-            sqlx::query!(
-                r#"
-                UPDATE import_entity
-                SET status = 'imported', entity_id = $2, entity_type = $3, waiting_on = NULL,
-                    last_error = NULL, updated_at = NOW()
-                WHERE waiting_on = $1 AND status = 'importing'
-                "#,
-                id,
-                entity_id,
-                entity_type,
-            )
-            .execute(&mut *transaction)
-            .await?;
-        }
-        transaction.commit().await?;
-        row.map(ImportEntity::try_from).transpose()
+        self.finish_importing(user, id, entity_id, entity_type, team_id, None)
+            .await
     }
 
     #[tracing::instrument(skip(self, user), err)]
