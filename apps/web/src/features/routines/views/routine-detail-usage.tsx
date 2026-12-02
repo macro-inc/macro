@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { usePending } from '@app/observability/flow';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import ChartBarIcon from '@icon/system/regular/chart-bar.svg';
 import type {
@@ -82,6 +83,17 @@ export function createDetailUsage(
 ): DetailUsage {
   const month = usage.summary(() => '30d');
   const chosen = usage.summary(inputs.window);
+  // Phases of the routine view's load: the Overview's 30 days, and the
+  // summary while it is open (a new window while the view loads, too).
+  usePending(
+    'routine.usage.month',
+    () => !usage.unit() || month().status === 'pending'
+  );
+  usePending(
+    'routine.usage.summary',
+    () => inputs.summaryOpen() && chosen().status === 'pending',
+    { 'usage.window': inputs.window() }
+  );
   const runText = (read: UsageRead<RunUsage>) => {
     const unit = usage.unit();
     if (!unit || read.status !== 'ready') return undefined;

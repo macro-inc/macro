@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { usePending } from '@app/observability/flow';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type Accessor, createMemo, type JSX } from 'solid-js';
@@ -50,6 +51,19 @@ export function RoutinesListView(props: {
     { equals: (a, b) => a.join() === b.join() }
   );
   const usage = createMemo(() => props.createUsage?.(ownedIds));
+  // A phase of the list view's load: what the listed routines spent.
+  usePending(
+    'routines.usage',
+    () => {
+      const read = usage();
+      if (!read) return false;
+      return (
+        !read.unit() ||
+        ownedIds().some((id) => read.routine(id).status === 'pending')
+      );
+    },
+    { 'routine.count': ownedIds().length }
+  );
   const usageOf = (id: string) => {
     const read = usage();
     const unit = read?.unit();
