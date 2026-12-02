@@ -16,9 +16,9 @@ use embedding::{
 use uuid::Uuid;
 
 use super::{TaskDedupConfig, TaskDedupService};
-use crate::EmbeddingMarkdown;
 use crate::models::{JudgeResult, NewTask, TaskDedupError, TaskDuplicate, TaskSearchParameters};
 use crate::ports::{TaskDedupNotifier, TaskDuplicateJudge, TaskMatchRepo};
+use lexical_client::parse_markdown::EmbeddingMarkdown;
 
 /// Small embedding width so mock vectors stay tiny.
 const DIMS: usize = 4;

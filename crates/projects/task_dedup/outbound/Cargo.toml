@@ -25,4 +25,5 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+lexical_client = { workspace = true }
 macro_db_migrator = { workspace = true }

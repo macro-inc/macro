@@ -8,12 +8,12 @@
 /// The domain: models, ports and services. No I/O (`task_dedup_core`).
 pub use task_dedup_core as domain;
 
+/// The labeled corpus schema the semantic evaluation runs against
+/// (`task_dedup_core::eval`).
 pub use task_dedup_core::eval;
 
 /// The outbound adapters behind the core's ports: storage, queues and external clients (`task_dedup_outbound`).
 pub use task_dedup_outbound as outbound;
-
-use embedding::embedding_provider::openai::{DIMS, TextEmbedding3Small};
 
 pub use domain::models::{
     JudgeResult, NewTask, TaskDedupError, TaskDuplicate, TaskSearchParameters, TaskSimilarityResult,
@@ -27,13 +27,5 @@ pub use domain::service::{TaskDedupConfig, TaskDedupService};
 /// client-trusted wrapper, so wrong-format bodies cannot reach the embedder.
 pub use lexical_client::parse_markdown::EmbeddingMarkdown;
 
-use outbound::cohere::CohereReranker;
-
-use outbound::postgres::PgTaskVectorDb;
-
-/// The production task-dedup service: OpenAI `text-embedding-3-small` embeddings,
-/// a Postgres/pgvector store, and the Cohere reranker. Consumers depend on this
-/// concrete type so the generic [`TaskDedupService`] parameters do not leak into
-/// axum state and handler signatures.
-pub type PgTaskDedupService =
-    TaskDedupService<DIMS, TextEmbedding3Small, PgTaskVectorDb, CohereReranker>;
+/// The production task-dedup service (`task_dedup_outbound::PgTaskDedupService`).
+pub use outbound::PgTaskDedupService;

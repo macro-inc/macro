@@ -290,7 +290,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
             judge_reason,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(())
     }
 
@@ -327,7 +328,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
             document_ids,
         )
         .fetch_all(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
 
         Ok(rows.into_iter().map(|row| row.document_id).collect())
     }
@@ -355,7 +357,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
             limit,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(())
     }
 
@@ -393,7 +396,7 @@ impl TaskMatchRepo for PgTaskMatchRepo {
             &closed_status_option_ids(),
         )
         .fetch_all(&self.pool)
-        .await?;
+        .await.map_err(map_sqlx_error)?;
 
         Ok(rows
             .into_iter()
@@ -428,7 +431,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
             dismissed_by,
         )
         .execute(&self.pool)
-        .await?
+        .await
+        .map_err(map_sqlx_error)?
         .rows_affected();
 
         Ok(rows > 0)
@@ -452,7 +456,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
             document_id,
         )
         .fetch_one(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
 
         Ok(exists.unwrap_or(false))
     }
@@ -467,7 +472,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
             match_id,
         )
         .fetch_optional(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
 
         Ok(row
             .map(|row| vec![row.task_id, row.duplicate_task_id])
@@ -484,7 +490,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
             match_id,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(())
     }
 
@@ -505,7 +512,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
             document_ids,
         )
         .fetch_all(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
 
         Ok(rows.into_iter().map(|row| (row.id, row.name)).collect())
     }
@@ -565,11 +573,9 @@ fn search_key_static(key: &str) -> Option<&'static str> {
     }
 }
 
-// The domain error stays sqlx-free; this adapter owns the mapping so `?`
-// works on sqlx results throughout the crate's outbound code. The raw sqlx
-// error travels inside the report.
-impl From<sqlx::Error> for TaskDedupError {
-    fn from(e: sqlx::Error) -> Self {
-        Self::Storage(rootcause::report!(e).into_dynamic())
-    }
+// The domain error stays sqlx-free; this adapter maps sqlx errors into it
+// throughout the crate's outbound code. The raw sqlx error travels inside the
+// report.
+pub(crate) fn map_sqlx_error(e: sqlx::Error) -> TaskDedupError {
+    TaskDedupError::Storage(rootcause::report!(e).into_dynamic())
 }

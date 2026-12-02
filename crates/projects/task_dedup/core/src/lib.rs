@@ -8,8 +8,9 @@
 //!
 //! Domain model, ports, and service for task duplicate detection.
 
+/// The labeled corpus schema the semantic evaluation of duplicate detection
+/// runs against.
+pub mod eval;
 pub mod models;
 pub mod ports;
 pub mod service;
-
-pub mod eval;

@@ -31,6 +31,7 @@ backfill = [
 default = ["backfill"]
 
 [dependencies]
+tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 agent_loop = { workspace = true }
 ai_usage = { workspace = true }
@@ -58,3 +59,7 @@ macro_db_migrator = { workspace = true }
 macro_env_var = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 uuid = { workspace = true }
+
+[package.metadata.cargo-shear]
+# The bins' `macro_env_var` macros expand to `#[tracing::instrument]`.
+ignored = ["tracing"]
