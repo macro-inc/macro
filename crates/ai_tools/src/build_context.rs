@@ -446,6 +446,8 @@ pub async fn build_tool_service_context_from_env(
             pool.clone(),
         )),
         macro_event_broker: macro_event_broker.clone(),
+        // The sharing tool's changes name the viewers they left out.
+        audience: Some(entity_access_service.clone()),
     };
 
     let document_tool_context = DocumentToolContext::new(

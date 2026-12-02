@@ -309,7 +309,15 @@ pub(crate) fn normalized_document_event(
         });
     }
 
-    let broker_envelope = serde_json::to_value(event)?;
+    let mut broker_envelope = serde_json::to_value(event)?;
+    // Who a sharing change left out routes realtime removals; it is not part
+    // of what a subscriber is told about the document.
+    if let Some(metadata) = broker_envelope
+        .get_mut("metadata")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        metadata.remove("lost_access");
+    }
     Ok(Some(normalized_event(
         event.event_id,
         event.schema_version,

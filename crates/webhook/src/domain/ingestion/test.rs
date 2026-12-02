@@ -585,6 +585,7 @@ fn document_event_cases() -> Vec<EventCase> {
                     project_id: None,
                     file_type: None,
                     share_permission_updated: false,
+                    lost_access: Vec::new(),
                 }),
                 2,
             )),
@@ -1363,6 +1364,40 @@ async fn fans_out_exact_envelope_once_per_personal_and_team_webhook() {
         assert_eq!(message.event.broker_envelope, expected_envelope);
         assert_eq!(message.event.entity_id, COPIED_DOCUMENT_ID);
     }
+}
+
+#[tokio::test]
+async fn an_unshared_document_update_does_not_tell_subscribers_who_was_left_out() {
+    let event = Event::new(DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        appearance_change: None,
+        document_id: DOCUMENT_ID.to_string(),
+        owner: Owner::User(user_id("macro|owner@example.com")),
+        actor_user_id: Some(user_id("macro|owner@example.com")),
+        actor: None,
+        on_behalf_of: None,
+        document_name: None,
+        previous_project_id: None,
+        project_id: None,
+        file_type: None,
+        share_permission_updated: true,
+        lost_access: vec![user_id("macro|former@example.com")],
+    }));
+    let access = MockAccessService::with_users(vec![user_id(PERSONAL_WORKSPACE_ID)]);
+    let repository = MockRepository::new(
+        vec![PERSONAL_WORKSPACE_ID.to_string()],
+        vec![webhook("wh_personal", PERSONAL_WORKSPACE_ID)],
+    );
+    let enqueuer = MockEnqueuer::default();
+
+    service(access, repository, enqueuer.clone())
+        .ingest_document_event(event)
+        .await
+        .expect("fan-out succeeds");
+
+    let messages = lock(&enqueuer.state);
+    let metadata = &messages.attempted_messages[0].event.broker_envelope["metadata"];
+    assert_eq!(metadata["share_permission_updated"], true);
+    assert!(metadata.get("lost_access").is_none());
 }
 
 #[tokio::test]
