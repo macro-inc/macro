@@ -196,6 +196,20 @@ in
             pkgs.gnugrep
           ];
         } "bash ${./files}/test-start-agent.sh && touch $out";
+        # The image's pinned runtime (not this tree's, which the VM test
+        # boots) reads agent.json as the harness seeds it from this tree's
+        # starter, as the model migration leaves it, and with a key a newer
+        # harness adds.
+        macro-box-image-runtime-settings =
+          pkgs.runCommand "macro-box-image-runtime-settings" { }
+            ''
+              export HOME=$TMPDIR
+              ${lib.getExe (import ./_agent-bun.nix { inherit pkgs; })} \
+                ${./files/test-image-runtime-settings.ts} \
+                ${agentContainer.config.macro.box.agent.runtime}/node_modules/@macro-inc/teammate \
+                ${../../packages/starter-agent}
+              touch $out
+            '';
         macro-box-agent-xgate = pkgs.runCommand "macro-box-agent-xgate" {
           nativeBuildInputs = [ pkgs.python3 ];
         } "python3 -I ${./files}/test-macro-agent-xgate.py ${./files}/macro-agent-xgate.py && touch $out";

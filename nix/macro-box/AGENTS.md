@@ -73,8 +73,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `macro-agent-runtime-phase=<phase>:start|end` lines for the controller's
   phase spans; its `macro-agent-runtime-result=` line stays last: 0
   applied, 1 refused, 2 rolled back, 3 rollback failed, 5 busy (the drain
-  timed out, a pause, restart, land or commit is in progress, or the agent is
-  frozen: retried later), 6 incompatible (the repository's behavior fails
+  timed out, or a restart, land or commit is in progress: retried later),
+  6 incompatible (the repository's behavior fails
   the bundle's revision checks). 5 and 6 come before the swap and change
   nothing; the submit unit's `SuccessExitStatus` lists every terminal code.
   The launcher preloads Muppet's `host/maintenance.ts` when present in the
@@ -741,8 +741,8 @@ existing credentials: no new pairing and no Claude login.
   (`builtins.getFlake "github:macro-inc/macro/<sourceSha>"`): the
   repository is public, so no credentials are needed, and the first
   evaluation on a machine downloads that commit's source once (~500 MB in
-  the store). `version` is `null` while the pin is a `main` commit that was
-  never released (the first pin predates the first release). A released
+  the store). `version` is `null` only for a `main` commit that was never
+  released. A released
   pin also ships `identity` (`<sourceSha>:<digest>`, linked beside the
   release's files), so the updater answers the rollout's request for that
   release as already ready on a computer still on its image; an unreleased
@@ -805,6 +805,13 @@ existing credentials: no new pairing and no Claude login.
 - `nix build .#checks.x86_64-linux.macro-box-claude-wrapper` runs
   `files/claude-wrapper` against a fake claude: no credential, a credential,
   an unreadable one and one without a token.
+- `nix build .#checks.x86_64-linux.macro-box-image-runtime-settings` loads
+  the pinned image runtime (the VM test boots this tree's instead) and has it
+  read `agent.json` the way its start does
+  (`files/test-image-runtime-settings.ts`): rendered from this tree's
+  starter as `crates/agent_git` seeds a new teammate, without `model` and
+  `thinking` as the model migration leaves it, and with a key a newer
+  harness added. Run it after bumping the pin.
 - `nix build .#checks.x86_64-linux.macro-box-boot` runs
   `files/test-start-agent.sh`: start-agent's lock adoption, rollback and
   muppet API check (the code's `muppetApi` against the image's `apiLevel`), and
