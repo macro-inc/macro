@@ -122,10 +122,10 @@ all lists. This includes check runs, submitted reviews, head pushes
 (`pull_request.synchronize`), merge, close, and reopen. GraphQL Soup owns list
 membership and pending-page reconciliation. The existing
 `github_pull_request_updated` gateway message keeps matching cached REST PR
-records current. Loaded Soup rows observe only their PR's cached metadata, so
-one PR update does not reproject unrelated rows; older page responses cannot
-replace a newer `updatedAt`. Only matching open PR details and mergeability
-batches refresh; unrelated lists and details stay untouched.
+records and mention/chip caches current and fences older in-flight Soup responses.
+Soup subscription records, not client metadata overlays, update loaded rows.
+Only matching open PR details and mergeability batches refresh; unrelated lists
+and details stay untouched.
 
 Reviews items include the latest review per reviewer, the aggregate review
 decision, and requested reviewers' stable GitHub IDs (compare with the linked

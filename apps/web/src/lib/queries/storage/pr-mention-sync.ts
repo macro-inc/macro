@@ -1,3 +1,4 @@
+import { recordExternalWrite } from '@graphql-cache/exchange/external-writes';
 import {
   currentQueryAccount,
   isCurrentQueryAccount,
@@ -8,6 +9,7 @@ import type {
   StoredGithubPullRequest,
 } from '@service-storage/generated/schemas';
 import { getForeignEntityResponse } from '@service-storage/generated/zod';
+import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import { hashKey } from '@tanstack/solid-query';
 import { z } from 'zod';
 import {
@@ -45,8 +47,10 @@ export async function handlePullRequestUpdated(
   if (current && Date.parse(current.updatedAt) > Date.parse(entity.updatedAt))
     return;
 
-  // GraphQL Soup projects the pushed record over loaded rows; only separate
-  // detail and live-conflict queries need revalidation.
+  // Soup subscriptions own list metadata. Fence older page responses before
+  // awaiting the separate mention, detail, and live-conflict cache updates.
+  const host = getGraphqlSoupCacheHost();
+  if (host) recordExternalWrite(host, ['GraphqlSoupForeignEntity']);
   const githubKey = entity.foreignEntityId.toLowerCase();
   const detailKeys = queryClient
     .getQueriesData<PrDetailCacheIdentity>({
