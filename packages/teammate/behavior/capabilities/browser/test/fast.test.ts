@@ -235,6 +235,22 @@ test('an observation sees a human check, and its fingerprint follows values', ()
   ).toBe(true);
 });
 
+test('text and a human check below the viewport don’t count as seen', () => {
+  const seen = observe({
+    url: 'https://x.test/',
+    title: 'X',
+    viewport,
+    secrets: [],
+    snapshot: `- paragraph [ref=e1] [box=0,1500,300,20]:
+  - text: Saved
+- paragraph [ref=e2] [box=0,10,300,20]:
+  - text: Draft
+- iframe "reCAPTCHA" [ref=e3] [box=0,1600,300,60]`,
+  });
+  expect(seen.text).toBe('Draft');
+  expect(seen.challenge).toBe(false);
+});
+
 /** A scripted browser and models for the loop: each observation in turn, and the answers to give. */
 const scripted = ({
   pages,
