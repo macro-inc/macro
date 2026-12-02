@@ -23,6 +23,7 @@ import {
   type Digest,
   finalOf,
   finished,
+  type Priority,
   queuePosition,
   type Report,
   reported,
@@ -234,7 +235,7 @@ export const doLater = async (
     readonly channelId?: string;
     readonly root?: string;
     readonly ack?: string;
-    readonly priority?: 'urgent' | 'high' | 'normal' | 'low';
+    readonly priority?: Priority;
     readonly computer?: boolean;
   }
 ): Promise<{ readonly id: string; readonly ack: Acknowledged }> => {

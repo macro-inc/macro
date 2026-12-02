@@ -9,6 +9,7 @@ import type {
   VaultItemKind,
 } from '@macro-inc/sdk';
 import type { Entry } from './capabilities/chat/entry.ts';
+import type { Priority } from './capabilities/jobs/digest.ts';
 
 /** Work handed to a later run of its own, which reports back where it was asked. */
 export type WorkRequest = {
@@ -23,7 +24,7 @@ export type WorkRequest = {
   /** A line saying the agent is on it, posted in that conversation only once the task is saved. */
   readonly ack?: string;
   /** How soon it should run: urgent, high, normal (the default) or low. */
-  readonly priority?: 'urgent' | 'high' | 'normal' | 'low';
+  readonly priority?: Priority;
   /** Whether it needs the computer (the browser, a CAPTCHA, the desktop). One such task runs at a time. */
   readonly computer?: boolean;
 };

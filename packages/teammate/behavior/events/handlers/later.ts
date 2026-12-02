@@ -336,7 +336,13 @@ export const runNext = async (
               error: String(error),
             });
             // Whatever threw, the run is over: it never holds its place.
-            await settle(context, claimed.id, 'failed').catch(() => undefined);
+            await settle(context, claimed.id, 'failed').catch(
+              (failure: unknown) =>
+                context.log.event(laterLog, {
+                  job: claimed.id,
+                  settle: String(failure),
+                })
+            );
           } finally {
             jobPool.running.delete(claimed.id);
             kick(context);
@@ -576,7 +582,10 @@ export const changesSince = (
  * and tried again at the next change or scan.
  */
 export const syncTasks = async (
-  context: Pick<Runner, 'tasks' | 'synced' | 'log' | 'jobs' | 'clock'>,
+  context: Pick<
+    Runner,
+    'tasks' | 'synced' | 'log' | 'jobs' | 'clock' | 'commits'
+  >,
   digests: readonly Digest[]
 ): Promise<void> => {
   const { tasks, synced, log } = context;
@@ -616,8 +625,7 @@ const adoptPriority = async (
     jobs,
     clock,
     commits,
-  }: Pick<Runner, 'tasks' | 'jobs' | 'clock'> &
-    Partial<Pick<Runner, 'commits'>>,
+  }: Pick<Runner, 'tasks' | 'jobs' | 'clock' | 'commits'>,
   digest: Digest,
   taskId: string,
   synced: Synced | undefined
@@ -630,10 +638,9 @@ const adoptPriority = async (
   const after = await jobs.change(digest.id, (current) =>
     current === undefined || current.priority === priority
       ? undefined
-      : { ...current, priority, updatedAt: clock.now().toString() }
+      : { ...current, priority, updatedAt: isoText(clock.now()) }
   );
-  if (after !== undefined && commits !== undefined)
-    ask({ commits }, after, 'reprioritized', false);
+  if (after !== undefined) ask({ commits }, after, 'reprioritized', false);
   return after ?? digest;
 };
 

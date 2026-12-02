@@ -57,9 +57,9 @@ export const JobHeader = z
     /** Why it is due and still waiting, while it is. */
     waiting: Waiting.optional(),
     /** How soon it should run, kept in step with its Macro task's priority. */
-    priority: Priority.default('normal'),
+    priority: Priority,
     /** Whether it needs the computer: one such job runs at a time. */
-    computer: z.boolean().default(false),
+    computer: z.boolean(),
     /** Who asked, if a person did. */
     requested_by: z.string().optional(),
     /** The conversation it was asked in, and the thread it reports in. */
