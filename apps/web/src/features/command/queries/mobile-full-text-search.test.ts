@@ -305,6 +305,23 @@ it('holds back words a minus leaves out alone, and says it waits for a word', ()
   });
 });
 
+it('says minus-words wait beside a tag named with several words', () => {
+  createRoot((dispose) => {
+    const lookup: SearchOperatorLookup = {
+      ...LOOKUP,
+      tags: (name) =>
+        name.toLowerCase() === 'team offsite'
+          ? [{ propertyId: 'tags', optionId: 'offsite' }]
+          : [],
+    };
+    const [query] = createSignal('tag:team offsite -birds');
+    const search = createMobileFullTextSearch(query, () => lookup);
+    expect(capture.options?.enabled?.()).toBe(false);
+    expect(search.waits()).toBe('left-out');
+    dispose();
+  });
+});
+
 it('waits rather than failing when the service refuses a search for want of a word', () => {
   createRoot((dispose) => {
     const [query] = createSignal('from:ana');
