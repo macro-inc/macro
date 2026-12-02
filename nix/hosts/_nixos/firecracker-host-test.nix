@@ -323,9 +323,13 @@ pkgs.testers.runNixOSTest {
         controlPlane.fail("firecracker-host client --endpoint ${strangerEndpoint} host")
         controlPlane.fail("firecracker-host client --endpoint ${strangerEndpoint} --transport grpc host")
 
-    with subtest("the API port is closed to everyone but the control plane"):
-        elsewhere.fail("curl --insecure --max-time 3 https://192.168.1.2:8444/v1/host")
-        elsewhere.fail("curl --insecure --max-time 3 --http2-prior-knowledge https://192.168.1.2:8445/")
+    with subtest("the API ports are closed to everyone but the control plane"):
+        # A TCP connect, not a request: a request fails at mTLS anyway, so it
+        # would not show whether the firewall let the connection through.
+        for port in [8444, 8445]:
+            connect = f"timeout 3 bash -c 'exec 3<>/dev/tcp/192.168.1.2/{port}'"
+            controlPlane.succeed(connect)
+            elsewhere.fail(connect)
 
     with subtest("the health check answers, and restarts an agent that stops answering"):
         host.wait_until_succeeds("systemctl show -P Result firecracker-host-health | grep -qx success", timeout=180)
