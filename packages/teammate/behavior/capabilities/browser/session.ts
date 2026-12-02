@@ -8,12 +8,12 @@
  * and takes its snapshot. Only `context.ts` uses it.
  */
 import { mkdir, rename, writeFile } from 'node:fs/promises';
-import {
-  type Browser,
-  type BrowserContext,
-  type Dialog,
-  type Locator,
-  type Page,
+import type {
+  Browser,
+  BrowserContext,
+  Dialog,
+  Locator,
+  Page,
 } from 'playwright-core';
 import { z } from 'zod';
 import { maskSecrets } from '../../redaction/index.ts';
