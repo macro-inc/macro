@@ -21,6 +21,7 @@ import {
   unknown,
 } from '../../capabilities/identity/prompt.ts';
 import { request } from '../../capabilities/later/index.ts';
+import { availablePrompt } from '../../capabilities/migrations/prompt.ts';
 import {
   appraisePrompt,
   reflectPrompt,
@@ -150,6 +151,41 @@ test('wake requests', () => {
   ];
   expect(decidedWake(resolved)).toMatchSnapshot('secrets decided, wake');
   expect(decidedNote(resolved)).toMatchSnapshot('secrets decided, note');
+  const migration = {
+    number: 2,
+    title: 'config/screen.json: rename "size" to "resolution"',
+    why: 'The runtime reads "resolution" from 0.3 on and ignores "size".',
+    ownerMessage:
+      'My runtime now calls my screen size "resolution".\nShall I rename the key? Nothing else changes.',
+    touches: ['config/screen.json'],
+    reversible: true,
+    path: '/runtime/.migrations/02',
+  };
+  expect(
+    availablePrompt({
+      pending: [
+        { ...migration, askOwner: true, askOwnerNow: true },
+        {
+          ...migration,
+          number: 3,
+          title: 'AGENT.md: reword "Calls"',
+          path: '/runtime/.migrations/03',
+          askOwner: true,
+          askedOwnerAt: '2026-11-30T10:00:00Z',
+          askOwnerNow: false,
+        },
+        {
+          ...migration,
+          number: 4,
+          title: 'state: move the call log',
+          reversible: false,
+          path: '/runtime/.migrations/04',
+          askOwner: false,
+          askOwnerNow: false,
+        },
+      ],
+    })
+  ).toMatchSnapshot('migrations available');
   expect(
     diagnosisRequest({
       kind: 'script',

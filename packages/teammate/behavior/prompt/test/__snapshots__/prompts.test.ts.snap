@@ -150,6 +150,49 @@ exports[`wake requests: secrets decided, note 1`] = `
 - "Billing key": denied"
 `;
 
+exports[`wake requests: migrations available 1`] = `
+"Your runtime carries brain migrations you haven't answered: changes it suggests to your own repository, to keep it in step with the runtime. Each is a suggestion, and you decide. \`MIGRATIONS.md\` says how they work.
+
+## 02: config/screen.json: rename "size" to "resolution" (Ask your owner now)
+
+Number: 2
+Why: The runtime reads "resolution" from 0.3 on and ignores "size".
+It changes: \`config/screen.json\`
+Reversible: undoing it is a git revert of its commit.
+Its folder: \`/runtime/.migrations/02\`
+Owner message:
+> My runtime now calls my screen size "resolution".
+> Shall I rename the key? Nothing else changes.
+
+## 03: AGENT.md: reword "Calls" (Already asked, on 2026-11-30T10:00:00Z)
+
+Number: 3
+Why: The runtime reads "resolution" from 0.3 on and ignores "size".
+It changes: \`config/screen.json\`
+Reversible: undoing it is a git revert of its commit.
+Its folder: \`/runtime/.migrations/03\`
+Owner message:
+> My runtime now calls my screen size "resolution".
+> Shall I rename the key? Nothing else changes.
+
+## 04: state: move the call log (Decide yourself)
+
+Number: 4
+Why: The runtime reads "resolution" from 0.3 on and ignores "size".
+It changes: \`config/screen.json\`
+Not reversible: a revert of its commit won't undo it, so tell your owner that.
+Its folder: \`/runtime/.migrations/04\`
+Owner message:
+> My runtime now calls my screen size "resolution".
+> Shall I rename the key? Nothing else changes.
+
+- "Ask your owner now": ask your owner first. Send its owner message, or adapt it to what you know of them, and say whether a revert can undo it; one message for all of these is fine. Act when they answer; \`bin/agent listMigrations\` shows what is still pending by then.
+- "Already asked": don't message your owner about it again. If they have answered, act on it; otherwise leave it.
+- "Decide yourself": decide without asking.
+
+To act on one, read its \`main.ts\` first. If your repository differs from what it expects (you renamed something, your owner asked for another layout), stage it with \`bin/agent stageMigration '{"number": <n>}'\` and edit \`.migrations/<NN>/main.ts\` in your repository. Then apply it with \`bin/agent applyMigration '{"number": <n>}'\`, or decline it with \`bin/agent declineMigration '{"number": <n>, "reason": "<why>"}'\` when it would undo something your owner wants. When your owner decided, add \`"decidedBy"\` with their user id. Never edit \`MIGRATION.md\` yourself."
+`;
+
 exports[`wake requests: diagnosis of a failed script 1`] = `
 "Something you ran failed: the script threw while it ran. What failed: script \`RunCapabilityScript\` (own), at \`threw\`. Its trace is 4bf92f3577b34da6a3ce929d0e0e4736: read it with telemetry's \`recent({ traceId })\`.
 

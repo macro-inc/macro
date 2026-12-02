@@ -44,6 +44,8 @@ import { laterCapabilities } from './capabilities/later/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
 import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
 import { memoryCapabilities } from './capabilities/memory/index.ts';
+import { migrationsContext } from './capabilities/migrations/context.ts';
+import { migrationsCapabilities } from './capabilities/migrations/index.ts';
 import type { PeopleClaude } from './capabilities/people/ask.ts';
 import {
   type PeopleContext,
@@ -82,6 +84,7 @@ import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
 import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
+import { migrationsHandlers } from './events/handlers/migrations.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
@@ -152,18 +155,15 @@ export const assistant = (
   // commits with git's commit): batched and paced, under the same git lock
   // as every commit.
   // Only the agent's own process asks it: a script's process ends too soon.
+  const repository = () =>
+    repositoryOf({
+      ...base,
+      ...heartbeat.decorations,
+      schedules: scheduled.decorations.schedules,
+      chat: chat.decorations.chat,
+    });
   const commits = committer({
-    commit: (message) =>
-      commit(
-        repositoryOf({
-          ...base,
-          ...heartbeat.decorations,
-          schedules: scheduled.decorations.schedules,
-          chat: chat.decorations.chat,
-        }),
-        message,
-        limits.commitLockWait
-      ),
+    commit: (message) => commit(repository(), message, limits.commitLockWait),
     clock: base.clock,
     // The log is where the committer reports; a line that can't be written
     // has nowhere else to go, and must not reject unobserved.
@@ -191,6 +191,8 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const mailbox = mailboxContext(base);
+  // Answers to brain migrations are committed under the same git lock.
+  const migrations = migrationsContext(base, repository);
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
   const skills = skillsContext(base, {
@@ -259,6 +261,15 @@ export const assistant = (
     .use(secretsHandlers(scheduled))
     .use(mailbox)
     .use(mailboxCapabilities)
+    .use(migrations)
+    .use(migrationsCapabilities)
+    .use(
+      migrationsHandlers(
+        scheduled,
+        booted,
+        migrations.sources.migrationsAvailable
+      )
+    )
     .use(skills)
     .use(skillsCapabilities)
     .use(telemetry)

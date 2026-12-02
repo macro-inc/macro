@@ -67,6 +67,7 @@ Per-function docs reach the model only on demand, through
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
 | First wake | `schedules` (`introduce`) | `introduce`: DM your owner, say you're new, ask what to take on | `identity/prompt.ts:39`, scheduled by `events/handlers/identity.ts:27` | 70 |
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
+| Brain migrations available | `migrationsAvailable` (raised at boot and by the daily `migrations-check` schedule, only when one is due) | `availablePrompt` (`available.md`, one `item.md` per pending migration marked `ask-now.md`, `asked.md` or `decide-yourself.md`): ask the owner with its owner message (once a week at most), don't re-ask, or decide yourself; stage and adapt `main.ts`, apply or decline, never edit the manifest | `capabilities/migrations/prompt.ts`, `capabilities/migrations/pending.ts`, `events/handlers/migrations.ts` | 300 + 80 per migration |
 | Diagnosis of a failure | `capabilityFailures` | `diagnosis.md`: what failed (our words for its class), its trace, and what to do (fix and land your own code; otherwise a note; never patch the package). $0.50, 8 turns | `capabilities/telemetry/diagnosis.ts:103`, called `events/handlers/diagnose.ts:162` | 90 |
 
 Note: a chat wake's event payload is the conversation itself, so the

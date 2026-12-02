@@ -6,10 +6,12 @@ use std::process::Output;
 use std::sync::Arc;
 
 use agent_git::client::AgentGitClient;
+use agent_git::domain::migrations::service::BrainMigrationService;
 use agent_git::domain::models::{GitProcessLimits, RepoLimits};
 use agent_git::domain::ports::{PushRateLimiter, RepoRepository};
 use agent_git::domain::service::{AgentGitAdapters, AgentGitServiceImpl};
 use agent_git::domain::template::WORKSPACE_TEMPLATE;
+use agent_git::inbound::http::migrations::IndexAfterPush;
 use agent_git::inbound::http::{AgentGitRouterState, agent_git_router, clone_token_router};
 use agent_git::outbound::bare_repo_store::BareRepoStore;
 use agent_git::outbound::git_http_backend::{GIT_REQUEST_DEADLINE, GitHttpBackend};
@@ -102,7 +104,7 @@ async fn start_server(pool: PgPool, storage_root: &Path, max_repo_size_bytes: u6
             )),
             limiter: PgPushRateLimiter::new(pool.clone(), 30),
             backend: GitHttpBackend::new(
-                directories,
+                directories.clone(),
                 tokio_util::task::TaskTracker::new(),
                 GIT_REQUEST_DEADLINE,
             ),
@@ -122,12 +124,21 @@ async fn start_server(pool: PgPool, storage_root: &Path, max_repo_size_bytes: u6
             default_user_id: None,
         },
         NoBotAuthorizer,
-        PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(pool)),
+        PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(pool.clone())),
     )));
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}", listener.local_addr().unwrap());
-    let state = AgentGitRouterState::new(Arc::new(service), authorization, base_url.clone());
+    let migrations = Arc::new(BrainMigrationService::new(
+        PgRepoRepository::new(pool.clone()),
+        BareRepoStore::new(directories),
+    ));
+    let state = AgentGitRouterState::new(
+        Arc::new(service),
+        authorization,
+        base_url.clone(),
+        Arc::new(IndexAfterPush(migrations)),
+    );
     let app: axum::Router = agent_git_router(state.clone()).merge(clone_token_router(state));
     tokio::spawn(async move { axum::serve(listener, app).await });
 

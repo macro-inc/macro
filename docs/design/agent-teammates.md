@@ -39,7 +39,7 @@ once. git lockfiles on EFS stay as a second guard.
 The agent commits its own changes itself, often, with Conventional Commit
 messages (the `git` capability's `commit` and `push`, under the repository's
 git lock). The library commits only what it writes (jobs, digests, each
-area's records under `state/`; never the agent's notes or code), in paced
+area's records under `state/`, and `.migrations/`, the brain migrations it staged or answered, an adapted `main.ts` with them; never the agent's other notes or code), in paced
 batches. Syncing `main` fetches, replays local commits onto the remote's in a
 worktree of its own and moves the live checkout with `reset --keep`, so the
 agent's uncommitted work stays put. A replay that conflicts, or an owner's

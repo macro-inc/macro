@@ -67,6 +67,10 @@ in `packages/sdk`:
 - Raise `version` once per release, not per change: it is in the root
   `bun.lock`, so a bump also refreshes `nix-support/node_modules-hashes.json`.
   Raise `muppetApi` only after muppet's `apiLevel`.
+- A change to files every existing brain has (`AGENT.md` wording, a config
+  key, a state layout) is a brain migration in `.migrations/<NN>/` plus the
+  same change in `../starter-agent`, not code here: see
+  `docs/design/brain-migrations.md` and `.migrations/README.md`.
 - The brain is Pi, in this process: `behavior/agent/pi/` (the adapter),
   `behavior/context/pi.ts` (runtime and sessions; nothing discovered, only the packaged skills, `behavior/agent/skills.ts`),
   `behavior/context/tool-host/` (`bash`/`read`/`write`/`edit` in a sandboxed
