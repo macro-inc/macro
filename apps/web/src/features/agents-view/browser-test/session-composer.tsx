@@ -72,12 +72,13 @@ function Fixture() {
         effort: {
           id: 'effort',
           name: 'Effort',
+          description: null,
           category: 'thought_level',
           type: 'select',
           currentValue: 'max',
           options: [
-            { value: 'low', name: 'Low' },
-            { value: 'max', name: 'Maximum' },
+            { value: 'low', name: 'Low', description: null, group: null },
+            { value: 'max', name: 'Maximum', description: null, group: null },
           ],
         },
         defaultEffortValue: 'low',
