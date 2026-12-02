@@ -55,6 +55,7 @@ postgres = [
   "activity/outbound",
   "dep:anyhow",
   "dep:entity_access_db_utils",
+  "dep:pg_conflict_retry",
   "dep:properties",
   "dep:share_permission_db_utils",
   "dep:sqlx",
@@ -87,6 +88,7 @@ model-error-response = { path = "../model-error-response", optional = true }
 models_databases = { path = "../models_databases" }
 models_properties = { path = "../models_properties" }
 models_permissions = { path = "../models_permissions" }
+pg_conflict_retry = { path = "../pg_conflict_retry", optional = true }
 properties = { path = "../properties", optional = true, default-features = false, features = ["outbound"] }
 rootcause = { workspace = true }
 schemars = { workspace = true, optional = true }

@@ -83,6 +83,9 @@ service with Axum, agent-tool and Postgres adapters.
   both owned by `crates/database_syncs`'s migrations, after the database
   lock; `WritesOutcome::SyncLeaseLost` / `DatabaseError::SyncLeaseLost` mean
   nothing was written.
+- A batch that deletes a table, and `delete_database`, retry a transaction
+  Postgres aborts to break a deadlock (`pg_conflict_retry`): their cascades
+  can cross another delete's. Other batches run once.
 
 - `DatabaseStorageTransactions::apply_storage_ops_in` plans a storage batch
   from committed state and writes it in a consumer's own transaction, with the

@@ -1,0 +1,13 @@
+[package]
+edition = "2024"
+name = "pg_conflict_retry"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+sqlx = { workspace = true }
+tokio-retry = { workspace = true, features = ["rand"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
