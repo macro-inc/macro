@@ -1,0 +1,19 @@
+id: ts-test-no-sleep
+valid:
+  - |
+    vi.useFakeTimers();
+    const id = setTimeout(() => done(), 200);
+    vi.advanceTimersByTime(200);
+  - |
+    const deferred = new Promise<void>((resolve) => {
+      trigger = resolve;
+    });
+invalid:
+  - |
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  - |
+    await new Promise((r) => {
+      setTimeout(r, 100);
+    });
+  - |
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
