@@ -177,3 +177,58 @@ async fn delete_team_behind_a_rolling_stream_of_import_writes_fails_retryably(
     assert_eq!(team, Some(1), "a refused delete leaves the team");
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("teams", "team_grants"))
+)]
+async fn delete_team_restores_the_callers_statement_timeout_after_the_delete(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let team_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")?;
+    // The statement after the team delete fails unless it runs under the
+    // caller's own limit again.
+    sqlx::query!(
+        r#"CREATE FUNCTION require_caller_timeout() RETURNS trigger LANGUAGE plpgsql AS $$
+           BEGIN
+               IF current_setting('statement_timeout') <> '77s' THEN
+                   RAISE EXCEPTION 'statement_timeout is %', current_setting('statement_timeout');
+               END IF;
+               RETURN NULL;
+           END $$"#
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "CREATE TRIGGER require_caller_timeout BEFORE DELETE ON github_app_installation
+         FOR EACH STATEMENT EXECUTE FUNCTION require_caller_timeout()"
+    )
+    .execute(&pool)
+    .await?;
+    // A caller whose session set its own limit. `SET ... = DEFAULT` would
+    // fall back past it to the server's (a startup option, by contrast,
+    // becomes the session's default).
+    let session = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .after_connect(|connection, _| {
+            Box::pin(async move {
+                sqlx::query!("SET statement_timeout = '77s'")
+                    .execute(connection)
+                    .await?;
+                Ok(())
+            })
+        })
+        .connect_with((*pool.connect_options()).clone())
+        .await?;
+    let team_repo = TeamRepositoryImpl::new(session);
+
+    team_repo
+        .delete_team(&ClearedTeam::assume_cleared(team_id, Vec::new()))
+        .await?;
+
+    let team = sqlx::query_scalar!("SELECT count(*) FROM team WHERE id = $1", team_id)
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(team, Some(0));
+    Ok(())
+}

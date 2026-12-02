@@ -910,6 +910,13 @@ impl TeamRepository for TeamRepositoryImpl {
         // The lock timeout bounds each wait, but the delete can wait on one
         // import after another: bound the delete statement, its cascade
         // included, and only it.
+        let previous = sqlx::query!(
+            r#"SELECT current_setting('statement_timeout') AS "statement!",
+                      current_setting('lock_timeout') AS "lock!""#
+        )
+        .fetch_one(&mut *transaction)
+        .await?
+        .statement;
         sqlx::query!("SET LOCAL statement_timeout = '30s'")
             .execute(&mut *transaction)
             .await?;
@@ -923,8 +930,9 @@ impl TeamRepository for TeamRepositoryImpl {
         .execute(&mut *transaction)
         .await
         .map_err(busy_or_past_deadline)?;
-        sqlx::query!("SET LOCAL statement_timeout = DEFAULT")
-            .execute(&mut *transaction)
+        // Back to the caller's own limit, session-level or not.
+        sqlx::query!("SELECT set_config('statement_timeout', $1, true)", previous)
+            .fetch_one(&mut *transaction)
             .await?;
 
         sqlx::query!(
