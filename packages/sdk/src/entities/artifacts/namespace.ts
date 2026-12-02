@@ -170,7 +170,11 @@ export class ArtifactNamespace {
    * @readonly
    */
   async gallery(): Promise<ArtifactGalleryEntry[]> {
-    const { artifacts } = unwrap(await this.client.storage.getArtifactGallery());
-    return artifacts.map((entry) => Artifact.fromGalleryEntry(this.client, entry));
+    const { artifacts } = unwrap(
+      await this.client.storage.getArtifactGallery(),
+    );
+    return artifacts.map((entry) =>
+      Artifact.fromGalleryEntry(this.client, entry),
+    );
   }
 }

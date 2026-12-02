@@ -279,9 +279,29 @@ function RefreshRow(props: {
 /**
  * The owner's switch for listing the artifact in their team's gallery, which
  * shares it with the team at Can view. It says what the team will see when
- * the artifact shares data.
+ * the artifact shares data. Only the owner sees it, and only on a team: a
+ * gallery is a team's.
  */
-function GallerySection(props: { documentId: string; sharesData: boolean }) {
+function GallerySection(props: {
+  documentId: string;
+  overview: SharedReadsResponse | undefined;
+  hasDatabase: boolean;
+}) {
+  const team = useCurrentTeamQuery(() => true);
+  const shown = () =>
+    props.overview?.callerIsOwner === true && team.isSuccess && !!team.data;
+
+  return (
+    <Show when={shown()}>
+      <GallerySwitch
+        documentId={props.documentId}
+        sharesData={props.hasDatabase || sharesData(props.overview)}
+      />
+    </Show>
+  );
+}
+
+function GallerySwitch(props: { documentId: string; sharesData: boolean }) {
   const listing = useGalleryListing(
     () => props.documentId,
     () => true
@@ -329,7 +349,6 @@ export function ArtifactAccessTab(props: { documentId: string }) {
   const refreshData = () => (refreshes.isSuccess ? refreshes.data : undefined);
   const artifact = useArtifact(() => props.documentId);
   const consent = useViewerConsent(() => props.documentId);
-  const team = useCurrentTeamQuery(() => true);
   const [failed, setFailed] = createSignal(false);
 
   const data = () => (overview.isSuccess ? overview.data : undefined);
@@ -404,13 +423,11 @@ export function ArtifactAccessTab(props: { documentId: string }) {
           )}
         </Show>
       </section>
-      {/* A gallery is a team's: an owner on no team has none to list in. */}
-      <Show when={data()?.callerIsOwner && team.isSuccess && team.data}>
-        <GallerySection
-          documentId={props.documentId}
-          sharesData={!!ownDatabase() || sharesData(data())}
-        />
-      </Show>
+      <GallerySection
+        documentId={props.documentId}
+        overview={data()}
+        hasDatabase={!!ownDatabase()}
+      />
       <section
         aria-label={t('artifactAccess.sharedDataHeading')}
         class="flex flex-col gap-2 border-t border-edge-muted pt-3"
