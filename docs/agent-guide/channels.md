@@ -162,6 +162,15 @@ Chat list on desktop and closes the pane on touch. Agent teammates are the
 exception: they write first, so their DM is created when it opens (see Agent
 teammates in [settings.md](settings.md#agent-teammates)).
 
+On desktop, Chat's sidebar lists the team's agent teammates in an **Agents**
+section above the conversations (behind `enable-agent-teammates`): each row
+shows the teammate's face with a status badge (working, waiting on you,
+online, setting up, setup failed, offline, no computer), its name, and its live
+status line while working or else the newest DM line. The most recently
+active lead; five show before **N more**. The sidebar search filters them by
+name. A row opens the teammate's DM, and **Invite agent** (`+`, for admins
+and owners) opens the agent creator.
+
 A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
 teammate's sidebar, toggled from the header's sidebar button (an island on
 touch): its face, role and status, then one pane at a time picked from
