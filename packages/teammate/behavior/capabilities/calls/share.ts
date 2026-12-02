@@ -32,6 +32,8 @@ export type Sounding = {
 export type SharePorts = {
   /** Opens a page in the agent's browser, in front and full screen. */
   readonly show: (url: string) => Promise<void>;
+  /** Waits for the display before a capture, which may still be starting. */
+  readonly ready: () => Promise<void>;
   /** Starts capturing the display. */
   readonly frames: () => FrameFeed;
   /** Publishes the desktop's sound in a room. Without it a share is silent. */
@@ -189,6 +191,8 @@ export const callShare = (needs: ShareNeeds, ports: SharePorts): CallShare => {
     const abandoned = (): Error => new Error('stopped');
     try {
       if (url !== undefined) await ports.show(url);
+      if (!current()) throw abandoned();
+      await ports.ready();
       if (!current()) throw abandoned();
       const frames = ports.frames();
       feed = frames;
