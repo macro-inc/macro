@@ -29,14 +29,7 @@ pub fn router() -> Router<ApiContext> {
         .layer(CookieManagerLayer::new())
 }
 
-/// Signs the caller out: expires the session cookies, revokes the refresh
-/// token the request carries, and ends the user's FusionAuth SSO sessions.
-///
-/// The native apps sign in through a system browser sheet that shares
-/// Safari's cookies, and the app can't clear FusionAuth's `fusionauth.sso`
-/// cookie there. Ending the SSO session on the server makes that cookie dead,
-/// so the next sign-in asks who to sign in as instead of reusing this
-/// account. Other devices keep their own refresh tokens and stay signed in.
+/// Signs this device out and ends the user's single sign-on sessions
 #[utoipa::path(
         post,
         operation_id = "logout",
@@ -71,6 +64,12 @@ pub(in crate::api) async fn handler(
     refresh_token_cookie.set_expires(Some(time::OffsetDateTime::now_utc()));
     cookies.add(refresh_token_cookie);
 
+    // The iOS sign-in sheet shares Safari's cookies, and the app can't clear
+    // FusionAuth's `fusionauth.sso` cookie there. Ending the SSO session on
+    // the server makes that cookie dead, so the next sign-in asks who to sign
+    // in as instead of reusing this account. Other devices keep their own
+    // refresh tokens and stay signed in.
+    //
     // Only a FusionAuth access token names a FusionAuth user whose SSO
     // sessions this request may end; an internal or API-token caller has none.
     let fusion_user_id = jwt_session.is_some().then_some(
