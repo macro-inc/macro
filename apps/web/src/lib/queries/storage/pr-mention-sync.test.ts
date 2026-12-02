@@ -1,3 +1,4 @@
+import { changesKeys } from '@app/features/changes/queries/keys';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { QueryObserver } from '@tanstack/query-core';
@@ -232,6 +233,26 @@ describe('PR gateway updates', () => {
     ).toMatchObject({ sourceMetadata: { status: 'merged' } });
   });
 
+  it('updates the shared key while retaining a newer by-id snapshot', async () => {
+    const newer = {
+      ...entity,
+      metadata: { status: 'merged' },
+      updatedAt: '2026-09-14T00:02:00Z',
+    };
+    const incoming = {
+      ...entity,
+      metadata: { status: 'closed' },
+      updatedAt: '2026-09-14T00:01:00Z',
+    };
+    queryClient.setQueryData(byId, newer);
+    queryClient.setQueryData(byKey, entity);
+
+    await handlePullRequestUpdated(incoming);
+
+    expect(queryClient.getQueryData(byId)).toEqual(newer);
+    expect(queryClient.getQueryData(byKey)).toEqual(incoming);
+  });
+
   it('retains a newer same-record snapshot held only by the shared key', async () => {
     const newer = {
       ...entity,
@@ -320,4 +341,135 @@ describe('PR gateway updates', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     unsubscribe();
   });
+
+  it.each([100, 200])(
+    'bounds copy-update fanout with %i cached records and ten visible rows',
+    async (count) => {
+      const rows = Array.from({ length: count }, (_, index) => {
+        const id = `019f0000-0000-7000-8000-${String(index + 1).padStart(12, '0')}`;
+        const githubKey =
+          index < 2 ? entity.foreignEntityId : `owner/repo/pull/${100 + index}`;
+        return {
+          ...record,
+          id,
+          foreignEntityId: githubKey,
+          sourceMetadata: { ...record.sourceMetadata, githubKey },
+        };
+      });
+      for (const row of rows) {
+        queryClient.setQueryData(
+          prForeignEntityKeys['foreign-entity'](row.id).queryKey,
+          { pullRequest: { githubKey: row.foreignEntityId } }
+        );
+        queryClient.setQueryData(
+          pullRequestMentionKeys.foreignEntity(row.id).queryKey,
+          { ...entity, id: row.id, foreignEntityId: row.foreignEntityId }
+        );
+      }
+      queryClient.setQueryData(byKey, entity);
+      const releases: (() => void)[] = [];
+      const detailReads: string[] = [];
+      const observe = (
+        queryKey: readonly unknown[],
+        data: unknown,
+        queryFn: () => Promise<unknown>
+      ) => {
+        queryClient.setQueryData(queryKey, data);
+        const observer = new QueryObserver(queryClient, {
+          queryKey,
+          queryFn,
+          staleTime: Infinity,
+        });
+        releases.push(observer.subscribe(() => {}));
+      };
+      for (const row of rows.slice(0, 2)) {
+        observe(
+          prForeignEntityKeys['foreign-entity'](row.id).queryKey,
+          { pullRequest: { githubKey: row.foreignEntityId } },
+          async () => {
+            detailReads.push(row.id);
+            return { pullRequest: { githubKey: row.foreignEntityId } };
+          }
+        );
+      }
+      const conflicts = vi.fn(async () => []);
+      observe(
+        reviewsMergeabilityKeys.mergeability(['owner/repo#12']).queryKey,
+        [],
+        conflicts
+      );
+      const statistics = vi.fn(async () => ({ additions: 0, deletions: 0 }));
+      for (const capture of ['first', 'second']) {
+        observe(
+          changesKeys.pullRequestStats(entity.foreignEntityId, capture)
+            .queryKey,
+          { additions: 0, deletions: 0 },
+          statistics
+        );
+      }
+      let projections = 0;
+      const visible = createRoot((dispose) => {
+        releases.push(dispose);
+        return createMemo(() =>
+          rows.slice(0, 10).map((row) => {
+            projections += 1;
+            return graphqlSoupEntity(row);
+          })
+        );
+      });
+      const reads = vi.spyOn(queryClient, 'getQueryData');
+      try {
+        for (const [phase, index, updatedAt] of [
+          ['personal', 0, '2026-09-14T00:02:00Z'],
+          ['team', 1, '2026-09-14T00:01:00Z'],
+          ['unrelated', count - 1, '2026-09-14T00:03:00Z'],
+        ] as const) {
+          detailReads.length = 0;
+          conflicts.mockClear();
+          statistics.mockClear();
+          reads.mockClear();
+          const before = projections;
+          const started = performance.now();
+          await handlePullRequestUpdated({
+            ...entity,
+            id: rows[index].id,
+            foreignEntityId: rows[index].foreignEntityId,
+            metadata: rows[index].sourceMetadata,
+            updatedAt,
+          });
+          const elapsedMs = performance.now() - started;
+          const cachedReads = reads.mock.calls.length;
+          const projectedRows = projections - before;
+          const renderedRows = visible().filter(Boolean).length;
+          const target = phase !== 'unrelated';
+          expect([...detailReads].sort()).toEqual(
+            target ? [rows[0].id, rows[1].id].sort() : []
+          );
+          expect(conflicts).toHaveBeenCalledTimes(target ? 1 : 0);
+          expect(statistics).toHaveBeenCalledTimes(target ? 2 : 0);
+          expect(projectedRows).toBe(10);
+          expect(renderedRows).toBe(10);
+          expect(cachedReads).toBe(11);
+          console.info(
+            'COPY_UPDATE_FANOUT',
+            JSON.stringify({
+              cachedRecords: count,
+              phase,
+              cachedReads,
+              projectedRows,
+              renderedRows,
+              detailReads: detailReads.length,
+              returnedDetailRows: detailReads.length,
+              mergeabilityReads: conflicts.mock.calls.length,
+              statisticsReads: statistics.mock.calls.length,
+              elapsedMs,
+            })
+          );
+        }
+      } finally {
+        reads.mockRestore();
+        for (const release of releases) release();
+      }
+    }
+  );
 });

@@ -47,14 +47,11 @@ export async function handlePullRequestUpdated(
     pullRequestMentionKeys.byGithubKey(entity.foreignEntityId).queryKey,
   ];
   // Copies share a lookup key, but only this record can make its push stale.
-  const isStale = keys.some((queryKey) => {
-    const current = queryClient.getQueryData<ForeignEntity | null>(queryKey);
-    return (
-      current?.id === entity.id &&
-      Date.parse(current.updatedAt) > Date.parse(entity.updatedAt)
-    );
-  });
-  if (isStale) {
+  const current = queryClient.getQueryData<ForeignEntity | null>(keys[1]);
+  if (
+    current?.id === entity.id &&
+    Date.parse(current.updatedAt) > Date.parse(entity.updatedAt)
+  ) {
     return;
   }
 
