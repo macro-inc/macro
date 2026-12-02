@@ -17,6 +17,7 @@ import {
   Show,
 } from 'solid-js';
 import {
+  afterAll,
   afterEach,
   beforeAll,
   beforeEach,
@@ -44,6 +45,7 @@ const TEAM = ['macro|alice@example.com', 'macro|teammate@example.com'];
 const team = vi.hoisted(() => ({ members: [] as string[] | null }));
 const taskAccess = vi.hoisted(() => ({
   tasks: [] as { id: string; name: string }[],
+  taskItems: undefined as (() => { id: string; name: string }[]) | undefined,
   client: undefined as ReturnType<typeof createClient> | undefined,
   query: vi.fn(),
   account: (): string => 'macro|alice@example.com',
@@ -109,7 +111,7 @@ vi.mock('@core/context/quickAccess', () => ({
               },
             ]
           : options.buckets.includes('task')
-            ? taskAccess.tasks.map((task) => ({
+            ? (taskAccess.taskItems?.() ?? taskAccess.tasks).map((task) => ({
                 kind: 'document' as const,
                 id: task.id,
                 data: {
@@ -320,11 +322,20 @@ beforeAll(() => {
   // A key press puts the list in keyboard mode, which scrolls its row into view.
   Element.prototype.scrollIntoView = vi.fn();
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
 });
 
 beforeEach(() => {
   team.members = TEAM;
   taskAccess.tasks = [];
+  taskAccess.taskItems = undefined;
   taskAccess.query.mockReset();
   taskAccess.account = () => 'macro|alice@example.com';
   const exchange: Exchange = () => (operations) =>
@@ -353,6 +364,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
 });
+afterAll(() => vi.unstubAllGlobals());
 
 describe('popover keyboard dismissal', () => {
   it('leaves composing Escape to the IME and closes on ordinary Escape', async () => {
@@ -1216,6 +1228,58 @@ describe('task dependency eligibility', () => {
       } finally {
         state.dispose();
       }
+    }
+  );
+
+  it.each([500, 1000])(
+    'keeps picker reads and rendered rows bounded with %i cached tasks',
+    async (count) => {
+      const tasks = Array.from({ length: count }, (_, index) => ({
+        id: `task-${index}`,
+        name: `Task ${index}`,
+      }));
+      const [items, setItems] = createSignal(tasks);
+      taskAccess.taskItems = items;
+      taskAccess.query.mockReturnValue({
+        toPromise: async () => ({
+          data: {
+            user: {
+              id: 'viewer',
+              soup: {
+                items: tasks.slice(0, 50).map((task) => ({
+                  __typename: 'GraphqlSoupDocument',
+                  id: task.id,
+                  viewerPermission: {
+                    __typename: 'GraphqlAccessLevelPermission',
+                    accessLevel: 'EDIT',
+                  },
+                })),
+              },
+            },
+          },
+        }),
+      });
+      setup({ entityType: 'TASK', blockId: 'task-self' }, blocking);
+      await screen.findByText('Task 49');
+      expect(screen.getAllByText(/^Task \d+$/)).toHaveLength(50);
+      expect(taskAccess.query).toHaveBeenCalledOnce();
+      expect(taskAccess.query.mock.calls[0][1].input.initial.limit).toBe(50);
+      setItems(
+        items().map((task, index) =>
+          index === count - 1 ? { ...task, name: 'Unrelated task' } : task
+        )
+      );
+      await Promise.resolve();
+      expect(taskAccess.query).toHaveBeenCalledOnce();
+      expect(screen.getAllByText(/^Task \d+$/)).toHaveLength(50);
+      setItems(
+        items().map((task, index) =>
+          index === 0 ? { ...task, name: 'Updated task' } : task
+        )
+      );
+      expect(await screen.findByText('Updated task')).toBeTruthy();
+      expect(taskAccess.query).toHaveBeenCalledOnce();
+      expect(screen.queryByText('Unrelated task')).toBeNull();
     }
   );
 
