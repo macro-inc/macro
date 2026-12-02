@@ -76,7 +76,7 @@ fn a_purchase_still_confirming_lists_as_purchasing() {
 fn no_room_is_its_own_refusal() {
     assert!(matches!(
         purchase_error(ComputerError::SoldOut),
-        TeamAgentError::NoRoom(_)
+        TeamAgentError::NoRoom
     ));
 }
 

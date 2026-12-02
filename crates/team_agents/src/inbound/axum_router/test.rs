@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::{
-    models::{ComputerId, ComputerSize, TeamAgents},
+    models::{ComputerId, TeamAgents},
     voice::AgentVoice,
 };
 use axum::{
@@ -287,7 +287,7 @@ fn create(bearer: &str, code_execution: bool) -> Request<Body> {
     }
     request
         .body(Body::from(
-            r#"{"purchaseKey": "k", "name": "Ada", "jobDescription": "j", "personality": "p", "size": "standard"}"#,
+            r#"{"purchaseKey": "k", "name": "Ada", "jobDescription": "j", "personality": "p"}"#,
         ))
         .unwrap()
 }
@@ -337,11 +337,11 @@ async fn error_body(error: TeamAgentError) -> (StatusCode, serde_json::Value) {
 }
 
 #[tokio::test]
-async fn no_room_is_a_coded_conflict_naming_the_size() {
-    let (status, body) = error_body(TeamAgentError::NoRoom(ComputerSize::Large)).await;
+async fn no_room_is_a_coded_conflict() {
+    let (status, body) = error_body(TeamAgentError::NoRoom).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["code"], "no_room");
-    assert_eq!(body["size"], "large");
+    assert!(body.get("size").is_none());
 }
 
 #[tokio::test]

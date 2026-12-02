@@ -411,7 +411,6 @@ use model::user::{
                         hosted_runtimes::domain::models::Quote,
                         hosted_runtimes::domain::models::BillingInterval,
                         hosted_runtimes::domain::models::SubscriptionItem,
-                        hosted_runtimes::domain::spec::ComputerSize,
                         hosted_runtimes::inbound::axum_router::PurchaseBody,
                         hosted_runtimes::inbound::axum_router::ComputerRollout,
                         hosted_runtimes::inbound::axum_router::Purchased,
