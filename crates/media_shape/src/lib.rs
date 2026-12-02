@@ -3,10 +3,14 @@
 //! Callers that hold the whole file use [`image_size`] and [`mp4::movie`].
 //! Callers reading a remote file in ranges walk its top-level boxes with
 //! [`mp4::box_header`] and read only the `moov` box, which
-//! [`mp4::moov_movie`] measures.
+//! [`mp4::moov_movie`] measures. Matroska and WebM keep their tracks near the
+//! start, which [`matroska::matroska_size`] reads. HEIF and AVIF photos are
+//! images: [`image_size`] reads them.
 #![deny(missing_docs)]
 
+mod heif;
 mod image_size;
+pub mod matroska;
 pub mod mp4;
 mod opus;
 

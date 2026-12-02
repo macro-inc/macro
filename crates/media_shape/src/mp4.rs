@@ -112,7 +112,10 @@ fn whole_box(input: &[u8]) -> IResult<&[u8], ([u8; 4], &[u8])> {
 }
 
 /// The payloads of the boxes of type `kind` directly inside `input`.
-fn children<'file>(input: &'file [u8], kind: &[u8; 4]) -> impl Iterator<Item = &'file [u8]> {
+pub(crate) fn children<'file>(
+    input: &'file [u8],
+    kind: &[u8; 4],
+) -> impl Iterator<Item = &'file [u8]> {
     let mut rest = input;
     std::iter::from_fn(move || {
         let (next, found) = whole_box(rest).ok()?;

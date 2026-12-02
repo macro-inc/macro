@@ -7,9 +7,14 @@ mod test;
 
 /// The size an image is shown at: its pixel size with its EXIF orientation
 /// applied, as browsers draw it. `None` when the format is unknown or the
-/// headers can't be read; `bytes` may be just the start of the file, as long
+/// headers can't be read. HEIF and AVIF (HEIC photos) are read from their
+/// `meta` box; `bytes` may be just the start of the file, as long
 /// as the headers are in it.
 pub fn image_size(bytes: &[u8]) -> Option<PixelSize> {
+    decoded_size(bytes).or_else(|| super::heif::heif_size(bytes))
+}
+
+fn decoded_size(bytes: &[u8]) -> Option<PixelSize> {
     let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .ok()?

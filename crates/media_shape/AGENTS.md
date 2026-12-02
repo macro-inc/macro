@@ -13,6 +13,9 @@ chat sends.
   draw it.
 - `src/mp4.rs`: ISO-BMFF box headers and the movie box's frame size and
   length.
+- `src/heif.rs`: HEIF/AVIF (HEIC photos) primary image size from the `meta`
+  box, rotation applied; `image_size` falls back to it.
+- `src/matroska.rs`: Matroska/WebM first video track size from `Tracks`.
 
 ## Scope
 
@@ -23,7 +26,8 @@ chat sends.
 
 ## Boundaries
 
-- Depends on: `image` (the workspace's formats; no HEIC/AVIF decoding), `nom`.
+- Depends on: `image` (the workspace's formats; it has no HEIC/AVIF
+  decoder, so `heif.rs` reads those boxes itself), `nom`.
 - Used by: `messages`, `external_chat`.
 
 ## Checks
@@ -32,7 +36,8 @@ chat sends.
 
 ## Gotchas
 
-- An image size is `None` for formats the workspace's `image` features
-  can't read (HEIC); callers keep the value unknown rather than guessing.
+- A size is `None` for a format this crate can't read (an `ftyp`-less
+  file, a Matroska file whose tracks follow its media); callers keep the value
+  unknown rather than guessing.
 - `image_size` accepts the start of a file; a JPEG whose EXIF block is larger
   than the prefix needs a longer read.
