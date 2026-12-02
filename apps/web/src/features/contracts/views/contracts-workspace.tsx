@@ -23,14 +23,13 @@ import { allRows, databaseRows, matchesFilter } from '../core/packet-row';
 import { CertificateDialog } from './certificate-dialog';
 import { MergePacketDialog } from './merge-packet-dialog';
 import { NewDatabaseDialog } from './new-database-dialog';
-import { NewPacketDialog } from './new-packet-dialog';
+import { NewPacketPage } from './new-packet-page';
 import { PacketPane } from './packet-pane';
 import { PlaceFields } from './place-fields';
 import { ReviewDialog } from './review-dialog';
 import { DocumentDialog } from './shared/document-dialog';
 
 type Overlay =
-  | { t: 'new-packet' }
   | { t: 'new-database' }
   | { t: 'review'; packetId: string }
   | { t: 'certificate'; packetId: string }
@@ -56,6 +55,8 @@ export function ContractsWorkspace(props: {
     };
   const [selectedId, setSelectedId] = createSignal<string>();
   const [placingId, setPlacingId] = createSignal<string>();
+  /** The new-packet page is open in place of the list. */
+  const [creating, setCreating] = createSignal(false);
   const [overlay, setOverlay] = createSignal<Overlay>();
 
   const packet = (packetId: string | undefined): Packet | undefined =>
@@ -119,11 +120,23 @@ export function ContractsWorkspace(props: {
   async function changeScope(next: ContractsScope) {
     if (savePlacement && !(await savePlacement())) return;
     setScope(next);
+    setCreating(false);
     setPlacingId(undefined);
     setSelectedId(undefined);
   }
   const goTo = (next: ContractsScope) =>
     fireAndForget(changeScope(next), 'contracts.scope');
+
+  /**
+   * Open the new-packet page. A placement being edited is saved first, and
+   * stays open if it cannot be.
+   */
+  async function startPacket() {
+    if (savePlacement && !(await savePlacement())) return;
+    setPlacingId(undefined);
+    setCreating(true);
+  }
+  const newPacket = () => fireAndForget(startPacket(), 'contracts.new-packet');
 
   /** Open a packet's drawer, and start loading its signature images. */
   function openPacket(packetId: string) {
@@ -154,20 +167,31 @@ export function ContractsWorkspace(props: {
         resizable
         aside={{ preserveDuringResize: false }}
         detail={{ width: 560, min: 420, max: 900, whenNarrow: 'replace' }}
-        detailOpen={!!selected() && !placingId()}
+        detailOpen={!!selected() && !placingId() && !creating()}
       >
         <ViewShell.Aside>
           <ContractsSidebar
             scope={scope()}
             databases={context.databases()}
             onScope={goTo}
-            onNewPacket={() => setOverlay({ t: 'new-packet' })}
+            onNewPacket={newPacket}
             onNewDatabase={() => setOverlay({ t: 'new-database' })}
           />
         </ViewShell.Aside>
 
         <ViewShell.Main>
           <Switch>
+            <Match when={creating()}>
+              <NewPacketPage
+                documentSource={props.documentSource}
+                databaseId={homeDatabaseId()}
+                onClose={() => setCreating(false)}
+                onCreated={(created) => {
+                  setCreating(false);
+                  setPlacingId(created.id);
+                }}
+              />
+            </Match>
             {/* Keyed on the id: each packet gets its own placement, and the
                 view stays mounted while its packet changes underneath it. */}
             <Match when={packet(placingId())?.id} keyed>
@@ -197,7 +221,7 @@ export function ContractsWorkspace(props: {
               >
                 <ViewCreateButton
                   aria-label={t('contracts.newPacket')}
-                  onClick={() => setOverlay({ t: 'new-packet' })}
+                  onClick={newPacket}
                 />
               </ListHeader>
               <ViewShell.Content>
@@ -233,10 +257,7 @@ export function ContractsWorkspace(props: {
                         <p class="max-w-sm text-sm text-ink-muted">
                           {t('contracts.emptyBody')}
                         </p>
-                        <Button
-                          variant="primary"
-                          onClick={() => setOverlay({ t: 'new-packet' })}
-                        >
+                        <Button variant="primary" onClick={newPacket}>
                           {t('contracts.newPacket')}
                         </Button>
                       </div>
@@ -251,7 +272,7 @@ export function ContractsWorkspace(props: {
                         rows={rows()}
                         selectedId={selectedId()}
                         onOpen={openPacket}
-                        onCreate={() => setOverlay({ t: 'new-packet' })}
+                        onCreate={newPacket}
                       />
                     </Match>
                   </Switch>
@@ -298,17 +319,6 @@ export function ContractsWorkspace(props: {
       </ViewShell.Root>
 
       <Switch>
-        <Match when={overlay()?.t === 'new-packet'}>
-          <NewPacketDialog
-            documentSource={props.documentSource}
-            databaseId={homeDatabaseId()}
-            onClose={() => setOverlay(undefined)}
-            onCreated={(created) => {
-              setOverlay(undefined);
-              setPlacingId(created.id);
-            }}
-          />
-        </Match>
         <Match when={overlay()?.t === 'new-database'}>
           <NewDatabaseDialog
             onClose={() => setOverlay(undefined)}

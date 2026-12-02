@@ -353,15 +353,69 @@ test.describe('contracts', () => {
       waitUntil: 'networkidle',
     });
     await page.getByRole('button', { name: 'New packet' }).first().click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByRole('button', { name: 'Choose from Drive' }).click();
+    const setUp = page.getByRole('region', { name: 'New packet' });
+    await setUp.getByRole('button', { name: 'Choose from Drive' }).click();
 
     // The PDF is added; the note beside it is refused by name.
     await expect(
-      dialog.getByText('Data Processing Addendum', { exact: true })
+      setUp.getByText('Data Processing Addendum', { exact: true })
     ).toBeVisible();
     await expect(page.getByText('Meeting notes is not a PDF')).toBeVisible();
-    await expect(dialog.getByText('Meeting notes')).toHaveCount(0);
+    await expect(setUp.getByText('Meeting notes')).toHaveCount(0);
+  });
+
+  test('the new packet page says what is missing before it moves on', async ({
+    page,
+  }) => {
+    await page.goto(`${FIXTURE}/workspace.html?now=${NOW}`, {
+      waitUntil: 'networkidle',
+    });
+    await page.getByRole('button', { name: 'New packet' }).first().click();
+    const setUp = page.getByRole('region', { name: 'New packet' });
+    const next = setUp.getByRole('button', { name: 'Place fields' });
+
+    // It opens in place of the list, not over it, with nothing to send yet.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(setUp.getByText('Drop the PDFs to sign')).toBeVisible();
+    await expect(setUp.getByText('Give the packet a title.')).toBeVisible();
+    await expect(next).toBeDisabled();
+
+    // The first document names the packet; the sender signs by default.
+    await setUp.getByRole('button', { name: 'Choose from Drive' }).click();
+    await expect(setUp.getByLabel('Packet title')).toHaveValue(
+      'Data Processing Addendum'
+    );
+    await expect(setUp.getByText('Drop a PDF here to add it')).toBeVisible();
+    await expect(next).toBeEnabled();
+
+    // Without the sender there is nobody to sign, and no order to choose.
+    await setUp
+      .getByRole('button', { name: 'Remove yourself as a signer' })
+      .click();
+    await expect(setUp.getByText('Add at least one signer.')).toBeVisible();
+    await expect(next).toBeDisabled();
+    await expect(setUp.getByText('Sign in order')).toHaveCount(0);
+
+    await setUp.getByRole('button', { name: 'Add myself as a signer' }).click();
+    await expect(next).toBeEnabled();
+    await setUp.getByText('All at once').click();
+    await expect(
+      setUp.getByText('Every signer is invited at once', { exact: false })
+    ).toBeVisible();
+
+    // A half-entered recipient holds the packet back until it is whole.
+    await setUp.getByLabel('Full name').first().fill('Sarah Chen');
+    await expect(
+      setUp.getByText('Every recipient needs a name and a valid email.')
+    ).toBeVisible();
+    await expect(next).toBeDisabled();
+    await setUp.getByLabel('Email').first().fill('sarah.chen@acme.example');
+    await expect(next).toBeEnabled();
+
+    // Cancel returns to the list and creates nothing.
+    await setUp.getByRole('button', { name: 'Cancel' }).click();
+    await expect(setUp).toHaveCount(0);
+    await expect(page.getByText('No packets here yet')).toBeVisible();
   });
 
   test('a signed packet downloads as one PDF with its certificate', async ({

@@ -77,18 +77,25 @@ could not be delivered".
 
 ## New packet
 
-**New** (sidebar or header) opens a three-step flow.
+**New** (sidebar or header) opens a three-step flow. Set up and Place fields
+replace the list in the main pane; the header names the steps.
 
-1. **Set up**: a title, one or more PDFs (**Upload PDF**, or **Choose from
-   Drive** to pick PDFs and Word documents already in Macro; a Word document
-   is added as the PDF Drive made of it and shows "from DOCX", and other
-   formats are refused by name), and recipients with a name, an email and a
-   role (Needs to sign,
-   Receives a copy). **I am also a signer** adds the viewer as the last
-   signer. **Set signing order** on means each signer is invited after the one
-   before them has signed; off invites everyone at once. Lives in, Expires
-   after, Remind pending signers and Company follow. **Place fields**
-   creates the draft.
+1. **Set up**: a page, not a dialog. The title is the large field at the top
+   (the first document names an untitled packet). Documents go in the drop
+   area, by dragging PDFs onto it, **Upload PDF**, or **Choose from Drive** to
+   pick PDFs and Word documents already in Macro (a Word document is added as
+   the PDF Drive made of it and shows "from DOCX"; other formats are refused
+   by name); once there is one, the area shrinks to a row under the list.
+   Recipients have a name, an email and a role (Needs to sign, Receives a
+   copy). The viewer starts as the last signer, a row marked **You** with its
+   own remove button; **Add myself as a signer** brings them back. With two
+   or more signers, **Sign in order** / **All at once** chooses whether each
+   is invited after the one before has signed. Database, Company, Expires and
+   Reminders sit in the Settings column on the right (below the form in a
+   narrow pane), with what is still missing written under them. **Place
+   fields** stays disabled until nothing is missing and every document has
+   landed, then creates the draft; **Cancel** returns to the list and
+   discards the documents uploaded for it. Phones do not create packets.
 2. **Place fields**: choose who fields are for on the left, then drag a field
    (Signature, Initials, Date Signed, Full Name, Email, Text Input, Checkbox)
    onto a page, or press it to drop it on the current page. Drag a placed
