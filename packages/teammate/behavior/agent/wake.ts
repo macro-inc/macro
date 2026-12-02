@@ -21,6 +21,13 @@ import {
 import { type Guard, refusal } from './guard.ts';
 import type { Trace, TraceSpan } from './trace.ts';
 
+/**
+ * The name of the agent's own tools' MCP server under Claude Code, which no
+ * server it is given may take; guards see the agent's own tools as
+ * `mcp__<it>__<tool>` under every brain.
+ */
+export const capabilityServer = 'agent';
+
 /** How one wake is run: what it may spend, how long it may take, and where it works. */
 export type Profile = {
   readonly budgetUsd: number;
@@ -37,6 +44,14 @@ export type Profile = {
  * harness gives it, and no side call, the notices of a person taking over
  * its screen.
  */
+/**
+ * The header that names the wake a model request belongs to: the wake id,
+ * the same on every request of the wake, whatever its provider. The harness
+ * bills the request to that wake, and lets a wake already running finish
+ * when the spending limit refuses new work.
+ */
+export const wakeHeader = 'x-macro-agent-session-id';
+
 export const mainLoopHeader = {
   name: 'x-macro-agent-loop',
   value: 'main',

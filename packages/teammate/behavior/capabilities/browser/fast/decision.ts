@@ -57,6 +57,21 @@ const operationKey = (operation: Operation) => `op:${operation}`;
 const targetKey = (operation: Targeted, target: Target) =>
   `${operation}:${target.key}`;
 
+/** The longest question Jev takes (cognition's `MAX_QUESTION_CHARS`): one longer fails the whole batch. */
+export const mostQuestion = 500;
+
+/** A SELECT question, its option's label cut so the whole question fits. */
+const selectQuestion = (element: string, option: string): string => {
+  const ask = (label: string) =>
+    `Assume the next operation is SELECT. Is option ${JSON.stringify(label)} of ${element} the single best choice now?`;
+  if (ask(option).length <= mostQuestion) return ask(option);
+  // Cut to the room left, then shorter while its escapes (quotes, control characters) still overflow.
+  let cut = option.slice(0, Math.max(0, mostQuestion - ask('…').length));
+  while (cut !== '' && ask(`${cut}…`).length > mostQuestion)
+    cut = cut.slice(0, -1);
+  return ask(`${cut}…`);
+};
+
 /** The operations a page allows: those with targets, and the four that need none. */
 export const allowedOperations = (
   heads: Readonly<Record<Targeted, readonly Target[]>>
@@ -83,7 +98,7 @@ export const questionsOf = (
       questions[targetKey(operation, target)] =
         target.option === undefined
           ? `Assume the next operation is ${operation}. Is ${element} the single best element to ${operation === 'CLICK' ? 'click' : 'type into'} now? Never one that already holds the wanted value.`
-          : `Assume the next operation is SELECT. Is option ${JSON.stringify(target.option)} of ${element} the single best choice now?`;
+          : selectQuestion(element, target.option);
     }
   return questions;
 };

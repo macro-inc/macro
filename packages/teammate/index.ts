@@ -8,7 +8,7 @@
 import 'temporal-polyfill/global';
 import { spawn } from 'node:child_process';
 import { rm } from 'node:fs/promises';
-import { query, type SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
+import type { SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 import {
   inSubprocess,
   resultLine,
@@ -22,6 +22,7 @@ import {
   scriptCheck,
   sourceHash,
 } from '@macro-inc/muppet/utilities/scripts';
+import { isoText } from '@macro-inc/muppet/utilities/time';
 import { authorized } from './behavior/agent/authority.ts';
 import {
   agentLedger,
@@ -29,12 +30,13 @@ import {
   capped,
   recordSpend,
 } from './behavior/agent/budget.ts';
-import { agentClaude, capabilityServer } from './behavior/agent/claude.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
+import { agentPi } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { scriptChecker } from './behavior/agent/script-checker.ts';
-import { wakeIdAttribute } from './behavior/agent/wake.ts';
+import { packagedSkills } from './behavior/agent/skills.ts';
+import { capabilityServer, wakeIdAttribute } from './behavior/agent/wake.ts';
 import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { receiptsDirectoryOf } from './behavior/capabilities/chat/context.ts';
@@ -51,7 +53,10 @@ import {
 } from './behavior/capabilities/telemetry/failures.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
+import { mcpTools } from './behavior/context/mcp-tools.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
+import { piSessions, relayedRuntime } from './behavior/context/pi.ts';
+import { sessionFiles } from './behavior/context/sessions.ts';
 import { timedOut } from './behavior/context/shell.ts';
 import {
   type Configured,
@@ -65,9 +70,14 @@ import {
   trace,
   traceparentVariable,
 } from './behavior/context/telemetry.ts';
+import { startToolHost } from './behavior/context/tool-host/index.ts';
 import { type Assistant, assistant as makeAgent } from './behavior/index.ts';
 
 const wakesLog = 'wakes';
+/** Pi's sessions, live (`state/run/sessions/<kind>/<id>.jsonl`), and Pi's own directory, kept empty. */
+const sessionsOwner = 'sessions';
+const piOwner = 'pi';
+const piAgentDirectory = 'agent';
 /** Where a script's process finds the wake it runs in (the secrets capability's session id). */
 const wakeVariable = 'MUPPET_WAKE_ID';
 const restartVariable = 'MUPPET_RESTART_FILE';
@@ -442,17 +452,44 @@ const replyRuns = receipts({
   id: () => crypto.randomUUID(),
 });
 
-const claudeAgent = agentClaude({
-  query,
-  claude,
-  mcpServers: started.mcpServers,
+// The tool host's commands and the desktop's MCP servers get the baseline, a
+// way back into this agent with no key, and its git identity: nothing else
+// of this process.
+const toolEnvironment = async () =>
+  childEnvironment(process.env, {
+    ...(await wiring.relayed()),
+    ...launcher,
+    ...(await base.environment()),
+  });
+
+const piAgent = agentPi({
   model: base.config.model,
+  thinking: base.config.thinking,
+  openSession: piSessions({
+    runtime: async () => relayedRuntime(await base.relay()),
+    agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
+    skills: [packagedSkills],
+  }),
+  sessions: sessionFiles({
+    directory: base.state.run(sessionsOwner),
+    cwd: base.config.root,
+    join: base.join,
+    now: () => isoText(base.clock.now()),
+  }),
+  toolHost: (environment) =>
+    startToolHost({ sandbox: started.sandbox, environment }),
+  extraTools: mcpTools({
+    servers: started.mcpServers,
+    sandbox: started.sandbox,
+    environment: toolEnvironment,
+  }),
   profile: capped(profile(base.config), base.config.budget.perRunUsd),
-  environment: claudeEnvironment,
+  environment: toolEnvironment,
   after: (milliseconds, run) => {
     const timer = setTimeout(run, milliseconds);
     return () => clearTimeout(timer);
   },
+  clock: base.clock,
   guards,
   wakeId: () => Bun.randomUUIDv7(),
   started: async (event, id) => {
@@ -466,7 +503,6 @@ const claudeAgent = agentClaude({
   // diagnosis's request names its failure's fields.
   shownInRequest: [conversationsSource, diagnosisEvent],
   processStopped: stops.stopped,
-  sandbox: claudeSandbox,
   record: async (entry) => {
     await base.log.event(wakesLog, entry);
     await spend(entry);
@@ -477,7 +513,7 @@ const claudeAgent = agentClaude({
 // cap, on a ledger that outlives restarts.
 export const agent = authorized({
   agent: budgeted({
-    agent: claudeAgent,
+    agent: piAgent,
     ledger,
     caps: base.config.budget,
     clock: base.clock,

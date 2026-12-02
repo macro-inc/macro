@@ -178,8 +178,13 @@ authentication service beside the intake (`dev`, `prod`, `local`).
 Each message the listener screens is a `chat.screen` span (message and
 channel ids, verdict and its reason category (`own`, `bot`, `no_sender`,
 `dm`, `mention`, `screen`, `screen_failed`), and each probability by
-question, never the text), and each drop of the events
-stream a `chat.events.reconnect` span from the drop until the stream reopens
+question, never the text). A message from the live events stream carries
+a `traceparent` in the trace of the request that posted it (the stream sends
+one only to agent teammates, from a `webhook.stream.deliver` span), so its
+`chat.screen` joins the sender's trace and one trace runs from the send to the
+reply; one caught up from history, or whose trace isn't sampled, starts its
+own. Each drop of the events
+stream is a `chat.events.reconnect` span from the drop until the stream reopens
 (at most a minute, `chat.events.reopened` false if it is still down), with the
 process's running count.
 The agent's account appears only as a hash.

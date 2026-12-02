@@ -33,6 +33,8 @@ const pages: Readonly<Record<string, string>> = {
     <div style="height: 3000px"></div><button>Far below</button>`,
   '/login': `<h1>Sign in</h1><label>Email <input id="email" autocomplete="username"></label>
     <label>Password <input id="password" type="password"></label><button>Sign in</button>`,
+  '/unnamed': `<button onclick="this.setAttribute('aria-label', 'Delete everything')"></button>`,
+  '/code': `<label>Code <input value="482913"></label>`,
 };
 
 beforeAll(async () => {
@@ -159,6 +161,7 @@ test.skipIf(executable === null)(
         mail: async () => ({
           address: async () => 'agent@agents.example.com',
           code: async () => undefined,
+          entered: () => {},
         }),
         solve: async () => ({ outcome: 'noChallenge' }),
         decide: async ({ input, questions }) => {
@@ -186,7 +189,9 @@ test.skipIf(executable === null)(
     expect(seen[0]?.controls.some((line) => line.includes('Far below'))).toBe(
       false
     );
-    expect(outcome.page.snapshot).toContain('Saved');
+    expect(outcome.page).toMatchObject({
+      snapshot: expect.stringContaining('Saved'),
+    });
   }
 );
 
@@ -201,6 +206,7 @@ test.skipIf(executable === null)(
         mail: async () => ({
           address: async () => 'agent@agents.example.com',
           code: async () => undefined,
+          entered: () => {},
         }),
         solve: async () => ({ outcome: 'noChallenge' }),
         decide: async ({ input, questions }) => {
@@ -252,5 +258,43 @@ test.skipIf(executable === null)(
         },
       })
     ).rejects.toThrow(/^stale:/);
+  }
+);
+
+test.skipIf(executable === null)(
+  'an unnamed button stays actionable, and refuses once it has a name',
+  async () => {
+    await run({ kind: 'open', url: at('/unnamed') });
+    const button = (await run({ kind: 'observe' })).observed?.controls.find(
+      (control) => control.role === 'button'
+    );
+    if (button === undefined) throw new Error('no button');
+    expect(button.name).toBe('');
+    const clickUnnamed = (ref: string) =>
+      run({
+        kind: 'act',
+        act: {
+          operation: 'CLICK',
+          ref,
+          expect: { url: at('/unnamed'), role: 'button', name: '' },
+        },
+      });
+    const after = await clickUnnamed(button.ref);
+    const renamed = after.observed?.controls.find(
+      (control) => control.role === 'button'
+    );
+    if (renamed === undefined) throw new Error('no button after the click');
+    expect(renamed.name).toBe('Delete everything');
+    await expect(clickUnnamed(renamed.ref)).rejects.toThrow(/^stale:/);
+  }
+);
+
+test.skipIf(executable === null)(
+  'a snapshot shows a hidden value as a placeholder',
+  async () => {
+    await run({ kind: 'open', url: at('/code') });
+    const { snapshot } = await run({ kind: 'snapshot', hidden: ['482913'] });
+    expect(snapshot).not.toContain('482913');
+    expect(snapshot).toContain('[hidden: the code from your mailbox]');
   }
 );
