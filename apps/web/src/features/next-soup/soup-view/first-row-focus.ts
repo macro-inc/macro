@@ -1,3 +1,19 @@
+import { type Accessor, createEffect, createMemo, on } from 'solid-js';
+
+/**
+ * What regroups a list's rows: Search's Best Matches as results arrive, and a
+ * new search's rows landing. Search keeps the last search's rows on screen
+ * while the next one loads, so the first row the search change focused can be
+ * the last search's; once the rows settle, another item may lead.
+ */
+type FirstRowRegroups = {
+  featuredIds: Accessor<readonly string[]>;
+  firstId: Accessor<string | undefined>;
+  /** Nothing is loading: the rows on screen are the current search's. */
+  settled: Accessor<boolean>;
+  enabled: Accessor<boolean>;
+};
+
 /**
  * Puts a list's focus on its first row, and puts it back there when the rows
  * regroup, as Search's Best Matches do while results arrive, only while focus
@@ -15,13 +31,42 @@ export function createFirstRowFocus(options: {
     options.focusFirst();
     placed = options.focusedId();
   };
+  const regrouped = () => {
+    if (options.keyboardInList()) return;
+    const focused = options.focusedId();
+    if (focused !== undefined && focused !== placed) return;
+    focusFirst();
+  };
   return {
     focusFirst,
-    regrouped: () => {
-      if (options.keyboardInList()) return;
-      const focused = options.focusedId();
-      if (focused !== undefined && focused !== placed) return;
-      focusFirst();
+    regrouped,
+    /** Puts the focus back on the first row each time `regroups` regroup it. */
+    regroupOn: (regroups: FirstRowRegroups) => {
+      createEffect(
+        on(
+          regroups.featuredIds,
+          () => {
+            if (regroups.enabled()) regrouped();
+          },
+          { defer: true }
+        )
+      );
+      // Only as rows land: a list that changes later, as live rows do, keeps
+      // the focus on its item.
+      const settled = createMemo(regroups.settled);
+      createEffect(
+        on(
+          settled,
+          (settled) => {
+            if (!settled || !regroups.enabled()) return;
+            const first = regroups.firstId();
+            if (first !== undefined && first !== options.focusedId()) {
+              regrouped();
+            }
+          },
+          { defer: true }
+        )
+      );
     },
   };
 }

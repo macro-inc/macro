@@ -8,6 +8,7 @@ import type {
   CalendarOptions,
   DateSelectArg,
   DatesSetArg,
+  EventClickArg,
   EventInput,
 } from '@fullcalendar/core';
 import dayGridPlugin from '@fullcalendar/daygrid';
@@ -189,9 +190,9 @@ function CalendarGridHost(props: {
 
 /** Query-free, single-page calendar grid. */
 export function CalendarGrid(props: CalendarGridProps) {
-  // FullCalendar only consumes initialView on mount. Tracking route changes
-  // here resets every page's options before the pager can schedule changeView.
+  // FullCalendar consumes these only at construction; later dates use gotoDate.
   const initialView = untrack(() => props.settings.initialView);
+  const initialDate = untrack(() => props.initialDate);
   const customViewRange = createMemo(
     (): NonNullable<CalendarOptions['views']> => {
       const dayCount = props.settings.dayCount;
@@ -271,6 +272,47 @@ export function CalendarGrid(props: CalendarGridProps) {
       }
     }
   });
+  const views = createMemo(() => ({
+    dayGridMonth: { dayMaxEvents: true },
+    timeGrid: { dayMaxEventRows: ALL_DAY_ROW_MAX_LANES },
+    timeGridThreeDay: {
+      type: 'timeGrid',
+      duration: { days: 3 },
+      dateIncrement: { days: 3 },
+      dateAlignment: 'day',
+    },
+    ...customViewRange(),
+  }));
+  const dateIncrement = createMemo(() =>
+    props.settings.dayCount === undefined
+      ? undefined
+      : { days: props.settings.dayCount }
+  );
+  const dayHeaderFormat = createMemo(() => ({
+    weekday: props.settings.useNarrowDayHeaders
+      ? ('narrow' as const)
+      : ('short' as const),
+  }));
+  const events = createMemo(() => [
+    ...renderedEvents(),
+    ...(props.dayDraft?.range()
+      ? [
+          {
+            id: DAY_DRAFT_ID,
+            start: props.dayDraft.range()?.start,
+            end: props.dayDraft.range()?.end,
+            startEditable: false,
+            durationEditable: props.dayDraft.canResize(),
+            classNames: ['calendar-day-draft'],
+          },
+        ]
+      : []),
+  ]);
+  const handleEventClick = ({ el, event, jsEvent }: EventClickArg) => {
+    jsEvent.preventDefault();
+    const selectedEvent = eventByRenderId(calendarEventRenderId(event));
+    if (selectedEvent) props.selection.onEventSelect?.(selectedEvent, el);
+  };
 
   return (
     <FullCalendar.Root
@@ -282,31 +324,16 @@ export function CalendarGrid(props: CalendarGridProps) {
         dayDraftSelectionPlugin,
       ]}
       initialView={initialView}
-      initialDate={props.initialDate}
+      initialDate={initialDate}
       dayCount={props.settings.dayCount}
-      dateIncrement={
-        props.settings.dayCount === undefined
-          ? undefined
-          : { days: props.settings.dayCount }
-      }
+      dateIncrement={dateIncrement()}
       dateAlignment={props.settings.dayCount === undefined ? undefined : 'day'}
       dayHeaders={props.settings.showDayHeaders ?? true}
       allDaySlot={props.settings.showAllDaySlot ?? true}
       height="100%"
       expandRows
       fixedWeekCount={false}
-      views={{
-        dayGridMonth: { dayMaxEvents: true },
-        timeGrid: { dayMaxEventRows: ALL_DAY_ROW_MAX_LANES },
-        timeGridThreeDay: {
-          type: 'timeGrid',
-          duration: { days: 3 },
-          dateIncrement: { days: 3 },
-          dateAlignment: 'day',
-        },
-        // Preset durations outrank the root options; override only custom spans.
-        ...customViewRange(),
-      }}
+      views={views()}
       moreLinkClick="popover"
       handleWindowResize={false}
       eventClassNames={({ view }) =>
@@ -321,21 +348,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       firstDay={props.settings.weekStartsOn}
       slotLabelFormat={CALENDAR_TIME_FORMAT_OPTIONS[props.settings.timeFormat]}
       eventTimeFormat={CALENDAR_TIME_FORMAT_OPTIONS[props.settings.timeFormat]}
-      events={[
-        ...renderedEvents(),
-        ...(props.dayDraft?.range()
-          ? [
-              {
-                id: DAY_DRAFT_ID,
-                start: props.dayDraft.range()?.start,
-                end: props.dayDraft.range()?.end,
-                startEditable: false,
-                durationEditable: props.dayDraft.canResize(),
-                classNames: ['calendar-day-draft'],
-              },
-            ]
-          : []),
-      ]}
+      events={events()}
       eventAllow={(_drop, moving) =>
         moving?.id === DAY_DRAFT_ID
           ? props.dayDraft?.canResize() === true
@@ -379,18 +392,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       snapDuration="00:30:00"
       select={(selection) => props.selection.onDateSelect?.(selection)}
       dateClick={(selection) => props.selection.onDateClick?.(selection)}
-      eventClick={
-        props.selection.onEventSelect
-          ? ({ el, event, jsEvent }) => {
-              jsEvent.preventDefault();
-              const selectedEvent = eventByRenderId(
-                calendarEventRenderId(event)
-              );
-              if (selectedEvent)
-                props.selection.onEventSelect?.(selectedEvent, el);
-            }
-          : undefined
-      }
+      eventClick={props.selection.onEventSelect ? handleEventClick : undefined}
       eventDidMount={({ el, event, isMirror }) => {
         const eventId = calendarEventRenderId(event);
         const calendarEvent = eventByRenderId(eventId);
@@ -431,9 +433,7 @@ export function CalendarGrid(props: CalendarGridProps) {
         }
       }}
       datesSet={(info) => props.onDatesSet?.(info)}
-      dayHeaderFormat={{
-        weekday: props.settings.useNarrowDayHeaders ? 'narrow' : 'short',
-      }}
+      dayHeaderFormat={dayHeaderFormat()}
       dayCellClassNames={({ date, view }) =>
         isSameLocalDate(date, view.calendar.getDate())
           ? ['calendar-day-selected']

@@ -228,6 +228,7 @@ describe('agent session search navigation', () => {
         getOrchestrator: () => ({
           getBlockHandle: vi.fn(async () => undefined),
         }),
+        findOpenView: vi.fn(),
         openWithSplit,
       } as unknown as SplitManager);
       await openEntityInSplitFromUnifiedList(entity, {});
@@ -2489,6 +2490,91 @@ describe('getRowClickFallbackLocation', () => {
       },
     ]);
     expect(getRowClickFallbackLocation(entity)).toBeUndefined();
+  });
+});
+
+describe('a result already open in another split', () => {
+  const location = { type: 'md', nodeId: 'node-2' };
+  const doc = {
+    ...searchEntity('document', [{ type: 'md', content: 'match', location }]),
+    fileType: 'md',
+  } as EntityData;
+  function splitsWith(openElsewhere: boolean) {
+    const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+    const findOpenView = vi.fn(() =>
+      openElsewhere ? { owner: 'split-2' } : undefined
+    );
+    setGlobalSplitManager({
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({})),
+      getSplitByContent: vi.fn(),
+      findOpenView,
+      openWithSplit,
+    } as unknown as SplitManager);
+    return { openWithSplit, findOpenView };
+  }
+  const searchOf = (open: ReturnType<typeof vi.fn>) =>
+    (open.mock.calls.at(-1)?.[1] as OpenWithSplitOptions | undefined)?.search;
+
+  it('opens a row at its first hit while no split shows it', async () => {
+    const { openWithSplit } = splitsWith(false);
+    await openEntityInSplitFromUnifiedList(doc, {});
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-2'],
+    });
+  });
+
+  it('opens a Drive document without its hit when a split shows it, so that split is reused', async () => {
+    const { openWithSplit, findOpenView } = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(doc, {});
+    expect(findOpenView).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'md', id: 'document-1' })
+    );
+    expect(openWithSplit).toHaveBeenCalledOnce();
+    expect(searchOf(openWithSplit)).toBeUndefined();
+  });
+
+  it('keeps the hit for Shift and for a hit that was clicked', async () => {
+    const { openWithSplit } = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-2'],
+    });
+    await openEntityInSplitFromUnifiedList(doc, {
+      location: { type: 'md', nodeId: 'node-5' },
+    });
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-5'],
+    });
+  });
+
+  it('keeps the hit where the router hands it to the split showing the result', async () => {
+    // An agent session, and a document on touch, aren't hosted: the router
+    // brings up the split that holds them, at the hit.
+    const agent = {
+      type: 'agent_session',
+      id: 'session',
+      search: {
+        nameHighlight: null,
+        senderHighlightTerms: null,
+        source: 'service',
+        contentHitData: [
+          {
+            type: 'agent',
+            content: 'match',
+            location: { type: 'agent', messageTurn: 3, author: 'user' },
+          },
+        ],
+      },
+    } as unknown as EntityData;
+    const { openWithSplit } = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(agent, {});
+    expect(targetSearch(openWithSplit, 'agent-detail')).toMatchObject({
+      messageTurn: ['3'],
+    });
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    await openEntityInSplitFromUnifiedList(doc, {});
+    expect(searchOf(openWithSplit)).toBeDefined();
   });
 });
 

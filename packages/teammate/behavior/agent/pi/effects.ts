@@ -69,14 +69,15 @@ export const startEffect = (
   hash: (text: string) => string
 ): EffectAnswer => {
   const effects = effectsIn(session);
+  // JSON keeps an absent target apart from an empty one.
   const actionId = hash(
-    [
+    JSON.stringify([
       session.getSessionId(),
       start.invocationId,
       start.effect,
-      start.target ?? '',
+      start.target ?? null,
       start.n,
-    ].join('\n')
+    ])
   );
   const committed = effects.find(
     (effect) => effect.actionId === actionId && effect.phase === 'committed'

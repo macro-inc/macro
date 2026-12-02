@@ -28,6 +28,7 @@ import { startToolHost } from '../../../context/tool-host/index.ts';
 import type { Guard } from '../../guard.ts';
 import type { ModelRole } from '../../roles.ts';
 import type { Trace } from '../../trace.ts';
+import { wakeHeader } from '../../wake.ts';
 import { agentPi, wakeEntry } from '../index.ts';
 
 const wakeId = '0190e3b0-0000-7000-8000-0000000000c1';
@@ -135,6 +136,7 @@ const rig = async ({
     agentDirectory: join(root, 'pi'),
     skills,
   });
+  const sentHeaders: Record<string, string | null>[] = [];
   const agent = agentPi({
     roles: {
       brain: {
@@ -176,6 +178,9 @@ const rig = async ({
               : undefined
           );
           options.hooks(pi);
+          pi.on('before_provider_headers', ({ headers }) => {
+            sentHeaders.push({ ...headers });
+          });
         },
       }),
     sessions,
@@ -207,6 +212,7 @@ const rig = async ({
     faux,
     recorded,
     spans,
+    sentHeaders,
     settled,
     sessions,
     file: sessions.file('wake', wakeId),
@@ -488,6 +494,37 @@ test('bash runs in the tool host, in the wake directory', async () => {
   });
 });
 
+test("a secret a shell prints reaches the model masked, a file's content doesn't, and the wake's span counts them", async () => {
+  const token = `${'xoxb-'}1234567890-0987654321-AbCdEfGhIjKlMnOpQrStUv`;
+  writeFileSync(join(root, 'notes.txt'), token);
+  const { agent, faux, spans } = await rig();
+  const seen: string[] = [];
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall('bash', { command: `echo ${token}` }), {
+      stopReason: 'toolUse',
+    }),
+    (context) => {
+      seen.push(text(toolResult(context.messages)));
+      return fauxAssistantMessage(fauxToolCall('read', { path: 'notes.txt' }), {
+        stopReason: 'toolUse',
+      });
+    },
+    (context) => {
+      seen.push(text(toolResult(context.messages)));
+      return fauxAssistantMessage('done');
+    },
+  ]);
+  await agent.wake(wake());
+  expect(seen[0]).not.toContain(token);
+  expect(seen[0]).toContain('xoxb-');
+  expect(seen[1]).toContain(token);
+  expect(spans.find(({ name }) => name === 'agent.wake')?.fields).toMatchObject(
+    {
+      'agent.tool_output_secrets_masked': 1,
+    }
+  );
+});
+
 test('every tool runs without asking: the model writes, edits and reads a file and commits it with git', async () => {
   const { agent, faux } = await rig();
   const results: string[] = [];
@@ -592,6 +629,21 @@ test('a write is shown to the guards as Write with an absolute file_path', async
     },
   ]);
   expect(readFileSync(join(root, 'notes.md'), 'utf8')).toBe('hi');
+});
+
+test('every model request of a wake names the wake, so the harness bills it to that wake', async () => {
+  const { agent, faux, sentHeaders } = await rig();
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall('bash', { command: 'true' }), {
+      stopReason: 'toolUse',
+    }),
+    fauxAssistantMessage('done'),
+  ]);
+  await agent.wake(wake());
+  expect(sentHeaders.map((headers) => headers[wakeHeader])).toEqual([
+    wakeId,
+    wakeId,
+  ]);
 });
 
 test('a wake stops at its budget', async () => {

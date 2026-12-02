@@ -349,6 +349,36 @@ fn request_span_adopts_remote_traceparent() {
 }
 
 #[test]
+fn handler_span_adopts_remote_traceparent() {
+    use opentelemetry::trace::TracerProvider as _;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder().build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+
+    with_default(subscriber, || {
+        let mut headers = http::HeaderMap::new();
+        headers.insert(
+            "traceparent",
+            http::HeaderValue::from_static(
+                "00-5b8aa5a2d2c872e8321cf37308d69df2-051581bf3cb55c13-01",
+            ),
+        );
+        let span = tracing::info_span!("handler.work");
+        adopt_remote_parent(&span, &headers);
+        assert_eq!(
+            span.context().span().span_context().trace_id().to_string(),
+            "5b8aa5a2d2c872e8321cf37308d69df2",
+            "a handler's own span should continue the remote trace"
+        );
+    });
+}
+
+#[test]
 fn request_span_without_traceparent_stays_root() {
     use opentelemetry::trace::TracerProvider as _;
     use tracing_subscriber::layer::SubscriberExt;

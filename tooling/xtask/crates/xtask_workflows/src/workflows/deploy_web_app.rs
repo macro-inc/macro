@@ -122,7 +122,11 @@ fn deploy() -> Job {
                     .or(BUILD.result().eq("skipped")),
             ),
         )
-        .runs_on(runners::Runner::Mid.with_cache_tag(vars::WEB_CI_CACHE_TAG))
+        .runs_on(
+            runners::Runner::Mid
+                .with_cache_tag(vars::WEB_CI_CACHE_TAG)
+                .with_environment_priority(environment()),
+        )
         .add_env(("CI", "true"))
         .add_step(build_web_app::checkout().zizmor_ignore(
             ZizmorRule::Artipacked,

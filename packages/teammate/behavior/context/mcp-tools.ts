@@ -1,8 +1,7 @@
 /**
  * The computer's stdio MCP servers (the desktop's computer use) as Pi tools,
- * for one wake: each server is started under the sandbox, as Claude Code
- * started it, and each of its tools is `mcp__<server>__<tool>`, the name the
- * prompts and guards already use.
+ * for one wake: each server is started under the sandbox, and each of its
+ * tools is `mcp__<server>__<tool>`, the name the prompts and guards use.
  */
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { defineTool } from '@earendil-works/pi-coding-agent';
