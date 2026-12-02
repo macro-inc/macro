@@ -52,7 +52,7 @@ export function ComposerDescriptionEditor(
       class={
         props.plain
           ? 'min-h-0 rounded-lg border-0 bg-transparent px-3 py-1 shadow-none hover:bg-hover focus-within:bg-active'
-          : 'focus-within:border-accent focus-within:ring-[1.5px] focus-within:ring-accent'
+          : undefined
       }
       style={{
         '--composer-description-min-height': props.plain

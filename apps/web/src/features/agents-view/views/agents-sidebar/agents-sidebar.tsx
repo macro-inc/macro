@@ -54,6 +54,7 @@ import { createConversationList } from '../../primitives/conversation-list';
 import { createFavoriteConversationsSource } from '../../queries/favorite-conversations';
 import { ConversationContextMenu } from '../shared/conversation-context-menu/conversation-context-menu';
 import { ConversationRow } from '../shared/conversation-row/conversation-row';
+import { focusConversationRow } from '../shared/conversation-row/focus-conversation-row';
 
 export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   ownerId?: string;
@@ -191,13 +192,25 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
     getKey: (row) => row.key,
     isSelectable: () => false,
   });
-  const list = toEntityActionListState({
-    controller,
-    getEntity: (row) => row.conversation,
-  });
   const listId = createUniqueId();
   const rowDomId = (key: string) => `${listId}-${key}`;
   let listRoot: HTMLDivElement | undefined;
+  const list = toEntityActionListState({
+    controller,
+    getEntity: (row) => row.conversation,
+    restoreFocus: (id) => {
+      // Restore the same occurrence when a favorite also has an ordinary row.
+      const focused = controller.focus.item();
+      if (focused && (!id || focused.conversation.id === id)) {
+        const button = document.getElementById(rowDomId(focused.key));
+        if (button) {
+          button.focus({ preventScroll: true });
+          return;
+        }
+      }
+      focusConversationRow(listRoot, id);
+    },
+  });
   useListInteractions({
     controller,
     scopeId: panel.splitHotkeyScope,
@@ -335,7 +348,8 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
         </ViewSidebar.Primary>
         <ViewSidebar.Content
           ref={listRoot}
-          class="gap-2 overflow-hidden pt-2"
+          tabIndex={-1}
+          class="gap-2 overflow-hidden pt-2 outline-none"
           style={{ '--pinned-section-cap': pinnedSectionCap() }}
         >
           <Show when={listState.waiting().length > 0}>

@@ -578,7 +578,9 @@ the shimmer.
   read offers Retry loading without taking down the ordinary conversation list.
   Favorite rows retain the same open, Shift-click, context menu, unread, and running
   behavior. Use j/k or the arrows to walk expanded sections in displayed order;
-  collapsed sections contribute no rows. The existing phone Favorites card is unchanged.
+  collapsed sections contribute no rows. Closing a row-action dialog restores the
+  same visible occurrence; if it disappeared, focus returns to a remaining row
+  or the empty list. The existing phone Favorites card is unchanged.
   Desktop Agents sections do not support row drag-to-reorder.
   Open pinned sections share at most 75% of the list height, with each capped
   at 40% and scrolling internally, so Conversations keeps its header and rows.
@@ -861,17 +863,9 @@ the shimmer.
   ones first, each with
   **Connected** or **Offline**, **Share**, **Options** and **Remove**),
   **Teammates' machines**, **Built-in machines**, and **New machine**.
-  On the desktop app, **Machines** opens with a **This computer** card that sets
-  up the bundled macrod daemon in one click: **Set up** detects installed agents,
-  then **Start running agents here** configures, pairs (auto-approved, no code),
-  and starts it. Before this computer is paired, a dismissible **Run agents on
-  this computer** invitation appears above the Home input and the Agents
-  new-conversation and active-session inputs. Clicking it opens Machines;
-  dismissing it affects only this desktop installation and signed-in user.
   Machines is available on desktop even when the newer Agents view is still
   rolling out. Each paired computer keeps its own machine identity and appears
-  separately under Your machines. The manual flow below remains for pairing
-  other machines. In the agent form, a machine that is away is labelled
+  separately under Your machines. In the agent form, a machine that is away is labelled
   **· Offline** but stays selectable: binding an agent to a sleeping computer is
   normal.
   **New machine** shows three steps: install macrod with the shown `curl … |

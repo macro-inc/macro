@@ -52,6 +52,9 @@ vi.mock('../queries/favorite-conversations', () => ({
     retry: () => sidebarState.retryHydration(),
   }),
 }));
+const actionLists = vi.hoisted(
+  () => [] as { restoreFocus?: (entityId?: string) => unknown }[]
+);
 vi.mock('@app/lib/analytics/posthog', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@app/lib/analytics/posthog')>()),
   useFeatureFlag: () => () => ({ enabled: sidebarState.agentUpdates }),
@@ -123,6 +126,7 @@ afterEach(() => {
   sidebarState.hydrating = () => false;
   sidebarState.hydrationError = () => false;
   sidebarState.retryHydration.mockClear();
+  actionLists.length = 0;
 });
 
 vi.mock('@solid-primitives/resize-observer', () => ({
@@ -140,17 +144,25 @@ vi.mock('@app/features/next-soup/actions', () => ({
   toEntityActionListState: (options: {
     controller: {
       items: { all: () => unknown[]; keyOf: (item: unknown) => string };
+      focus: { set: (key: string) => unknown };
     };
-  }) => ({
-    focus: {
-      set: (key: string) => {
-        const { items } = options.controller;
-        if (!items.all().some((item) => items.keyOf(item) === key)) {
-          throw new Error(`Missing action row: ${key}`);
-        }
+    restoreFocus?: (entityId?: string) => unknown;
+  }) => {
+    const list = {
+      focus: {
+        set: (key: string) => {
+          const { items } = options.controller;
+          if (!items.all().some((item) => items.keyOf(item) === key)) {
+            throw new Error(`Missing action row: ${key}`);
+          }
+          return options.controller.focus.set(key);
+        },
       },
-    },
-  }),
+      restoreFocus: options.restoreFocus,
+    };
+    actionLists.push(list);
+    return list;
+  },
 }));
 vi.mock('@app/features/soup', () => ({
   MaybeSoupEntityActionDrawerManager: (props: { children: JSX.Element }) =>
@@ -1233,6 +1245,22 @@ describe('Agents sidebar keyboard list', () => {
     expect(focusedRow()).toContain('Plan launch');
   });
 
+  it('takes the keyboard back after a dialog its row menu opened has closed', async () => {
+    const { list, focusedRow, enterList } = setup();
+    await enterList();
+    press(list(), 'j');
+    expect(focusedRow()).toContain('Plan launch');
+
+    // A closed dialog leaves the page focused and the split's keys muted.
+    (document.activeElement as HTMLElement).blur();
+    setActiveScope('global');
+    await actionLists.at(-1)?.restoreFocus?.('launch');
+
+    expect(document.activeElement).toBe(list());
+    press(list(), 'j');
+    expect(focusedRow()).toBe('Summarize notes');
+  });
+
   it('leaves keys pressed in the conversation beside it alone', async () => {
     const { open, focusedRow, detail, enterList } = setup();
     await enterList();
@@ -1377,6 +1405,58 @@ describe('desktop Agents favorites', () => {
   afterEach(() => {
     setActiveScope('global');
     splitPanel.splitHotkeyScope = 'test';
+  });
+
+  it.each(['Favorites', 'Conversations'])(
+    'restores the same %s occurrence after a row action dialog closes',
+    async (section) => {
+      const { setSaved } = setup();
+      setSaved(favorites);
+      const row = within(
+        screen.getByRole('navigation', { name: section })
+      ).getByRole('button', { name: 'Fix build' });
+      fireEvent.contextMenu(row);
+      row.focus();
+      row.blur();
+      setActiveScope('global');
+      await actionLists.at(-1)?.restoreFocus?.('working');
+      expect(document.activeElement).toBe(row);
+
+      fireEvent.keyDown(row, { key: 'j' });
+      fireEvent.keyUp(document.activeElement ?? document, { key: 'j' });
+      const nextSection = section === 'Favorites' ? 'Conversations' : section;
+      const nextName = section === 'Favorites' ? 'Fix build' : 'Plan launch';
+      expect(document.activeElement).toBe(
+        within(screen.getByRole('navigation', { name: nextSection })).getByRole(
+          'button',
+          { name: nextName }
+        )
+      );
+    }
+  );
+
+  it('restores list focus when an action removes the row or leaves no rows', async () => {
+    const { setSaved, setRows } = setup();
+    setSaved(favorites);
+    const row = within(
+      screen.getByRole('navigation', { name: 'Favorites' })
+    ).getByRole('button', { name: 'Fix build' });
+    fireEvent.contextMenu(row);
+    row.focus();
+    setRows([conversations[1]]);
+    setSaved([]);
+    setActiveScope('global');
+    await actionLists.at(-1)?.restoreFocus?.('working');
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Plan launch' })
+    );
+
+    setRows([]);
+    setActiveScope('global');
+    await actionLists.at(-1)?.restoreFocus?.('chat');
+    expect(
+      document.activeElement?.getAttribute('data-view-sidebar-content')
+    ).toBe('');
   });
 
   it('loads history only when navigating near the end of expanded Conversations', async () => {
