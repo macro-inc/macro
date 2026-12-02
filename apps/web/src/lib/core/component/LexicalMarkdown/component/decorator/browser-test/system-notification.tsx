@@ -17,8 +17,26 @@ const CI = `<system_notification source="github" repo="github.com/macro-inc/macr
 All 27 CI checks completed without failures.
 </system_notification>`;
 
+/** A long review comment, escaped as Cursor sends it. */
+const REVIEW = `<system_notification source="github" pr="https://github.com/macro-inc/macro/pull/13199" action="created" sender="reviewer-bot[bot]" commentUrl="https://github.com/macro-inc/macro/pull/13199#issuecomment-1" subscriptionType="github:pull_request:pr">
+&lt;!-- review summary --&gt;
+## Walkthrough
+
+The settings shortcuts page gains a search field, and its docs follow.
+
+&lt;details&gt;
+&lt;summary&gt;Changes&lt;/summary&gt;
+
+${Array.from({ length: 12 }, (_, index) => `- \`apps/web/src/features/settings/file-${index + 1}.tsx\`: adjusts shortcut row ${index + 1}.`).join('\n')}
+
+&lt;/details&gt;
+
+${Array.from({ length: 8 }, (_, index) => `Finding ${index + 1}: consider keeping the search query when the list re-renders &amp;amp; the focus moves.`).join('\n\n')}
+</system_notification>`;
+
 const NOTIFICATIONS = [
   { label: 'Pull request comment', text: CODERABBIT },
+  { label: 'Long review comment', text: REVIEW },
   { label: 'CI result', text: CI },
 ];
 

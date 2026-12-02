@@ -8,6 +8,7 @@ import {
   CursorSystemNotification,
   conclusionTone,
   conclusionWord,
+  decodeNotificationText,
   details,
   eventLabel,
   kindLabel,
@@ -203,7 +204,7 @@ describe('a pull request comment', () => {
   });
 
   it('decodes the escaped body and cleans it as the PR block cleans comments', () => {
-    const markdown = notificationMarkdown('github', prComment.text);
+    const markdown = notificationMarkdown(prComment.text);
     expect(markdown).not.toContain('&lt;');
     expect(markdown).not.toContain('<!--');
     expect(markdown).toContain(
@@ -215,11 +216,24 @@ describe('a pull request comment', () => {
   });
 
   it('decodes entities in one pass, keeping what the author escaped', () => {
-    expect(
-      notificationMarkdown('slack', 'a &amp;lt; b &amp; c &quot;d&#39;')
-    ).toBe(`a &lt; b & c "d'`);
-    expect(notificationMarkdown('slack', '**not** <cleaned>')).toBe(
-      '**not** <cleaned>'
+    expect(decodeNotificationText('a &amp;lt; b &amp; c &quot;d&#39;')).toBe(
+      `a &lt; b & c "d'`
+    );
+  });
+
+  it('keeps a non-GitHub body as plain text', () => {
+    const view = render(() => (
+      <CursorSystemNotification
+        key="k"
+        theme={{}}
+        source="slack"
+        text="*not bold* &lt;m-user-mention&gt;x&lt;/m-user-mention&gt;"
+        attributes={{ subscriptionType: 'slack:thread' }}
+      />
+    ));
+    const body = view.container.querySelector('[data-notification-body]');
+    expect(body?.textContent).toBe(
+      '*not bold* <m-user-mention>x</m-user-mention>'
     );
   });
 });

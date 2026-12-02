@@ -35,7 +35,14 @@ import GithubLogoIcon from '@phosphor/github-logo.svg';
 import SlackLogoIcon from '@phosphor/slack-logo.svg';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { Button, Card, cn } from '@ui';
-import { type Component, createSignal, For, onMount, Show } from 'solid-js';
+import {
+  type Component,
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match, P } from 'ts-pattern';
 import { StaticMarkdown, StaticMarkdownContext } from '../core/StaticMarkdown';
@@ -137,20 +144,25 @@ const XML_ENTITIES: Record<string, string> = {
 };
 
 /**
- * The body as markdown. Cursor writes it as XML text, so `<` arrives as
- * `&lt;`; decoding in one pass keeps an escaped `&amp;lt;` as the `&lt;` its
- * author wrote. A GitHub body is GitHub markdown, cleaned as the PR block
- * cleans comments (HTML comments dropped, `<details>` kept, images and links
- * turned into markdown).
+ * The body as its author wrote it. Cursor writes it as XML text, so `<`
+ * arrives as `&lt;`; decoding in one pass keeps an escaped `&amp;lt;` as the
+ * `&lt;` its author wrote.
  */
-export function notificationMarkdown(source: string, text: string): string {
-  const decoded = text.replace(
+export function decodeNotificationText(text: string): string {
+  return text.replace(
     XML_ENTITY,
     (entity, name: string) => XML_ENTITIES[name] ?? entity
   );
-  return source.toLowerCase() === 'github'
-    ? normalizeGithubMarkdown(decoded)
-    : decoded;
+}
+
+/**
+ * A GitHub body as markdown: GitHub markdown, cleaned as the PR block cleans
+ * comments (HTML comments dropped, `<details>` kept, images and links turned
+ * into markdown). Other sources' bodies stay plain text: Slack's mrkdwn is not
+ * markdown, and a third party's text should not become Macro chips.
+ */
+export function notificationMarkdown(text: string): string {
+  return normalizeGithubMarkdown(decodeNotificationText(text));
 }
 
 type Tone = 'success' | 'failure' | 'neutral';
@@ -328,8 +340,13 @@ function DetailChip(props: { detail: Detail }) {
   );
 }
 
-/** How tall a body may be before it collapses behind Show more. */
+/** How tall a body may be once it collapses behind Show more. */
 const BODY_MAX_HEIGHT = 240;
+/**
+ * How much taller than that a body may be and still show whole, so Show more
+ * never opens on a line or two.
+ */
+const BODY_SLACK = 60;
 
 export function CursorSystemNotification(
   props: CursorSystemNotificationDecoratorProps
@@ -338,23 +355,32 @@ export function CursorSystemNotification(
   const tone = () => conclusionTone(conclusion());
   const chips = () => details(props.attributes);
   const sender = () => senderLabel(props.source, props.attributes);
-  const markdown = () => notificationMarkdown(props.source, props.text);
+  const isGithub = () => props.source.toLowerCase() === 'github';
 
-  // The body is clamped from its first paint, so a long one never renders
-  // full height and then shrinks; measuring only decides whether it fades
-  // out and offers Show more.
+  // The body is clamped from its first paint (to the cap plus the slack), so
+  // a long one never renders full height and then shrinks far; once it
+  // measures past that it settles at the cap, fades out and offers Show more.
   const [expanded, setExpanded] = createSignal(false);
   const [overflowing, setOverflowing] = createSignal(false);
   const collapsed = () => !expanded() && overflowing();
   let body: HTMLDivElement | undefined;
+  let frame = 0;
   onMount(() => {
     createResizeObserver(
       () => body,
       () => {
-        if (body) setOverflowing(body.scrollHeight > BODY_MAX_HEIGHT + 1);
+        // Next frame: the answer resizes the box, which inside the observer's
+        // own callback would be a resize loop.
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          if (body) {
+            setOverflowing(body.scrollHeight > BODY_MAX_HEIGHT + BODY_SLACK);
+          }
+        });
       }
     );
   });
+  onCleanup(() => cancelAnimationFrame(frame));
 
   return (
     <Card
@@ -408,15 +434,24 @@ export function CursorSystemNotification(
               )}
             </Show>
           </div>
-          <Show when={markdown()}>
+          <Show when={props.text.trim()}>
             <div
               ref={body}
               data-notification-body
               data-collapsed={collapsed() ? '' : undefined}
               class="pointer-events-auto mt-0.5 min-w-0 overflow-x-auto whitespace-normal text-sm leading-5 [overflow-wrap:anywhere] [&_.md-p:first-child]:mt-0 [&_.md-p:last-child]:mb-0"
               classList={{ 'overflow-y-hidden': !expanded() }}
+              // Opening a <details> inside opens the card too, so what it
+              // reveals is not hidden under the fade.
+              onClick={(event) => {
+                if ((event.target as Element).closest?.('summary')) {
+                  setExpanded(true);
+                }
+              }}
               style={{
-                'max-height': expanded() ? undefined : `${BODY_MAX_HEIGHT}px`,
+                'max-height': expanded()
+                  ? undefined
+                  : `${overflowing() ? BODY_MAX_HEIGHT : BODY_MAX_HEIGHT + BODY_SLACK}px`,
                 'mask-image': collapsed()
                   ? 'linear-gradient(to bottom, black calc(100% - 32px), transparent 100%)'
                   : undefined,
@@ -425,9 +460,21 @@ export function CursorSystemNotification(
                   : undefined,
               }}
             >
-              <StaticMarkdownContext>
-                <StaticMarkdown markdown={markdown()} target="internal" />
-              </StaticMarkdownContext>
+              <Show
+                when={isGithub()}
+                fallback={
+                  <p class="whitespace-pre-wrap">
+                    {decodeNotificationText(props.text.trim())}
+                  </p>
+                }
+              >
+                <StaticMarkdownContext>
+                  <StaticMarkdown
+                    markdown={notificationMarkdown(props.text)}
+                    target="internal"
+                  />
+                </StaticMarkdownContext>
+              </Show>
             </div>
           </Show>
         </div>

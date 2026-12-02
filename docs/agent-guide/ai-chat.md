@@ -1939,10 +1939,11 @@ coderabbitai** naming the sender), a pass/fail pill when the event carries a
 `conclusion` (or a pull request `action` other than created), the body, and
 chips for the repository, branch, short commit, pull request (`#N`) and check
 count, plus **Open** for the event's or comment's link (repository, commit
-and pull request chips open GitHub). The body is markdown: Cursor's escaped
-XML text is decoded, a GitHub body (a whole PR comment) is cleaned as the PR
-block cleans comments, and a body taller than 240px starts collapsed behind
-**Show more**. Attributes the card has no face for appear as `name: value`
+and pull request chips open GitHub). Cursor's escaped XML body is decoded; a
+GitHub body (a whole PR comment) renders as markdown, cleaned as the PR block
+cleans comments, and other sources' bodies stay plain text. A body more than
+60px past 240px starts collapsed to 240px behind **Show more**; opening a
+`<details>` inside it opens the card. Attributes the card has no face for appear as `name: value`
 chips; the subscription id is hidden. The same tag renders as the same card anywhere internal markdown
 is shown; a tag inside a code fence stays code. Text between notification
 blocks keeps the message in its author's prompt bubble. Card links accept

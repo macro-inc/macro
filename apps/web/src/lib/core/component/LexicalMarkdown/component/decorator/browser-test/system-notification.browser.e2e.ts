@@ -28,7 +28,7 @@ for (const layout of LAYOUTS) {
   test.describe(layout.name, () => {
     test.use({ hasTouch: layout.touch, isMobile: layout.touch });
 
-    test('a GitHub comment notification reads as the comment, collapsed', async ({
+    test('a GitHub comment notification reads as the comment', async ({
       page,
     }) => {
       await open(page, layout);
@@ -61,25 +61,61 @@ for (const layout of LAYOUTS) {
       await expect(comment).not.toContainText('action:');
       await expect(comment).not.toContainText('Pull request pr');
 
-      // Long bodies start collapsed and open in place.
-      const body = comment.locator('[data-notification-body]');
-      const collapsed = (await body.boundingBox())!.height;
-      expect(collapsed).toBeLessThanOrEqual(260);
-      await comment.getByRole('button', { name: 'Show more' }).click();
-      await expect(
-        comment.getByRole('button', { name: 'Show less' })
-      ).toBeVisible();
-      expect((await body.boundingBox())!.height).toBeGreaterThan(collapsed);
-      if (screenshots) {
-        await comment.screenshot({
-          path: `${screenshots}/${layout.name}-expanded.png`,
-        });
+      // On desktop this body is only a little past the cap, so it shows
+      // whole: Show more never opens on a line or two.
+      if (!layout.touch) {
+        await expect(
+          comment.getByRole('button', { name: 'Show more' })
+        ).toHaveCount(0);
       }
+
+      // A <details> in the nested markdown opens in place, and opening one
+      // opens the card, so what it reveals is not cut off.
+      await expect(comment.getByText('Run configuration')).toBeHidden();
+      await comment.locator('details summary').first().click();
+      await expect(comment.getByText('Run configuration')).toBeVisible();
+      await expect(
+        comment.locator('[data-notification-body]')
+      ).not.toHaveAttribute('data-collapsed');
 
       const overflow = await page
         .getByTestId('pane')
         .evaluate((pane) => pane.scrollWidth - pane.clientWidth);
       expect(overflow).toBe(0);
+    });
+
+    test('a long GitHub comment starts collapsed and opens in place', async ({
+      page,
+    }) => {
+      await open(page, layout);
+      const review = card(page, 'Long review comment');
+      await expect(review).toBeVisible({ timeout: 30_000 });
+      await expect(review).toContainText('Walkthrough');
+      await expect(review).not.toContainText('&amp;');
+      await expect(review).not.toContainText('review summary');
+      const body = review.locator('[data-notification-body]');
+      const collapsed = (await body.boundingBox())!.height;
+      expect(collapsed).toBeLessThanOrEqual(241);
+      if (screenshots) {
+        await review.screenshot({
+          path: `${screenshots}/${layout.name}-long-collapsed.png`,
+        });
+      }
+      await review.getByRole('button', { name: 'Show more' }).click();
+      await expect(
+        review.getByRole('button', { name: 'Show less' })
+      ).toBeVisible();
+      await expect(review).toContainText('Finding 8');
+      expect((await body.boundingBox())!.height).toBeGreaterThan(
+        collapsed + 60
+      );
+      if (screenshots) {
+        await review.screenshot({
+          path: `${screenshots}/${layout.name}-long-expanded.png`,
+        });
+      }
+      await review.getByRole('button', { name: 'Show less' }).click();
+      expect((await body.boundingBox())!.height).toBe(collapsed);
     });
 
     test('a one-line CI notification keeps its summary and needs no Show more', async ({
