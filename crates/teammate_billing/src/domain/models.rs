@@ -48,6 +48,15 @@ impl Wake {
     }
 }
 
+/// Where a person stands on a teammate's team, as the limits ask it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TeamStanding {
+    /// Its owner or an admin: sets limits.
+    Admin,
+    /// Any other member: reads the team's month.
+    Member,
+}
+
 /// Errors of the teammate wake domain.
 #[derive(Debug, thiserror::Error)]
 pub enum BillingError {

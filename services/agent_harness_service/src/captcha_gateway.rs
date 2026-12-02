@@ -59,6 +59,8 @@ const MAX_RECOGNIZE_BYTES: usize = 2 * 1024 * 1024;
 /// The CAPTCHA route's state.
 pub(crate) struct CaptchaGateway<Solver> {
     access: BrainAccess,
+    /// The monthly spending cap every brain route asks.
+    cap: Arc<dyn teammate_billing::domain::ports::SpendingCap>,
     runs: Arc<dyn SolverRuns>,
     run_limits: RunLimits,
     solves: Solves<Solver>,
@@ -79,6 +81,7 @@ pub(crate) struct Ledgers {
 impl<Solver: CaptchaSolver> CaptchaGateway<Solver> {
     pub(crate) fn new(
         access: BrainAccess,
+        cap: Arc<dyn teammate_billing::domain::ports::SpendingCap>,
         solver: Solver,
         recorder: Arc<dyn ai_usage::UsageRecorder>,
         ledgers: Ledgers,
@@ -87,6 +90,7 @@ impl<Solver: CaptchaSolver> CaptchaGateway<Solver> {
         let key_block = KeyBlock::default();
         Self {
             access,
+            cap,
             runs: ledgers.runs,
             run_limits: ledgers.run_limits,
             solves: Solves::new(
@@ -105,6 +109,53 @@ impl<Solver: CaptchaSolver> CaptchaGateway<Solver> {
                 key_block,
                 ledgers.tasks,
             ),
+        }
+    }
+}
+
+impl<Solver> CaptchaGateway<Solver> {
+    /// The teammates' monthly spending cap, asked after the caller is
+    /// authenticated and before anything reaches CapSolver or a run starts.
+    async fn capped(
+        &self,
+        headers: &HeaderMap,
+        brain: &crate::anthropic_gateway::brain::BrainCaller,
+        span: &tracing::Span,
+    ) -> Result<(), Response> {
+        let Ok(wake) = crate::teammates::named_wake(headers, chrono::Utc::now()) else {
+            return Err(refusal(
+                span,
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                None,
+                crate::teammates::BAD_WAKE,
+            ));
+        };
+        match self
+            .cap
+            .check(teammate_billing::domain::ports::CapCall {
+                agent: &brain.user_id,
+                team_id: brain.team_id,
+                wake,
+            })
+            .instrument(span.clone())
+            .await
+        {
+            Ok(()) => Ok(()),
+            Err(teammate_billing::domain::ports::CapRefusal::Reached) => Err(refusal(
+                span,
+                StatusCode::TOO_MANY_REQUESTS,
+                "teammate_budget_reached",
+                Some("budget_reached"),
+                "this teammate reached this month's spending limit; its team can raise it",
+            )),
+            Err(teammate_billing::domain::ports::CapRefusal::Unavailable) => Err(refusal(
+                span,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "teammate_budget_unavailable",
+                Some("unavailable"),
+                "the teammate's spending limit could not be checked; try again",
+            )),
         }
     }
 }
@@ -167,6 +218,9 @@ async fn solve<Solver: CaptchaSolver>(
         agent_credentials::telemetry_id(brain.user_id.as_ref()),
     );
     span.record("agent.team.id", tracing::field::display(brain.team_id));
+    if let Err(refused) = gateway.capped(&headers, &brain, &span).await {
+        return refused;
+    }
 
     if body.len() > MAX_REQUEST_BYTES {
         return refused(
@@ -290,6 +344,9 @@ async fn recognize<Solver: CaptchaSolver>(
         agent_credentials::telemetry_id(brain.user_id.as_ref()),
     );
     span.record("agent.team.id", tracing::field::display(brain.team_id));
+    if let Err(refused) = gateway.capped(&headers, &brain, &span).await {
+        return refused;
+    }
 
     let body = match axum::body::to_bytes(body, MAX_RECOGNIZE_BYTES).await {
         Ok(body) => body,
@@ -553,6 +610,9 @@ async fn start_run<Solver: CaptchaSolver>(
         agent_credentials::telemetry_id(brain.user_id.as_ref()),
     );
     span.record("agent.team.id", tracing::field::display(brain.team_id));
+    if let Err(refused) = gateway.capped(&headers, &brain, &span).await {
+        return refused;
+    }
 
     let answer = match gateway
         .runs

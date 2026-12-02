@@ -189,7 +189,18 @@ fn access(teammates_on: bool) -> BrainAccess {
     }
 }
 
+use crate::teammates::test_caps::FixedCap as Cap;
+
 fn gateway(pool: &PgPool, upstream_url: &str, teammates_on: bool) -> (Router, Recorded) {
+    capped_gateway(pool, upstream_url, teammates_on, Arc::default())
+}
+
+fn capped_gateway(
+    pool: &PgPool,
+    upstream_url: &str,
+    teammates_on: bool,
+    cap: Arc<Cap>,
+) -> (Router, Recorded) {
     let (events, usage) = tokio::sync::mpsc::unbounded_channel();
     let (finals_sender, finals) = tokio::sync::mpsc::unbounded_channel();
     let tracking = Arc::new(Observations {
@@ -205,6 +216,7 @@ fn gateway(pool: &PgPool, upstream_url: &str, teammates_on: bool) -> (Router, Re
         Arc::new(PgSolverRuns::new(pool.clone(), RunLimits::default())),
         upstream_url,
         "firework-key",
+        cap,
         tokio_util::task::TaskTracker::new(),
     )
     .unwrap();
@@ -632,4 +644,30 @@ async fn two_calls_of_a_run_may_run_at_once(pool: PgPool) {
     assert_eq!(finished, StatusCode::OK);
     assert_eq!(fourth, StatusCode::OK);
     assert_eq!(seen.lock().unwrap().len(), 3);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn at_the_spending_limit_a_fireworks_call_is_refused_before_fireworks(pool: PgPool) {
+    let run = run(&pool).await;
+    let (upstream_url, seen) = fake_fireworks().await;
+    let cap = Arc::new(Cap::reached());
+    let (app, _) = capped_gateway(&pool, &upstream_url, true, Arc::clone(&cap));
+    let wake = uuid::Uuid::now_v7();
+    let mut request = chat_request(
+        "mak_agent",
+        &run,
+        json!({ "model": KIMI_K3, "messages": [{ "role": "user", "content": "hi" }] }),
+    );
+    request.headers_mut().insert(
+        agent_wake::WAKE_HEADER,
+        HeaderValue::from_str(&wake.to_string()).unwrap(),
+    );
+
+    let response = app.oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    let error = error_of(response).await;
+    assert_eq!(error["code"], "budget_reached");
+    assert!(seen.lock().unwrap().is_empty());
+    assert_eq!(*cap.asked.lock().unwrap(), vec![Some(wake)]);
 }

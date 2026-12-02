@@ -32,9 +32,11 @@ other is refused), a sign-in's vault item.
 
 ## Gotchas
 
-- The runtime may write `note`, `captcha` and `sign_in`; every link and the
+- The runtime (#12660) may write `note`, `captcha` and `sign_in`; every link and the
   task must be visible to the teammate. `take_over` and `hand_back` come only
-  from the harness (`write_system`). `captcha` and `sign_in` come from the
+  from the harness (`write_system`), and `budget_reached` from the spending
+  cap (`crates/teammate_billing`) when a teammate first reaches a monthly
+  limit. `captcha` and `sign_in` come from the
   guest and are informational: billing never reads the work log.
 - Readers must share the teammate's team (`TeamMembership`, which the
   harness answers from `crates/team_agents` and entity access); links and the

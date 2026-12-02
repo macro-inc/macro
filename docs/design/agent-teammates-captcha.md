@@ -71,6 +71,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
 | Idempotent by `solveId` across replicas: a finished solve replays its answer, one still running answers 409 `solve_in_progress`, another agent's id 409 `solve_id_taken`. Each attempt sends a fresh id | harness `captcha_gateway`, in Postgres |
 | `POST /brain/captcha/recognize`, for the fallback solver that clicks or drags on the page itself: CapSolver reads one image (a reCAPTCHA tile grid, a slider or rotate puzzle, text) per `recognizeId`, 6 a run, 1 running per agent, idempotent like a solve and bound to its run; it never ends the run, but a run its last solve ended refuses it (`solver_run_ended`) | harness `captcha_gateway` (`recognitions.rs`), in Postgres |
 | Only Kimi K3 on the Fireworks route; `max_tokens` at most 2048, `n` 1, reasoning off (`reasoning_effort: none`), 5 minutes per call | harness `fireworks_gateway` |
+| The teammate's monthly spending cap (its own limit and its team's): at a reached limit every CAPTCHA call (`/brain/captcha/runs`, `/solve`, `/recognize`) and Fireworks call is refused 429 `budget_reached` before anything reaches CapSolver or Fireworks | harness `teammates` (`crates/teammate_billing`) |
 | The harness holds every `/brain/*` call while the owner drives the agent's screen | agent screen (pending: lands with the screen take-over work) |
 
 The agent's charter (`packages/teammate/behavior/capabilities/captcha/guidance.md`) says to use it only for what the owner asked: never to make

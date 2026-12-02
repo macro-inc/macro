@@ -40,6 +40,8 @@ pub enum WorkLogKind {
     /// The teammate signed in to a site with a vault credential; its runtime
     /// wrote this.
     SignIn,
+    /// The teammate's month reached a spending limit; Macro wrote this.
+    BudgetReached,
 }
 
 impl WorkLogKind {
@@ -66,6 +68,8 @@ pub enum WorkLogEvent {
     /// The teammate signed in to a site with a vault credential; its runtime
     /// wrote this.
     SignIn(SignedIn),
+    /// The teammate's month reached a spending limit, so new work waits.
+    BudgetReached(LimitReached),
 }
 
 /// A note's own facts, as the teammate names them.
@@ -179,6 +183,16 @@ pub struct SignedIn {
     pub item: String,
 }
 
+/// A spending limit the teammate's month reached, in US cents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitReached {
+    /// What the month cost when it was reached.
+    pub spent_minor: i64,
+    /// The limit.
+    pub limit_minor: i64,
+}
+
 impl WorkLogEvent {
     /// Its kind.
     pub fn kind(&self) -> WorkLogKind {
@@ -188,6 +202,7 @@ impl WorkLogEvent {
             Self::HandBack(_) => WorkLogKind::HandBack,
             Self::Captcha(_) => WorkLogKind::Captcha,
             Self::SignIn(_) => WorkLogKind::SignIn,
+            Self::BudgetReached(_) => WorkLogKind::BudgetReached,
         }
     }
 

@@ -170,13 +170,27 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   The Anthropic gateway stamps each `/brain/anthropic` message on the wake its
   `x-macro-agent-session-id` names (`wakes.rs` `named_wake`, at its start and
   its answer's end, the end on `brain_tasks`); a message naming none is on no
-  wake, and a header naming no wake is a 400. The runtime calls `POST
+  wake, and a header naming no wake is a 400. The runtime (#12660) calls `POST
   /brain/teammate/wakes/{id}/finish` and `/brain/teammate/work-log` with its
   key (`work_log.rs`; a row's `detail` must be its kind's). People on the
   team read `GET /teammates/{agent}/work-log`. Teams and roles come from
   their owners (`teams.rs`: `team_agents`, entity access), never raw SQL
   here. One worker on `computer_tasks` (`take_overs.rs`), every minute, logs
   take-overs of agents' computers from the screen audit.
+- Monthly spending limits (`src/teammates/spending.rs`,
+  `crates/teammate_billing`): one cap (`TeammateCap`, teammate_billing's
+  `SpendingCap`) on every brain route: `/brain/anthropic`,
+  `/brain/fireworks`, `/brain/inference/{stt,tts}` (before any socket),
+  `/brain/captcha/{runs,solve,recognize}`, and the OpenAI and Gemini routes
+  of `crates/brain_gateway`. It gates the call against the wakes as they
+  stood before it, then stamps the wake (a refused call only on a wake that
+  already ran), and refuses a call at a reached limit with 429 `teammate_budget_reached`, but for the
+  work in hand; a failed read is a 503, never a pass. The month's first
+  refusal is a `budgetReached` row on the work log. The runtime (#12660,
+  #12866) reads its
+  month at `POST /brain/teammate/budget`. People on the team read `GET
+  /teams/{team}/teammates/billing`; owners and admins `PUT
+  /teammates/{agent}/budget` and `/teams/{team}/teammates/budget`.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
   teammates' `captcha` MCP. Same brain key, `enable-agent-teammates` check and
@@ -249,7 +263,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - `src/fireworks_gateway.rs` + `src/fireworks_gateway/`:
   `POST /brain/fireworks/v1/chat/completions` (any other path is a 404), the
   OpenAI-compatible passthrough the CAPTCHA run's Kimi K3 calls, on
-  `FIREWORK_API_KEY` (Doppler `shared_ai`, required). Same brain check; each call takes
+  `FIREWORK_API_KEY` (Doppler `shared_ai`, required). Same brain check and the
+  same monthly spending cap as every brain route (429 `budget_reached`; a
+  solver call names no wake, so at a limit it waits); each call takes
   one model call from its solver run (refusals in the OpenAI shape with
   `error.code`); only `accounts/fireworks/models/kimi-k3`, output cap at most
   2048 (also when unset or null), reasoning always off

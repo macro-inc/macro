@@ -13,7 +13,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ai_billing::AiAdmissionService;
 use ai_usage::{AiFeature, UsageAmount, UsageContext, UsageRecorder};
 use axum::{
     Router,
@@ -38,9 +37,7 @@ use tokio_tungstenite::{
 };
 use tracing::{Instrument, Span, field::Empty};
 
-use crate::anthropic_gateway::brain::{
-    BrainAccess, BrainAuthenticator, BrainCaller, BrainRefusal, BrainRollout,
-};
+use crate::anthropic_gateway::brain::{BrainAccess, BrainCaller, BrainRefusal};
 use protocol::{ClientEvent, MAX_MESSAGE_BYTES, Operation, STT_BYTES_PER_SECOND, Session};
 
 mod protocol;
@@ -82,6 +79,8 @@ pub(crate) struct SpeechGateway {
     /// The agent's key, `enable-agent-teammates` for its creator (off
     /// refuses with 403) and admission.
     access: BrainAccess,
+    /// The monthly spending cap every brain route asks.
+    cap: Arc<dyn teammate_billing::domain::ports::SpendingCap>,
     recorder: Arc<dyn UsageRecorder>,
     client: reqwest::Client,
     credentials: ProviderCredentials,
@@ -100,9 +99,8 @@ pub(crate) struct LiveKitKeys<'a> {
 impl SpeechGateway {
     /// Both credentials are required: a gateway without them fails at boot.
     pub(crate) fn new(
-        brains: Arc<dyn BrainAuthenticator>,
-        rollout: BrainRollout,
-        admission: Arc<dyn AiAdmissionService>,
+        access: BrainAccess,
+        cap: Arc<dyn teammate_billing::domain::ports::SpendingCap>,
         recorder: Arc<dyn UsageRecorder>,
         keys: LiveKitKeys<'_>,
         upstream_url: &str,
@@ -117,11 +115,8 @@ impl SpeechGateway {
             secret: EncodingKey::from_secret(secret.as_bytes()),
         };
         Ok(Self {
-            access: BrainAccess {
-                brains,
-                rollout,
-                admission,
-            },
+            access,
+            cap,
             recorder,
             client: reqwest::Client::builder()
                 .connect_timeout(CONNECT_TIMEOUT)
@@ -283,6 +278,32 @@ async fn open(
 
     if let Err(status) = protocol::check_query(request.uri().query(), operation) {
         return refused(status, "invalid_request");
+    }
+    // Capped before the upstream socket opens or the caller's is upgraded,
+    // so a refusal leaves no socket behind.
+    let Ok(wake) = crate::teammates::named_wake(request.headers(), chrono::Utc::now()) else {
+        return refused(StatusCode::BAD_REQUEST, "invalid_request");
+    };
+    match gateway
+        .cap
+        .check(teammate_billing::domain::ports::CapCall {
+            agent: &brain.user_id,
+            team_id: brain.team_id,
+            wake,
+        })
+        .instrument(span.clone())
+        .await
+    {
+        Ok(()) => {}
+        Err(teammate_billing::domain::ports::CapRefusal::Reached) => {
+            return refused(StatusCode::TOO_MANY_REQUESTS, "teammate_budget_reached");
+        }
+        Err(teammate_billing::domain::ports::CapRefusal::Unavailable) => {
+            return refused(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "teammate_budget_unavailable",
+            );
+        }
     }
     let upstream = match gateway.connect(operation).instrument(span.clone()).await {
         Ok(upstream) => upstream,

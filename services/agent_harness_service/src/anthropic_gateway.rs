@@ -35,6 +35,8 @@ use usage::{SseUsage, TokenUsage};
 
 pub(crate) mod brain;
 pub(crate) mod screen_notices;
+mod teammate;
+pub(super) use teammate::AnthropicBrains;
 mod usage;
 
 #[cfg(test)]
@@ -144,23 +146,9 @@ pub(super) struct GatewayState<Sessions, Computers> {
     /// `None` when the service has no Anthropic key; every request is refused.
     api_key: Option<HeaderValue>,
     /// Agent teammates' brains; `None` refuses every `/brain/anthropic` call.
-    brains: Option<AnthropicBrains>,
+    brains: Option<teammate::AnthropicBrains>,
     /// Screen take-over notices for agents' next brain request.
     screens: Option<Arc<crate::computers::screen::Screens>>,
-}
-
-/// What serving agent teammates' brains under `/brain/anthropic` takes, all
-/// of it.
-pub(super) struct AnthropicBrains {
-    /// Who a brain key belongs to.
-    pub(super) authenticator: Arc<dyn brain::BrainAuthenticator>,
-    /// Whether agent teammates are on for the calling agent.
-    pub(super) rollout: brain::BrainRollout,
-    /// Where each brain message is stamped on its wake, at its start and at
-    /// the end of its answer, by the server's clock.
-    pub(super) wakes: Arc<dyn crate::teammates::WakeStamper>,
-    /// Where the answer's end stamp runs; shutdown waits for it.
-    pub(super) tasks: tokio_util::task::TaskTracker,
 }
 
 impl<Sessions, Computers> GatewayState<Sessions, Computers> {
@@ -197,7 +185,7 @@ impl<Sessions, Computers> GatewayState<Sessions, Computers> {
 
     /// Serve agent teammates' brains under `/brain/anthropic`, to agents with
     /// `enable-agent-teammates` on for their creator.
-    pub(super) fn with_brains(mut self, brains: AnthropicBrains) -> Self {
+    pub(super) fn with_brains(mut self, brains: teammate::AnthropicBrains) -> Self {
         self.brains = Some(brains);
         self
     }
@@ -368,26 +356,9 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
     let mut wake_stamp = None;
     let (owner, entity) = if parts.extensions.get::<BrainRoute>().is_some() {
         let brains = state.brains.as_ref().ok_or(Rejection::NOT_CONFIGURED)?;
-        let brain = authenticate_brain(brains.authenticator.as_ref(), &parts.headers).await?;
-        span.record(
-            "agent.user.id",
-            agent_credentials::telemetry_id(brain.user_id.as_ref()),
-        );
-        span.record("agent.team.id", tracing::field::display(brain.team_id));
-        if !brains.rollout.enabled(&brain.user_id).await {
-            return Err(Rejection::AGENT_TEAMMATES_OFF);
-        }
-        let wake = crate::teammates::named_wake(&parts.headers, chrono::Utc::now())
-            .map_err(|_| Rejection::invalid_request(crate::teammates::BAD_WAKE))?;
+        let (brain, stamp) = teammate::admit(brains, &parts.headers, endpoint, span).await?;
+        wake_stamp = stamp;
         brain_agent = Some(brain.user_id.clone());
-        if let (Endpoint::Messages, Some(wake)) = (endpoint, wake) {
-            span.record("agent.wake.id", tracing::field::display(wake));
-            wake_stamp = Some(teammate_billing::domain::models::WakeStamp {
-                wake,
-                agent: brain.user_id.clone(),
-                team_id: brain.team_id,
-            });
-        }
         (brain.user_id, None)
     } else {
         let session = authenticate(state.sessions.as_ref(), &parts.headers).await?;
@@ -433,16 +404,9 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
             })?;
         span.record("anthropic_gateway.admission", "accepted");
     }
-    // The call's start; its answer's end is stamped when its meter drops.
+    // The answer's end is stamped on the wake when its meter drops.
     let wake = match (&state.brains, wake_stamp) {
-        (Some(brains), Some(stamp)) => {
-            brains.wakes.stamp(stamp.clone()).await;
-            Some(EndStamp {
-                wakes: Arc::clone(&brains.wakes),
-                stamp,
-                tasks: brains.tasks.clone(),
-            })
-        }
+        (Some(brains), Some(stamp)) => Some(teammate::EndStamp::new(brains, stamp)),
         _ => None,
     };
 
@@ -786,14 +750,7 @@ struct UsageMeter {
     /// Kept open until the response is finished.
     span: Span,
     /// The brain call's wake, stamped again when the answer ends.
-    wake: Option<EndStamp>,
-}
-
-/// The stamp a brain message's wake gets when its answer ends.
-struct EndStamp {
-    wakes: Arc<dyn crate::teammates::WakeStamper>,
-    stamp: teammate_billing::domain::models::WakeStamp,
-    tasks: tokio_util::task::TaskTracker,
+    wake: Option<teammate::EndStamp>,
 }
 
 impl Drop for UsageMeter {
@@ -815,13 +772,8 @@ impl Drop for UsageMeter {
             "anthropic_gateway.cache_write_tokens",
             i64::try_from(usage.cache_write).unwrap_or(i64::MAX),
         );
-        if let Some(EndStamp {
-            wakes,
-            stamp,
-            tasks,
-        }) = self.wake.take()
-        {
-            tasks.spawn(async move { wakes.stamp(stamp).await }.instrument(self.span.clone()));
+        if let Some(stamp) = self.wake.take() {
+            stamp.spawn(&self.span);
         }
         if usage.is_empty() {
             return;

@@ -21,6 +21,10 @@
 //!   `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL` points Hydrogen at
 //!   `model_emulator`.
 //!
+//! The bench has no spending limits: its one bench key is no team's
+//! teammate, so its brain routes take [`BenchCap`], which lets every call
+//! through.
+//!
 //! Every usage row is printed to stdout as one JSON line and served as a JSON
 //! array at `GET /_bench/usage`. Never deployed: the binary needs the
 //! `brain-bench` feature.
@@ -115,6 +119,26 @@ impl UsageRecorder for BenchUsage {
     }
 }
 
+/// The bench's spending cap: none, as the bench key is no team's teammate.
+/// Never composed outside the bench.
+struct BenchCap;
+
+impl teammate_billing::domain::ports::SpendingCap for BenchCap {
+    fn check<'a>(
+        &'a self,
+        _call: teammate_billing::domain::ports::CapCall<'a>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<(), teammate_billing::domain::ports::CapRefusal>,
+                > + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async { Ok(()) })
+    }
+}
+
 fn usage_row(event: &UsageEvent) -> Value {
     let amount = match event.amount {
         UsageAmount::Tokens {
@@ -189,6 +213,7 @@ async fn serve() -> anyhow::Result<()> {
     let runs = Arc::new(solver_runs::pg::PgSolverRuns::new(pool, run_limits));
     let captcha = captcha_gateway::CaptchaGateway::new(
         access.clone(),
+        Arc::new(BenchCap),
         capsolver,
         recorder.clone(),
         captcha_gateway::Ledgers {
@@ -218,6 +243,7 @@ async fn serve() -> anyhow::Result<()> {
                     crate::brain_gateways::AccessCallers(access.clone()),
                     Arc::new(brain_gateway::domain::ports::NoScreenNotices),
                     recorder.clone(),
+                    Arc::new(BenchCap),
                     tokio_util::task::TaskTracker::new(),
                 ),
             ))
@@ -254,6 +280,7 @@ async fn serve() -> anyhow::Result<()> {
                     crate::brain_gateways::AccessCallers(access.clone()),
                     Arc::new(brain_gateway::domain::ports::NoScreenNotices),
                     recorder.clone(),
+                    Arc::new(BenchCap),
                     tokio_util::task::TaskTracker::new(),
                 ),
             ))
@@ -266,6 +293,7 @@ async fn serve() -> anyhow::Result<()> {
         runs,
         fireworks_gateway::FIREWORKS_API_URL,
         firework_key.as_ref(),
+        Arc::new(BenchCap),
         tokio_util::task::TaskTracker::new(),
     )?;
 

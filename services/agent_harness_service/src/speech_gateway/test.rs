@@ -10,9 +10,12 @@ use team_agents::domain::voice::VoiceProvider;
 use tokio_tungstenite::connect_async;
 use uuid::Uuid;
 
+use crate::teammates::test_caps::FixedCap;
+
 use super::protocol::{GenerationConfig, check_event, check_query};
 use super::*;
-use crate::anthropic_gateway::brain::BrainLookup;
+use crate::anthropic_gateway::brain::{BrainAuthenticator, BrainLookup, BrainRollout};
+use ai_billing::AiAdmissionService;
 use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 
 const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
@@ -96,9 +99,12 @@ fn gateway(
     upstream: &str,
 ) -> SpeechGateway {
     SpeechGateway::new(
-        Arc::new(OneAgent),
-        rollout_for_creator(true),
-        admission,
+        BrainAccess {
+            brains: Arc::new(OneAgent),
+            rollout: rollout_for_creator(true),
+            admission,
+        },
+        Arc::new(FixedCap::default()),
         recorder,
         LiveKitKeys {
             api_key: "project-key",
@@ -174,9 +180,12 @@ async fn only_agent_keys_are_admitted() {
 async fn an_agent_with_agent_teammates_off_for_its_creator_is_refused_before_admission() {
     let admission = Arc::new(CountingAdmission::default());
     let gateway = SpeechGateway::new(
-        Arc::new(OneAgent),
-        rollout_for_creator(false),
-        admission.clone(),
+        BrainAccess {
+            brains: Arc::new(OneAgent),
+            rollout: rollout_for_creator(false),
+            admission: admission.clone(),
+        },
+        Arc::new(FixedCap::default()),
         Arc::new(Recorder::default()),
         LiveKitKeys {
             api_key: "project-key",
@@ -203,9 +212,12 @@ fn both_credentials_are_required() {
     for (key, secret) in [("project-key", ""), ("", "project-secret"), ("", "")] {
         assert!(
             SpeechGateway::new(
-                Arc::new(OneAgent),
-                BrainRollout::default(),
-                Arc::new(CountingAdmission::default()),
+                BrainAccess {
+                    brains: Arc::new(OneAgent),
+                    rollout: BrainRollout::default(),
+                    admission: Arc::new(CountingAdmission::default()),
+                },
+                Arc::new(FixedCap::default()),
                 Arc::new(Recorder::default()),
                 LiveKitKeys {
                     api_key: key,
@@ -563,4 +575,48 @@ async fn the_catalog_keeps_aura_two_voices_and_each_sample_is_billed_once() {
     ));
     drop(events);
     server.abort();
+}
+
+#[tokio::test]
+async fn at_the_spending_limit_a_session_is_refused_before_any_socket_opens() {
+    let speech = Arc::new(
+        SpeechGateway::new(
+            BrainAccess {
+                brains: Arc::new(OneAgent),
+                rollout: rollout_for_creator(true),
+                admission: Arc::new(CountingAdmission::default()),
+            },
+            Arc::new(FixedCap::reached()),
+            Arc::new(Recorder::default()),
+            LiveKitKeys {
+                api_key: "project-key",
+                api_secret: "project-secret",
+            },
+            // Nothing listens here: a refusal must come before any upstream.
+            "http://127.0.0.1:1",
+            "http://127.0.0.1:1/models",
+        )
+        .unwrap(),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let proxy = tokio::spawn(async move {
+        axum::serve(listener, router(speech)).await.unwrap();
+    });
+    for path in ["stt?model=deepgram%2Fnova-3", "tts?model=deepgram%2Faura-2"] {
+        let mut request = format!("ws://{address}/brain/inference/{path}")
+            .into_client_request()
+            .unwrap();
+        request.headers_mut().insert(
+            header::AUTHORIZATION,
+            bearer(AGENT_KEY)[header::AUTHORIZATION].clone(),
+        );
+        match connect_async(request).await.unwrap_err() {
+            tokio_tungstenite::tungstenite::Error::Http(response) => {
+                assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS, "{path}");
+            }
+            error => panic!("unexpected error: {error}"),
+        }
+    }
+    proxy.abort();
 }

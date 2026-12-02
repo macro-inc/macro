@@ -9,6 +9,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use team_agents::{
     domain::ports::TeamAgentRepository, outbound::pg_team_agents_repo::PgTeamAgentsRepo,
 };
+use teammate_billing::domain::{models::TeamStanding, ports::Teams};
 use teammate_work_log::domain::ports::TeamMembership;
 use uuid::Uuid;
 
@@ -69,5 +70,36 @@ impl TeamMembership for HarnessTeams {
             return Ok(None);
         };
         Ok(self.role_on(reader, team).await?.map(|_| team))
+    }
+}
+
+impl Teams for HarnessTeams {
+    async fn team_of(&self, agent: &MacroUserIdStr<'_>) -> Result<Option<Uuid>, rootcause::Report> {
+        HarnessTeams::team_of(self, agent).await
+    }
+
+    async fn standing(
+        &self,
+        person: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+    ) -> Result<Option<TeamStanding>, rootcause::Report> {
+        Ok(self.role_on(person, team_id).await?.map(|role| match role {
+            TeamRole::Owner | TeamRole::Admin => TeamStanding::Admin,
+            TeamRole::Member => TeamStanding::Member,
+        }))
+    }
+
+    async fn teammates_of(
+        &self,
+        team_id: Uuid,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, rootcause::Report> {
+        Ok(self
+            .agents
+            .list_for_team(team_id)
+            .await
+            .map_err(|error| rootcause::Report::new(error).into_dynamic())?
+            .into_iter()
+            .map(|agent| agent.user_id)
+            .collect())
     }
 }

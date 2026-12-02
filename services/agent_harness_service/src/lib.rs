@@ -1581,33 +1581,21 @@ pub async fn run() -> anyhow::Result<()> {
             }
         });
     }
-    // Every /brain/* route authenticates through this one, held while a
-    // person drives the agent's computer; /brain/status authenticates on
-    // its own, unheld.
-    let brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> =
-        Arc::new(anthropic_gateway::brain::HeldBrains::new(
-            Arc::new(anthropic_gateway::brain::PgBrainAuthenticator::new(
-                pool.clone(),
-            )),
-            Arc::clone(&screens),
-            service_shutdown.clone(),
-        ));
-    // Every brain route serves only agents with agent teammates on for their
-    // creator.
-    let brain_rollout = feature_flags
-        .clone()
-        .map(|flags| {
-            anthropic_gateway::brain::BrainRollout::new(
-                agent_credentials::rollout::PgAgentCreators::new(pool.clone()),
-                flags,
-            )
-        })
-        .unwrap_or_default();
+    // Agent teammates: the held /brain/* authenticator (/brain/status
+    // authenticates on its own, unheld), wakes, work log, cap.
+    let teammate = teammates::Teammates::compose(teammates::Composition {
+        pool: &pool,
+        screens: &screens,
+        flags: feature_flags.clone(),
+        entity_access: &entity_access,
+        tasks: &computer_tasks,
+        shutdown: &service_shutdown,
+    });
     // Agents' live status lines: reported on the egress listener, shown on
     // screen sockets through every replica's listener.
     let brain_status = brain_status::BrainStatus::new(
         pool.clone(),
-        brain_rollout.clone(),
+        teammate.rollout.clone(),
         team_agents::domain::activity::ActivityReports::new(
             team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
             brain_status::HarnessActivityAudience::new(
@@ -1618,9 +1606,12 @@ pub async fn run() -> anyhow::Result<()> {
         ),
     );
     let speech = Arc::new(speech_gateway::SpeechGateway::new(
-        brains.clone(),
-        brain_rollout.clone(),
-        admission.clone(),
+        anthropic_gateway::brain::BrainAccess {
+            brains: teammate.brains.clone(),
+            rollout: teammate.rollout.clone(),
+            admission: admission.clone(),
+        },
+        teammate.cap(),
         recorder.clone(),
         speech_gateway::LiveKitKeys {
             api_key: config.livekit_api_key.as_ref(),
@@ -1630,8 +1621,8 @@ pub async fn run() -> anyhow::Result<()> {
         speech_gateway::DEEPGRAM_MODELS_URL,
     )?);
     let brain_access = anthropic_gateway::brain::BrainAccess {
-        brains: brains.clone(),
-        rollout: brain_rollout.clone(),
+        brains: teammate.brains.clone(),
+        rollout: teammate.rollout.clone(),
         admission: admission.clone(),
     };
     let capsolver = captcha_gateway::Capsolver::new(
@@ -1645,6 +1636,7 @@ pub async fn run() -> anyhow::Result<()> {
     let solver_runs = Arc::new(solver_runs::pg::PgSolverRuns::new(pool.clone(), run_limits));
     let captcha = captcha_gateway::CaptchaGateway::new(
         brain_access.clone(),
+        teammate.cap(),
         capsolver,
         recorder.clone(),
         captcha_gateway::Ledgers {
@@ -1665,6 +1657,7 @@ pub async fn run() -> anyhow::Result<()> {
             brain_gateways::AccessCallers(brain_access.clone()),
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
+            teammate.cap(),
             brain_tasks.clone(),
         ),
     );
@@ -1683,6 +1676,7 @@ pub async fn run() -> anyhow::Result<()> {
             brain_gateways::AccessCallers(brain_access.clone()),
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
+            teammate.cap(),
             brain_tasks.clone(),
         ),
     );
@@ -1692,33 +1686,9 @@ pub async fn run() -> anyhow::Result<()> {
         solver_runs,
         fireworks_gateway::FIREWORKS_API_URL,
         config.firework_api_key.as_ref(),
+        teammate.cap(),
         brain_tasks.clone(),
     )?;
-    // Teammates' wakes, stamped by the gateway on each brain call, and their
-    // work log, with a worker that logs take-overs.
-    let teammate_wakes = teammates::wakes(pool.clone());
-    let teammate_teams = teammates::HarnessTeams::new(pool.clone(), Arc::clone(&entity_access));
-    let teammate_work_log = teammates::work_log(
-        pool.clone(),
-        Arc::clone(&entity_access),
-        teammate_teams.clone(),
-    );
-    teammates::spawn_worker(
-        teammates::TakeOverSync {
-            work_log: Arc::clone(&teammate_work_log),
-            screens: computer_screen::outbound::pg::PgScreenRepo::new(pool.clone()),
-            teams: teammate_teams.clone(),
-            clock: teammate_billing::domain::ports::SystemClock,
-        },
-        &computer_tasks,
-        service_shutdown.clone(),
-    );
-    let teammate_routes = teammates::router(teammates::TeammateRoutes {
-        wakes: Arc::clone(&teammate_wakes),
-        work_log: Arc::clone(&teammate_work_log),
-        brains: brains.clone(),
-        rollout: brain_rollout.clone(),
-    });
     let anthropic_gateway = anthropic_gateway::router(
         anthropic_gateway::GatewayState::new(
             Arc::new(session_repo.clone()),
@@ -1728,15 +1698,10 @@ pub async fn run() -> anyhow::Result<()> {
             anthropic_gateway::ANTHROPIC_API_URL,
             &config.anthropic_api_key,
         )?
-        .with_brains(anthropic_gateway::AnthropicBrains {
-            authenticator: brains,
-            rollout: brain_rollout,
-            wakes: teammate_wakes,
-            tasks: brain_tasks.clone(),
-        })
+        .with_brains(teammate.anthropic(&brain_tasks))
         .with_screen_notices(Arc::clone(&screens)),
     )
-    .merge(teammate_routes)
+    .merge(teammate.routes())
     .merge(speech_gateway::router(speech.clone()))
     .merge(captcha_gateway::router(captcha))
     .merge(fireworks_gateway::router(fireworks))
@@ -2500,6 +2465,7 @@ pub async fn run() -> anyhow::Result<()> {
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     )
     .context("invalid macrod telemetry assertion configuration")?;
+    let teammate_people = teammate.people(&authorization_service);
     let http_shutdown = service_shutdown.clone();
     let http = tokio::spawn(async move {
         if let Err(error) = api::setup_and_serve(
@@ -2520,12 +2486,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_coding_agents(coding_agents)
             .with_claude_access(match (&computer_operator, &agent_waker) {
                 (Some(operator), Some(agent_waker)) => computer_claude
-                    .merge(teammates::work_log_reads_router(teammates::WorkLogReads {
-                        work_log: Arc::clone(&teammate_work_log),
-                        authorization_state: MacroAuthorizationState::new(Arc::new(
-                            authorization_service.clone(),
-                        )),
-                    }))
+                    .merge(teammate_people)
                     .merge(computers::moves::router(
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2539,14 +2500,7 @@ pub async fn run() -> anyhow::Result<()> {
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
                     .merge(screen_router.unwrap_or_default()),
-                _ => computer_claude.merge(teammates::work_log_reads_router(
-                    teammates::WorkLogReads {
-                        work_log: Arc::clone(&teammate_work_log),
-                        authorization_state: MacroAuthorizationState::new(Arc::new(
-                            authorization_service.clone(),
-                        )),
-                    },
-                )),
+                _ => computer_claude.merge(teammate_people),
             })
             .with_capabilities(capabilities)
             .with_voices(voices)

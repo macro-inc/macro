@@ -13,6 +13,7 @@ agent_wake = { path = "../agent_wake" }
 chrono = { workspace = true }
 macro_user_id = { path = "../macro_user_id" }
 rootcause = { workspace = true }
+serde = { workspace = true }
 sqlx = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
@@ -21,3 +22,4 @@ workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
 macro_db_migrator = { path = "../macro_db_migrator" }
+serde_json = { workspace = true }
