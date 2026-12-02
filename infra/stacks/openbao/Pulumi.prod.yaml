@@ -11,7 +11,8 @@ config:
   openbao:nodeCount: 3
   # Never dev's 10.89.0.0/16.
   openbao:vpcCidr: 10.90.0.0/16
-  # The seal and snapshot keys become multi-Region with replicas here, and
-  # snapshots replicate here. Only settable before the first deploy.
+  # The seal and snapshot keys' replicas, and the snapshot copy.
   openbao:replicaRegion: us-west-2
   openbao:snapshotRetentionDays: 30
+  # No main-account legacy vault; this vault owns `hostname`'s record.
+  openbao:legacyVault: false

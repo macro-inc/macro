@@ -239,15 +239,15 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     inAccount
   ).json;
   const sealAlias = `alias/${BASE_NAME}-${stack}`;
-  // With a replica region, a multi-Region key: a vault restored there from a
-  // snapshot unseals with the replica, which holds the same key material.
+  // Multi-Region: a vault restored in the replica region from a snapshot
+  // unseals with the replica, which holds the same key material.
   const sealKey = new aws.kms.Key(
     `${name}-seal-key`,
     {
       description: `OpenBao auto-unseal for ${stack}`,
       deletionWindowInDays: 30,
       enableKeyRotation: true,
-      multiRegion: topology.replicaRegion !== undefined,
+      multiRegion: true,
       policy: sealKeyPolicy,
       tags,
     },
@@ -259,32 +259,27 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     { name: sealAlias, targetKeyId: sealKey.keyId },
     inAccount
   );
-  const sealKeyReplica =
-    topology.replicaRegion === undefined
-      ? undefined
-      : new aws.kms.ReplicaKey(
-          `${name}-seal-key-replica`,
-          {
-            region: topology.replicaRegion,
-            primaryKeyArn: sealKey.arn,
-            description: `OpenBao auto-unseal for ${stack} (replica)`,
-            deletionWindowInDays: 30,
-            policy: sealKeyPolicy,
-            tags,
-          },
-          { ...inAccount, ...DURABLE }
-        );
-  if (sealKeyReplica !== undefined) {
-    new aws.kms.Alias(
-      `${name}-seal-key-replica-alias`,
-      {
-        region: topology.replicaRegion,
-        name: sealAlias,
-        targetKeyId: sealKeyReplica.keyId,
-      },
-      inAccount
-    );
-  }
+  const sealKeyReplica = new aws.kms.ReplicaKey(
+    `${name}-seal-key-replica`,
+    {
+      region: topology.replicaRegion,
+      primaryKeyArn: sealKey.arn,
+      description: `OpenBao auto-unseal for ${stack} (replica)`,
+      deletionWindowInDays: 30,
+      policy: sealKeyPolicy,
+      tags,
+    },
+    { ...inAccount, ...DURABLE }
+  );
+  new aws.kms.Alias(
+    `${name}-seal-key-replica-alias`,
+    {
+      region: topology.replicaRegion,
+      name: sealAlias,
+      targetKeyId: sealKeyReplica.keyId,
+    },
+    inAccount
+  );
 
   const snapshots = createSnapshotStorage({
     name,
@@ -1267,7 +1262,7 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     })),
     sealKeyArn: sealKey.arn,
     /** The seal key's replica in `replicaRegion`, which a restore there unseals with. */
-    sealKeyReplicaArn: sealKeyReplica?.arn,
+    sealKeyReplicaArn: sealKeyReplica.arn,
     snapshotBucketName: snapshots.bucketName,
     snapshotKeyArn: snapshots.keyArn,
     /** Operators verify node TLS against this (not a secret). */

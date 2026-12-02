@@ -18,6 +18,7 @@ beforeAll(async () => {
     'openbao:vpcCidr': '10.90.0.0/16',
     'openbao:replicaRegion': 'us-west-2',
     'openbao:snapshotRetentionDays': '30',
+    'openbao:legacyVault': 'false',
   });
   pulumi.runtime.setMocks(
     {

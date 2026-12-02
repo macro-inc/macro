@@ -14,7 +14,7 @@ guide; [the Pulumi rule](../../../.agents/rules/infra/pulumi.md) covers deploys.
 ## Start here
 
 - `index.ts`: the program: the JWT signing key, the `AccountVault`
-  component, and the legacy vault where `openbao:legacyVault` is set.
+  component, and the legacy vault where `openbao:legacyVault` is `true`.
 - `legacy-vault.ts`: the legacy vault (dev only, by config).
 - `vault.ts`: the account vault in the OpenBao account, plus its main-account
   pieces (PrivateLink endpoint, hostname and certificate validation records,
@@ -52,10 +52,10 @@ account vault with prod's settings. `tsc` skips test files.
   100`). Replacing a task briefly interrupts service for that vault.
 - Never branch on the stack name; a difference between environments is a
   `topology.ts` setting in `Pulumi.<stack>.yaml`.
-- `openbao:replicaRegion` makes the seal and snapshot keys multi-Region. That
-  can only be chosen at creation: setting or clearing it on a deployed stack
-  replaces protected keys, which blocks the deploy. Decide it before an
-  environment's first `up`.
+- Every setting in `topology.ts` is required in every `Pulumi.<stack>.yaml`;
+  no defaults and no opt-in pieces. `openbao:replicaRegion` fixes where the
+  seal and snapshot key replicas live: changing it replaces protected keys,
+  which blocks the deploy, so decide it before an environment's first `up`.
 - Snapshot buckets keep Object Lock in governance mode and the bucket policy
   that lets only break-glass bypass it or delete versions. Never grant a node
   more than `s3:PutObject`/`s3:AbortMultipartUpload` under `raft/`, and keep

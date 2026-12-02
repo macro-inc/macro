@@ -1,6 +1,6 @@
 // Where the account vault's hourly Raft snapshots go: an Object-Locked,
-// versioned S3 bucket encrypted with its own KMS key, and, with
-// `openbao:replicaRegion`, a copy of both in that region. The nodes write the
+// versioned S3 bucket encrypted with its own multi-Region KMS key, and a copy
+// of both in `openbao:replicaRegion`. The nodes write the
 // snapshots (`node-bootstrap.ts`); nothing here reads them.
 import * as aws from '@pulumi/aws';
 import * as pulumi from '@pulumi/pulumi';
@@ -34,7 +34,7 @@ export function createSnapshotStorage(args: {
   clusterName: string;
   accountId: string;
   region: string;
-  replicaRegion: string | undefined;
+  replicaRegion: string;
   retentionDays: number;
   /** Who administers the snapshot key (the deploy role and break-glass). */
   keyAdministration: Statement;
@@ -62,8 +62,7 @@ export function createSnapshotStorage(args: {
     parent,
   } = args;
   const inAccount = { provider, parent };
-  const regions =
-    replicaRegion === undefined ? [region] : [region, replicaRegion];
+  const regions = [region, replicaRegion];
   const viaS3 = {
     test: 'StringEquals',
     variable: 'kms:ViaService',
@@ -72,22 +71,19 @@ export function createSnapshotStorage(args: {
 
   // Replication's own role: it reads the source versions and writes the
   // replica, and nothing else.
-  const replicationRole =
-    replicaRegion === undefined
-      ? undefined
-      : new aws.iam.Role(
-          `${name}-snapshot-replication-role`,
-          {
-            name: `${clusterName}-snapshot-replication`,
-            path: args.rolePath,
-            permissionsBoundary: args.permissionsBoundary,
-            assumeRolePolicy: aws.iam.assumeRolePolicyForPrincipal({
-              Service: 's3.amazonaws.com',
-            }),
-            tags,
-          },
-          inAccount
-        );
+  const replicationRole = new aws.iam.Role(
+    `${name}-snapshot-replication-role`,
+    {
+      name: `${clusterName}-snapshot-replication`,
+      path: args.rolePath,
+      permissionsBoundary: args.permissionsBoundary,
+      assumeRolePolicy: aws.iam.assumeRolePolicyForPrincipal({
+        Service: 's3.amazonaws.com',
+      }),
+      tags,
+    },
+    inAccount
+  );
 
   const keyPolicy = aws.iam.getPolicyDocumentOutput(
     {
@@ -121,33 +117,27 @@ export function createSnapshotStorage(args: {
             },
           ],
         },
-        ...(replicationRole === undefined
-          ? []
-          : [
-              {
-                sid: 'ReplicationCopiesSnapshots',
-                effect: 'Allow',
-                principals: [
-                  { type: 'AWS', identifiers: [replicationRole.arn] },
-                ],
-                actions: ['kms:Decrypt', 'kms:Encrypt', 'kms:GenerateDataKey'],
-                resources: ['*'],
-                conditions: [viaS3],
-              },
-            ]),
+        {
+          sid: 'ReplicationCopiesSnapshots',
+          effect: 'Allow',
+          principals: [{ type: 'AWS', identifiers: [replicationRole.arn] }],
+          actions: ['kms:Decrypt', 'kms:Encrypt', 'kms:GenerateDataKey'],
+          resources: ['*'],
+          conditions: [viaS3],
+        },
       ],
     },
     inAccount
   ).json;
 
-  // Multi-Region only with a replica: a key can't become multi-Region later.
+  // Multi-Region, so its replica holds the same key material.
   const key = new aws.kms.Key(
     `${name}-snapshot-key`,
     {
       description: `OpenBao Raft snapshots for ${args.stack}`,
       deletionWindowInDays: 30,
       enableKeyRotation: true,
-      multiRegion: replicaRegion !== undefined,
+      multiRegion: true,
       policy: keyPolicy,
       tags,
     },
@@ -170,14 +160,6 @@ export function createSnapshotStorage(args: {
     tags,
     inAccount,
   });
-  if (replicaRegion === undefined || replicationRole === undefined) {
-    return {
-      bucketName: primary.bucket.bucket,
-      bucketArn: primary.bucket.arn,
-      keyArn: key.arn,
-    };
-  }
-
   const replicaKey = new aws.kms.ReplicaKey(
     `${name}-snapshot-key-replica`,
     {

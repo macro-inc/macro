@@ -79,9 +79,9 @@ config (`topology.ts`), and nothing branches on the stack name.
 | `openbao:nodeCount` | Raft voters, one instance and volume each: 1, 3 or 5 | 3 | 3 |
 | `openbao:instanceType` | An x86_64 Nitro family from the allowlist in `topology.ts` (the image is `linux/amd64`; volumes are found as NVMe) | `t3.small` | `m7i.large` |
 | `openbao:vpcCidr` | A `10.x.0.0/16`, one `/24` per zone; never shared between environments | `10.89.0.0/16` | `10.90.0.0/16` |
-| `openbao:replicaRegion` | Optional. The seal and snapshot keys become multi-Region keys with a replica there, and snapshots replicate to a bucket there. Only settable before the first deploy: a key can't become multi-Region later | unset | `us-west-2` |
+| `openbao:replicaRegion` | The disaster-recovery region: the seal and snapshot keys are multi-Region keys with a replica there, and snapshots replicate to a bucket there. Fixed at the first deploy | `us-west-2` | `us-west-2` |
 | `openbao:snapshotRetentionDays` | How long Object Lock keeps each Raft snapshot, 1 to 365 | 7 | 30 |
-| `openbao:legacyVault` | Optional. The legacy vault still runs and keeps `hostname`'s record; without it, the account vault points `hostname` at its PrivateLink endpoint | `true` | unset |
+| `openbao:legacyVault` | Whether the main-account legacy vault still runs and keeps `hostname`'s record; when `false`, the account vault points `hostname` at its PrivateLink endpoint | `true` | `false` |
 
 | Piece | Choice |
 | --- | --- |
@@ -90,7 +90,7 @@ config (`topology.ts`), and nothing branches on the stack name.
 | Storage | Integrated Raft, node ID `openbao-<stack>-<n>`, on that node's own encrypted gp3 EBS volume (20 GiB). Each node also has a network interface with a fixed address (`10.x.<zone>.<10 + n>`, inside an explicit subnet reservation of `.8`–`.15` so AWS never assigns it elsewhere), which it advertises to Raft. Both are `protect` + `retainOnDelete` and outlive instances: a replacement attaches them on boot and comes back with the same Raft identity and address (Raft knows peers by address). Only the node's own role may attach them, and only to an instance tagged as that node |
 | Server | Docker runs our ECR image `openbao-<stack>` by digest (the same `image/Dockerfile` as the legacy vault) with host networking under the systemd unit `openbao`. Before it, on every boot, the oneshot `openbao-setup` attaches the interface and volume, mounts and grows the volume, refreshes the TLS key, and installs Docker from the Amazon Linux repository if missing, at the version the pinned AMI's release locks. The repository is not force-deleted |
 | Joining | `retry_join` with `auto_join` over the EC2 API: every node looks for instances tagged `openbao-cluster=openbao-<stack>` and joins the leader over verified TLS |
-| Seal | `awskms` through the `kms-aws` plugin baked into the image, sha256-checked before each launch; key `alias/openbao-<stack>`, rotation on, `protect` + `retainOnDelete`. Only the node roles may use it. Only the deploy role and the break-glass permission set may administer it, with no grants. With `replicaRegion` it is a multi-Region key with a replica (same alias, same policy) there, so a vault restored in that region unseals with the same key material |
+| Seal | `awskms` through the `kms-aws` plugin baked into the image, sha256-checked before each launch; key `alias/openbao-<stack>`, rotation on, `protect` + `retainOnDelete`. Only the node roles may use it. Only the deploy role and the break-glass permission set may administer it, with no grants. It is a multi-Region key with a replica (same alias, same policy) in `replicaRegion`, so a vault restored in that region unseals with the same key material |
 | TLS | End to end. DSS reaches the NLB's TLS listener (ACM certificate for `hostname`, TLS 1.2+/1.3 policy); the NLB reaches each node over TLS (HTTPS health checks); nodes verify each other when joining. The nodes share one certificate for `node.openbao.internal`, valid 3 years, from a private CA that exists only in Pulumi state (both CA resources are protected); its key reaches nodes through the SSM SecureString `/openbao/<stack>/node-tls-key`, never user data. Raft on port 8201 adds OpenBao's own mutual TLS |
 | Health | NLB target health is `/v1/sys/health?standbyok=true`: the active node and standbys (which forward) are in rotation; sealed, uninitialized and unjoined nodes are not |
 | PrivateLink | The NLB is a VPC endpoint service only the main account may connect to, with acceptance required. The one accepted endpoint is in the shared VPC (zones a, b and c), and its security group admits only the document storage service |
@@ -98,7 +98,7 @@ config (`topology.ts`), and nothing branches on the stack name.
 | Egress | Nodes reach only their peers (8200, 8201), those endpoints, the S3 prefix list and their own NLB; no `0.0.0.0/0` |
 | Access | AWS Systems Manager Session Manager; no SSH key, no port 22 |
 | Backup | Hourly Raft snapshots to S3, the primary backup ("Raft snapshots"). AWS Backup vault `openbao-<stack>` (`protect` + `retainOnDelete`): daily EBS snapshots of every node's volume at 05:00 UTC, kept 14 days |
-| DNS | Without `legacyVault`, an alias record for `hostname` in the main account's `macro-internal.com` zone, pointing at the PrivateLink endpoint |
+| DNS | With `legacyVault: false`, an alias record for `hostname` in the main account's `macro-internal.com` zone, pointing at the PrivateLink endpoint |
 | Logs | Docker's `awslogs` driver writes server and audit logs (one stream per node) to the log group `openbao-<stack>` (30 days), which subscribes to a CloudWatch Logs destination in the main account that writes into the same Datadog Firehose. Datadog names it `service:openbao-<stack>` |
 | Alarms | Fewer healthy NLB targets than `nodeCount` for 5 minutes, and any node group without an instance in service. EventBridge adds: `CreateGrant`, `PutKeyPolicy`, `ScheduleKeyDeletion`, `DisableKey` or `DisableKeyRotation` on the seal key (CloudTrail management events), and backup jobs that fail, abort or expire. All go to the SNS topic `openbao-alarms-<stack>` in this account. CloudWatch can't notify a topic in another account, and nothing subscribes to this one yet. Before init every node is unhealthy, so the first alarm is expected |
 
@@ -259,7 +259,7 @@ Datadog snapshot age monitor counts. Standbys skip.
 | Lock | Object Lock in governance mode for `snapshotRetentionDays`, the default on every object. The bucket policy denies `s3:BypassGovernanceRetention`, `s3:DeleteObjectVersion`, `s3:PutObjectRetention` and `s3:PutObjectLegalHold` to everyone but break-glass. Governance, not compliance, so break-glass can still remove a snapshot early (a purge that must reach backups, a snapshot written by mistake); under compliance even that waits out the retention |
 | Expiry | Lifecycle expires a snapshot the day after its lock ends, removes noncurrent versions a day later, and aborts unfinished uploads after a day |
 | Writers | Only the node roles, only `s3:PutObject` and `s3:AbortMultipartUpload` under `raft/`; the S3 gateway endpoint admits those writes to this bucket only, as this account. No node can list, read or delete a snapshot |
-| Replica | With `replicaRegion`, S3 replication copies every new snapshot to the same-named bucket in that region (same lock, lifecycle and policy), encrypted with the snapshot key's replica there, by its own role `openbao-<stack>-snapshot-replication`. Deletions are not replicated |
+| Replica | S3 replication copies every new snapshot to the same-named bucket in that region (same lock, lifecycle and policy), encrypted with the snapshot key's replica there, by its own role `openbao-<stack>-snapshot-replication`. Deletions are not replicated |
 | Readers | Break-glass, through S3 (`kms:Decrypt` via S3 on the snapshot key) |
 
 Enable the snapshot login once, right after init, with the root token:
@@ -315,10 +315,11 @@ TOTP enrollments are lost at the switch. Every step needs explicit permission.
    `openbao-dev.macro-internal.com` an alias of `consumerEndpointDnsName`, and
    check from DSS's network that the name resolves to the replacement.
 5. **Remove the legacy vault** in a follow-up change: drop
-   `openbao:legacyVault` from `Pulumi.dev.yaml`, then `legacy-vault.ts`. Its
+   set `openbao:legacyVault: false` in `Pulumi.dev.yaml`, then delete
+   `legacy-vault.ts` and the setting. Its
    seal key, EFS volume and backup vault are `protect` + `retainOnDelete`:
    unprotect them in state first, and delete them by hand only when asked.
-   Without the setting the account vault creates `hostname`'s record itself.
+   With it `false`, the account vault creates `hostname`'s record itself.
    Pulumi creates it before deleting the legacy record of the same name, which
    Route 53 refuses: give the new record an `aliases` entry for the legacy
    one so Pulumi updates it in place, or remove the legacy record first.

@@ -13,7 +13,9 @@ beforeAll(async () => {
     'openbao:instanceType': 't3.small',
     'openbao:hostname': 'openbao-dev.macro-internal.com',
     'openbao:vpcCidr': '10.89.0.0/16',
+    'openbao:replicaRegion': 'us-west-2',
     'openbao:snapshotRetentionDays': '7',
+    'openbao:legacyVault': 'true',
   });
   pulumi.runtime.setMocks(
     {
@@ -197,8 +199,14 @@ describe('account vault', () => {
   });
 
   test('gives each node its own role, attaching only its own volume and interface', async () => {
-    const policies = ofType('aws:iam/rolePolicy:RolePolicy');
-    expect(policies).toHaveLength(3);
+    const policies = ofType('aws:iam/rolePolicy:RolePolicy').filter((policy) =>
+      policy.name.startsWith('openbao-account-node-')
+    );
+    expect(policies.map((policy) => policy.name)).toEqual([
+      'openbao-account-node-0',
+      'openbao-account-node-1',
+      'openbao-account-node-2',
+    ]);
     const statements = JSON.parse(
       await resolved(policies[1].inputs.policy as string)
     ).Statement;
@@ -269,17 +277,22 @@ describe('account vault', () => {
     expect(ofType('aws:cloudwatch/eventTarget:EventTarget')).toHaveLength(2);
   });
 
-  test('keeps every key and snapshot in one region without a replica region', () => {
+  test('replicates both keys and the snapshots to the replica region, as prod does', () => {
     for (const key of ofType('aws:kms/key:Key')) {
-      expect(key.inputs.multiRegion).toBe(false);
+      expect(key.inputs.multiRegion).toBe(true);
     }
-    expect(ofType('aws:kms/replicaKey:ReplicaKey')).toEqual([]);
+    expect(
+      ofType('aws:kms/replicaKey:ReplicaKey').map((key) => key.inputs.region)
+    ).toEqual(['us-west-2', 'us-west-2']);
     expect(
       ofType('aws:s3/bucket:Bucket').map((bucket) => bucket.inputs.bucket)
-    ).toEqual(['openbao-dev-raft-snapshots-169344408001-us-east-1']);
+    ).toEqual([
+      'openbao-dev-raft-snapshots-169344408001-us-east-1',
+      'openbao-dev-raft-snapshots-169344408001-us-west-2',
+    ]);
     expect(
       ofType('aws:s3/bucketReplicationConfig:BucketReplicationConfig')
-    ).toEqual([]);
+    ).toHaveLength(1);
   });
 
   test('locks each snapshot in governance mode for the retention setting', () => {
@@ -303,9 +316,11 @@ describe('account vault', () => {
   });
 
   test('lets a node only write snapshots, under their prefix', async () => {
-    const policies = ofType('aws:iam/rolePolicy:RolePolicy');
+    const [policy] = ofType('aws:iam/rolePolicy:RolePolicy').filter(
+      (candidate) => candidate.name === 'openbao-account-node-0'
+    );
     const statements = JSON.parse(
-      await resolved(policies[0].inputs.policy as string)
+      await resolved(policy.inputs.policy as string)
     ).Statement;
     expect(
       statements.find(

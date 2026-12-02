@@ -16,12 +16,11 @@ export type VaultTopology = {
   /** A /16, carved into one /24 per zone. Distinct per environment. */
   vpcCidr: string;
   /**
-   * A second region for disaster recovery: the seal key and the snapshot key
-   * become multi-Region keys with a replica there, and snapshots replicate to
-   * a bucket there. Unset, everything stays in the stack's region. Only
-   * settable before the first deploy: a key can't become multi-Region later.
+   * The disaster-recovery region: the seal and snapshot keys are multi-Region
+   * keys with a replica there, and snapshots replicate to a bucket there.
+   * Fixed at the first deploy: replicas can't move without replacing them.
    */
-  replicaRegion?: string;
+  replicaRegion: string;
   /** How long Object Lock keeps each Raft snapshot (governance mode). */
   snapshotRetentionDays: number;
   /** The main-account legacy vault (`legacy-vault.ts`) still runs beside this one. */
@@ -92,10 +91,9 @@ export function parseVpcCidr(vpcCidr: string): string {
 
 /** A region other than the stack's own, such as `us-west-2`. */
 export function parseReplicaRegion(
-  replicaRegion: string | undefined,
+  replicaRegion: string,
   region: string
-): string | undefined {
-  if (replicaRegion === undefined) return undefined;
+): string {
   if (!/^[a-z]{2}-[a-z]+-\d$/.test(replicaRegion) || replicaRegion === region) {
     throw new Error(
       `openbao:replicaRegion must be an AWS region other than ${region}, not ${replicaRegion}`
@@ -141,12 +139,12 @@ export function readTopology(): VaultTopology {
     hostname: config.require('hostname'),
     vpcCidr,
     replicaRegion: parseReplicaRegion(
-      config.get('replicaRegion'),
+      config.require('replicaRegion'),
       aws.config.requireRegion()
     ),
     snapshotRetentionDays: parseSnapshotRetentionDays(
       config.requireNumber('snapshotRetentionDays')
     ),
-    legacyVault: config.getBoolean('legacyVault') ?? false,
+    legacyVault: config.requireBoolean('legacyVault'),
   };
 }

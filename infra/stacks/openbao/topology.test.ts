@@ -39,9 +39,8 @@ describe('account vault topology', () => {
     }
   });
 
-  test('takes a replica region other than the stack region, or none', () => {
+  test('takes a replica region other than the stack region', () => {
     expect(parseReplicaRegion('us-west-2', 'us-east-1')).toBe('us-west-2');
-    expect(parseReplicaRegion(undefined, 'us-east-1')).toBeUndefined();
     for (const region of ['us-east-1', 'uswest2', 'us-west-2a', '']) {
       expect(() => parseReplicaRegion(region, 'us-east-1')).toThrow(
         'openbao:replicaRegion'
