@@ -19,7 +19,13 @@ repo on agent_git (served by agent_harness_service) → `ComputerService::purcha
 per-computer purchase with the computer linked to the agent
 (`hosted_runtime.agent_user_id`). A failure before the purchase completes
 undoes the repo, membership and account, newest first; the charge is part of
-the purchase, so a declined card leaves nothing behind. If the computer then
+the purchase, so a declined card leaves nothing behind. The computer is handed
+the agent's credentials when macrod connects, without waiting for the charge,
+so that undo also revokes the agent's keys and mailbox (the lifecycle also
+queues `undo_invite` for a decline, in case the request dies first), and
+`issue_enrollment` issues nothing to a released computer (and revokes the key
+and voids the repo token it issued as one was released). The agent can report
+online and greet before a decline takes it back. If the computer then
 fails its first start twice (its agent's online report counts, see below),
 hosted_runtimes releases and refunds it and calls `undo_invite` (the
 `AgentInvites` port), which takes the agent back as removing it does, with no
@@ -89,7 +95,8 @@ agent runtime reports the same way.
 
 ## Start here
 
-- `src/domain/service.rs`: invite, list, remove and enrollment issuance.
+- `src/domain/service.rs`: invite, list and enrollment issuance.
+- `src/domain/service/removal.rs`: removing an agent and finishing a removal.
 - `src/domain/ports.rs`: what the service needs from other crates.
 - `src/domain/admission.rs`: agent admission for the vault.
 
@@ -119,6 +126,25 @@ agent runtime reports the same way.
   mailbox and mail through the `AgentMailboxes` port, after its keys are
   revoked, best effort: a failure is logged on `team_agents.release_mailbox`
   and removal goes on. A re-added agent is a new account with a fresh mailbox.
+- Removing an agent (and taking back a failed invite) removes and revokes
+  every connection its account holds through the `AgentConnections` port,
+  after its computer and keys are gone and before it leaves the team. Unlike
+  the mailbox this is not best effort: a failure fails the removal with the
+  agent still listed, and removing it again finishes. Its owner can't see or
+  revoke them once it is off the team.
+- Removal releases everything but the account, each step idempotent and the
+  seat last: computer, keys, connections, mailbox, repository (deleted, not
+  just re-tokened), membership. The account stays deactivated so what it
+  shared survives. `finish_removal` (internal `DELETE
+  /internal/team_agent_removal/{team_id}/{agent_user_id}` on
+  authentication_service, `InternalOnly`) runs the same steps for operators,
+  with or without a seat, to finish an agent a removal left half done; it
+  refuses an account that isn't an agent's, an agent seated on another
+  team, and a seatless agent with no computer on that team (a mistyped team
+  id). A seatless agent is named as its own remover. Enrollment skips a
+  released computer, so one that redials mid-removal gets no fresh key or
+  repo. `Phase::Destroying` is a released computer's terminal phase, not a
+  stuck one: check `hosted_runtime_effect` for a pending Destroy instead.
 
 ## Related
 
