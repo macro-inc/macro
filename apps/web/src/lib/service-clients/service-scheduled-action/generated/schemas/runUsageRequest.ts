@@ -7,7 +7,7 @@
  */
 
 /**
- * The runs to read, at most 100.
+ * The runs to read, at most 100 distinct ids; a repeated id is read once.
  */
 export interface RunUsageRequest {
   runs: string[];

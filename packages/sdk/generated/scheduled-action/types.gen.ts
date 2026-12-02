@@ -1741,8 +1741,8 @@ export type RoutinesUsage = {
 };
 
 /**
- * The routines to read, at most 50, and since when: no earlier than 31
- * days ago.
+ * The routines to read, at most 50 distinct ids, and since when: no
+ * earlier than 31 days ago.
  */
 export type RoutinesUsageRequest = {
     routines: Array<string>;
@@ -1877,7 +1877,7 @@ export type RunUsagePart = UsageTotals & {
 };
 
 /**
- * The runs to read, at most 100.
+ * The runs to read, at most 100 distinct ids; a repeated id is read once.
  */
 export type RunUsageRequest = {
     runs: Array<string>;
@@ -3387,7 +3387,7 @@ export type GetScheduledActionRunUsageError = GetScheduledActionRunUsageErrors[k
 
 export type GetScheduledActionRunUsageResponses = {
     /**
-     * Each run asked for, in order
+     * Each distinct run asked for, in the order first asked
      */
     200: Array<RunUsage>;
 };

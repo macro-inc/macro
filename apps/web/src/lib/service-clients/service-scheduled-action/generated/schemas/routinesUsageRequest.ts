@@ -7,8 +7,8 @@
  */
 
 /**
- * The routines to read, at most 50, and since when: no earlier than 31
-days ago.
+ * The routines to read, at most 50 distinct ids, and since when: no
+earlier than 31 days ago.
  */
 export interface RoutinesUsageRequest {
   routines: string[];
