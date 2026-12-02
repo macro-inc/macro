@@ -3,7 +3,10 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 
 use super::*;
 use crate::domain::{
-    models::{Driver, MAX_DETAIL_BYTES, MAX_LINKS, NoteFacts, WorkLogError},
+    models::{
+        ChangedFile, Driver, MAX_DETAIL_BYTES, MAX_LINKS, MAX_PAGE, NoteFacts, RevertRequest,
+        SelfChange, TestsOutcome, TestsRun, WorkLogError,
+    },
     ports::{EntityVisibility, TeamMembership},
     service::WorkLogService,
 };
@@ -51,6 +54,10 @@ impl TeamMembership for Team {
         reader: &MacroUserIdStr<'_>,
     ) -> Result<Option<Uuid>, rootcause::Report> {
         Ok((agent.as_ref() == AGENT && reader.as_ref() != STRANGER).then_some(TEAM))
+    }
+
+    async fn is_teammate(&self, user: &MacroUserIdStr<'_>) -> Result<bool, rootcause::Report> {
+        Ok(user.as_ref() == AGENT)
     }
 }
 
@@ -260,4 +267,201 @@ async fn a_stored_row_whose_detail_breaks_its_kind_is_an_error_not_hidden(pool: 
             .await,
         Err(WorkLogError::Internal(_))
     ));
+}
+
+fn self_change(id: u128) -> NewWorkLog {
+    NewWorkLog {
+        event: WorkLogEvent::SelfChange(SelfChange {
+            cause: "my owner asked for shorter replies".to_string(),
+            files: vec![ChangedFile {
+                path: "PRINCIPLES.md".to_string(),
+                before: Some("a1".to_string()),
+                after: Some("b2".to_string()),
+            }],
+        }),
+        summary: "Changed PRINCIPLES.md: shorter replies in channels".to_string(),
+        task_id: None,
+        ..note(id, Vec::new())
+    }
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("work_log"))
+)]
+async fn the_team_asks_once_to_revert_a_self_change_and_the_teammate_reads_the_request(
+    pool: PgPool,
+) {
+    let service = service(&pool);
+    let change = service.write_from_runtime(self_change(7)).await.unwrap();
+    assert_eq!(change, WriteOutcome::Written);
+    let asked = service
+        .request_revert(&user(OWNER), &user(AGENT), Uuid::from_u128(7))
+        .await
+        .unwrap();
+    assert_eq!(asked, WriteOutcome::Written);
+    let again = service
+        .request_revert(&user(OWNER), &user(AGENT), Uuid::from_u128(7))
+        .await
+        .unwrap();
+    assert_eq!(again, WriteOutcome::Replayed);
+    let requests = service.revert_requests(&user(AGENT), None).await.unwrap();
+    assert_eq!(requests.next_cursor, None);
+    assert_eq!(requests.entries.len(), 1);
+    assert_eq!(
+        requests.entries[0].event,
+        WorkLogEvent::RevertRequested(RevertRequest {
+            self_change: Uuid::from_u128(7),
+            by: user(OWNER),
+        })
+    );
+    // The Activity tab reads the change back as it was written.
+    let page = service
+        .read(&user(OWNER), &user(AGENT), None, 10)
+        .await
+        .unwrap();
+    assert!(
+        page.entries
+            .iter()
+            .any(|entry| entry.event == self_change(7).event)
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("work_log"))
+)]
+async fn only_people_on_the_team_ask_for_a_revert_of_a_self_change_and_never_the_teammate(
+    pool: PgPool,
+) {
+    let service = service(&pool);
+    service.write_from_runtime(self_change(7)).await.unwrap();
+    service
+        .write_from_runtime(note(6, Vec::new()))
+        .await
+        .unwrap();
+    let stranger = service
+        .request_revert(&user(STRANGER), &user(AGENT), Uuid::from_u128(7))
+        .await;
+    assert!(matches!(stranger, Err(WorkLogError::NotFound("teammate"))));
+    let itself = service
+        .request_revert(&user(AGENT), &user(AGENT), Uuid::from_u128(7))
+        .await;
+    assert!(matches!(itself, Err(WorkLogError::Forbidden(_))));
+    let a_note = service
+        .request_revert(&user(OWNER), &user(AGENT), Uuid::from_u128(6))
+        .await;
+    assert!(matches!(a_note, Err(WorkLogError::NotFound("self change"))));
+    let no_row = service
+        .request_revert(&user(OWNER), &user(AGENT), Uuid::from_u128(99))
+        .await;
+    assert!(matches!(no_row, Err(WorkLogError::NotFound("self change"))));
+    assert!(
+        service
+            .revert_requests(&user(AGENT), None)
+            .await
+            .unwrap()
+            .entries
+            .is_empty()
+    );
+    assert_ne!(
+        crate::domain::service::revert_request_id(&user(AGENT), Uuid::from_u128(7)),
+        crate::domain::service::revert_request_id(&user(OWNER), Uuid::from_u128(7)),
+    );
+    let runtime = service
+        .write_from_runtime(NewWorkLog {
+            event: WorkLogEvent::RevertRequested(RevertRequest {
+                self_change: Uuid::from_u128(7),
+                by: user(OWNER),
+            }),
+            ..note(8, Vec::new())
+        })
+        .await;
+    assert!(matches!(runtime, Err(WorkLogError::InvalidInput(_))));
+    // The teammate can't hide a request by writing first under its id.
+    service
+        .write_from_runtime(note(
+            crate::domain::service::revert_request_id(&user(AGENT), Uuid::from_u128(7)).as_u128(),
+            Vec::new(),
+        ))
+        .await
+        .unwrap();
+    let squatted = service
+        .request_revert(&user(OWNER), &user(AGENT), Uuid::from_u128(7))
+        .await;
+    assert!(matches!(squatted, Err(WorkLogError::Conflict)));
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("work_log"))
+)]
+async fn the_runtime_records_a_landings_tests(pool: PgPool) {
+    let service = service(&pool);
+    let run = WorkLogEvent::Tests(TestsRun {
+        sha: "abc123".to_string(),
+        outcome: TestsOutcome::Failed,
+        pass: 12,
+        fail: 1,
+        skip: 0,
+        failing: vec!["chat > replies in a thread".to_string()],
+        reason: None,
+    });
+    let written = service
+        .write_from_runtime(NewWorkLog {
+            event: run.clone(),
+            summary: "12 passed, 1 failed".to_string(),
+            task_id: None,
+            ..note(9, Vec::new())
+        })
+        .await
+        .unwrap();
+    assert_eq!(written, WriteOutcome::Written);
+    let page = service
+        .read(&user(OWNER), &user(AGENT), None, 10)
+        .await
+        .unwrap();
+    assert_eq!(page.entries[0].event, run);
+    // An outcome the land never sends is refused.
+    assert!(
+        WorkLogEvent::from_parts(
+            WorkLogKind::Tests,
+            Some(serde_json::json!({ "sha": "a", "outcome": "flaky", "pass": 0, "fail": 0, "skip": 0, "failing": [] }))
+        )
+        .is_err()
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("work_log"))
+)]
+async fn the_teammate_pages_through_every_revert_request(pool: PgPool) {
+    let service = service(&pool);
+    let count = u128::from(MAX_PAGE) + 2;
+    for change in 1000..1000 + count {
+        service
+            .write_from_runtime(self_change(change))
+            .await
+            .unwrap();
+        service
+            .request_revert(&user(OWNER), &user(AGENT), Uuid::from_u128(change))
+            .await
+            .unwrap();
+    }
+    let first = service.revert_requests(&user(AGENT), None).await.unwrap();
+    assert_eq!(first.entries.len(), usize::from(MAX_PAGE));
+    let rest = service
+        .revert_requests(&user(AGENT), first.next_cursor)
+        .await
+        .unwrap();
+    assert_eq!(rest.entries.len(), 2);
+    assert_eq!(rest.next_cursor, None);
+    assert!(
+        first
+            .entries
+            .iter()
+            .chain(&rest.entries)
+            .all(|entry| entry.event.kind() == WorkLogKind::RevertRequested)
+    );
 }

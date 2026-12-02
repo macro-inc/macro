@@ -21,7 +21,7 @@ use axum::{
     Json, Router,
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
 };
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 
@@ -55,6 +55,10 @@ pub(crate) fn router(state: TeammateRoutes) -> Router {
             post(wakes::finish),
         )
         .route("/brain/teammate/work-log", post(work_log::write_work_log))
+        .route(
+            "/brain/teammate/work-log/revert-requests",
+            get(work_log::revert_requests),
+        )
         .with_state(Arc::new(state))
 }
 

@@ -3,7 +3,9 @@
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use super::models::{EntityLink, NewWorkLog, WorkLogCursor, WorkLogEntry, WriteOutcome};
+use super::models::{
+    EntityLink, NewWorkLog, WorkLogCursor, WorkLogEntry, WorkLogKind, WriteOutcome,
+};
 
 /// Storage of the work log.
 pub trait WorkLogRepo: Send + Sync + 'static {
@@ -25,6 +27,22 @@ pub trait WorkLogRepo: Send + Sync + 'static {
         before: Option<WorkLogCursor>,
         limit: u8,
     ) -> impl Future<Output = Result<Vec<WorkLogEntry>, Self::Err>> + Send;
+
+    /// The teammate's revert requests before `before`, newest first, at most
+    /// `limit` (one per self change at most).
+    fn revert_requests(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        before: Option<WorkLogCursor>,
+        limit: u8,
+    ) -> impl Future<Output = Result<Vec<WorkLogEntry>, Self::Err>> + Send;
+
+    /// The kind of the teammate's row `id`, when it has one.
+    fn kind_of(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        id: Uuid,
+    ) -> impl Future<Output = Result<Option<WorkLogKind>, Self::Err>> + Send;
 }
 
 /// Teams, as their owners (`crates/team_agents`, `crates/teams`) answer.
@@ -35,6 +53,12 @@ pub trait TeamMembership: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
         reader: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Option<Uuid>, rootcause::Report>> + Send;
+
+    /// Whether the account is a teammate, not a person.
+    fn is_teammate(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 }
 
 /// Whether someone can see an entity.

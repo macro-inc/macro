@@ -70,4 +70,8 @@ impl TeamMembership for HarnessTeams {
         };
         Ok(self.role_on(reader, team).await?.map(|_| team))
     }
+
+    async fn is_teammate(&self, user: &MacroUserIdStr<'_>) -> Result<bool, rootcause::Report> {
+        Ok(self.team_of(user).await?.is_some())
+    }
 }

@@ -172,8 +172,11 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   its answer's end, the end on `brain_tasks`); a message naming none is on no
   wake, and a header naming no wake is a 400. The runtime calls `POST
   /brain/teammate/wakes/{id}/finish` and `/brain/teammate/work-log` with its
-  key (`work_log.rs`; a row's `detail` must be its kind's). People on the
-  team read `GET /teammates/{agent}/work-log`. Teams and roles come from
+  key (`work_log.rs`; a row's `detail` must be its kind's), and polls `GET
+  /brain/teammate/work-log/revert-requests` (pages, `nextCursor`). People on
+  the team read `GET /teammates/{agent}/work-log` and ask for a self
+  change's revert with `POST /teammates/{agent}/work-log/{log_id}/revert`
+  (202; a teammate asking is a 403). Teams and roles come from
   their owners (`teams.rs`: `team_agents`, entity access), never raw SQL
   here. One worker on `computer_tasks` (`take_overs.rs`), every minute, logs
   take-overs of agents' computers from the screen audit.
