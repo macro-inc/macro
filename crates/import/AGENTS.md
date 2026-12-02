@@ -759,9 +759,8 @@ fall-through to the update. A write that finds itself superseded (a publish
 or failure mark that changed nothing because another attempt holds the run)
 stops as handed over and changes no row. Only after its
 own acknowledged publish are earlier generations removed
-(`remove_superseded_drive_copy`, under the same fence: the user's own,
-untrashed document no row points at that is a generation of the row but
-not its latest, Pending or Ready). A snapshot left under a
+(`remove_superseded_drive_copy`, under the same fence and the stale-copy
+rules below). A snapshot left under a
 removed id is deleted outside the database (`delete_orphaned_content`) only
 when that statement confirmed no document holds the id and the item is still
 this attempt's. That check-then-delete is safe without a lock because a
@@ -769,16 +768,38 @@ superseded writer never reaches it, and no generation reuses an earlier id,
 so nothing can be written under that id afterwards except by a writer that
 was already superseded. Stale copies: a writer superseded after reserving
 can still create its copy, which is a document like any other, listed in
-its folder, and Ready once the upload finalizer handles a binary. Three
-things remove it, each only when it is a generation of the row that is
-neither linked nor latest (`discard_stale_drive_copy`): the writer itself,
-which checks its attempt right after creating and removes its own copy
-(and its stored content) when another attempt holds the run; the adopter's
-cleanup after its publish; and a sweep at the end of every Drive write
-(`stale_drive_copies`), which catches a writer that died between creating
-and checking. Bounded residual: such a copy is visible from its creation
-until the next of these runs (the next Drive write, at worst). Never a
-loss: the copy the ledger points at is never removed. Markdown is created with an awaited snapshot write
+its folder, and Ready once the upload finalizer handles a binary. Each
+generation's reservation records a fingerprint of what the copy is
+created as (`CopyFingerprint`: its exact name, `DriveImportWriter::copy_name`,
+and folder; column `import_entity_written.fingerprint`). A stale copy is
+resolved (`StaleCopyOutcome`) only once its row is `imported` on a
+different copy, a committed replacement (a successor that only reserved
+is not one: the copy may be the only durable one), no row links it, and it
+is an earlier generation of the row or a copy a renewal carried over. It
+is then removed only while it is as the import made it
+(`documents::import_copies::delete_copy`: same name and folder, not
+trashed, a Doc still Pending; a binary may be Ready). One the owner
+renamed, moved, trashed or published is theirs: marked `stale_copy_kept`
+and never looked at again. A copy with no fingerprint is never removed.
+Discovery does not depend on the review: `stale_drive_copies` reads every
+unresolved candidate of the owner's Drive rows, and a renewal
+(`renew_deleted_target`, Drive only) carries the old generation's
+unresolved copies over to the renewed row as `stale_copy` markers. They are
+resolved by the writer's own check right after creating, the adopter's
+cleanup after its publish, a sweep when every Drive write starts and ends,
+and the stalled-import reaper (`sweep_stale_drive_copies`, every minute, for
+owners with no Drive write running whose run is flagged `stale_sweep`: set
+when a copy is reserved or carried over, cleared by `finish_stale_sweep`
+once no marker keeps a fingerprint; a published copy's marker drops its
+fingerprint, and a reserved copy never created stops being a candidate
+after an hour), so a late copy is resolved within a
+reaper round once its replacement is settled, even if the owner never
+imports again. Bounded residual: a writer stalled for more than an hour
+after reserving (its candidate expired meanwhile) that then creates its
+copy and dies before its own check leaves that copy for good; anything
+shorter is resolved as above. Never a loss: the linked copy and any copy the owner touched
+stay. Rollout: `stale_copy` / `stale_copy_kept` markers are new written
+kinds; deploy readers before writers, as for `TaskNotice`. Markdown is created with an awaited snapshot write
 (`DocumentToolContext::awaited_creator`), so a document is Ready only once
 sync-service holds it. Word files and native spreadsheets are typed skips (they use other creation
 lifecycles). Folders resume through a `WrittenKind::Folder` marker; a
