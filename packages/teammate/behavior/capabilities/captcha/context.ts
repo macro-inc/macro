@@ -11,10 +11,8 @@ import { type Page, withCurrentPage } from './page.ts';
 
 export type CaptchaPorts = {
   readonly config: ReturnType<typeof captchaConfig>;
-  /** The browser's DevTools, which the solver's MCP server drives. */
+  /** The browser's DevTools, where the solver finds the challenge's tab again. */
   readonly browserEndpoint: string;
-  /** The harness's take-over file (`BrowserConfig.screenDriver`). */
-  readonly screenDriver: string;
   readonly withPage: <Value>(
     use: (page: Page) => Promise<Value>
   ) => Promise<Value>;
@@ -25,7 +23,6 @@ export type CaptchaPorts = {
 const captchaPorts = (base: Base, browser: BrowserPorts): CaptchaPorts => ({
   config: captchaConfig(base),
   browserEndpoint: browser.config.endpoint,
-  screenDriver: browser.config.screenDriver,
   withPage: (use) => withCurrentPage(browser.config.endpoint, use),
   driving: browser.driving,
   fetch: (request) => fetch(request),

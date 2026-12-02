@@ -112,7 +112,8 @@ The agent changes its code in a worktree under `.worktrees/` and lands it:
 ## Secrets
 
 The `secrets` capability uses the team vault's agent API (document storage
-service) with the agent's key, behind `enable-agent-vault`, enforced by the
+service) with the agent's key, behind `enable-agent-teammates` and
+`enable-passwords-v1`, enforced by the
 vault and checked by the capability. It searches items (never values),
 copies a field or a TOTP code to the X clipboard (one paste or 20 s),
 creates and updates items, and requests access, learning the owner's answer
@@ -197,9 +198,16 @@ The agent's account appears only as a hash.
 
 ## Flags
 
-- `enable-agent-teammates`: every entry point (invite, the purchase default,
-  enrollment, agent_git routes, the team_agents API, the image choice, the
-  web settings, and the brain's `/brain/anthropic` gateway). People's
+- `enable-agent-teammates`: agent teammates as a whole, the one product
+  flag. Every entry point checks it: invite, the purchase default,
+  enrollment, the agent's online report, agent_git routes, the team_agents
+  API, the image choice, the brain, speech and MCP-key gateways, the agent
+  mailbox, the agent vault, and on the web the Members rows and invite, the
+  DM status, the DM and member-card Screen action, setup toasts and their
+  inbox rows, and Passwords' agent access requests. Removal stays open with
+  it off, so billing can always stop. General agents (chat agents, coding
+  agents, persona DMs, the generic Macro computer and its screen) are not
+  behind it. People's
   requests check the acting person. What the agent itself calls (enrollment,
   agent_git, the model and speech gateways, MCP keys) checks the agent's
   creator (`team_agents.created_by`, via `agent_credentials::rollout`), since
@@ -207,5 +215,7 @@ The agent's account appears only as a hash.
   left the team still decides; once the creator's account is deleted, the
   team's owner decides. A missing row, an unreachable flag service, or the
   flag off all mean off.
-- `enable-agent-vault`: the secrets capability, with `enable-passwords-v1`.
-  The vault reads both on the agent's creator (or team owner), like the rest.
+- `enable-passwords-v1`: the Passwords product, which the secrets capability
+  also needs while it gates people. The vault reads it with
+  `enable-agent-teammates` on the agent's creator (or team owner), like the
+  rest. There is no separate agent vault flag.

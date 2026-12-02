@@ -7,7 +7,7 @@
  * change during one runs another after it.
  */
 import type { Finished } from '../../agent/budget.ts';
-import type { Trace, TraceSpan } from '../../agent/claude.ts';
+import type { Trace, TraceSpan } from '../../agent/trace.ts';
 import {
   checkLine,
   composeGapMs,

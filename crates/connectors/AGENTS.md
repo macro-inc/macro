@@ -67,7 +67,12 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 - Give consumers something new: a method on one of the three traits, served
   from `resolve`'s answer; never a new public path to a source.
 - Revalidate a resolved REST credential after an asynchronous fetch with
-  `ApiHandle::uses_same_credential`. Pipedream compares its opaque account ID.
+  `ApiHandle::uses_same_credential`. Pipedream compares its opaque account ID;
+  Macro Connect names none (`ApiHandle::has_credential_identity` is false), so
+  a caller that must revalidate refuses that route up front. The listing says
+  the same through `Surfaces::api_names_account`: an import declared
+  `ImportSurface::AccountApi` (Attio's) is `importAvailable` only through a
+  connection whose API names its account.
 
 ## Checks
 
@@ -90,6 +95,15 @@ Pipedream, Macro Connect) or tell which one holds a connection.
   A `connect` row keeps Connect's app id in `account_id`.
 - GitHub's `mcp_servers` row only stores the link's toggle and name; the
   native source skips it and the link source owns GitHub.
+- Deleting an app's `mcp_overlays` row (Attio's, in
+  `20261201205532_hand_attio_back_to_pipedream`) changes which source counts
+  for that app as soon as the migration runs, whatever any import flag says:
+  agents' tools and API access for it come from Pipedream, or from Macro
+  Connect for a user whose `macro-connect` flag is on when Connect serves the
+  app (`counted_source`), so users connect it again there. A connection made
+  through the old overlay is no longer the app: its native row stays a server
+  added by URL at the vendor's MCP URL, listed and usable as that custom
+  server until the user removes it, and never counts for the app or an import.
 - OAuth state lives in Redis apart from the server row: a row surviving does
   not mean its sign-in did.
 - A server added by URL with no grant is connected (anonymous servers work);

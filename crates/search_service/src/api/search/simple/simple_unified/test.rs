@@ -1974,29 +1974,36 @@ fn operators_alone_need_a_word_unless_they_search_email_alone() {
 }
 
 #[test]
-fn a_sender_or_an_in_name_alone_searches_the_mail_it_reaches() {
-    for query in [
-        "from:me",
-        "from:ana@example.com",
-        "in:travel",
-        "from:me -draft",
-    ] {
+fn an_in_name_alone_searches_the_mail_it_reaches() {
+    let mut filters = every_kind_and_sessions();
+    let read = read(&mut filters, "in:travel").unwrap();
+    assert!(read.terms.is_empty());
+    assert!(filters.should_include_emails);
+    assert!(
+        !filters.should_include_channels && !filters.should_include_call_records,
+        "channels and calls need a word or a sender"
+    );
+}
+
+#[test]
+fn a_sender_alone_lists_what_they_sent_and_said_beside_their_mail() {
+    for query in ["from:me", "from:ana@example.com", "from:me -draft"] {
         let mut filters = every_kind_and_sessions();
         let read = read(&mut filters, query).unwrap();
         assert!(read.terms.is_empty(), "{query}");
         assert!(filters.should_include_emails, "{query}");
         assert!(
-            !filters.should_include_channels && !filters.should_include_call_records,
-            "{query}: channels and calls need a word"
+            filters.should_include_channels && filters.should_include_call_records,
+            "{query}: a sender lists their messages and calls"
         );
     }
 
     for query in ["type:channel from:me", "from:me in:#launch"] {
-        let refused = read(&mut every_kind_and_sessions(), query);
-        assert!(
-            matches!(refused, Err(SearchError::OperatorsNeedAWord)),
-            "{query}: no mail to search alone"
-        );
+        let mut filters = every_kind_and_sessions();
+        let read = read(&mut filters, query).unwrap();
+        assert!(read.terms.is_empty(), "{query}");
+        assert!(filters.should_include_channels, "{query}");
+        assert!(!filters.should_include_emails, "{query}: no mail here");
     }
 }
 

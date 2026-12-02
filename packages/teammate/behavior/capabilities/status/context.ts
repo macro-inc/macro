@@ -10,12 +10,9 @@ import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { z } from 'zod';
 import type { Finished } from '../../agent/budget.ts';
-import {
-  scriptToolName,
-  type TraceSpan,
-  type WakeStatus,
-} from '../../agent/claude.ts';
+import { scriptToolName, type WakeStatus } from '../../agent/claude.ts';
 import { desktopAction } from '../../agent/computer.ts';
+import type { TraceSpan } from '../../agent/trace.ts';
 import { type AgentSide, type Base, macroKey } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
 import { Conversation } from '../chat/entry.ts';

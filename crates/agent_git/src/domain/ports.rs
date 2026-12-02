@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::domain::jobs::{DigestListing, IndexOutcome, IndexedJob};
 use crate::domain::models::{
     AgentGitError, AgentRepo, AuthorizedRepo, CreatedRepo, GitCredential, GitHold, GitRequest,
-    GitResponse, RepoToken, RepoTokenHash,
+    GitResponse, MintedCloneToken, RepoToken, RepoTokenHash, StoredCloneToken,
 };
 use crate::domain::template::{PersonaSeed, RenderedFile};
 use crate::domain::voice::VoiceConfig;
@@ -68,6 +68,30 @@ pub trait RepoRepository: Send + Sync + 'static {
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Record a minted clone token (its digest), who minted it and when it
+    /// expires. The rows are the tokens' audit trail.
+    fn insert_clone_token(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        token_hash: &RepoTokenHash,
+        minted_by: &MacroUserIdStr<'_>,
+        expires_at: chrono::DateTime<chrono::Utc>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// The clone token with this digest, spent or not.
+    fn find_clone_token(
+        &self,
+        token_hash: &RepoTokenHash,
+    ) -> impl Future<Output = Result<Option<StoredCloneToken>, Self::Err>> + Send;
+
+    /// Spend the token if it is unspent, unexpired and for this repo; `false`
+    /// when it was not. Atomic: of two requests racing, one spends it.
+    fn spend_clone_token(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        token_hash: &RepoTokenHash,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// The repo's indexed jobs: each job id with the digest blob it was read from.
     fn indexed_jobs(
@@ -234,6 +258,16 @@ pub trait AgentGitService: Send + Sync + 'static {
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<IndexOutcome, AgentGitError>> + Send;
+
+    /// Mint a clone token for a team admin or owner of the repo's team: read
+    /// only, this repo only, for [`crate::domain::models::CLONE_TOKEN_TTL`],
+    /// spent by the clone's upload-pack. Anyone else, a missing repo and the
+    /// rollout off all get [`AgentGitError::NotFound`].
+    fn mint_clone_token(
+        &self,
+        minted_by: &MacroUserIdStr<'_>,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<MintedCloneToken, AgentGitError>> + Send;
 
     /// Authorize the credential for the request's endpoint, enforce the
     /// limits, and serve it.
