@@ -33,7 +33,6 @@ From `apps/web`:
 
 - `bun run test src/features/channels-view src/lib/queries/channel src/lib/queries/soup/graphql/items.test.ts`
 - `bun run check`
-- The sidebar's Agents section (`components/rail/TeammateAgentsSection.tsx`, over the team's agent teammates) has a backend-free browser regression: `bunx playwright test --config src/features/channels-view/browser-test/teammate-agents/playwright.config.ts`.
 
 Run repository `just check` before committing and `just check full` before pushing.
 Leave browser verification to the user when requested.

@@ -11,15 +11,15 @@ import { teamKeys } from '@queries/team/keys';
 import { teamAgentKeys } from '@queries/team-agents/keys';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { QueryClientProvider } from '@tanstack/solid-query';
+import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroLightTheme } from '../../../theme/themes/macro-light';
 import { themeCssVars } from '../../../theme/utils/themeCssVars';
-import { useChannelsView } from '../../channels-view-context';
-import { TeammateAgentsSection } from '../../components/rail/TeammateAgentsSection';
+import { TeammateAgentsSection } from '../../views/agents-sidebar/teammate-agents-section';
 import { agentId, ago, ME, params, TEAM_ID } from './stubs/data';
 
 /**
- * The real Agents section of Chat's sidebar over the team's agent teammates
+ * The real Agents section of the Agents sidebar over the team's agent teammates
  * held in memory: nothing reaches a backend. `?search=<text>` filters it.
  */
 for (const [key, token] of Object.entries(themeCssVars(macroLightTheme)))
@@ -81,12 +81,8 @@ queryClient.setQueryData(teamKeys.currentTeam.queryKey, {
 queryClient.setQueryData(teamAgentKeys.list(TEAM_ID).queryKey, { agents });
 queryClient.setQueryData(computerKeys.rollout.queryKey, { enabled: true });
 
-function Selection() {
-  const { selectedChannel } = useChannelsView();
-  return (
-    <output data-testid="selected">{selectedChannel()?.id ?? 'none'}</output>
-  );
-}
+// What the section asked to show: a channel, or a teammate without a DM.
+const [shown, setShown] = createSignal('none');
 
 render(
   () => (
@@ -96,9 +92,14 @@ render(
           <UserContextProvider>
             <EmailLinksContextProvider>
               <aside class="m-4 flex w-[320px] flex-col rounded-xl border border-edge-frame bg-panel py-2 text-ink">
-                <TeammateAgentsSection search={params.get('search') ?? ''} />
+                <TeammateAgentsSection
+                  search={params.get('search') ?? ''}
+                  activeChannelId={shown()}
+                  onOpenChannel={setShown}
+                  onOpenTeammate={(userId) => setShown(`teammate:${userId}`)}
+                />
               </aside>
-              <Selection />
+              <output data-testid="selected">{shown()}</output>
             </EmailLinksContextProvider>
           </UserContextProvider>
         </PosthogProvider>

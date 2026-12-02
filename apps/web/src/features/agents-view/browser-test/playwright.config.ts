@@ -7,6 +7,8 @@ const port = Number(process.env.AGENTS_VIEW_BROWSER_PORT ?? 3018);
 export default defineConfig({
   testDir: directory,
   testMatch: '*.browser.e2e.ts',
+  // The teammates list has its own fixture and config.
+  testIgnore: 'teammate-agents/**',
   outputDir: `${directory}/test-results`,
   timeout: 30_000,
   workers: 1,

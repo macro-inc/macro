@@ -7,16 +7,13 @@ const src = fileURLToPath(new URL('../../../../', import.meta.url));
 const stub = (name: string) => `${directory}stubs/${name}`;
 
 /**
- * What the section reads from a backend or the Chat view, by resolved file so relative imports
+ * What the section reads from a backend, by resolved file so relative imports
  * get it too: each stub re-exports the real module and replaces only what
  * would reach the network.
  */
 const STUBBED_FILES: Record<string, string> = {
   [`${src}lib/core/context/user.ts`]: stub('user-context.ts'),
   [`${src}lib/core/context/channels.ts`]: stub('channels.ts'),
-  [`${src}features/channels-view/channels-view-context.tsx`]: stub(
-    'channels-view-context.ts'
-  ),
 };
 
 function stubFiles(): Plugin {
@@ -55,7 +52,7 @@ export default defineConfig(async (environment) => {
   return {
     ...base,
     plugins: [stubFiles(), noBackend(), ...(base.plugins ?? [])],
-    cacheDir: 'node_modules/.vite-teammate-agents-tests',
+    cacheDir: 'node_modules/.vite-agents-teammates-tests',
     server: { ...base.server, watch: null },
   };
 });

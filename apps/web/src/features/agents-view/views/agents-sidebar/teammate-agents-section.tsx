@@ -4,7 +4,6 @@ import { CollapsibleSection, ViewSidebar } from '@app/components/view-shell';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { openAgentDraftId } from '@app/features/agent-creator/primitives/agent-drafts';
 import { WorkingDots } from '@app/features/block-agent/ui/WorkingDots';
-import { channelPreviewSelection } from '@app/features/next-soup/utils';
 import { useCanInviteAgents } from '@app/features/settings/primitives/can-invite-agents';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { formatLocale, t } from '@app/lib/i18n';
@@ -12,8 +11,6 @@ import { UserIcon } from '@core/component/UserIcon';
 import { enableAgentTeammates } from '@core/constant/featureFlags';
 import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
-import { fireAndForget } from '@core/util/fireAndForget';
-import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-message';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { getTypingUsers } from '@queries/messages/typing';
@@ -23,7 +20,6 @@ import { Key } from '@solid-primitives/keyed';
 import { cn, pressHandlers } from '@ui';
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
-import { useChannelsView } from '../../channels-view-context';
 import {
   foldTeammates,
   matchTeammates,
@@ -151,12 +147,22 @@ function TeammateSkeleton() {
   );
 }
 
+export type TeammateAgentsSectionProps = {
+  search: string;
+  /** The DM on screen, whose teammate's row reads as selected. */
+  activeChannelId?: string;
+  /** Shows a channel: a teammate's DM, or the agent creator's draft. */
+  onOpenChannel: (channelId: string) => void;
+  /** Opens the DM with a teammate that has none yet. */
+  onOpenTeammate: (agentUserId: string) => void;
+};
+
 /**
- * The team's agent teammates at the top of Chat's sidebar, as people: face
- * with a status badge, name, and what they are doing or last said. A row
+ * The team's agent teammates at the top of the Agents sidebar, as people:
+ * face with a status badge, name, and what they are doing or last said. A row
  * opens the teammate's DM; + opens the agent creator.
  */
-export function TeammateAgentsSection(props: { search: string }) {
+export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
   const flag = useFeatureFlag(enableAgentTeammates);
   const enabled = () => !flag().loading && flag().enabled;
   const team = useCurrentTeamQuery(enabled);
@@ -166,7 +172,6 @@ export function TeammateAgentsSection(props: { search: string }) {
   const viewerId = useUserId();
   const isAdmin = useIsTeamAdmin();
   const canInvite = useCanInviteAgents(() => isAdmin());
-  const { selectedChannel, setSelectedChannel } = useChannelsView();
   const [open, setOpen] = createSignal(true);
   const [expanded, setExpanded] = createSignal(false);
 
@@ -192,7 +197,11 @@ export function TeammateAgentsSection(props: { search: string }) {
       found.set(other, {
         channelId: channel.id,
         typing: getTypingUsers({ type: 'channel', id: channel.id }).has(other),
-        viewedAt: epoch(channel.viewedAt),
+        // The DM on screen is being read, whatever the directory last heard.
+        viewedAt:
+          props.activeChannelId === channel.id
+            ? Number.POSITIVE_INFINITY
+            : epoch(channel.viewedAt),
         latest: shown && {
           text: shown.content,
           at: epoch(shown.createdAt) ?? 0,
@@ -226,31 +235,17 @@ export function TeammateAgentsSection(props: { search: string }) {
   };
 
   const openRow = (row: TeammateRow) => {
-    if (row.dm) {
-      setSelectedChannel(channelPreviewSelection(row.dm.channelId), {
-        focusComposer: true,
-      });
-      return;
-    }
-    fireAndForget(
-      openTeamAgentDirectMessage(row.agent.userId, (content) => {
-        if (content.type === 'channel')
-          setSelectedChannel(channelPreviewSelection(content.id), {
-            focusComposer: true,
-          });
-      }),
-      'channels-view.teammate-agents'
-    );
+    if (row.dm) props.onOpenChannel(row.dm.channelId);
+    else props.onOpenTeammate(row.agent.userId);
   };
-  const invite = () =>
-    setSelectedChannel(channelPreviewSelection(openAgentDraftId()));
+  const invite = () => props.onOpenChannel(openAgentDraftId());
 
   return (
     <Show when={shown()}>
       <CollapsibleSection.Root
         open={open()}
         onOpenChange={setOpen}
-        class="flex shrink-0 flex-col px-(--sidebar-gutter)"
+        class="flex shrink-0 flex-col"
         data-teammate-agents=""
       >
         <CollapsibleSection.Header>
@@ -312,7 +307,7 @@ export function TeammateAgentsSection(props: { search: string }) {
                       row={row()}
                       active={
                         !!row().dm &&
-                        selectedChannel()?.id === row().dm?.channelId
+                        props.activeChannelId === row().dm?.channelId
                       }
                       onOpen={() => openRow(row())}
                     />

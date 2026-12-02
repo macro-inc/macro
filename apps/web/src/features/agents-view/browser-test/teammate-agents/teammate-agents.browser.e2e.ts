@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
-const fixture = '/src/features/channels-view/browser-test/teammate-agents/';
+const fixture = '/src/features/agents-view/browser-test/teammate-agents/';
 
 async function open(page: Page, query = '') {
   const errors: string[] = [];
@@ -62,9 +62,19 @@ test('a row opens the teammate DM and reads as selected', async ({ page }) => {
   await expect(
     list.getByRole('button', { name: 'Bo', exact: true })
   ).toHaveAttribute('aria-current', 'page');
+
+  // A teammate without a DM yet is opened by its account, which makes one.
+  await list.getByRole('button', { name: 'Cy', exact: true }).click();
+  await expect(page.getByTestId('selected')).toHaveText(
+    'teammate:macro|cy-agent@example.test'
+  );
+
+  // Invite agent opens the agent creator's draft conversation.
+  await page.getByRole('button', { name: 'Invite agent' }).click();
+  await expect(page.getByTestId('selected')).toHaveText(/^agent-draft-/);
 });
 
-test('the rail search filters teammates by name', async ({ page }) => {
+test('the sidebar search filters teammates by name', async ({ page }) => {
   const { list } = await open(page, '?search=fl');
 
   await expect(list.locator('[data-teammate-agent]')).toHaveCount(1);
