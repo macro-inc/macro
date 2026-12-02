@@ -343,7 +343,8 @@ export function ChannelsRail(props: ChannelsRailProps) {
   let searchInput: HTMLInputElement | undefined;
 
   const previewAfterNavigation = debounce(
-    (channel: ChannelPreviewSelection) => setSelectedChannel(channel),
+    (channel: ChannelPreviewSelection) =>
+      setSelectedChannel(channel, { keepActive: true }),
     150
   );
   onCleanup(() => previewAfterNavigation.clear());

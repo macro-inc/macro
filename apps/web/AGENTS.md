@@ -285,7 +285,8 @@ still being typed holds it,
 typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow, and
 a result whose matches come back on two pages keeping one row with all of
-them; `GLOBAL_SEARCH_SCREENSHOT_DIR` saves that case's screenshot) has a
+them, and a short Command K keeping each highlighted **Search for** suggestion
+in view; `GLOBAL_SEARCH_SCREENSHOT_DIR` saves those cases' screenshots) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
 Phone Search's starter pills (the Type and From pills naming every value
@@ -688,6 +689,13 @@ Key calendar rows by calendar id: the source list is rebuilt on every color
 change, and a remounted row closes its open picker. Keep the picker's `overlap`:
 without it a picker with no room for all of it above or below its square runs
 off the window.
+
+A click on empty grid time that closes an open calendar menu only closes it,
+and the next click creates: a backend-free regression over a selectable week,
+with the real New menu (its trigger stubbed) and color picker, which are
+non-modal and fail without their guard, plus the month picker and a modal
+menu like Booking links:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts menus.browser.e2e.ts`.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
