@@ -6,6 +6,7 @@ import {
   ViewSidebar,
 } from '@app/components/view-shell';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { useScheduling } from '@app/features/scheduling/context/scheduling-context';
 import { createSchedulingOwner } from '@app/features/scheduling/primitives/create-scheduling-owner';
 import { SchedulingHost } from '@app/features/scheduling/scheduling';
@@ -48,7 +49,7 @@ function BookingLinksContent() {
     capabilities,
     () => ({
       id: capabilities.userId(),
-      name: 'Personal',
+      name: t('viewMenus.personal'),
       canEdit: true,
       canManageBookings: true,
     }),
@@ -158,7 +159,9 @@ function BookingLinksContent() {
         <div class="group/booking-link relative min-w-0">
           <ViewSidebar.Item
             class="pr-16"
-            aria-label={`View booking link: ${event.title}`}
+            aria-label={t('calendar.viewBookingLinkLabel', {
+              title: event.title,
+            })}
             onClick={(click) => view(event.id, click.currentTarget)}
           >
             <ViewSidebar.Icon>
@@ -170,8 +173,10 @@ function BookingLinksContent() {
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={`Edit booking link: ${event.title}`}
-              tooltip="Edit booking link"
+              aria-label={t('calendar.editBookingLinkLabel', {
+                title: event.title,
+              })}
+              tooltip={t('calendar.editBookingLink')}
               onClick={(click) => edit(event.id, click.currentTarget)}
             >
               <PencilIcon class="size-4" />
@@ -179,7 +184,9 @@ function BookingLinksContent() {
             <CopyButton
               variant="ghost"
               size="icon-xs"
-              aria-label={`${t('entityActions.copyLinkCommand')}: ${event.title}`}
+              aria-label={t('calendar.copyBookingLinkLabel', {
+                title: event.title,
+              })}
               tooltip={t('entityActions.copyLinkCommand')}
               icon={<CopyIcon class="size-4" />}
               onClick={() => copy(event.slug)}
@@ -247,8 +254,10 @@ function BookingLinksContent() {
                   <ViewSidebar.Icon>
                     <LinkIcon class="size-3.5" />
                   </ViewSidebar.Icon>
-                  <span class="min-w-0 flex-1 truncate">No booking links</span>
-                  <span class="text-xs">Create</span>
+                  <span class="min-w-0 flex-1 truncate">
+                    {t('calendar.noBookingLinks')}
+                  </span>
+                  <span class="text-xs">{t('create.create')}</span>
                 </ViewSidebar.Item>
               </Match>
             </Switch>
@@ -274,6 +283,7 @@ function BookingLinksContent() {
                   <Popover.Portal>
                     <Popover.Content
                       class="menu-surface z-action-menu flex max-h-[min(28rem,var(--kb-popper-content-available-height))] min-w-64 max-w-[min(24rem,var(--kb-popper-content-available-width),calc(100vw-1rem))] flex-col gap-2 p-2 outline-none"
+                      onPointerDownOutside={closeMenuWithoutCreatingEvent}
                       onInteractOutside={(event) => {
                         if (dialogOpen()) event.preventDefault();
                       }}
@@ -281,7 +291,12 @@ function BookingLinksContent() {
                       <Popover.Title class="px-2 text-sm font-medium">
                         {t('calendar.bookingLinks')}
                       </Popover.Title>
-                      <Show when={links().length > SEARCH_THRESHOLD}>
+                      <Show
+                        when={
+                          links().length > SEARCH_THRESHOLD ||
+                          search().length > 0
+                        }
+                      >
                         <SearchBar
                           label={t('calendar.bookingLinks')}
                           placeholder={t('calendar.bookingLinks')}
@@ -297,7 +312,7 @@ function BookingLinksContent() {
                         {rows(true)}
                         <Show when={filteredLinks().length === 0}>
                           <p class="px-2 py-1 text-sm text-ink-muted">
-                            No matching booking links
+                            {t('calendar.noMatchingBookingLinks')}
                           </p>
                         </Show>
                       </div>
@@ -308,13 +323,13 @@ function BookingLinksContent() {
                         <ViewSidebar.Icon>
                           <PlusIcon class="size-3.5" />
                         </ViewSidebar.Icon>
-                        Create booking link
+                        {t('calendar.createBookingLink')}
                       </ViewSidebar.Item>
                       <ViewSidebar.Item onClick={manage}>
                         <ViewSidebar.Icon>
                           <ArrowSquareOutIcon class="size-3.5" />
                         </ViewSidebar.Icon>
-                        Manage all booking links
+                        {t('calendar.manageAllBookingLinks')}
                       </ViewSidebar.Item>
                     </Popover.Content>
                   </Popover.Portal>
@@ -326,7 +341,7 @@ function BookingLinksContent() {
                 <ViewSidebar.Icon>
                   <ArrowSquareOutIcon class="size-3.5" />
                 </ViewSidebar.Icon>
-                Manage all booking links
+                {t('calendar.manageAllBookingLinks')}
               </ViewSidebar.Item>
             </Show>
             <Show when={owner.error()}>
@@ -353,8 +368,8 @@ function BookingLinksContent() {
                   createActive={owner.createActive()}
                   dialogTitle={
                     current().eventTypes.some((item) => item.id === event.id)
-                      ? 'Edit booking link'
-                      : 'New personal booking link'
+                      ? t('calendar.editBookingLink')
+                      : t('calendar.newPersonalBookingLink')
                   }
                   link={(slug) => capabilities.link(current(), slug)}
                   onCopyLink={(slug) => capabilities.copyLink(current(), slug)}

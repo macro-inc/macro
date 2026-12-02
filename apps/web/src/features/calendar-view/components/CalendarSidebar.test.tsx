@@ -56,6 +56,7 @@ const booking = vi.hoisted(() => ({
   calendarReady: true as boolean | undefined,
 }));
 const [userRevision, setUserRevision] = createSignal(0);
+const [profileRevision, setProfileRevision] = createSignal(0);
 const bookingCapabilities: SchedulingCapabilities = {
   userId: () => {
     userRevision();
@@ -72,7 +73,10 @@ const bookingCapabilities: SchedulingCapabilities = {
   openTeamSettings: () => {},
   manageBooking: async () => {},
   createSource: () => ({
-    profile: () => booking.profile,
+    profile: () => {
+      profileRevision();
+      return booking.profile;
+    },
     bookings: () => [],
     loading: () => false,
     error: () => undefined,
@@ -1014,6 +1018,18 @@ describe('calendar sidebar booking dialogs', () => {
     );
     expect(
       screen.getByRole('button', { name: 'View booking link: Meeting 11' })
+    ).toBeTruthy();
+    if (!booking.profile) throw new Error('Missing booking profile');
+    booking.profile = {
+      ...booking.profile,
+      eventTypes: booking.profile.eventTypes.slice(0, 10),
+    };
+    setProfileRevision((value) => value + 1);
+    const search = screen.getByRole('searchbox', { name: 'Booking links' });
+    expect(search).toHaveProperty('value', 'Meeting 11');
+    await user.clear(search);
+    expect(
+      screen.getByRole('button', { name: 'View booking link: Meeting 9' })
     ).toBeTruthy();
     await user.click(
       screen.getByRole('button', { name: 'Manage all booking links' })
