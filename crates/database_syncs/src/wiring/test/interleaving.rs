@@ -106,14 +106,25 @@ async fn until_waiting(pool: &PgPool, name: &str) {
 /// delivered at commit, so `pg_locks` is the only witness; the wait is one
 /// statement, looping inside the server.
 async fn until_lock_waiter(pool: &PgPool, name: Option<&str>, advisory: Option<i64>) {
+    assert!(lock_waiter(pool, name, advisory).await, "no backend waited");
+}
+
+/// Whether a backend of this test's database waited for a lock as
+/// [`until_lock_waiter`] describes, before the server's own deadline (15
+/// seconds, inside the client's 20) or before [`stop_lock_waits`] ends
+/// the wait.
+async fn lock_waiter(pool: &PgPool, name: Option<&str>, advisory: Option<i64>) -> bool {
     sqlx::raw_sql(
         r#"
+        CREATE TABLE IF NOT EXISTS lock_waits_stopped ();
         CREATE OR REPLACE FUNCTION wait_for_lock_waiter(p_name TEXT, p_key BIGINT)
         RETURNS BOOLEAN LANGUAGE plpgsql AS $$
         DECLARE
-            deadline TIMESTAMPTZ := clock_timestamp() + INTERVAL '20 seconds';
+            deadline TIMESTAMPTZ := clock_timestamp() + INTERVAL '15 seconds';
         BEGIN
             WHILE clock_timestamp() < deadline LOOP
+                -- Activity is read once per transaction unless cleared.
+                PERFORM pg_stat_clear_snapshot();
                 IF EXISTS (
                     SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
                     WHERE NOT l.granted AND a.datname = current_database()
@@ -121,6 +132,9 @@ async fn until_lock_waiter(pool: &PgPool, name: Option<&str>, advisory: Option<i
                         AND (p_key IS NULL OR (l.locktype = 'advisory' AND l.objid = p_key))
                 ) THEN
                     RETURN true;
+                END IF;
+                IF EXISTS (SELECT 1 FROM lock_waits_stopped) THEN
+                    RETURN false;
                 END IF;
                 PERFORM pg_sleep(0.005);
             END LOOP;
@@ -136,13 +150,22 @@ async fn until_lock_waiter(pool: &PgPool, name: Option<&str>, advisory: Option<i
     // the test's own, so a checked query cannot name it.
     let name = name.map_or("NULL".to_string(), |name| format!("'{name}'"));
     let advisory = advisory.map_or("NULL".to_string(), |key| key.to_string());
-    tokio::time::timeout(
+    let row = tokio::time::timeout(
         std::time::Duration::from_secs(20),
-        sqlx::raw_sql(&format!("SELECT wait_for_lock_waiter({name}, {advisory})")).execute(pool),
+        sqlx::raw_sql(&format!("SELECT wait_for_lock_waiter({name}, {advisory})")).fetch_one(pool),
     )
     .await
-    .expect("no backend waited")
+    .expect("the server's deadline is inside this one")
     .unwrap();
+    sqlx::Row::get::<bool, _>(&row, 0)
+}
+
+/// End every [`lock_waiter`] of this test's database still waiting.
+async fn stop_lock_waits(pool: &PgPool) {
+    sqlx::raw_sql("INSERT INTO lock_waits_stopped DEFAULT VALUES")
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 /// Delete a synced table and stop its sync at once, one of them held after
@@ -259,9 +282,10 @@ async fn a_stop_held_after_its_tombstone_and_a_table_delete_both_finish(pool: Pg
     delete_table_and_stop(pool, "stop").await;
 }
 
-/// Hold any transaction named `name` at an `AFTER` row trigger `trigger`
-/// on `table` (`when`, e.g. `DELETE`), on advisory key `key`, until the
-/// returned connection lets go.
+/// Hold any transaction named `name` at a row trigger `trigger` on `table`
+/// (`when`, e.g. `AFTER DELETE`), on advisory key `key`, until the returned
+/// connection lets go. The held transaction stops bounding its lock waits,
+/// so the hold itself never times it out.
 async fn hold_at(
     pool: &PgPool,
     trigger: &str,
@@ -275,9 +299,10 @@ async fn hold_at(
         CREATE OR REPLACE FUNCTION hold_named() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
             IF current_setting('application_name') = TG_ARGV[0] THEN
+                PERFORM set_config('lock_timeout', '0', true);
                 PERFORM pg_advisory_lock_shared(TG_ARGV[1]::BIGINT);
             END IF;
-            RETURN NULL;
+            RETURN COALESCE(NEW, OLD);
         END;
         $$;
         "#,
@@ -286,7 +311,7 @@ async fn hold_at(
     .await
     .unwrap();
     sqlx::raw_sql(&format!(
-        "CREATE TRIGGER {trigger} AFTER {when} ON {table} \
+        "CREATE TRIGGER {trigger} {when} ON {table} \
          FOR EACH ROW EXECUTE FUNCTION hold_named('{name}', '{key}')"
     ))
     .execute(pool)
@@ -338,7 +363,7 @@ async fn a_promotion_past_its_table_and_a_permanent_database_delete_both_finish(
     let holder = hold_at(
         &pool,
         "aaa_hold_after_cascades",
-        "DELETE",
+        "AFTER DELETE",
         "database_entities",
         "delete",
         4245,
@@ -419,7 +444,7 @@ async fn a_run_a_stop_and_a_late_promotion_of_one_sync_all_finish(pool: PgPool) 
     let holder = hold_at(
         &pool,
         "hold_after_fence",
-        "INSERT",
+        "AFTER INSERT",
         "database_sync_rows",
         "worker",
         4246,
@@ -494,20 +519,23 @@ async fn a_run_a_stop_and_a_late_promotion_of_one_sync_all_finish(pool: PgPool) 
                 .map_err(|error| error.to_string())
         }
     });
+    // On the old order the promotion waits; now it answers at once. Either
+    // ends the wait for it, which is then stopped in the server.
+    let mut waiter = tokio::spawn({
+        let pool = pool.clone();
+        async move { lock_waiter(&pool, Some("finish"), None).await }
+    });
     let finished_early = tokio::select! {
-        finished = &mut finishing => Some(finished.unwrap()),
-        () = until_waiting(&pool, "finish") => None,
+        finished = &mut finishing => {
+            stop_lock_waits(&pool).await;
+            waiter.await.unwrap();
+            Some(finished.unwrap())
+        }
+        waited = &mut waiter => {
+            assert!(waited.unwrap(), "the promotion neither answered nor waited");
+            None
+        }
     };
-    // A promotion that answered without waiting leaves the wait for it
-    // running in the server; end it, so the test's database can go.
-    sqlx::raw_sql(
-        "SELECT pg_cancel_backend(pid) FROM pg_stat_activity \
-         WHERE datname = current_database() AND pid <> pg_backend_pid() \
-             AND query LIKE 'SELECT wait_for_lock_waiter%'",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
     let_go(holder, 4246).await;
 
     let finished = match finished_early {
@@ -534,4 +562,150 @@ async fn a_run_a_stop_and_a_late_promotion_of_one_sync_all_finish(pool: PgPool) 
     .await
     .unwrap();
     assert_eq!((left.syncs, left.tombstones), (0, 1));
+}
+
+/// Delete a profile as the account service does
+/// (`macro_db_client::user::delete_user`), on a pool named `profile`.
+fn delete_profile(
+    pool: PgPool,
+    user: MacroUserIdStr<'static>,
+) -> tokio::task::JoinHandle<Result<(), String>> {
+    tokio::spawn(async move {
+        let macro_user_id = sqlx::query_scalar!(
+            r#"SELECT macro_user_id AS "macro_user_id!" FROM "User" WHERE id = $1"#,
+            user.as_ref(),
+        )
+        .fetch_one(&pool)
+        .await
+        .map_err(|error| error.to_string())?;
+        sqlx::query!(
+            r#"DELETE FROM "User" WHERE macro_user_id = $2 AND lower(id) = lower($1) RETURNING id"#,
+            user.as_ref(),
+            macro_user_id,
+        )
+        .fetch_one(&pool)
+        .await
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+    })
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_claim_and_its_creators_profile_deletion_both_finish(pool: PgPool) {
+    let (_, _, _, owner, database) = cut_off_syncs(&pool).await;
+    let proposed = Uuid::now_v7();
+    // The claim is held just before it inserts, holding what it took first.
+    let holder = hold_at(
+        &pool,
+        "hold_before_claim",
+        "BEFORE INSERT",
+        "database_sync_claims",
+        "claim",
+        4247,
+    )
+    .await;
+    let claiming = tokio::spawn({
+        let claims = PgSyncsRepo::new(named_pool(&pool, "claim").await);
+        let owner = owner.clone();
+        async move {
+            claims
+                .claim_source(database, &SyncSource::GranolaMeetings, &owner, proposed)
+                .await
+                .map_err(|error| error.to_string())
+        }
+    });
+    until_lock_waiter(&pool, Some("claim"), Some(4247)).await;
+    let deleting = delete_profile(named_pool(&pool, "profile").await, owner.clone());
+    until_waiting(&pool, "profile").await;
+    let_go(holder, 4247).await;
+
+    let (claimed, deleted) = (claiming.await.unwrap(), deleting.await.unwrap());
+    assert!(deleted.is_ok(), "{deleted:?}");
+    assert!(
+        matches!(
+            claimed,
+            Ok(crate::domain::models::SourceClaim::Pending(id)) if id == proposed
+        ),
+        "{claimed:?}"
+    );
+    assert_eq!(claim_rows(&pool).await, 0);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_promotion_and_its_creators_profile_deletion_both_finish(pool: PgPool) {
+    let (syncs, tables, _, owner, database) = cut_off_syncs(&pool).await;
+    let reached = Arc::new(tokio::sync::Notify::new());
+    *tables.held.lock().unwrap() = Some((reached.clone(), Arc::default()));
+    let first = Uuid::now_v7();
+    // A create commits its table and claim, then stops before promoting.
+    let cut_off = tokio::spawn({
+        let syncs = syncs.clone();
+        let receipt = edits(&owner, database);
+        async move {
+            syncs
+                .create_sync(
+                    receipt,
+                    NewSync {
+                        id: first,
+                        source: SyncSource::GranolaMeetings,
+                    },
+                )
+                .await
+        }
+    });
+    reached.notified().await;
+    cut_off.abort();
+    let _ = cut_off.await;
+    // The promotion is held just before it inserts the sync, holding what
+    // it took first.
+    let holder = hold_at(
+        &pool,
+        "hold_before_promotion",
+        "BEFORE INSERT",
+        "database_syncs",
+        "finish",
+        4248,
+    )
+    .await;
+    let finishing = tokio::spawn({
+        let finishes = PgSyncsRepo::new(named_pool(&pool, "finish").await);
+        let owner = owner.clone();
+        async move {
+            finishes
+                .finish_claim(crate::domain::models::NewSyncRecord {
+                    id: first,
+                    database_id: database,
+                    table_id: crate::domain::source::table_id(first),
+                    created_by: owner,
+                    source: SyncSource::GranolaMeetings,
+                    columns: vec![],
+                })
+                .await
+                .map_err(|error| error.to_string())
+        }
+    });
+    until_lock_waiter(&pool, Some("finish"), Some(4248)).await;
+    let deleting = delete_profile(named_pool(&pool, "profile").await, owner.clone());
+    until_waiting(&pool, "profile").await;
+    let_go(holder, 4248).await;
+
+    let (finished, deleted) = (finishing.await.unwrap(), deleting.await.unwrap());
+    assert!(deleted.is_ok(), "{deleted:?}");
+    assert!(
+        matches!(
+            finished,
+            Ok(crate::domain::models::FinishedClaim::Stored(_)
+                | crate::domain::models::FinishedClaim::Ended)
+        ),
+        "{finished:?}"
+    );
+    let left = sqlx::query_scalar!(
+        r#"SELECT (SELECT COUNT(*) FROM database_syncs WHERE id = $1)
+            + (SELECT COUNT(*) FROM database_sync_claims WHERE sync_id = $1) AS "left!""#,
+        first,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
 }
