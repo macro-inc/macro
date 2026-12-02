@@ -6,7 +6,7 @@ import {
   setGraphqlSoupSessionAccount,
   setGraphqlSoupSessionActive,
 } from '@service-storage/graphql-soup';
-import { createRoot, createSignal } from 'solid-js';
+import { batch, createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useSyncLoginCookie } from './use-sync-login-cookie';
 
@@ -109,11 +109,55 @@ it('keeps a successful signed-out response off the cache', () => {
   expect(hasLoginCookie()).toBe(false);
 });
 
-it('forgets the account while a login replaces the session, and reports it again once read', () => {
+it('forgets the account while a login replaces the session, and reports the one the query then shows', () => {
+  const [pending, setPending] = createSignal(false);
+  const [fetching, setFetching] = createSignal(false);
+  const [id, setId] = createSignal('old-account');
+  mocks.sessionPending.mockImplementation(pending);
+  mocks.query.mockReturnValue({
+    isSuccess: true,
+    error: null,
+    get isFetching() {
+      return fetching();
+    },
+    get data() {
+      return { authenticated: true, id: id() };
+    },
+  });
+  createRoot((cleanup) => {
+    dispose = cleanup;
+    useSyncLoginCookie();
+  });
+  expect(setGraphqlSoupSessionAccount).toHaveBeenLastCalledWith('old-account');
+
+  // The retained identity may be the previous account's.
+  setPending(true);
+  setFetching(true);
+  expect(setGraphqlSoupSessionAccount).toHaveBeenLastCalledWith(undefined);
+  expect(setGraphqlSoupSessionActive).not.toHaveBeenCalledWith(false);
+  expect(hasLoginCookie()).toBe(true);
+
+  // The session stops being pending before the query's store has the new
+  // identity: the retained one must not be reported.
+  setPending(false);
+  expect(setGraphqlSoupSessionAccount).toHaveBeenLastCalledWith(undefined);
+  expect(setGraphqlSoupSessionAccount).not.toHaveBeenLastCalledWith(
+    'old-account'
+  );
+
+  batch(() => {
+    setId('new-account');
+    setFetching(false);
+  });
+  expect(setGraphqlSoupSessionAccount).toHaveBeenLastCalledWith('new-account');
+});
+
+it('reports the same account again after a login replaced the session', () => {
   const [pending, setPending] = createSignal(false);
   mocks.sessionPending.mockImplementation(pending);
   mocks.query.mockReturnValue({
     isSuccess: true,
+    isFetching: false,
     error: null,
     data: { authenticated: true, id: 'account' },
   });
@@ -121,15 +165,8 @@ it('forgets the account while a login replaces the session, and reports it again
     dispose = cleanup;
     useSyncLoginCookie();
   });
-  expect(setGraphqlSoupSessionAccount).toHaveBeenLastCalledWith('account');
-
-  // The retained identity may be the previous account's.
   setPending(true);
   expect(setGraphqlSoupSessionAccount).toHaveBeenLastCalledWith(undefined);
-  expect(setGraphqlSoupSessionActive).not.toHaveBeenCalledWith(false);
-  expect(hasLoginCookie()).toBe(true);
-
-  // The same account signed in again: reported again all the same.
   setPending(false);
   expect(setGraphqlSoupSessionAccount).toHaveBeenLastCalledWith('account');
 });

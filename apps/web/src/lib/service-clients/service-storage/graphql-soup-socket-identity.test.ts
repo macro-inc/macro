@@ -406,8 +406,10 @@ describe('GraphQL websocket identity gate', () => {
     report(undefined);
     expect(notify('during-login')).toBe('held');
     answers[1]?.resolve('macro|old@example.com');
-    await vi.advanceTimersByTimeAsync(0);
+    // However long the login takes: the socket may be the previous account's.
+    await vi.advanceTimersByTimeAsync(SOCKET_IDENTITY_TIMEOUT_MS * 3);
     expect(shown).toEqual(['before-login']);
+    expect(notify('still-during-login')).toBe('held');
 
     report('macro|new@example.com');
     await vi.advanceTimersByTimeAsync(0);
@@ -447,21 +449,44 @@ describe('GraphQL websocket identity gate', () => {
       'times out',
       () => vi.advanceTimersByTimeAsync(SOCKET_IDENTITY_TIMEOUT_MS),
     ],
-  ])('keeps dropping when a check after a mismatch %s', async (_, end) => {
-    const { gate, answers, shown, notify, terminate } = createHarness();
+  ])(
+    'keeps dropping, and reconnects, when a check after a mismatch %s',
+    async (_, end) => {
+      const { gate, answers, shown, notify, terminate } = createHarness();
+      gate.connected();
+      answers[0]?.resolve('macro|old@example.com');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(terminate).toHaveBeenCalledTimes(1);
+
+      gate.connected();
+      notify('maybe-old-account');
+      await end(answers[1]);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(shown).toEqual([]);
+      expect(notify('n2')).toBe('dropped');
+      expect(terminate).toHaveBeenCalledTimes(2);
+
+      // The next socket answers for the signed-in account.
+      gate.connected();
+      notify('n3');
+      answers[2]?.resolve('macro|new@example.com');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(shown).toEqual(['n3']);
+    }
+  );
+
+  it('stops reconnecting unanswered sockets after a mismatch at the same limit', async () => {
+    const { gate, answers, terminate } = createHarness();
     gate.connected();
     answers[0]?.resolve('macro|old@example.com');
     await vi.advanceTimersByTimeAsync(0);
-    expect(terminate).toHaveBeenCalledTimes(1);
-
-    gate.connected();
-    notify('maybe-old-account');
-    await end(answers[1]);
-    await vi.advanceTimersByTimeAsync(0);
-
-    expect(shown).toEqual([]);
-    expect(notify('n2')).toBe('dropped');
-    expect(terminate).toHaveBeenCalledTimes(1);
+    for (let socket = 1; socket <= SOCKET_IDENTITY_MAX_RECONNECTS; socket++) {
+      gate.connected();
+      answers[socket]?.reject(new Error('closed'));
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(terminate).toHaveBeenCalledTimes(SOCKET_IDENTITY_MAX_RECONNECTS);
   });
 
   it('hands held notifications the check’s span, and live ones none', async () => {

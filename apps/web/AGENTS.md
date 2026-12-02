@@ -1351,12 +1351,17 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   socket, the Soup GraphQL websocket reads `user { id }` over itself
   (`SocketViewer`) and compares it with the signed-in account
   (`setGraphqlSoupSessionAccount`, from `useSyncLoginCookie`, which forgets the
-  account while a login replaces the session); `graphql-soup-socket-identity.ts`
-  holds live notification patches until then. A socket authenticated as another
-  account has its notifications dropped and is terminated to reconnect, at most
-  three times in a row until the account changes. A check that fails or takes
-  five seconds releases them, so a server hiccup never silences notifications,
-  unless a socket was already found to be another account's for this account.
+  account while a login replaces the session and until the query shows the new
+  identity); `graphql-soup-socket-identity.ts` holds live notification patches
+  until then, through a login however long it takes. A socket authenticated as
+  another account has its notifications dropped and is terminated to
+  reconnect, at most three times in a row until the account changes. A check
+  that fails or takes five seconds releases them, so a server hiccup never
+  silences notifications, unless a socket was already found to be another
+  account's for this account: then it drops them and reconnects, within the
+  same limit. The account wait is a plain callback list, not `until`: a check
+  can start inside the hook's effect, whose next run would dispose a reactive
+  wait.
   A socket that closes or is replaced before its verdict drops what it held,
   which may be another account's. A dropped patch stays on the server, but this
   device skips everything it drives (banner, sound, the inbox's refetch) until

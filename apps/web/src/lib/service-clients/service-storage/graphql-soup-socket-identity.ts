@@ -7,11 +7,11 @@ export const SOCKET_IDENTITY_TIMEOUT_MS = 5_000;
 
 /**
  * How many times in a row the gate reconnects a socket found authenticated as
- * another account. graphql-ws reconnects at once after a connection it
- * acknowledged, so credentials that keep naming the other account would
- * otherwise reconnect every few seconds for as long as the page is open.
- * Notifications stay dropped either way, and a change of signed-in account
- * starts over.
+ * another account, or left unanswered after that. graphql-ws reconnects at
+ * once after a connection it acknowledged, so credentials that keep naming the
+ * other account would otherwise reconnect every few seconds for as long as the
+ * page is open. Notifications stay dropped either way, and a change of
+ * signed-in account starts over.
  */
 export const SOCKET_IDENTITY_MAX_RECONNECTS = 3;
 
@@ -37,6 +37,8 @@ type Checking = {
    * waits for the session to report one.
    */
   account: string | undefined;
+  /** Whether the check's timeout runs: not while a login hides the account. */
+  timed: boolean;
   held: HeldDelivery[];
   abort: AbortController;
   span: Span;
@@ -117,6 +119,12 @@ export function createGraphqlSoupSocketIdentityGate({
   let mismatches = 0;
   /** The signed-in account last reported, so a repeated report changes nothing. */
   let reportedAccount = initialAccount;
+  /**
+   * A login is replacing the session, so the account is unknown on purpose:
+   * the open socket may still be the previous account's, and its check waits
+   * for the new account however long the login takes.
+   */
+  let replacing = false;
 
   const run = (deliver: HeldDelivery, release?: DeliverySpan) => {
     try {
@@ -164,12 +172,17 @@ export function createGraphqlSoupSocketIdentityGate({
       );
       // A socket already found to be another account's for this signed-in
       // account is most likely that account's again: an unanswered check
-      // keeps dropping rather than showing what it held.
+      // keeps dropping rather than showing what it held, and reconnects to
+      // try again, within the same limit.
       if (mismatches > 0) {
         state = { kind: 'mismatched' };
+        mismatches += 1;
+        const reconnect = mismatches <= SOCKET_IDENTITY_MAX_RECONNECTS;
         check.span.setAttr('websocket.identity.mismatches', mismatches);
+        check.span.setAttr('websocket.identity.reconnect', reconnect);
         check.span.setAttr('websocket.identity.dropped', check.held.length);
         endSpan(check);
+        if (reconnect) terminate();
         return;
       }
     }
@@ -208,11 +221,18 @@ export function createGraphqlSoupSocketIdentityGate({
     else finish(check, 'mismatch');
   };
 
+  const startTimer = (check: Checking) => {
+    check.timed = true;
+    const timer = setTimeout(() => finish(check, 'timed_out'), timeoutMs);
+    check.abort.signal.addEventListener('abort', () => clearTimeout(timer));
+  };
+
   /** Check the open socket, holding `held` and what arrives until the verdict. */
   const startCheck = (held: HeldDelivery[]) => {
     const check: Checking = {
       kind: 'checking',
       account: reportedAccount,
+      timed: false,
       held,
       abort: new AbortController(),
       // The runtime would tag the span with the email-bearing user id;
@@ -220,8 +240,7 @@ export function createGraphqlSoupSocketIdentityGate({
       span: Telemetry.anonymousSpan('graphql.websocket.identity_check'),
     };
     state = check;
-    const timer = setTimeout(() => finish(check, 'timed_out'), timeoutMs);
-    check.abort.signal.addEventListener('abort', () => clearTimeout(timer));
+    if (!replacing) startTimer(check);
     fireAndForget(runCheck(check), 'graphql-soup-socket-identity');
   };
 
@@ -262,6 +281,9 @@ export function createGraphqlSoupSocketIdentityGate({
       // reconnects stays as it is.
       if (state.kind === 'disposed' || account === reportedAccount) return;
       reportedAccount = account;
+      // Only a report that takes an account away comes from a login: the
+      // first one arrives as an account.
+      replacing = account === undefined;
       // A new account gets its own reconnects, whether or not a socket is
       // open; a closed one is checked when the next socket connects.
       mismatches = 0;
@@ -272,6 +294,7 @@ export function createGraphqlSoupSocketIdentityGate({
         // socket again.
         if (state.account === undefined && account !== undefined) {
           state.account = account;
+          if (!state.timed) startTimer(state);
           return;
         }
         // The same socket is checked again, so what it already held waits

@@ -57,7 +57,7 @@ import { TauriWebSocketWrapper } from '@macro-inc/collaboration/websocket/platfo
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { localDraftQueueLifecycle } from '@queries/email/local-drafts';
 import { getMacroApiToken } from '@service-auth/fetch';
-import { raceTimeout, until } from '@solid-primitives/promise';
+import { raceTimeout } from '@solid-primitives/promise';
 import {
   type Client,
   createClient,
@@ -375,7 +375,7 @@ function createGraphqlSoupWebSocketClient(
     signedInUserId: sessionAccountId,
     queryViewer: (signal) => querySocketViewer(client, signal),
     terminate: () => client.terminate(),
-    reportedAccount: untrack(sessionAccount),
+    reportedAccount: sessionAccount,
     hashAccount: (account) => contentHash(new TextEncoder().encode(account)),
   });
   accountGates.add(notificationGate);
@@ -604,8 +604,12 @@ export function graphqlSoupSessionActive(): boolean {
 }
 
 // The signed-in account, which the websocket's identity check compares with
-// the account the socket is authenticated as.
-const [sessionAccount, setSessionAccount] = createSignal<string | undefined>();
+// the account the socket is authenticated as. A plain value, not a signal: the
+// checks that wait for it can start inside an effect, and a reactive wait
+// would be disposed when that effect runs again.
+let sessionAccount: string | undefined;
+// Identity checks waiting for the app to read who signed in.
+const sessionAccountWaiters = new Set<(accountId: string) => void>();
 // The identity gates of this tab's live websockets, told when it changes.
 const accountGates = new Set<SocketIdentityGate>();
 
@@ -619,25 +623,30 @@ export function setGraphqlSoupSessionAccount(
   accountId: string | undefined
 ): void {
   // Set first: a check started here reads the new account at once.
-  setSessionAccount(accountId);
+  sessionAccount = accountId;
+  if (accountId) {
+    for (const wake of [...sessionAccountWaiters]) wake(accountId);
+  }
   for (const gate of accountGates) gate.accountChanged(accountId);
 }
 
 /** The signed-in account, waiting for the app to read it if it hasn't yet. */
-async function sessionAccountId(signal: AbortSignal): Promise<string> {
-  signal.throwIfAborted();
-  const current = untrack(sessionAccount);
-  if (current) return current;
-  // Only a socket that connects before the account is read waits here, from a
-  // graphql-ws event with no reactive owner for `until` to attach to.
-  const known = until(sessionAccount);
-  const stop = () => known.dispose();
-  signal.addEventListener('abort', stop, { once: true });
-  try {
-    return await known;
-  } finally {
-    signal.removeEventListener('abort', stop);
-  }
+function sessionAccountId(signal: AbortSignal): Promise<string> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  if (sessionAccount) return Promise.resolve(sessionAccount);
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      sessionAccountWaiters.delete(wake);
+      reject(signal.reason);
+    };
+    const wake = (accountId: string) => {
+      sessionAccountWaiters.delete(wake);
+      signal.removeEventListener('abort', stop);
+      resolve(accountId);
+    };
+    sessionAccountWaiters.add(wake);
+    signal.addEventListener('abort', stop, { once: true });
+  });
 }
 
 /**
@@ -649,7 +658,7 @@ export function setGraphqlSoupSessionActive(active: boolean): void {
   if (!active) {
     // Flip first, or a reactive reader woken by the teardown rebuilds the client.
     setSessionActive(false);
-    setSessionAccount(undefined);
+    sessionAccount = undefined;
     disposeSessionClients();
     return;
   }

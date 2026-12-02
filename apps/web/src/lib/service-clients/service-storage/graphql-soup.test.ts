@@ -1983,6 +1983,50 @@ describe('GraphQL Soup browser cache session gate', () => {
     }
   );
 
+  it('keeps a check started from an effect waiting for the account when the effect runs again', async () => {
+    vi.useFakeTimers();
+    const { createEffect, createRoot, createSignal } = await import('solid-js');
+    let disposeRoot = () => {};
+    try {
+      const soup = await import('./graphql-soup');
+      const { publishNotificationPatch } = await import(
+        './graphql-soup-websocket'
+      );
+      soup.setGraphqlSoupSessionAccount('macro|old@example.com');
+      soup.getGraphqlSoupClient();
+      mocks.websocketHandlers.at(-1)?.connected?.({});
+      const first = mocks.websocketQueries.at(-1);
+      first?.sink.next({ data: { user: { id: 'macro|old@example.com' } } });
+      first?.sink.complete();
+      await vi.advanceTimersByTimeAsync(0);
+
+      // A login replaces the session; the hook reports from its effect.
+      const [account, setAccount] = createSignal<string | undefined>(undefined);
+      createRoot((dispose) => {
+        disposeRoot = dispose;
+        createEffect(() => soup.setGraphqlSoupSessionAccount(account()));
+      });
+      const patch = { __typename: 'GraphqlCacheDeletion' };
+      const span = { error: vi.fn(), setAttr: vi.fn() };
+      mocks.notificationPatchHandlers.at(-1)?.(patch, span);
+      const check = mocks.websocketQueries.at(-1);
+      expect(check).not.toBe(first);
+      check?.sink.next({ data: { user: { id: 'macro|old@example.com' } } });
+      check?.sink.complete();
+
+      setAccount('macro|new@example.com');
+      await vi.advanceTimersByTimeAsync(0);
+
+      // Compared with the new account, not released as a failed check.
+      expect(publishNotificationPatch).not.toHaveBeenCalled();
+      expect(mocks.websocketTerminations).toHaveBeenCalledOnce();
+    } finally {
+      disposeRoot();
+      mocks.websocketTerminations.mockReset();
+      vi.useRealTimers();
+    }
+  });
+
   it('says since when updates reached the cache, as its subscriptions hear the socket', async () => {
     const soup = await import('./graphql-soup');
     expect(soup.graphqlSoupCacheUpdatesLiveSince()).toBeUndefined();

@@ -32,6 +32,10 @@ export function useSyncLoginCookie() {
     setCrmAccessSession(account?.userId, account?.session);
   });
 
+  // Set while a login replaces the session, until the query shows the identity
+  // it read: the session stops being pending before solid-query's store has
+  // the new identity, so the retained previous one shows for a moment.
+  let awaitingIdentity = false;
   createEffect(
     on(
       () => {
@@ -39,7 +43,14 @@ export function useSyncLoginCookie() {
         if (thrownResultErrorHasCode(query.error, 'UNAUTHORIZED')) return false;
         // A login is replacing the session: the retained identity may be the
         // previous account's until the new one is read.
-        if (queryAccountSessionPending()) return null;
+        if (queryAccountSessionPending()) {
+          awaitingIdentity = true;
+          return null;
+        }
+        if (awaitingIdentity) {
+          if (query.isFetching) return null;
+          awaitingIdentity = false;
+        }
         // Loading and transient failures must preserve offline session state.
         if (!query.isSuccess) return undefined;
         return query.data.authenticated ? query.data.id : false;
