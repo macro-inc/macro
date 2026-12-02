@@ -1,5 +1,8 @@
 //! Durable event intake, independent of routine execution. Records are processed
-//! serially: no later offset can be committed past an unfinished admission.
+//! serially and marked handled after admission, so no mark passes an unfinished
+//! admission. The client commits marks every second, so a member killed without
+//! closing redelivers about a second of admitted records, which admission
+//! deduplicates.
 
 #[cfg(test)]
 mod test;
@@ -19,7 +22,6 @@ use macro_event_broker::{
 };
 use messages::outbound::broker::{MessageMacroEvent, MessageTopicEvent};
 use properties::domain::events::PropertyMacroEvent;
-use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message};
 use rootcause::Report;
 use tracing::Instrument as _;
@@ -54,17 +56,15 @@ const MAX_INGEST_ATTEMPTS: u8 = 5;
 // Four delays (1+2+4+8 seconds) before the fifth and final attempt.
 const INGEST_RETRY_BASE_DELAY: Duration = Duration::from_secs(1);
 
-// Transport-only seam: tests exercise the same receive/admit/commit loop without
+// Transport-only seam: tests exercise the same receive/admit/mark loop without
 // a broker. The domain sees only EventIngestion, never Kafka delivery controls.
-trait CommittingConsumer: EventConsumer<DeclaredMacroEvent> {
-    fn commit(&self, message: &Self::MessageType<'_>) -> Result<(), Report>;
+trait MarkingConsumer: EventConsumer<DeclaredMacroEvent> {
+    fn mark_handled(&self, message: &Self::MessageType<'_>);
 }
 
-impl CommittingConsumer for ScheduledActionKafkaAdapter {
-    fn commit(&self, message: &BorrowedMessage<'_>) -> Result<(), Report> {
-        // Async commits only report enqueueing, not broker acknowledgment. Stop
-        // on a synchronous commit failure and let a fresh consumer redeliver.
-        self.commit_message(message, CommitMode::Sync)
+impl MarkingConsumer for ScheduledActionKafkaAdapter {
+    fn mark_handled(&self, message: &BorrowedMessage<'_>) {
+        KafkaConsumerAdapter::mark_handled(self, message);
     }
 }
 
@@ -196,7 +196,7 @@ async fn ingest_with_retry(
     Err(rootcause::report!("event admission retries exhausted"))
 }
 
-async fn process_message<C: CommittingConsumer>(
+async fn process_message<C: MarkingConsumer>(
     consumer: &C,
     service: &impl EventIngestion,
     message: &MessageWrapper<C::MessageType<'_>, DeclaredMacroEvent>,
@@ -219,10 +219,8 @@ async fn process_message<C: CommittingConsumer>(
             );
         }
     }
-    consumer
-        .commit(message.inner())
-        .map_err(|_| rootcause::report!("event offset commit failed"))?;
-    tracing::info!(outcome = "committed", records = 1, "event offset committed");
+    consumer.mark_handled(message.inner());
+    tracing::info!(outcome = "marked", records = 1, "event marked handled");
     Ok(())
 }
 
@@ -233,7 +231,7 @@ async fn consume<C>(
     base_delay: Duration,
 ) -> Result<(), Report>
 where
-    C: CommittingConsumer,
+    C: MarkingConsumer,
     for<'a> C::MessageType<'a>: Message,
 {
     let consumer = MacroEventConsumerService::new(consumer);
@@ -253,7 +251,7 @@ where
         let result = tokio::select! {
             biased;
             _ = &mut shutdown => {
-                tracing::info!(parent: &span, outcome = "cancelled_uncommitted", "event intake stopped");
+                tracing::info!(parent: &span, outcome = "cancelled_unmarked", "event intake stopped");
                 // Dropping admission can leave partial durable fan-out. Exit,
                 // never continue this consumer; redelivery deduplicates it.
                 return Ok(());
@@ -270,12 +268,13 @@ where
 
 /// Consume exactly the declared topics under a dedicated durable group.
 ///
-/// Only durable admission or a permanent rejection permits committing. Admission
-/// errors get five attempts with bounded exponential backoff. Exhausted retries,
-/// receive errors, and commit failures are fatal: restart with a fresh consumer,
-/// not the old in-memory position. Shutdown also drops the consumer without
-/// committing unfinished admission. Partial fan-out is safe to redeliver through
-/// the ingestion port's durable deduplication contract.
+/// Only durable admission or a permanent rejection marks a record handled.
+/// Admission errors get five attempts with bounded exponential backoff.
+/// Exhausted retries and receive errors are fatal: restart with a fresh
+/// consumer, not the old in-memory position. Closing the consumer commits
+/// only the marks, never unfinished admission, also at shutdown. Partial
+/// fan-out is safe to redeliver through the ingestion port's durable
+/// deduplication contract.
 pub async fn run_scheduled_action_event_consumer(
     brokers: &str,
     service: impl EventIngestion,

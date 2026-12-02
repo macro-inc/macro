@@ -713,22 +713,17 @@ impl<T: GroupName> KafkaEventConsumer<T> {
         log_unmarked(stored, topic, partition, next_offset)
     }
 
-    /// Commits a message using the caller-selected commit mode.
-    pub fn commit_message(
-        &self,
-        message: &BorrowedMessage<'_>,
-        mode: CommitMode,
-    ) -> KafkaResult<()> {
-        either::for_both!(&self.consumer.0, consumer => consumer.commit_message(message, mode))
-    }
-
-    /// Commits each listed partition's offset, the next record the group reads.
-    pub fn commit_offsets(
-        &self,
-        offsets: &TopicPartitionList,
-        mode: CommitMode,
-    ) -> KafkaResult<()> {
-        either::for_both!(&self.consumer.0, consumer => consumer.commit(offsets, mode))
+    /// Commits `message` handled now, waiting for the broker to accept it.
+    ///
+    /// For a consumer whose replay of a handled record would be seen, such as
+    /// one starting agent work it cannot deduplicate: a member killed without
+    /// closing replays nothing it committed. It costs a broker round trip per
+    /// record, so every other consumer uses [`Self::mark_handled`].
+    pub fn commit_handled(&self, message: &BorrowedMessage<'_>) -> KafkaResult<()> {
+        either::for_both!(
+            &self.consumer.0,
+            consumer => consumer.commit_message(message, CommitMode::Sync)
+        )
     }
 
     /// The partitions currently assigned to this group member.

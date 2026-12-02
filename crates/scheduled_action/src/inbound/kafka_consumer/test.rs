@@ -16,9 +16,7 @@ struct State {
     messages: VecDeque<OwnedMessage>,
     received: Vec<i64>,
     operations: Vec<&'static str>,
-    committed: Vec<i64>,
-    commit_attempts: Vec<i64>,
-    fail_commit: bool,
+    marked: Vec<i64>,
     calls: Vec<Uuid>,
     admitted: HashSet<(u8, Uuid)>,
     inserted: Vec<u64>,
@@ -52,19 +50,14 @@ impl EventConsumer<DeclaredMacroEvent> for FakeConsumer {
     }
 }
 
-impl CommittingConsumer for FakeConsumer {
-    fn commit(&self, message: &OwnedMessage) -> Result<(), Report> {
+impl MarkingConsumer for FakeConsumer {
+    fn mark_handled(&self, message: &OwnedMessage) {
         let mut state = self.state.lock().unwrap();
-        state.operations.push("commit");
-        state.commit_attempts.push(message.offset());
-        if state.fail_commit {
-            return Err(rootcause::report!("fake commit failure"));
-        }
-        state.committed.push(message.offset());
+        state.operations.push("mark");
+        state.marked.push(message.offset());
         if state.messages.is_empty() {
             self.shutdown.cancel();
         }
-        Ok(())
     }
 }
 
@@ -196,7 +189,7 @@ fn subscriptions_are_exact_and_group_is_dedicated() {
 }
 
 #[tokio::test]
-async fn admits_both_topics_before_committing() {
+async fn admits_both_topics_before_marking() {
     let channel = message(
         "macro.channels",
         Some(serde_json::to_vec(&envelope("channel.created")).unwrap()),
@@ -213,7 +206,7 @@ async fn admits_both_topics_before_committing() {
     run(&consumer).await.unwrap();
     let state = consumer.state.lock().unwrap();
     assert_eq!(state.calls.len(), 2);
-    assert_eq!(state.committed, [10, 11]);
+    assert_eq!(state.marked, [10, 11]);
 }
 
 #[tokio::test]
@@ -224,15 +217,15 @@ async fn partial_fan_out_is_retried_and_redelivery_is_deduplicated() {
     assert_eq!(state.calls, vec![Uuid::parse_str(EVENT_ID).unwrap(); 3]);
     assert_eq!(state.admitted.len(), 2);
     assert_eq!(state.inserted, [1, 0]);
-    assert_eq!(state.committed, [10, 11]);
+    assert_eq!(state.marked, [10, 11]);
     assert_eq!(
         state.operations,
-        ["ingest", "ingest", "commit", "ingest", "commit"]
+        ["ingest", "ingest", "mark", "ingest", "mark"]
     );
 }
 
 #[tokio::test]
-async fn permanent_domain_rejections_commit_without_retry() {
+async fn permanent_domain_rejections_are_marked_without_retry() {
     for reason in [
         EventRejection::UnsupportedEvent,
         EventRejection::UnsafeAttribution,
@@ -242,7 +235,7 @@ async fn permanent_domain_rejections_commit_without_retry() {
         let state = consumer.state.lock().unwrap();
         assert_eq!(state.calls.len(), 1);
         assert!(state.admitted.is_empty());
-        assert_eq!(state.committed, [10]);
+        assert_eq!(state.marked, [10]);
     }
 }
 
@@ -265,7 +258,7 @@ async fn poison_missing_and_future_payloads_are_rejected_without_ingestion() {
         run(&consumer).await.unwrap();
         let state = consumer.state.lock().unwrap();
         assert!(state.calls.is_empty());
-        assert_eq!(state.committed, [10]);
+        assert_eq!(state.marked, [10]);
     }
     let consumer = fixture(
         vec![message(
@@ -296,7 +289,7 @@ async fn schema_mismatch_is_an_observable_permanent_reject() {
     run(&consumer).await.unwrap();
     let state = consumer.state.lock().unwrap();
     assert_eq!(state.calls.len(), 1);
-    assert_eq!(state.committed, [10, 11]);
+    assert_eq!(state.marked, [10, 11]);
 }
 
 #[tokio::test]
@@ -312,10 +305,10 @@ async fn exhausted_transient_errors_never_advance_to_the_next_record() {
         let state = consumer.state.lock().unwrap();
         assert_eq!(state.calls.len(), usize::from(MAX_INGEST_ATTEMPTS));
         assert_eq!(state.received, [10]);
-        assert!(state.commit_attempts.is_empty());
+        assert!(state.marked.is_empty());
         assert_eq!(state.admitted.len(), 1);
     }
-    // A fresh consumer restarts from the uncommitted offset with the same
+    // A fresh consumer restarts from the unmarked offset with the same
     // durable rows. The already-admitted first action must not run twice.
     consumer
         .state
@@ -327,27 +320,11 @@ async fn exhausted_transient_errors_never_advance_to_the_next_record() {
     let state = consumer.state.lock().unwrap();
     assert_eq!(state.admitted.len(), 2);
     assert_eq!(state.inserted, [1, 0]);
-    assert_eq!(state.committed, [10, 11]);
+    assert_eq!(state.marked, [10, 11]);
 }
 
 #[tokio::test]
-async fn commit_failure_is_fatal_even_for_a_poison_record() {
-    for record in [
-        document(10),
-        message("macro.documents", None, Some(vec![]), 10),
-    ] {
-        let consumer = fixture(vec![record, document(11)], vec![]);
-        consumer.state.lock().unwrap().fail_commit = true;
-        assert!(run(&consumer).await.is_err());
-        let state = consumer.state.lock().unwrap();
-        assert_eq!(state.received, [10]);
-        assert_eq!(state.commit_attempts, [10]);
-        assert!(state.committed.is_empty());
-    }
-}
-
-#[tokio::test]
-async fn shutdown_during_admission_or_backoff_never_commits_or_receives_later_work() {
+async fn shutdown_during_admission_or_backoff_never_marks_or_receives_later_work() {
     for step in [Step::ShutdownDuringAdmission, Step::ShutdownBeforeBackoff] {
         let consumer = fixture(vec![document(10), document(11)], vec![step]);
         // Use real backoff here: cancellation must interrupt the delay rather
@@ -368,7 +345,7 @@ async fn shutdown_during_admission_or_backoff_never_commits_or_receives_later_wo
         assert_eq!(state.calls.len(), 1);
         assert_eq!(state.admitted.len(), 1);
         assert_eq!(state.received, [10]);
-        assert!(state.commit_attempts.is_empty());
+        assert!(state.marked.is_empty());
     }
 }
 

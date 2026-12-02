@@ -158,7 +158,7 @@ fn a_participant_removal_is_an_access_change_for_those_people() {
 #[derive(Default)]
 struct State {
     messages: VecDeque<OwnedMessage>,
-    committed: Vec<i64>,
+    marked: Vec<i64>,
     resolved: Vec<ResolutionEvent>,
 }
 
@@ -182,14 +182,13 @@ impl EventConsumer<SuggestionEvent> for Fake {
     }
 }
 
-impl CommittingConsumer for Fake {
-    fn commit(&self, message: &OwnedMessage) -> Result<(), Report> {
+impl MarkingConsumer for Fake {
+    fn mark_handled(&self, message: &OwnedMessage) {
         let mut state = self.state.lock().unwrap();
-        state.committed.push(message.offset());
+        state.marked.push(message.offset());
         if state.messages.is_empty() {
             self.done.cancel();
         }
-        Ok(())
     }
 }
 
@@ -201,7 +200,7 @@ impl ResolveSuggestions for Fake {
     }
 }
 
-/// An undecodable record, and one that keeps failing, are both committed and
+/// An undecodable record, and one that keeps failing, are both marked and
 /// the next record still handled.
 #[tokio::test(start_paused = true)]
 async fn bad_records_never_stall_the_partition() {
@@ -231,6 +230,6 @@ async fn bad_records_never_stall_the_partition() {
     .unwrap();
 
     let state = fake.state.lock().unwrap();
-    assert_eq!(state.committed, vec![1, 2, 3]);
+    assert_eq!(state.marked, vec![1, 2, 3]);
     assert_eq!(state.resolved.len(), usize::from(MAX_ATTEMPTS) * 2);
 }
