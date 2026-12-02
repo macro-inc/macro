@@ -439,11 +439,6 @@ export type ComputerUsage = {
     points: Array<null | UsagePoint>;
 };
 
-/**
- * The currency of every amount.
- */
-export type CostCurrency = 'usd';
-
 export type CreateAccountMergeRequest = {
     /**
      * The email address to generate the merge link for.
@@ -2454,6 +2449,7 @@ export type Team = {
  * its own Macro computer.
  */
 export type TeamAgent = {
+    activity?: null | TeamAgentActivity;
     /**
      * The agent's Macro computer, once bought.
      */
@@ -2493,45 +2489,27 @@ export type TeamAgent = {
 };
 
 /**
- * One UTC day of an agent's costs.
+ * The agent's last status line.
  */
-export type TeamAgentCostDay = {
+export type TeamAgentActivity = {
     /**
-     * The UTC day.
+     * When the line was written.
      */
-    date: string;
+    at: string;
     /**
-     * Model usage, in cents at provider cost.
+     * Whether a wake is running.
      */
-    modelCostCents: number;
+    kind: TeamAgentActivityKind;
+    /**
+     * What the agent is doing, in at most eight words.
+     */
+    line: string;
 };
 
 /**
- * What an agent cost in one month.
+ * Whether the agent is at work or waiting.
  */
-export type TeamAgentCosts = {
-    /**
-     * Always `usd`.
-     */
-    currency: CostCurrency;
-    /**
-     * Every day of the month, oldest first; a day without usage is zero.
-     */
-    days: Array<TeamAgentCostDay>;
-    /**
-     * Model usage over the month, in cents at provider cost: the sum of the
-     * days'.
-     */
-    modelCostCents: number;
-    /**
-     * `YYYY-MM`, UTC.
-     */
-    month: string;
-    /**
-     * Everything counted below, in cents.
-     */
-    totalCostCents: number;
-};
+export type TeamAgentActivityKind = 'working' | 'idle';
 
 /**
  * [`ErrorResponse`] plus a stable code for refusals the invite dialog shows
@@ -2544,124 +2522,6 @@ export type TeamAgentErrorBody = {
      */
     message: string;
     size?: null | ComputerSize;
-};
-
-/**
- * One message of the agent's mailbox. Its content is untrusted mail.
- */
-export type TeamAgentMail = {
-    /**
-     * Copied addresses.
-     */
-    cc: Array<string>;
-    /**
-     * When the provider received or sent it.
-     */
-    createdAt?: string | null;
-    /**
-     * In or out.
-     */
-    direction: TeamAgentMailDirection;
-    /**
-     * Sender address.
-     */
-    from: string;
-    /**
-     * The provider's id.
-     */
-    id: string;
-    /**
-     * Subject line.
-     */
-    subject: string;
-    /**
-     * Plain-text body, when the provider has one.
-     */
-    textBody?: string | null;
-    /**
-     * The conversation it belongs to.
-     */
-    threadId?: string | null;
-    /**
-     * Recipient addresses.
-     */
-    to: Array<string>;
-};
-
-/**
- * Whether a message came in or went out.
- */
-export type TeamAgentMailDirection = 'inbound' | 'outbound';
-
-/**
- * A page of the agent's messages.
- */
-export type TeamAgentMailPage = {
-    /**
-     * Newest first.
-     */
-    messages: Array<TeamAgentMailSummary>;
-    /**
-     * Pass as `cursor` for the next page; `null` on the last.
-     */
-    nextCursor?: string | null;
-};
-
-/**
- * A message in a list: [`TeamAgentMail`] with a short preview in place of
- * the body.
- */
-export type TeamAgentMailSummary = {
-    /**
-     * Copied addresses.
-     */
-    cc: Array<string>;
-    /**
-     * When the provider received or sent it.
-     */
-    createdAt?: string | null;
-    /**
-     * In or out.
-     */
-    direction: TeamAgentMailDirection;
-    /**
-     * Sender address.
-     */
-    from: string;
-    /**
-     * The provider's id.
-     */
-    id: string;
-    /**
-     * The body's start on one line, at most [`PREVIEW_CHARS`] characters.
-     */
-    preview?: string | null;
-    /**
-     * Subject line.
-     */
-    subject: string;
-    /**
-     * The conversation it belongs to.
-     */
-    threadId?: string | null;
-    /**
-     * Recipient addresses.
-     */
-    to: Array<string>;
-};
-
-/**
- * The agent's mailbox, if it has made one.
- */
-export type TeamAgentMailbox = {
-    /**
-     * Its email address; `null` until the agent first uses email.
-     */
-    address?: string | null;
-    /**
-     * Set when a fake provider serves this deployment: no real mail moves.
-     */
-    notice?: string | null;
 };
 
 /**
@@ -5591,139 +5451,6 @@ export type DeleteTeamAgentResponses = {
 };
 
 export type DeleteTeamAgentResponse = DeleteTeamAgentResponses[keyof DeleteTeamAgentResponses];
-
-export type GetTeamAgentCostsData = {
-    body?: never;
-    path: {
-        /**
-         * The agent's Macro user id.
-         */
-        agent_user_id: string;
-    };
-    query?: {
-        /**
-         * `YYYY-MM`, UTC; the current month when absent.
-         */
-        month?: string;
-    };
-    url: '/team_agents/{agent_user_id}/costs';
-};
-
-export type GetTeamAgentCostsErrors = {
-    400: ErrorResponse;
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type GetTeamAgentCostsError = GetTeamAgentCostsErrors[keyof GetTeamAgentCostsErrors];
-
-export type GetTeamAgentCostsResponses = {
-    200: TeamAgentCosts;
-};
-
-export type GetTeamAgentCostsResponse = GetTeamAgentCostsResponses[keyof GetTeamAgentCostsResponses];
-
-export type GetTeamAgentMailboxData = {
-    body?: never;
-    path: {
-        /**
-         * The agent's Macro user id.
-         */
-        agent_user_id: string;
-    };
-    query?: never;
-    url: '/team_agents/{agent_user_id}/mailbox';
-};
-
-export type GetTeamAgentMailboxErrors = {
-    400: ErrorResponse;
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-    502: ErrorResponse;
-};
-
-export type GetTeamAgentMailboxError = GetTeamAgentMailboxErrors[keyof GetTeamAgentMailboxErrors];
-
-export type GetTeamAgentMailboxResponses = {
-    200: TeamAgentMailbox;
-};
-
-export type GetTeamAgentMailboxResponse = GetTeamAgentMailboxResponses[keyof GetTeamAgentMailboxResponses];
-
-export type ListTeamAgentMailData = {
-    body?: never;
-    path: {
-        /**
-         * The agent's Macro user id.
-         */
-        agent_user_id: string;
-    };
-    query?: {
-        /**
-         * The previous page's `nextCursor`.
-         */
-        cursor?: string;
-        /**
-         * 1 to 50; 20 when absent.
-         */
-        limit?: number;
-    };
-    url: '/team_agents/{agent_user_id}/mailbox/messages';
-};
-
-export type ListTeamAgentMailErrors = {
-    400: ErrorResponse;
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-    502: ErrorResponse;
-};
-
-export type ListTeamAgentMailError = ListTeamAgentMailErrors[keyof ListTeamAgentMailErrors];
-
-export type ListTeamAgentMailResponses = {
-    200: TeamAgentMailPage;
-};
-
-export type ListTeamAgentMailResponse = ListTeamAgentMailResponses[keyof ListTeamAgentMailResponses];
-
-export type GetTeamAgentMailMessageData = {
-    body?: never;
-    path: {
-        /**
-         * The agent's Macro user id.
-         */
-        agent_user_id: string;
-        /**
-         * The message's id, from the list.
-         */
-        message_id: string;
-    };
-    query?: never;
-    url: '/team_agents/{agent_user_id}/mailbox/messages/{message_id}';
-};
-
-export type GetTeamAgentMailMessageErrors = {
-    400: ErrorResponse;
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-    502: ErrorResponse;
-};
-
-export type GetTeamAgentMailMessageError = GetTeamAgentMailMessageErrors[keyof GetTeamAgentMailMessageErrors];
-
-export type GetTeamAgentMailMessageResponses = {
-    200: TeamAgentMail;
-};
-
-export type GetTeamAgentMailMessageResponse = GetTeamAgentMailMessageResponses[keyof GetTeamAgentMailMessageResponses];
 
 export type GetTeamAgentVoiceData = {
     body?: never;

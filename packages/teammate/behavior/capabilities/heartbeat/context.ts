@@ -24,7 +24,7 @@ export type Extras = {
    * empty when there is nothing to say. A change in one wakes the agent.
    */
   readonly sections?: readonly (() => Promise<string>)[];
-  /** What else to prune: an area with per-run files or histories of its own adds a rule for them. */
+  /** What else to prune: an area with per-run files, histories or day files to fold of its own adds a rule for them. */
   readonly prune?: readonly Rule[];
   /**
    * Restarts the agent onto code that landed (`restarter` in `restart.ts`).

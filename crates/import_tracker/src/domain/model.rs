@@ -263,6 +263,9 @@ pub enum ForbiddenReason {
     /// The user did not authorize the grant for the workspace being read
     /// (ClickUp's team not authorized codes).
     WorkspaceNotAuthorized,
+    /// The workspace's plan does not allow the read (Attio's
+    /// `billing_error`).
+    Billing,
     /// Any other refusal.
     Other,
 }

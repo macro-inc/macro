@@ -13,7 +13,9 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `src/domain/service.rs`: creating the mailbox on first use, the agent's reads
   and sends, and release.
 - `src/domain/ports.rs`: `MailProvider` (one server-side key),
-  `AgentMailboxRepository`, `AgentDirectory`.
+  `AgentMailboxRepository`, `AgentDirectory`, `TeammatesRollout` (the
+  agent's creator's `enable-agent-teammates`, `outbound/rollout.rs`; off
+  answers `not_an_agent`, release is never gated).
 - `src/inbound/axum_router.rs`: agent routes (`/email/agent-mailbox`) and the
   internal routes (`/internal/agent-mailboxes/user/{agent}`: `DELETE`
   release, and the read-only `GET`s team_agents serves to team admins).

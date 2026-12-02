@@ -16,6 +16,7 @@ import {
   searchOperatorPersonNames,
   searchOperatorSpans,
   searchQueryParts,
+  searchTypeToken,
   splitSearchTerms,
 } from './search-operators';
 
@@ -198,7 +199,7 @@ describe('searchQueryParts', () => {
     expect(parts.read.operators).toBe(2);
   });
 
-  it('sends a sender or an in: name alone, which searches the mail it reaches', () => {
+  it('sends a sender or an in: name alone: the mail it reaches, and a sender’s messages and calls', () => {
     expect(searchQueryParts('from:me').serviceText).toBe('from:me');
     expect(searchQueryParts('in:travel').serviceText).toBe('in:travel');
     expect(searchQueryParts('in:travel').channelNamesAlone).toEqual(['travel']);
@@ -206,13 +207,21 @@ describe('searchQueryParts', () => {
       searchQueryParts('from:me in:travel').channelNamesAlone,
       'a sender keeps it to mail'
     ).toEqual([]);
-    expect(searchQueryParts('type:channel from:me').serviceText).toBe('');
-    expect(searchQueryParts('from:me in:#launch').serviceText).toBe('');
+    expect(searchQueryParts('type:channel from:me').serviceText).toBe(
+      'type:channel from:me'
+    );
+    expect(searchQueryParts('from:me in:#launch').serviceText).toBe(
+      'from:me in:#launch'
+    );
     expect(
       searchQueryParts('from:me -draft').waitsForWord,
       'mail is searched by a sender and minus words alone'
     ).toBe(false);
     expect(searchQueryParts('in:#launch -draft').waitsForWord).toBe(true);
+    expect(
+      searchQueryParts('type:channel from:me -draft').waitsForWord,
+      'a sender lists their messages beside minus words too'
+    ).toBe(false);
   });
 
   it('needs a word with a letter or digit, as the service drops the rest', () => {
@@ -548,14 +557,21 @@ describe('a field that searches channel messages only', () => {
     ]);
   });
 
-  it('searches only channels, and nothing once an operator leaves them out', () => {
-    const indexes = (text: string) =>
-      searchOperatorIndexes(searchQueryParts(text, [], CHANNELS).read);
-    expect(indexes('launch')).toEqual(['channels']);
-    expect(indexes('type:channel from:me')).toEqual(['channels']);
-    expect(indexes('status:completed launch')).toEqual([]);
-    expect(indexes('type:doc')).toEqual([]);
-    expect(indexes('tag:finance')).toEqual([]);
+  it('searches only channels, reading an operator it can’t apply as a word', () => {
+    const parts = (text: string) => searchQueryParts(text, [], CHANNELS).read;
+    expect(searchOperatorIndexes(parts('launch'))).toEqual(['channels']);
+    expect(searchOperatorIndexes(parts('type:channel from:me'))).toEqual([
+      'channels',
+    ]);
+    for (const text of ['status:completed launch', 'type:doc', 'tag:finance']) {
+      expect(searchOperatorIndexes(parts(text))).toEqual(['channels']);
+      expect(parts(text).groups).toEqual([]);
+      expect(drawn(text, CHANNELS)).toEqual([]);
+    }
+    expect(drawn('type:channel from:me status:done', CHANNELS)).toEqual([
+      'type:channel',
+      'from:me',
+    ]);
   });
 
   it('draws a person by address and a bare name as the Search view does', () => {
@@ -654,9 +670,14 @@ describe('searchOperatorPersonNames', () => {
     ).toEqual(['ana', 'bo chen']);
     expect(
       searchOperatorPersonNames(
-        'from:a OR from:b OR from:c OR from:d OR from:e OR from:f'
+        'assignee:a OR assignee:b OR assignee:c OR assignee:d OR assignee:e OR assignee:f'
       )
     ).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('asks about none for a sender alone, which the service lists', () => {
+    expect(searchOperatorPersonNames('from:ana')).toEqual([]);
+    expect(searchOperatorPersonNames('type:channel from:ana')).toEqual([]);
   });
 
   it('asks about none beside a word, which the service resolves itself', () => {
@@ -672,5 +693,30 @@ describe('searchOperatorPersonNames', () => {
     expect(searchOperatorPersonNames('assignee:ana tag:team offsite')).toEqual(
       []
     );
+  });
+});
+
+describe('searchTypeToken', () => {
+  it('names each Search type by the type: token that reads back as it', () => {
+    const types: SearchIndexId[] = [
+      'document-or-file',
+      'task',
+      'email',
+      'channels',
+      'calls',
+      'folders',
+      'agent',
+      'calendar',
+    ];
+    for (const type of types) {
+      const token = searchTypeToken(type);
+      expect(token).toBeDefined();
+      expect(searchOperatorIndexes(read(`${token} launch`))).toEqual([type]);
+    }
+    expect(searchTypeToken('document-or-file')).toBe('type:doc');
+    // Two of them read as alternatives, as typed search reads them.
+    expect(
+      searchOperatorIndexes(read('type:doc type:task launch')).sort()
+    ).toEqual(['document-or-file', 'task']);
   });
 });

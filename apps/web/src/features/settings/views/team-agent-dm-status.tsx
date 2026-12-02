@@ -10,11 +10,35 @@ import { Button, cn, Spinner } from '@ui';
 import { Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { TeamAgentRunState } from '../core/team-agent-setup';
+import type { CloneBrainAgent } from '../primitives/clone-brain';
 import {
   useDmAgentAccount,
   useRetryTeamAgentSetup,
   useTeamAgentStatus,
 } from '../primitives/team-agent-status';
+
+/**
+ * The agent teammate `userId` names, when the viewer is an admin or owner of
+ * its team and so may clone its brain; nothing for anyone else.
+ */
+export function useCloneBrainAgent(
+  userId: () => string | undefined
+): () => CloneBrainAgent | undefined {
+  const status = useTeamAgentStatus(userId);
+  const isAdmin = useIsTeamAdmin();
+  return () => {
+    const agent = status.agent();
+    if (!agent || !isAdmin()) return undefined;
+    return { userId: agent.userId, name: agent.name };
+  };
+}
+
+/** {@link useCloneBrainAgent} for the other side of a DM. */
+export function useDmCloneBrainAgent(
+  channelId: () => string
+): () => CloneBrainAgent | undefined {
+  return useCloneBrainAgent(useDmAgentAccount(channelId));
+}
 
 export type NotRunning = Exclude<TeamAgentRunState, 'running'>;
 

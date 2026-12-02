@@ -555,6 +555,11 @@ export function TeamMembers(props: { team: TeamSummary }) {
                               ? () => setVoiceAgent(agent)
                               : undefined
                           }
+                          cloneBrain={
+                            isAdminOrOwner()
+                              ? { userId: agent.userId, name: agent.name }
+                              : undefined
+                          }
                           onRemove={
                             isAdminOrOwner()
                               ? () => setAgentToRemove(agent)
