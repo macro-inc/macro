@@ -653,6 +653,20 @@ describe.each(['legacy', 'controller'] as const)(
         expect(listFocused).toHaveBeenLastCalledWith('trashed');
     });
 
+    it('leaves the list alone when the row it was moved to goes before the restore lands', async () => {
+      const { setItems, focused, soup } = await trashed();
+
+      clickUndo();
+      await vi.waitFor(() => expect(mocks.restoreFocus).toHaveBeenCalled());
+      soup.focus.set('top');
+      // A refresh takes away the row the list was moved to.
+      setItems(listed('next'));
+      await Promise.resolve();
+      setItems(listed('trashed', 'next'));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(focused()).not.toBe('trashed');
+    });
+
     it('leaves the keyboard where it went while the row was coming back', async () => {
       const { setItems, focused } = await trashed();
       const field = document.createElement('input');

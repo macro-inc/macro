@@ -98,13 +98,20 @@ async function refocusAfterUndo(
   );
   if (!restoreRowId) return;
   const keyboard = document.activeElement;
+  // Moved on means another row had the focus while the row was coming back:
+  // a list may drop a vanished row's focus, or keep it and hand it back as
+  // the row returns, but neither is the person's doing.
+  let movedOn = false;
   const listed = await raceTimeout(
-    until(() => soup.items.get(restoreRowId)),
+    until(() => {
+      const focused = soup.focus.id();
+      if (![undefined, leftOnRowId, restoreRowId].includes(focused))
+        movedOn = true;
+      return soup.items.get(restoreRowId);
+    }),
     RESTORED_ROW_WAIT_MS
   );
-  if (!listed) return;
-  // Moved on means another row has the focus: a list may drop a vanished
-  // row's focus, or keep it and hand it back as the row returns.
+  if (!listed || movedOn) return;
   const focused = soup.focus.id();
   if (![undefined, leftOnRowId, restoreRowId].includes(focused)) return;
   const now = document.activeElement;
