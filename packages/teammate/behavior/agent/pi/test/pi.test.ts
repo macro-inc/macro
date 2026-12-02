@@ -371,6 +371,37 @@ test('bash runs in the tool host, in the wake directory', async () => {
   });
 });
 
+test("a secret a shell prints reaches the model masked, a file's content doesn't, and the wake's span counts them", async () => {
+  const token = `${'xoxb-'}1234567890-0987654321-AbCdEfGhIjKlMnOpQrStUv`;
+  writeFileSync(join(root, 'notes.txt'), token);
+  const { agent, faux, spans } = await rig();
+  const seen: string[] = [];
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall('bash', { command: `echo ${token}` }), {
+      stopReason: 'toolUse',
+    }),
+    (context) => {
+      seen.push(text(toolResult(context.messages)));
+      return fauxAssistantMessage(fauxToolCall('read', { path: 'notes.txt' }), {
+        stopReason: 'toolUse',
+      });
+    },
+    (context) => {
+      seen.push(text(toolResult(context.messages)));
+      return fauxAssistantMessage('done');
+    },
+  ]);
+  await agent.wake(wake());
+  expect(seen[0]).not.toContain(token);
+  expect(seen[0]).toContain('xoxb-');
+  expect(seen[1]).toContain(token);
+  expect(spans.find(({ name }) => name === 'agent.wake')?.fields).toMatchObject(
+    {
+      'agent.tool_output_secrets_masked': 1,
+    }
+  );
+});
+
 test('every tool runs without asking: the model writes, edits and reads a file and commits it with git', async () => {
   const { agent, faux } = await rig();
   const results: string[] = [];
