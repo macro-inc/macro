@@ -124,14 +124,25 @@ function isOperatorToken(
   );
 }
 
-/** The text's tokens, split by whitespace outside quotes, as typed. */
-function tokensOf(text: string): string[] {
+/**
+ * The text's tokens, split by whitespace outside quotes and outside an
+ * operator the search reads whole (a status in two words, `status:in
+ * progress`), as typed.
+ */
+function tokensOf(
+  text: string,
+  bindings: readonly SearchOperatorBinding[]
+): string[] {
+  const spans = searchOperatorSpans(text, bindings);
+  const inSpan = (index: number) =>
+    spans.some(({ start, end }) => index > start && index < end);
   const tokens: string[] = [];
   let token = '';
   let inQuotes = false;
-  for (const char of text) {
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index] ?? '';
     if (isPhraseQuote(char)) inQuotes = !inQuotes;
-    if (/\s/.test(char) && !inQuotes) {
+    if (/\s/.test(char) && !inQuotes && !inSpan(index)) {
       if (token) tokens.push(token);
       token = '';
     } else {
@@ -167,7 +178,7 @@ export function searchStarterValues(
   const read = readOperatorTokens(text, bindings);
   const values: StarterValue[] = [];
   let before: 'value' | 'or' | undefined;
-  for (const token of tokensOf(text)) {
+  for (const token of tokensOf(text, bindings)) {
     const set = read.has(token) ? starterOf(token) : undefined;
     if (set?.starter === starter && set.value !== '') {
       values.push({ ...set, token, joined: before === 'or' });
@@ -230,7 +241,8 @@ function withoutTokens(
   return tokens.filter(
     (token, index) =>
       !removed[index] &&
-      (token !== 'OR' || (!removed[index - 1] && !removed[index + 1]))
+      (token.toUpperCase() !== 'OR' ||
+        (!removed[index - 1] && !removed[index + 1]))
   );
 }
 
@@ -261,7 +273,7 @@ export function startSearchOperator(
   starter: SearchStarter,
   bindings: readonly SearchOperatorBinding[] = []
 ): string {
-  const tokens = tokensOf(text);
+  const tokens = tokensOf(text, bindings);
   const values = searchStarterValues(text, starter, bindings);
   const keeps =
     starter === 'type' && typeLabels(values).length > 1
@@ -298,7 +310,7 @@ export function replaceSearchOperator(
   token: string | undefined,
   bindings: readonly SearchOperatorBinding[] = []
 ): string {
-  const rest = withoutTokens(tokensOf(text), (candidate) =>
+  const rest = withoutTokens(tokensOf(text, bindings), (candidate) =>
     isStarterToken(candidate, starter, bindings)
   );
   return joinTokens(token ? [...rest, token] : rest);
@@ -306,7 +318,9 @@ export function replaceSearchOperator(
 
 /**
  * The text with `starter:value` toggled: taken out where the text sets it
- * (in any case), else written at the end. Assigned to me is `assignee:me`.
+ * (in any case), else written at the end. A starter whose values join
+ * (`assignee:`) takes it as one more alternative, its other values moved
+ * beside it: Assigned to me beside `assignee:ana` is either of them.
  */
 export function toggleSearchOperator(
   text: string,
@@ -315,14 +329,27 @@ export function toggleSearchOperator(
   bindings: readonly SearchOperatorBinding[] = []
 ): string {
   const lowered = value.toLowerCase();
+  const values = searchStarterValues(text, starter, bindings);
   const set = new Set(
-    searchStarterValues(text, starter, bindings).flatMap((found) =>
+    values.flatMap((found) =>
       found.value.toLowerCase() === lowered ? [found.token] : []
     )
   );
-  const tokens = tokensOf(text);
-  if (set.size === 0) return joinTokens([...tokens, `${starter}:${value}`]);
-  return joinTokens(withoutTokens(tokens, (token) => set.has(token)));
+  const tokens = tokensOf(text, bindings);
+  if (set.size > 0)
+    return joinTokens(withoutTokens(tokens, (token) => set.has(token)));
+  const added = `${starter}:${value}`;
+  if (!JOINED_STARTERS.includes(starter) || values.length === 0)
+    return joinTokens([...tokens, added]);
+  const moved = new Set(values.map(({ token }) => token));
+  return joinTokens([
+    ...withoutTokens(tokens, (token) => moved.has(token)),
+    ...values.flatMap(({ token }, index) =>
+      index > 0 ? ['OR', token] : [token]
+    ),
+    'OR',
+    added,
+  ]);
 }
 
 /**
@@ -334,7 +361,7 @@ export function dropSearchOperators(
   starters: readonly SearchStarter[],
   bindings: readonly SearchOperatorBinding[] = []
 ): string {
-  const tokens = tokensOf(text);
+  const tokens = tokensOf(text, bindings);
   const drops = (token: string) =>
     starters.some((starter) => isStarterToken(token, starter, bindings));
   if (!tokens.some(drops)) return text;
@@ -360,6 +387,12 @@ const STARTER_INDEXES: Record<SearchStarter, readonly SearchIndexId[] | 'all'> =
     inbox: ['email'],
     in: ['email', 'channels', 'calls'],
   };
+
+/** Every starter, for a caller that looks for whichever the text sets. */
+export const ALL_SEARCH_STARTERS = Object.keys(STARTER_INDEXES).filter(
+  (name): name is SearchStarter =>
+    isNamedStarter(name) || name === 'date' || name === 'unread'
+);
 
 /**
  * Whether the kinds the text leaves to search can meet `starter`'s

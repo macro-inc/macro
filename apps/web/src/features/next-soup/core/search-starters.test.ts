@@ -261,6 +261,34 @@ describe('toggleSearchOperator', () => {
       )
     ).toBe('assignee:ana@example.com ');
   });
+
+  it('joins a new value to the others as an alternative', () => {
+    expect(
+      toggleSearchOperator('assignee:ana@example.com launch', 'assignee', 'me')
+    ).toBe('launch assignee:ana@example.com OR assignee:me ');
+  });
+});
+
+describe('tokens', () => {
+  it('reads a status in two words as one operator', () => {
+    const text = 'type:task launch status:in progress';
+    expect(
+      searchStarterValues(text, 'status').map(({ value }) => value)
+    ).toEqual(['in progress']);
+    expect(startSearchOperator(text, 'status')).toBe(
+      'type:task launch status:'
+    );
+    expect(dropSearchOperators(text, ['status'])).toBe('type:task launch ');
+  });
+
+  it('takes out an OR in any case with the operator it joined', () => {
+    expect(dropSearchOperators('launch tag:a or tag:b', ['tag'])).toBe(
+      'launch '
+    );
+    expect(
+      replaceSearchOperator('launch from:a or from:b', 'from', undefined)
+    ).toBe('launch ');
+  });
 });
 
 describe('dropSearchOperators', () => {

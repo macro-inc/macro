@@ -1,11 +1,11 @@
 import {
   isAssignedToMe,
   pickSearchRibbonTab,
-  SEARCH_RIBBON_FILTERS,
   SEARCH_RIBBON_TAB_LABELS,
   SEARCH_RIBBON_TABS,
   type SearchRibbonFilter,
   type SearchRibbonTab,
+  searchRibbonFilters,
   searchRibbonStarter,
   searchRibbonTab,
   toggleAssignedToMe,
@@ -13,7 +13,6 @@ import {
 import {
   replaceSearchOperator,
   SEARCH_DATE_SPANS,
-  searchStarterApplies,
   searchStarterLabel,
   searchStarterValues,
   startSearchOperator,
@@ -38,15 +37,7 @@ export function SearchRibbon() {
   const bindings = () => soup.searchBindings();
   const tab = createMemo(() => searchRibbonTab(text(), bindings()));
   const filters = createMemo(() =>
-    // A filter the kinds left can't meet would be read as a word, so it is
-    // left out, unless the text already sets it and it can be taken off.
-    SEARCH_RIBBON_FILTERS[tab() ?? 'all'].filter((filter) => {
-      const starter = searchRibbonStarter(filter);
-      return (
-        searchStarterApplies(text(), starter, bindings()) ||
-        searchStarterValues(text(), starter, bindings()).length > 0
-      );
-    })
+    searchRibbonFilters(text(), tab() ?? 'all', bindings())
   );
   const tabOptions = () =>
     SEARCH_RIBBON_TABS.map((value) => ({
@@ -100,11 +91,7 @@ function CollapsedRibbonTabs(props: {
   return (
     <div class={props.class}>
       <Dropdown placement="bottom-start">
-        <Dropdown.Trigger
-          aria-label={t('searchOperators.ribbonKinds')}
-          variant="secondary"
-          size="sm"
-        >
+        <Dropdown.Trigger variant="secondary" size="sm">
           {selected()?.label ?? t('searchOperators.starterType')}
           <CaretDownIcon
             aria-hidden="true"
@@ -115,7 +102,12 @@ function CollapsedRibbonTabs(props: {
           <Dropdown.Group>
             <For each={props.options}>
               {(option) => (
-                <Dropdown.Item onSelect={() => props.onPick(option.value)}>
+                <Dropdown.Item
+                  onSelect={() => {
+                    // As a tab: picking the kind already picked changes nothing.
+                    if (option.value !== props.tab) props.onPick(option.value);
+                  }}
+                >
                   <span class="flex-1 truncate">{option.label}</span>
                   <SingleSelectCheck active={props.tab === option.value} />
                 </Dropdown.Item>

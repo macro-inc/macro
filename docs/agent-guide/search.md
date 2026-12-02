@@ -43,12 +43,14 @@ has From, Date and Unread; Email From, Date, Inbox and Unread; Docs Created by
 and Tag; Tasks Assigned to me, Assignee, Status and Priority; Channels In
 channel and From; Calls From and Status; Folders Tag. Date and Unread are Mail's
 alone, as the service applies them. The ribbon keeps no state of its own: a tab
-writes `type:` (and drops the ribbon's operators that kind can't use), Unread
-and Assigned to me toggle `is:unread` and `assignee:me`, Date's menu writes
-`newer_than:`, and the other filters write their operator at the field's end
-and give it the keyboard, where the suggestions list its values. A filter the
-text sets shows its value in the accent ink; the header shows no `Search`
-title. Filters are typed as operators, the search service's (`type:task`, `status:in_progress`,
+writes `type:` (and drops the operators that kind can't be searched by),
+Unread and Assigned to me toggle `is:unread` and `assignee:me` (beside another
+assignee, as an alternative), Date's menu writes `newer_than:`, and the other
+filters write their operator at the field's end and give it the keyboard,
+where the suggestions list its values. A filter the text sets shows its value
+in the accent ink, and one the tab doesn't offer is shown after the tab's own,
+so every operator narrowing the search has a control. The header shows no
+`Search` title. Filters are typed as operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
 `in:<name>`, `from:me`, an address or a name) and Mail's (`subject:`, `is:unread`,
 `in:inbox`); `OR`, in any case, between two of the same operator joins them,

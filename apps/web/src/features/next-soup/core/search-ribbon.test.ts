@@ -8,6 +8,7 @@ vi.mock('@app/lib/i18n', () => ({
 import {
   isAssignedToMe,
   pickSearchRibbonTab,
+  searchRibbonFilters,
   searchRibbonTab,
   toggleAssignedToMe,
 } from './search-ribbon';
@@ -50,6 +51,15 @@ describe('pickSearchRibbonTab', () => {
     );
   });
 
+  it('keeps filters the kind can use though its tab doesn’t offer them', () => {
+    expect(pickSearchRibbonTab('launch tag:finance author:me', 'task')).toBe(
+      'type:task launch tag:finance author:me '
+    );
+    expect(pickSearchRibbonTab('launch in:#launch', 'call')).toBe(
+      'type:call launch in:#launch '
+    );
+  });
+
   it('keeps every filter for All, taking out only the types', () => {
     expect(pickSearchRibbonTab('type:task assignee:me launch', 'all')).toBe(
       'assignee:me launch '
@@ -64,5 +74,30 @@ describe('Assigned to me', () => {
     expect(toggleAssignedToMe('type:task')).toBe('type:task assignee:me ');
     expect(isAssignedToMe('type:task assignee:Me')).toBe(true);
     expect(toggleAssignedToMe('type:task assignee:me')).toBe('type:task ');
+  });
+});
+
+describe('searchRibbonFilters', () => {
+  it('shows the tab’s filters that apply, then any other the text sets', () => {
+    expect(searchRibbonFilters('launch', 'all')).toEqual([
+      'from',
+      'date',
+      'unread',
+    ]);
+    // `assignee:` leaves tasks alone, which From, Date and Unread can't meet.
+    expect(searchRibbonFilters('assignee:me launch', 'all')).toEqual([
+      'assignee',
+    ]);
+    expect(searchRibbonFilters('type:email tag:a', 'email')).toEqual([
+      'from',
+      'date',
+      'inbox',
+      'unread',
+      'tag',
+    ]);
+  });
+
+  it('leaves out a tab’s filter the kinds left can’t meet', () => {
+    expect(searchRibbonFilters('type:task', 'all')).toEqual([]);
   });
 });

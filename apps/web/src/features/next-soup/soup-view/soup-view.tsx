@@ -456,8 +456,15 @@ export const SoupView = (props: SoupViewProps) => {
                 </Show>
                 <Show when={!isTouchDevice()}>
                   <div class="flex items-center gap-1">
-                    {/* Search's field says what the view is; its ribbon sits below. */}
-                    <Show when={!isComponentListView('search')}>
+                    {/* Typed Search's field says what the view is; its ribbon sits below. */}
+                    <Show
+                      when={
+                        !(
+                          isComponentListView('search') &&
+                          soupView.typedSearch()
+                        )
+                      }
+                    >
                       <span class="text-sm font-semibold">
                         {props.viewName}
                       </span>

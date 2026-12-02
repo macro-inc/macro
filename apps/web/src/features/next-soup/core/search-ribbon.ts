@@ -5,9 +5,11 @@ import {
   searchOperatorTypeNamed,
 } from './search-operators';
 import {
+  ALL_SEARCH_STARTERS,
   dropSearchOperators,
   replaceSearchOperator,
   type SearchStarter,
+  searchStarterApplies,
   searchStarterValues,
   toggleSearchOperator,
 } from './search-starters';
@@ -66,13 +68,6 @@ export const searchRibbonStarter = (
   filter: SearchRibbonFilter
 ): SearchStarter => (filter === 'assignedToMe' ? 'assignee' : filter);
 
-/** Every starter some tab offers, `type:` aside. */
-const RIBBON_STARTERS: readonly SearchStarter[] = [
-  ...new Set(
-    Object.values(SEARCH_RIBBON_FILTERS).flat().map(searchRibbonStarter)
-  ),
-];
-
 const isRibbonTab = (
   type: SearchOperatorType
 ): type is Exclude<SearchRibbonTab, 'all'> =>
@@ -99,8 +94,8 @@ export function searchRibbonTab(
 
 /**
  * The text with `tab` picked: its `type:` operators replaced by the tab's,
- * written first, and the ribbon's operators the kind can't be searched by
- * taken out, so none is left to read as a word. All keeps them.
+ * written first, and the operators the kind can't be searched by taken out,
+ * so none is left to read as a word. All keeps them.
  */
 export function pickSearchRibbonTab(
   text: string,
@@ -109,13 +104,40 @@ export function pickSearchRibbonTab(
 ): string {
   const untyped = replaceSearchOperator(text, 'type', undefined, bindings);
   if (tab === 'all') return untyped;
-  const offered = SEARCH_RIBBON_FILTERS[tab].map(searchRibbonStarter);
   const kept = dropSearchOperators(
     untyped,
-    RIBBON_STARTERS.filter((starter) => !offered.includes(starter)),
+    ALL_SEARCH_STARTERS.filter(
+      (starter) => !searchStarterApplies(`type:${tab}`, starter)
+    ),
     bindings
   );
   return `type:${tab} ${kept}`;
+}
+
+/**
+ * The filters the ribbon shows on `tab`: the tab's own that the kinds the
+ * text searches can meet, or that the text already sets, then any other
+ * starter the text sets, so every operator narrowing the search has a
+ * control showing it. A tab's filter the kinds left can't meet would be read
+ * as a word, so it is left out.
+ */
+export function searchRibbonFilters(
+  text: string,
+  tab: SearchRibbonTab,
+  bindings: readonly SearchOperatorBinding[] = []
+): SearchRibbonFilter[] {
+  const sets = (starter: SearchStarter) =>
+    searchStarterValues(text, starter, bindings).length > 0;
+  const own = SEARCH_RIBBON_FILTERS[tab].filter((filter) => {
+    const starter = searchRibbonStarter(filter);
+    return searchStarterApplies(text, starter, bindings) || sets(starter);
+  });
+  const covered = own.map(searchRibbonStarter);
+  const others = ALL_SEARCH_STARTERS.filter(
+    (starter) =>
+      starter !== 'type' && !covered.includes(starter) && sets(starter)
+  );
+  return [...own, ...others];
 }
 
 /** Whether the text searches for tasks assigned to the viewer. */
