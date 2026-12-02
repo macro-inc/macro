@@ -35,7 +35,8 @@ import { PaneError, PaneLoading, PaneMessage } from './pane-states';
 /** Entity kinds a link can open as a Macro mention. */
 function mentionBlock(entityType: string): string | undefined {
   return match(entityType.toLowerCase())
-    .with('document', 'task', () => 'md')
+    .with('document', () => 'md')
+    .with('task', () => 'task')
     .with('channel', () => 'channel')
     .with('email', 'email_thread', 'thread', () => 'email')
     .otherwise(() => undefined);
@@ -200,7 +201,7 @@ function ActivityCard(props: {
       <div class="min-w-0 text-xs font-medium text-ink-muted">
         {match(props.group)
           .with({ kind: 'task' }, (group) => (
-            <Mention id={group.taskId} block="md" />
+            <Mention id={group.taskId} block="task" />
           ))
           .with({ kind: 'day' }, (group) => formatDay(group.day))
           .exhaustive()}
