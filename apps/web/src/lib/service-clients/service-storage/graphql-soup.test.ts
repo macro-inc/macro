@@ -518,6 +518,44 @@ describe('GraphQL Soup browser cache session gate', () => {
     expect(mocks.platformFetch).not.toHaveBeenCalled();
   });
 
+  it('reports nothing when sign-out retires the host its owner read waited on', async () => {
+    const owner = Promise.withResolvers<void>();
+    mocks.initializeCrmCacheOwner.mockReturnValue(owner.promise);
+    const soup = await import('./graphql-soup');
+    const { CacheHostDisposedError } = await import(
+      '@graphql-cache/host/errors'
+    );
+    soup.getGraphqlSoupClient();
+
+    // A stale login cookie built the cache; the session check then ended it.
+    soup.setGraphqlSoupSessionActive(false);
+    owner.reject(new CacheHostDisposedError());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(mocks.telemetryError).not.toHaveBeenCalled();
+    expect(mocks.replaceSubscriptions).not.toHaveBeenCalled();
+  });
+
+  it('reports a disposed owner read while its host still serves', async () => {
+    const owner = Promise.withResolvers<void>();
+    mocks.initializeCrmCacheOwner.mockReturnValue(owner.promise);
+    const soup = await import('./graphql-soup');
+    const { CacheHostDisposedError } = await import(
+      '@graphql-cache/host/errors'
+    );
+    soup.getGraphqlSoupClient();
+
+    const error = new CacheHostDisposedError();
+    owner.reject(error);
+
+    await vi.waitFor(() =>
+      expect(mocks.telemetryError).toHaveBeenCalledExactlyOnceWith(error, {
+        surface: 'graphql-cache-subscriptions',
+      })
+    );
+    expect(mocks.replaceSubscriptions).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])(
     'binds contact cleanup recovery to its original backend and scope (native=%s)',
     async (native) => {
