@@ -666,7 +666,10 @@ popover stays beside its event when join requests arrive after it opens, and
 slides into a short window; the phone drawer shows late requests. The same
 suite covers the Add guests and Forward invitation editors (the real
 `EventGuests` over a stand-in contact picker) on desktop and phone, and long
-guest addresses wrapping in both: `just test-calendar-details-browser`. CI runs
+guest addresses wrapping in both, and the phone hour gutter (`axis.html`, the
+real `MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed
+clock) hiding an hour label the current time would overlap:
+`just test-calendar-details-browser`. CI runs
 it when calendar details or `src/lib/queries/calendar` change. Its fixture
 aliases those query modules to `preview-adapters.tsx`, so a module export or
 callback argument the adapters lack leaves every page blank; mirror it there.

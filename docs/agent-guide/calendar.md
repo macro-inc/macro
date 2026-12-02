@@ -56,7 +56,9 @@ calendar account metadata and other conferencing providers keep their original U
 - Resizing preserves the period and last visible hour. One fixed phone time column
   sits beside the pager; hour labels retain their geometry during horizontal motion.
   The current-time marker starts at the boundary between that column and the days.
-  Midnight and the current-time label remain readable.
+  Midnight and the current-time label remain readable: an hour label the
+  current-time label would overlap (10am just before and after 10) is hidden
+  until the time moves clear of it, in Day, 3-day and Week.
 - Phone Week reserves two all-day rows even when empty; extra events use the existing
   `+N` overflow. Phone 3-day uses 64px hours (32px half-hour slots); Day and Week
   retain their existing hour spacing, and desktop is unchanged.
