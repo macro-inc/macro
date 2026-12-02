@@ -59,6 +59,12 @@ export const Queued = Entry.extend({
   mentioned: z.boolean(),
   /** The relevance screen's probabilities. */
   p: z.record(z.string(), z.number()),
+  /**
+   * The running task this message was passed on to, because it was posted
+   * in the thread the task reports back in, and which hadn't read it in
+   * time: the reply answers for now and doesn't pass it on again.
+   */
+  passed_to: z.string().optional(),
   /** The screen span that queued it: its reply joins that trace. */
   traceparent: Traceparent,
 });
