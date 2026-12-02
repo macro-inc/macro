@@ -362,8 +362,9 @@ Due date shows a plain label, and Updated keeps a static descending arrow whatev
 the stored sort is. Clearing search brings back the stored sort and every control
 unchanged. CRM task lists search by rerunning their own query, so their Task and
 Updated headers keep sorting during a search. That query swaps a due or start
-date sort for Updated, newest first, so those date headers show plain labels while
-searching and Updated shows the descending arrow in place of a selected date sort.
+date sort for Updated, newest first, so the Due date header shows a plain label
+while searching and Updated shows the descending arrow in place of a selected date
+sort.
 Boards group the loaded search results as before, without complete counts or grouped-search requests.
 
 **Filter → Due date** offers Overdue, Today, Tomorrow, Next 7 days, Later,
