@@ -140,6 +140,11 @@ scope, `dry_run` for a routine's dry run).
   before sending: a custom server's URL is whatever its owner typed.
   Their `AddressPolicy` comes from the environment, so only a local stack
   reaches private addresses.
+- An MCP event-stream `GET` whose upstream answers 2xx with anything but
+  `text/event-stream` (some hosted servers answer a web page) is answered 405
+  with no body, as a server offering no stream would: an MCP client reads any
+  2xx as a stream and, when it ends, reopens it in a loop for the session's
+  life.
 
 ## Related
 

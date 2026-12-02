@@ -1186,3 +1186,16 @@ fn strip(headers: &mut HeaderMap, stripped: &[HeaderName]) {
         while headers.remove(name).is_some() {}
     }
 }
+
+/// A response's `content-type`, when it is readable text.
+pub(crate) fn content_type(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+}
+
+/// Whether a response is an event stream: `text/event-stream`, with or
+/// without parameters.
+pub(crate) fn is_event_stream(headers: &HeaderMap) -> bool {
+    content_type(headers).is_some_and(|value| value.starts_with("text/event-stream"))
+}
