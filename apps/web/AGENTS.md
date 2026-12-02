@@ -284,8 +284,8 @@ typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
-Phone Search's starter pills (a Type pill naming every type the search
-joins as alternatives, and its tap keeping them) are in the same suite's
+Phone Search's starter pills (the Type and From pills naming every value
+the search keeps, and their tap keeping them) are in the same suite's
 `mobile-input.browser.e2e.ts`, on phone and tablet;
 `MOBILE_SEARCH_SCREENSHOT_DIR` saves their screenshots.
 Command K's drafts (a search written in operators staying a search however
