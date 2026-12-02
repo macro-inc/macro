@@ -77,7 +77,7 @@ export function CompanyRecordActions(props: { companyId: string }) {
 
   return (
     <>
-      <HeaderActionGroup label={t('crmRecord.companyActions')}>
+      <HeaderActionGroup label={t('crmRecord.emailTeam')}>
         <EmailAction
           label={t('crmRecord.emailTeam')}
           recipients={recipients()}
@@ -88,6 +88,8 @@ export function CompanyRecordActions(props: { companyId: string }) {
               : undefined
           }
         />
+      </HeaderActionGroup>
+      <HeaderActionGroup label={t('entityActions.askMacro')}>
         <AskMacroAction
           disabled={!company()}
           onClick={() => {
@@ -130,13 +132,15 @@ export function ContactRecordActions(props: { contactId: string }) {
 
   return (
     <>
-      <HeaderActionGroup label={t('crmRecord.contactActions')}>
+      <HeaderActionGroup label={t('crmRecord.email')}>
         <EmailAction
           label={t('crmRecord.email')}
           recipients={email() ? [email() as string] : []}
           disabled={!email()}
           disabledReason={noEmailReason()}
         />
+      </HeaderActionGroup>
+      <HeaderActionGroup label={t('entityActions.askMacro')}>
         <AskMacroAction
           disabled={!contact()}
           onClick={() => {
@@ -149,6 +153,8 @@ export function ContactRecordActions(props: { contactId: string }) {
             });
           }}
         />
+      </HeaderActionGroup>
+      <HeaderActionGroup label={t('crmRecord.addTask')}>
         <HeaderActionButton
           grouped
           size="icon-sm"

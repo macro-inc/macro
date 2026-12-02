@@ -2,8 +2,6 @@ export default {
   emailTeam: 'Email team',
   email: 'Email',
   addTask: 'Add task',
-  companyActions: 'Company actions',
-  contactActions: 'Contact actions',
   sharing: 'Sharing',
   share: 'Share',
   shareTooltip: 'Send to a channel or a direct message',
