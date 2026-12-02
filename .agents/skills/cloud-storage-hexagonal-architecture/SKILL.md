@@ -5,9 +5,17 @@ description: Enforce hexagonal architecture in the Rust backend. Use before modi
 
 # Cloud Storage Hexagonal Architecture Guard
 
-Use this skill whenever you add, change, or review Rust code under `crates/**` or `services/**` that touches a crate with `src/domain`, `src/inbound`, or `src/outbound`.
+Use this skill whenever you add, change, or review domain code, adapters, or composition in `crates/` or `services/`.
 
 This repository follows the ports-and-adapters / hexagonal style described in _Master Hexagonal Architecture in Rust_ and the `howtocodeit/hexarch` `3-simple-service` branch: domain models + ports + services are the center; inbound and outbound adapters are replaceable shells around that center.
+
+Reusable families live in `crates/<group>/<name>/`. The family root is a
+facade containing re-exports and feature gates. Its layer packages live in
+`core/`, `inbound/`, and `outbound/`, with package names `<name>_core`,
+`<name>_inbound`, and `<name>_outbound`. Record an absent adapter side with
+the applicable reason in `checks/crate_hex_split.py`. Run
+`python3 checks/run.py` to validate the layout, facade, and dependency
+boundaries. Deployable services compose the adapters under `services/<name>_service`.
 
 ## Non-negotiable dependency rule
 
@@ -18,14 +26,14 @@ inbound adapters ──► domain ports/models/services ◄── outbound adapt
 composition root ──► inbound + domain service + outbound implementations
 ```
 
-- `domain/` must not depend on `inbound/`, `outbound/`, `axum`, HTTP response types, SQLx pools/queries, AWS SDKs, Redis, reqwest, environment variables, or transport DTOs.
-- `inbound/` may depend on domain ports/models/services. It must not own business decisions or persistence/external-service implementation details.
+- `core/` must not depend on `inbound/`, `outbound/`, `axum`, HTTP response types, SQLx pools/queries, AWS SDKs, Redis, reqwest, environment variables, or transport DTOs. A core cannot depend on its own outbound crate, including in tests.
+- `inbound/` may depend on core ports, models, and services. Use its family's outbound crate only as a dev-dependency for tests. It must not own business decisions or persistence/external-service implementation details.
 - `outbound/` implements domain ports for databases, S3, HTTP clients, queues, metrics, etc. It must not own use-case policy.
 - Wiring concrete adapters into services belongs in the composition root / builder, not inside domain logic or handlers.
 
 ## Layer responsibilities
 
-### Domain (`src/domain/**`)
+### Domain (`core/src/**`)
 
 Put the following here:
 
@@ -35,7 +43,7 @@ Put the following here:
 - Port traits for required capabilities: repositories, authorizers, notifiers, event publishers, clocks, ID generators, metrics, external domain services.
 - Business invariants, state transitions, authorization policy, ownership checks, permission-level checks, tenant/team/workspace policy, filtering rules, and side-effect orchestration.
 
-### Inbound adapters (`src/inbound/**`)
+### Inbound adapters (`inbound/src/**`)
 
 Axum handlers, AI tools, Kafka/listener handlers, lambda handlers, and CLI entrypoints are adapters. Keep them thin:
 
@@ -53,7 +61,7 @@ Inbound adapters must not:
 - Filter returned entities by permissions or hide fields based on authz rules.
 - Start transactions or compose multiple persistence/external calls as the core use case.
 
-### Outbound adapters (`src/outbound/**`)
+### Outbound adapters (`outbound/src/**`)
 
 Put implementation details here:
 
@@ -64,7 +72,7 @@ Put implementation details here:
 
 Outbound adapters must not:
 
-- Import `crate::inbound::*`, axum extractors/responses, or transport DTOs.
+- Import inbound adapters, axum extractors/responses, or transport DTOs.
 - Invent business policy beyond faithfully implementing the domain port contract.
 - Decide use-case flow; return facts/capabilities/results for the domain service to decide.
 
@@ -192,9 +200,9 @@ If a step has no answer, stop and design that boundary before writing code.
 
 For every Rust backend diff, reject or refactor if any of these are true:
 
-- `src/domain/**` imports `axum`, `http::StatusCode`, `IntoResponse`, `Json`, `Router`, `Request`, `HeaderMap`, SQLx pools/queries, AWS SDK clients, Redis clients, reqwest clients, `crate::inbound`, or `crate::outbound`.
-- `src/inbound/**` contains SQLx queries, transaction handling, repository calls, AWS/Redis/OpenSearch/reqwest calls, or direct calls to outbound implementations.
-- Ordinary `src/inbound/**` handlers/tools/listeners contain authorization decisions (`AccessLevel`, role checks, owner checks, team/project membership checks, `can_*`, `authorize_*`, `ensure_*permission*`) instead of forwarding a typed `EntityAccessReceipt<T>` or identity to a service. Dedicated access extractors whose job is to mint receipts are the exception.
+- `core/src/**` imports `axum`, `http::StatusCode`, `IntoResponse`, `Json`, `Router`, `Request`, `HeaderMap`, SQLx pools/queries, AWS SDK clients, Redis clients, reqwest clients, or either adapter package.
+- `inbound/src/**` contains SQLx queries, transaction handling, repository calls, AWS/Redis/OpenSearch/reqwest calls, or direct calls to outbound implementations.
+- Ordinary `inbound/src/**` handlers/tools/listeners contain authorization decisions (`AccessLevel`, role checks, owner checks, team/project membership checks, `can_*`, `authorize_*`, `ensure_*permission*`) instead of forwarding a typed `EntityAccessReceipt<T>` or identity to a service. Dedicated access extractors whose job is to mint receipts are the exception.
 - Handlers return domain-specific decisions not produced by a domain service.
 - Outbound code imports inbound/transport DTOs or axum types.
 - A domain service depends on concrete adapters rather than port traits/generic bounds/trait objects.
@@ -206,17 +214,17 @@ Set `CRATE` to the crate you are touching, for example `CRATE=crates/documents/d
 
 ```bash
 # Domain must not know transport or concrete infrastructure.
-rg -n "use (axum|http::StatusCode)|IntoResponse|Json<|Router|HeaderMap|Request<|sqlx::|PgPool|aws_sdk|redis::|reqwest|crate::inbound|crate::outbound" "$CRATE/src/domain" --glob '*.rs'
+rg -n "use (axum|http::StatusCode)|IntoResponse|Json<|Router|HeaderMap|Request<|sqlx::|PgPool|aws_sdk|redis::|reqwest|_(inbound|outbound)::" "$CRATE/core/src" --glob '*.rs'
 
 # Inbound authz/policy hits require inspection. Receipt-minting extractors are allowed;
 # ordinary handlers should forward EntityAccessReceipt<T> instead of branching.
-rg -n "entity_access|EntityAccessReceipt|roles_and_permissions|AccessLevel|RoleId|owner|admin|member|tenant|team|project|permission|authorize|authz|can_|ensure_.*permission|Forbidden|Unauthorized" "$CRATE/src/inbound" --glob '*.rs'
+rg -n "entity_access|EntityAccessReceipt|roles_and_permissions|AccessLevel|RoleId|owner|admin|member|tenant|team|project|permission|authorize|authz|can_|ensure_.*permission|Forbidden|Unauthorized" "$CRATE/inbound/src" --glob '*.rs'
 
 # Inbound should not do persistence or infrastructure work.
-rg -n "sqlx::|query!|query_as!|PgPool|Transaction|aws_sdk|redis::|opensearch|reqwest|S3|Sqs|Dynamo" "$CRATE/src/inbound" --glob '*.rs'
+rg -n "sqlx::|query!|query_as!|PgPool|Transaction|aws_sdk|redis::|opensearch|reqwest|S3|Sqs|Dynamo" "$CRATE/inbound/src" --glob '*.rs'
 
 # Outbound must not depend on inbound transport.
-rg -n "crate::inbound|axum|IntoResponse|Json<|Router|StatusCode" "$CRATE/src/outbound" --glob '*.rs'
+rg -n "_inbound::|axum|IntoResponse|Json<|Router|StatusCode" "$CRATE/outbound/src" --glob '*.rs'
 ```
 
 `rg` hits are not automatically failures, but every hit must be explained by layer responsibilities. When in doubt, move policy inward.

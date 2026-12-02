@@ -31,6 +31,11 @@ patterns in older code.
 | `tooling/` | Development tools, scripts, and imported `just` recipes. |
 | `docs/` | Development guides, architecture, designs, runbooks, and the browser agent guide; see [the index](docs/README.md). |
 
+Reusable Cargo packages live at `crates/<group>/<name>`. A hexagonal family
+adds packages at `crates/<group>/<name>/{core,inbound,outbound}` and keeps
+its facade at the family root. Run `python3 checks/run.py` to verify crate
+placement, hexagonal boundaries, and service directory names.
+
 ## Where agent guidance lives
 
 | Path | Contents |

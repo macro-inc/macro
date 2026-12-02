@@ -123,6 +123,19 @@ server refuses; the README names the tests that tell.
 
 ## Crate layers
 
+Put reusable packages in `crates/<group>/<name>`. A hexagonal family keeps
+the domain models, ports, and services in `core/` (`<name>_core`), transport
+adapters in `inbound/` (`<name>_inbound`), and I/O implementations in
+`outbound/` (`<name>_outbound`). The package at the family root is a facade
+containing re-exports and their feature gates. Compose concrete adapters in
+the service that uses them. A service stays under `services/<name>_service`.
+
+Run `python3 checks/run.py` from the repository root to check package
+placement, service directory names, split families, and their dependency
+boundaries. The layout checks use the root workspace membership and record
+why a package is unsplit or why a family has only one adapter side. See
+the [repository checks guide](../../checks/README.md).
+
 [`.config/layers.toml`](../../.config/layers.toml) puts every workspace crate
 in a layer (`types`, `platform`, `aws`, `clients`, `engines`, `client`,
 `domain`, `core`, `inbound`, `outbound`, `graphql`, `testing`, `services`,
