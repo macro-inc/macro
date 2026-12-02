@@ -11,7 +11,7 @@ export function AgentFaceAvatar(props: {
   return (
     <Avatar
       size={props.size}
-      class="shrink-0 bg-surface text-ink ring ring-edge-muted"
+      class="shrink-0 border border-edge bg-surface-2 text-ink"
     >
       <Show when={props.face.kind === 'preset' ? props.face : undefined}>
         {(preset) => (

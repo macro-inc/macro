@@ -24,9 +24,9 @@ export function NameStep(props: {
       ? props.problem
       : undefined;
   // The same letter the avatar shows once the agent is added; while the field
-  // is empty, the letter of the example name it shows.
+  // is empty, the letter of "New agent", as the header and list show it.
   const initial = () =>
-    props.initialOf(props.name.trim() || t('agentCreator.namePlaceholder'));
+    props.initialOf(props.name.trim() || t('agentCreator.newAgent'));
 
   return (
     <TextField
@@ -39,7 +39,7 @@ export function NameStep(props: {
         <div class="flex items-center gap-3">
           <Avatar
             size="lg"
-            class="shrink-0 bg-surface text-ink ring ring-edge-muted"
+            class="shrink-0 border border-edge bg-surface-2 text-ink"
           >
             <Avatar.Fallback>{initial()}</Avatar.Fallback>
           </Avatar>
