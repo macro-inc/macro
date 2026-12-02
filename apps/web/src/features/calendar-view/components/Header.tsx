@@ -38,7 +38,6 @@ import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
-import { mergeRefs } from '@solid-primitives/refs';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, ButtonGroup, cn } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
@@ -107,6 +106,7 @@ export function Header(props: {
   // A pane too narrow for one row wraps the actions below the date controls;
   // there an open Search takes a row of its own instead of covering them.
   const [periodControls, setPeriodControls] = createSignal<HTMLElement>();
+  const periodTourTarget = tourTarget(CALENDAR_TOUR.period);
   const [leadingControls, setLeadingControls] = createSignal<HTMLElement>();
   const periodControlsSize = createElementSize(periodControls);
   const leadingControlsSize = createElementSize(leadingControls);
@@ -352,7 +352,10 @@ export function Header(props: {
           <div
             class="relative flex min-w-0 flex-1 flex-wrap items-center gap-2 @max-[420px]/split-header:gap-1"
             data-calendar-period-controls=""
-            ref={mergeRefs(setPeriodControls, tourTarget(CALENDAR_TOUR.period))}
+            ref={(element) => {
+              setPeriodControls(element);
+              periodTourTarget(element);
+            }}
             onClick={() => setSearchExpanded(false)}
           >
             <div
