@@ -140,6 +140,9 @@ export const createSearchState = ({
     disableLocalSearch,
     hideLocalResults,
     searchPaused,
+    // The Search view shows its last results, under a loading row, until the
+    // next search's arrive.
+    keepRowsWhileSearching: () => surface() === 'search',
   });
 
   return {
