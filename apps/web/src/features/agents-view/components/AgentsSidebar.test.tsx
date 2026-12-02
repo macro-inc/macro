@@ -266,6 +266,8 @@ describe('mixed Agents sidebar', () => {
     ).toBeTruthy();
     const chat = screen.getByRole('button', { name: /Plan launch/ });
     expect(chat.closest('[data-kind]')?.getAttribute('data-kind')).toBe('chat');
+    // A legacy chat has no session state to describe.
+    expect(chat.getAttribute('aria-description')).toBeNull();
     expect(chat.getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('button', { name: /Fix build/ })).toBeTruthy();
     fireEvent.click(chat);
@@ -588,13 +590,14 @@ describe('Open PRs sidebar section', () => {
     });
     expect(screen.getByRole('button', { name: 'Open PRs 2' })).toBeTruthy();
     expect(
-      within(section)
-        .getAllByRole('button')
-        .map((row) => row.getAttribute('aria-label'))
+      Array.from(
+        section.querySelectorAll('[data-agent-session-row] > button')
+      ).map((row) => row.getAttribute('aria-label'))
     ).toEqual(['Add tests', 'Fix build']);
+    // Rows on this touch list open their PR in a sheet.
     expect(
-      within(section).getByLabelText('Open pull request #42')
-    ).toBeTruthy();
+      within(section).getAllByRole('button', { name: 'Pull request details' })
+    ).toHaveLength(2);
     expect(
       section.querySelectorAll('.session-status-glyph[data-state="working"]')
     ).toHaveLength(2);
@@ -718,6 +721,11 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     return { open, view, setEntity };
   }
 
+  // Home's PR is a link with a hover card; the touch sidebar's opens a sheet.
+  const pullRequest = () =>
+    surface === 'home'
+      ? screen.getByLabelText('Open pull request #42')
+      : screen.getByRole('button', { name: 'Pull request details' });
   const leading = (view: ReturnType<typeof setup>['view']) =>
     view.container.querySelector(
       '[data-agent-session-row] [data-view-sidebar-icon]'
@@ -730,7 +738,7 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
           ?.querySelector('.session-status-glyph')
           ?.getAttribute('data-state');
 
-  it('keeps a coding session to one line with its PR as a link that does not take over navigation', () => {
+  it('keeps a coding session to one line with its PR beside it, which does not take over navigation', () => {
     const { open, view, setEntity } = setup();
     const session = screen.getByRole('button', { name: 'Fix build' });
     expect(screen.queryByText('macro-inc/macro · fix/build')).toBeNull();
@@ -741,13 +749,18 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
       pullRequestUrl: 'https://github.com/macro-inc/macro/pull/42',
       pullRequestState: 'open',
     });
-    const pr = screen.getByLabelText('Open pull request #42');
-    expect(pr.getAttribute('href')).toBe(
-      'https://github.com/macro-inc/macro/pull/42'
-    );
+    const pr = pullRequest();
+    if (surface === 'home')
+      expect(pr.getAttribute('href')).toBe(
+        'https://github.com/macro-inc/macro/pull/42'
+      );
+    // Its status is in words too, not only in the glyph's color.
+    expect(pr.getAttribute('aria-description')).toBe('Open');
     expect(pr.closest('[data-agent-session-row] > button')).toBeNull();
     expect(view.container.querySelector('[data-kind="code"]')).toBeTruthy();
     expect(screen.queryByText('#42')).toBeNull();
+    // Rows open on mousedown, so a press on the PR must not reach the row.
+    fireEvent.mouseDown(pr, { button: 0 });
     fireEvent.click(pr);
     expect(open).not.toHaveBeenCalled();
     fireEvent.click(session, { shiftKey: true });
@@ -806,6 +819,7 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     unreadFilter.mockReturnValue(true);
     setEntity({ ...conversation, turnState: 'idle' });
     expect(glyph(view)).toBe('mark');
+    expect(unreadDot()).not.toBeNull();
     expect(unreadDot()?.closest('[data-view-sidebar-icon]')).toBeNull();
     unreadFilter.mockReturnValue(false);
     setEntity({ ...conversation, turnState: 'idle' });
@@ -819,7 +833,7 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
       ...conversation,
       pullRequestUrl: 'https://github.com/macro-inc/macro/pull/42',
     });
-    expect(screen.getByLabelText('Open pull request #42')).toBeTruthy();
+    expect(pullRequest().getAttribute('aria-description')).toBeNull();
     expect(view.container.querySelector('.text-success')).toBeNull();
   });
 
@@ -835,7 +849,7 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     expect(view.container.querySelector('[data-kind="code"]')).toBeTruthy();
   });
 
-  it('opens a synced PR on GitHub without activating its session', () => {
+  it('opens a synced PR without activating its session', () => {
     const { setEntity, open } = setup();
     setEntity({
       ...conversation,
@@ -844,12 +858,17 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
       pullRequestState: 'merged',
     });
     openWithSplit.mockClear();
-    fireEvent.click(screen.getByLabelText('Open pull request #42'));
+    openExternalUrl.mockClear();
+    fireEvent.click(pullRequest());
     expect(open).not.toHaveBeenCalled();
-    expect(openExternalUrl).toHaveBeenLastCalledWith(
-      'https://github.com/macro-inc/macro/pull/42'
-    );
     expect(openWithSplit).not.toHaveBeenCalled();
+    if (surface === 'home')
+      expect(openExternalUrl).toHaveBeenLastCalledWith(
+        'https://github.com/macro-inc/macro/pull/42'
+      );
+    // On touch a tap opens the PR's sheet, so a tap meant for the row's edge
+    // never leaves for GitHub.
+    else expect(openExternalUrl).not.toHaveBeenCalled();
   });
 });
 

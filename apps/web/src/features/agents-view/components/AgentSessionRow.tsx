@@ -1,22 +1,21 @@
 import { ViewSidebar } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import { cn, pressHandlers } from '@ui';
 import { children, type JSX, Show } from 'solid-js';
-import {
-  type ConversationState,
-  conversationStateLabel,
-} from '../core/conversation-state';
+import type { ConversationState } from '../core/conversation-state';
 
-/** One line: status glyph, title, then the hover age and trailing marks. */
+/** One line: status glyph, title, then the age and trailing marks. */
 export function AgentSessionRow(props: {
   id: string;
   /** The row button's id, for a list that points at its focused row. */
   domId?: string;
   title: string;
   kind: 'chat' | 'code';
-  state: ConversationState;
+  /** An agent session's state; a legacy chat has none. */
+  state?: ConversationState;
   leading: JSX.Element;
   trailing?: JSX.Element;
-  /** Shown at the row's end on hover, above the row's own button. */
+  /** Takes the unread dot's place on hover, above the row's own button. */
   hoverAction?: JSX.Element;
   timestamp: string;
   unread?: boolean;
@@ -24,9 +23,32 @@ export function AgentSessionRow(props: {
   active?: boolean;
   /** The list's keyboard focus, which is not DOM focus. */
   focused?: boolean;
+  /** Show the age without hover, for a list used by touch. */
+  showAge?: boolean;
   onOpen?: (event: MouseEvent) => void;
 }) {
   const hoverAction = children(() => props.hoverAction);
+  const description = () => {
+    const labels: string[] = [];
+    if (props.failed) labels.push(t('agentWork.rowFailed'));
+    else if (props.state === 'working' || props.state === 'starting')
+      labels.push(t('agentWork.rowWorking'));
+    else if (props.state === 'waiting') labels.push(t('agentWork.rowWaiting'));
+    if (props.unread) labels.push(t('agentWork.rowUnread'));
+    return labels.join(', ') || undefined;
+  };
+  const unreadDot = (hideOnHover: boolean) => (
+    <Show when={props.unread}>
+      <span
+        aria-label={t('agentWork.rowUnread')}
+        class={cn(
+          'pointer-events-none relative size-1.5 shrink-0 rounded-full bg-accent',
+          hideOnHover &&
+            'group-focus-within/agent-session:hidden group-hover/agent-session:hidden'
+        )}
+      />
+    </Show>
+  );
   return (
     <ViewSidebar.Item
       as="div"
@@ -44,14 +66,7 @@ export function AgentSessionRow(props: {
         type="button"
         class="absolute inset-0 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-accent"
         aria-label={props.title}
-        aria-description={[
-          props.failed
-            ? 'Last turn failed'
-            : conversationStateLabel(props.state),
-          props.unread ? 'Unread' : undefined,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
+        aria-description={description()}
         aria-current={props.active ? 'page' : undefined}
         {...pressHandlers((event) => props.onOpen?.(event))}
       />
@@ -65,6 +80,7 @@ export function AgentSessionRow(props: {
         data-agent-session-age
         class={cn(
           'pointer-events-none relative hidden shrink-0 text-xs text-ink-extra-muted tabular-nums group-focus-within/agent-session:block group-hover/agent-session:block',
+          props.showAge && 'block',
           // A list's keyboard focus shows the age as hover does.
           props.focused && 'not-touch:block'
         )}
@@ -72,9 +88,14 @@ export function AgentSessionRow(props: {
         {props.timestamp}
       </span>
       {props.trailing}
-      <Show when={hoverAction()}>
-        <span class="relative hidden shrink-0 group-hover/agent-session:flex">
-          {hoverAction()}
+      <Show when={hoverAction()} fallback={unreadDot(false)}>
+        {/* One slot for both, so nothing moves as the row is hovered. The
+            action stays in the tab order, shown while focused. */}
+        <span class="relative flex size-5 shrink-0 items-center justify-center">
+          {unreadDot(true)}
+          <span class="invisible absolute inset-0 flex items-center justify-center group-focus-within/agent-session:visible group-hover/agent-session:visible">
+            {hoverAction()}
+          </span>
         </span>
       </Show>
     </ViewSidebar.Item>

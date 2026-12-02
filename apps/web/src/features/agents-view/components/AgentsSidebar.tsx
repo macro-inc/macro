@@ -107,7 +107,7 @@ function Row(props: {
   focused: boolean;
   onOpen: (event: MouseEvent) => void;
 }) {
-  const title = () => props.conversation.name || 'Untitled chat';
+  const title = () => props.conversation.name || t('agentWork.untitledChat');
   return (
     <Show
       when={props.conversation.type === 'agent_session' && props.conversation}
@@ -119,9 +119,9 @@ function Row(props: {
           domId={props.id}
           title={title()}
           kind="chat"
-          state="dormant"
           active={props.active}
           focused={props.focused}
+          showAge
           leading={
             <ModelIcon
               model={
@@ -142,6 +142,8 @@ function Row(props: {
           entity={session()}
           unread={unreadFilterFn(session())}
           mode={props.mode}
+          // This list only mounts on touch.
+          touchList
           active={props.active}
           focused={props.focused}
           onOpen={props.onOpen}

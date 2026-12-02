@@ -2331,9 +2331,9 @@ The pane does not create PRs or generate their descriptions.
 
 ### Failed session rows
 
-A failed agent turn shows a red five-dot × in every agent session row (the
-Agents list, Home and the notification inbox), including after reloading. Open
-the row to read the existing transcript error. Starting another
+A failed agent turn shows a red five-dot × in the Agents list on every device,
+on desktop Home and in the Condensed notification inbox, including after
+reloading. Open the row to read the existing transcript error. Starting another
 turn clears the failure indicator; unread state remains independent.
 
 ### Live development previews

@@ -789,17 +789,19 @@ coding sessions only, newest first. Each mode's empty state is its own ("No
 conversations yet." / "No coding conversations yet."). Opening a session of the
 other kind from outside Agents (a link, Home, Ask AI) switches the mode to match;
 switching modes while a session is open returns to that mode's New conversation.
-Every agent session row is one line. Desktop rows lead with the session's status
-glyph (`SessionStatusGlyph`: working dots, the waiting-on-you ring, the five-dot ×
-of a failed turn, an unread dot, or an idle ring). Touch rows are Home's row
-(`AgentSessionListItem`): the status glyph while a session works, waits on you or
-has failed, and once it is done the logo of the agent that ran it, with a trailing
-accent dot while unread. A coding session ends with its PR glyph, a link to GitHub
-in the PR's synced status color (an unsynced PR has no assumed status), or its
-working-branch glyph; hovering it previews the PR or branch. The starting branch
-is never presented as the working branch, and missing metadata is omitted. Only
-the selected row has the selected background. On touch, legacy chat rows lead
-with their model's logo.
+Every agent session row is one line. Desktop and phone rows lead with the
+session's status glyph (`SessionStatusGlyph`: working dots, the waiting-on-you
+ring, the five-dot × of a failed turn, an unread dot, or an idle ring). The wide
+touch sidebar uses Home's row (`AgentSessionListItem`): the status glyph while a
+session works, waits on you or has failed, and once it is done the logo of the
+agent that ran it, with a trailing accent dot while unread; its age always shows.
+A coding session ends with its PR glyph, in the PR's synced status color (an
+unsynced PR has no assumed status) with the status in its accessible
+description, or its working-branch glyph. On desktop, hovering it previews the PR
+or branch; on touch, tapping it opens them in a sheet. The starting branch is
+never presented as the working branch, and missing metadata is omitted. Only the
+selected row has the selected background. In the wide touch sidebar, legacy chat
+rows lead with their model's logo.
 Use **Search conversations** beside the sidebar collapse icon to open a search
 field above New and filter by title.
 Results stay packed at the top with compact spacing, even with only a few matches;
