@@ -32,6 +32,7 @@ import {
   digestVersion,
   Priority,
   Report,
+  Role,
   Run,
   Status,
   Waiting,
@@ -67,10 +68,14 @@ export const JobHeader = z
     thread: z.string().optional(),
     /** The Macro task that tracks it, if one does. */
     macro_task_id: z.string().optional(),
+    /** The model role to run it on (`agent/roles.ts`). */
+    role: Role.optional(),
     queued_at: z.string(),
     not_before: z.string().optional(),
     updated_at: z.string(),
     attempts: z.number().int().nonnegative(),
+    // Version-2 jobs written before retries have no failure count yet.
+    failed_runs: z.number().int().nonnegative().default(0),
     ack: FileDelivery.optional(),
     /** The latest run. */
     run: z
@@ -178,10 +183,12 @@ export const toFile = (digest: Digest): string => {
     channel: digest.asker?.channelId,
     thread: digest.asker?.root,
     macro_task_id: digest.macroTaskId,
+    role: digest.role,
     queued_at: digest.queuedAt,
     not_before: digest.notBefore,
     updated_at: digest.updatedAt,
     attempts: digest.attempts,
+    failed_runs: digest.failedRuns,
     ack: digest.ack === undefined ? undefined : toFileDelivery(digest.ack),
     run:
       digest.run === undefined
@@ -321,6 +328,7 @@ export const fromFile = (text: string, id: string): FromFile => {
     request: body.brief,
     asker,
     macroTaskId: header.macro_task_id,
+    role: header.role,
     priority: header.priority,
     computer: header.computer,
     status: header.status,
@@ -329,6 +337,7 @@ export const fromFile = (text: string, id: string): FromFile => {
     notBefore: header.not_before,
     updatedAt: header.updated_at,
     attempts: header.attempts,
+    failedRuns: header.failed_runs,
     ack: header.ack === undefined ? undefined : fromFileDelivery(header.ack),
     run:
       header.run === undefined

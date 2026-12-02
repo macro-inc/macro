@@ -43,6 +43,7 @@ export const fallbackText = (
     failed: 'something went wrong on my side and I stopped',
     timed_out: 'I ran out of time and stopped',
     lost: 'I was restarted while working on it, more than once',
+    refused: "I've reached my spending limit, so I couldn't start it",
   }[ending];
   return `About "${label}": ${why}, so it isn't done. Tell me if you'd like me to try again.`;
 };

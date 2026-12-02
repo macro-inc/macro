@@ -72,6 +72,16 @@ const spans = () => {
   };
 };
 
+/** A run that gives its final word, as a run should: the job is done. */
+const finished = async (
+  context: ReturnType<typeof area>,
+  text: string
+): Promise<Woke> => {
+  const taskId = /Its task id is (\S+)\./.exec(text)?.[1] ?? '';
+  await finishTask(context, { taskId, outcome: 'done', text: 'Done.' });
+  return { kind: 'done', reply: 'ok' };
+};
+
 /** Runs what is due, and waits until every run it started, and every run those started, has ended. */
 const runAll = async (
   context: Parameters<typeof runNext>[0]
@@ -396,11 +406,11 @@ test('one job runs at a time, oldest first, and each run joins its hand-over tra
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const context = area({
+  const context: ReturnType<typeof area> = area({
     wake: async (text) => {
       order.push(text.includes('first') ? 'first' : 'second');
       if (order.length === 1) await gate;
-      return { kind: 'done', reply: 'ok' };
+      return finished(context, text);
     },
   });
   await context.work.start({ task: 'first', label: 'a' });
@@ -832,7 +842,9 @@ test('a run whose start or end throws still frees the slot for the next job', as
 });
 
 test('a run of this boot left running (its end went wrong) is settled before the next one starts', async () => {
-  const context = area();
+  const context: ReturnType<typeof area> = area({
+    wake: (text) => finished(context, text),
+  });
   await context.work.start({ task: 'stuck', label: 'a' });
   await context.work.start({ task: 'next', label: 'b' });
   await context.jobs.change('j1', (digest) =>
@@ -841,9 +853,10 @@ test('a run of this boot left running (its end went wrong) is settled before the
       : claim(digest, 'boot-2', context.clock.now())
   );
   await runAll(context);
-  expect((await digestOf(context, 'j1')).status).toBe('failed');
-  expect(context.woken).toHaveLength(1);
-  expect(context.woken[0]).toContain('next');
+  // Settled as a failed run, which goes back in line for another try.
+  expect((await digestOf(context, 'j1')).failedRuns).toBe(1);
+  expect(context.woken).toHaveLength(2);
+  expect(context.woken.some((text) => text.includes('next'))).toBe(true);
 });
 
 test('after a restart, a run that had given its final word is done, not run again', async () => {
@@ -1127,13 +1140,13 @@ test('a boot whose start-up work failed tries again until it has all worked', as
 test('three at once: urgent first, one computer job at a time, the rest alongside', async () => {
   const gates = new Map<string, () => void>();
   const started: string[] = [];
-  const context = area({
+  const context: ReturnType<typeof area> = area({
     pool: 3,
     wake: async (text) => {
       const task = /task-(\w+)/.exec(text)?.[1] ?? '?';
       started.push(task);
       await new Promise<void>((resolve) => gates.set(task, resolve));
-      return { kind: 'done', reply: 'ok' };
+      return finished(context, text);
     },
   });
   const hand = async (
@@ -1180,9 +1193,7 @@ test('three at once: urgent first, one computer job at a time, the rest alongsid
   while (context.pool.running.size > 0 || context.pool.picking)
     await new Promise((resolve) => setTimeout(resolve, 1));
   expect(
-    (await context.jobs.list()).digests.every(
-      ({ status }) => status === 'failed'
-    )
+    (await context.jobs.list()).digests.every(({ status }) => status === 'done')
   ).toBe(true);
 });
 
@@ -1194,4 +1205,22 @@ test('the spending cap starts no new job, and says so on it', async () => {
   const [digest] = (await context.jobs.list()).digests;
   expect(digest?.waiting).toBe('held');
   expect(await context.work.inFlight()).toContain('held: no new task starts');
+});
+
+test('a run that ends without its final word is tried again, up to three runs, then fails and says so', async () => {
+  const context = area({ pool: 1 });
+  await context.work.start({
+    task: 't',
+    label: 'tidy up',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runAll(context);
+  const digest = await digestOf(context, 'j1');
+  expect(context.woken).toHaveLength(3);
+  expect([digest.status, digest.failedRuns]).toEqual(['failed', 3]);
+  // One fallback line, at the end, not one per try.
+  expect(
+    context.posted.filter(({ text }) => text.startsWith('About "tidy up"'))
+  ).toHaveLength(1);
 });

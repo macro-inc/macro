@@ -8,6 +8,7 @@ import type * as identity from '../../behavior/capabilities/identity/index.ts';
 import type {
   Delivery,
   Priority,
+  Role,
 } from '../../behavior/capabilities/jobs/digest.ts';
 import type * as later from '../../behavior/capabilities/later/index.ts';
 import type * as people from '../../behavior/capabilities/people/index.ts';
@@ -68,6 +69,7 @@ export const doLater = async (
     readonly ack?: string;
     readonly priority?: Priority;
     readonly computer?: boolean;
+    readonly role?: Role;
   }
 ): Promise<{ readonly id: string; readonly ack: Acknowledged }> => {
   if (asked.task.trim() === '') throw new Error('task: empty');

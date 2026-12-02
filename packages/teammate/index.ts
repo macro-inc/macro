@@ -521,6 +521,7 @@ const piAgent = agentPi({
   roles: base.config.roles,
   openSession,
   sessions: sessionStore,
+  jobLane: wakeIds.lane,
   effects: wiring.effects,
   ended: async (run) => {
     const { kind, id } = run.session;

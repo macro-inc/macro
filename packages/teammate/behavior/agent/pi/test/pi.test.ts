@@ -28,6 +28,7 @@ import { startToolHost } from '../../../context/tool-host/index.ts';
 import type { Guard } from '../../guard.ts';
 import type { Trace } from '../../trace.ts';
 import { wakeHeader } from '../../wake.ts';
+import { inLane, wakes } from '../../wakes.ts';
 import { agentPi, wakeEntry } from '../index.ts';
 
 const wakeId = '0190e3b0-0000-7000-8000-0000000000c1';
@@ -97,7 +98,6 @@ const rig = async ({
   costPerAnswer = 0,
   after = () => () => undefined,
   skills = [],
-  job,
 }: {
   readonly budgetUsd?: number;
   readonly maxTurns?: number;
@@ -107,8 +107,6 @@ const rig = async ({
   readonly after?: (milliseconds: number, run: () => void) => () => void;
   /** Skill directories each session lists. */
   readonly skills?: readonly string[];
-  /** Run every wake in this job's session instead of its own. */
-  readonly job?: string;
 } = {}) => {
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
@@ -116,6 +114,8 @@ const rig = async ({
     models: [
       { id: 'claude-test', reasoning: true },
       { id: 'claude-deep', reasoning: true },
+      { id: 'claude-quick' },
+      { id: 'claude-vision' },
     ],
   });
   runtime.registerNativeProvider(faux.provider);
@@ -134,6 +134,7 @@ const rig = async ({
     skills,
   });
   const sentHeaders: Record<string, string | null>[] = [];
+  const registry = wakes();
   const agent = agentPi({
     roles: {
       brain: {
@@ -143,6 +144,14 @@ const rig = async ({
       deep: {
         model: { provider: 'anthropic', id: 'claude-deep' },
         thinking: 'high',
+      },
+      quick: {
+        model: { provider: 'anthropic', id: 'claude-quick' },
+        thinking: 'off',
+      },
+      vision: {
+        model: { provider: 'anthropic', id: 'claude-vision' },
+        thinking: 'off',
       },
     },
     screenDriver: async () => 'agent',
@@ -181,9 +190,8 @@ const rig = async ({
     }),
     environment: async () => ({ PATH: process.env.PATH, GH_TOKEN: undefined }),
     after,
-    ...(job === undefined
-      ? {}
-      : { thread: () => ({ kind: 'job' as const, id: job }) }),
+    jobLane: registry.lane,
+    started: registry.started,
     ended: async (run) => {
       settled.push(`${run.session.kind}/${run.session.id} ${run.outcome}`);
     },
@@ -248,36 +256,37 @@ test('the model reasons at the level the wake is given', async () => {
 
 test("a job's run goes to the deep role once its earlier runs failed, and not before", async () => {
   const job = '0190e3b0-0000-7000-8000-0000000000f2';
-  const { agent, faux, sessions, spans } = await rig({ job });
+  const { agent, faux, spans, settled } = await rig();
   const seen: { model: string; reasoning?: string }[] = [];
-  // Two runs that started and never ended: cut off, or thrown.
-  const manager = sessions.open('job', job);
-  manager.appendCustomEntry(wakeEntry, { run: 1 });
-  manager.appendCustomEntry(wakeEntry, { run: 2 });
-  sessions.release('job', job);
   faux.setResponses([
     (_context, options, _state, model) => {
       seen.push({ model: model.id, reasoning: options?.reasoning });
       return fauxAssistantMessage('done');
     },
   ]);
-  await agent.wake(wake());
+  await inLane({ jobId: job, computer: false, attempt: 3, failedRuns: 2 }, () =>
+    agent.wake(wake())
+  );
   expect(seen).toEqual([{ model: 'claude-deep', reasoning: 'high' }]);
+  expect(settled).toEqual([`job/${job} done`]);
   expect(spans.find(({ name }) => name === 'agent.wake')?.fields).toMatchObject(
     {
       'agent.role': 'deep',
       'agent.model': 'anthropic/claude-deep',
       'agent.thinking': 'high',
+      'agent.session.kind': 'job',
+      'gen_ai.conversation.id': job,
     }
   );
 });
 
-test('a job with one failed run stays on the brain', async () => {
+test('a lost run in the session does not count as a failure for escalation', async () => {
   const job = '0190e3b0-0000-7000-8000-0000000000f3';
-  const { agent, faux, sessions } = await rig({ job });
+  const { agent, faux, sessions } = await rig();
   const seen: string[] = [];
   const manager = sessions.open('job', job);
   manager.appendCustomEntry(wakeEntry, { run: 1 });
+  manager.appendCustomEntry(wakeEntry, { run: 2 });
   sessions.release('job', job);
   faux.setResponses([
     (_context, _options, _state, model) => {
@@ -285,9 +294,37 @@ test('a job with one failed run stays on the brain', async () => {
       return fauxAssistantMessage('done');
     },
   ]);
-  await agent.wake(wake());
+  await inLane({ jobId: job, computer: false, attempt: 3, failedRuns: 1 }, () =>
+    agent.wake(wake())
+  );
   expect(seen).toEqual(['claude-test']);
 });
+
+test.each(['quick', 'vision'] as const)(
+  'a retry keeps the explicitly requested %s model role',
+  async (role) => {
+    const jobId = '0190e3b0-0000-7000-8000-0000000000f4';
+    const { agent, faux, spans } = await rig();
+    const seen: string[] = [];
+    faux.setResponses([
+      (_context, _options, _state, model) => {
+        seen.push(model.id);
+        return fauxAssistantMessage('checked');
+      },
+    ]);
+    await inLane(
+      { jobId, computer: false, role, attempt: 3, failedRuns: 2 },
+      () => agent.wake(wake())
+    );
+    expect(seen).toEqual([`claude-${role}`]);
+    expect(
+      spans.find(({ name }) => name === 'agent.wake')?.fields
+    ).toMatchObject({
+      'agent.role': role,
+      'agent.model': `anthropic/claude-${role}`,
+    });
+  }
+);
 
 test("the model gets the composer's system prompt, the wake's prompt and its tools, and the reply comes back", async () => {
   const { agent, faux, recorded, spans, file } = await rig();
@@ -746,9 +783,11 @@ test("a wake's session records where the run started and how it ended, and is se
 
 test('a job cut off mid-tool goes on in its session: the dangling call gets a real result, by its effects', async () => {
   const job = '0190e3b0-0000-7000-8000-0000000000f1';
-  const first = await rig({ job });
+  const first = await rig();
   first.faux.setResponses([fauxAssistantMessage('noted')]);
-  await first.agent.wake(wake());
+  await inLane({ jobId: job, computer: false, attempt: 1, failedRuns: 0 }, () =>
+    first.agent.wake(wake())
+  );
   // What a process killed mid-tool leaves: the call, an effect started and
   // one committed, and no result.
   const manager = first.sessions.open('job', job);
@@ -802,7 +841,7 @@ test('a job cut off mid-tool goes on in its session: the dangling call gets a re
     manager.appendCustomEntry('macro.effect', effect);
   first.sessions.release('job', job);
 
-  const second = await rig({ job });
+  const second = await rig();
   let told = '';
   second.faux.setResponses([
     (context) => {
@@ -814,7 +853,11 @@ test('a job cut off mid-tool goes on in its session: the dangling call gets a re
       return fauxAssistantMessage('checked');
     },
   ]);
-  expect(await second.agent.wake(wake())).toEqual({
+  const resumed = await inLane(
+    { jobId: job, computer: false, attempt: 2, failedRuns: 0 },
+    () => second.agent.wake(wake())
+  );
+  expect(resumed).toEqual({
     kind: 'done',
     reply: 'checked',
   });

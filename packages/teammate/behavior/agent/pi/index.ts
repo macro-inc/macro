@@ -33,7 +33,7 @@ import {
   type ScreenDriver,
 } from '../computer.ts';
 import type { Guard } from '../guard.ts';
-import { type Roles, wakeRole } from '../roles.ts';
+import { type ModelRole, type Roles, wakeRole } from '../roles.ts';
 import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
 import {
   capabilityTools,
@@ -48,6 +48,7 @@ import {
   wakeHeader,
   wakePrompt,
 } from '../wake.ts';
+import type { Wakes } from '../wakes.ts';
 import { type ModelChoice, modelName, type Thinking } from './models.ts';
 import { dangling } from './resume.ts';
 import { guardCall, hostToolDefinitions } from './tools.ts';
@@ -63,12 +64,6 @@ const unmaskedTools: readonly string[] = [
 /** The custom entries a run writes into its session: where it starts, and how it ended. */
 export const wakeEntry = 'macro.wake';
 export const endEntry = 'macro.end';
-
-/** The outcome an end entry records, if it records one. */
-const ranTo = (data: unknown): string | undefined => {
-  const parsed = z.object({ outcome: z.string() }).safeParse(data);
-  return parsed.success ? parsed.data.outcome : undefined;
-};
 
 /** What a session belongs to: one per wake, job, call or side decision. */
 export type SessionKind = 'wake' | 'job' | 'call' | 'side';
@@ -233,7 +228,7 @@ export const agentPi = ({
   openSession,
   sessions,
   effects,
-  thread = (_event, wake) => ({ kind: 'wake', id: wake }),
+  jobLane,
   ended = async () => undefined,
   toolHost,
   extraTools = async () => ({
@@ -254,8 +249,8 @@ export const agentPi = ({
   screenDriver,
   processStopped = () => 0,
 }: {
-  /** A wake runs on `brain`. A job retries on `deep` after two failures. */
-  readonly roles: Pick<Roles, 'brain' | 'deep'>;
+  /** The roles available to a wake or job run. */
+  readonly roles: Pick<Roles, ModelRole>;
   readonly openSession: OpenSession;
   readonly sessions: Sessions;
   /** Where a run's scripts record their side effects: its session, while it runs. */
@@ -263,14 +258,8 @@ export const agentPi = ({
     readonly attach: (wakeId: string, session: SessionManager) => void;
     readonly detach: (wakeId: string) => void;
   };
-  /**
-   * Which session a wake runs in: its own by default (`wake/<wakeId>`), or
-   * a job's, which every run of the job continues.
-   */
-  readonly thread?: (
-    event: EventContext,
-    wakeId: string
-  ) => { readonly kind: SessionKind; readonly id: string };
+  /** The job registered for this wake, if any. Its runs share one Pi session. */
+  readonly jobLane?: Wakes['lane'];
   /** Told once a run has left its session: its transcript can be copied and committed, and the run recorded. */
   readonly ended?: (run: RunEnded) => Promise<void>;
   /** Starts the wake's tool host, under the sandbox, with the environment its commands get. */
@@ -312,13 +301,18 @@ export const agentPi = ({
       const { budgetUsd, timeoutMs, cwd, maxTurns } = profile(event);
       span.set('agent.brain', 'pi');
       span.set('gen_ai.operation.name', 'invoke_agent');
-      const where = thread(event, id);
-      // The brain's until the session shows whether a job's run goes deep.
-      let role: 'brain' | 'deep' = 'brain';
-      let { model, thinking }: { model: ModelChoice; thinking: Thinking } =
-        roles.brain;
+      const lane = jobLane?.(id);
+      const where: RunEnded['session'] =
+        lane === undefined
+          ? { kind: 'wake', id }
+          : { kind: 'job', id: lane.jobId };
+      const role = wakeRole(lane);
+      const { model, thinking } = roles[role];
       span.set('gen_ai.conversation.id', where.id);
       span.set('agent.session.kind', where.kind);
+      span.set('agent.role', role);
+      span.set('agent.model', modelName(model));
+      span.set('agent.thinking', thinking);
       const env = Object.fromEntries(
         Object.entries(await environment()).flatMap(([name, value]) =>
           value === undefined ? [] : [[name, value]]
@@ -495,21 +489,6 @@ export const agentPi = ({
         const runs = entries.filter(
           (entry) => entry.type === 'custom' && entry.customType === wakeEntry
         ).length;
-        // A run that ended without an end entry was cut off or threw.
-        const doneRuns = entries.filter(
-          (entry) =>
-            entry.type === 'custom' &&
-            entry.customType === endEntry &&
-            ranTo(entry.data) === 'done'
-        ).length;
-        role = wakeRole({
-          job: where.kind === 'job',
-          failedRuns: runs - doneRuns,
-        });
-        ({ model, thinking } = roles[role]);
-        span.set('agent.role', role);
-        span.set('agent.model', modelName(model));
-        span.set('agent.thinking', thinking);
         const wakeEntryId = sessionManager.appendCustomEntry(wakeEntry, {
           event: event.name,
           wakeId: id,

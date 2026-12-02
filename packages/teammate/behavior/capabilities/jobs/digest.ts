@@ -14,6 +14,7 @@
  */
 import { match } from 'ts-pattern';
 import { z } from 'zod';
+import { type ModelRole, modelRoles } from '../../agent/roles.ts';
 
 /** What the digest format is, so a reader can refuse one it doesn't know. */
 export const digestVersion = 2;
@@ -56,6 +57,8 @@ export const RunOutcome = z.enum([
   'timed_out',
   'blocked',
   'lost',
+  /** The wake was refused (the day's budget): the run never happened. */
+  'refused',
 ]);
 export type RunOutcome = z.infer<typeof RunOutcome>;
 
@@ -80,6 +83,10 @@ export const Blocker = z.object({
   messageId: z.string().optional(),
 });
 export type Blocker = z.infer<typeof Blocker>;
+
+/** The model role a job may ask for (`agent/roles.ts`): never `decide`, which runs no wake. */
+export const Role = z.enum(modelRoles);
+export type Role = ModelRole;
 
 /** How soon a job should run: the queue goes by this first, then by age. */
 export const Priority = z.enum(['urgent', 'high', 'normal', 'low']);
@@ -114,6 +121,11 @@ export const Digest = z.object({
   request: z.string(),
   asker: Asker.optional(),
   macroTaskId: z.string().optional(),
+  /**
+   * The model role to run it on (`roles.json` maps roles to models; a job
+   * never names a model). Its wake's lane carries it to the runtime.
+   */
+  role: Role.optional(),
   /** How soon it should run. */
   priority: Priority,
   /** Whether it needs the computer (the browser or the desktop): one such job runs at a time. */
@@ -126,8 +138,14 @@ export const Digest = z.object({
   /** Not before this instant. */
   notBefore: z.string().optional(),
   updatedAt: z.string(),
-  /** Runs started, the lost ones included. */
+  /** Runs started, the lost ones included; a wake the budget refused isn't one. */
   attempts: z.number().int().nonnegative(),
+  /**
+   * Runs that ended failed or timed out without a final word: each but the
+   * `maxFailedRuns`th goes back in line. A model role may go deeper for a
+   * job that has failed before.
+   */
+  failedRuns: z.number().int().nonnegative(),
   /** The "on it" line, posted only once the job was saved. */
   ack: Delivery.optional(),
   /** The latest run. */
@@ -166,6 +184,7 @@ export const created = ({
   queuedAt,
   priority = 'normal',
   computer = false,
+  role,
 }: {
   readonly id: string;
   readonly label: string;
@@ -173,6 +192,7 @@ export const created = ({
   readonly asker?: Asker;
   readonly priority?: Priority;
   readonly computer?: boolean;
+  readonly role?: Role;
   readonly now: Temporal.Instant;
   readonly notBefore?: Temporal.Instant;
   readonly traceparent?: string;
@@ -188,6 +208,7 @@ export const created = ({
     label: label.trim(),
     request,
     ...(asker === undefined ? {} : { asker }),
+    ...(role === undefined ? {} : { role }),
     priority,
     computer,
     status: 'queued',
@@ -195,6 +216,7 @@ export const created = ({
     ...(notBefore === undefined ? {} : { notBefore: iso(notBefore) }),
     updatedAt: iso(now),
     attempts: 0,
+    failedRuns: 0,
     answers: [],
     reports: [],
     ...(traceparent === undefined ? {} : { traceparent }),
@@ -416,6 +438,10 @@ export const reported = (
 export const finalOf = (digest: Digest): Report | undefined =>
   digest.reports.find(({ kind }) => kind === 'final');
 
+/** How a run's wake ended, as the job sees it: `refused` never ran. */
+export const WakeEnd = z.enum(['done', 'failed', 'timed_out', 'refused']);
+export type WakeEnd = z.infer<typeof WakeEnd>;
+
 /**
  * How a run that has ended leaves the job: its final word decides; without
  * one, an open blocker that was posted where someone asked means it waits on
@@ -424,8 +450,10 @@ export const finalOf = (digest: Digest): Report | undefined =>
  */
 export const endingOf = (
   digest: Digest,
-  woke: 'done' | 'failed' | 'timed_out'
+  woke: WakeEnd
 ): Exclude<RunOutcome, 'lost'> => {
+  // Never ran: nothing it said decides.
+  if (woke === 'refused') return 'refused';
   const final = finalOf(digest);
   if (final !== undefined) return final.outcome ?? 'done';
   // Waiting is only for a blocker someone saw and can answer: one nobody
@@ -444,9 +472,31 @@ export const answeredSinceBlocker = (digest: Digest): boolean => {
   );
 };
 
+/** How many runs of a job may fail (without a final word) before the job fails. */
+export const maxFailedRuns = 3;
+
+/** Whether a run ending this way failed without the job's final word. */
+const failedRun = (digest: Digest, outcome: RunOutcome): boolean =>
+  (outcome === 'failed' || outcome === 'timed_out') &&
+  finalOf(digest) === undefined;
+
+/**
+ * Whether a run ending this way goes back in line for another try: it
+ * failed or timed out, it gave no final word (a final "failed" is the
+ * job's own answer), and the job has tries left. A wake the budget refused
+ * isn't a try: it goes back in line uncounted, and the pool holds it until
+ * the budget allows (`capHold`).
+ */
+export const retries = (digest: Digest, outcome: RunOutcome): boolean =>
+  outcome === 'refused' ||
+  (failedRun(digest, outcome) && digest.failedRuns + 1 < maxFailedRuns);
+
 /** Whether the agent's process must post the final word for a run ending this way. */
 export const needsFallback = (digest: Digest, outcome: RunOutcome): boolean =>
-  finalOf(digest) === undefined && outcome !== 'blocked' && outcome !== 'lost';
+  finalOf(digest) === undefined &&
+  outcome !== 'blocked' &&
+  outcome !== 'lost' &&
+  !retries(digest, outcome);
 
 /** The run ended. The slot is free again. */
 export const ended = (
@@ -458,18 +508,22 @@ export const ended = (
   expect(digest, 'running');
   // Answered while the run was still ending: no wait, back in its place.
   const answered = outcome === 'blocked' && answeredSinceBlocker(digest);
-  const status: Status =
-    outcome === 'done'
-      ? 'done'
-      : outcome === 'blocked'
-        ? answered
-          ? 'queued'
-          : 'blocked'
-        : 'failed';
+  const again = retries(digest, outcome);
+  const status = match<Exclude<RunOutcome, 'lost'>, Status>(outcome)
+    .with('done', () => 'done')
+    .with('blocked', () => (answered ? 'queued' : 'blocked'))
+    .with('failed', 'timed_out', 'refused', () => (again ? 'queued' : 'failed'))
+    .exhaustive();
+  const failedRuns = failedRun(digest, outcome)
+    ? digest.failedRuns + 1
+    : digest.failedRuns;
   const { blocker: _, ...unblocked } = digest;
   return {
     ...(answered ? unblocked : digest),
     status,
+    failedRuns,
+    // A refused wake never ran: it takes back the try its claim counted.
+    attempts: outcome === 'refused' ? digest.attempts - 1 : digest.attempts,
     ...(digest.run === undefined
       ? {}
       : {

@@ -26,6 +26,7 @@ import {
   type Priority,
   queuePosition,
   type Report,
+  type Role,
   reported,
   resumed,
   statusText,
@@ -144,6 +145,7 @@ export const later = ({
         ...(traceparent === undefined ? {} : { traceparent }),
         ...(asked.priority === undefined ? {} : { priority: asked.priority }),
         ...(asked.computer === undefined ? {} : { computer: asked.computer }),
+        ...(asked.role === undefined ? {} : { role: asked.role }),
       });
       // Saved first: only then may anyone be told the agent is on it.
       await jobs.change(jobId, () => digest);
@@ -226,6 +228,8 @@ export const later = ({
  * first but never stops a running task. Set `computer: true` for anything
  * on your computer (the browser, a CAPTCHA, the desktop): only one such
  * task runs at a time.
+ * `role` is the model role it runs on: brain (the default), quick, vision
+ * or deep.
  */
 export const doLater = async (
   { work }: Pick<LaterContext, 'work'>,
@@ -237,6 +241,7 @@ export const doLater = async (
     readonly ack?: string;
     readonly priority?: Priority;
     readonly computer?: boolean;
+    readonly role?: Role;
   }
 ): Promise<{ readonly id: string; readonly ack: Acknowledged }> => {
   if (asked.task.trim() === '') throw new Error('task: empty');

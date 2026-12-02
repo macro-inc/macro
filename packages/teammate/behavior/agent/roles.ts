@@ -72,13 +72,15 @@ export const roles = (override: string | undefined, file: string): Roles => {
 };
 
 /**
- * The role a wake runs on: `brain`, or `deep` for a job's run once enough of
- * its earlier runs failed.
+ * A job's requested role, or `brain` by default. Two failed runs escalate
+ * a job on `brain` to `deep`.
  */
-export const wakeRole = ({
-  job,
-  failedRuns,
-}: {
-  readonly job: boolean;
+export const wakeRole = (lane?: {
+  readonly role?: ModelRole;
   readonly failedRuns: number;
-}): 'brain' | 'deep' => (job && failedRuns >= 2 ? 'deep' : 'brain');
+}): ModelRole => {
+  const role = lane?.role ?? 'brain';
+  return role === 'brain' && lane !== undefined && lane.failedRuns >= 2
+    ? 'deep'
+    : role;
+};

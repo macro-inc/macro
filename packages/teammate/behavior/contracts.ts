@@ -9,7 +9,7 @@ import type {
   VaultItemKind,
 } from '@macro-inc/sdk';
 import type { Entry } from './capabilities/chat/entry.ts';
-import type { Priority } from './capabilities/jobs/digest.ts';
+import type { Priority, Role } from './capabilities/jobs/digest.ts';
 
 /** Work handed to a later run of its own, which reports back where it was asked. */
 export type WorkRequest = {
@@ -27,6 +27,8 @@ export type WorkRequest = {
   readonly priority?: Priority;
   /** Whether it needs the computer (the browser, a CAPTCHA, the desktop). One such task runs at a time. */
   readonly computer?: boolean;
+  /** The model role to run it on: brain (the default), quick, vision or deep. Never a model's name. */
+  readonly role?: Role;
 };
 
 /** Whether the acknowledgement reached the conversation. */

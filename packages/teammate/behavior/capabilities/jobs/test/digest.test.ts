@@ -224,20 +224,56 @@ describe('a run and its reports', () => {
     expect(after2.status).toBe('blocked');
     expect(after2.run?.outcome).toBe('blocked');
   });
-  test('ending with nothing said fails, and the process says so', () => {
-    const running = claim(job('a'), boot, t0);
-    const outcome = endingOf(running, 'done');
-    expect(outcome).toBe('failed');
-    expect(needsFallback(running, outcome)).toBe(true);
-    const settled = ended(running, 'failed', after(1), {
+  test('ending with nothing said goes back in line, until the third such run fails', () => {
+    const first = claim(job('a', 1), boot, t0);
+    expect(endingOf(first, 'done')).toBe('failed');
+    expect(needsFallback(first, 'failed')).toBe(false);
+    const again = ended(first, 'failed', after(1));
+    expect(again.status).toBe('queued');
+    expect(again.failedRuns).toBe(1);
+    expect(again.queuedAt).toBe(after(1).toString());
+    const second = ended(claim(again, boot, after(2)), 'timed_out', after(3));
+    expect([second.status, second.failedRuns]).toEqual(['queued', 2]);
+    const third = claim(second, boot, after(4));
+    expect(needsFallback(third, 'failed')).toBe(true);
+    const settled = ended(third, 'failed', after(5), {
       status: 'posted',
       messageId: 'fb',
     });
-    expect(settled.status).toBe('failed');
+    expect([settled.status, settled.failedRuns]).toEqual(['failed', 3]);
     expect(settled.run?.fallback).toEqual({
       status: 'posted',
       messageId: 'fb',
     });
+  });
+
+  test('a final "failed" is the answer: no retry', () => {
+    const running = reported(
+      claim(job('a'), boot, t0),
+      {
+        kind: 'final',
+        text: 'It cannot be done.',
+        outcome: 'failed',
+        at: after(1).toString(),
+        delivery: { status: 'posted', messageId: 'm' },
+      },
+      after(1)
+    );
+    const outcome = endingOf(running, 'done');
+    expect(outcome).toBe('failed');
+    expect(ended(running, outcome, after(2)).status).toBe('failed');
+  });
+
+  test('a wake the budget refused goes back in line, uncounted, its try given back', () => {
+    const running = claim(job('a'), boot, t0);
+    expect(endingOf(running, 'refused')).toBe('refused');
+    expect(needsFallback(running, 'refused')).toBe(false);
+    const back = ended(running, 'refused', after(1));
+    expect([back.status, back.failedRuns, back.attempts]).toEqual([
+      'queued',
+      0,
+      0,
+    ]);
   });
 });
 
