@@ -77,7 +77,10 @@ block is
   a change that would break a page linking it is a new `styles-<n>.css` in
   `assets::stylesheet`. Keep every rule inside Macro's cascade layers and no
   viewport heights (`assets/test.rs` holds both), and list new classes in the
-  SDK's `artifacts` TSDoc.
+  SDK's `artifacts` TSDoc. A rule that draws a category color reads
+  `var(--series, …)`, which the series, status and priority classes set
+  (`assets/test.rs` holds the existing ones); render a sample page in light,
+  dark and at phone width before changing the look.
 - Accept a declaration a later phase enforces: lift its line in
   `manifest::validate_declares` together with the code that enforces it.
 - A new route a public visitor reaches: no credential, a per-address limit

@@ -362,7 +362,7 @@ styles:
 
 - **Theme tokens.** The app reads the viewer's resolved tokens where the frame
   sits (`FRAME_THEME_TOKENS` in `apps/web/src/features/theme/utils/frame-theme.ts`:
-  `--color-*` surfaces, ink, edges, accent, status and palette colors, plus
+  `--color-*` surfaces, ink, edges, accent, status, priority and palette colors, plus
   `--font-sans` and `--font-mono`) and sends them with the light or dark theme
   (`macro:frame:theme`), again when the app's theme settles after a change
   and when the page says it is ready. Every runtime writes them as one
@@ -376,8 +376,15 @@ styles:
 - **The stylesheet.** `/__macro/styles/1.css` (`domain/assets/styles-1.css`),
   served on every artifact's origin outside any token, styles plain elements
   and a set of classes mirroring Macro's controls (bar, cards, rows, buttons,
-  tabs, chips, badges, tables, metrics, empty states, chart helpers); the SDK's
-  `artifacts` TSDoc lists them for agents. A page opts in with a `<link>` to
+  tabs, chips, badges, tables, metrics, bar lists, empty states, chart
+  helpers); the SDK's `artifacts` TSDoc lists them for agents, with the rules
+  that keep a page looking like the app (no title of its own, one level of
+  surface, color that means one thing) and a worked example. Color classes
+  carry meaning: `series-1` … `series-8` set `--series`, which dots, progress
+  fills, `badge tone` and chart marks read (the accent without one), and
+  `status-*`, `priority-*` and `success`/`warning`/`failure` color text and
+  win over a series an ancestor set. `bars` rows share one grid (`subgrid`),
+  so every bar spans the same track and values line up. A page opts in with a `<link>` to
   it. Its fallback tokens for light and dark (`data-macro-theme`) and its own
   scale variables are in `macro-defaults`, below the viewer's tokens, and its
   classes in `macro`, so the page's own styles override any of them. It

@@ -46,6 +46,7 @@ const FRAME_THEME_TOKENS = [
   '--color-task-status-in-review',
   '--color-task-status-completed',
   '--color-task-status-canceled',
+  '--color-priority-urgent',
   '--font-sans',
   '--font-mono',
 ] as const;

@@ -91,6 +91,55 @@ fn the_stylesheet_ranks_below_everything_the_page_writes() {
 }
 
 #[test]
+fn a_series_class_colors_what_it_marks() {
+    let sheet = stylesheet("1.css").unwrap();
+    // `series-n` only sets `--series`; each rule that draws a series color
+    // must read it, or a page that follows the guidance draws grey dots.
+    for selector in [
+        ".dot {",
+        ".progress > span {",
+        ".chart .mark {",
+        ".chart .line {",
+        ".chart .area {",
+        ".chart .arc {",
+        ".badge.tone {",
+        ".chip.tone {",
+    ] {
+        let start = sheet.find(selector).unwrap_or_else(|| panic!("{selector}"));
+        let rule = &sheet[start..start + sheet[start..].find('}').unwrap()];
+        assert!(rule.contains("var(--series"), "{selector}");
+    }
+    // Status, priority and outcome classes set it, so their dots and bars
+    // take the meaning color.
+    for class in [
+        ".status-not-started",
+        ".status-in-progress",
+        ".status-in-review",
+        ".status-completed",
+        ".status-canceled",
+        ".priority-urgent",
+        ".priority-high",
+        ".priority-medium",
+        ".priority-low",
+        ".success",
+        ".warning",
+        ".failure",
+    ] {
+        // The rule where the class is a selector of its own, not part of a
+        // compound one such as `.badge.success`.
+        let sets_series = sheet.match_indices(class).any(|(start, _)| {
+            let before = sheet[..start].chars().next_back();
+            let after = sheet[start + class.len()..].chars().next();
+            let rule = &sheet[start..start + sheet[start..].find('}').unwrap()];
+            before.is_some_and(char::is_whitespace)
+                && matches!(after, Some(' ' | ','))
+                && rule.contains("--series:")
+        });
+        assert!(sets_series, "{class}");
+    }
+}
+
+#[test]
 fn the_runtimes_put_the_viewers_tokens_in_macros_layer() {
     for runtime in [RuntimeVersion::V1, RuntimeVersion::V2] {
         let script = runtime_script(runtime);

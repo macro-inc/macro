@@ -49,23 +49,67 @@ import { Artifact, type ArtifactPageOptions } from './artifact';
  *
  * To look like Macro, put `<link rel="stylesheet" href="/__macro/styles/1.css">`
  * first in `<head>` (Macro serves it; it is the one absolute URL a page
- * uses) and add your own styles after it. It styles plain elements (body,
- * headings, buttons, inputs, selects, tables) and adds classes: layout
- * `page`, `content`, `stack`, `cluster`, `spread`, `grid`, `split`, a sticky
- * top `bar` with `.actions`; surfaces `card`, `inset`, `menu`; lists `list`
- * (`divided`) of `row`s with `.meta`; buttons `primary`, `accent`, `ghost`,
- * `danger`, `sm`, `icon`; `tabs` (`aria-selected`), `chip` (a filter chip is a
- * `button.chip` with `aria-pressed`), `badge` (`accent`, `success`,
- * `warning`, `failure`, `tone` with `--tone`), `field`, `avatar`, `dot`; data
- * `metric` (`.value`, `.label`), `progress`; states `empty`, `notice`,
- * `skeleton`, `toast`; charts `chart` on an svg (`.mark`, `.line`, `.area`,
- * `.gridline`), `legend`, and `series-1` to `series-8` setting `--series`.
- * Take every color from the viewer's theme tokens, which follow light and
- * dark mode with or without the stylesheet: `var(--color-ink)`,
+ * uses), build the page from its classes, and add styles of your own only for
+ * layout they don't cover. It styles plain elements (body, headings, buttons,
+ * inputs, selects, tables) and adds classes: layout `page`, `content`,
+ * `stack`, `cluster`, `spread`, `grid`, `split`, a sticky top `bar` with
+ * `.actions`; surfaces `card` (with a `<header>`), `inset`, `menu`; lists
+ * `list` (`divided`) of `row`s with `.meta`; buttons `primary`, `accent`,
+ * `ghost`, `danger`, `sm`, `icon`; `tabs` (`aria-selected`), `chip` (a filter
+ * chip is a `button.chip` with `aria-pressed`), `badge` (`accent`,
+ * `success`, `warning`, `failure`, `tone` with `--tone` or a series class),
+ * `field`, `avatar`, `dot`; data `stats` (a row of `metric`s with `.value`,
+ * `.label`, `.caption`), `progress`, `bars` (a bar list: rows of `.name`,
+ * `.progress` and `.value` that share columns; `divided`; a row without a bar
+ * is a legend row), `num`; states `empty`, `notice`, `skeleton`, `toast`;
+ * charts `chart` on an svg (`.mark` fills, `.line`, `.area`, `.arc` for
+ * stroked donut segments over an `.arc.track` ring, `.gridline`, `.track`),
+ * `legend`; a `card flush` holds a `<header>` and an edge-to-edge `table`;
+ * colors
+ * `series-1` to `series-8` (on an element or its parent; colors its `dot`,
+ * `progress`, `badge tone` and chart marks), `status-not-started` …
+ * `status-canceled`, `priority-urgent`, `priority-high`, `priority-medium`,
+ * `priority-low`, `success`, `warning`, `failure`.
+ *
+ * Rules that keep a page looking like the app:
+ * - Macro shows the artifact's name, version and Share above the page. Start
+ *   with the content: no page title, "Updated …" line or logo of your own.
+ *   Use a `bar` only for the page's own controls (tabs, filters, refresh).
+ * - One level of surface. Sections are `card`s; what is inside a card is
+ *   never another card, nor a box with its own border, background or shadow.
+ *   Lists inside are `list divided`, `bars` or a `table`.
+ * - A card's `<header>` holds an `h3` and at most a `.subtle` note beside it.
+ *   Say what a control does on the control, not in a hint like "Click to
+ *   filter".
+ * - Color means one thing, the same everywhere. Categories take `series-1`,
+ *   `series-2` … in a fixed order, so one category has one color in every
+ *   chart, legend and list on the page; status, priority and outcome take
+ *   their own classes. A chart with one series takes no series class. All
+ *   other text stays ink.
+ * - Numbers sit in their own right-aligned column (`.value`, a table cell,
+ *   `num`), one number per cell. A breakdown goes in another column or the
+ *   row's tooltip, not in parentheses after the number.
+ * - Body text stays at the sheet's 14px; weights 400, 500 and 600 only; no
+ *   gradients, shadows or emoji.
+ *
+ * ```html
+ * <section class="card">
+ *   <header><h3>Issues by project</h3><span class="subtle">14 projects</span></header>
+ *   <ul class="bars">
+ *     <li class="series-1"><span class="name"><span class="dot"></span>Integrations</span>
+ *       <span class="progress"><span style="width: 100%"></span></span><span class="value">6</span></li>
+ *     <li class="series-2"><span class="name"><span class="dot"></span>Mobile</span>
+ *       <span class="progress"><span style="width: 33%"></span></span><span class="value">2</span></li>
+ *   </ul>
+ * </section>
+ * ```
+ *
+ * Take every other color from the viewer's theme tokens, which follow light
+ * and dark mode with or without the stylesheet: `var(--color-ink)`,
  * `--color-ink-muted`, `--color-ink-subtle`, `--color-page`,
  * `--color-panel`, `--color-edge-muted`, `--color-accent`, `--color-success`,
- * `--color-warning`, `--color-failure`, and the palette `--color-red` …
- * `--color-pink`. Never hard-code colors.
+ * `--color-warning`, `--color-failure`, `--color-priority-urgent`, and the
+ * palette `--color-red` … `--color-pink`. Never hard-code colors.
  *
  * A page that keeps data of its own publishes with `database: true`: the
  * artifact gets a database owned by its owner, which everyone who can open
