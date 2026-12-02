@@ -589,8 +589,11 @@ export function createGraphqlSoupSubscriptionsLifecycle(
               const patches = (result.data as SoupUpdatesSubscription)
                 .soupUpdates;
               const metadata = normalizedCacheResultMetadata(result);
+              const cacheEffectsApplied =
+                metadata?.source === 'live-network' &&
+                metadata.cacheEffectsApplied === true;
               fireAndForget(
-                revalidateCallListsForSoupUpdates(patches),
+                revalidateCallListsForSoupUpdates(patches, cacheEffectsApplied),
                 'graphql-soup-subscriptions'
               );
               fireAndForget(
@@ -600,17 +603,12 @@ export function createGraphqlSoupSubscriptionsLifecycle(
               fireAndForget(
                 revalidateMailAttachmentListsForSoupUpdates(
                   patches,
-                  metadata?.source === 'live-network' &&
-                    metadata.cacheEffectsApplied === true
+                  cacheEffectsApplied
                 ),
                 'graphql-soup-subscriptions'
               );
               dropDeletedSearchResults(patches);
-              channelHandler.onSoupUpdates(
-                patches,
-                metadata?.source === 'live-network' &&
-                  metadata.cacheEffectsApplied === true
-              );
+              channelHandler.onSoupUpdates(patches, cacheEffectsApplied);
             }
             if (
               document === NotificationUpdatesDocument &&
