@@ -26,6 +26,7 @@ import { t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
 import {
   createSearchParams,
+  type NavigationResult,
   useMatches,
   useNavigate,
   usePane,
@@ -673,7 +674,23 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
   const [openedFromList, setOpenedFromList] = createSignal<{ id: string }>();
   const recordListOpen = (threadId: string) =>
     setOpenedFromList({ id: threadId });
-  const [threadFocusRequest, setThreadFocusRequest] = createSignal<string>();
+  const [threadFocusRequest, setFocusRequestSignal] = createSignal<string>();
+  let focusRequests = 0;
+  const setThreadFocusRequest = (threadId: string | undefined) => {
+    focusRequests += 1;
+    setFocusRequestSignal(threadId);
+  };
+  // A navigation that never shows the thread here (refused, or handed to the
+  // split already showing it) leaves no request for a later visit to take,
+  // unless a later open has asked again since.
+  const dropFocusRequestUnlessShown = async (
+    request: number,
+    navigation: NavigationResult | Promise<NavigationResult>
+  ) => {
+    const result = await navigation;
+    if (result.status !== 'cancelled' && result.status !== 'activated') return;
+    if (focusRequests === request) setThreadFocusRequest(undefined);
+  };
   const openThread = (
     thread: EmailThreadTarget,
     options?: EntityDetailNavigationOptions & {
@@ -705,21 +722,24 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     if (row?.kind === 'entity')
       markRowNotificationsSeenOnOpen(row.entity, notificationSource);
     if (options?.takeKeyboard) setThreadFocusRequest(thread.id);
+    const navigation = navigate(
+      { route: emailThreadRoute, params: { threadId: thread.id } },
+      {
+        replace: options?.replace,
+        search: {
+          [composeDraftSearch.namespace]: {},
+          [emailDetailSearch.namespace]: {},
+          [emailTabSearch.namespace]: emailTabSearchCodec.serialize({
+            tab: state.tab,
+            savedView: tabSearch.savedView,
+          }),
+        },
+      }
+    );
     fireAndForget(
-      navigate(
-        { route: emailThreadRoute, params: { threadId: thread.id } },
-        {
-          replace: options?.replace,
-          search: {
-            [composeDraftSearch.namespace]: {},
-            [emailDetailSearch.namespace]: {},
-            [emailTabSearch.namespace]: emailTabSearchCodec.serialize({
-              tab: state.tab,
-              savedView: tabSearch.savedView,
-            }),
-          },
-        }
-      ),
+      options?.takeKeyboard
+        ? dropFocusRequestUnlessShown(focusRequests, navigation)
+        : navigation,
       'email-view'
     );
     return true;
