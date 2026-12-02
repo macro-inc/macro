@@ -379,7 +379,7 @@ describe('composeAgentContextPrompt', () => {
     expect(text).toContain(
       'This prompt was posted in your private conversation with the user'
     );
-    expect(text).toContain('AskUser');
+    expect(text).not.toContain('AskUser');
     expect(text).not.toContain(origin);
   });
 

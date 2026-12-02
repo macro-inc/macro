@@ -21,6 +21,8 @@ fn renders_every_enabled_capability() {
              for questions about Macro itself, call its SelfKnowledge tool.\n\
              - Permission bypass: Macro approves your tool permission requests automatically; \
              no one is asked before you run commands or edit files.\n\
+             - Questions: never ask the user through elicitation (interactive question forms such as \
+             AskUserQuestion). When you need an answer, ask it in your reply and end your turn.\n\
              </macrod-runtime>",
             env!("CARGO_PKG_VERSION"),
             std::env::consts::OS,
@@ -39,6 +41,7 @@ fn leaves_out_capabilities_the_session_does_not_have() {
     assert!(section.contains("Workspace: you work in `/home/operator/code`"));
     assert!(!section.contains("MCP servers"));
     assert!(!section.contains("Permission bypass"));
+    assert!(section.contains("never ask the user through elicitation"));
 }
 
 #[test]

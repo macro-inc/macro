@@ -1,6 +1,5 @@
-//! Port for asking the user for information during an agent turn.
-
-use std::sync::Arc;
+//! Port for asking the user a question: the development `/ask` command's.
+//! The model has no tool that asks; it asks in its reply.
 
 use async_trait::async_trait;
 
@@ -27,8 +26,6 @@ pub enum UserInputOutcome {
 /// Failure to ask or decode a user-input request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UserInputError {
-    /// The connected ACP client did not advertise form elicitation.
-    Unsupported,
     /// The client or transport refused the request.
     RequestFailed(String),
     /// The client accepted the form without returning its answer.
@@ -40,7 +37,6 @@ pub enum UserInputError {
 impl std::fmt::Display for UserInputError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Unsupported => f.write_str("the client does not support form elicitation"),
             Self::RequestFailed(message) => write!(f, "the client refused the question: {message}"),
             Self::MissingAnswer => f.write_str("the client accepted without returning an answer"),
             Self::InvalidAnswer(message) => {
@@ -58,6 +54,3 @@ pub trait UserInputRequester: Send + Sync {
     /// Ask one question and wait for the user's decision.
     async fn ask(&self, request: UserInputRequest) -> Result<UserInputOutcome, UserInputError>;
 }
-
-/// Shared requester carried into model-callable tools.
-pub type SharedUserInputRequester = Arc<dyn UserInputRequester>;

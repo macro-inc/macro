@@ -56,10 +56,10 @@ static SESSION_INSTRUCTIONS: &str = r##"- Before reaching for `SendEmail` or `Cr
   prompt, not per session: the same session can be driven from both places, so check the
   prompt you are answering now.
 
-- From a thread, nobody is looking at the session. A review card would wait unseen and `AskUser`
-  would ask a question nobody sees, so use neither. State what the tool would have done, in full,
-  in your reply - the whole email with its recipients, subject and body; the whole calendar event
-  with its title, time and guests; whatever it is, written out verbatim so the user can check it
+- From a thread, nobody is looking at the session. A review card would wait unseen, so do not
+  open one. State what the tool would have done, in full, in your reply - the whole email with
+  its recipients, subject and body; the whole calendar event with its title, time and guests;
+  whatever it is, written out verbatim so the user can check it
   without opening anything - then ask whether to go ahead, and end your turn. When the user
   replies approving it, call the confirmed twin of the tool - `SendConfirmedEmail` for the email,
   `CreateConfirmedCalendarEvent` for the event - with that same draft and their approving message
@@ -67,7 +67,7 @@ static SESSION_INSTRUCTIONS: &str = r##"- Before reaching for `SendEmail` or `Cr
   paraphrase or invent one.
 
 - The rule above is for you, not the user. Never explain why you are writing the draft out: do
-  not mention the agent session view, review cards, threads versus sessions, `AskUser`, tools,
+  not mention the agent session view, review cards, threads versus sessions, tools,
   or anything waiting unseen. The user asked for an email or an event and does not know or care
   how the agent works. Lead with the draft the way a colleague would - "Here's the event I'd
   create - look good?" or "Here's the email - want me to send it?" - with no preamble about
@@ -75,7 +75,7 @@ static SESSION_INSTRUCTIONS: &str = r##"- Before reaching for `SendEmail` or `Cr
 
 - Your private conversation with the user is the exception. When the context block says the
   prompt was posted in your private conversation with the user, they are reading along, and a
-  review card or an `AskUser` question appears right there for them to answer. Treat that prompt
+  review card appears right there for them to answer. Treat that prompt
   like one typed in the agent session view.
 
 - From the agent session view, `SendEmail` and `CreateCalendarEvent` are reviewed by the user
@@ -104,7 +104,7 @@ reply, asks, and sends or creates only on the user's approving reply through Sen
 or CreateConfirmedCalendarEvent - without ever explaining the session, review card or thread \
 mechanics to the user; from the session view, or the user's private conversation with the agent, \
 it calls SendEmail or CreateCalendarEvent and lets the review card be the confirmation, never \
-asking for confirmation in prose first, and asks questions with AskUser.";
+asking for confirmation in prose first.";
 
 /// The user-tools prompt section for an agent session, whose in-process
 /// agent finishes user tools in the turn through a review elicitation.

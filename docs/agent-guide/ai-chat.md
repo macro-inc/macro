@@ -1398,7 +1398,7 @@ results are presented with `execution.views.present`. The legacy
 chat and workspace SDK namespaces are excluded from agent documentation. Methods
 routed through the SDK are absent from direct schemas, `SearchTools`, and `LoadTools`;
 they remain discoverable through `DescribeCodeTools`. User-review
-tools, `AskUser`, connector discovery, and tool loading for connected apps retain their direct lifecycle. Connected
+tools, connector discovery, and tool loading for connected apps retain their direct lifecycle. Connected
 third-party MCP tools remain available.
 
 Sessions without a user owner can't run in-process turns at all.
@@ -1761,8 +1761,10 @@ previous tasks in the same batch may already have been removed.
 For manual testing on local or deployed development environments, send
 `/ask <question>` for free text or `/ask <question> | option | option` for a
 single choice. This shortcut bypasses the model. It is disabled in production,
-where the text is an ordinary prompt; the model's `AskUser` tool and user-tool
-review remain independent of this development setting.
+where the text is an ordinary prompt. The model has no tool that asks the user
+a question (it asks in its reply); user-tool review is independent of this
+development setting. macrod tells connected agents not to ask through
+elicitation either, though the session still renders one an agent sends.
 
 An agent session (the `/app/channel/<channel>/agent/<session>` pane) can pause its turn to
 ask you something. A card titled `<bot> is asking`, with the status `Waiting for you` under
@@ -1772,7 +1774,7 @@ typing row. Forms have one control per field (radios for a choice, a `Type your 
 row when the agent allows a custom answer, checkboxes for multi-select, text/number inputs).
 The footer has `Skip` on the left (it declines, and the agent continues without an
 answer) and `Submit` on the right. There is no Cancel: stopping the agent is the
-composer's `Stop`. Submit is disabled until every required question has an answer. A skipped native question reaches the agent as `skipped`. A link
+composer's `Stop`. Submit is disabled until every required question has an answer. A link
 request shows the target host and URL with an `Open` button that only opens a new tab after
 you click it. An email draft under review has `Skip` under the composer. Once resolved the card
 collapses to `Question · <text>` with `Answered` / `Skipped` / `Cancelled` on the right and
@@ -2679,8 +2681,8 @@ routine from a conversation. A code-mode session reads it right after the
 routines guide, without looking for it, and usually does the whole job in one
 program: it finds every item the request names by its exact name with the
 SDK (`macro.channels.search`, a name search of `macro.search.page`,
-`macro.users.search`, or the list for its kind), asking, with `AskUser` where
-it can or else in its reply, when a name has no exact match or several; then
+`macro.users.search`, or the list for its kind), asking in its reply when a
+name has no exact match or several; then
 `macro.routines.check` and `create` or `update`; then a one- or two-sentence
 reply with the routine's link. The routine is saved switched on. A code step
 takes each item from a knob holding its name, which it looks up when it runs,
@@ -2846,8 +2848,7 @@ event is created (from the card or by the agent after approval), its preview
 draws that event, in its calendar's color, in the draft's place once an
 occurrence of it loads in the preview's window. Until then, or if the event
 moved out of that window, the draft stays; a dismissed or failed item keeps the
-draft too. Questions keep
-the existing ACP `AskUser` interaction. Batch submission checks every selected
+draft too. Questions go in the agent's reply. Batch submission checks every selected
 draft before starting any sends/creates, and waits for attachments still
 uploading in the active email.
 Invalid drafts remain editable; navigation opens the first draft needing attention.

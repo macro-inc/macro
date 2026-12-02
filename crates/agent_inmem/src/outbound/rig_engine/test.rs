@@ -50,46 +50,17 @@ const TOOLS: &str = "TOOLS";
 mod code_tools;
 
 #[test]
-fn cached_definitions_keep_client_capabilities_and_reviewable_tools() {
+fn native_definitions_keep_reviewable_tools_and_never_ask_the_user() {
     let tools = NativeTools::new();
-    let supported = tools.for_turn(true);
-    let unsupported = tools.for_turn(false);
-
-    assert!(supported.tools.contains_key("AskUser"));
-    assert!(!unsupported.tools.contains_key("AskUser"));
-    assert!(Arc::ptr_eq(&supported, &tools.for_turn(true)));
-    assert!(Arc::ptr_eq(&unsupported, &tools.for_turn(false)));
-    assert_eq!(
-        supported
-            .tools
-            .keys()
-            .filter(|name| name.as_str() != "AskUser")
-            .collect::<Vec<_>>(),
-        unsupported.tools.keys().collect::<Vec<_>>()
-    );
-    for tools in [supported, unsupported] {
-        for name in ["SendEmail", "CreateCalendarEvent"] {
-            assert!(tools.user_tools.contains_key(name));
-        }
+    let selected = &tools.tools;
+    assert!(!selected.tools.contains_key("AskUser"));
+    assert!(!tools.tool_names.contains("AskUser"));
+    for name in ["SendEmail", "CreateCalendarEvent"] {
+        assert!(selected.user_tools.contains_key(name));
     }
-}
-
-#[test]
-fn reduced_definitions_keep_user_input_and_user_tool_review() {
-    let tools = NativeTools::new();
-    assert!(tools.for_turn(true).tools.contains_key("AskUser"));
-    assert!(!tools.for_turn(false).tools.contains_key("AskUser"));
-    for supports_input in [true, false] {
-        let selected = tools.for_turn(supports_input);
-        for name in ["SendEmail", "CreateCalendarEvent"] {
-            assert!(selected.user_tools.contains_key(name));
-        }
-        // macro.search, macro.workspace and macro.chats replace these.
-        for name in ["ContentSearch", "NameSearch", "ListEntities", "ReadChat"] {
-            assert!(!selected.tools.contains_key(name));
-        }
-    }
+    // macro.search, macro.workspace and macro.chats replace these.
     for name in ["ContentSearch", "NameSearch", "ListEntities", "ReadChat"] {
+        assert!(!selected.tools.contains_key(name));
         assert!(!tools.tool_names.contains(name));
         assert!(!tools.deferred.iter().any(|tool| tool.name == name));
     }

@@ -59,7 +59,8 @@ the local ACP process (Claude Code, Codex, ...), and drives native
 - `src/self_knowledge.rs`: the `<macrod-runtime>` section the bridge
   (`src/harness.rs`) prefixes to each new session's first prompt — macrod
   version, workspace, forwarded MCP servers, permission bypass, listing only
-  what the session has. General Macro guidance stays in the `SelfKnowledge` tool.
+  what the session has, and an instruction to ask questions in the reply,
+  never through elicitation. General Macro guidance stays in the `SelfKnowledge` tool.
 - `src/enroll.rs`: `macrod enroll --from mmds|file:<path> --config <path>`,
   run as root by the box image's `macrod-enroll.service` on a Macro computer.
   Reads the `hosted_runtimes` `Enrollment` (Firecracker MMDS v2: a session

@@ -115,7 +115,13 @@ fn session_facts(params: &Value) -> SessionFacts {
     }
 }
 
-/// The runtime section, listing only what this session actually has.
+/// Macro does not want questions asked through ACP elicitation (Claude Code's
+/// `AskUserQuestion`, MCP form requests): ask in the reply instead.
+const QUESTIONS: &str = "- Questions: never ask the user through elicitation (interactive question forms such as \
+     AskUserQuestion). When you need an answer, ask it in your reply and end your turn.";
+
+/// The runtime section, listing only what this session actually has, then
+/// how to ask the user a question.
 pub(crate) fn render(facts: &SessionFacts) -> String {
     let mut lines = vec![
         "<macrod-runtime>".to_owned(),
@@ -147,6 +153,7 @@ pub(crate) fn render(facts: &SessionFacts) -> String {
                 .to_owned(),
         );
     }
+    lines.push(QUESTIONS.to_owned());
     lines.push("</macrod-runtime>".to_owned());
     lines.join("\n")
 }

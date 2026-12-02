@@ -48,7 +48,6 @@ use crate::domain::entity_routing::{EntityRoutingPolicy, NoEntityRouting};
 use crate::domain::skill_routing::{NoSkillRouting, SessionSkills, SkillRoutingPolicy};
 use crate::domain::tool_gate::{NativeToolGate, NativeToolVerdict, UngatedNativeTools};
 use crate::domain::turn_docs::SessionDocs;
-use crate::inbound::ask_user::{AskUser, AskUserContext};
 
 #[path = "outbound/rig_engine/opener.rs"]
 mod opener;
@@ -148,10 +147,9 @@ impl RigTurnEngine {
     }
 }
 
-/// Native tools never gated: asking the user something, and finding or
-/// loading a connected app's tools, or reading the rest of a result the
-/// turn already got, spend nobody's access.
-const UNGATED_NATIVE_TOOLS: [&str; 4] = ["AskUser", "SearchTools", "LoadTools", "ReadToolResult"];
+/// Native tools never gated: finding or loading a connected app's tools, or
+/// reading the rest of a result the turn already got, spend nobody's access.
+const UNGATED_NATIVE_TOOLS: [&str; 3] = ["SearchTools", "LoadTools", "ReadToolResult"];
 
 /// A turn's tools, each call to one of Macro's own asked of the gate first,
 /// those that use nobody's access included. A remote MCP tool's account and
@@ -330,7 +328,6 @@ fn add_native_actor_schema(name: &str, schema: &mut schemars::Schema) {
 #[derive(Clone)]
 struct InMemToolContext {
     base: ToolServiceContext,
-    ask_user: AskUserContext,
     tool_results: ToolResultLimit,
 }
 
@@ -340,38 +337,23 @@ impl FromRef<InMemToolContext> for ToolServiceContext {
     }
 }
 
-impl FromRef<InMemToolContext> for AskUserContext {
-    fn from_ref(context: &InMemToolContext) -> Self {
-        context.ask_user.clone()
-    }
-}
-
 impl FromRef<InMemToolContext> for ToolResultLimit {
     fn from_ref(context: &InMemToolContext) -> Self {
         context.tool_results.clone()
     }
 }
 
-fn tools_for_turn(
-    base_tools: ai_tools::AiToolSet,
-    supports_user_input: bool,
-) -> AsyncToolCollection<InMemToolContext> {
-    let tools = AsyncToolCollection::<InMemToolContext>::new()
+fn native_toolset(base_tools: ai_tools::AiToolSet) -> AsyncToolCollection<InMemToolContext> {
+    AsyncToolCollection::<InMemToolContext>::new()
         .add_subtoolset(base_tools)
-        .add_tool::<ReadToolResult, ToolResultLimit>();
-    if supports_user_input {
-        tools.add_tool::<AskUser, AskUserContext>()
-    } else {
-        tools
-    }
+        .add_tool::<ReadToolResult, ToolResultLimit>()
 }
 
 /// Native definitions contain schemas and deserializers, not a user's context.
-/// Build both client-capability variants once, before the first prompt. Each
-/// turn still supplies its own identity, reviewer, gate, MCP tools and memory.
+/// Build them once, before the first prompt. Each turn still supplies its own
+/// identity, reviewer, gate, MCP tools and memory.
 struct NativeTools {
-    with_user_input: Arc<AsyncToolCollection<InMemToolContext>>,
-    without_user_input: Arc<AsyncToolCollection<InMemToolContext>>,
+    tools: Arc<AsyncToolCollection<InMemToolContext>>,
     /// An unseen turn's native tools: only the pager for its cut results;
     /// code mode comes from the MCP servers.
     unseen: Arc<AsyncToolCollection<InMemToolContext>>,
@@ -391,10 +373,8 @@ impl NativeTools {
         let tools = ai_tools::tools_for_agent_code_mode();
         let base_tools = Arc::into_inner(tools.toolset)
             .expect("tools_for_agent_code_mode should return a fresh, uniquely owned collection");
-        let other_tools = Arc::into_inner(ai_tools::tools_for_agent_code_mode().toolset)
-            .expect("tools_for_agent_code_mode should return a fresh, uniquely owned collection");
-        let with_user_input = tools_for_turn(base_tools, true);
-        let tool_names = with_user_input
+        let native = native_toolset(base_tools);
+        let tool_names = native
             .tools
             .keys()
             .map(String::as_str)
@@ -402,8 +382,7 @@ impl NativeTools {
             .collect::<Vec<_>>()
             .join(", ");
         Self {
-            with_user_input: Arc::new(with_user_input),
-            without_user_input: Arc::new(tools_for_turn(other_tools, false)),
+            tools: Arc::new(native),
             unseen: Arc::new(
                 AsyncToolCollection::<InMemToolContext>::new()
                     .add_tool::<ReadToolResult, ToolResultLimit>(),
@@ -413,14 +392,6 @@ impl NativeTools {
             deferred: tools.deferred,
             tool_names,
         }
-    }
-
-    fn for_turn(&self, supports_user_input: bool) -> Arc<AsyncToolCollection<InMemToolContext>> {
-        Arc::clone(if supports_user_input {
-            &self.with_user_input
-        } else {
-            &self.without_user_input
-        })
     }
 }
 
@@ -641,7 +612,6 @@ async fn drive_turn(
         messages,
         mcp_tools,
         cancel,
-        user_input,
         reviewer,
         funding,
     } = request;
@@ -819,7 +789,7 @@ async fn drive_turn(
         } else {
             (
                 prompt,
-                native_tools.for_turn(user_input.is_some()),
+                Arc::clone(&native_tools.tools),
                 Arc::clone(&native_tools.deferred),
                 received_docs,
                 loaded_skills,
@@ -845,9 +815,6 @@ async fn drive_turn(
     let tool_results = ToolResultLimit::default();
     let tool_context = InMemToolContext {
         base: tool_context,
-        ask_user: AskUserContext {
-            requester: user_input,
-        },
         tool_results: tool_results.clone(),
     };
 
@@ -942,7 +909,7 @@ async fn drive_turn(
     // Native tools use the actor gate unless the installed finisher authorizes
     // their final reviewed arguments. Remote MCP tools are first put to the
     // gate's `refuse_remote_mcp`, then to the egress proxy's.
-    // Keep remote MCP tools alongside the native and AskUser tools. The
+    // Keep remote MCP tools alongside the native tools. The
     // finisher above reviews only Macro's native user tools.
     let mcp_tools = mcp_tools.filter(|_| !summarizing);
     let remote = mcp_tools.clone();
