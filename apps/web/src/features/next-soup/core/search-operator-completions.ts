@@ -236,13 +236,57 @@ const typeRows = (typed: string): SearchOperatorCompletion[] =>
     return name ? [valueRow('type', name)] : [];
   });
 
+/** The text before the token being typed. */
+function textBeforeToken(text: string): string {
+  const token = searchTokenAtEnd(text) ?? '';
+  return text.slice(0, text.length - token.length);
+}
+
 /** The `type:` operators written before the token being typed. */
 function typeGroupsBefore(text: string) {
-  const token = searchTokenAtEnd(text) ?? '';
-  const before = text.slice(0, text.length - token.length);
-  return readSearchOperators(splitSearchTerms(before)).groups.filter(
-    (group) => group.name === 'type'
+  return readSearchOperators(
+    splitSearchTerms(textBeforeToken(text))
+  ).groups.filter((group) => group.name === 'type');
+}
+
+/** An operator term as `name:value`, its value unquoted, in any case. */
+function operatorTerm(term: string): string | undefined {
+  const colon = term.indexOf(':');
+  if (colon <= 0) return undefined;
+  return `${term.slice(0, colon)}:${nameAsTyped(term.slice(colon + 1))}`.toLowerCase();
+}
+
+/**
+ * The operators written before the token being typed, each as
+ * `operatorTerm` reads it. These are the terms as written, so a sender Mail
+ * reads in a search of email alone counts too.
+ */
+function operatorTermsBefore(text: string): ReadonlySet<string> {
+  return new Set(
+    splitSearchTerms(textBeforeToken(text)).flatMap((term) => {
+      const read = operatorTerm(term);
+      return read ? [read] : [];
+    })
   );
+}
+
+/**
+ * Whether the text already has the operator a person or tag row writes.
+ * `from:me` is mail from any of the person's own inboxes, so as a sender it
+ * and those addresses name the same person.
+ */
+function alreadyWritten(
+  insert: string,
+  written: ReadonlySet<string>,
+  inboxes: readonly string[]
+): boolean {
+  const term = operatorTerm(insert);
+  if (!term) return false;
+  if (written.has(term)) return true;
+  if (!term.startsWith('from:')) return false;
+  const own = inboxes.map((inbox) => `from:${inbox.toLowerCase()}`);
+  if (term === 'from:me') return own.some((address) => written.has(address));
+  return own.includes(term) && written.has('from:me');
 }
 
 /**
@@ -500,13 +544,22 @@ export function searchOperatorCompletions(
   const whole = (row: SearchOperatorCompletion) =>
     row.insert.toLowerCase() === token.toLowerCase() &&
     !(bindsChannels && row.kind === 'channel' && row.channel.detail);
-  // A kind or file type the search already names adds nothing as another
-  // `type:`, by any of its names.
-  const named = typesNamed(text);
+  // A value the search already names adds nothing as another of its
+  // operator: a kind or file type by any of its names, a person or a tag.
+  const types = typesNamed(text);
+  const written = operatorTermsBefore(text);
   const repeated = (row: SearchOperatorCompletion) =>
-    row.kind === 'value' &&
-    row.insert.toLowerCase().startsWith('type:') &&
-    named.has(searchOperatorTypeNamed(row.text) ?? row.text);
+    match(row)
+      .with(
+        { kind: 'value' },
+        ({ insert, text: value }) =>
+          insert.toLowerCase().startsWith('type:') &&
+          types.has(searchOperatorTypeNamed(value) ?? value)
+      )
+      .with({ kind: 'person' }, { kind: 'named' }, { kind: 'tag' }, (picked) =>
+        alreadyWritten(picked.insert, written, values.inboxes)
+      )
+      .otherwise(() => false);
   return rows
     .filter((row) => !whole(row) && !repeated(row) && offered(row))
     .slice(0, MAX_ROWS);
