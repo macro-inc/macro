@@ -13,7 +13,7 @@ describe('month wheel picker', () => {
     expect(onSelect).toHaveBeenLastCalledWith(new Date(2026, 1, 15));
   });
 
-  it('starts the first week of the next month from a week that began the month before', () => {
+  it('keeps the first week of the month from a week that began the month before', () => {
     const onSelect = vi.fn<(date: Date) => void>();
     const picker = createMonthWheelPicker(
       new Date(2026, 11, 2),

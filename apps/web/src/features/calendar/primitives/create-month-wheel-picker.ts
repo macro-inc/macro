@@ -15,7 +15,7 @@ export function createMonthWheelPicker(
     month: initialDate.getMonth(),
     year: initialDate.getFullYear(),
   });
-  // Preserve the visible week's ordinal when changing months in Week view.
+  // Preserve the shown date's week of the month when changing months in Week view.
   const weekIndex = keepWeek ? Math.floor((initialDate.getDate() - 1) / 7) : 0;
 
   const apply = (nextMonth: number, nextYear: number) => {

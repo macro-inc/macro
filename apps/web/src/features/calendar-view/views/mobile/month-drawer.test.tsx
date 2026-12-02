@@ -47,9 +47,11 @@ const trigger = () => screen.getByRole('button', { name: 'Choose month' });
 
 describe('phone month title', () => {
   it('names the month of the shown date, not the first day of a week spanning two months', () => {
-    const { navigation } = renderDrawer('timeGridWeek', new Date(2026, 11, 2));
+    const { navigation } = renderDrawer('timeGridWeek', new Date(2026, 11, 9));
     expect(trigger().textContent).toBe('December 2026');
 
+    navigation.previousPeriod();
+    expect(trigger().textContent).toBe('December 2026');
     navigation.previousPeriod();
     expect(trigger().textContent).toBe('November 2026');
     navigation.nextPeriod();
