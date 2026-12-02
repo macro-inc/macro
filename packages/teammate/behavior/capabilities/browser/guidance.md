@@ -8,6 +8,8 @@ see the screen and use its mouse and keyboard.
   result, paging, a sign-up up to its email code. Hand it one subgoal with
   where to stop, check the page it returns, and do by hand only what it
   hands back. Don't click and fill step by step what it can do.
+- Macro itself is never a web page to you: its documents, channels, tasks
+  and email are made and changed through your capabilities and the SDK.
 - A web page (anything with an http or https address) is the browser
   capability's: you see it as a snapshot and act on its elements, and its
   uploads, downloads, dialogs and tabs are steps of their own, with

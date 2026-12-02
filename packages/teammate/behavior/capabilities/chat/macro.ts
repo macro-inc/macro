@@ -4,7 +4,7 @@
  * Macro's SDK.
  */
 import type { Macro } from '@macro-inc/sdk';
-import { passthrough, type Trace } from '../../agent/claude.ts';
+import { passthrough, type Trace } from '../../agent/trace.ts';
 import { pushed } from '../../context/stream.ts';
 import type { Attachment, Incoming } from './entry.ts';
 import type { Probabilities } from './listen.ts';
@@ -41,6 +41,8 @@ export type Chat = {
   readonly send: (channelId: string, text: string) => Promise<Posted>;
   /** Posts in the DM with a user, opening it if needed. */
   readonly dm: (userId: string, text: string) => Promise<Posted>;
+  /** The DM channel with a user, opened if needed. */
+  readonly dmChannel: (userId: string) => Promise<string>;
   /** Replies in the thread of the message `root`. */
   readonly reply: (
     channelId: string,
@@ -275,6 +277,10 @@ export const sdkChat = ({
       const channel = await macro.channels.dm(macro.users.byId(userId));
       const message = await channel.send(text);
       return { channelId: channel.id, messageId: message.id };
+    },
+    dmChannel: async (userId) => {
+      const macro = await connect();
+      return (await macro.channels.dm(macro.users.byId(userId))).id;
     },
     reply: async (channelId, root, text) => {
       const macro = await connect();

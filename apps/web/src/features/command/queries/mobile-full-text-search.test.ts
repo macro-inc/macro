@@ -95,9 +95,10 @@ it('sends words with their operators, and lists operators alone through the feed
       'me@example.com'
     );
 
-    // The feed can't tell messages by sender, so a sender alone lists nothing.
+    // The feed can't tell messages by sender: the service lists a sender alone.
     setQuery('type:channel from:me');
-    expect(options.enabled?.()).toBe(false);
+    expect(options.text()).toBe('type:channel from:me');
+    expect(options.enabled?.()).toBe(true);
     expect(capture.browse?.options().enabled).toBe(false);
 
     setQuery('  ');

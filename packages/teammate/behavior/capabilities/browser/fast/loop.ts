@@ -7,7 +7,7 @@
  * Model output only picks among observed operations and refs, and becomes a
  * typed field value; never a selector, a coordinate or code.
  */
-import type { Trace } from '../../../agent/claude.ts';
+import type { Trace } from '../../../agent/trace.ts';
 import { maskSecrets } from '../../../redaction/index.ts';
 import { type Step, type Stepped, staleMark, untrusted } from '../browse.ts';
 import {

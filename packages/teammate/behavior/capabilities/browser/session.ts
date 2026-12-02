@@ -39,6 +39,7 @@ import {
   type Observed,
   observe,
 } from './fast/observe.ts';
+import type { BrowserEvent } from './events.ts';
 import { readWithin, writeWithin } from './files.ts';
 
 /** How long an action waits for its element before it fails with the page as it is. */
@@ -57,7 +58,7 @@ type Live = {
   readonly browser: Browser;
   readonly context: BrowserContext;
   page: Page;
-  readonly events: string[];
+  readonly events: BrowserEvent[];
   dialog: Dialog | undefined;
   /** The tab the open dialog is on. */
   dialogPage: Page | undefined;
@@ -169,7 +170,10 @@ export const browserSession = ({
     page.on('dialog', (dialog) => {
       session.dialog = dialog;
       session.dialogPage = page;
-      session.events.push(`a ${dialog.type()} dialog opened`);
+      session.events.push({
+        name: 'computer.browser.dialog',
+        type: dialog.type(),
+      });
       session.dialogShown?.();
     });
     // Answered elsewhere (the owner, a script's own connection): only that dialog.
@@ -179,7 +183,11 @@ export const browserSession = ({
       session.dialogPage = undefined;
     });
     page.on('close', () => {
-      session.events.push(`a tab closed: ${page.url()}`);
+      session.events.push({
+        name: 'computer.browser.tab',
+        change: 'closed',
+        url: page.url(),
+      });
       if (session.dialogPage === page) {
         session.dialog = undefined;
         session.dialogPage = undefined;
@@ -223,9 +231,11 @@ export const browserSession = ({
     context.on('page', (opened) => {
       watch(session, opened);
       session.page = opened;
-      session.events.push(
-        `a new tab opened and is now current: ${opened.url() || 'loading'}`
-      );
+      session.events.push({
+        name: 'computer.browser.tab',
+        change: 'opened',
+        url: opened.url(),
+      });
     });
     // Playwright doesn't take over downloads in a browser it attached to, so
     // the browser saves them itself, here, and says when each is done.
@@ -240,7 +250,11 @@ export const browserSession = ({
       if (name === undefined || state === 'inProgress') return;
       names.delete(guid);
       if (state !== 'completed') {
-        session.events.push(`a download was canceled: ${name}`);
+        session.events.push({
+          name: 'computer.browser.download',
+          change: 'canceled',
+          file: name,
+        });
         return;
       }
       // Saved under its guid; named so two downloads of one file never collide.
@@ -254,8 +268,13 @@ export const browserSession = ({
       );
       session.events.push(
         moved
-          ? `download saved: ${path}`
-          : `a download couldn't be saved: ${name}`
+          ? {
+              name: 'computer.browser.download',
+              change: 'saved',
+              file: name,
+              path,
+            }
+          : { name: 'computer.browser.download', change: 'failed', file: name }
       );
     });
     await cdp.send('Browser.setDownloadBehavior', {

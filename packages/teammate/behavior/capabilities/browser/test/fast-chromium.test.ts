@@ -10,7 +10,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
-import { passthrough } from '../../../agent/claude.ts';
+import { passthrough } from '../../../agent/trace.ts';
 import { type Step, type Stepped, step } from '../browse.ts';
 import type { DecisionInput } from '../fast/decision.ts';
 import { type Answers, runSubgoal } from '../fast/loop.ts';

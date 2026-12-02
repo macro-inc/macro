@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { passthrough } from '../../../agent/claude.ts';
+import { passthrough } from '../../../agent/trace.ts';
 import type { Step, Stepped } from '../browse.ts';
 import {
   controlsOf,

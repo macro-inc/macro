@@ -1,6 +1,6 @@
 import type { EventContext } from '@macro-inc/muppet/core/agent';
 import type { Config } from '../context/config.ts';
-import type { Profile } from './claude.ts';
+import type { Profile } from './wake.ts';
 
 const minute = 60_000;
 
