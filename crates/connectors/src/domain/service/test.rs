@@ -961,6 +961,104 @@ async fn the_shared_fake_puts_each_connection_where_the_rules_count_it() {
     assert_eq!(fake.api_calls().len(), 1);
 }
 
+#[tokio::test]
+async fn a_fake_responder_answers_each_call_from_the_call_after_queued_answers() {
+    let fake = FakeConnectors::new().with_connection(
+        &user(),
+        FakeConnection::app("linear")
+            .answering_in_turn([ApiResponse {
+                status: http::StatusCode::ACCEPTED,
+                headers: http::HeaderMap::new(),
+                body: "queued".to_owned(),
+            }])
+            .answering_with(|call| ApiResponse {
+                status: http::StatusCode::OK,
+                headers: http::HeaderMap::new(),
+                body: format!("{} {}", call.method, call.url),
+            }),
+    );
+    let connectors = fake.build();
+    let handle = connectors
+        .connection(&user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+    let get = |path: &str| ApiRequest {
+        method: http::Method::GET,
+        url: format!("https://api.linear.app/{path}"),
+        headers: http::HeaderMap::new(),
+        body: None,
+    };
+
+    let first = connectors.call(&handle, get("a")).await.unwrap();
+    let second = connectors.call(&handle, get("b")).await.unwrap();
+
+    assert_eq!(first.body, "queued");
+    assert_eq!(second.body, "GET https://api.linear.app/b");
+}
+
+#[tokio::test]
+async fn a_fake_account_switch_is_another_credential_and_a_disable_disconnects() {
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_connection(&user(), FakeConnection::app("linear").with_account("first"));
+    let connectors = fake.build();
+    let before = connectors
+        .connection(&user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+    let again = connectors
+        .connection(&user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(before.uses_same_credential(&again));
+
+    fake.accounts().switch(&user(), "linear", "second");
+    let switched = connectors
+        .connection(&user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!before.uses_same_credential(&switched));
+
+    fake.accounts().disable(&user(), "linear");
+    assert!(
+        connectors
+            .connection(&user(), &app("linear"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn a_connect_api_handle_names_no_credential_but_a_pipedream_one_does() {
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_connect_app("attio", true)
+        .with_macro_connect_enabled(&user())
+        .with_connection(&user(), FakeConnection::app("attio"))
+        .with_connection(&other_user(), FakeConnection::app("linear"));
+    let connectors = fake.build();
+
+    let connect = connectors
+        .connection(&user(), &app("attio"))
+        .await
+        .unwrap()
+        .unwrap();
+    let pipedream = connectors
+        .connection(&other_user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert!(!connect.has_credential_identity());
+    assert!(!connect.uses_same_credential(&connect));
+    assert!(pipedream.has_credential_identity());
+}
+
 #[test]
 fn a_sources_refusal_answers_as_the_error_it_means() {
     let refused =
