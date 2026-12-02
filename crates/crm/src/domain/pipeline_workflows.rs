@@ -7,6 +7,7 @@
 //! access, policy and the shared database operations stay the only path to
 //! its storage.
 
+mod add;
 mod entries;
 mod fields;
 mod models;
@@ -97,6 +98,15 @@ pub trait PipelineWorkflowService: Send + Sync + 'static {
         additions: Vec<EntryAddition>,
         allow_duplicates: bool,
     ) -> impl Future<Output = Result<AddedEntries, WorkflowError>> + Send;
+    /// Add imported entries without per-row activity. Record creation, when
+    /// needed, is the import summary; authorization and validation are unchanged.
+    fn add_imported(
+        &self,
+        viewer: &Viewer,
+        pipeline: Uuid,
+        additions: Vec<EntryAddition>,
+        allow_duplicates: bool,
+    ) -> impl Future<Output = Result<AddedEntries, WorkflowError>> + Send;
 
     /// Set fields of entries, refused if the table moved past `base_version`.
     fn update(
@@ -179,8 +189,8 @@ where
         let Some(team) = self.access.get_user_team(&viewer.user_id).await? else {
             return Ok(None);
         };
-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
-            viewer.user_id.clone(),
+        let receipt = crate::domain::auth::receipt_for_viewer(
+            viewer,
             Entity {
                 entity_id: team.team_id.to_string(),
                 entity_type: EntityType::Team,
@@ -450,20 +460,26 @@ where
         receipt: EntityAccessReceipt<EditAccessLevel>,
         viewer: &Viewer,
         batch: OpBatch,
+        record_activity: bool,
     ) -> Result<(Vec<OpResult>, Option<TableVersion>), WorkflowError> {
-        let applied = self
-            .pipelines
-            .apply_ops(receipt, viewer.acting_bot, batch)
-            .await
-            .map_err(|error| match error {
-                // Treat a refused row as a caller-correctable workflow error.
-                // CSV import retries these individually and reports invalid rows
-                // while still accepting the valid rows in the same batch.
-                super::pipelines::PipelineError::Database(
-                    databases::domain::models::DatabaseError::InvalidOp(refusal),
-                ) => WorkflowError::Invalid(refusal.reason),
-                other => other.into(),
-            })?;
+        let applied = if record_activity {
+            self.pipelines
+                .apply_ops(receipt, viewer.acting_bot, batch)
+                .await
+        } else {
+            self.pipelines
+                .apply_import_ops(receipt, viewer.acting_bot, batch)
+                .await
+        }
+        .map_err(|error| match error {
+            // Treat a refused row as a caller-correctable workflow error.
+            // CSV import retries these individually and reports invalid rows
+            // while still accepting the valid rows in the same batch.
+            super::pipelines::PipelineError::Database(
+                databases::domain::models::DatabaseError::InvalidOp(refusal),
+            ) => WorkflowError::Invalid(refusal.reason),
+            other => other.into(),
+        })?;
         let version = applied
             .results
             .iter()
@@ -723,74 +739,20 @@ where
         additions: Vec<EntryAddition>,
         allow_duplicates: bool,
     ) -> Result<AddedEntries, WorkflowError> {
-        if additions.is_empty() {
-            return Err(WorkflowError::Invalid(
-                "Name at least one entry to add.".into(),
-            ));
-        }
-        let receipt = self.receipt::<EditAccessLevel>(viewer, pipeline).await?;
-        let view = receipt.clone().try_into_requirement::<ViewAccessLevel>()?;
-        let overview = self.overview(&view).await?;
-        let team = self.team(viewer).await?;
-        let (inserts, already) = match overview.pipeline.pipeline.record_type {
-            Some(record_type) => {
-                self.tracked_inserts(
-                    viewer,
-                    &view,
-                    &overview,
-                    record_type,
-                    team.as_ref(),
-                    additions,
-                    allow_duplicates,
-                )
-                .await?
-            }
-            None => (generic_inserts(&overview, &additions, viewer)?, Vec::new()),
-        };
+        self.add_with_activity(viewer, pipeline, additions, allow_duplicates, true)
+            .await
+    }
 
-        let (added, version) = if inserts.is_empty() {
-            (Vec::new(), None)
-        } else {
-            let op = DatabaseOp::Rows {
-                table: overview.pipeline.pipeline.table_id,
-                change: RowsChange::Insert {
-                    rows: inserts,
-                    ids: None,
-                },
-            };
-            let (results, version) = self.apply(receipt, viewer, OpBatch::from(vec![op])).await?;
-            let added = results
-                .into_iter()
-                .flat_map(|result| match result {
-                    OpResult::Rows {
-                        change: RowsResult::Inserted { rows },
-                        ..
-                    } => rows,
-                    _ => Vec::new(),
-                })
-                .collect();
-            (added, version)
-        };
-        let rows = self
-            .pipelines
-            .read_rows(
-                view.clone(),
-                &[added.as_slice(), already.as_slice()].concat(),
-            )
-            .await?;
-        let references: Vec<&StorageRow> = rows.iter().collect();
-        let records = self.records(&view, &references).await?;
-        let views = |ids: &[RowId]| -> Vec<PipelineEntryView> {
-            ids.iter()
-                .filter_map(|id| rows.iter().find(|row| row.row_id == *id))
-                .map(|row| entry_view(&overview, row, &records))
-                .collect()
-        };
-        Ok(AddedEntries {
-            added: views(&added),
-            already_present: views(&already),
-            version,
-        })
+    #[tracing::instrument(skip_all, fields(pipeline = %pipeline), err)]
+    async fn add_imported(
+        &self,
+        viewer: &Viewer,
+        pipeline: Uuid,
+        additions: Vec<EntryAddition>,
+        allow_duplicates: bool,
+    ) -> Result<AddedEntries, WorkflowError> {
+        self.add_with_activity(viewer, pipeline, additions, allow_duplicates, false)
+            .await
     }
 
     #[tracing::instrument(skip_all, fields(pipeline = %pipeline), err)]
@@ -848,7 +810,7 @@ where
                 .map(|version| HashMap::from([(table, version)]))
                 .unwrap_or_default(),
         };
-        let (_, version) = self.apply(receipt, viewer, batch).await?;
+        let (_, version) = self.apply(receipt, viewer, batch, true).await?;
         let after = self.pipelines.read_rows(view.clone(), &rows).await?;
         let references: Vec<&StorageRow> = after.iter().collect();
         let records = self.records(&view, &references).await?;
@@ -933,7 +895,9 @@ where
             table: overview.pipeline.pipeline.table_id,
             change: RowsChange::Delete { rows },
         };
-        let (_, version) = self.apply(receipt, viewer, OpBatch::from(vec![op])).await?;
+        let (_, version) = self
+            .apply(receipt, viewer, OpBatch::from(vec![op]), true)
+            .await?;
         Ok(RemovedEntries {
             removed: before
                 .iter()
@@ -978,7 +942,7 @@ where
         };
         let ops = schema_ops(&overview, &input).map_err(created)?;
         let receipt = self.receipt::<EditAccessLevel>(viewer, id).await?;
-        self.apply(receipt, viewer, OpBatch::from(ops))
+        self.apply(receipt, viewer, OpBatch::from(ops), true)
             .await
             .map_err(created)?;
         self.overview(&view).await
@@ -1073,7 +1037,7 @@ where
             None => None,
         };
         if !ops.is_empty() {
-            self.apply(receipt.clone(), viewer, OpBatch::from(ops))
+            self.apply(receipt.clone(), viewer, OpBatch::from(ops), true)
                 .await?;
         }
         if let Some(name) = edit.name {

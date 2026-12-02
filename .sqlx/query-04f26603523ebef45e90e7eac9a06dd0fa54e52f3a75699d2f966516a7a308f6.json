@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT company.id FROM (\n                    SELECT company_id FROM crm_domains\n                    WHERE team_id = $1 AND lower(domain) = $2 LIMIT 1 OFFSET 0\n                ) matched\n                CROSS JOIN LATERAL (\n                    SELECT id FROM crm_companies\n                    WHERE id = matched.company_id AND team_id = $1 AND NOT hidden OFFSET 0\n                ) company\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "04f26603523ebef45e90e7eac9a06dd0fa54e52f3a75699d2f966516a7a308f6"
+}

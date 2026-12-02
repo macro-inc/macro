@@ -32,6 +32,10 @@ pub mod email_policy_work;
 #[cfg(feature = "ports")]
 pub(crate) mod generic_email_domains;
 
+/// Restartable directory-enrichment activity fan-out.
+#[cfg(feature = "ports")]
+pub mod enrichment_activity;
+
 /// Persistence port for CRM companies
 #[cfg(feature = "ports")]
 pub mod companies_repo;

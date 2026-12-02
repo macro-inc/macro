@@ -74,6 +74,32 @@ async fn snapshots(
     Ok(snapshots)
 }
 
+/// Keep shared history inside the team that can see the source pipeline.
+async fn records_owned_by_team(
+    tx: &mut Transaction<'static, Postgres>,
+    kind: PipelineRecordType,
+    team: Uuid,
+    records: &BTreeSet<Uuid>,
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    let ids: Vec<_> = records.iter().copied().collect();
+    let mut owned = Vec::new();
+    for ids in ids.chunks(256) {
+        let mut found = match kind {
+            PipelineRecordType::Company => sqlx::query_scalar!(
+                "SELECT id FROM (SELECT id, team_id FROM crm_companies WHERE id = ANY($1) OFFSET 0) requested WHERE team_id = $2",
+                ids, team,
+            ).fetch_all(&mut **tx).await?,
+            PipelineRecordType::Contact => sqlx::query_scalar!(
+                "SELECT id FROM (SELECT id, team_id FROM crm_contacts WHERE id = ANY($1) OFFSET 0) requested WHERE team_id = $2",
+                ids, team,
+            ).fetch_all(&mut **tx).await?,
+        };
+        owned.append(&mut found);
+    }
+    owned.sort_unstable();
+    Ok(owned)
+}
+
 impl<Database: Send + Sync> PgPipelineRepo<Database> {
     /// Commit a validated host batch and its history under the same transaction.
     #[tracing::instrument(name = "crm.pipeline.write", skip_all, fields(pipeline_id = %pipeline.id, events = tracing::field::Empty, changed_rows = tracing::field::Empty), err)]
@@ -84,7 +110,7 @@ impl<Database: Send + Sync> PgPipelineRepo<Database> {
         pipeline: &Pipeline,
         viewer: Viewer,
         batch: OpBatch,
-        attribution: Attribution,
+        attribution: Option<Attribution>,
     ) -> Result<AppliedOps, PipelineError>
     where
         D: DatabaseStorageTransactions<Transaction = Transaction<'static, Postgres>>,
@@ -93,6 +119,14 @@ impl<Database: Send + Sync> PgPipelineRepo<Database> {
             .execute(&mut *tx)
             .await
             .map_err(storage)?;
+        let Some(attribution) = attribution else {
+            let applied = databases
+                .apply_storage_ops_in(&mut tx, pipeline.database_id, viewer, batch)
+                .await?;
+            tx.commit().await.map_err(storage)?;
+            tracing::Span::current().record("events", 0);
+            return Ok(applied);
+        };
         let mut rows = BTreeSet::new();
         let mut schema_changed = false;
         for op in &batch.ops {
@@ -170,7 +204,9 @@ impl<Database: Send + Sync> PgPipelineRepo<Database> {
                 occurred_at,
             ));
         }
-        if let Some(record_type) = pipeline.record_type {
+        if pipeline.sharing == super::PipelineSharing::Team
+            && let Some(record_type) = pipeline.record_type
+        {
             let records: BTreeSet<_> = changed
                 .iter()
                 .flat_map(|row| {
@@ -182,7 +218,13 @@ impl<Database: Send + Sync> PgPipelineRepo<Database> {
                     .flatten()
                 })
                 .collect();
-            for (index, record) in records.into_iter().enumerate() {
+            for (index, record) in
+                records_owned_by_team(&mut tx, record_type, pipeline.team_id, &records)
+                    .await
+                    .map_err(storage)?
+                    .into_iter()
+                    .enumerate()
+            {
                 let ordinal = u32::try_from(index + 1).map_err(storage)?;
                 // Record history confirms a change but never copies private
                 // pipeline names, stage values, owners, or identifiers.

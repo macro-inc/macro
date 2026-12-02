@@ -192,6 +192,17 @@ impl PipelineWorkflowService for Workflows {
         })
     }
 
+    async fn add_imported(
+        &self,
+        viewer: &Viewer,
+        pipeline: Uuid,
+        additions: Vec<EntryAddition>,
+        allow_duplicates: bool,
+    ) -> Result<AddedEntries, WorkflowError> {
+        self.add(viewer, pipeline, additions, allow_duplicates)
+            .await
+    }
+
     async fn update(
         &self,
         _: &Viewer,

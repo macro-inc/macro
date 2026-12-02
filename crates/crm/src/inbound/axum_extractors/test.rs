@@ -465,6 +465,16 @@ impl CrmService for FakeCrmService {
         Err(CrmError::ContactNotFoundForTeam)
     }
 
+    async fn add_imported_contact_email(
+        &self,
+        _access: &crate::domain::auth::CrmContactReceipt<
+            entity_access::domain::models::EditAccessLevel,
+        >,
+        _email: &str,
+    ) -> Result<crate::domain::model::CrmContact, CrmError> {
+        Err(CrmError::ContactNotFoundForTeam)
+    }
+
     async fn remove_contact_email(
         &self,
         _access: &crate::domain::auth::CrmContactReceipt<

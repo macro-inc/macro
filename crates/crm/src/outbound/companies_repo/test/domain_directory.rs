@@ -187,3 +187,223 @@ async fn manual_company_is_enriched_later_and_keeps_team_names(pool: PgPool) -> 
     assert!(enriched_at.is_some());
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn positive_directory_write_queues_once_but_negative_and_raw_do_not(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    repo.upsert_domain_metadata("negative.com", &DomainMetadata::default())
+        .await?;
+    repo.upsert_domain_metadata(
+        "raw.com",
+        &DomainMetadata {
+            raw: Some(serde_json::json!({"provider": "nonempty"})),
+            ..Default::default()
+        },
+    )
+    .await?;
+    repo.upsert_domain_metadata(
+        "numeric.com",
+        &DomainMetadata {
+            estimated_num_employees: Some(0),
+            ..Default::default()
+        },
+    )
+    .await?;
+    repo.insert_pending_domain("positive.com").await?;
+    repo.upsert_domain_metadata("positive.com", &acme_metadata())
+        .await?;
+    repo.upsert_domain_metadata("positive.com", &acme_metadata())
+        .await?;
+    let domains: Vec<String> =
+        sqlx::query_scalar("SELECT domain FROM crm_enrichment_activity_outbox ORDER BY domain")
+            .fetch_all(&pool)
+            .await?;
+    assert_eq!(domains, ["numeric.com", "positive.com"]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn enrichment_activity_resumes_bounded_company_and_contact_pages(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crate::domain::enrichment_activity::EnrichmentActivityWorker;
+    use crate::outbound::enrichment_activity::PgEnrichmentActivity;
+    let team = Uuid::now_v7();
+    seed_team(
+        &pool,
+        team,
+        &format!("macro|enrichment-owner@{}", "test.com"),
+    )
+    .await?;
+    let company = insert_company(&pool, team, true, &["sample.com"]).await?;
+    // A second team can track the same domain.
+    let other_team = Uuid::now_v7();
+    seed_team(
+        &pool,
+        other_team,
+        &format!("macro|enrichment-other@{}", "test.com"),
+    )
+    .await?;
+    let other_company = insert_company(&pool, other_team, true, &["sample.com"]).await?;
+    for i in 0..252 {
+        sqlx::query("INSERT INTO crm_contacts (id, company_id, email, first_interaction, last_interaction) VALUES ($1, $2, $3, now(), now())")
+            .bind(Uuid::now_v7()).bind(company).bind(format!("contact-{i}@{}", "sample.com"))
+            .execute(&pool).await?;
+    }
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    repo.upsert_domain_metadata("sample.com", &acme_metadata())
+        .await?;
+    let worker = EnrichmentActivityWorker::new(PgEnrichmentActivity::new(pool.clone()));
+    let mut previous = 0;
+    for _ in 0..6 {
+        let progressed = worker.process_next_batch().await?;
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM activity_events WHERE action = 'edited' AND entity_id IN (SELECT id::text FROM crm_contacts WHERE company_id = $1 UNION SELECT $1::uuid::text UNION SELECT $2::uuid::text)")
+            .bind(company).bind(other_company).fetch_one(&pool).await?;
+        assert!(count - previous <= 251);
+        previous = count;
+        if !progressed {
+            break;
+        }
+    }
+    assert_eq!(previous, 254);
+    assert!(!worker.process_next_batch().await?);
+    let pending: i64 = sqlx::query_scalar("SELECT count(*) FROM crm_enrichment_activity_outbox")
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(pending, 0);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn directory_and_enqueue_roll_back_together(pool: PgPool) -> anyhow::Result<()> {
+    sqlx::query("CREATE FUNCTION reject_enrichment_enqueue() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected enqueue failure'; END $$")
+        .execute(&pool).await?;
+    sqlx::query("CREATE TRIGGER reject_enrichment_enqueue BEFORE INSERT ON crm_enrichment_activity_outbox FOR EACH ROW EXECUTE FUNCTION reject_enrichment_enqueue()")
+        .execute(&pool).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    assert!(
+        repo.upsert_domain_metadata("failure.com", &acme_metadata())
+            .await
+            .is_err()
+    );
+    assert!(fetch_directory(&pool, "failure.com").await?.is_none());
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn failed_page_rolls_back_events_and_cursor_and_replay_deduplicates(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crate::domain::enrichment_activity::EnrichmentActivityWorker;
+    use crate::outbound::enrichment_activity::PgEnrichmentActivity;
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, &format!("macro|resume-owner@{}", "test.com")).await?;
+    let company = insert_company(&pool, team, true, &["resume.com"]).await?;
+    for i in 0..251 {
+        sqlx::query("INSERT INTO crm_contacts (id, company_id, email, first_interaction, last_interaction) VALUES ($1, $2, $3, now(), now())")
+            .bind(Uuid::now_v7()).bind(company).bind(format!("contact-{i}@{}", "resume.com"))
+            .execute(&pool).await?;
+    }
+    CompaniesRepositoryImpl::new(pool.clone())
+        .upsert_domain_metadata("resume.com", &acme_metadata())
+        .await?;
+    let worker = EnrichmentActivityWorker::new(PgEnrichmentActivity::new(pool.clone()));
+    assert!(worker.process_next_batch().await?);
+    let cursor: Uuid =
+        sqlx::query_scalar("SELECT contact_cursor FROM crm_enrichment_activity_outbox")
+            .fetch_one(&pool)
+            .await?;
+    assert_ne!(cursor, Uuid::nil());
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM activity_events WHERE entity_type IN ('crm_company', 'crm_contact') AND action = 'edited'")
+        .fetch_one(&pool).await?;
+    assert_eq!(count, 251);
+
+    sqlx::query("CREATE FUNCTION reject_enrichment_activity() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected activity failure'; END $$")
+        .execute(&pool).await?;
+    sqlx::query("CREATE TRIGGER reject_enrichment_activity BEFORE INSERT ON activity_events FOR EACH ROW EXECUTE FUNCTION reject_enrichment_activity()")
+        .execute(&pool).await?;
+    assert!(worker.process_next_batch().await.is_err());
+    assert_eq!(
+        sqlx::query_scalar::<_, Uuid>("SELECT contact_cursor FROM crm_enrichment_activity_outbox")
+            .fetch_one(&pool)
+            .await?,
+        cursor
+    );
+    assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM activity_events WHERE entity_type IN ('crm_company', 'crm_contact') AND action = 'edited'").fetch_one(&pool).await?, count);
+    sqlx::query("DROP TRIGGER reject_enrichment_activity ON activity_events")
+        .execute(&pool)
+        .await?;
+    sqlx::query("UPDATE crm_enrichment_activity_outbox SET ready_at = now()")
+        .execute(&pool)
+        .await?;
+    assert!(worker.process_next_batch().await?);
+    assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM activity_events WHERE entity_type IN ('crm_company', 'crm_contact') AND action = 'edited'").fetch_one(&pool).await?, 252);
+
+    // Revisit the company from its start as if an earlier cursor update was
+    // replayed. Stable IDs make every event insert a no-op on conflict.
+    sqlx::query("UPDATE crm_enrichment_activity_outbox SET current_company = NULL, company_cursor = '00000000-0000-0000-0000-000000000000', contact_cursor = '00000000-0000-0000-0000-000000000000'")
+        .execute(&pool).await?;
+    assert!(worker.process_next_batch().await?);
+    assert!(worker.process_next_batch().await?);
+    assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM activity_events WHERE entity_type IN ('crm_company', 'crm_contact') AND action = 'edited'").fetch_one(&pool).await?, 252);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn failed_enrichment_job_does_not_block_other_domains(pool: PgPool) -> anyhow::Result<()> {
+    use crate::domain::enrichment_activity::EnrichmentActivityWorker;
+    use crate::outbound::enrichment_activity::PgEnrichmentActivity;
+
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, "macro|worker@example.com").await?;
+    let blocked = insert_company(&pool, team, true, &["blocked.example.com"]).await?;
+    let healthy = insert_company(&pool, team, true, &["healthy.example.com"]).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    repo.upsert_domain_metadata("blocked.example.com", &acme_metadata())
+        .await?;
+    repo.upsert_domain_metadata("healthy.example.com", &acme_metadata())
+        .await?;
+    sqlx::query("UPDATE crm_enrichment_activity_outbox SET ready_at = now() - interval '1 day' WHERE domain = 'blocked.example.com'")
+        .execute(&pool).await?;
+    sqlx::query(&format!("CREATE FUNCTION reject_one_enrichment() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.entity_id = '{blocked}' THEN RAISE EXCEPTION 'injected activity failure'; END IF; RETURN NEW; END $$"))
+        .execute(&pool).await?;
+    sqlx::query("CREATE TRIGGER reject_one_enrichment BEFORE INSERT ON activity_events FOR EACH ROW EXECUTE FUNCTION reject_one_enrichment()")
+        .execute(&pool).await?;
+    let worker = EnrichmentActivityWorker::new(PgEnrichmentActivity::new(pool.clone()));
+    assert!(worker.process_next_batch().await.is_err());
+    assert!(
+        worker.process_next_batch().await?,
+        "the next domain must not wait for a failing job"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM activity_events WHERE entity_id = $1")
+            .bind(healthy.to_string())
+            .fetch_one(&pool)
+            .await?,
+        1
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM activity_events WHERE entity_id = $1")
+            .bind(blocked.to_string())
+            .fetch_one(&pool)
+            .await?,
+        0
+    );
+
+    sqlx::query("DROP TRIGGER reject_one_enrichment ON activity_events")
+        .execute(&pool)
+        .await?;
+    sqlx::query("UPDATE crm_enrichment_activity_outbox SET ready_at = now() WHERE domain = 'blocked.example.com'")
+        .execute(&pool).await?;
+    worker.process_batches(8).await?;
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM activity_events WHERE entity_id = $1")
+            .bind(blocked.to_string())
+            .fetch_one(&pool)
+            .await?,
+        1
+    );
+    Ok(())
+}

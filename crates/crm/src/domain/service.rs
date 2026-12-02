@@ -320,6 +320,14 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         email: &str,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
+    /// Add an address while importing a newly created contact; its creation
+    /// activity summarizes these initial fields. Normal edits use `add_contact_email`.
+    fn add_imported_contact_email(
+        &self,
+        access: &CrmContactReceipt<EditAccessLevel>,
+        email: &str,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
     /// Remove one of the contact's addresses. Nothing else is deleted: the
     /// contact stops matching that address's mail. Removing the primary
     /// promotes the oldest address left. The last address on a domain of the
@@ -1275,6 +1283,22 @@ where
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
+    async fn add_imported_contact_email(
+        &self,
+        access: &CrmContactReceipt<EditAccessLevel>,
+        email: &str,
+    ) -> Result<CrmContact, CrmError> {
+        self.companies_repository
+            .add_imported_contact_email(
+                &access.team_id(),
+                &access.contact_id()?,
+                normalize_contact_email(email)?,
+                access.include_hidden(),
+            )
+            .await
+    }
+
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
     async fn remove_contact_email(
         &self,
         access: &CrmContactReceipt<EditAccessLevel>,
@@ -1659,6 +1683,7 @@ where
             .map(normalize_contact_email)
             .transpose()?;
         let id = manual_create_id(access.team_id(), "contact", request_id);
+        let attribution = crate::domain::auth::activity_attribution(access.receipt())?;
 
         // An address at a company's own domain files the contact under that
         // company, as email sync would. Personal and generic providers key no
@@ -1677,6 +1702,7 @@ where
                     name,
                     Utc::now(),
                     id,
+                    attribution,
                 )
                 .await;
         };
@@ -1691,6 +1717,7 @@ where
                 name,
                 Utc::now(),
                 id,
+                attribution,
             )
             .await
     }
@@ -1956,6 +1983,14 @@ impl CrmService for NoOpCrmService {
     }
 
     async fn add_contact_email(
+        &self,
+        _access: &CrmContactReceipt<EditAccessLevel>,
+        _email: &str,
+    ) -> Result<CrmContact, CrmError> {
+        Err(CrmError::CrmDisabledForTeam)
+    }
+
+    async fn add_imported_contact_email(
         &self,
         _access: &CrmContactReceipt<EditAccessLevel>,
         _email: &str,

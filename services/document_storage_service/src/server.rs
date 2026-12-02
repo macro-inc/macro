@@ -499,6 +499,28 @@ async fn run_server() -> anyhow::Result<()> {
     .with_selective_email_gate(Arc::new(
         crm::outbound::email_policy::FlaggedSelectiveEmail(flags.clone()),
     ));
+    // Directory writes enqueue work atomically; this consumer advances one
+    // durable company/contact page per transaction, even across restarts.
+    consumer_tracker.spawn({
+        let worker = crm::domain::enrichment_activity::EnrichmentActivityWorker::new(
+            crm::outbound::enrichment_activity::PgEnrichmentActivity::new(db.clone()),
+        );
+        let cancellation = consumer_cancellation_token.clone();
+        async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(2));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tokio::select! {
+                    _ = cancellation.cancelled() => break,
+                    _ = interval.tick() => {
+                        if let Err(error) = worker.process_batches(32).await {
+                            tracing::warn!(?error, "CRM enrichment activity batch failed");
+                        }
+                    }
+                }
+            }
+        }
+    });
     let entity_access_service = Arc::new(
         entity_access::domain::service::EntityAccessServiceImpl::new(
             entity_access::outbound::PgAccessRepository::new(db.clone()),

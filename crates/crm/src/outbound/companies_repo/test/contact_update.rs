@@ -464,7 +464,9 @@ async fn manual_contact_edits_emit_only_real_transitions(pool: PgPool) -> anyhow
     ).bind(contact.id.to_string()).fetch_all(&pool).await?;
     assert_eq!(
         actions,
-        ["edited", "edited", "edited", "edited", "edited", "edited"]
+        [
+            "created", "edited", "edited", "edited", "edited", "edited", "edited"
+        ]
     );
     Ok(())
 }

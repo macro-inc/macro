@@ -7,6 +7,9 @@ pub mod companies_repo;
 /// Remote rollout gate for selective contribution authoring.
 #[cfg(feature = "outbound")]
 pub mod email_policy;
+/// Bounded directory-enrichment activity outbox consumer.
+#[cfg(feature = "outbound")]
+pub mod enrichment_activity;
 /// Postgres implementation of the message store's CRM parent reader
 #[cfg(feature = "lookup")]
 pub mod lookup;

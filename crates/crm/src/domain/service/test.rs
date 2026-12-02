@@ -248,6 +248,7 @@ impl CompaniesRepository for StubRepo {
         _name: &str,
         _now: DateTime<Utc>,
         _id: Option<uuid::Uuid>,
+        _attribution: activity::Attribution,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -259,6 +260,7 @@ impl CompaniesRepository for StubRepo {
         _name: &str,
         _now: DateTime<Utc>,
         _id: Option<uuid::Uuid>,
+        _attribution: activity::Attribution,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -441,6 +443,22 @@ impl CompaniesRepository for StubRepo {
         self.sync_attributions.lock().unwrap().push(_attribution);
         self.update_contact(_team_id, _contact_id, _update, _include_hidden)
             .await
+    }
+
+    async fn add_imported_contact_email(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        email: String,
+        include_hidden: bool,
+    ) -> Result<CrmContact, CrmError> {
+        self.update_contact(
+            team_id,
+            contact_id,
+            &crate::domain::contact_update::ContactFieldUpdate::AddEmail(email),
+            include_hidden,
+        )
+        .await
     }
 
     async fn update_company_domains(

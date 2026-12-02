@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_enrichment_activity_outbox (id, domain, occurred_at)\n                   VALUES ($1, $2, $3) ON CONFLICT (domain) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "026c9805fc8dd95240d29a8edfce244e2e126d0c4cd08656c05bf4ac331b2ea6"
+}

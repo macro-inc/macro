@@ -192,6 +192,15 @@ impl PipelineService for RecordingPipelines {
     ) -> Result<AppliedOps, PipelineError> {
         unimplemented!()
     }
+
+    async fn apply_import_ops(
+        &self,
+        _: EntityAccessReceipt<EditAccessLevel>,
+        _: Option<bot_id::BotId>,
+        _: OpBatch,
+    ) -> Result<AppliedOps, PipelineError> {
+        unimplemented!()
+    }
     async fn rename(
         &self,
         _: EntityAccessReceipt<EditAccessLevel>,

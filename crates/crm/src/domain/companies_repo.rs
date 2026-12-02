@@ -56,11 +56,13 @@ pub struct CrmCompanySoupCursor {
 }
 
 /// A manual company name override, with the previous team-owned name.
+#[cfg(feature = "outbound")]
 pub(crate) struct CompanyRenamed {
     pub(crate) id: String,
     pub(crate) change: activity::domain::models::NameChange,
 }
 
+#[cfg(feature = "outbound")]
 impl activity::DomainActivity for CompanyRenamed {
     const ENTITY_TYPE: activity::EntityType = activity::EntityType::CrmCompany;
 
@@ -74,11 +76,13 @@ impl activity::DomainActivity for CompanyRenamed {
 }
 
 /// A manual contact name change.
+#[cfg(feature = "outbound")]
 pub(crate) struct ContactRenamed {
     pub(crate) id: String,
     pub(crate) change: activity::domain::models::NameChange,
 }
 
+#[cfg(feature = "outbound")]
 impl activity::DomainActivity for ContactRenamed {
     const ENTITY_TYPE: activity::EntityType = activity::EntityType::CrmContact;
 
@@ -238,7 +242,16 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
-        self.create_contact_for_team_with_id(team_id, email, name, now, None)
+        self.create_contact_for_team_with_id(
+            team_id,
+            email,
+            name,
+            now,
+            None,
+            activity::Attribution::direct(activity::Actor::new_from_bot(
+                bot_id::MACRO_SYSTEM_BOT_ID,
+            )),
+        )
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
@@ -249,6 +262,7 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
+        attribution: activity::Attribution,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// [`Self::create_contact_for_team`] for an address on a company domain:
@@ -268,7 +282,16 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
-        self.create_contact_for_email_domain_with_id(team_id, email, name, now, None)
+        self.create_contact_for_email_domain_with_id(
+            team_id,
+            email,
+            name,
+            now,
+            None,
+            activity::Attribution::direct(activity::Actor::new_from_bot(
+                bot_id::MACRO_SYSTEM_BOT_ID,
+            )),
+        )
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
@@ -279,6 +302,7 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
+        attribution: activity::Attribution,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// The domains `team_id` keeps out of email sync, alphabetically.
@@ -737,6 +761,16 @@ pub trait CompaniesRepository:
         update: &super::contact_update::ContactFieldUpdate,
         include_hidden: bool,
         attribution: activity::Attribution,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
+    /// Initialize a further address on an imported contact without a second
+    /// activity row; retain the normal contact locks, validation, and ownership checks.
+    fn add_imported_contact_email(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        email: String,
+        include_hidden: bool,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// Add or remove one of a company's domains, as

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_enrichment_activity_outbox\n                       SET ready_at = now(), company_cursor = $2, current_company = NULL,\n                           contact_cursor = '00000000-0000-0000-0000-000000000000'\n                       WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "630abe29e446162c653275b4aa513d1ccb4e59f3454a46045915872329362c60"
+}

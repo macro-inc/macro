@@ -196,8 +196,8 @@ where
             .ok_or_else(|| {
                 TransferError::Invalid("The user is not in a team, so they have no CRM.".into())
             })?;
-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
-            viewer.user_id.clone(),
+        let receipt = crate::domain::auth::receipt_for_viewer(
+            viewer,
             Entity {
                 entity_id: team.team_id.to_string(),
                 entity_type: EntityType::Team,
@@ -307,8 +307,8 @@ where
         if !permission.satisfies::<ViewAccessLevel>() {
             return Ok(None);
         }
-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
-            viewer.user_id.clone(),
+        let receipt = crate::domain::auth::receipt_for_viewer(
+            viewer,
             Entity {
                 entity_id: id.to_string(),
                 entity_type,
@@ -365,7 +365,7 @@ where
                 })?;
             let receipt = CrmContactReceipt::new(receipt, team_id, team_role);
             for email in &emails[1..] {
-                match self.crm.add_contact_email(&receipt, email).await {
+                match self.crm.add_imported_contact_email(&receipt, email).await {
                     Ok(_) => {}
                     Err(
                         CrmError::ContactAlreadyExistsForTeam
@@ -451,7 +451,7 @@ where
         }
         let added = self
             .workflows
-            .add(
+            .add_imported(
                 viewer,
                 pipeline,
                 vec![EntryAddition {

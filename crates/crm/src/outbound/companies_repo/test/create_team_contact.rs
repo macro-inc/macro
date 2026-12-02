@@ -29,7 +29,25 @@ async fn team(pool: &PgPool) -> anyhow::Result<(Uuid, CrmTeamReceipt<MemberTeamR
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn team_contact_replays_with_or_without_a_filed_company(pool: PgPool) -> anyhow::Result<()> {
-    let (team_id, receipt) = team(&pool).await?;
+    let (team_id, _) = team(&pool).await?;
+    let owner = macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|owner@example.com")?;
+    sqlx::query("INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'owner')")
+        .bind(team_id)
+        .bind(owner.as_ref())
+        .execute(&pool)
+        .await?;
+    let receipt = CrmTeamReceipt::from_team_receipt(
+        entity_access::domain::models::EntityAccessReceipt::try_new_authenticated_user(
+            owner.clone(),
+            entity_access::domain::models::Entity {
+                entity_id: team_id.to_string(),
+                entity_type: entity_access::domain::models::EntityType::Team,
+            },
+            entity_access::domain::models::EntityPermission::TeamRole {
+                role: entity_access::domain::models::TeamRole::Owner,
+            },
+        )?,
+    )?;
     let crm = service(&pool);
     for email in [None, Some("jane@example.com")] {
         let id = Uuid::now_v7();
@@ -41,6 +59,13 @@ async fn team_contact_replays_with_or_without_a_filed_company(pool: PgPool) -> a
         assert_ne!(first.id, id);
         assert_eq!(first.company_id, replay.company_id);
         assert_eq!(first.company_id.is_some(), email.is_some());
+        let events: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT actor_id, subject_id, action FROM activity_events WHERE entity_type = 'crm_contact' AND entity_id = $1",
+        ).bind(first.id.to_string()).fetch_all(&pool).await?;
+        assert_eq!(
+            events,
+            vec![(owner.to_string(), owner.to_string(), "created".to_owned())]
+        );
     }
     assert_eq!(
         count_companies_for_domain(&pool, team_id, "example.com").await?,

@@ -67,6 +67,12 @@ struct DepopulateTarget {
     company_manually_created: bool,
 }
 
+/// Where a manually created contact starts, before any later filing change.
+enum ContactDestination<'a> {
+    Unfiled(Option<&'a str>),
+    EmailDomain(&'a str),
+}
+
 /// PostgreSQL-backed [`CompaniesRepository`].
 #[derive(Clone)]
 pub struct CompaniesRepositoryImpl {
@@ -232,6 +238,22 @@ impl CompaniesRepositoryImpl {
                 .await?;
             if refreshed {
                 Self::record_contact_source(&mut tx, holder.id, link_id).await?;
+                Self::record_population_activity(
+                    &mut tx,
+                    activity::EntityType::CrmContact,
+                    holder.id,
+                    last_at,
+                )
+                .await?;
+                if let Some(company_id) = holder.company_id {
+                    Self::record_population_activity(
+                        &mut tx,
+                        activity::EntityType::CrmCompany,
+                        company_id,
+                        last_at,
+                    )
+                    .await?;
+                }
             }
             if let Some(company_id) = domain_company.filter(|_| refreshed)
                 && holder.company_id == Some(company_id)
@@ -277,6 +299,13 @@ impl CompaniesRepositoryImpl {
 
                 if created {
                     // Fresh company — defaults to hidden = FALSE.
+                    Self::record_population_activity(
+                        &mut tx,
+                        activity::EntityType::CrmCompany,
+                        id,
+                        last_at,
+                    )
+                    .await?;
                     (id, false)
                 } else {
                     // Lost the defensive domain race: merge our range
@@ -317,6 +346,22 @@ impl CompaniesRepositoryImpl {
                 .await?
             {
                 Self::record_contact_source(&mut tx, holder.id, link_id).await?;
+                Self::record_population_activity(
+                    &mut tx,
+                    activity::EntityType::CrmContact,
+                    holder.id,
+                    last_at,
+                )
+                .await?;
+                if let Some(company_id) = holder.company_id {
+                    Self::record_population_activity(
+                        &mut tx,
+                        activity::EntityType::CrmCompany,
+                        company_id,
+                        last_at,
+                    )
+                    .await?;
+                }
             }
             return tx
                 .commit()
@@ -360,6 +405,20 @@ impl CompaniesRepositoryImpl {
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
         Self::record_contact_source(&mut tx, contact_id, link_id).await?;
+        Self::record_population_activity(
+            &mut tx,
+            activity::EntityType::CrmContact,
+            contact_id,
+            last_at,
+        )
+        .await?;
+        Self::record_population_activity(
+            &mut tx,
+            activity::EntityType::CrmCompany,
+            company_id,
+            last_at,
+        )
+        .await?;
 
         tx.commit()
             .await
@@ -440,8 +499,8 @@ impl CompaniesRepositoryImpl {
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         contact_id: uuid::Uuid,
         link_id: &uuid::Uuid,
-    ) -> Result<(), CrmError> {
-        sqlx::query!(
+    ) -> Result<bool, CrmError> {
+        let inserted = sqlx::query!(
             r#"
             INSERT INTO crm_contact_sources (contact_id, link_id)
             VALUES ($1, $2)
@@ -453,7 +512,34 @@ impl CompaniesRepositoryImpl {
         .execute(&mut **tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        Ok(())
+        Ok(inserted.rows_affected() != 0)
+    }
+
+    /// One content-free summary per record and UTC interaction day, including
+    /// sent and received mail. Replays and multiple threads on the day coalesce.
+    async fn record_population_activity(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        kind: activity::EntityType,
+        id: Uuid,
+        last_at: DateTime<Utc>,
+    ) -> Result<(), CrmError> {
+        let day = last_at.date_naive();
+        let source = Uuid::new_v5(
+            &Uuid::NAMESPACE_OID,
+            format!("crm-email-day:{}:{id}:{day}", kind.as_ref()).as_bytes(),
+        );
+        let event = activity::Activity::attributed(
+            source,
+            0,
+            Self::system_attribution(),
+            kind,
+            id.to_string(),
+            activity::CommonAction::Edited,
+            day.and_time(chrono::NaiveTime::MIN).and_utc(),
+        );
+        activity::outbound::pg_activity_repo::insert_activities(&mut **tx, &[event])
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))
     }
 
     /// The transaction behind `populate_unfiled_contact`.
@@ -566,6 +652,24 @@ impl CompaniesRepositoryImpl {
 
         if let Some(contact_id) = contact_id {
             Self::record_contact_source(&mut tx, contact_id, link_id).await?;
+            Self::record_population_activity(
+                &mut tx,
+                activity::EntityType::CrmContact,
+                contact_id,
+                last_at,
+            )
+            .await?;
+            if let [existing] = matches.as_slice()
+                && let Some(company_id) = existing.company_id
+            {
+                Self::record_population_activity(
+                    &mut tx,
+                    activity::EntityType::CrmCompany,
+                    company_id,
+                    last_at,
+                )
+                .await?;
+            }
         }
 
         tx.commit()
@@ -1151,18 +1255,20 @@ impl CompaniesRepositoryImpl {
         Ok((winner, false))
     }
 
-    /// Inserts a `manually_created` contact for the team. With
-    /// `file_by_domain`, the contact goes under the company for its email
-    /// domain when [`Self::company_for_manual_contact`] names one.
+    /// Insert a manual contact, optionally filing it under its email domain.
     async fn insert_manual_contact(
         &self,
         team_id: &uuid::Uuid,
-        email: Option<&str>,
+        destination: ContactDestination<'_>,
         name: &str,
         now: DateTime<Utc>,
-        file_by_domain: bool,
         id: Option<uuid::Uuid>,
+        attribution: activity::Attribution,
     ) -> Result<CrmContact, CrmError> {
+        let (email, file_by_domain) = match destination {
+            ContactDestination::Unfiled(email) => (email, false),
+            ContactDestination::EmailDomain(email) => (Some(email), true),
+        };
         let normalized_email = email.map(str::to_ascii_lowercase);
         let domain = normalized_email
             .as_deref()
@@ -1192,14 +1298,16 @@ impl CompaniesRepositoryImpl {
             }
         }
 
-        let company_id = match domain.filter(|_| file_by_domain) {
+        let (company_id, company_created) = match domain.filter(|_| file_by_domain) {
             Some(domain) => {
                 match Self::company_for_manual_contact(&mut tx, team_id, domain, now).await? {
-                    ManualContactCompany::Company { id, .. } => Some(id),
-                    ManualContactCompany::BlockedDomain | ManualContactCompany::Hidden => None,
+                    ManualContactCompany::Company { id, created } => (Some(id), created),
+                    ManualContactCompany::BlockedDomain | ManualContactCompany::Hidden => {
+                        (None, false)
+                    }
                 }
             }
-            None => None,
+            None => (None, false),
         };
 
         // Each unique index covers one side only: a contact filed under the
@@ -1255,6 +1363,24 @@ impl CompaniesRepositoryImpl {
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
 
+        Self::record_manual_activity(
+            &mut tx,
+            activity::EntityType::CrmContact,
+            contact_id,
+            activity::CommonAction::Created,
+            attribution.clone(),
+        )
+        .await?;
+        if let Some(company_id) = company_id.filter(|_| company_created) {
+            Self::record_manual_activity(
+                &mut tx,
+                activity::EntityType::CrmCompany,
+                company_id,
+                activity::CommonAction::Created,
+                attribution,
+            )
+            .await?;
+        }
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -1396,9 +1522,17 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         name: &str,
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
+        attribution: activity::Attribution,
     ) -> Result<CrmContact, CrmError> {
-        self.insert_manual_contact(team_id, email, name, now, false, id)
-            .await
+        self.insert_manual_contact(
+            team_id,
+            ContactDestination::Unfiled(email),
+            name,
+            now,
+            id,
+            attribution,
+        )
+        .await
     }
 
     #[tracing::instrument(skip_all, fields(%team_id, filed = tracing::field::Empty), err)]
@@ -1409,9 +1543,17 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         name: &str,
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
+        attribution: activity::Attribution,
     ) -> Result<CrmContact, CrmError> {
         let contact = self
-            .insert_manual_contact(team_id, Some(email), name, now, true, id)
+            .insert_manual_contact(
+                team_id,
+                ContactDestination::EmailDomain(email),
+                name,
+                now,
+                id,
+                attribution,
+            )
             .await?;
         tracing::Span::current().record("filed", contact.company_id.is_some());
         Ok(contact)
@@ -2115,7 +2257,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         }))
     }
 
-    #[tracing::instrument(skip(self, metadata), err)]
+    #[tracing::instrument(skip_all, err)]
     async fn upsert_domain_metadata(
         &self,
         domain: &str,
@@ -2125,7 +2267,12 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // First-write-wins for resolved rows; a pending row (NULL
         // `enriched_at`) is filled in. All-empty resolved rows are
         // negative-cache entries that suppress future resolver calls.
-        sqlx::query!(
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let changed = sqlx::query!(
             r#"
             INSERT INTO crm_domain_directory (
                 domain, name, description, icon_url,
@@ -2211,10 +2358,25 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             metadata.country,
             metadata.raw,
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
+        if changed.rows_affected() > 0 && metadata.is_positive() {
+            sqlx::query!(
+                r#"INSERT INTO crm_enrichment_activity_outbox (id, domain, occurred_at)
+                   VALUES ($1, $2, $3) ON CONFLICT (domain) DO NOTHING"#,
+                Uuid::now_v7(),
+                normalized_domain,
+                Utc::now(),
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        }
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
 
@@ -2816,12 +2978,29 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         include_hidden: bool,
         attribution: activity::Attribution,
     ) -> Result<CrmContact, CrmError> {
-        self.update_contact_details_attributed(
+        self.update_contact_details_with_activity(
             team_id,
             contact_id,
             update,
             include_hidden,
-            attribution,
+            Some(attribution),
+        )
+        .await
+    }
+
+    async fn add_imported_contact_email(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        email: String,
+        include_hidden: bool,
+    ) -> Result<CrmContact, CrmError> {
+        self.update_contact_details_with_activity(
+            team_id,
+            contact_id,
+            &crate::domain::contact_update::ContactFieldUpdate::AddEmail(email),
+            include_hidden,
+            None,
         )
         .await
     }

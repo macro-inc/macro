@@ -28,6 +28,30 @@ use uuid::Uuid;
 
 use crate::domain::model::{CrmError, CrmPermissionRole};
 
+/// Retain the viewer's verified acting bot when wrapping resolved permissions.
+/// Call only after resolving `permission` for this viewer and entity.
+pub(crate) fn receipt_for_viewer<T: RequiredPermission>(
+    viewer: &databases::domain::models::Viewer,
+    entity: Entity,
+    permission: EntityPermission,
+) -> Result<EntityAccessReceipt<T>, AccessError> {
+    match viewer.acting_bot {
+        Some(bot) => EntityAccessReceipt::try_new_bot(
+            bot.into_storage_id(),
+            entity_access::domain::models::BotReceiptScope::User {
+                acting_user: viewer.user_id.clone(),
+            },
+            entity,
+            permission,
+        ),
+        None => EntityAccessReceipt::try_new_authenticated_user(
+            viewer.user_id.clone(),
+            entity,
+            permission,
+        ),
+    }
+}
+
 /// Resolve the verified writer principal for activity recorded in a CRM transaction.
 pub(crate) fn activity_attribution<T: RequiredPermission>(
     receipt: &EntityAccessReceipt<T>,

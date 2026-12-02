@@ -31,6 +31,103 @@ async fn deliver(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn population_summarizes_shared_email_activity_per_record_day(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@ours.example.com";
+    seed_team(&pool, team, owner).await?;
+    enable_crm_for_team(&pool, team).await?;
+    let link = insert_email_link(&pool, owner, "owner@ours.example.com").await?;
+    consent_to_mailbox(&pool, team, link).await?;
+    let service = CrmServiceImpl::new(
+        CompaniesRepositoryImpl::new(pool.clone()),
+        NoOpCompanyMetadataResolver,
+    );
+    let at =
+        chrono::DateTime::parse_from_rfc3339("2026-11-20T12:00:00Z")?.with_timezone(&chrono::Utc);
+    deliver(
+        &pool,
+        &service,
+        &team,
+        &link,
+        "owner@ours.example.com",
+        "ada@acme.example.com",
+        None,
+        at,
+        at,
+        true,
+    )
+    .await?;
+    deliver(
+        &pool,
+        &service,
+        &team,
+        &link,
+        "owner@ours.example.com",
+        "ada@acme.example.com",
+        None,
+        at,
+        at,
+        true,
+    )
+    .await?;
+
+    let company: Uuid = sqlx::query_scalar("SELECT id FROM crm_companies WHERE team_id = $1")
+        .bind(team)
+        .fetch_one(&pool)
+        .await?;
+    let contact: Uuid = sqlx::query_scalar("SELECT id FROM crm_contacts WHERE company_id = $1")
+        .bind(company)
+        .fetch_one(&pool)
+        .await?;
+    for (kind, id) in [("crm_company", company), ("crm_contact", contact)] {
+        let rows: Vec<(String, String, Option<serde_json::Value>)> = sqlx::query_as(
+            "SELECT actor_id, action, action_payload FROM activity_events WHERE entity_type = $1 AND entity_id = $2",
+        ).bind(kind).bind(id.to_string()).fetch_all(&pool).await?;
+        assert_eq!(
+            rows,
+            vec![(
+                bot_id::MACRO_SYSTEM_BOT_ID.into_storage_id().to_string(),
+                "edited".to_owned(),
+                None
+            )]
+        );
+    }
+    for (time, sent) in [
+        (at + chrono::Duration::hours(1), true),
+        (at + chrono::Duration::days(1), false),
+    ] {
+        deliver(
+            &pool,
+            &service,
+            &team,
+            &link,
+            "owner@ours.example.com",
+            "ada@acme.example.com",
+            None,
+            time,
+            time,
+            sent,
+        )
+        .await?;
+    }
+    for (kind, id) in [("crm_company", company), ("crm_contact", contact)] {
+        assert_eq!(
+            sqlx::query_scalar!(
+                "SELECT count(*) FROM activity_events WHERE entity_type = $1 AND entity_id = $2",
+                kind,
+                id.to_string(),
+            )
+            .fetch_one(&pool)
+            .await?,
+            Some(2)
+        );
+    }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn service_populate_contact_skips_when_domain_matches_user_domain(
     pool: PgPool,
 ) -> anyhow::Result<()> {

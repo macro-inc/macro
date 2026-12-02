@@ -5,6 +5,7 @@ mod columns;
 pub mod records;
 mod references;
 mod sharing;
+mod writes;
 use columns::{generic_columns, tracked_columns};
 use sharing::{requested_channel_grants, share_permission};
 pub mod requirements;
@@ -32,8 +33,8 @@ use databases::domain::{
 };
 use entity_access::domain::{
     models::{
-        AccessLevel, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityType,
-        MemberTeamRole, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
+        AccessLevel, EditAccessLevel, EntityAccessReceipt, EntityType, MemberTeamRole,
+        OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
     },
     ports::{AccessiblePipelines, EntityAccessService},
     telemetry::span_count,
@@ -294,11 +295,11 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         &self,
         ids: &[Uuid],
     ) -> impl Future<Output = Result<(Self::Guard, Vec<Pipeline>), Self::Error>> + Send;
-    /// Serialize policy changes and row writes for one live pipeline.
+    /// Serialize writes and read current metadata through that same guard.
     fn lock_write(
         &self,
         id: Uuid,
-    ) -> impl Future<Output = Result<Option<Self::Guard>, Self::Error>> + Send;
+    ) -> impl Future<Output = Result<Option<(Self::Guard, Pipeline)>, Self::Error>> + Send;
     /// Read stage rules, keyed by stable column and option identities.
     fn stage_requirements(
         &self,
@@ -392,7 +393,7 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         pipeline: &'a Pipeline,
         viewer: Viewer,
         batch: OpBatch,
-        attribution: activity::Attribution,
+        attribution: Option<activity::Attribution>,
     ) -> futures::future::BoxFuture<'a, Result<AppliedOps, PipelineError>>;
 }
 
@@ -508,6 +509,14 @@ pub trait PipelineService: Send + Sync + 'static {
         acting_bot: Option<BotId>,
         batch: OpBatch,
     ) -> impl Future<Output = Result<AppliedOps, PipelineError>> + Send;
+    /// Import entries with the same authorization and validation, without
+    /// per-row history; newly created CRM records already carry a summary.
+    fn apply_import_ops(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        acting_bot: Option<BotId>,
+        batch: OpBatch,
+    ) -> impl Future<Output = Result<AppliedOps, PipelineError>> + Send;
     /// Read the rules visible to anyone with pipeline read access.
     fn stage_requirements(
         &self,
@@ -568,10 +577,10 @@ pub(crate) fn storage(error: impl std::error::Error + Send + Sync + 'static) -> 
 fn actor<T: RequiredPermission>(
     receipt: &EntityAccessReceipt<T>,
 ) -> Result<MacroUserIdStr<'static>, PipelineError> {
-    match receipt.auth() {
-        EntityAccessAuth::Authenticated(user) => Ok(user.clone()),
-        _ => Err(PipelineError::Invalid("An authenticated user is required")),
-    }
+    receipt
+        .acting_user_id()
+        .cloned()
+        .ok_or(PipelineError::Invalid("An authenticated user is required"))
 }
 
 fn name(input: &str) -> Result<String, PipelineError> {
@@ -1301,81 +1310,19 @@ where
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         acting_bot: Option<BotId>,
-        mut batch: OpBatch,
+        batch: OpBatch,
     ) -> Result<AppliedOps, PipelineError> {
-        use models_databases::{DatabaseOp, TableChange};
-        let pipeline = self.pipeline(&receipt).await?;
-        for op in &batch.ops {
-            let table = match op {
-                DatabaseOp::Rows { table, .. } | DatabaseOp::View { table, .. } => *table,
-                DatabaseOp::Column { table, .. } => *table,
-                DatabaseOp::Table {
-                    table,
-                    change: TableChange::ReorderColumns { .. },
-                } => *table,
-                _ => {
-                    return Err(PipelineError::Invalid(
-                        "A pipeline has one table; customize its columns and records",
-                    ));
-                }
-            };
-            if table != pipeline.table_id {
-                return Err(PipelineError::NotFound);
-            }
-        }
-        let viewer = Viewer {
-            user_id: actor(&receipt)?,
-            acting_bot,
-        };
-        // A pipeline grant does not grant access to the records it references.
-        // The editor may reference records from any team they can access.
-        if let Some(record_type) = pipeline.record_type {
-            for id in primary_references(&pipeline, record_type, &batch)? {
-                self.access
-                    .generate_entity_access_receipt::<ViewAccessLevel>(
-                        &viewer.user_id,
-                        None,
-                        &id.to_string(),
-                        match record_type {
-                            PipelineRecordType::Company => EntityType::CrmCompany,
-                            PipelineRecordType::Contact => EntityType::CrmContact,
-                        },
-                    )
-                    .await?;
-            }
-        }
-        let guard = self
-            .repo
-            .lock_write(pipeline.id)
+        self.apply_ops_with_activity(receipt, acting_bot, batch, true)
             .await
-            .map_err(storage)?
-            .ok_or(PipelineError::NotFound)?;
-        // Insert defaults come first so they can satisfy a stage's required fields.
-        // The table read for them also serves the stage rules.
-        let mut table = None;
-        if pipeline.commercial_fields.has_system_fields() {
-            let loaded = self.pipeline_table(&pipeline).await?;
-            pipeline.commercial_fields.prepare(&loaded, &mut batch)?;
-            table = Some(loaded);
-        }
-        self.validate_stage_requirements(&pipeline, table, &mut batch)
-            .await?;
-        let attribution = match viewer.acting_bot {
-            Some(bot) => activity::Attribution::delegated(
-                activity::Actor::new_from_bot(bot),
-                viewer.user_id.clone(),
-            ),
-            None => super::auth::activity_attribution(&receipt)?,
-        };
-        self.repo
-            .apply_ops(
-                guard,
-                &*self.databases,
-                &pipeline,
-                viewer,
-                batch,
-                attribution,
-            )
+    }
+
+    async fn apply_import_ops(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        acting_bot: Option<BotId>,
+        batch: OpBatch,
+    ) -> Result<AppliedOps, PipelineError> {
+        self.apply_ops_with_activity(receipt, acting_bot, batch, false)
             .await
     }
 }

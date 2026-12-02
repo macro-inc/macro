@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT company_id FROM crm_domains\n                   WHERE LOWER(domain) = $1 AND company_id > $2\n                   ORDER BY company_id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "company_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1a42cc6e90c708c59a1115c85f3d63c0d20ded1274d396a5630d8a55db793d09"
+}
