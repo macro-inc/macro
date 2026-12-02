@@ -201,6 +201,13 @@ pub trait WorkRegistrationRepo: Clone + Send + Sync + 'static {
         ended_after: DateTime<Utc>,
     ) -> impl Future<Output = Result<Vec<WorkRegistrationState>>> + Send;
 
+    /// Whether `session` has a registration that is active or ended after `ended_after`.
+    fn has_current_registrations(
+        &self,
+        session: AgentSessionId,
+        ended_after: DateTime<Utc>,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
     /// End active registrations of the sessions linked to `github_key` whose linked pull requests
     /// are now all merged or closed. The sessions whose registrations ended.
     fn end_for_finished_pull_requests(
@@ -495,58 +502,70 @@ fn report_of(ended: &[EndedRegistration]) -> WorkRegistrationSweepReport {
     report
 }
 
-/// [`AgentSessionRealtime`] that also tells a session's viewers when its list fields change
-/// (turn state, name, archive, pull request, branch, task), as a Soup patch on the session: their
-/// Soup lists and registered work re-read the row. Log frames change no list field and only pass
-/// through. A session's creation and deletion reach lists from its lifecycle events instead.
+/// [`AgentSessionRealtime`] that also tells viewers of registered work when a session's list
+/// fields change. Log frames change no list field and only pass through.
 ///
 /// The signal runs off the caller's task on tasks tracked by `tasks`: session log writes publish
-/// through here, and must not wait for it.
+/// through here, and a session with no registrations must cost them nothing.
 #[derive(Clone)]
-pub struct SessionListRealtime<Inner, S> {
+pub struct WorkRegistrationRealtime<Inner, R, S> {
     inner: Inner,
+    repo: R,
     signal: S,
     tasks: TaskTracker,
 }
 
-impl<Inner, S> SessionListRealtime<Inner, S> {
-    /// Publish through `inner`, then signal through `signal`.
-    pub fn new(inner: Inner, signal: S, tasks: TaskTracker) -> Self {
+impl<Inner, R, S> WorkRegistrationRealtime<Inner, R, S> {
+    /// Publish through `inner`, then signal through `signal` for sessions `repo` has
+    /// registrations of.
+    pub fn new(inner: Inner, repo: R, signal: S, tasks: TaskTracker) -> Self {
         Self {
             inner,
+            repo,
             signal,
             tasks,
         }
     }
 }
 
-impl<Inner, S: WorkRegistrationSignal> SessionListRealtime<Inner, S> {
-    fn signal_changed(&self, session: AgentSessionId) {
+impl<Inner, R, S> WorkRegistrationRealtime<Inner, R, S>
+where
+    R: WorkRegistrationRepo,
+    S: WorkRegistrationSignal,
+{
+    fn signal_registered(&self, session: AgentSessionId) {
+        let repo = self.repo.clone();
         let signal = self.signal.clone();
-        let span = tracing::info_span!(
-            "agent_session.soup_patch",
-            agent.session.id = %session,
-            outcome = tracing::field::Empty,
-        );
         self.tasks.spawn(
             async move {
-                let outcome = match signal.session_changed(session).await {
-                    Ok(()) => "signalled",
-                    Err(error) => {
-                        tracing::warn!(error = ?error, "failed to signal an agent session change");
-                        "failed"
-                    }
-                };
-                tracing::Span::current().record("outcome", outcome);
+                let ended_after = Utc::now() - ENDED_REPORT_WINDOW;
+                let registered = repo
+                    .has_current_registrations(session, ended_after)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(error = ?error, %session, "failed to look up work registrations");
+                    })
+                    .unwrap_or(false);
+                if !registered {
+                    return;
+                }
+                signal
+                    .session_changed(session)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(error = ?error, %session, "failed to signal a work registration change");
+                    })
+                    .ok();
             }
-            .instrument(span),
+            .in_current_span(),
         );
     }
 }
 
-impl<Inner, S> AgentSessionRealtime for SessionListRealtime<Inner, S>
+impl<Inner, R, S> AgentSessionRealtime for WorkRegistrationRealtime<Inner, R, S>
 where
     Inner: AgentSessionRealtime + Sync,
+    R: WorkRegistrationRepo,
     S: WorkRegistrationSignal,
 {
     fn publish(
@@ -558,7 +577,7 @@ where
 
     async fn publish_updated(&self, session: AgentSessionId) -> std::result::Result<(), Report> {
         let published = self.inner.publish_updated(session).await;
-        self.signal_changed(session);
+        self.signal_registered(session);
         published
     }
 
@@ -567,14 +586,14 @@ where
         session: AgentSessionId,
     ) -> std::result::Result<(), Report> {
         let published = self.inner.publish_turn_updated(session).await;
-        self.signal_changed(session);
+        self.signal_registered(session);
         published
     }
 
     async fn publish_renamed(&self, event: AgentSessionRenamed) -> std::result::Result<(), Report> {
         let session = event.agent_session_id;
         let published = self.inner.publish_renamed(event).await;
-        self.signal_changed(session);
+        self.signal_registered(session);
         published
     }
 

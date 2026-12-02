@@ -1,4 +1,3 @@
-mod agent_session_events;
 mod channel_events;
 mod folder_events;
 mod pull_requests;
@@ -147,7 +146,6 @@ fn subscribes_to_all_existing_soup_source_topics() {
             "macro.initiatives",
             "macro.calls",
             "macro.time_entries",
-            "macro.agent_session_lifecycle",
         ]
     );
 }

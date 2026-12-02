@@ -21,8 +21,6 @@ impl<B: BotFacts + 'static> WarmSessionLifecycle for PgAgentSessionRepo<B> {
             let user = session_owner_user(owner)?;
             let mut transaction = self.pool.begin().await.context("begin warm claim")?;
             // One statement: the snapshot that explains a miss is the one the claim ran against.
-            // A claim is when the session becomes its owner's, so it moves to the top of their
-            // lists instead of sorting where the warm row was prepared.
             let row = sqlx::query!(
                 r#"
                 WITH candidate AS (
@@ -40,7 +38,7 @@ impl<B: BotFacts + 'static> WarmSessionLifecycle for PgAgentSessionRepo<B> {
                         created_at > NOW() - INTERVAL '10 minutes' AS fresh
                     FROM agent_session WHERE id = $1
                 ), claimed AS (
-                    UPDATE agent_session SET visibility = 'listed', for_warming = false, modified_at = NOW()
+                    UPDATE agent_session SET visibility = 'listed', for_warming = false
                     WHERE id = $1 AND owner_id = $2 AND bot_id = $3 AND model = $4
                       AND instructions IS NOT DISTINCT FROM $5
                       AND for_warming AND visibility = 'hidden' AND thread_id IS NULL
@@ -48,10 +46,10 @@ impl<B: BotFacts + 'static> WarmSessionLifecycle for PgAgentSessionRepo<B> {
                       AND status != 'disconnected'
                       AND NOT (status = 'event' AND status_event_name = 'disconnected')
                       AND created_at > NOW() - INTERVAL '10 minutes'
-                    RETURNING modified_at
+                    RETURNING id
                 )
                 SELECT
-                    (SELECT modified_at FROM claimed) AS "claimed_at?",
+                    EXISTS (SELECT 1 FROM claimed) AS "claimed!",
                     candidate.found AS "found?",
                     candidate.warm AS "warm?",
                     candidate.owner_matches AS "owner_matches?",
@@ -80,7 +78,7 @@ impl<B: BotFacts + 'static> WarmSessionLifecycle for PgAgentSessionRepo<B> {
                 (row.live, WarmMissReason::Disconnected),
                 (row.fresh, WarmMissReason::Expired),
             ];
-            let claim = if row.claimed_at.is_some() {
+            let claim = if row.claimed {
                 WarmClaim::Claimed
             } else if row.found.is_none() {
                 WarmClaim::Missed(WarmMissReason::NotFound)
@@ -96,7 +94,6 @@ impl<B: BotFacts + 'static> WarmSessionLifecycle for PgAgentSessionRepo<B> {
                 upsert_user_history(&mut transaction, user.as_ref(), &id.as_uuid())
                     .await
                     .context("record claimed warm session history")?;
-                touch_entity_updated(&mut transaction, id, row.claimed_at).await?;
                 // A warm row has no cause until someone claims it.
                 source::link_source(&mut transaction, id, origin).await?;
             }

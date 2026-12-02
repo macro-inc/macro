@@ -1,5 +1,5 @@
 //! Resolve PR dependencies through the agent-session domain's existing link port, and carry
-//! session list-field and work registration changes to a session's viewers.
+//! work registration changes to a session's viewers.
 use std::sync::Arc;
 
 use crate::domain::models::{Patch, SoupRealtimePatch};
