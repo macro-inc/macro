@@ -1232,8 +1232,10 @@ async fn until_lock_waiter(pool: &PgPool, name: Option<&str>, advisory: Option<i
         r#"
         CREATE OR REPLACE FUNCTION wait_for_lock_waiter(p_name TEXT, p_key BIGINT)
         RETURNS BOOLEAN LANGUAGE plpgsql AS $$
+        DECLARE
+            deadline TIMESTAMPTZ := clock_timestamp() + INTERVAL '20 seconds';
         BEGIN
-            LOOP
+            WHILE clock_timestamp() < deadline LOOP
                 IF EXISTS (
                     SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
                     WHERE NOT l.granted AND a.datname = current_database()
@@ -1244,6 +1246,7 @@ async fn until_lock_waiter(pool: &PgPool, name: Option<&str>, advisory: Option<i
                 END IF;
                 PERFORM pg_sleep(0.005);
             END LOOP;
+            RETURN false;
         END;
         $$;
         "#,
@@ -1617,6 +1620,16 @@ async fn a_run_a_stop_and_a_late_promotion_of_one_sync_all_finish(pool: PgPool) 
         finished = &mut finishing => Some(finished.unwrap()),
         () = until_waiting(&pool, "finish") => None,
     };
+    // A promotion that answered without waiting leaves the wait for it
+    // running in the server; end it, so the test's database can go.
+    sqlx::raw_sql(
+        "SELECT pg_cancel_backend(pid) FROM pg_stat_activity \
+         WHERE datname = current_database() AND pid <> pg_backend_pid() \
+             AND query LIKE 'SELECT wait_for_lock_waiter%'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let_go(holder, 4246).await;
 
     let finished = match finished_early {
