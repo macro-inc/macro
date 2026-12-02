@@ -167,7 +167,7 @@ describe('UserCardDrawer', () => {
     );
   });
 
-  it('copies the email and closes the sheet, which a toast confirms', async () => {
+  it('copies the email and closes the sheet without a toast', async () => {
     const user = userEvent.setup({ skipHover: true });
     render(() => <UserCardDrawer />);
     openJane();
@@ -175,8 +175,8 @@ describe('UserCardDrawer', () => {
     await user.click(screen.getByRole('button', { name: 'Copy email' }));
 
     expect(await navigator.clipboard.readText()).toBe('jane.doe@example.com');
-    expect(mocks.toastSuccess).toHaveBeenCalledWith('Email copied');
     expect(screen.queryByRole('button', { name: 'Copy email' })).toBeNull();
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
   });
 
   it('assigns a task to the tapped person', async () => {
@@ -193,7 +193,7 @@ describe('UserCardDrawer', () => {
     });
   });
 
-  it('waits for the clipboard before confirming and closing', async () => {
+  it('waits for the clipboard before closing', async () => {
     const user = userEvent.setup({ skipHover: true });
     let finishCopy!: () => void;
     vi.spyOn(navigator.clipboard, 'writeText').mockImplementationOnce(
@@ -212,8 +212,8 @@ describe('UserCardDrawer', () => {
     finishCopy();
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Copy email' })).toBeNull();
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Email copied');
     });
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
   });
 
   it('keeps the sheet open and reports a failed clipboard write', async () => {

@@ -1,4 +1,5 @@
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowDown from '@icon/system/regular/arrow-down.svg';
 import ArrowLineDown from '@icon/system/regular/arrow-line-down.svg';
 import ArrowLineUp from '@icon/system/regular/arrow-line-up.svg';
@@ -18,8 +19,7 @@ import SelectionPlus from '@icon/system/regular/selection-plus.svg';
 import SelectionSlash from '@icon/system/regular/selection-slash.svg';
 import Trash from '@icon/system/regular/trash-simple.svg';
 import UploadSimple from '@icon/system/regular/upload-simple.svg';
-import { CopyFeedback } from '@ui';
-import { createCopyState } from '@ui/utils/create-copy-state';
+import { copyFromMenu } from '@ui/utils/announce-copied';
 import {
   type Component,
   type ComponentProps,
@@ -87,29 +87,6 @@ function SheetRow(
       <Show when={local.checked}>
         <Check class="size-5 shrink-0" />
       </Show>
-    </MobileDrawer.Item>
-  );
-}
-
-/**
- * Copy leaves the sheet open and turns its icon into a check once the
- * selection is on the clipboard, as copy actions do in every menu.
- */
-function CopyRow(props: {
-  disabled: boolean;
-  onCopy: () => Promise<boolean>;
-  label?: string;
-}) {
-  const { copy, copied } = createCopyState();
-  return (
-    <MobileDrawer.Item
-      disabled={props.disabled}
-      onClick={() => copy(props.onCopy)}
-    >
-      <CopyFeedback copied={copied()}>
-        <Copy class="size-5 shrink-0" />
-      </CopyFeedback>
-      <span class="min-w-0 flex-1 truncate">{props.label ?? 'Copy'}</span>
     </MobileDrawer.Item>
   );
 }
@@ -267,6 +244,11 @@ export function MobileCanvasActionsSheet(props: {
     props.onClose();
     action();
   };
+  // A copy closes the sheet like any other row: no check, no toast.
+  const copy = (action: () => Promise<boolean>) => () => {
+    fireAndForget(copyFromMenu(action), 'canvas-sheet');
+    props.onClose();
+  };
   return (
     <CanvasSheet
       title="Canvas actions"
@@ -281,7 +263,12 @@ export function MobileCanvasActionsSheet(props: {
           disabled={!props.hasSelection}
           onClick={run(props.onCut)}
         />
-        <CopyRow disabled={!props.hasSelection} onCopy={props.onCopy} />
+        <SheetRow
+          icon={Copy}
+          label="Copy"
+          disabled={!props.hasSelection}
+          onClick={copy(props.onCopy)}
+        />
         <SheetRow icon={Clipboard} label="Paste" onClick={run(props.onPaste)} />
         <SheetRow
           icon={ClipboardText}
@@ -303,10 +290,11 @@ export function MobileCanvasActionsSheet(props: {
       <Show when={props.image}>
         {(image) => (
           <MobileDrawer.Section>
-            <CopyRow
+            <SheetRow
+              icon={Copy}
               label="Copy image"
               disabled={image().disabled}
-              onCopy={() => image().onCopy()}
+              onClick={copy(() => image().onCopy())}
             />
             <SheetRow
               icon={DownloadSimple}

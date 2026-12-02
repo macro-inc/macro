@@ -39,13 +39,11 @@ export type UserCardAction = {
   id: UserCardActionId;
   label: string;
   icon: Component<ComponentProps<'svg'>>;
-  /** Writes to the clipboard: confirm in place instead of dismissing the card. */
-  copies?: boolean;
   /**
-   * What a copy confirms with on a surface that closes after it (the phone
-   * user sheet); the desktop card checks the row in place instead.
+   * Writes to the clipboard: the desktop card checks the row in place; the
+   * phone sheet closes with no toast.
    */
-  copiedMessage?: string;
+  copies?: boolean;
   onSelect: (event: MouseEvent) => void | Promise<void>;
 };
 
@@ -96,14 +94,12 @@ export function useUserCardActions(
   const copyAction = (
     id: UserCardActionId,
     label: string,
-    value: string,
-    copiedMessage: string
+    value: string
   ): UserCardAction => ({
     id,
     label,
     icon: CopyIcon,
     copies: true,
-    copiedMessage,
     onSelect: async (event) => {
       event.stopPropagation();
       try {
@@ -140,14 +136,12 @@ export function useUserCardActions(
     const actions: UserCardAction[] = [];
 
     if (email) {
-      actions.push(
-        copyAction('copy-email', 'Copy email', email, 'Email copied')
-      );
+      actions.push(copyAction('copy-email', 'Copy email', email));
     }
 
     const name = copyableName(displayName, email);
     if (name) {
-      actions.push(copyAction('copy-name', 'Copy name', name, 'Name copied'));
+      actions.push(copyAction('copy-name', 'Copy name', name));
     }
 
     const contact = contactAction();

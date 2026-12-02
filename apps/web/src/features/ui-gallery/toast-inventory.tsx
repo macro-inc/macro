@@ -685,9 +685,9 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     category: 'Clipboard',
     source: 'features/next-soup/actions/make-copy-link-action.ts',
     trigger:
-      'A link is copied where the control disappears: a keyboard shortcut, the command menu, or a menu or sheet that closes.',
+      'A link is copied by a keyboard shortcut or from the command menu.',
     behavior:
-      '4.5 seconds · on-screen copy controls (CopyButton, copy menu rows) turn their icon into a check instead',
+      '4.5 seconds · copy buttons that stay on screen turn their icon into a check instead; copy items in menus close with no toast',
     create: () => ({
       toastType: ToastType.SUCCESS,
       message: t('entityActions.toastLinkCopied'),

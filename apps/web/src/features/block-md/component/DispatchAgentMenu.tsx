@@ -260,8 +260,8 @@ export function useDispatchAgentAction() {
     return generate(blockId, docName, content, threads);
   });
 
-  // Copy is always offered as a copy control (CopyButton, Dropdown.CopyItem,
-  // a SplitFileMenu copy row), which confirms success in place.
+  // Copy is offered as the pill's CopyButton, which checks in place, or as a
+  // menu copy row, which closes; neither toasts on success.
   const executeAction = async (action: AgentAction) => {
     try {
       const prompt = await buildPrompt();

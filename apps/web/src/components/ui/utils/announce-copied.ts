@@ -39,3 +39,20 @@ export function cancelCopiedAnnouncement() {
   clearTimeout(pending);
   pending = undefined;
 }
+
+/**
+ * Runs a copy chosen from a menu or action sheet, which closes on select: no
+ * check and no toast, only the spoken "Copied". The copy helper reports its
+ * own failures. Resolves to whether it copied.
+ */
+export async function copyFromMenu(action: () => unknown): Promise<boolean> {
+  try {
+    const copied = (await action()) !== false;
+    if (copied) announceCopied();
+    else cancelCopiedAnnouncement();
+    return copied;
+  } catch {
+    cancelCopiedAnnouncement();
+    return false;
+  }
+}

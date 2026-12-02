@@ -115,16 +115,16 @@ export default defineDoc({
   demos: [
     {
       id: 'copy',
-      title: 'Copy without dismissing',
+      title: 'Copy from a menu',
       description:
-        'Return the clipboard promise from onCopy. The label stays unchanged and a green check follows successful completion. False and rejection suppress feedback.',
+        'The menu closes on select, with no check and no toast; screen readers hear "Copied" when onCopy resolves to anything but false. The copy helper reports failures.',
       render: CopyDemo,
     },
     {
       id: 'context-copy',
       title: 'Context-menu copy',
       description:
-        'CopyMenuItem uses the same feedback and stays open after copying.',
+        'CopyMenuItem copies and closes the context menu the same way.',
       render: ContextCopyDemo,
     },
     {

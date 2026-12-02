@@ -490,12 +490,7 @@ export function SavedViewListRow(props: {
                   const button = (event.target as HTMLElement).closest(
                     'button'
                   );
-                  if (
-                    button &&
-                    !button.disabled &&
-                    !button.hasAttribute('data-saved-view-copy')
-                  )
-                    setSheet('open', false);
+                  if (button && !button.disabled) setSheet('open', false);
                 }}
               >
                 {props.menu(defer)}

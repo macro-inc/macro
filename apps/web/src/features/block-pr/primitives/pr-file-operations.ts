@@ -10,7 +10,7 @@ import type { PrForeignEntityData } from '../data/queries';
 import { prHtmlUrl } from '../util/prKey';
 import type { PrActions } from './create-pr-actions';
 
-/** Menu copy rows stay open and confirm in place; failures toast. */
+/** Menu copy rows close with no toast; failures toast. */
 async function copyToClipboard(text: string, failure: string) {
   try {
     await navigator.clipboard.writeText(text);

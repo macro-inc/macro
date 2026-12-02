@@ -2,7 +2,7 @@ import { TutorialRow } from '@app/features/video-tutorials';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import Copy from '@icon/system/regular/copy.svg';
-import { Button, CopyButton } from '@ui';
+import { Button, CopyButton, copyFromMenu } from '@ui';
 import {
   createSignal,
   type JSX,
@@ -210,7 +210,11 @@ export function OwnerSettingsSection(props: {
                 link={(item) => capabilities.link(p(), item.slug)}
                 onCopy={(item) =>
                   fireAndForget(
-                    action(() => capabilities.copyLink(p(), item.slug)),
+                    action(async () => {
+                      await copyFromMenu(() =>
+                        capabilities.copyLink(p(), item.slug, { silent: true })
+                      );
+                    }),
                     'scheduling'
                   )
                 }

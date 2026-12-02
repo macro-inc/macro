@@ -16,11 +16,15 @@ const mocks = vi.hoisted(() => ({
   canMute: false,
   settingsMenu: vi.fn<() => object | undefined>(() => undefined),
   titleActions: vi.fn(),
+  copyId: vi.fn(async () => true),
 }));
 
 vi.mock('@app/features/next-soup/actions', () => ({
   makeAddTagAction: mocks.unavailableAction,
-  makeCopyEntityIdAction: mocks.unavailableAction,
+  makeCopyEntityIdAction: () => ({
+    ...mocks.unavailableAction(),
+    executeById: mocks.copyId,
+  }),
   makeCopyLinkAction: mocks.unavailableAction,
   makeCreateReminderAction: mocks.unavailableAction,
   makeFavoriteAction: mocks.unavailableAction,
@@ -184,6 +188,19 @@ describe('SplitFileMenu tools', () => {
 
     expect(mocks.setPicture).toHaveBeenCalledOnce();
     expect(mocks.rename).not.toHaveBeenCalled();
+  });
+
+  it('copies from a touch drawer row and closes the drawer', async () => {
+    const menu = renderMenu();
+    menu.open();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'entityActions.copyId' })
+    );
+
+    expect(mocks.copyId).toHaveBeenCalledWith('channel');
+    // The drawer starts closing at once, without waiting on the clipboard.
+    expect(screen.getByRole('dialog').hasAttribute('data-closing')).toBe(true);
   });
 
   it('lists each tool once in the desktop menu', async () => {

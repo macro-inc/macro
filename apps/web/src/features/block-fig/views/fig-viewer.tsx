@@ -9,6 +9,7 @@ import type { NodeInfo, Rect } from '@core/fig-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Tabs } from '@kobalte/core/tabs';
 import { Telemetry } from '@macro-inc/observability';
+import { copyFromMenu } from '@ui/utils/announce-copied';
 import {
   createEffect,
   createSignal,
@@ -361,20 +362,26 @@ export function FigViewer() {
 
   // ---- export -------------------------------------------------------------
 
-  const copyPng = async () => {
+  /**
+   * Menus pass `silent`: they close on select with no notice. The shortcut
+   * has nothing on screen to confirm it, so it notices.
+   */
+  const copyPng = async (options: { silent?: boolean } = {}) => {
     const id = viewer.selected()[0]?.id;
     if (!id) {
       context.notifyInfo('Select a layer to copy');
-      return;
+      return false;
     }
     try {
       const png = engine.exportPng(viewer.page(), id, 2);
       await navigator.clipboard.write([
         new ClipboardItem({ 'image/png': png }),
       ]);
-      context.notifyInfo('Copied as PNG');
+      if (!options.silent) context.notifyInfo('Copied as PNG');
+      return true;
     } catch {
       context.notifyError('Could not copy the image');
+      return false;
     }
   };
 
@@ -394,15 +401,19 @@ export function FigViewer() {
     };
   };
 
-  /** Figma's "Copy as SVG": the markup as text. */
+  /**
+   * Figma's "Copy as SVG": the markup as text, from the Copy as menu, which
+   * closes on select with no notice.
+   */
   const copySvg = async () => {
     try {
       const out = await selectedSvg();
-      if (!out) return;
+      if (!out) return false;
       await navigator.clipboard.writeText(out.svg);
-      context.notifyInfo('Copied as SVG');
+      return true;
     } catch {
       context.notifyError('Could not copy the SVG');
+      return false;
     }
   };
 
@@ -808,7 +819,15 @@ export function FigViewer() {
     engine,
     editor,
     mac: IS_MAC,
-    run,
+    run: (action) => {
+      // The menu has closed; its copy gives no notice.
+      if (action === 'copy-png')
+        fireAndForget(
+          copyFromMenu(() => copyPng({ silent: true })),
+          'fig-viewer'
+        );
+      else run(action);
+    },
     focus: () => root.focus({ preventScroll: true }),
   });
 
@@ -1436,8 +1455,15 @@ export function FigViewer() {
                       )
                     }
                     preview={handoff.preview}
-                    onCopyPng={() => fireAndForget(copyPng(), 'fig-viewer')}
-                    onCopySvg={() => fireAndForget(copySvg(), 'fig-viewer')}
+                    onCopyPng={() =>
+                      fireAndForget(
+                        copyFromMenu(() => copyPng({ silent: true })),
+                        'fig-viewer'
+                      )
+                    }
+                    onCopySvg={() =>
+                      fireAndForget(copyFromMenu(copySvg), 'fig-viewer')
+                    }
                   />
                 )}
               </Show>

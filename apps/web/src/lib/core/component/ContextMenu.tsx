@@ -10,9 +10,8 @@ import {
   highlightFirstMenuItemOnOpen,
   Layer,
 } from '@ui';
-import { CopyFeedback } from '@ui/components/CopyButton';
 import { Hotkey } from '@ui/components/Hotkey';
-import { createCopyState } from '@ui/utils/create-copy-state';
+import { copyFromMenu } from '@ui/utils/announce-copied';
 import {
   type Component,
   type ComponentProps,
@@ -237,26 +236,17 @@ export function MenuItem(props: MenuItemProps) {
   );
 }
 
-/** Context-menu copy action with unchanged label and persistent focus. */
+/** Context-menu copy action: copies, closes the menu, and shows no check. */
 export type CopyMenuItemProps = Omit<GenericMenuItemProps, 'onClick'> & {
   onCopy: () => void | boolean | Promise<void | boolean>;
 };
 
 export function CopyMenuItem(props: CopyMenuItemProps) {
-  const { copy, copied } = createCopyState();
   return (
     <MenuItem
       {...props}
-      icon={
-        <CopyFeedback copied={copied()}>
-          <MenuItemIcon
-            icon={props.icon ?? CopyIcon}
-            iconClass={props.iconClass}
-          />
-        </CopyFeedback>
-      }
-      closeOnSelect={false}
-      onClick={() => copy(props.onCopy)}
+      icon={props.icon ?? CopyIcon}
+      onClick={() => copyFromMenu(props.onCopy)}
     />
   );
 }
