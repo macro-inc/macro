@@ -26,6 +26,8 @@ export default {
   stepConnectPairing: 'Linking this computer to your account…',
   stepAgent: 'Create your agent',
   stepAgentDone: '@{{handle}} is ready',
+  otherAccount:
+    'This computer is connected to another Macro account. Sign in with that account to run agents here.',
   tryAgain: 'Try again',
   readyTitle: '@{{handle}} is ready',
   readyDescription:

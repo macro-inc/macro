@@ -157,7 +157,12 @@ fn the_watchdog_starts_with_the_migration_and_watches_its_job() {
     assert_eq!(watchdog["if"], migrate["if"]);
     assert_eq!(migrate["name"], MIGRATE_DB_NAME);
     assert_eq!(watchdog["name"], MIGRATION_RUNNER_WATCHDOG_NAME);
-    assert_eq!(watchdog["runs-on"], "namespace-profile-linux-tiny-no-cache");
+    assert_eq!(
+        watchdog["runs-on"],
+        runners::Runner::TinyNoCache
+            .with_environment_priority(input("environment"))
+            .to_string()
+    );
     // It cancels the run, and needs nothing else.
     assert_eq!(
         watchdog["permissions"],

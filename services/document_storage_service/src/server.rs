@@ -1095,13 +1095,21 @@ async fn run_server() -> anyhow::Result<()> {
         }),
         authorization: authorization_state.clone(),
     };
-    // The agent platform supplies the authoritative directory adapter; until it
-    // is composed, every agent call is `invalid_agent` with the flags on.
     let passwords_agent_state = passwords::inbound::agent_router::AgentRouterState {
         service: Arc::new(passwords::domain::agent::service::AgentVaultService {
             vault: passwords_state.service.clone(),
             agents: passwords_repository,
-            directory: Arc::new(passwords::outbound::agent_directory::NoAgents),
+            directory: Arc::new(
+                crate::outbound::agent_directory::AdmittedAgentDirectory::new(
+                    team_agents::domain::admission::AgentAdmission::new(
+                        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(
+                            db.clone(),
+                        ),
+                        hosted_runtimes::outbound::pg::PgComputerAgents::new(db.clone()),
+                        agent_credentials::rollout::PgAgentCreators::new(db.clone()),
+                    ),
+                ),
+            ),
             availability: passwords_agent_availability,
             events: Arc::new(crate::outbound::passwords_access::PasswordAccessDelivery {
                 ingress: notification_ingress_service.clone(),
@@ -2154,6 +2162,24 @@ async fn run_server() -> anyhow::Result<()> {
         contact_reads.clone(),
     );
 
+    // A name typed after a search operator names the people `contactsNamedBy`
+    // would, by the same per-viewer reads, run on the replica search reads.
+    let search_people_names: Arc<dyn search_service::SearchPeopleNames> =
+        Arc::new(search_service::ContactsPeopleNames(Arc::new(
+            contacts::domain::list_reads::FlaggedContactReads::new(
+                Arc::new(contacts::domain::service::ContactsDomainService {
+                    repository: contacts::outbound::repository::DbContactsRepository::new(
+                        readonly_db.clone(),
+                    ),
+                    notifier: None::<contacts::outbound::gateway::ConnectionGatewayNotifier>,
+                }),
+                Arc::new(contacts::outbound::repository::DbContactsRepository::new(
+                    readonly_db.clone(),
+                )),
+                contacts::domain::list_reads::ContactListReads::new(flags.clone()),
+            ),
+        )));
+
     // Directory refreshes follow contacts_invalidation immediately after writes.
     // Keep membership, lists and names on the primary, matching the legacy
     // contacts read. Lists come from the list-aware tables whichever store
@@ -2790,6 +2816,7 @@ async fn run_server() -> anyhow::Result<()> {
             search_service::LanePolicy::DEFAULT,
         )),
         api_key_search_buckets,
+        search_people_names,
         saved_views,
         sync_sessions,
         dictation_state,

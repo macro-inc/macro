@@ -18,7 +18,9 @@ Pipedream, Macro Connect) or tell which one holds a connection.
   `call` decodes the body as text, `call_bytes` keeps it byte for byte for
   downloads, served by Pipedream's proxy only, other sources refuse),
   `ConnectionManagementService` (list, connect, add a server, enable, rename,
-  remove).
+  remove, and `remove_all`: every connection of an account, for closing it;
+  served to internal callers only at `DELETE /internal/connectors/user/{id}`,
+  which authentication_service calls when an agent teammate is removed).
 - `src/domain/resolve.rs`: the pure function that applies the rules (which
   source counts per app and flag, disabled is not connected, one answer per
   app, `slack_v2` is `slack`, a native row is an app only at its overlay URL,

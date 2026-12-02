@@ -59,12 +59,10 @@ describe('readChannelFindQuery', () => {
     }
   });
 
-  it('leaves a bare name and Mail’s operators as words, as the Search view reads them', () => {
-    expect(read('from:ana budget')).toEqual({
-      kind: 'search',
-      words: 'from:ana budget',
-      senderIds: [],
-    });
+  it('leaves Mail’s operators as words, as the Search view reads them', () => {
+    // A person's name names no one here yet: find in a channel reads people
+    // by address or `me`.
+    expect(read('from:ana budget')).toEqual({ kind: 'nothing' });
     expect(read('subject:launch')).toEqual({
       kind: 'search',
       words: 'subject:launch',

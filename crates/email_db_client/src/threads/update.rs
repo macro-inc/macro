@@ -4,34 +4,6 @@ mod test;
 use item_filters::ast::email::AttachmentKind;
 use sqlx::types::Uuid;
 
-// updates a thread's archived status to the passed boolean without performing checks
-#[tracing::instrument(skip(conn), err)]
-pub async fn update_inbox_visible_status(
-    conn: &mut sqlx::PgConnection,
-    thread_id: Uuid,
-    link_id: Uuid,
-    inbox_visible: bool,
-) -> anyhow::Result<()> {
-    sqlx::query!(
-        r#"
-        UPDATE email_threads
-        SET
-            inbox_visible = $1,
-            updated_at = NOW()
-        WHERE
-            id = $2 AND
-            link_id = $3
-        "#,
-        inbox_visible,
-        thread_id,
-        link_id,
-    )
-    .execute(conn)
-    .await?;
-
-    Ok(())
-}
-
 #[tracing::instrument(skip(executor), err)]
 pub async fn update_thread_read_status<'e, E>(
     executor: E,
@@ -450,7 +422,7 @@ pub async fn recompute_thread_metadata(
             FROM email_messages m JOIN email_message_mailbox_facts f ON f.id = m.id
             WHERE m.thread_id = $1 AND m.link_id = $2 AND f.is_present
         ), aggregate AS (
-            SELECT COALESCE(bool_or(in_inbox AND NOT in_sent),false) AS mailbox_visible,
+            SELECT COALESCE(bool_or(in_inbox AND NOT in_sent AND NOT in_trash AND NOT in_junk),false) AS mailbox_visible,
                 COALESCE(bool_or(macro_draft),false) AS has_macro_draft,
                 COALESCE(bool_or(in_inbox AND NOT in_trash AND NOT in_junk),false) AS has_inbox,
                 COALESCE(bool_and(is_read),true) AS is_read,

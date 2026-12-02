@@ -148,6 +148,34 @@ fn is_and_has_operators_set_thread_states_and_stack() {
 }
 
 #[test]
+fn has_attachments_reads_as_has_attachment() {
+    let query = read("has:attachments budget");
+
+    assert_eq!(query.terms, ["budget"]);
+    assert_eq!(query.filters.has_attachment, Some(true));
+    assert_eq!(read("-has:attachments").filters.has_attachment, Some(false));
+}
+
+#[test]
+fn trash_and_spam_match_nothing_and_leaving_them_out_changes_nothing() {
+    for typed in ["in:trash budget", "in:Spam"] {
+        let query = read(typed);
+        assert!(
+            query.contradiction,
+            "{typed} searches a folder the index never holds"
+        );
+        assert_eq!(query.operators, 1, "{typed}");
+        assert!(query.filters.label_names.is_empty(), "{typed} is no label");
+    }
+
+    let left_out = read("-in:trash budget");
+    assert!(!left_out.contradiction);
+    assert_eq!(left_out.terms, ["budget"]);
+    assert_eq!(left_out.operators, 1);
+    assert!(left_out.filters.label_names.is_empty());
+}
+
+#[test]
 fn negated_states_flip() {
     let query = read("-is:unread -is:starred -has:attachment -is:shared");
 

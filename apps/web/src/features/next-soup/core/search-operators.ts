@@ -35,8 +35,9 @@ export const SEARCH_OPERATOR_TYPES = [
 
 export type SearchOperatorType = (typeof SEARCH_OPERATOR_TYPES)[number];
 
-/** The kind each name `type:` takes names: its name, its plural, or the
- * Search view's name for it. */
+/** The kind each name `type:` takes names: its name, its plural, the Search
+ * view's name for it, or what people call its items (calendar events and
+ * meetings). */
 const TYPE_NAMES = new Map<string, SearchOperatorType>([
   ['task', 'task'],
   ['tasks', 'task'],
@@ -57,7 +58,25 @@ const TYPE_NAMES = new Map<string, SearchOperatorType>([
   ['agents', 'agent'],
   ['calendar', 'calendar'],
   ['calendars', 'calendar'],
+  ['event', 'calendar'],
+  ['events', 'calendar'],
+  ['meeting', 'calendar'],
+  ['meetings', 'calendar'],
 ]);
+
+/** The kind a name `type:` takes names, in any case. */
+export function searchOperatorTypeNamed(
+  name: string
+): SearchOperatorType | undefined {
+  return TYPE_NAMES.get(name.toLowerCase());
+}
+
+/** The names `type:` takes for `type`, its own first. */
+export function searchOperatorTypeNames(type: SearchOperatorType): string[] {
+  return [...TYPE_NAMES].flatMap(([name, named]) =>
+    named === type ? [name] : []
+  );
+}
 
 /**
  * The file types `type:` names, as Drive's file type filter groups them, in
@@ -158,7 +177,11 @@ export type SearchOperatorScope = {
 };
 
 /** `me`, or the user an address names. */
-export type SearchOperatorPerson = { me: true } | { me: false; userId: string };
+export type SearchOperatorPerson =
+  | { me: true }
+  | { me: false; userId: string }
+  /** A name, lowercased: the people it names in the caller's directory. */
+  | { me: false; name: string };
 
 /** A tag, by the ids of its option and of the tag set holding it. */
 export type SearchOperatorTag = { propertyId: string; optionId: string };
@@ -356,10 +379,58 @@ const ADDRESS = new RegExp(`^${ATOM}(?:\\.${ATOM})*@${LABEL}(?:\\.${LABEL})+$`);
 /** Something, `@`, something: the address `inbox:` takes. */
 const INBOX_ADDRESS = /^[^@\s]+@[^@\s]+$/;
 
+/** A letter or a digit, as the search service tells a name. */
+const LETTER_OR_DIGIT = /[\p{Alphabetic}\p{N}]/u;
+
+/** `me`, an address, or a name (a letter or digit and no `@`). */
 function person(value: string): SearchOperatorPerson | undefined {
   if (value === 'me') return { me: true };
+  if (!value.includes('@'))
+    return LETTER_OR_DIGIT.test(value) ? { me: false, name: value } : undefined;
   if (!ADDRESS.test(value)) return undefined;
   return { me: false, userId: `macro|${value}` };
+}
+
+/**
+ * Most distinct people's names one search resolves, as the search service
+ * caps them (`MAX_PERSON_NAMES`): each reads the person's whole directory.
+ */
+export const MAX_PERSON_NAMES = 5;
+
+/**
+ * The names of people `text` gives after `from:`, `assignee:` or `author:`,
+ * lowercased, each once, at most `MAX_PERSON_NAMES`, for a lookup to resolve:
+ * only for operators alone, which list through the client's feed. Beside a
+ * word the search service resolves them itself. `known` names the tags and
+ * channels read whole when typed across words, as the filters read them.
+ */
+export function searchOperatorPersonNames(
+  text: string,
+  known?: SearchOperatorKnownNames
+): string[] {
+  const { read } = searchQueryParts(text, [], undefined, known);
+  if (read.terms.length > 0) return [];
+  return distinctPersonNames(read).slice(0, MAX_PERSON_NAMES);
+}
+
+/** The names of people `read` gives after a person operator, each once. */
+export function distinctPersonNames(read: SearchOperators): string[] {
+  const names = read.groups.flatMap((group) =>
+    group.values.flatMap((value) =>
+      value.kind === 'person' && 'name' in value.person
+        ? [value.person.name]
+        : []
+    )
+  );
+  return [...new Set(names)];
+}
+
+/**
+ * Whether `read` names more people by name than the search service resolves
+ * (`MAX_PERSON_NAMES` distinct names), a search it refuses.
+ */
+export function namesTooManyPeople(read: SearchOperators): boolean {
+  return distinctPersonNames(read).length > MAX_PERSON_NAMES;
 }
 
 /** The words people use for task statuses, by the status each names. */
@@ -581,7 +652,7 @@ export function searchOperatorLabel(
  * by its From and one name without a `#` by its label, but neither of two
  * joined by `OR`.
  */
-function reachesEmail(group: SearchOperatorGroup): boolean {
+export function reachesEmail(group: SearchOperatorGroup): boolean {
   if (group.name === 'from') return group.values.length === 1;
   if (group.name === 'in') return searchOperatorLabel(group) !== undefined;
   return false;
@@ -823,13 +894,14 @@ const NAME_OPERATOR = /^(tag:|in:#)(.+)$/i;
  * writes it, so the service reads it whole. A name the field doesn't know
  * (yet: its lists may still be loading) keeps today's reading.
  */
-function joinKnownNames(
+export function joinKnownNames(
   text: string,
   tokens: QueryToken[],
   known: SearchOperatorKnownNames | undefined,
-  bound: ReadonlySet<string>
+  bindings: readonly SearchOperatorBinding[]
 ): QueryToken[] {
   if (!known) return tokens;
+  const bound = new Set(boundTerms(bindings).keys());
   const plain = (token: QueryToken | undefined, after: QueryToken) =>
     token !== undefined &&
     token.token === token.term &&
@@ -979,7 +1051,7 @@ function readQuery(
     text,
     finishedTokens(text, bindings),
     known,
-    new Set(boundTerms(bindings).keys())
+    bindings
   );
   const first = read(all);
   if (!first.searchesEmail) return first;

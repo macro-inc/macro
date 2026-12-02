@@ -165,6 +165,50 @@ it('hands a host the keys no suggestion row takes', async () => {
   expect(keys.escape).toHaveBeenCalledTimes(1);
 });
 
+// ArrowDown past the field lands on the first result, as Mail's field does;
+// with no result to land on, the key stays in the field and the caret with it.
+it.each([true, false])(
+  'hands ArrowDown to the results, or keeps it with none (a result: %s)',
+  async (landed) => {
+    const focusResults = vi.fn(() => landed);
+    await mountField({ label: 'Search', focusResults }, 'birds');
+    const root = screen.getByRole('textbox', { name: 'Search' });
+
+    const event = press({ key: 'ArrowDown' });
+
+    expect(focusResults).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+    if (!landed) expect(document.activeElement).toBe(root);
+  }
+);
+
+it('leaves Cmd or Ctrl with ArrowDown to the field', async () => {
+  const focusResults = vi.fn(() => true);
+  await mountField({ label: 'Search', focusResults }, 'birds');
+
+  press({ key: 'ArrowDown', metaKey: true });
+  press({ key: 'ArrowDown', ctrlKey: true });
+
+  expect(focusResults).not.toHaveBeenCalled();
+});
+
+it('keeps the suggestions open when ArrowDown past them finds no result', async () => {
+  const focusResults = vi.fn(() => false);
+  await mountField(
+    { operators: true, label: 'Search', focusResults },
+    'status:in'
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(2));
+
+  press({ key: 'ArrowDown' });
+  press({ key: 'ArrowDown' });
+  const past = press({ key: 'ArrowDown' });
+
+  expect(focusResults).toHaveBeenCalledOnce();
+  expect(past.defaultPrevented).toBe(true);
+  expect(screen.getAllByRole('option').length).toBe(2);
+});
+
 // An arrow that moves the highlighted row is the list's: the browser must not
 // also move the cursor to the field's end or start.
 it('moves the highlighted suggestion and leaves the cursor in the Search field', async () => {

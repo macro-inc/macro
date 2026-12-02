@@ -162,6 +162,14 @@ export type Injected = {
   readonly filled: number;
   /** The widget's own callback: run, threw, named but not found, or none named. */
   readonly callback: 'ran' | 'threw' | 'missing' | 'none';
+  /**
+   * Where the callback was looked for: the widget's `data-callback`, or
+   * reCAPTCHA's own config for a widget rendered from script; `none` when
+   * neither applies (a v3 or Turnstile widget with no `data-callback`).
+   */
+  readonly callbackFrom: 'dataCallback' | 'config' | 'none';
+  /** Distinct callbacks found there for this site key. */
+  readonly callbacksFound: number;
   /** reCAPTCHA v3: `grecaptcha.execute` now answers with the token. */
   readonly executeAnswered: boolean;
 };
@@ -315,22 +323,40 @@ export const injectToken = (
         return found;
       };
 
+      const callbackFrom =
+        callback !== null
+          ? ('dataCallback' as const)
+          : v2
+            ? ('config' as const)
+            : ('none' as const);
       const callbacks =
-        callback !== null ? [named(callback)] : v2 ? rendered() : [];
-      if (callbacks.length === 0)
-        return {
-          filled,
-          callback:
-            callback === null ? ('none' as const) : ('missing' as const),
-          executeAnswered,
-        };
+        callbackFrom === 'dataCallback'
+          ? [named(callback as string)]
+          : callbackFrom === 'config'
+            ? rendered()
+            : [];
       // One widget's callback runs once, even if reCAPTCHA keeps it twice.
-      const called = new Set<unknown>();
+      const functions = new Map<unknown, unknown>();
+      for (const { holder, run } of callbacks)
+        if (typeof run === 'function' && !functions.has(run))
+          functions.set(run, holder);
+      const found = {
+        filled,
+        executeAnswered,
+        callbackFrom,
+        callbacksFound: functions.size,
+      };
+      if (functions.size === 0)
+        return {
+          ...found,
+          callback:
+            callbackFrom === 'dataCallback'
+              ? ('missing' as const)
+              : ('none' as const),
+        };
       let ran = false;
       let threw = false;
-      for (const { holder, run } of callbacks) {
-        if (typeof run !== 'function' || called.has(run)) continue;
-        called.add(run);
+      for (const [run, holder] of functions) {
         try {
           (run as (this: unknown, token: string) => unknown).call(
             holder,
@@ -341,9 +367,14 @@ export const injectToken = (
           threw = true;
         }
       }
-      if (ran) return { filled, callback: 'ran' as const, executeAnswered };
-      if (threw) return { filled, callback: 'threw' as const, executeAnswered };
-      return { filled, callback: 'missing' as const, executeAnswered };
+      return {
+        ...found,
+        callback: ran
+          ? ('ran' as const)
+          : threw
+            ? ('threw' as const)
+            : ('missing' as const),
+      };
     },
     {
       names: responseFields[challenge.kind],
