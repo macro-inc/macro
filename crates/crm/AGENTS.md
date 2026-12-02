@@ -600,7 +600,10 @@ tools/HTTP/GraphQL surfaces over them.
   an admin's removal stops a still-sharing mailbox first (`stopped_by_admin`
   in its sharing history and a notice to its owner). Removed rows are deleted
   with a JSON copy in `crm_removed_records`; a restore re-inserts them under
-  their own ids and skips any whose domain or address CRM has again. Nothing
+  their own ids and skips any whose domain or address CRM has again; skipped
+  ones leave the Trash with the rest. A restore matches rows against arrays
+  as large as the removal, so its transaction forces custom plans (a generic
+  plan searched each array once per row: minutes for 100,000 people). Nothing
   touches `crm_blocked_domains`. `crm_trash::purge_expired_removals` (the
   `trash_purge` feature, sqlx only) is what `deleted_item_poller` runs after
   30 days.

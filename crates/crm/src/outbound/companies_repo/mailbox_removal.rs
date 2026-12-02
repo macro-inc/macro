@@ -762,6 +762,17 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(db)?;
+        // A restore matches each removed row against arrays of up to the
+        // whole removal. A generic plan, which a pooled connection can switch
+        // to after five runs, searches such an array once per row (minutes
+        // for 100,000 people); a custom plan hashes it.
+        sqlx::query!(
+            r#"SELECT set_config('statement_timeout', '60s', true) AS "statement_timeout",
+                      set_config('plan_cache_mode', 'force_custom_plan', true) AS "plan_cache_mode""#
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db)?;
         Self::lock_email_privacy(&mut tx, scope.team_id, true).await?;
         let removal = sqlx::query!(
             r#"SELECT removed_by FROM crm_record_removals WHERE id = $1 AND team_id = $2 FOR UPDATE"#,
@@ -792,19 +803,19 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             .chain(&plan.skipped_contacts)
             .copied()
             .collect();
-        let remaining = sqlx::query!(
-            r#"WITH gone AS (
-                   DELETE FROM crm_removed_records WHERE removal_id = $1 AND record_id = ANY($2)
-                   RETURNING record_type
-               ),
-               left_over AS (
-                   SELECT count(*) FILTER (WHERE record_type = 'company') AS companies,
-                          count(*) FILTER (WHERE record_type = 'contact') AS contacts
-                   FROM crm_removed_records WHERE removal_id = $1 AND NOT (record_id = ANY($2))
-               )
-               SELECT companies AS "companies!", contacts AS "contacts!" FROM left_over"#,
+        sqlx::query!(
+            "DELETE FROM crm_removed_records WHERE removal_id = $1 AND record_id = ANY($2)",
             removal_id,
             &done,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+        let remaining = sqlx::query!(
+            r#"SELECT count(*) FILTER (WHERE record_type = 'company') AS "companies!",
+                      count(*) FILTER (WHERE record_type = 'contact') AS "contacts!"
+               FROM crm_removed_records WHERE removal_id = $1"#,
+            removal_id,
         )
         .fetch_one(&mut *tx)
         .await
