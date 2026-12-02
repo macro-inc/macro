@@ -891,10 +891,11 @@ embedded one under the same rules, without the toast. No
 reload hold may be set, focus may not be in a text field with text in it, and
 Restart to update may not be preparing. It tries when the download finishes,
 when the last hold is released, when focus leaves a field or the window, when
-the window is hidden, and once input has stopped for 60 seconds. It first
-saves registered editors and local query persistence, as Restart to update
-does, giving up after 15 seconds; if the person came back meanwhile it waits
-for the next quiet moment. The document the reload opens shows a "Page reloaded to start latest
+text in a field changes, when the window is hidden, and once input has
+stopped for 60 seconds. It first saves registered editors and local query
+persistence, as Restart to update does, giving up after 15 seconds; if the
+person came back meanwhile it waits for the next quiet moment, and after any
+input during the save it saves again before applying. The document the reload opens shows a "Page reloaded to start latest
 version of Macro." toast, once the updater acknowledges it loaded the new
 bundle (`ack_bundle_update_reload`) and the page that applied it left its
 marker in session storage; an update applied at launch shows nothing. The
@@ -903,7 +904,8 @@ sees becomes a PostHog `native_bundle_check` event and a `native.bundle.check`
 span (`src/observability/native-bundle-check.ts`) with its trigger
 (`startup`, `timer`, `wake`, `focus`, or `other` for Settings and Restart
 staging), outcome, and whether it downloaded; `partial` marks a startup check
-the page saw only after it began.
+the page saw only after it began. A check the updater refused to start is
+reported as `failed` with the trigger the page asked for.
 
 ## Desktop native updates
 
