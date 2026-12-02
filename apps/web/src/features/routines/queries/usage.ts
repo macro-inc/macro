@@ -1,5 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { throwOnErr } from '@core/util/result';
+import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { useAiBillingSummaryQuery } from '@queries/auth/ai-billing';
 import { scheduledActionClient } from '@service-scheduled-action/client';
 import type {
@@ -32,6 +32,13 @@ type PendingRun = {
   resolve: (usage: RunUsage) => void;
   reject: (error: Error) => void;
 };
+
+/** A read that answered without the run, typed as a service error (FE-37). */
+function unavailable(message: string): ThrownResultError {
+  return new ThrownResultError([
+    { name: 'RunUsageUnavailable', code: 'RUN_USAGE_UNAVAILABLE', message },
+  ]);
+}
 
 function runKey(key: RunKey) {
   return `${key.scheduleId}:${key.runId}`;
@@ -76,19 +83,27 @@ class RunUsageLoader {
     );
   }
 
+  // Every reader of these runs settles, whatever the request does: the
+  // batcher swallows a throw, which would leave their queries pending.
   private async readSchedule(scheduleId: string, runIds: string[]) {
-    const result = await scheduledActionClient.getRunUsage({
-      scheduleId,
-      runIds,
-    });
-    const usage = result.isOk()
-      ? new Map(result.value.map((run) => [run.runId, run]))
-      : undefined;
-    for (const runId of runIds) {
-      const run = usage?.get(runId);
-      for (const request of this.take({ scheduleId, runId })) {
-        if (run) request.resolve(run);
-        else request.reject(new Error('Run usage unavailable'));
+    let usage = new Map<string, RunUsage>();
+    let failure: ThrownResultError = unavailable('Run usage unavailable');
+    try {
+      const result = await scheduledActionClient.getRunUsage({
+        scheduleId,
+        runIds,
+      });
+      if (result.isErr()) failure = new ThrownResultError(result.error);
+      else if (!Array.isArray(result.value))
+        failure = unavailable('Run usage response is not a list');
+      else usage = new Map(result.value.map((run) => [run.runId, run]));
+    } finally {
+      for (const runId of runIds) {
+        const run = usage.get(runId);
+        for (const request of this.take({ scheduleId, runId })) {
+          if (run) request.resolve(run);
+          else request.reject(failure);
+        }
       }
     }
   }

@@ -4,7 +4,8 @@ import type {
 } from '@service-scheduled-action/generated/schemas';
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
-import { ok } from 'neverthrow';
+import { ThrownResultError } from '@core/util/result';
+import { err, ok } from 'neverthrow';
 import { type Accessor, createSignal, type Setter } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -143,6 +144,89 @@ describe('a routine’s usage summary read', () => {
       expect.objectContaining({
         params: expect.objectContaining({ from: PERIOD_START }),
       })
+    );
+  });
+});
+
+function readRuns(runIds: string[]): Accessor<UsageRead<unknown>>[] {
+  const reads: Accessor<UsageRead<unknown>>[] = [];
+  render(() => (
+    <QueryClientProvider client={client}>
+      {(() => {
+        const usage = createRoutineUsage(() => 'routine-1');
+        for (const runId of runIds) reads.push(usage.run(() => runId));
+        return null;
+      })()}
+    </QueryClientProvider>
+  ));
+  return reads;
+}
+
+function failureOf(id: string) {
+  const query = client.getQueryCache().findAll().find((each) =>
+    JSON.stringify(each.queryKey).includes(id)
+  );
+  return query?.state.error;
+}
+
+describe('a run’s usage read', () => {
+  it('reads every run of a moment in one request', async () => {
+    mocks.getRunUsage.mockImplementation(
+      async ({ runIds }: { runIds: string[] }) =>
+        ok(
+          runIds.map((runId) => ({
+            runId,
+            total: spent(1),
+            followUp: NO_USAGE,
+            parts: [],
+            partial: false,
+          }))
+        )
+    );
+    const reads = readRuns(['run-a', 'run-b']);
+    await waitFor(() =>
+      expect(reads.map((read) => read().status)).toEqual(['ready', 'ready'])
+    );
+    expect(mocks.getRunUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it('settles every run when the answer is not a list', async () => {
+    mocks.getRunUsage.mockResolvedValue(ok(undefined));
+    const reads = readRuns(['run-a', 'run-b']);
+    await waitFor(() =>
+      expect(reads.map((read) => read().status)).toEqual([
+        'unavailable',
+        'unavailable',
+      ]),
+      // A failed read is tried once more.
+      { timeout: 4000 }
+    );
+    expect(failureOf('run-a')).toBeInstanceOf(ThrownResultError);
+  });
+
+  it('keeps the service’s error codes on a failed read', async () => {
+    mocks.getRunUsage.mockResolvedValue(
+      err([{ name: 'Error', code: 'FORBIDDEN', message: 'Not yours' }])
+    );
+    const [read] = readRuns(['run-a']);
+    await waitFor(() => expect(read?.().status).toBe('unavailable'), {
+      timeout: 4000,
+    });
+    const failure = failureOf('run-a');
+    expect(failure).toBeInstanceOf(ThrownResultError);
+    expect((failure as ThrownResultError).errors[0]?.code).toBe('FORBIDDEN');
+  });
+
+  it('settles every run when the request throws', async () => {
+    mocks.getRunUsage.mockRejectedValue(new Error('offline'));
+    const reads = readRuns(['run-a', 'run-b']);
+    await waitFor(() =>
+      expect(reads.map((read) => read().status)).toEqual([
+        'unavailable',
+        'unavailable',
+      ]),
+      // A failed read is tried once more.
+      { timeout: 4000 }
     );
   });
 });
