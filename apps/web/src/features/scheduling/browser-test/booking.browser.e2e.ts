@@ -241,9 +241,9 @@ test('a person without a calendar sees the same prompt on Availability and Booki
     page.getByRole('heading', { name: 'Connect your calendar' })
   ).toBeVisible();
   await expect(page.getByText('Set your working hours')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'New schedule' })).toHaveCount(
-    0
-  );
+  await expect(
+    page.getByText('Create a schedule to start accepting bookings.')
+  ).toHaveCount(0);
   await capture(page, 'connect-calendar-availability');
 
   await tabs.getByRole('button', { name: 'Booking page' }).click();

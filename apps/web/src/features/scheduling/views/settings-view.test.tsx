@@ -837,7 +837,9 @@ it('points Availability and Booking page at connecting a calendar too', () => {
     screen.getByRole('heading', { name: 'Connect your calendar' })
   ).toBeTruthy();
   expect(screen.queryByText('Set your working hours')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'New schedule' })).toBeNull();
+  expect(
+    screen.queryByText('Create a schedule to start accepting bookings.')
+  ).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Connect calendar' }));
   expect(connectCalendar).toHaveBeenCalledOnce();
 
@@ -858,6 +860,11 @@ it('keeps a saved booking page’s tabs after its calendars are gone', () => {
     canTakeBookings: false,
     saved: true,
   });
+  setSearch({ tab: 'availability' });
+  expect(
+    screen.queryByRole('heading', { name: 'Connect your calendar' })
+  ).toBeNull();
+  expect(screen.getByRole('button', { name: 'Search schedules' })).toBeTruthy();
   setSearch({ tab: 'page' });
   expect(
     screen.queryByRole('heading', { name: 'Connect your calendar' })
