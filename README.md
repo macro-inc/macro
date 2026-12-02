@@ -1,6 +1,6 @@
 <div align="center">
   <a target="_blank" href="https://macro.com">
-    <img width="2400" height="1350" alt="Macro, the unified workspace for your team: Home lists email, channels, tasks and agent sessions, beside Macro answering what needs you today with cards for the email, the plan and the channel" src=".github/readme/header.png" />
+    <img width="2400" height="1350" alt="Macro, the unified workspace for your team: Home lists email, channels, tasks and agent sessions beside the agent composer, today's calendar and your top priorities" src=".github/readme/header.png" />
   </a>
 
   <br />
