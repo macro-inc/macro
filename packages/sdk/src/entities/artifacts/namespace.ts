@@ -1,6 +1,11 @@
+import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Project } from '../projects/project';
-import { Artifact, type ArtifactPageOptions } from './artifact';
+import {
+  Artifact,
+  type ArtifactGalleryEntry,
+  type ArtifactPageOptions,
+} from './artifact';
 
 /**
  * Artifacts: HTML pages you write and publish as Macro items, with their CSS,
@@ -126,6 +131,12 @@ import { Artifact, type ArtifactPageOptions } from './artifact';
  * routine runs, as its owner, at most once per `gapSeconds` (300 by
  * default), only after the owner approves it, and the page passes it
  * nothing.
+ *
+ * Before writing a page from scratch, look in the team gallery
+ * (`gallery()`) for one that already does most of the job, and `remix()` it:
+ * the remix is the user's own, private, with the original's files and an
+ * empty copy of its database. Listing an artifact in the gallery shares it
+ * with the owner's team, so only its owner does that, in Macro.
  */
 export class ArtifactNamespace {
   constructor(private readonly client: MacroClient) {}
@@ -150,5 +161,16 @@ export class ArtifactNamespace {
     },
   ): Promise<Artifact> {
     return Artifact.create(this.client, opts);
+  }
+
+  /**
+   * The team gallery: artifacts teammates listed for the team to open and
+   * remix, most recently saved first. Remix one with `entry.artifact.remix()`.
+   *
+   * @readonly
+   */
+  async gallery(): Promise<ArtifactGalleryEntry[]> {
+    const { artifacts } = unwrap(await this.client.storage.getArtifactGallery());
+    return artifacts.map((entry) => Artifact.fromGalleryEntry(this.client, entry));
   }
 }

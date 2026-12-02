@@ -1640,6 +1640,56 @@ export type ArtifactFilesResponse = {
 };
 
 /**
+ * One artifact in the team gallery.
+ */
+export type ArtifactGalleryEntryResponse = {
+    /**
+     * The version it serves.
+     */
+    currentVersion: U32;
+    /**
+     * The artifact document.
+     */
+    documentId: string;
+    /**
+     * Its name.
+     */
+    name: string;
+    /**
+     * Its owner's user id.
+     */
+    ownerId: string;
+    /**
+     * How many artifacts were remixed from it.
+     */
+    remixCount: number;
+    /**
+     * When that version was saved.
+     */
+    updatedAt: string;
+};
+
+/**
+ * Whether an artifact is listed in its team's gallery.
+ */
+export type ArtifactGalleryListing = {
+    /**
+     * It is listed.
+     */
+    listed: boolean;
+};
+
+/**
+ * `GET /artifacts/gallery`.
+ */
+export type ArtifactGalleryResponse = {
+    /**
+     * Most recently saved first.
+     */
+    artifacts: Array<ArtifactGalleryEntryResponse>;
+};
+
+/**
  * The page a save describes.
  */
 export type ArtifactPageRequest = {
@@ -1738,6 +1788,20 @@ export type ArtifactRefreshDeclaration = {
 };
 
 /**
+ * The artifact and version a remix was copied from.
+ */
+export type ArtifactRemixOriginResponse = {
+    /**
+     * The artifact it was copied from; `null` once that one is deleted.
+     */
+    documentId: string | null;
+    /**
+     * The version copied.
+     */
+    version: U32;
+};
+
+/**
  * What a team admin decides about an artifact's open reports.
  */
 export type ArtifactReportDecision = 'take_down' | 'dismiss';
@@ -1804,6 +1868,7 @@ export type ArtifactResponse = {
      * Its name.
      */
     name: string;
+    remixedFrom: null | ArtifactRemixOriginResponse;
 };
 
 /**
@@ -19829,6 +19894,16 @@ export type RegisterUploads = {
 };
 
 /**
+ * `POST /artifacts/{document_id}/remix`.
+ */
+export type RemixArtifactRequest = {
+    /**
+     * The new artifact's name; "<name> remix" when omitted.
+     */
+    name?: string | null;
+};
+
+/**
  * Entries to delete; their companies and contacts stay in the CRM.
  */
 export type RemoveEntriesRequest = {
@@ -27606,6 +27681,25 @@ export type ListArtifactsExposingDatabaseResponses = {
 
 export type ListArtifactsExposingDatabaseResponse = ListArtifactsExposingDatabaseResponses[keyof ListArtifactsExposingDatabaseResponses];
 
+export type GetArtifactGalleryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/artifacts/gallery';
+};
+
+export type GetArtifactGalleryErrors = {
+    401: ErrorResponse;
+};
+
+export type GetArtifactGalleryError = GetArtifactGalleryErrors[keyof GetArtifactGalleryErrors];
+
+export type GetArtifactGalleryResponses = {
+    200: ArtifactGalleryResponse;
+};
+
+export type GetArtifactGalleryResponse = GetArtifactGalleryResponses[keyof GetArtifactGalleryResponses];
+
 export type ListArtifactRailPinsData = {
     body?: never;
     path?: never;
@@ -27882,6 +27976,62 @@ export type ApplyArtifactDatabaseOpsResponses = {
 };
 
 export type ApplyArtifactDatabaseOpsResponse = ApplyArtifactDatabaseOpsResponses[keyof ApplyArtifactDatabaseOpsResponses];
+
+export type GetArtifactGalleryListingData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/gallery';
+};
+
+export type GetArtifactGalleryListingErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type GetArtifactGalleryListingError = GetArtifactGalleryListingErrors[keyof GetArtifactGalleryListingErrors];
+
+export type GetArtifactGalleryListingResponses = {
+    200: ArtifactGalleryListing;
+};
+
+export type GetArtifactGalleryListingResponse = GetArtifactGalleryListingResponses[keyof GetArtifactGalleryListingResponses];
+
+export type SetArtifactGalleryListingData = {
+    body: ArtifactGalleryListing;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/gallery';
+};
+
+export type SetArtifactGalleryListingErrors = {
+    /**
+     * The owner is not on a team
+     */
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type SetArtifactGalleryListingError = SetArtifactGalleryListingErrors[keyof SetArtifactGalleryListingErrors];
+
+export type SetArtifactGalleryListingResponses = {
+    200: ArtifactGalleryListing;
+};
+
+export type SetArtifactGalleryListingResponse = SetArtifactGalleryListingResponses[keyof SetArtifactGalleryListingResponses];
 
 export type UnpinArtifactFromRailData = {
     body?: never;
@@ -28212,6 +28362,33 @@ export type RevokeArtifactRefreshResponses = {
 };
 
 export type RevokeArtifactRefreshResponse = RevokeArtifactRefreshResponses[keyof RevokeArtifactRefreshResponses];
+
+export type RemixArtifactData = {
+    body: RemixArtifactRequest;
+    path: {
+        /**
+         * The artifact to remix
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/remix';
+};
+
+export type RemixArtifactErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RemixArtifactError = RemixArtifactErrors[keyof RemixArtifactErrors];
+
+export type RemixArtifactResponses = {
+    201: ArtifactResponse;
+};
+
+export type RemixArtifactResponse = RemixArtifactResponses[keyof RemixArtifactResponses];
 
 export type ReportArtifactData = {
     body: ReportArtifactRequest;

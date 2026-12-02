@@ -1,6 +1,7 @@
 import type {
   ArtifactDatabaseDeclaration,
   ArtifactFileContentResponse,
+  ArtifactGalleryEntryResponse,
   ArtifactPropDeclaration,
   ArtifactScene,
   ArtifactVersionResponse,
@@ -97,6 +98,30 @@ export interface ArtifactFile {
   bytes: Uint8Array;
   /** Its bytes as UTF-8 text, for text files (HTML, CSS, JS, JSON, SVG …). */
   text?: string;
+}
+
+/** Where a remix was copied from. */
+export interface ArtifactRemixOrigin {
+  /** The artifact it was copied from; `undefined` once that one is deleted. */
+  artifact?: Artifact;
+  /** The version copied. */
+  version: number;
+}
+
+/** One artifact in the team gallery. */
+export interface ArtifactGalleryEntry {
+  /** The artifact. */
+  artifact: Artifact;
+  /** Its name. */
+  name: string;
+  /** Who owns it and listed it. */
+  owner: User;
+  /** The version it serves. */
+  currentVersion: number;
+  /** When that version was saved, ISO 8601. */
+  updatedAt: string;
+  /** How many artifacts were remixed from it. */
+  remixCount: number;
 }
 
 /** The gap between runs a refresh declares when none is given, in seconds. */
@@ -273,6 +298,21 @@ export class Artifact extends Document {
     return new Artifact(client, created.documentId);
   }
 
+  /** A gallery listing's entry, with its artifact as a handle. */
+  static fromGalleryEntry(
+    client: MacroClient,
+    entry: ArtifactGalleryEntryResponse,
+  ): ArtifactGalleryEntry {
+    return {
+      artifact: new Artifact(client, entry.documentId),
+      name: entry.name,
+      owner: User.byId(client, entry.ownerId),
+      currentVersion: entry.currentVersion,
+      updatedAt: entry.updatedAt,
+      remixCount: entry.remixCount,
+    };
+  }
+
   private toVersion(version: ArtifactVersionResponse): ArtifactVersion {
     return {
       number: version.number,
@@ -406,6 +446,49 @@ export class Artifact extends Document {
         }),
       ),
     );
+  }
+
+  /**
+   * Remix the artifact into a new one you own, private to you, with its
+   * current files and declarations: build on it with `publish` instead of
+   * writing a page from scratch. Its own database, when it keeps one, comes
+   * over empty, with the same tables and columns; approvals, data and
+   * sharing stay with the original, so its owner approves shared reads and
+   * refreshes again. Named "<name> remix" unless `name` is given.
+   *
+   * @write
+   */
+  async remix(opts?: { name?: string }): Promise<Artifact> {
+    if (opts !== undefined)
+      rejectUnknownOptions('artifact.remix', opts, { name: true });
+    const remixed = unwrap(
+      await this.client.storage.remixArtifact({
+        path: { document_id: this.id },
+        body: { name: opts?.name ?? null },
+      }),
+    );
+    return new Artifact(this.client, remixed.documentId);
+  }
+
+  /**
+   * The artifact and version this one was remixed from, or `undefined` when
+   * it is not a remix.
+   *
+   * @readonly
+   */
+  async remixedFrom(): Promise<ArtifactRemixOrigin | undefined> {
+    const { remixedFrom } = unwrap(
+      await this.client.storage.getArtifact({
+        path: { document_id: this.id },
+      }),
+    );
+    if (!remixedFrom) return undefined;
+    return {
+      artifact: remixedFrom.documentId
+        ? new Artifact(this.client, remixedFrom.documentId)
+        : undefined,
+      version: remixedFrom.version,
+    };
   }
 
   /**
