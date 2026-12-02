@@ -1,3 +1,4 @@
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import FilterIcon from '@icon/system/regular/funnel-simple.svg';
@@ -90,6 +91,7 @@ export function CalendarSearchFilters(props: {
         portalScope="local"
         data-calendar-search-filters=""
         class="w-44 max-w-[90vw]"
+        onPointerDownOutside={closeMenuWithoutCreatingEvent}
       >
         <Dropdown.Group>
           <Dropdown.Sub>

@@ -115,7 +115,7 @@ pkgs.testers.runNixOSTest {
       harnessd.package = harnessd;
       agentMode = true;
       dataDisk = null;
-      # Prints the environment the `claude` wrapper hands it.
+      # The guest's interactive tools are incidental to this node's checks.
       claudeCode = pkgs.writeShellScriptBin "claude" "env";
       # It has no first run to seed from.
       claudeCodeFirstRunSeed = false;
@@ -416,25 +416,15 @@ pkgs.testers.runNixOSTest {
           agent.succeed(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -Fx MUPPET_CREDENTIALS_FILE=/run/credentials/macro-agent.service/agent.env")
           agent.succeed(f"nsenter -t {pid} -m -- test -r /run/credentials/macro-agent.service/agent.env")
 
-      with subtest("claude in the agent's unit uses harnessd's sign-in when there is one"):
+      with subtest("the teammate unit has no Claude sign-in setup"):
+          agent.fail(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -F HARNESSD_STATE_DIRECTORY")
+          agent.fail("test -e /home/macro/agent/.claude.json")
           sign_in = "${nodes.agent.macro.box.harnessd.stateDirectory}/claude"
-          agent.succeed(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -Fx HARNESSD_STATE_DIRECTORY={sign_in}")
-          # As the runtime starts it: as macro, in the unit's view of the files.
+          agent.succeed(f"install -d -o macro -g macro -m 0700 {sign_in}")
+          agent.succeed(f"runuser -u macro -- touch {sign_in}/credential.json")
           as_agent = f"nsenter -t {pid} -m -- setpriv --reuid=macro --regid=macro-agent --clear-groups"
-          claude = f"{as_agent} env ANTHROPIC_BASE_URL=http://gateway.invalid /run/current-system/sw/bin/claude"
-          # No sign-in: the gateway environment passes through.
-          env = agent.succeed(claude)
-          assert "ANTHROPIC_BASE_URL=http://gateway.invalid" in env, env
-          assert "CLAUDE_CODE_OAUTH_TOKEN" not in env, env
-          # The directory the unit binds is harnessd's: it (as macro) writes
-          # the sign-in there, atomically.
-          agent.succeed(f"[ \"$(stat -c '%U:%G %a' {sign_in})\" = 'macro:macro 700' ]")
-          agent.succeed(f"su macro -s /bin/sh -c 'umask 077 && echo {{\\\"token\\\":\\\"test-oauth-token\\\"}} > {sign_in}/.credential.json.tmp && mv {sign_in}/.credential.json.tmp {sign_in}/credential.json'")
-          env = agent.succeed(claude)
-          assert "CLAUDE_CODE_OAUTH_TOKEN=test-oauth-token" in env, env
-          assert "ANTHROPIC_BASE_URL" not in env, env
-          # Bound read-only: the agent can't replace the sign-in.
-          agent.fail(f"{as_agent} touch {sign_in}/credential.json")
+          agent.succeed(f"{as_agent} test -d /home/macro/agent/workspace")
+          agent.fail(f"{as_agent} test -r {sign_in}/credential.json")
           agent.succeed(f"rm {sign_in}/credential.json")
 
       with subtest("the agent and its desktop can't reach macro's session, desktop or files"):

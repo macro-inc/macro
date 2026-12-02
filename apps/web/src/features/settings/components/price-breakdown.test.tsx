@@ -16,7 +16,6 @@ it('preserves provider charges separately from catalog prices and the next invoi
       {
         kind: 'computer',
         name: 'Build machine',
-        size: 'large',
         computerId: 'computer-1',
         quantity: 1,
         unitAmount: 3000,
@@ -29,22 +28,18 @@ it('preserves provider charges separately from catalog prices and the next invoi
   render(() => (
     <TeamBillingBreakdown
       billing={billing}
-      offers={[
-        {
-          size: 'large',
-          vcpus: 8,
-          memoryGb: 16,
-          diskGb: 200,
-          soldOut: false,
-          quote: {
-            size: 'large',
-            amount: 6000,
-            currency: 'usd',
-            interval: 'month',
-            priceId: 'price_large',
-          },
+      offer={{
+        vcpus: 4,
+        memoryGb: 8,
+        diskGb: 100,
+        soldOut: false,
+        quote: {
+          amount: 6000,
+          currency: 'usd',
+          interval: 'month',
+          priceId: 'price_computer',
         },
-      ]}
+      }}
     />
   ));
   expect(screen.getByText('$30.00')).toBeTruthy();
@@ -68,7 +63,7 @@ it('keeps included item details and total without inventing a charge', () => {
           included: true,
         },
         {
-          name: 'Standard computer',
+          name: 'Computer',
           description: '4 vCPU · 8 GiB memory · 100 GiB disk',
           amount: 0,
           included: true,

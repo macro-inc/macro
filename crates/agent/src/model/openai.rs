@@ -180,8 +180,15 @@ impl<'a, H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static>
     /// `max_output_tokens`, avoiding the Chat Completions `max_tokens` 400s on
     /// GPT reasoning models. Tools are sent verbatim (non-strict is rig's
     /// default since 0.41) rather than coerced into OpenAI's strict subset.
+    ///
+    /// The system prompt is sent as the first `system` item of `input`, not as
+    /// the top-level `instructions` field: gpt-6.2-sol bills `instructions`
+    /// uncached on every call, while a leading system item is part of the
+    /// cached prefix. The other GPT models cache both the same way.
     pub fn completion(&self) -> openai::responses_api::ResponsesCompletionModel<H> {
-        self.client.completion_model(self.model.name().to_string())
+        self.client
+            .completion_model(self.model.name().to_string())
+            .with_system_instructions_as_messages()
     }
 
     /// Best-effort reasoning config for OpenAI Responses models, or `None` if

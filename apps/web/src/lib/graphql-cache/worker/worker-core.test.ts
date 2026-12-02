@@ -6071,6 +6071,36 @@ describe('CacheWorkerCore', () => {
       });
     });
 
+    it('answers the saved lane state without touching the run', async () => {
+      const lanes = [
+        {
+          id: 'tasks',
+          resume: { cursor: 'c1' },
+          pages: 1,
+          items: 2,
+          passStartedAt: '2026-11-02T11:00:00.000Z',
+          completedAt: null,
+          watermark: null,
+        },
+      ];
+      const engine = {
+        ...idleSyncEngine(),
+        syncLanes: vi.fn().mockResolvedValue(lanes),
+      };
+      const { core, port, messages } = await startedCore(engine);
+
+      await core.handleRequest(port, { id: 2, kind: 'sync-lanes' });
+
+      expect(messages).toContainEqual({
+        authorityGeneration: TEST_AUTHORITY_GENERATION,
+        id: 2,
+        ok: true,
+        result: lanes,
+      });
+      expect(engine.syncBegin).not.toHaveBeenCalled();
+      expect(engine.syncAbort).not.toHaveBeenCalled();
+    });
+
     const aborted = {
       id: 2,
       ok: true,

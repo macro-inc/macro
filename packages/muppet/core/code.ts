@@ -49,7 +49,17 @@ export type Executed =
       readonly output: unknown;
       readonly logs: string;
     }
-  | { readonly kind: 'failed'; readonly error: string; readonly logs: string };
+  | {
+      readonly kind: 'failed';
+      readonly error: string;
+      readonly logs: string;
+      /**
+       * Why, as a class a span can record (the error's text is for the
+       * agent): it didn't type-check, had no `main`, couldn't be loaded
+       * (or checked), or threw while it ran.
+       */
+      readonly reason?: 'type_errors' | 'no_main' | 'load_failed' | 'threw';
+    };
 
 /**
  * Runs an agent-written module exporting `async main({ context, log })`
@@ -59,6 +69,8 @@ export type Executed =
 export type ExecuteOptions = {
   /** The wake's id, which the script's calls carry for attribution. */
   readonly wakeId?: string;
+  /** The tool call that runs it, which its side effects are keyed by, so a run cut off and resumed doesn't repeat them. */
+  readonly invocationId?: string;
 };
 
 export type Execute = (
@@ -92,6 +104,14 @@ export type CodeMode = {
 
 const noMain = 'the script must export `async function main({ context, log })`';
 
+/** A script that didn't type-check, and so never ran. */
+export const typeErrors = (errors: string, logs = ''): Executed => ({
+  kind: 'failed',
+  error: `the script doesn't type-check, so it wasn't run:\n${errors}`,
+  logs,
+  reason: 'type_errors',
+});
+
 /**
  * Runs scripts in this process, against the same context the handlers use.
  * A script that never returns is never stopped.
@@ -111,14 +131,19 @@ export const execute =
     };
     const logs = () => lines.join('\n');
 
+    let loaded: Loaded;
     try {
-      const loaded = await load(source);
-      if (loaded.kind === 'rejected')
-        return {
-          kind: 'failed',
-          error: `the script doesn't type-check, so it wasn't run:\n${loaded.errors}`,
-          logs: logs(),
-        };
+      loaded = await load(source);
+    } catch (error) {
+      return {
+        kind: 'failed',
+        error: describeError(error),
+        logs: logs(),
+        reason: 'load_failed',
+      };
+    }
+    try {
+      if (loaded.kind === 'rejected') return typeErrors(loaded.errors, logs());
       const { module } = loaded;
       if (
         typeof module !== 'object' ||
@@ -126,12 +151,22 @@ export const execute =
         !('main' in module) ||
         typeof module.main !== 'function'
       )
-        return { kind: 'failed', error: noMain, logs: logs() };
+        return {
+          kind: 'failed',
+          error: noMain,
+          logs: logs(),
+          reason: 'no_main',
+        };
       const script: Script<Context> = { context, log };
       const output: unknown = await module.main(script);
       return { kind: 'succeeded', output, logs: logs() };
     } catch (error) {
-      return { kind: 'failed', error: describeError(error), logs: logs() };
+      return {
+        kind: 'failed',
+        error: describeError(error),
+        logs: logs(),
+        reason: 'threw',
+      };
     }
   };
 
@@ -147,7 +182,14 @@ const ExecutedSchema = z.union([
     output: z.unknown(),
     logs: z.string(),
   }),
-  z.object({ kind: z.literal('failed'), error: z.string(), logs: z.string() }),
+  z.object({
+    kind: z.literal('failed'),
+    error: z.string(),
+    logs: z.string(),
+    reason: z
+      .enum(['type_errors', 'no_main', 'load_failed', 'threw'])
+      .optional(),
+  }),
 ]);
 
 /** The line a script's process prints its result on, for `inSubprocess` to read. */

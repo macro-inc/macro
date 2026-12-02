@@ -5,6 +5,7 @@ import '@app/index.css';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
 import { type PaneId, SplitRouter } from '@app/lib/split-router';
 import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
@@ -14,16 +15,20 @@ import {
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
+import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { UserContextProvider } from '@core/context/user';
 import {
   attachGlobalDOMScope,
+  registerHotkey,
   useHotKeyRoot,
   useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { BlockOrchestrator } from '@core/orchestrator';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { EntityProvider } from '@entity';
 import type { NotificationSource } from '@notifications';
 import type { UnifiedNotification } from '@notifications/types';
@@ -34,7 +39,7 @@ import { queryClient } from '@queries/client';
 import { MutationUndoProvider, useMutationUndoContext } from '@queries/undo';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import type {
@@ -142,6 +147,11 @@ const dmRow = (
 const LINKS = new URLSearchParams(location.search).has('links');
 // `?project`: the list ends with a comment on a project's discussion.
 const PROJECT = new URLSearchParams(location.search).has('project');
+// `?three`: the first stack holds three notifications instead of two.
+const THREE = new URLSearchParams(location.search).has('three');
+// `?notices`: notices show, a clear hides the rows it takes, and Ctrl+Z
+// undoes through the undo stack, as the app's global hotkey does.
+const NOTICES = new URLSearchParams(location.search).has('notices');
 
 const PROJECT_ID = '01a1899a-b629-7e50-8e65-079fca623856';
 
@@ -186,9 +196,16 @@ const projectCommentRow = (at: number): NotificationInboxRow => ({
   },
 });
 
-// A two-notification stack first, then one row per person.
+// A stack first, then one row per person.
 const ROWS: NotificationInboxRow[] = [
-  dmRow('dm-stack', 'Ana', NOW, ['First of two', 'Second of two']),
+  dmRow(
+    'dm-stack',
+    'Ana',
+    NOW,
+    THREE
+      ? ['First of three', 'Second of three', 'Third of three']
+      : ['First of two', 'Second of two']
+  ),
   ...PEOPLE.map((sender, index) =>
     dmRow(`dm-${sender.toLowerCase()}`, sender, NOW - (index + 1) * 1_000, [
       `Hello from ${sender}`,
@@ -239,7 +256,13 @@ function createFixtureFeed(): InboxFeedSource {
       window.__inboxDone.push({ id: notification.id, at: performance.now() });
       return hide([notification.id]);
     },
-    clear: async () => ({ count: 0, complete: true, undo: async () => {} }),
+    clear: async (request) => {
+      if (!NOTICES) return { count: 0, complete: true, undo: async () => {} };
+      const ids = ROWS.filter((row) =>
+        request.rowTypes.some((type) => type === row.type)
+      ).map((row) => row.id);
+      return { count: ids.length, complete: true, ...hide(ids) };
+    },
     markSeen: async (rows) => {
       for (const row of rows) window.__inboxSeen.push(row.id);
     },
@@ -263,6 +286,9 @@ const NOTIFICATIONS_PANE = 'notifications-pane' as PaneId;
 
 // `?project-held`: another pane shows the fixture's project.
 const PROJECT_HELD = new URLSearchParams(location.search).has('project-held');
+// Bringing that pane forward makes it the active split, as the split manager
+// does, which leaves this one without its keys.
+const [panelActive, setPanelActive] = createSignal(true);
 
 const ROUTER = {
   href: () => '',
@@ -277,7 +303,10 @@ const ROUTER = {
             owner: 'tasks-pane',
             pane: 'tasks-pane',
             claim,
-            activate: () => window.__inboxActivated.push(claim),
+            activate: () => {
+              window.__inboxActivated.push(claim);
+              setPanelActive(false);
+            },
           }
         : undefined,
   },
@@ -296,6 +325,22 @@ function UndoButton() {
   );
 }
 
+function UndoHotkey() {
+  const { undo } = useMutationUndoContext();
+  registerHotkey({
+    hotkeyToken: TOKENS.global.undo,
+    hotkey: 'cmd+z',
+    scopeId: 'global',
+    description: () => t('commands.undo'),
+    keyDownHandler: (event) => {
+      event?.preventDefault();
+      fireAndForget(undo(), 'notifications-inbox');
+      return true;
+    },
+  });
+  return null;
+}
+
 function Fixture() {
   useHotKeyRoot();
   const [attachSplit, scopeId] = useHotkeyDOMScope('notifications-split');
@@ -310,7 +355,7 @@ function Fixture() {
       isPopover: () => false,
     },
     splitHotkeyScope: scopeId,
-    isPanelActive: () => true,
+    isPanelActive: panelActive,
     contentOffsetTop: () => 0,
     setContentOffsetTop: () => {},
     panelSize: { width: window.innerWidth, height: window.innerHeight },
@@ -357,6 +402,10 @@ function Fixture() {
         </SplitLayoutContext.Provider>
       </div>
       <UndoButton />
+      <Show when={NOTICES}>
+        <ToastRegion />
+        <UndoHotkey />
+      </Show>
     </div>
   );
 }
