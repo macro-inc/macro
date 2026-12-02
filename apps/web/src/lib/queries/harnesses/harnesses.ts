@@ -2,7 +2,7 @@ import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import {
   accessRequestsClient,
   fetchAccessRequestState,
-  refreshSharedAccess,
+  refreshAccessRequests,
 } from '@queries/access-requests/requests';
 import { invalidateAgents } from '@queries/agents/agents';
 import { queryClient } from '@queries/client';
@@ -156,7 +156,7 @@ export async function requestHarnessAccess(
   await throwOnErr(() =>
     accessRequestsClient.submit(entity, 'edit', mine?.revision)
   );
-  refreshSharedAccess(entity);
+  refreshAccessRequests(entity);
   return 'sent';
 }
 
