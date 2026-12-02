@@ -23,6 +23,7 @@ import type { Trace } from '../../behavior/agent/trace.ts';
 import {
   bridgeClient,
   bridgeHandler,
+  saveClient,
 } from '../../behavior/capabilities/browser/bridge.ts';
 import { step } from '../../behavior/capabilities/browser/browse.ts';
 import type { BrowserConfig } from '../../behavior/capabilities/browser/config.ts';
@@ -249,6 +250,11 @@ export const worldContext = (
     keyHeader,
     send: (request) => fetch(request),
   });
+  const save = saveClient({
+    relay: async () => bridge,
+    keyHeader,
+    send: (request) => fetch(request),
+  });
   return {
     world,
     browser: {
@@ -261,6 +267,7 @@ export const worldContext = (
       },
       withTab: (use) => withTab(endpoint, use),
       driving,
+      save: (input) => save(input),
     },
     trace: noTrace,
     join: (...parts) => join(...parts),

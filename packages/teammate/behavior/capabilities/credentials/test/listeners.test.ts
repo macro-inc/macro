@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { passthrough } from '../../../agent/claude.ts';
+import { passthrough } from '../../../agent/trace.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { listeners as limits } from '../config.ts';
 import { listeners } from '../listeners.ts';

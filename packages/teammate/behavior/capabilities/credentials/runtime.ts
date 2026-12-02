@@ -9,7 +9,7 @@
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import type { SecretSelector, VaultRefusalCode } from '@macro-inc/sdk';
 import { match } from 'ts-pattern';
-import type { Trace } from '../../agent/claude.ts';
+import type { Trace } from '../../agent/trace.ts';
 import type { ItemKind, SecretFieldName } from '../../contracts.ts';
 import { maskSecrets, maskSecretsIn } from '../../redaction/index.ts';
 import { cacheMs, request as limits } from './config.ts';

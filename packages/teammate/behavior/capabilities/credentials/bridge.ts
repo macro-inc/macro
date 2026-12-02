@@ -10,7 +10,7 @@
  */
 import { match } from 'ts-pattern';
 import { z } from 'zod';
-import type { Trace } from '../../agent/claude.ts';
+import type { Trace } from '../../agent/trace.ts';
 import { routeName } from './config.ts';
 import type { ListenerInfo } from './listeners.ts';
 import type {

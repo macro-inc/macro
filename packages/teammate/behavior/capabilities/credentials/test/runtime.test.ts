@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { passthrough } from '../../../agent/claude.ts';
+import { passthrough } from '../../../agent/trace.ts';
 import { fixedClock } from '../../../context/test/fakes.ts';
 import { pinned } from '../pin.ts';
 import {
