@@ -7,6 +7,8 @@ import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { Show } from 'solid-js';
 import { useCrmContext } from '../context/crm-context';
+import type { CrmTaskRecord } from '../core/record';
+import { crmTaskComposerContext } from '../task-composer';
 import { CrmCopyLinkButton } from './copy-link-button';
 import {
   useCompanyContactsQuery,
@@ -50,8 +52,35 @@ function AskMacroAction(props: { onClick: () => void; disabled?: boolean }) {
 }
 
 /**
- * A company's top-bar actions: email its team, ask Macro about it, and share
- * it to a channel or a DM. People are added from the Team section.
+ * A new task about the record, its Companies (and for a person, Contacts)
+ * property filled in as the record's Tasks section does.
+ */
+function TaskAction(props: {
+  record: () => CrmTaskRecord | undefined;
+  disabled?: boolean;
+}) {
+  const crm = useCrmContext();
+  return (
+    <HeaderActionButton
+      grouped
+      label={t('crmRecord.task')}
+      tooltip={t('crmRecord.addTask')}
+      disabled={props.disabled}
+      onClick={() => {
+        const record = props.record();
+        if (!record) return;
+        crm.openTaskComposer({
+          composerContext: crmTaskComposerContext(record),
+        });
+      }}
+      icon={<CheckSquareIcon class="size-3.5 shrink-0 pointer-events-none" />}
+    />
+  );
+}
+
+/**
+ * A company's top-bar actions: email its team, ask Macro about it, add a task,
+ * and share it to a channel or a DM. People are added from the Team section.
  */
 export function CompanyRecordActions(props: { companyId: string }) {
   const crm = useCrmContext();
@@ -100,6 +129,15 @@ export function CompanyRecordActions(props: { companyId: string }) {
               id: current.id,
               name: name(),
             });
+          }}
+        />
+      </HeaderActionGroup>
+      <HeaderActionGroup label={t('crmRecord.addTask')}>
+        <TaskAction
+          disabled={!company()}
+          record={() => {
+            const current = company();
+            return current ? { type: 'company', id: current.id } : undefined;
           }}
         />
       </HeaderActionGroup>
@@ -155,16 +193,18 @@ export function ContactRecordActions(props: { contactId: string }) {
         />
       </HeaderActionGroup>
       <HeaderActionGroup label={t('crmRecord.addTask')}>
-        <HeaderActionButton
-          grouped
-          size="icon-sm"
-          label={t('crmRecord.addTask')}
-          tooltip={t('crmRecord.addTask')}
+        <TaskAction
           disabled={!contact()}
-          onClick={() => crm.openTaskComposer()}
-          icon={
-            <CheckSquareIcon class="size-3.5 shrink-0 pointer-events-none" />
-          }
+          record={() => {
+            const current = contact();
+            return current
+              ? {
+                  type: 'contact',
+                  id: current.id,
+                  companyId: current.companyId ?? undefined,
+                }
+              : undefined;
+          }}
         />
       </HeaderActionGroup>
       <Show when={contact()}>
