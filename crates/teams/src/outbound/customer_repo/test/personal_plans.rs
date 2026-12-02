@@ -125,6 +125,11 @@ async fn balance_debits(server: &MockServer) {
 
 /// The joiner's customer has `subscriptions`; each is cancelled as `ended`.
 async fn customer_with(server: &MockServer, subscriptions: Vec<stripe::Subscription>) {
+    // Each is read again under its guard before it ends.
+    for subscription in &subscriptions {
+        let route = format!("/v1/subscriptions/{}", subscription.id);
+        mount(server, "GET", &route, subscription, 1).await;
+    }
     mount(
         server,
         "GET",
@@ -386,4 +391,43 @@ async fn an_older_invoice_is_never_refunded_as_the_unused_time(pool: sqlx::PgPoo
         .filter(|(verb, ..)| verb != "GET")
         .collect();
     assert_eq!(writes.len(), 1, "only the cancellation: {writes:?}");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_plan_another_join_already_ended_is_not_ended_or_refunded_again(pool: sqlx::PgPool) {
+    let server = MockServer::start().await;
+    // The listing still shows it active, but by the time this call holds
+    // the plan's guard, another join has ended it.
+    mount(
+        &server,
+        "GET",
+        "/v1/subscriptions",
+        &listing(vec![plan(
+            "sub_personal",
+            stripe::SubscriptionStatus::Active,
+            None,
+        )]),
+        1,
+    )
+    .await;
+    mount(
+        &server,
+        "GET",
+        "/v1/subscriptions/sub_personal",
+        &cancelled("sub_personal"),
+        1,
+    )
+    .await;
+
+    repo(&server, pool)
+        .end_personal_subscriptions(&"cus_joiner".parse().unwrap())
+        .await
+        .unwrap();
+
+    let writes: Vec<Request> = sent(&server)
+        .await
+        .into_iter()
+        .filter(|(verb, ..)| verb != "GET")
+        .collect();
+    assert!(writes.is_empty(), "{writes:?}");
 }

@@ -161,10 +161,9 @@ async fn a_personal_plan_that_cannot_end_undoes_the_join() {
     );
     assert_eq!(
         *removals.lock().unwrap(),
-        vec![(
-            JOINER.to_string(),
-            team_member_roles_to_add(SeatPlan::Premium)
-        )]
+        // The guard was released before the plan failed to end, so every
+        // team role the joiner did not hold before goes.
+        vec![(JOINER.to_string(), team_member_roles_to_remove())]
     );
     assert_eq!(*rollbacks.lock().unwrap(), 1);
     // The plan ends last, so the channels joined before it are left again.
@@ -198,7 +197,14 @@ async fn undoing_a_join_keeps_the_roles_the_member_already_held() {
 
     assert_eq!(
         *removals.lock().unwrap(),
-        vec![(JOINER.to_string(), vec![RoleId::TeamSubscriber])]
+        vec![(
+            JOINER.to_string(),
+            vec![
+                RoleId::TeamSubscriber,
+                SeatPlan::Business.role(),
+                SeatPlan::Max.role()
+            ]
+        )]
     );
 }
 

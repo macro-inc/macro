@@ -2385,6 +2385,11 @@ export type SubscriptionStatus = {
      */
     renewalDate?: string | null;
     scheduledChange?: null | ScheduledSeatPlan;
+    /**
+     * When the free trial ends, while the subscription is still in it. Its
+     * first seat above Pro (Business or Max) ends the trial at once.
+     */
+    trialEnd?: string | null;
 };
 
 /**

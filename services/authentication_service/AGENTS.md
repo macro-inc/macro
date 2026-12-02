@@ -173,6 +173,8 @@ due and its date is absent when the provider supplies no payment/due date.
   (`refuse_team_member_purchase`). Joining a team ends a personal plan
   (`crates/teams`), and the Stripe consumer stamps the team seat's roles again
   after the personal revoke (`restore_member_seat_roles`).
+  `subscription_status` reports `trialEnd` while the subscription is in its
+  free trial; the first seat above Pro ends that trial at once.
 - Checkout takes an `interval` (`month` by default). Pro is sold monthly only
   (400 for annual Pro); Business and Max monthly or annually. Seat prices are
   the optional `STRIPE_BUSINESS_{MONTHLY,YEARLY}_PRICE_ID` and

@@ -47,7 +47,7 @@ pub struct ChangePlanResponse {
         (status = 500, body = ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(ctx, user), err, fields(user_id = %user.authorization.user.macro_user_id, plan = ?req.plan))]
+#[tracing::instrument(skip(ctx, user), err, fields(plan = ?req.plan))]
 pub async fn change_plan(
     State(ctx): State<ApiContext>,
     user: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,

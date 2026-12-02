@@ -8,6 +8,7 @@ import type { SubscriptionStatusBilling } from './subscriptionStatusBilling';
 import type { SubscriptionStatusInterval } from './subscriptionStatusInterval';
 import type { SubscriptionStatusRenewalDate } from './subscriptionStatusRenewalDate';
 import type { SubscriptionStatusScheduledChange } from './subscriptionStatusScheduledChange';
+import type { SubscriptionStatusTrialEnd } from './subscriptionStatusTrialEnd';
 
 /**
  * Current renewal and scheduled change; empty for accounts without a subscription.
@@ -18,4 +19,7 @@ export interface SubscriptionStatus {
   /** Provider-confirmed subscription renewal date. */
   renewalDate?: SubscriptionStatusRenewalDate;
   scheduledChange?: SubscriptionStatusScheduledChange;
+  /** When the free trial ends, while the subscription is still in it. Its
+first seat above Pro (Business or Max) ends the trial at once. */
+  trialEnd?: SubscriptionStatusTrialEnd;
 }

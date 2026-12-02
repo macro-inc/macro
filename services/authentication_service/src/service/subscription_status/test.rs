@@ -103,6 +103,7 @@ fn service_with_rollout(
                 period_end: date("2026-11-01T12:00:00Z"),
                 interval: Some(BillingInterval::Year),
                 scheduled_change: change,
+                trial_end: None,
                 billing: None,
             }),
             calls: Mutex::new(Vec::new()),
@@ -263,4 +264,14 @@ async fn flag_off_billing_admins_keep_renewal_without_reading_the_billing_breakd
     // upcoming-invoice preview.
     assert_eq!(*service.gateway.access_reads.lock().unwrap(), 0);
     assert_eq!(*service.gateway.billing_reads.lock().unwrap(), vec![false]);
+}
+
+#[tokio::test]
+async fn a_trialing_subscription_reports_when_its_trial_ends() {
+    let mut service = service(Entitlement::personal(user(), PlanTier::Premium), None);
+    if let Some(facts) = service.gateway.facts.as_mut() {
+        facts.trial_end = Some(date("2026-10-15T00:00:00Z"));
+    }
+    let status = service.status(&user()).await.unwrap();
+    assert_eq!(status.trial_end, Some(date("2026-10-15T00:00:00Z")));
 }

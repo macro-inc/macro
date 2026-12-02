@@ -22,6 +22,8 @@ const CANCELLATION_SKEW_SECONDS: i64 = 60;
 enum RefundOutcome {
     /// A trial or other unpaid plan: nothing was charged.
     NotCharged,
+    /// Ended (or taken over by a team) before this call held its guard.
+    AlreadyEnded,
     /// The cancellation left no credit to refund.
     NoCredit,
     /// The whole credit went back to the card.
@@ -82,6 +84,18 @@ impl CustomerRepositoryImpl {
         let span = tracing::Span::current();
         let id = &subscription.id;
         let _billing = self.subscription_guard(id, None).await?;
+        // Read it again under the guard: a concurrent join may have ended it
+        // (and refunded it) already, or a team may have taken it over.
+        let subscription = traced(
+            stripe_span!("stripe.subscription.retrieve", subscription_id = %id),
+            stripe::Subscription::retrieve(&self.client, id, &[]),
+        )
+        .await
+        .map_err(storage)?;
+        if !is_personal_plan(&subscription) {
+            span.record("refund", RefundOutcome::AlreadyEnded.as_ref());
+            return Ok(());
+        }
         // Only an active plan was paid for the rest of its period; a trial,
         // or a plan whose payment is outstanding, ends without proration.
         let paid = subscription.status == stripe::SubscriptionStatus::Active;

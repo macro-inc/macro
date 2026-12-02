@@ -5903,7 +5903,8 @@ async fn join_team_enterprise_rolls_back_roles_and_invite_when_channel_add_fails
             .enterprise_status_lookup_calls
             .lock()
             .unwrap(),
-        1
+        // Once to admit, once to undo: the undo reads the team's billing again.
+        2
     );
     assert_eq!(*team_repository.rollback_accept_calls.lock().unwrap(), 1);
     assert_no_enterprise_join_team_billing_calls(&team_repository, &customer_repository);

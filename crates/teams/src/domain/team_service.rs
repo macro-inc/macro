@@ -1343,18 +1343,11 @@ where
             .await
             .map_err(GetTeamSubscriptionError::Customer)?;
 
-        self.team_repository
-            .update_team_subscription(team_id, &subscription_id)
-            .await
-            .map_err(GetTeamSubscriptionError::Team)?;
-
-        self.team_repository
-            .update_team_payment_status(team_id, true)
-            .await
-            .map_err(GetTeamSubscriptionError::Team)?;
-
         // The owner's subscription billed only the owner, but the team now
-        // pays for everyone already on it.
+        // pays for everyone already on it. Bill them before binding the team:
+        // a failure leaves it unbound, so the next join or invite links again
+        // (each step here is idempotent) rather than finding a bound team
+        // whose members were never billed.
         let billed = self
             .bill_every_member_locked::<GetTeamSubscriptionError>(
                 team_id,
@@ -1366,6 +1359,16 @@ where
             self.stamp_seat_roles(member, &team_member_roles_to_add(member.plan))
                 .await?;
         }
+
+        self.team_repository
+            .update_team_subscription(team_id, &subscription_id)
+            .await
+            .map_err(GetTeamSubscriptionError::Team)?;
+
+        self.team_repository
+            .update_team_payment_status(team_id, true)
+            .await
+            .map_err(GetTeamSubscriptionError::Team)?;
 
         tracing::Span::current().record("outcome", "linked");
         Ok(Some(subscription_id))
@@ -2086,6 +2089,12 @@ where
             TeamBillingRoleUpdate::RestorePermissions,
         )
         .await?;
+        // Restoring means the team pays. Record it under the guard, before
+        // any member's personal plan ends: that plan's revoke stamps the team
+        // seat's roles again only on a team that pays.
+        self.team_repository
+            .update_team_payment_status(team_id, true)
+            .await?;
         drop(billing);
         // The team now pays for every member: their own plans end. Outside
         // the guard, since it is a Stripe listing per member; a failure

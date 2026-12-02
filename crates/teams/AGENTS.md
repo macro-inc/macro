@@ -146,12 +146,18 @@ event contract (schema, sanitization, delivery semantics).
   joins the team channels, and last ends the joiner's personal plan
   (`end_personal_subscriptions`: nobody on a team pays for a plan of their
   own), which cannot be undone. A failed step undoes the ones before it
-  under the guard, removing only roles the join added. Never take the guard
+  under the guard. Once the guard was released the team may have started
+  paying and billed everyone, so the undo reads the team's billing and the
+  member's plan again, and removes every team role the member did not hold
+  before joining. Never take the guard
   again while holding it (the legacy link is `link_owner_subscription_locked`):
   it is not reentrant.
 - When a team starts paying (activation, or the legacy link), every member
   but the owner has their personal plan ended too, after the guard is
-  released (`end_members_personal_plans`).
+  released (`end_members_personal_plans`). Restore marks the team paying
+  under the guard first, so the revoke of each ended plan re-stamps the
+  member's seat roles. The legacy link bills the members before binding the
+  team, so a failure part way leaves it unbound and the next join links again.
 - `end_personal_subscriptions` (`customer_repo/personal_plans.rs`) cancels
   every live subscription without `team_id` metadata. An active one is
   cancelled with `prorate` and `invoice_now`, which credits the unused time
