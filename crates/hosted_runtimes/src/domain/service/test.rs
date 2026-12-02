@@ -7,7 +7,6 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::size::ComputerSize;
 use crate::domain::fakes::{FakeRepo, FixedClock, HOST, MovingClock, TEAM, now, policy};
 use crate::domain::lifecycle::{
     Billing as BillingState, ComputerState, Effect, Phase, Power, SubscriptionItemId, TimerKind,
@@ -17,6 +16,7 @@ use crate::domain::models::{
     PurchaseRequest, SubscriptionItem,
 };
 use crate::domain::ports::{ChargeStatus, ItemCharge, StaticFleetAttachment};
+use crate::domain::size::ComputerSize;
 
 mod charging;
 mod comped;

@@ -32,9 +32,7 @@ use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::domain::models::{
-    ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents,
-};
+use crate::domain::models::{ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents};
 use crate::domain::ports::TeamAgentService;
 use crate::domain::voice::AgentVoice;
 

@@ -369,10 +369,12 @@ impl<
             PurchaseBilling::Comped { .. } => None,
         };
         tracing::Span::current().record("card", card.is_some());
-        let [PurchaseQuote {
-            mut quote,
-            due_today,
-        }] = <[PurchaseQuote; 1]>::try_from(terms.quotes).map_err(|quotes| {
+        let [
+            PurchaseQuote {
+                mut quote,
+                due_today,
+            },
+        ] = <[PurchaseQuote; 1]>::try_from(terms.quotes).map_err(|quotes| {
             ComputerError::Internal(rootcause::report!(
                 "billing answered {} quotes for one computer",
                 quotes.len()
