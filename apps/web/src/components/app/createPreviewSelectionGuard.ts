@@ -25,6 +25,12 @@ export type PreviewYieldOptions = {
    * pane's editor.
    */
   focus?: boolean;
+  /**
+   * Leave this pane active instead of bringing forward the pane that already
+   * shows the selection: the list stays the active split, so its keys keep
+   * working while focus stays in it.
+   */
+  keepActive?: boolean;
 };
 
 type SelectPreview = (
@@ -41,6 +47,11 @@ export type PreviewSelectionGuard = SelectPreview & {
    * requested selection, as a yielded selection does.
    */
   bringForward: (show: () => void, options?: PreviewYieldOptions) => void;
+  /**
+   * Whether a pane other than this one already shows the selection, without
+   * yielding to it: no toast and no activation.
+   */
+  shownElsewhere: (selection: PreviewSelectionInput) => boolean;
 };
 
 /** Call after changing selection. Use canSelect before cancellable navigation. */
@@ -75,6 +86,7 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
     show: () => void,
     options: PreviewYieldOptions = {}
   ) => {
+    if (options.keepActive) return;
     show();
     if (options.focus && !isTouchDevice()) manager.returnFocus();
   };
@@ -142,5 +154,11 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
     return true;
   };
 
-  return Object.assign(select, { canSelect, bringForward });
+  const shownElsewhere = (selection: PreviewSelectionInput) => {
+    const next = identity(targetFor(selection));
+    const existing = next && manager.findOpenView(next);
+    return !!existing && existing.owner !== owner;
+  };
+
+  return Object.assign(select, { canSelect, bringForward, shownElsewhere });
 }

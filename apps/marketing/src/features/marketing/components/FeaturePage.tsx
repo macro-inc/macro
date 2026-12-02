@@ -63,7 +63,6 @@ export function FeaturePage(props: {
       channels: 'chat',
       documents: 'docs',
       'booking-links': 'scheduling',
-      snippets: 'macrod',
     };
     const benefit = BENEFIT_PAGES[location.pathname.replace(/^\/docs\//, '')];
     const id = benefit?.tutorial ?? aliases[slug] ?? slug;

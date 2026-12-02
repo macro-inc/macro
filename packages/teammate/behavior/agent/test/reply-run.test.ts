@@ -19,8 +19,7 @@ const call = (
   ...(event === 'outside' ? {} : { event }),
 });
 
-const script = (source: string) =>
-  call('mcp__agent__RunCapabilityScript', { source });
+const script = (source: string) => call('RunCapabilityScript', { source });
 
 const refused = (made: ToolCall): boolean =>
   refusal(guards, made)?.startsWith('reply-run: ') === true;
@@ -40,9 +39,9 @@ test('a reply run may not drive the browser, a CAPTCHA or the desktop, by any ro
       'export const main = async ({ context }: Script) => { const { captcha } = context; return captcha; };'
     ),
     call('mcp__computer-use-linux__left_click', { x: 1, y: 2 }),
-    call('Bash', { command: 'bin/agent openPage \'{"url":"https://x"}\'' }),
-    call('Bash', { command: 'cd /agent && bun cli.ts solveCaptcha' }),
-    call('Bash', { command: 'bin/agent exec /tmp/s.ts' }),
+    call('bash', { command: 'bin/agent openPage \'{"url":"https://x"}\'' }),
+    call('bash', { command: 'cd /agent && bun cli.ts solveCaptcha' }),
+    call('bash', { command: 'bin/agent exec /tmp/s.ts' }),
     script(
       "export const main = async ({ context }: Script) => context['browser'].withTab(async () => 1);"
     ),
@@ -52,18 +51,16 @@ test('a reply run may not drive the browser, a CAPTCHA or the desktop, by any ro
     script(
       "const { solveCaptcha } = await import('../capabilities/captcha/index.ts');"
     ),
-    call('Bash', { command: 'sleep 600', timeout: 600_000 }),
-    call('Bash', { command: 'sleep 600 &' }),
-    call('Bash', { command: '(sleep 600) &' }),
-    call('Bash', { command: '{ sleep 600; } &' }),
-    call('Bash', { command: 'cd /agent && bin/agent listLater & wait' }),
-    call('Bash', { command: 'bun test', run_in_background: true }),
-    call('Task', { prompt: 'sign up for me' }),
+    call('bash', { command: 'sleep 600', timeout: 600 }),
+    call('bash', { command: 'sleep 600 &' }),
+    call('bash', { command: '(sleep 600) &' }),
+    call('bash', { command: '{ sleep 600; } &' }),
+    call('bash', { command: 'cd /agent && bin/agent listLater & wait' }),
   ])
     expect(refused(made)).toBe(true);
-  expect(refusal(guards, call('Task', {}))).toBe(
-    `reply-run: ${replyRunReason}`
-  );
+  expect(
+    refusal(guards, call('mcp__computer-use-linux__click', { x: 1, y: 1 }))
+  ).toBe(`reply-run: ${replyRunReason}`);
 });
 
 test('a reply run still reads, posts and hands work over', () => {
@@ -78,11 +75,11 @@ test('a reply run still reads, posts and hands work over', () => {
     script(
       "/* { browser } = context */ export const main = async ({ context }: Script) => context.chat.send('c', `use context.browser later`);"
     ),
-    call('Bash', { command: 'sleep 1 && git status &> /dev/null' }),
-    call('mcp__agent__DescribeCapabilities', { names: ['browser'] }),
-    call('Bash', { command: 'bin/agent listLater' }),
-    call('Bash', { command: 'git log -1', timeout: 30_000 }),
-    call('Read', { file_path: '/agent/AGENT.md' }),
+    call('bash', { command: 'sleep 1 && git status &> /dev/null' }),
+    call('DescribeCapabilities', { names: ['browser'] }),
+    call('bash', { command: 'bin/agent listLater' }),
+    call('bash', { command: 'git log -1', timeout: 30 }),
+    call('read', { path: '/agent/AGENT.md' }),
   ])
     expect(refused(made)).toBe(false);
 });
@@ -95,7 +92,7 @@ test('every other run may use the computer', () => {
   expect(
     refused(
       call(
-        'mcp__agent__RunCapabilityScript',
+        'RunCapabilityScript',
         {
           source:
             "import { openPage } from '../behavior/capabilities/browser/index.ts';",

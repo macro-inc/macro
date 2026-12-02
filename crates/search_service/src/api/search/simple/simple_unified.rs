@@ -384,14 +384,24 @@ fn read_query(
         clock,
     )?;
     let include_crm = include_crm && email_query.is_none();
-    // Alone, a sender or an `in:` name searches the mail it reaches, as
-    // Mail's operators do: channels and calls need a word to match.
-    if terms.is_empty() && filters.should_include_emails && typed.reaches_mail_alone() {
+    // With no word, a sender lists what they sent in channels and said on
+    // calls, beside the mail Mail's `from:` reaches. An `in:` name alone
+    // searches the mail it reaches, as Mail's operators do: channels and
+    // calls need a word or a sender to match.
+    let lists_senders = terms.is_empty() && typed.names_sender();
+    if terms.is_empty()
+        && !lists_senders
+        && filters.should_include_emails
+        && typed.reaches_mail_alone()
+    {
         filters.should_include_channels = false;
         filters.should_include_call_records = false;
     }
     let reads_conditions = typed.operators > 0 || !excluded_terms.is_empty();
-    if reads_conditions && terms.is_empty() && reaches_beyond_email(filters, include_crm) {
+    if reads_conditions
+        && terms.is_empty()
+        && reaches_beyond_email(filters, include_crm, lists_senders)
+    {
         return Err(SearchError::OperatorsNeedAWord);
     }
     let from_me = match (
