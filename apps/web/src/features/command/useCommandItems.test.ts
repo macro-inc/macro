@@ -200,6 +200,7 @@ describe('command menu entity loading', () => {
           return answer() ?? [];
         },
         isLoading: () => isActive() && answer() === undefined,
+        error: () => undefined,
       };
     };
     return { source, setAnswer, asked, active: () => active() };

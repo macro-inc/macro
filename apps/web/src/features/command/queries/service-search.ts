@@ -1,6 +1,7 @@
 import { searchBase } from '@app/features/next-soup/queries/embedded-search';
 import { buildSoupSearchRequest } from '@app/features/next-soup/queries/search-request';
 import { soupSearchMatchType } from '@app/features/soup/search/create-search-state';
+import { filterQuickAccessItems } from '@core/context/quickAccess/entity-search';
 import type { EntityBucket, EntityItem } from '@core/context/quickAccess/types';
 import type { EntityData } from '@entity';
 import { useSearchSoupQuery } from '@queries/soup/search';
@@ -84,14 +85,21 @@ export function useCommandServiceSearch(
     },
     () => ({ enabled: active() })
   );
+  const items = (): EntityItem[] => {
+    if (!active()) return [];
+    const rows = (query.data ?? []).flatMap((entity) => {
+      const item = serviceResultItem(entity);
+      return item ? [item] : [];
+    });
+    // While the next query loads, the previous answer stays listed, as far as
+    // its names still match the text, as a pending cache search keeps its rows.
+    return query.isPlaceholderData
+      ? (filterQuickAccessItems(rows, search()) as EntityItem[])
+      : rows;
+  };
   return {
-    items: () =>
-      active()
-        ? (query.data ?? []).flatMap((entity) => {
-            const item = serviceResultItem(entity);
-            return item ? [item] : [];
-          })
-        : [],
+    items,
     isLoading: () => active() && (query.isPending || query.isFetching),
+    error: () => (active() ? query.error : undefined),
   };
 }

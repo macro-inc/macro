@@ -37,6 +37,7 @@ export const CACHE_SEARCH_BUDGET_MS = 2_000;
 export type CommandServiceSearchSource = {
   items: Accessor<EntityItem[]>;
   isLoading: Accessor<boolean>;
+  error: Accessor<unknown>;
 };
 
 export type EntitySearchCategory =
@@ -171,7 +172,7 @@ export function useEntitySearch(
         untrack(() => activeList()?.error()) ? 'cache_error' : 'cache_late'
       );
       let ended = false;
-      const end = (outcome: 'answered' | 'superseded') => {
+      const end = (outcome: 'answered' | 'error' | 'superseded') => {
         if (ended) return;
         ended = true;
         span.setAttr('search.outcome', outcome);
@@ -179,6 +180,11 @@ export function useEntitySearch(
       };
       createEffect(() => {
         if (service.isLoading()) return;
+        if (service.error()) {
+          span.error('Cmd+K search service fallback failed');
+          end('error');
+          return;
+        }
         span.setAttr('search.result_count', untrack(serviceItems).length);
         end('answered');
       });
