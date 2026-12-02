@@ -7,6 +7,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import solidPlugin from 'vite-plugin-solid';
@@ -149,6 +150,13 @@ export default defineConfig({
     exclude: [...configDefaults.exclude],
     // Projects without their own path fall back to the root's.
     fsModuleCachePath: moduleCachePath(),
+    // Vitest reads this from the root config only. A `vmForks` worker (the
+    // app project) keeps every file's context until it is recycled, and the
+    // limit counts only its JS heap, about 60% of its memory. Half the
+    // default share of memory per worker leaves room for the rest and for
+    // the other projects' workers; the default ran 32 GB CI runners out of
+    // memory.
+    vmMemoryLimit: 1 / (2 * Math.max(availableParallelism() - 1, 1)),
     projects: [
       {
         extends: './src/features/scheduling/vitest.config.ts',
