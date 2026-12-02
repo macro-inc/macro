@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, type ParentProps } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createComposeContext } from '../email-compose/tests/capabilities';
+import type { UnifiedNotification } from '../notifications/types';
 import {
   type EmailThreadViewContext,
   useEmailThreadViewContext,
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   source: vi.fn(),
   rendering: vi.fn<(rendering: EmailThreadViewContext['rendering']) => void>(),
   started: [] as Promise<void>[],
+  notificationListeners: new Set<(notification: UnifiedNotification) => void>(),
 }));
 vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => <span /> }));
 vi.mock('@app/features/email-message/components/email-user-tooltip', () => ({
@@ -29,11 +31,22 @@ vi.mock('@queries/email/thread-labels', () => ({
 }));
 vi.mock('@queries/email/thread', () => ({ useThreadQuery: mocks.query }));
 vi.mock('@components/app/GlobalAppState', () => ({
-  useGlobalNotificationSource: () => ({}),
+  useGlobalNotificationSource: () => ({
+    subscribe: (listener: (notification: UnifiedNotification) => void) => {
+      mocks.notificationListeners.add(listener);
+      return () => mocks.notificationListeners.delete(listener);
+    },
+  }),
 }));
-vi.mock('@notifications', () => ({
-  createEffectOnEntityTypeNotification: vi.fn(),
-}));
+vi.mock('@notifications', async () => {
+  const helpers = await vi.importActual<
+    typeof import('../notifications/notification-helpers')
+  >('../notifications/notification-helpers');
+  return {
+    createEffectOnEntityTypeNotification:
+      helpers.createEffectOnEntityTypeNotification,
+  };
+});
 vi.mock('@core/context/user', () => ({
   useEmail: () => () => 'viewer@example.com',
   useUserContext: () => ({ isLoading: () => false }),
@@ -106,6 +119,23 @@ vi.mock('./views/email-thread', () => ({
   },
 }));
 
+function newEmail(threadId: string): UnifiedNotification {
+  return {
+    id: crypto.randomUUID(),
+    entity_id: threadId,
+    entity_type: 'email_thread',
+    created_at: '2026-12-02T09:30:00Z',
+    updated_at: '2026-12-02T09:30:00Z',
+    state: 'unseen',
+    sent: true,
+    notification_event_type: 'new_email',
+    notification_metadata: {
+      tag: 'new_email',
+      content: { threadId, snippet: '', subject: '', toEmail: '' },
+    },
+  };
+}
+
 afterEach(() => {
   cleanup();
   setLinksLoaded(true);
@@ -147,6 +177,29 @@ describe('email thread query ownership', () => {
     expect(refresh).toHaveBeenCalledOnce();
     view.unmount();
     await Promise.all(mocks.started);
+  });
+
+  it('reads the thread again when new mail lands in it', () => {
+    mocks.query.mockImplementation(() => {
+      throw new Error('Duplicate thread query');
+    });
+    const refresh = vi.fn(async () => {});
+    const source = createThreadContext({
+      thread: () => thread([message('first')]),
+      refresh,
+    }).source;
+    render(() => (
+      <EmailThread title="Subject" threadId={source.id} source={source} />
+    ));
+
+    const deliver = (notification: UnifiedNotification) => {
+      for (const listener of mocks.notificationListeners)
+        listener(notification);
+    };
+    deliver(newEmail('another-thread'));
+    expect(refresh).not.toHaveBeenCalled();
+    deliver(newEmail(source.id()));
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("labels the thread's inbox address, not the Macro login, as Me", () => {

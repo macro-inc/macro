@@ -147,7 +147,7 @@ export function EmailThread(props: EmailThreadProps) {
   const rendering = createEmailRenderingContext();
   createEffectOnEntityTypeNotification(
     useGlobalNotificationSource(),
-    'email',
+    'email_thread',
     (notification) => {
       const meta = notification.notification_metadata;
       if (

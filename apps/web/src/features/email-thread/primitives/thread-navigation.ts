@@ -26,7 +26,6 @@ import { openEmailReplyComposerForMessage } from '../primitives/reply-actions';
 import {
   hiddenMessagesControl,
   isTruncatedMiddleMessage,
-  isUnreadMessage,
   keyboardRevealDelta,
   leadingThrottle,
   listScrollBehavior,
@@ -271,7 +270,7 @@ export function createThreadNavigation(
       if (!isTruncatedMiddleMessage(i, openedLength)) continue;
       const id = messages[i]?.db_id;
       if (id && (id === focus || id === target)) return true;
-      if (isUnreadMessage(messages[i])) return true;
+      if (context.messages.shownUnread(messages[i])) return true;
       if (!isTouchDevice() && id && context.drafts.getDraftForMessage(id))
         return true;
     }
@@ -489,7 +488,7 @@ export function createThreadNavigation(
       chronologicalIndex,
       openedLength: context.messages.openedLength(),
       expansionOverride: context.messages.expandedBodyIds[messageId],
-      isUnread: isUnreadMessage(target.message),
+      isUnread: context.messages.shownUnread(target.message),
       hasDraft:
         !isTouchDevice() && !!context.drafts.getDraftForMessage(messageId),
     });

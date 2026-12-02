@@ -16,7 +16,6 @@ import { useEmailThreadViewContext } from '../context/email-thread-view-context'
 import {
   fetchOlderMessages,
   isTruncatedMiddleMessage,
-  isUnreadMessage,
   listNeedsOlderPage,
   threadMessageIsExpanded,
   truncatedMiddleCount,
@@ -196,7 +195,7 @@ export function MessageList(props: MessageListProps) {
                   openedLength: context.messages.openedLength(),
                   expansionOverride:
                     context.messages.expandedBodyIds[messageId],
-                  isUnread: isUnreadMessage(message()),
+                  isUnread: context.messages.shownUnread(message()),
                   hasDraft: hasDraft(),
                 });
               });

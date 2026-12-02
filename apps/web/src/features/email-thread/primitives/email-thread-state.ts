@@ -13,7 +13,11 @@ import type {
 import type { EmailThread } from '../core/email-thread';
 import { selectThreadMessages } from '../core/thread-messages';
 import type { HoveredThreadStop } from '../core/thread-stops';
-import { openedThreadLength } from '../core/thread-window';
+import {
+  isUnreadMessage,
+  type OpenTargetMessage,
+  openedThreadLength,
+} from '../core/thread-window';
 import { hiddenMessagesControl } from './scroll-to-message';
 import { createThreadDrafts } from './thread-drafts';
 import { createThreadRecipients } from './thread-recipients';
@@ -49,6 +53,9 @@ export type EmailThreadState = {
     /** How many messages of `list`, oldest first, the thread opened with;
      *  later ones arrived while it was open. */
     openedLength: Accessor<number>;
+    /** Unread now, or at any moment since the thread opened. Opening the
+     *  thread marks it read; what it opened expanded stays expanded. */
+    shownUnread: (message: OpenTargetMessage) => boolean;
     targetMessageId: Accessor<string | undefined>;
     clearTargetMessage: () => void;
     focusedId: Accessor<string | undefined>;
@@ -153,6 +160,21 @@ export function createEmailThreadState(
       return previous;
     const messageId = thread.filtered.at(-1)?.db_id;
     return messageId ? { threadId: thread.db_id, messageId } : undefined;
+  });
+  const shownUnreadIds = createMemo<
+    { threadId: string; ids: readonly string[] } | undefined
+  >((previous) => {
+    const thread = selected();
+    if (!thread) return previous;
+    const kept = previous?.threadId === thread.db_id ? previous.ids : [];
+    const added = thread.filtered.flatMap((message) =>
+      message.db_id && isUnreadMessage(message) && !kept.includes(message.db_id)
+        ? [message.db_id]
+        : []
+    );
+    if (previous?.threadId === thread.db_id && added.length === 0)
+      return previous;
+    return { threadId: thread.db_id, ids: [...kept, ...added] };
   });
   const [isScrollingToMessage, setIsScrollingToMessage] = createSignal(false);
   const [focusedMessageId, setFocusedMessageId] = createSignal<string>();
@@ -336,6 +358,9 @@ export function createEmailThreadState(
           openedNewest()?.messageId
         )
       ),
+      shownUnread: (message) =>
+        isUnreadMessage(message) ||
+        (!!message.db_id && !!shownUnreadIds()?.ids.includes(message.db_id)),
       unfiltered: createMemo(() => selected()?.messages ?? []),
       // Google's CATEGORY_PERSONAL classification is inconsistent across
       // identical messages, so promote it per-sender across the thread

@@ -4,7 +4,6 @@ import type { NavDirection } from '../core/thread-window';
 export type ScrollAlign = 'start' | 'end' | 'nearest';
 export {
   isTruncatedMiddleMessage,
-  isUnreadMessage,
   type NavDirection,
   truncatedMiddleCount,
 } from '../core/thread-window';
