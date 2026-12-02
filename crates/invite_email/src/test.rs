@@ -333,7 +333,7 @@ fn invitation_logos_keep_the_png_aspect_ratio() {
     ] {
         let body = email.body.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(body.contains(
-            r#"src="https://static-file-service.macro.com/file/b911aba9-94a6-435c-aa16-8404739f13b0" width="54" height="36""#
+            r#"src="https://macro.com/app/macro-logo-orange.png" width="54" height="36""#
         ));
     }
 }

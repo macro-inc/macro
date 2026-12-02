@@ -21,9 +21,11 @@ Mobile welcome/nurture emails are owned by Loops and are not defined here.
 
 ## Logo and rollout
 
-Digest and invitation templates use the anonymously readable orange Macro PNG at
-`https://static-file-service.macro.com/file/b911aba9-94a6-435c-aa16-8404739f13b0`.
-It is 174 × 116, so the templates display it at 54 × 36; keep that 3:2 ratio when
+Digest and invitation templates use the orange Macro PNG at
+`https://macro.com/app/macro-logo-orange.png`, served from
+`apps/web/public/macro-logo-orange.png`. It is 192 × 128, an export of
+`apps/web/src/components/icon/macro-logo.svg` with fill `#FF8F00` on a transparent
+background, so the templates display it at 54 × 36; keep that 3:2 ratio when
 resizing it.
 
 Authentication templates use `https://macro.com/app/macro-email-logo.png`, served from
@@ -32,7 +34,8 @@ current `apps/web/src/components/icon/macro-logo.svg` with fill `#222222` on whi
 The opaque background keeps the mark legible when an email client changes colors.
 Use the existing SVG as the source when regenerating the raster asset.
 
-Deploy the web asset before rolling out the authentication or FusionAuth templates.
+Deploy the web assets before rolling out the digest, invitation, authentication, or
+FusionAuth templates.
 Verify that the public URL returns the PNG; an HTML fallback response is not enough.
 FusionAuth template changes require deploying the `fusionauth-instance` stack.
 
