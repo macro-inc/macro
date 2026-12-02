@@ -303,6 +303,7 @@ members = [
   "crates/entities/entity_access_management/core",
   "crates/entities/entity_access_management/outbound",
   "crates/entities/entity_mutation",
+  "crates/entities/entity_mutation/core",
   "crates/entities/entity_registry",
   "crates/entities/entity_registry/core",
   "crates/entities/entity_registry/inbound",
@@ -618,7 +619,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/entities/entity_mutation/core",
 ]
 
 [workspace.dependencies]
@@ -1099,7 +1099,6 @@ channels_outbound = { path = "crates/comms/channels/outbound", default-features 
 chat_id = { path = "crates/types/chat_id" }
 chat_message = { path = "crates/types/chat_message" }
 claude_fold = { path = "crates/agents/claude_fold" }
-code_execution = { path = "crates/agents/code_execution" }
 code_execution_core = { path = "crates/agents/code_execution/core" }
 code_execution_outbound = { path = "crates/agents/code_execution/outbound" }
 code_mode_assets = { path = "crates/agents/code_mode_assets" }
@@ -1197,7 +1196,6 @@ docx_engine = { path = "crates/engines/docx_engine" }
 dynamic_ui = { path = "crates/agents/dynamic_ui" }
 dynamodb_client = { path = "crates/aws/dynamodb_client" }
 email = { path = "crates/email/email" }
-email_api_client = { path = "crates/email/email_api_client" }
 email_api_client_core = { path = "crates/email/email_api_client/core" }
 email_api_client_outbound = { path = "crates/email/email_api_client/outbound" }
 email_db_client = { path = "crates/email/email_db_client" }
@@ -1221,7 +1219,6 @@ entity_access_management_types = { path = "crates/types/entity_access_management
 entity_access_outbound = { path = "crates/entities/entity_access/outbound", default-features = false }
 entity_basic_types = { path = "crates/types/entity_basic_types" }
 entity_kind = { path = "crates/types/entity_kind" }
-entity_mutation = { path = "crates/entities/entity_mutation" }
 entity_mutation_core = { path = "crates/entities/entity_mutation/core", default-features = false }
 entity_registry = { path = "crates/entities/entity_registry" }
 entity_registry_core = { path = "crates/entities/entity_registry/core", default-features = false }
@@ -1527,7 +1524,6 @@ soup_core = { path = "crates/search/soup/core", default-features = false }
 soup_inbound = { path = "crates/search/soup/inbound", default-features = false }
 soup_outbound = { path = "crates/search/soup/outbound", default-features = false }
 soup_property = { path = "crates/types/soup_property" }
-soup_realtime = { path = "crates/search/soup_realtime" }
 soup_realtime_core = { path = "crates/search/soup_realtime/core" }
 soup_realtime_inbound = { path = "crates/search/soup_realtime/inbound" }
 soup_realtime_outbound = { path = "crates/search/soup_realtime/outbound" }

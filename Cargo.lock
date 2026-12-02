@@ -2028,7 +2028,7 @@ dependencies = [
  "entity_access_db_utils",
  "entity_access_management",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "entity_registry",
  "entity_registry_db_utils",
  "futures",
@@ -5174,7 +5174,7 @@ dependencies = [
  "connection_core",
  "entity_access_core",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "filter_ast",
  "futures",
  "invite_email",
@@ -5215,7 +5215,7 @@ dependencies = [
  "call_core",
  "chrono",
  "entity_access",
- "entity_mutation",
+ "entity_mutation_core",
  "ip_extractor",
  "item_filters",
  "macro_authorization",
@@ -5580,6 +5580,7 @@ dependencies = [
  "rdkafka",
  "serde_json",
  "tokio",
+ "tracing",
  "tracing-subscriber",
  "workspace-hack",
 ]
@@ -5599,7 +5600,7 @@ dependencies = [
  "chrono",
  "entity_access_core",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "frecency_core",
  "item_filters",
  "macro_event_broker",
@@ -5892,6 +5893,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
 dependencies = [
  "thiserror 2.0.18",
+]
+
+[[package]]
+name = "code_execution"
+version = "0.1.0"
+dependencies = [
+ "code_execution_core",
+ "code_execution_outbound",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -6243,7 +6253,7 @@ dependencies = [
  "email_thread_id",
  "entity_access",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "favorites",
  "filter_ast",
  "graphql_activity",
@@ -6805,7 +6815,7 @@ name = "contacts_core"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "feature_flags",
+ "feature_flags_core",
  "macro_env",
  "macro_user_id",
  "rootcause",
@@ -8153,7 +8163,7 @@ dependencies = [
  "entity_access_db_utils",
  "entity_access_outbound",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "macro_db_migrator",
  "macro_event_broker",
  "macro_event_broker_core",
@@ -8881,7 +8891,7 @@ dependencies = [
  "entity_access_management",
  "entity_access_outbound",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "entity_registry",
  "entity_registry_db_utils",
  "external_chat",
@@ -9264,7 +9274,7 @@ dependencies = [
  "entity_access_core",
  "entity_access_management_core",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "fig_engine",
  "foreign_entity_core",
  "futures",
@@ -9780,7 +9790,7 @@ dependencies = [
  "entity_access_management",
  "entity_access_outbound",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "filter_ast",
  "frecency",
  "frecency_core",
@@ -9851,6 +9861,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e079f19b08ca6239f47f8ba8509c11cf3ea30095831f7fed61441475edd8c449"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "email_api_client"
+version = "0.1.0"
+dependencies = [
+ "email_api_client_core",
+ "email_api_client_outbound",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -10584,6 +10603,14 @@ dependencies = [
 name = "entity_mutation"
 version = "0.1.0"
 dependencies = [
+ "entity_mutation_core",
+ "workspace-hack",
+]
+
+[[package]]
+name = "entity_mutation_core"
+version = "0.1.0"
+dependencies = [
  "entity_access_core",
  "entity_kind",
  "macro_user_id",
@@ -11298,7 +11325,7 @@ dependencies = [
  "entity_access_core",
  "entity_access_management_core",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "futures",
  "macro_event_broker_core",
  "macro_event_topics",
@@ -11335,7 +11362,7 @@ dependencies = [
  "chrono",
  "entity_access",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "entity_registry",
  "folder_core",
  "http-body-util",
@@ -11379,7 +11406,7 @@ dependencies = [
  "entity_access_management",
  "entity_access_management_core",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "entity_registry",
  "entity_registry_db_utils",
  "folder_core",
@@ -11560,7 +11587,7 @@ dependencies = [
  "databases_types",
  "entity_access_core",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "forms_types",
  "loro",
  "macro_event_broker_core",
@@ -12815,7 +12842,7 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "graphql_common",
  "graphql_permission",
  "graphql_soup",
@@ -12836,7 +12863,7 @@ dependencies = [
  "async-graphql",
  "chrono",
  "entity_kind",
- "entity_mutation",
+ "entity_mutation_core",
  "favorites",
  "graphql_common",
  "graphql_entity_mutation",
@@ -24411,13 +24438,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "soup_realtime"
+version = "0.1.0"
+dependencies = [
+ "soup_realtime_core",
+ "soup_realtime_inbound",
+ "soup_realtime_outbound",
+ "workspace-hack",
+]
+
+[[package]]
 name = "soup_realtime_core"
 version = "0.1.0"
 dependencies = [
  "broadcast",
  "entity_kind",
  "futures",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_event_topics",
  "macro_user_id",
  "rootcause",
