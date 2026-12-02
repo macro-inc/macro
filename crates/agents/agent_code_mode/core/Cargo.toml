@@ -46,6 +46,4 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 agent_session = { workspace = true, features = ["test-utils", "outbound"] }
-jev_classifier_core = { workspace = true }
-jev_classifier_outbound = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

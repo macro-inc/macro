@@ -8,9 +8,6 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
-#[cfg(test)]
-mod eval;
-
 /// One SDK entity, generated from the real SDK by TypeDoc.
 #[derive(Clone, Deserialize, Serialize, JsonSchema)]
 pub struct SdkDocumentation {

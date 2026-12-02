@@ -13,3 +13,11 @@ rootcause = { workspace = true }
 specta = { workspace = true }
 specta-serde = { workspace = true }
 specta-typescript = { workspace = true }
+
+[dev-dependencies]
+async-trait = { workspace = true }
+cognition_core = { workspace = true }
+jev_classifier = { workspace = true, features = ["outbound"] }
+macro_user_id = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio-util = { workspace = true }
