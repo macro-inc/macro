@@ -89,14 +89,26 @@ vi.mock('@queries/email/outbox-session', () => ({
   setEmailOutboxSession: vi.fn(),
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
+  closeGraphqlSoupWebSockets: vi.fn(),
   recordGraphqlMutationQueueCleared: vi.fn(async () => {}),
   setGraphqlSoupSessionActive: () => {
     if (soupSession.fail) throw soupSession.fail;
   },
 }));
-vi.mock('@service-auth/client', () => ({
-  authServiceClient: { logout: vi.fn() },
-}));
+vi.mock('@service-auth/client', async () => {
+  const { ok } = await import('neverthrow');
+  return { authServiceClient: { logout: vi.fn(async () => ok({})) } };
+});
+// No network: a real refresh would wait out its deadline.
+vi.mock('./session-refresh', async () => {
+  const { ok } = await import('neverthrow');
+  return {
+    ensureFreshSession: vi.fn(async () => ok(undefined)),
+    suspendSessionRefresh: vi.fn(async () => {}),
+    resumeSessionRefresh: vi.fn(),
+    refreshSessionForSignOut: vi.fn(async () => ok(undefined)),
+  };
+});
 vi.mock('./push-registration-lifecycle', () => ({
   unregisterPushRegistrationsForLogout: vi.fn(async () => {}),
 }));
