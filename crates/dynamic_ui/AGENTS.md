@@ -57,6 +57,10 @@ web's TypeScript through specta.
 
 ## Gotchas
 
+- An item that stands for others (an artifact for its own database and the
+  routines that feed it) is presented alone: `PRESENT_VIEW_DESCRIPTION` says
+  so, and the web's cards widget leaves out the cards it stands for
+  (`apps/web/src/features/agent-cards/core/artifact-backing.ts`).
 - Problems name a place and what belongs there, never what the view holds:
   they reach logs and the model with the failed call. `decode.rs` drops the
   value serde quotes.

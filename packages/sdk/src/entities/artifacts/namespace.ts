@@ -136,6 +136,13 @@ import {
  * default), only after the owner approves it, and the page passes it
  * nothing.
  *
+ * The artifact stands for its own database and the routines that feed or
+ * refresh it, as a form stands for its database. When you present what you
+ * built, present one card, the artifact's (`{ type: 'document', id }`);
+ * never cards for its database or those routines: its card already says when
+ * its data was last refreshed, and they open from its Access tab. Keep
+ * addressing them by id as usual.
+ *
  * Before writing a page from scratch, look in the team gallery
  * (`gallery()`) for one that already does most of the job, and `remix()` it:
  * the remix is the user's own, private, with the original's files and an
