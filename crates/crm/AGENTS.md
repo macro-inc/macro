@@ -1,5 +1,7 @@
 # crm
 
+Role model for `database-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Part of CRM (Sales): a hexagonal crate for companies, contacts, and

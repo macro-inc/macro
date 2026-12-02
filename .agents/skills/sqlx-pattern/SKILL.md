@@ -10,6 +10,15 @@ crate owns its tables and reaches them only from its `outbound/` repository.
 The procedure (commands, cache refresh, recovery) lives in the
 [database guide](../../../docs/development/database.md); this skill is the map.
 
+## Role model
+
+`crates/user_api_key` (`src/outbound/pg_user_api_keys_repo.rs`): a repository
+behind a domain port, `query!` macros only, typed errors (CS-56), and
+`#[sqlx::test]` coverage with fixtures.
+
+Don't copy: query modules in `crates/macro_db_client` (shared queries outside
+their owning domain, CS-23).
+
 ## How we do it
 
 - **Schema.** Migrations live in `crates/macro_db_client/migrations/` and are

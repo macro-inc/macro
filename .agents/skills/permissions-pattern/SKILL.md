@@ -16,6 +16,16 @@ Writing grants is a third owner: `entity_access_management` (project
 membership and moves) over `entity_access_db_utils`; team roles are
 `roles_and_permissions`. Nothing else writes `entity_access` (CS-27).
 
+## Role model
+
+`crates/github_pull_requests`: `get_github_pull_request_handler` in
+`src/inbound/axum_router.rs` authenticates with a narrow policy, takes the
+entity's access extractor, and passes the receipt to the domain. For a tool,
+copy `crates/channels/src/inbound/toolset.rs`.
+
+Don't copy: handlers that take a raw entity id plus a user id and check access
+by hand.
+
 ## How we do it
 
 1. **Authenticate at the edge** with the narrowest policy from the table in

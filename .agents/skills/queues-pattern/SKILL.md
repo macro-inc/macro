@@ -5,6 +5,17 @@ description: How asynchronous work and events move between services here — SQS
 
 # Queues pattern
 
+## Role model
+
+`crates/calendar_events`: the queue is a domain port
+(`CalendarReminderDispatchQueue`), `src/outbound/sqs_dispatch_queue.rs` is the
+SQS adapter, `src/inbound/dispatch_worker.rs` the worker, and the queue name
+comes from `macro_queues`. For a Kafka producer, copy the publisher port over
+`MacroEventBroker` in `crates/messages/src/outbound/broker.rs`.
+
+Don't copy: a new feature module in `crates/sqs_client` (the older producer
+style; extend existing ones in place).
+
 ## Pick the transport
 
 | You need | Use | Guide |

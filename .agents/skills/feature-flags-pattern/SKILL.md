@@ -8,6 +8,14 @@ description: Add, read, or remove a feature flag in the web app (`defineFlag`, P
 Web registry: `apps/web/src/lib/core/constant/featureFlags.ts`. Backend: see
 section 5. A flag is never an authorization check.
 
+## Role model
+
+Web: the registry in `apps/web/src/lib/core/constant/featureFlags.ts`
+(`defineFlag`). Backend: `crates/feature_flags`, read through its `FeatureFlags` trait.
+
+Don't copy: raw `VITE_ENABLE_*` reads, or a flag used as an authorization
+check.
+
 ## 1. Remote or env-only?
 
 | | Remote | Env-only |

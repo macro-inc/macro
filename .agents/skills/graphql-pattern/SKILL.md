@@ -15,6 +15,13 @@ step; it lists every file. The schema contract (what `id` means, embedded
 types, view-dependent values) is
 [`complete_graph/AGENTS.md`](../../../crates/complete_graph/AGENTS.md).
 
+## Role model
+
+`crates/graphql_calendar`: user-scoped reads (`src/user_query.rs`) and
+mutations with typed errors (`src/mutation.rs`, `src/writes.rs`) in a
+per-domain adapter crate that only calls the domain service. For a
+cross-domain field, copy `crates/graphql_crm/src/loaders.rs`.
+
 ## How we do it
 
 - **Adapter = inbound.** Resolvers parse input, authorize with

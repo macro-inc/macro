@@ -12,6 +12,15 @@ service, and returns a result the model and the UI can read. The framework is
 MCP. Read `crates/ai_toolset/TOOL_DESIGN.md` (design: workflows not endpoints,
 few parameters, enums) and the example in `crates/ai_toolset/src/lib.rs` first.
 
+## Role model
+
+`crates/documents/src/inbound/toolset/rename_document.rs`: a small
+`AsyncTool` in the owning crate's inbound toolset that parses few parameters,
+authorizes by receipt, calls one domain method, and returns a typed result.
+
+Don't copy: tools that live in `crates/ai_tools` instead of their domain crate,
+or tools that take map-typed parameters.
+
 ## Steps
 
 1. **Write the tool** in the owning crate:

@@ -1,5 +1,8 @@
 # documents
 
+Role model for `ai-tool-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `attachment-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 The core of the Documents feature: document CRUD, content storage, AI

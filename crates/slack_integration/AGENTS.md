@@ -1,5 +1,7 @@
 # slack_integration
 
+Role model for `background-jobs-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Part of the channels/chat (messaging) feature — lets a team bring its Slack

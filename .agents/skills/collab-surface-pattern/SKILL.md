@@ -10,6 +10,12 @@ has its own Loro session in sync-service and can exist without a `Document` row.
 The surface is a child resource of an app entity: product names, owners, sharing,
 and discovery belong to the parent.
 
+## Role model
+
+`crates/initiative_description`: a parent domain that owns its surface through
+`OwnedSurfaceService`, chooses the surface id, and authorizes callers before
+touching content. `crates/forms` shows a larger parent.
+
 ## Choose the entry point
 
 - **A field managed by its parent domain**, such as an initiative description:

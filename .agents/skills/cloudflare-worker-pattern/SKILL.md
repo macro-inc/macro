@@ -10,9 +10,9 @@ Workers live in `services/<name>/` (`ai-editing-worker`, `mcp-chatgpt-worker`,
 `services/bots/`) and in `packages/sdk-docs`. They deploy with `wrangler`, not
 Pulumi, and none of the Rust, ECS, or Doppler steps apply.
 
-## Copy from
+## Role model
 
-`services/mcp-chatgpt-worker` is the smallest complete one:
+`services/mcp-chatgpt-worker`, the smallest complete worker:
 
 - `src/worker.ts`: the default export is
   `instrument({ fetch }, env => createWorkerTraceConfig({…}))` from

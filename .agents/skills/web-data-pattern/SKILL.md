@@ -19,6 +19,16 @@ FE-48–51, FE-57–58, FE-69) and FE-38 in
 [add-http-endpoint §7](../../../docs/guides/add-http-endpoint.md#7-web-client-and-query-required-if-the-web-app-calls-it)
 and [add-graphql-field §6–7](../../../docs/guides/add-graphql-field.md#6-web-documents-and-codegen).
 
+## Role model
+
+REST: `apps/web/src/lib/queries/channel-labels/` (a `keys.ts`, module-scope
+`queryOptions` factories, mutations that update every reader). GraphQL:
+`apps/web/src/features/crm/queries/pipeline-entries.ts` (documents read through
+`createLiveQuery` over the normalized cache).
+
+Don't copy: queries called from UI components, or a one-off optimistic side
+list next to the cache.
+
 ## REST
 
 - Generated types come from the service's OpenAPI

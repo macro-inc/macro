@@ -1,5 +1,7 @@
 # notification_retention_handler
 
+Role model for `lambda-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Internal scheduled notification cleanup. The owning notification domain enforces

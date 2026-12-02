@@ -1,5 +1,7 @@
 # graphql_calendar
 
+Role model for `graphql-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Backs the Calendar feature: the GraphQL inbound adapter exposing typed

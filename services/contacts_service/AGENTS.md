@@ -1,5 +1,7 @@
 # contacts_service
 
+Role model for `config-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Contacts/CRM feature: thin composition root for the `contacts` domain

@@ -9,6 +9,15 @@ What to test, and when not to, is in [CODING.md](../../../CODING.md) (Tests):
 behaviour not names, explicit literals, no tiny helpers, no sleeps or polling, a
 regression test only where the bug could plausibly return.
 
+## Role model
+
+`crates/user_api_key`: `src/domain/service/test.rs` drives the service
+through hand-written port fakes with explicit literals, and the repository is
+covered by `#[sqlx::test]` against the real schema.
+
+Don't copy: `mockall` expectations for whole services, `sleep` or polling in
+tests.
+
 ## Rust: pick the layer
 
 | Testing | Tool | Copy |

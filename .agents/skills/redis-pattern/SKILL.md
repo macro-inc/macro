@@ -11,6 +11,14 @@ consistent with a write, or decide ownership lives in Postgres
 ([sqlx-pattern](../sqlx-pattern/SKILL.md)); agent session locks and
 claims are rows, not Redis keys.
 
+## Role model
+
+`crates/rate_limit`: Redis behind domain ports (`RateLimitPort`,
+`TokenBucketPort`, `RateBudgetPort`) and atomic Lua on Redis time.
+
+Don't copy: raw `macro_redis` calls from a domain service, or Redis keys used
+for ownership or locks (those are Postgres rows).
+
 ## Uses and where to copy
 
 | Use | Copy |

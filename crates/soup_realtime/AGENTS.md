@@ -1,5 +1,7 @@
 # soup_realtime
 
+Role model for `realtime-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Part of the Soup query feature (Home/Recent/Signal) — keeps cached Soup

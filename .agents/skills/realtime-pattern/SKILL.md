@@ -18,6 +18,12 @@ Pick the path by what the client shows:
 Background fill of the local cache (not live updates) is the
 [streamed cache sync](../../../docs/architecture/streamed-cache-sync.md).
 
+## Role model
+
+`crates/soup_realtime`: a grouped Kafka consumer maps domain events to
+recipient-targeted Soup patches, so the client's normalized cache updates
+without a refetch. New list or entity updates go through it.
+
 ## How we do it
 
 - **Soup patches are the default.** If a field on a Soup entity changes, make

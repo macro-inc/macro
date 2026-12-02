@@ -1,5 +1,7 @@
 # rate_limit
 
+Role model for `redis-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Part of shared infrastructure. Generic rate limiting over hashed keys in

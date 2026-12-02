@@ -17,6 +17,14 @@ authority; this skill is the recipe.
 | A third-party host with a local double | a typed URL in `macro_service_urls` | same, `OVERRIDE_<NAME>` locally |
 | A feature switch | PostHog / `crates/feature_flags` | [`feature-flags-pattern`](../feature-flags-pattern/SKILL.md) |
 
+## Role model
+
+`services/contacts_service/src/config.rs`: one `#[derive(MacroConfig)]`
+struct of typed `env_vars!` newtypes with defaults, loaded once at startup.
+
+Don't copy: `std::env::var` reads, `FOO_SERVICE_URL` variables, or a `match` on
+`Environment` to build a URL.
+
 ## Add a config value
 
 1. Declare the type: `env_vars! { pub struct Foo; }` for required,

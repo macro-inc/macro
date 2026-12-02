@@ -1,5 +1,7 @@
 # calendar_events
 
+Role model for `queues-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Part of Calendar: owns the stable `CalendarEvent` entity — parsing from

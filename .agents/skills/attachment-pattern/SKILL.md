@@ -1,6 +1,17 @@
-# Implementing an Attachment Service
+---
+name: attachment-pattern
+description: How a domain crate exposes its entities as AI attachments here — an inbound/attachment module implementing attachment::AttachmentService that resolves ids to AttachmentContent. Load before adding or changing attachment support for an entity type, or when an attachment resolves wrongly for the model.
+---
+
+# Attachment pattern
 
 You are adding an `inbound/attachment` module to a domain crate. This module implements the `attachment::AttachmentService` trait so the crate can resolve its entity IDs into AI-consumable attachment content.
+
+## Role model
+
+`crates/documents/src/inbound/attachment/`: module layout, the service, and
+a markdown submodule. `crates/chat/src/inbound/attachment/service.rs` shows
+`fmt::XmlTag` for structured content.
 
 ## Context files to read first
 

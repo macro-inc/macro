@@ -1,5 +1,7 @@
 # channel_labels
 
+Role model for `http-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Part of Chat: shared or private named groups of chat channels shown in the

@@ -1,5 +1,7 @@
 # feature_flags
 
+Role model for `feature-flags-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Shared infrastructure for cross-feature rollout gating: async flag loading

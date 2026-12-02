@@ -8,12 +8,22 @@ description: >-
   missing, disconnected, or opaque.
 ---
 
-# Instrumentation
+# Observability pattern
 
 New flows and hot paths ship instrumented, in the same change. The standard is
 the [observability rule](../../rules/observability.md): one connected trace from
 the user's action through every service, with phases timed and the entity id on
 the spans. This skill is how to meet it.
+
+## Role model
+
+The routed document load flow (`view.*` → `doc.load`) on the web and agent
+editing (`edit.session`), both under Worked examples below. They show one
+connected trace across services, phases as child spans, and the entity id on
+the root.
+
+Don't copy: a hand-rolled root span per view load, or
+`#[tracing::instrument]` on a loop that never returns.
 
 ## Pick the shape first
 

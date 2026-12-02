@@ -11,9 +11,9 @@ step (an SNS bounce, a scheduled sweep, an S3 upload); use an ECS worker for
 anything long-running, stateful, or needing a drain
 ([background-jobs-pattern](../background-jobs-pattern/SKILL.md)).
 
-## Copy from
+## Role model
 
-`services/notification_retention_handler` is the current model:
+`services/notification_retention_handler`:
 
 - `src/main.rs`: `let telemetry = Arc::new(MacroEntrypoint::default().init());`
   kept for the process; after each invocation's handler returns (its root span

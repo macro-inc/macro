@@ -13,6 +13,15 @@ inbound adapters ──► domain ports/models/services ◄── outbound adapt
 composition root ──► inbound + domain service + outbound implementations
 ```
 
+## Role model
+
+`crates/user_api_key`: the smallest crate with every layer (models, ports, a
+service with policy, an axum router, a Postgres repo). `crates/channel_labels` and `crates/github_pull_requests` (adds a broker
+adapter and S3 store) are the same shape at larger sizes.
+
+Don't copy: `crates/macro_db_client` (a shared grab bag of queries, CS-23) or
+handlers under `services/<svc>/src/api/` (pre-hexagonal; extend in place).
+
 ## Layout
 
 | Layer | Path | Holds |
@@ -24,10 +33,6 @@ composition root ──► inbound + domain service + outbound implementations
 
 Adapters sit behind Cargo features (`inbound`, `outbound`, `postgres`, …) so a
 consumer of the models does not compile axum or SQLx.
-
-Copy from `crates/user_api_key` (smallest complete crate),
-`crates/channel_labels`, or `crates/github_pull_requests` (adds a broker
-adapter and S3 store).
 
 ## Rules
 

@@ -9,6 +9,15 @@ The database engine is a reusable resource. A feature can use its tables,
 columns, cells, versions, and journal with its own ownership, permissions, and
 lifecycle.
 
+## Role model
+
+`crates/crm` (pipelines): a product that references `databases.id` from its
+own model, writes through the `DatabaseStorage` port, and keeps its own
+ownership, permissions and lifecycle.
+
+Don't copy: creating a `database_entities` row or a database app grant for
+storage that isn't the database app.
+
 ## Choose the entry point
 
 - **Building a feature such as CRM:** reference `databases.id` from that

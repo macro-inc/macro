@@ -9,6 +9,15 @@ The step-by-step walkthrough is
 [add-http-endpoint](../../../docs/guides/add-http-endpoint.md); follow it for
 any new endpoint. This skill is the shape to keep in mind.
 
+## Role model
+
+`crates/channel_labels/src/inbound/axum_router.rs`: handlers in the owning
+crate, `State` for services, a policy extractor and an access extractor, one
+domain call each, and domain errors mapped by `IntoResponse`, with utoipa paths.
+
+Don't copy: handlers under `services/<svc>/src/api/` (older services; extend
+them in place, don't add new ones there).
+
 ## Serving
 
 - **Where.** Handlers live in the owning crate's `src/inbound/axum_router.rs`

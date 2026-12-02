@@ -5,6 +5,17 @@ description: How work runs outside a request here — long-running worker loops 
 
 # Background jobs pattern
 
+## Role model
+
+`crates/slack_integration`: a job table claimed with `SKIP LOCKED`, leases with
+heartbeats, a bounded worker on a `CancellationToken` (`src/inbound/worker.rs`),
+and an outbox drained after commit
+(`src/outbound/pg_slack_import_repo/channel_updates.rs`). For a periodic tick,
+copy `crates/calendar_events/src/inbound/dispatch_worker.rs`.
+
+Don't copy: an untracked `tokio::spawn` loop or one `#[tracing::instrument]`
+span around a loop that never ends.
+
 ## Pick the shape
 
 | Need | Shape | Copy |
