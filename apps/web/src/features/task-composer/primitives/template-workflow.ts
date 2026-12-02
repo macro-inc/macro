@@ -51,6 +51,7 @@ type TemplateWorkflowState = {
   taskDraft: TaskDraft | undefined;
   suspendedEditor: TaskTemplateEditorDraft | undefined;
   pending: boolean;
+  baseline: string | undefined;
 };
 /** A separate editing session with an immutable task snapshot beneath it. */
 export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
@@ -59,6 +60,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
     suspendedEditor:
       options.initialEditor && structuredClone(options.initialEditor),
     pending: false,
+    baseline: undefined,
   });
   // Root patches replace captured snapshots; raw reads keep them cloneable for persistence.
   const taskDraft = () => state.taskDraft && unwrap(state.taskDraft);
@@ -72,6 +74,20 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
   const setPending = (value: boolean) => setState('pending', value);
   let request: TaskTemplateEditorDraft['request'];
   let requestVersion = 0;
+  const editorBaseline = () => state.baseline;
+  const serializeEditor = () => {
+    const selection = options.selection();
+    if (selection.kind !== 'new' && selection.kind !== 'editing') return '';
+    return JSON.stringify({
+      name: selection.name,
+      teamId:
+        selection.kind === 'new' ? selection.teamId : selection.template.teamId,
+      contents: options.contents(),
+    });
+  };
+  const markPristine = () => setState('baseline', serializeEditor());
+  const hasUnsavedChanges = () =>
+    isTemplateMode() && serializeEditor() !== editorBaseline();
   let alive = true;
   onCleanup(() => {
     alive = false;
@@ -96,6 +112,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       contents: options.contents(),
       templateDateState: options.captureDateState(),
       request: request && structuredClone(request),
+      baseline: editorBaseline(),
     };
   };
   const snapshot = (): TaskDraft => {
@@ -124,6 +141,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       options.stripAttachments();
       options.setError('');
     });
+    markPristine();
   };
   const suspend = () => {
     // Invalidate saves before restoring the task when template access disappears.
@@ -154,6 +172,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       );
       if (isTemplateMode()) {
         request = editor.request && structuredClone(editor.request);
+        setState('baseline', editor.baseline);
         setSuspendedEditor(undefined);
       }
     });
@@ -168,6 +187,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       options.restoreTask(structuredClone(underlying));
       setTaskDraft(undefined);
       request = undefined;
+      setState('baseline', undefined);
       options.setError('');
     });
   };
@@ -337,6 +357,8 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
     resume,
     suspend,
     hasSuspendedEditor: () => Boolean(suspendedEditor()),
+    hasUnsavedChanges,
+    markPristine,
     discardSuspendedEditor,
     cancelTemplateEdit,
     saveTemplate,

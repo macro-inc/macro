@@ -656,13 +656,7 @@ export function createTaskComposer(
     ed && initializeEditorEmpty(ed);
   };
 
-  onMount(() => {
-    host.setDisplayName('New task');
-    const container = containerRef();
-    if (container) {
-      attachHotkeys(container);
-    }
-  });
+  onMount(() => host.setDisplayName('New task'));
 
   registerHotkey({
     hotkey: 'cmd+enter',
@@ -725,7 +719,10 @@ export function createTaskComposer(
       },
       currentTemplateState()
     );
-    if (templateWorkflow.isTemplateMode()) dateDefaults.beginNew();
+    if (templateWorkflow.isTemplateMode()) {
+      dateDefaults.beginNew();
+      templateWorkflow.markPristine();
+    }
   };
   const setTemplateName = (name: string) => {
     if (
@@ -879,16 +876,19 @@ export function createTaskComposer(
     });
   };
 
-  const editorConfig = createTaskBodyEditor({
-    resolveAppLink: host.resolveAppLink,
-    tags: composerTags,
-    onChange: setContent,
-    editor: bodyEditor,
-    container: containerRef,
-  });
-
-  setBodyEditor(editorConfig.buildHandle().lexical);
   const [bodyReady, setBodyReady] = createSignal(false);
+  const createEditorConfig = () => {
+    const config = createTaskBodyEditor({
+      resolveAppLink: host.resolveAppLink,
+      tags: composerTags,
+      onChange: setContent,
+      editor: bodyEditor,
+      container: containerRef,
+    });
+    setBodyReady(false);
+    setBodyEditor(config.buildHandle().lexical);
+    return config;
+  };
   createEffect(
     on(
       () => {
@@ -911,7 +911,8 @@ export function createTaskComposer(
       }
     )
   );
-  const portalScope = (): PortalScope => (host.isPopover() ? 'local' : 'block');
+  const portalScope = (): PortalScope =>
+    host.isPopover() || templateWorkflow.isTemplateMode() ? 'local' : 'block';
 
   const applyTitleTag = (tag: TagMentionLifecycle) => {
     setTagLayoutMode('title');
@@ -934,7 +935,10 @@ export function createTaskComposer(
     bodyEditor,
     onBodyReady: () => setBodyReady(true),
     containerRef,
-    setContainerRef,
+    setContainerRef: (element: HTMLDivElement) => {
+      setContainerRef(element);
+      attachHotkeys(element);
+    },
     setTitleEditorRoot: (el: HTMLDivElement) => {
       titleEditorRoot = el;
     },
@@ -945,7 +949,7 @@ export function createTaskComposer(
      * text (a task started from an email) waits for the user.
      */
     autofocusTitle: isTouchDevice() || !title().trim(),
-    editorConfig,
+    createEditorConfig,
     portalScope,
     isPopover: host.isPopover,
     fillSheet: host.fillSheet,
@@ -982,6 +986,7 @@ export function createTaskComposer(
     editTemplate,
     selectTemplate,
     isTemplateMode: templateWorkflow.isTemplateMode,
+    hasUnsavedTemplateChanges: templateWorkflow.hasUnsavedChanges,
     cancelTemplateEdit: templateWorkflow.cancelTemplateEdit,
     saveTemplate: templateWorkflow.saveTemplate,
     areTemplateFieldsDirty,

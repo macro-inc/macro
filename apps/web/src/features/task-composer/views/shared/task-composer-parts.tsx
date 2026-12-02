@@ -1,3 +1,4 @@
+import { TemplateDatePair } from '@app/features/templates/components/template-date-pair';
 import { TemplateDatePill } from '@app/features/templates/components/template-date-pill';
 import { t } from '@app/lib/i18n';
 import { EditorSystemMessage } from '@block-md/component/EditorSystemMessage';
@@ -233,18 +234,19 @@ function Title() {
 
 function Body() {
   const composer = useTaskComposer();
+  const initialState =
+    composer.bodyEditor()?.getEditorState().toJSON() ??
+    composer.initialState.editorState;
+  const initialValue = composer.content();
+  const editorConfig = composer.createEditorConfig();
   return (
     <EntityComposer.Body class="mb-0">
       <Scroll>
         <MarkdownShell
-          config={composer.editorConfig}
+          config={editorConfig}
           onConnect={composer.onBodyReady}
-          initialState={composer.initialState.editorState}
-          initialValue={
-            composer.initialState.editorState
-              ? undefined
-              : composer.initialState.content || undefined
-          }
+          initialState={initialState}
+          initialValue={initialState ? undefined : initialValue || undefined}
           placeholder={composer.props.placeholder ?? 'Add description...'}
           portalScope={composer.portalScope()}
         />
@@ -312,6 +314,18 @@ function Properties(props: { class?: string }) {
     if (due < 0) return shown;
     return [...shown.slice(0, due), start, ...shown.slice(due)];
   };
+  const shownPills = () => {
+    const values = pills();
+    if (
+      !composer.isTemplateMode() ||
+      !draftDate(SYSTEM_PROPERTY_IDS.START_DATE)
+    )
+      return values;
+    return values.filter(
+      (property) =>
+        property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.DUE_DATE
+    );
+  };
   const datesEditor = (field: DateField) =>
     startDueEditorFor({
       field,
@@ -372,7 +386,7 @@ function Properties(props: { class?: string }) {
           }}
         >
           {/* Keyed by definition: a pill whose value changes keeps its open editor. */}
-          <Key each={pills()} by="propertyDefinitionId">
+          <Key each={shownPills()} by="propertyDefinitionId">
             {(property) => {
               const templateDate = () => {
                 const value = property();
@@ -397,12 +411,24 @@ function Properties(props: { class?: string }) {
                   }
                 >
                   {(date) => (
-                    <TemplateDatePill
-                      property={date().property}
-                      field={date().field}
-                      defaults={composer.dateDefaults}
-                      disabled={composer.isSavingTemplate()}
-                    />
+                    <Show
+                      when={date().field === 'start'}
+                      fallback={
+                        <TemplateDatePill
+                          property={date().property}
+                          field={date().field}
+                          defaults={composer.dateDefaults}
+                          disabled={composer.isSavingTemplate()}
+                        />
+                      }
+                    >
+                      <TemplateDatePair
+                        start={date().property}
+                        due={draftDate(SYSTEM_PROPERTY_IDS.DUE_DATE)}
+                        defaults={composer.dateDefaults}
+                        disabled={composer.isSavingTemplate()}
+                      />
+                    </Show>
                   )}
                 </Show>
               );

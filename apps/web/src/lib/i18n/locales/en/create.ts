@@ -1,4 +1,6 @@
 export default {
+  templateDiscardTitle: 'Discard template changes?',
+  templateDiscardBody: 'Your unsaved template changes will be lost.',
   projectTemplateAddField: 'Add field',
   projectTemplateName: 'Template name',
   projectTemplateNew: 'New project template',

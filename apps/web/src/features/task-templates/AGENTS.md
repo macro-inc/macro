@@ -15,6 +15,7 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - `../templates/components/template-name-strip.tsx`: template identity and visibility editing.
 - `primitives/template-controls.ts`: selection, permission checks, deletion, and dialog lifetimes.
 - `../task-composer/primitives/template-workflow.ts`: isolated editing, durable creation identities, and field-only updates.
+- `../task-composer/views/task-template-editor-dialog.tsx`: independent template dialog with guarded dismissal and footer deletion.
 - Keep composer and workflow state in typed stores; replace immutable snapshots with root patches and unwrap reads for cloning.
 - `../task-composer/property-defaults.ts`: composer defaults, creation-time pins, and contextual field policy.
 - `../templates/core/dates.ts` and `../templates/primitives/date-defaults.ts`: shared fixed/relative dates and live draft recalculation.
@@ -28,6 +29,7 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - Replace untouched template fields and task text directly; confirm before replacing edited fields, title, or description.
 - Preserve contextual Source values and explicit launch property presets across template replacement.
 - Detach a deleted selected template without resetting the current draft.
+- Optimistically remove deleted templates from viewer-scoped lists, restore only the removed entry on failure, and refresh in the background.
 - Treat zero and false as populated values; treat empty lists and text as blank.
 - Retain blank selected fields so creation can pin them below the task title.
 - Include host-controlled fields in template defaults and pins without duplicating their controls.
@@ -38,15 +40,15 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - Keep No template as the default, and retain the selected template across Create More.
 - Label task submission Create another while Create More is enabled.
 - Reapply saved defaults, including task sharing, to fresh tasks while preserving launch-context property presets, not task-specific edits.
-- Open New template and Edit as a separate template editing session; keep the underlying task draft unchanged until saving.
-- Return to the unchanged task draft on Back or Cancel; save only the template, then return with it applied.
+- Open New template and Edit in their own dialog; preserve the task snapshot and recreate the editor handle when returning to the task composer.
+- Confirm dirty Close, Cancel, Escape, and outside interaction before returning to the unchanged task draft; save only the template, then return with it applied.
 - Preserve existing task title, prose, and attachments after saving a template; fill title and description only when blank.
-- Put the shared template identity strip in the desktop header; keep the phone Back action, Delete placement, and existing Close or sheet Save action unchanged.
-- Edit template names with a borderless shared `Input`; retain keyboard focus styling, focus only new names, and disable editing during saves.
+- Put the shared template identity strip in the header and danger-ghost Delete template at the footer's left, with Cancel/Save together on the right without wrapping.
+- Use the shared name Input with maxlength 120, matched text/placeholder sizing, and a hover/focus underline rather than a ring; focus only new names.
 - Put the existing Share with team switch beside the inline name, disabled for immutable ownership while editing; omit ownership menus and editor avatars.
 - Stack visibility below the icon-tile and inline-name row on phones; keep the task-title editor independent.
 - Keep attachments and Create More hidden in template mode.
-- Keep template visibility in the name strip separate from the footer's task-sharing switch.
+- Keep template visibility in the name strip separate from the created-task sharing switch in the editor body.
 - Capture and apply the optional task-sharing default; leave the switch unchanged when absent and ignore it without a team.
 - Include task sharing in changed-field dots, Reset, and Update template; preserve task title and description during those actions.
 - Preserve task sharing through template cancellation and draft recovery; keep template edits out of global sharing defaults.
@@ -65,7 +67,7 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - Gate management actions on the current team and server-returned management permission.
 - Close management dialogs when the account, team, or edited selection changes.
 - Keep authorization and persistence in `crates/task_templates`; use generated API types.
-- Use focused confirmation dialogs for destructive actions; do not open a separate template content editor.
+- Use focused confirmation dialogs for destructive actions inside the independent template editor.
 - Put No template after search, group templates under Personal and the team name, and put New template last.
 - Apply menu padding once around choices; keep grouped labels on the shared dropdown spacing.
 - Reuse `DropdownSearchInput` for flush, divided search matching the assignee selector.

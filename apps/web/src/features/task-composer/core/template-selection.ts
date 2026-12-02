@@ -38,6 +38,8 @@ export type TaskTemplateEditorDraft = {
   contents: TemplateContents;
   templateDateState?: TemplateDateSnapshot;
   request?: TemplateCreationRequest;
+  /** Entry state used to confirm discarding a resumed editor. */
+  baseline?: string;
 };
 
 export function templateSubmitKind(

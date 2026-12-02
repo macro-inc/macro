@@ -7,7 +7,7 @@ Reusable task and project template presentation and calendar-date rules. Feature
 ## Start here
 
 - `components/template-picker.tsx`: searchable desktop choices and touch picker sheets, extracted from task templates.
-- `components/template-name-strip.tsx`: shared layout-icon tile, inline name input, and immutable team-sharing toggle; omit ownership menus and avatars.
+- `components/template-name-strip.tsx`: accent-tinted layout-icon tile, 120-character inline name with hover/focus underline, and immutable team-sharing toggle; omit ownership menus and avatars.
 - `core/dates.ts`: fixed calendar labels and whole-day offset arithmetic in the user's time zone.
 - `core/contents.ts`: shared blank-field application and reusable field capture, extracted from task templates.
 - `queries/configuration.ts`: shared wire/default conversion and retention of unavailable fields, extracted from task templates.
@@ -15,7 +15,8 @@ Reusable task and project template presentation and calendar-date rules. Feature
 - `template-date-editor.tsx` and `template-selector.tsx`: sole device boundaries over desktop/mobile compositions.
 - `views/shared/template-date-editor-body.tsx`: flat date-rule list shared by the property popover and filling touch sheet.
 - `core/date-search.ts` and `primitives/date-search.ts`: shared date-search parser/preset adapters, calendar-rule suggestions, and localized rule labels.
-- `components/template-date-pill.tsx`: relative rule plus calculated calendar date.
+- `components/template-date-pill.tsx` and `components/template-date-pair.tsx`: compact rules, full tooltips, a flag-shaped due icon, and adjacent nonwrapping date triggers.
+- `views/shared/template-discard.ts`: owner-bound confirmation shared by independent task and project template dialogs.
 
 ## Gotchas
 
@@ -26,9 +27,10 @@ Reusable task and project template presentation and calendar-date rules. Feature
 - Keep legacy property dates fixed when no tagged date configuration exists.
 - Keep template-kind labels in the feature host; shared picker defaults preserve task-template copy.
 - Keep pagination props optional so task templates remain unchanged; load project pages near the scroll end or through Show more when filtered rows do not overflow.
-- Reuse `components/date-selector/` for search, Current, calendar/clear actions, and keyboard navigation; do not restore fixed/relative tabs or a separate numeric Apply form.
+- Reuse `components/date-selector/` for search, checked current values, calendar/clear actions, and keyboard navigation; do not restore a Current row, tabs, or a numeric Apply form.
 - Keep stored offsets in whole days; display nonzero multiples of seven as weeks, and label negative offsets before the active anchor.
 - Keep touch selections tentative until Done; Cancel and unchanged Done must not rewrite legacy fixed timestamps.
+- Confirm dirty template dismissal from Close, Cancel, Escape, and outside interaction; keep pristine and completed saves prompt-free.
 
 ## Checks
 

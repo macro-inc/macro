@@ -65,5 +65,7 @@ export type ProjectTemplateEditorSession = {
   setName(name: string): void;
   setTeamId(id: string | null): void;
   setTasks(tasks: ProjectTemplateContents['starterTasks']): void;
+  onReady?(read: () => TemplateContents): void;
+  remove?(): void;
   save(contents: TemplateContents): Promise<void>;
 };

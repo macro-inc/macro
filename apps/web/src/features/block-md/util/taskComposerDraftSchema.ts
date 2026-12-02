@@ -121,6 +121,7 @@ export const taskComposerDraftSchema = z.object({
       ]),
       contents: templateContents,
       templateDateState: templateDateState.optional(),
+      baseline: z.string().optional(),
       request: z
         .object({
           creationId: z.uuid(),

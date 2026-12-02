@@ -15,6 +15,7 @@ import { createMemo, For, onMount, Show } from 'solid-js';
 import type { ProjectTemplateEditorSession } from '../../project-templates/context/project-templates';
 import { projectTemplateContents } from '../../project-templates/primitives/editor';
 import { ProjectTemplateControls } from '../../project-templates/views/project-template-controls';
+import { TemplateDatePair } from '../../templates/components/template-date-pair';
 import { TemplateDatePill } from '../../templates/components/template-date-pill';
 import { TemplateNameStrip } from '../../templates/components/template-name-strip';
 import { ProjectDescriptionComposer } from '../components/project-description-composer';
@@ -103,7 +104,15 @@ export function CreateProject(props: {
           property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.START_DATE
       );
   });
-  const pills = () => [...offeredPills(), ...draftOnlyPills()];
+  const pills = () => {
+    const values = [...offeredPills(), ...draftOnlyPills()];
+    return props.templateEditor && draftedStart()
+      ? values.filter(
+          (property) =>
+            property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.DUE_DATE
+        )
+      : values;
+  };
   const datesEditor = (field: DateField) =>
     startDueEditorFor({
       field,
@@ -134,6 +143,22 @@ export function CreateProject(props: {
     editor.update(() => $getRoot().getFirstChild()?.selectStart());
     editor.focus();
   };
+  const readTemplateContents = () =>
+    projectTemplateContents(
+      composer.snapshot(),
+      props.templateEditor?.definitions ?? []
+    );
+  onMount(() => props.templateEditor?.onReady?.(readTemplateContents));
+  const SharingToggle = () => (
+    <ToggleSwitch
+      class="shrink-0 ml-0.5"
+      checked={composer.shareWithTeam()}
+      disabled={fieldsDisabled()}
+      onChange={composer.setShareWithTeam}
+      label="Share with my team"
+      labelClass="text-xs text-ink-muted font-normal whitespace-nowrap"
+    />
+  );
   const submit = () => {
     if (props.templateEditor) {
       if (pending() || !props.templateEditor.name().trim()) return;
@@ -319,12 +344,24 @@ export function CreateProject(props: {
                       }
                     >
                       {(date) => (
-                        <TemplateDatePill
-                          property={date().value}
-                          field={date().field}
-                          defaults={composer.dateDefaults}
-                          disabled={fieldsDisabled()}
-                        />
+                        <Show
+                          when={date().field === 'start'}
+                          fallback={
+                            <TemplateDatePill
+                              property={date().value}
+                              field={date().field}
+                              defaults={composer.dateDefaults}
+                              disabled={fieldsDisabled()}
+                            />
+                          }
+                        >
+                          <TemplateDatePair
+                            start={date().value}
+                            due={draftedDue()}
+                            defaults={composer.dateDefaults}
+                            disabled={fieldsDisabled()}
+                          />
+                        </Show>
                       )}
                     </Show>
                   );
@@ -343,6 +380,9 @@ export function CreateProject(props: {
               </p>
             </Show>
           </div>
+          <Show when={props.templateEditor}>
+            <SharingToggle />
+          </Show>
         </EntityComposer.Main>
         <Show when={composer.error()}>
           {(error) => (
@@ -360,38 +400,69 @@ export function CreateProject(props: {
             project.
           </p>
         </Show>
-        <EntityComposer.Footer class="items-center flex-wrap">
-          <ToggleSwitch
-            class="shrink-0 ml-0.5"
-            checked={composer.shareWithTeam()}
-            disabled={fieldsDisabled()}
-            onChange={composer.setShareWithTeam}
-            label="Share with my team"
-            labelClass="text-xs text-ink-muted font-normal whitespace-nowrap"
-          />
-          <EntityComposer.Submit
-            type="submit"
-            variant="primary"
-            size="sm"
-            class="ml-auto"
-            hasContent={Boolean(
-              props.templateEditor
-                ? props.templateEditor.name().trim()
-                : composer.name().trim()
+        <EntityComposer.Footer
+          class={
+            props.templateEditor
+              ? 'items-center flex-nowrap justify-between gap-2'
+              : 'items-center flex-wrap'
+          }
+        >
+          <Show when={props.templateEditor} fallback={<SharingToggle />}>
+            {(editor) => (
+              <div class="min-w-0 flex-1">
+                <Show when={editor().remove}>
+                  {(remove) => (
+                    <Button
+                      variant="danger-ghost"
+                      size="sm"
+                      class="min-w-0 max-w-full"
+                      disabled={pending()}
+                      onClick={remove()}
+                    >
+                      <span class="min-w-0 truncate">
+                        {t('create.taskTemplateDelete')}
+                      </span>
+                    </Button>
+                  )}
+                </Show>
+              </div>
             )}
-            disabled={
-              pending() ||
-              !(props.templateEditor
-                ? props.templateEditor.name().trim()
-                : composer.name().trim())
-            }
-          >
-            {props.templateEditor
-              ? t('create.projectTemplateSave')
-              : composer.recovering()
-                ? 'Retry creation'
-                : 'Create Project'}
-          </EntityComposer.Submit>
+          </Show>
+          <div class="ml-auto flex shrink-0 items-center gap-2">
+            <Show when={props.templateEditor}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={pending()}
+                onClick={props.onClose}
+              >
+                {t('create.taskTemplateCancel')}
+              </Button>
+            </Show>
+            <EntityComposer.Submit
+              type="submit"
+              variant="primary"
+              size="sm"
+              class="ml-auto"
+              hasContent={Boolean(
+                props.templateEditor
+                  ? props.templateEditor.name().trim()
+                  : composer.name().trim()
+              )}
+              disabled={
+                pending() ||
+                !(props.templateEditor
+                  ? props.templateEditor.name().trim()
+                  : composer.name().trim())
+              }
+            >
+              {props.templateEditor
+                ? t('create.projectTemplateSave')
+                : composer.recovering()
+                  ? 'Retry creation'
+                  : 'Create Project'}
+            </EntityComposer.Submit>
+          </div>
         </EntityComposer.Footer>
       </EntityComposer.Root>
     </form>

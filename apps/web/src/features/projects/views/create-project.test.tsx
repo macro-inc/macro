@@ -6,12 +6,13 @@ import type { StartDueEditorProps } from '@property/editors/popover/StartDueEdit
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { type ComponentProps, createSignal, Show } from 'solid-js';
+import { type ComponentProps, createRoot, createSignal, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ProjectTemplates } from '../../project-templates/context/project-templates';
 import type { SavedProjectTemplate } from '../../project-templates/core/template';
 import { TemplatePicker } from '../../templates/components/template-picker';
+import { createTemplateDiscardGuard } from '../../templates/views/shared/template-discard';
 import {
   type ProjectsContext,
   ProjectsProvider,
@@ -23,6 +24,7 @@ import type {
 } from '../primitives/create-project';
 import { CreateProject } from './create-project';
 
+const confirmation = vi.hoisted(() => vi.fn(async () => false));
 vi.mock('@ui', async () => ({
   ...(await import('@app/components/ui/components/Button')),
   ...(await import('@app/components/ui/components/Checkbox')),
@@ -31,6 +33,7 @@ vi.mock('@ui', async () => ({
   ...(await import('@app/components/ui/components/Dialog')),
   ...(await import('@app/components/ui/components/Dropdown')),
   ...(await import('@app/components/ui/utils/classname')),
+  confirmDialog: confirmation,
 }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
@@ -120,7 +123,10 @@ vi.mock('../components/project-description-composer', () => ({
     );
   },
 }));
-beforeEach(() => vi.stubGlobal('scrollTo', vi.fn()));
+beforeEach(() => {
+  vi.stubGlobal('scrollTo', vi.fn());
+  confirmation.mockReset().mockResolvedValue(false);
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -678,4 +684,44 @@ it('does not detach a selected template that is absent from the loaded pages', a
       }),
     })
   );
+});
+
+it('closes pristine editors directly and confirms changed editor dismissals', async () => {
+  const discard = vi.fn();
+  const [dirty, setDirty] = createSignal(false);
+  const session = createRoot((dispose) => {
+    const close = createTemplateDiscardGuard({
+      dirty,
+      pending: () => false,
+      discard,
+    });
+    close();
+    expect(discard).toHaveBeenCalledOnce();
+    expect(confirmation).not.toHaveBeenCalled();
+    return { dispose, close };
+  });
+  setDirty(true);
+  session.close();
+  await Promise.resolve();
+  expect(confirmation).toHaveBeenCalledOnce();
+  expect(discard).toHaveBeenCalledOnce();
+  confirmation.mockResolvedValue(true);
+  session.close();
+  await Promise.resolve();
+  expect(discard).toHaveBeenCalledTimes(2);
+  session.dispose();
+});
+
+it('does not dismiss or open a discard prompt while an editor save is pending', () => {
+  const discard = vi.fn();
+  createRoot((dispose) => {
+    createTemplateDiscardGuard({
+      dirty: () => true,
+      pending: () => true,
+      discard,
+    })();
+    expect(discard).not.toHaveBeenCalled();
+    expect(confirmation).not.toHaveBeenCalled();
+    dispose();
+  });
 });

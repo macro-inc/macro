@@ -3,12 +3,12 @@ import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { Property } from '@property/types';
 import {
-  Button,
   ConfirmDialog,
   Dialog,
   type ManagedDialogProps,
   openDialog,
 } from '@ui';
+import deepEqual from 'fast-deep-equal';
 import {
   type Accessor,
   createEffect,
@@ -28,6 +28,7 @@ import type { ProjectComposer } from '../../projects/primitives/create-project';
 import { CreateProject } from '../../projects/views/create-project';
 import type { TemplateContents } from '../../templates/core/contents';
 import { TemplateSelector } from '../../templates/template-selector';
+import { createTemplateDiscardGuard } from '../../templates/views/shared/template-discard';
 import type {
   ProjectTemplateEditorSession,
   ProjectTemplates,
@@ -296,6 +297,20 @@ export function ProjectTemplateEditorDialog(
     props.capabilities.enabled() &&
     props.capabilities.userId() === viewer &&
     props.capabilities.team()?.id === team;
+  const owner = getOwner();
+  let readContents: () => TemplateContents = () => initial;
+  const editorState = () => ({
+    name: state.name,
+    teamId: state.teamId,
+    contents: readContents(),
+    starterTasks: state.tasks,
+  });
+  let baseline: ReturnType<typeof editorState> | undefined;
+  const close = createTemplateDiscardGuard({
+    dirty: () => baseline !== undefined && !deepEqual(baseline, editorState()),
+    pending: () => state.pending,
+    discard: () => props.onOpenChange(false),
+  });
   const save = async (contents: TemplateContents) => {
     if (!current() || state.pending || sources.loading() || !state.name.trim())
       return;
@@ -369,6 +384,26 @@ export function ProjectTemplateEditorDialog(
       if (alive) setState('pending', false);
     }
   };
+  const requestDelete = () =>
+    openDialog(
+      (dialog) => (
+        <ConfirmDialog
+          {...dialog}
+          title={t('create.taskTemplateDeleteTitle', {
+            name: props.original?.name ?? '',
+          })}
+          body={t('create.taskTemplateDeleteBody')}
+          confirmLabel={t('create.taskTemplateDelete')}
+          tone="danger"
+          onConfirm={() => {
+            dialog.onOpenChange(false);
+            fireAndForget(remove(), 'project-templates');
+          }}
+        />
+      ),
+      {},
+      { owner }
+    );
   const session: ProjectTemplateEditorSession = {
     mode: props.original ? 'editing' : 'new',
     name: () => state.name,
@@ -385,13 +420,18 @@ export function ProjectTemplateEditorDialog(
         setState('teamId', teamId);
     },
     setTasks: (tasks) => setState({ tasks }),
+    onReady: (read) => {
+      readContents = read;
+      baseline = structuredClone(unwrap(editorState()));
+    },
+    remove: props.original?.canManage ? requestDelete : undefined,
     save,
   };
   return (
     <Dialog
       open={props.open}
       onOpenChange={(open) => {
-        if (!state.pending) props.onOpenChange(open);
+        if (!open) close();
       }}
       aria-label={
         props.original
@@ -406,39 +446,10 @@ export function ProjectTemplateEditorDialog(
             {state.error}
           </p>
         </Show>
-        <Show when={props.original?.canManage}>
-          <Button
-            variant="danger-ghost"
-            size="sm"
-            disabled={state.pending}
-            onClick={() =>
-              openDialog(
-                (dialog) => (
-                  <ConfirmDialog
-                    {...dialog}
-                    title={t('create.taskTemplateDeleteTitle', {
-                      name: props.original?.name ?? '',
-                    })}
-                    body={t('create.taskTemplateDeleteBody')}
-                    confirmLabel={t('create.taskTemplateDelete')}
-                    tone="danger"
-                    onConfirm={() => {
-                      dialog.onOpenChange(false);
-                      fireAndForget(remove(), 'project-templates');
-                    }}
-                  />
-                ),
-                {}
-              )
-            }
-          >
-            {t('create.taskTemplateDelete')}
-          </Button>
-        </Show>
         <CreateProject
           initialDraft={projectTemplateDraft(initial, props.definitions)}
           templateEditor={session}
-          onClose={() => props.onOpenChange(false)}
+          onClose={close}
           onSubmit={() => {}}
         />
       </ProjectsProvider>

@@ -102,9 +102,10 @@ editor initializes; the project title, properties, and discussion stay visible.
 With `enable-project-templates`, desktop and phone project composers offer a
 Template picker, New template, and Edit. Template editing opens independently;
 cancelling preserves the project draft. Choosing a different template confirms
-replacement of edited fields. Templates are personal or team-owned. Their shared header has a layout-icon tile, inline Template name input, and team-sharing toggle; blank names disable Save. No ownership menu or editor avatars appear. Starter-task blueprints remain supported by the backend and SDK, but no starter editor, list, or section appears in the web UI. Templates without starters still create projects.
+replacement of edited fields. Templates are personal or team-owned. Both editors have an accent-tinted layout-icon tile, a 120-character inline name with matched placeholder sizing and hover/focus underline, and the team-sharing toggle. Empty names disable Save. No ownership menu or editor avatars appear. Dirty Close, Cancel, Escape, and outside interaction ask before discarding; pristine editors close directly. Delete template is at the footer's left, with Cancel/Save together on the right without wrapping. No starter editor, list, or section appears in the web UI; stored blueprints and empty-starter templates remain supported.
 
 The date popover uses one flat searchable list of fixed dates and relative rules. Typing 10 offers 10 days, 10 weeks, and a fixed calendar day. Relative rows show the calculated date at right; nonzero multiples of seven display as weeks, and negative offsets read before the anchor. Custom date opens the calendar and Clear date removes the value. Phone sheets fill the available height; Cancel discards tentative picks and Done applies them. New start defaults use apply day. Relative project due dates follow draft start or apply day when unset. Editing a composer date detaches that draft date only. Verify keyboard navigation, clearing, fixed/relative switching, and live recalculation after changing project start.
+Start and due stay adjacent on one row. Compact labels use Today and signed day/week offsets with a short Start suffix; the full rule stays in the tooltip/menu. Due uses a flag icon, while start keeps the calendar shape. The shared date list checks its current option or prepends it when absent from defaults; there is no Current row. Deletion removes a cached choice immediately and restores it on error.
 
 The project title menu's **Save project as template** captures its fields and
 current open tasks, converting dates to offsets. More than 100 open tasks fails
@@ -1247,11 +1248,8 @@ No template restores that text. Clearing a field or removing a property also
 counts as an edit. Reopening a saved draft preserves this distinction. The
 Customer / Contact row participates in defaults without duplicate property pills.
 
-New template opens template mode over the preserved task draft, without a
-replacement confirmation. Cancel and the phone Back action restore that unchanged draft. The desktop header contains the shared layout-icon tile and a text-like inline template name, with hover fill and an editing accent ring. New templates focus an empty Template name input; editing does not steal focus. Long names truncate, and blank names disable Save. The existing Share with team switch selects ownership for a new template and is disabled while editing. There is no ownership menu or editor avatar. Phone visibility stacks below the name row.
-This visibility is separate from the footer's task
-sharing switch. New template captures that switch, and editing changes the stored
-task-sharing default. The ordinary task title, description, and fields remain below
+New template and Edit open their own editor dialog over a preserved task draft. Confirmed cancellation restores the unchanged task. The header contains an accent-tinted layout-icon tile and inline name, with matched placeholder sizing, maxlength 120, and a hover/focus underline instead of a ring. New names start focused; blank names disable Save. The existing Share with team switch sets ownership for new templates and stays disabled when editing. There is no ownership menu or editor avatar. The created-task sharing switch stays separate in the editor body.
+The ordinary task title, description, and fields remain below
 the strip. Both hide Attach and Create More. Save template
 saves only the template, then returns with its fields applied. Existing task
 title, prose, and attachments stay intact; blank title or description takes

@@ -541,12 +541,14 @@ it('keeps the task draft underneath template edits and restores it on cancel', (
     },
     session.contents()
   );
+  expect(session.workflow.hasUnsavedChanges()).toBe(false);
   session.setContents({
     propertyIds: [],
     shareWithTeam: false,
     propertyDefaults: {},
     descriptionMarkdown: 'Template-only edits',
   });
+  expect(session.workflow.hasUnsavedChanges()).toBe(true);
   const snapshot = session.workflow.snapshot();
   expect(snapshot.title).toBe(original.title);
   expect(snapshot.content).toBe(original.content);
@@ -565,10 +567,43 @@ it('keeps the task draft underneath template edits and restores it on cancel', (
   expect(
     loadTaskComposerDraft()?.templateEditor?.contents.descriptionMarkdown
   ).toBe('Template-only edits');
+  expect(loadTaskComposerDraft()?.templateEditor?.baseline).toBe(
+    snapshot.templateEditor?.baseline
+  );
   session.workflow.cancelTemplateEdit();
   expect(session.contents().shareWithTeam).toBe(true);
   expect(session.workflow.snapshot()).toEqual(original);
+  expect(session.workflow.hasUnsavedChanges()).toBe(false);
   expect(session.create).not.toHaveBeenCalled();
+  session.dispose();
+});
+
+it('retains the pristine template baseline when resuming a changed editor', () => {
+  const session = createTemplateSession();
+  session.workflow.open(
+    {
+      kind: 'new',
+      name: '',
+      teamId: null,
+      creationId: '0195dbd0-7b5d-7000-8000-000000000004',
+    },
+    session.contents()
+  );
+  expect(session.workflow.hasUnsavedChanges()).toBe(false);
+  session.setSelection({
+    ...session.selection(),
+    kind: 'new',
+    name: 'Changed',
+    teamId: null,
+    creationId: '0195dbd0-7b5d-7000-8000-000000000004',
+  });
+  expect(session.workflow.hasUnsavedChanges()).toBe(true);
+  const draft = session.workflow.snapshot().templateEditor;
+  session.workflow.suspend();
+  session.workflow.resume(draft);
+  expect(session.workflow.hasUnsavedChanges()).toBe(true);
+  session.workflow.cancelTemplateEdit();
+  expect(session.workflow.hasUnsavedChanges()).toBe(false);
   session.dispose();
 });
 
