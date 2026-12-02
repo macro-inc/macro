@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { useBeforeLeave } from '@app/lib/split-router';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createAutomaticReloadHold } from '@core/util/reloadForNewerBuild';
 import { confirmDialog } from '@ui';
 import deepEqual from 'fast-deep-equal';
 import { createEffect, createRoot, getOwner, on, onCleanup } from 'solid-js';
@@ -102,6 +103,7 @@ export function SavedViewLeaveGuard(props: {
   const unregisterHost = props.registerLeave?.(run);
   if (unregisterHost) onCleanup(unregisterHost);
 
+  createAutomaticReloadHold(props.creation.dirty);
   createEffect(
     on(props.creation.dirty, (dirty) => {
       if (!dirty) return;
