@@ -11,7 +11,7 @@ use crate::{
     api::util::count_occurrences,
     service::{
         document_event_publisher::publish_document_purged_event,
-        entity_mutation_core::{EntityLifecycleService, LifecycleError, ThreadChannelShare},
+        entity_mutation::{EntityLifecycleService, LifecycleError, ThreadChannelShare},
     },
 };
 use channels::domain::models::ChannelType;
