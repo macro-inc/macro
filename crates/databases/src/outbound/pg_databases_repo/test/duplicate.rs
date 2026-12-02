@@ -16,7 +16,9 @@ use models_properties::shared::{EntityReference, EntityType as PropertyEntityTyp
 use sqlx::PgPool;
 
 use super::apply_ops::{cells, edit, guests, insert_named_user, service, viewer};
-use crate::domain::duplicate::{DatabaseDuplicateRepo, DatabaseDuplicateService, DuplicateContents};
+use crate::domain::duplicate::{
+    DatabaseDuplicateRepo, DatabaseDuplicateService, DuplicateContents,
+};
 use crate::domain::journal::JournalPlan;
 use crate::domain::models::{
     ColumnConfig, ColumnId, Database, DatabaseId, RowId, TableId, ViewId, Write, Writes,

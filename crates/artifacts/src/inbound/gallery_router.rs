@@ -135,10 +135,7 @@ where
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
-    let artifacts = state
-        .service
-        .gallery(&access.entity_access_receipt)
-        .await?;
+    let artifacts = state.service.gallery(&access.entity_access_receipt).await?;
     Ok(Json(ArtifactGalleryResponse {
         artifacts: artifacts.into_iter().map(Into::into).collect(),
     }))
@@ -169,10 +166,7 @@ where
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
-    let listed = state
-        .service
-        .listed(&access.entity_access_receipt)
-        .await?;
+    let listed = state.service.listed(&access.entity_access_receipt).await?;
     Ok(Json(ArtifactGalleryListing { listed }))
 }
 
@@ -240,8 +234,7 @@ where
     let listing_routes = Router::new()
         .route(
             "/{document_id}/gallery",
-            get(get_listing_handler::<T, D, Svc, Auth>)
-                .put(set_listing_handler::<T, D, Svc, Auth>),
+            get(get_listing_handler::<T, D, Svc, Auth>).put(set_listing_handler::<T, D, Svc, Auth>),
         )
         .route_layer(middleware::from_fn_with_state(
             state.authorization_state.clone(),

@@ -159,12 +159,7 @@ where
             // remixer nothing new.
             Some(kept) => {
                 self.databases
-                    .duplicate_structure(
-                        kept,
-                        &publisher.user_id,
-                        publisher.bot_id,
-                        &remix.name,
-                    )
+                    .duplicate_structure(kept, &publisher.user_id, publisher.bot_id, &remix.name)
                     .await?
             }
             None => {

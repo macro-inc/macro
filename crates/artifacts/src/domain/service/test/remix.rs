@@ -9,7 +9,11 @@ fn ben() -> MacroUserIdStr<'static> {
 
 /// Ben's View receipt on the original.
 fn ben_views() -> EntityAccessReceipt<ViewAccessLevel> {
-    EntityAccessReceipt::dangerously_assert_authenticated_user(ben(), DOCUMENT, EntityType::Document)
+    EntityAccessReceipt::dangerously_assert_authenticated_user(
+        ben(),
+        DOCUMENT,
+        EntityType::Document,
+    )
 }
 
 fn remix_request() -> RemixArtifact {
@@ -83,7 +87,12 @@ async fn a_remix_gets_an_empty_copy_of_the_database_the_original_keeps() {
     let kept = service.records.database(DOCUMENT).await.unwrap().unwrap();
 
     let remix = service
-        .remix(&ben_views(), &CreationPrincipal::User(ben()), remix_request(), now())
+        .remix(
+            &ben_views(),
+            &CreationPrincipal::User(ben()),
+            remix_request(),
+            now(),
+        )
         .await
         .unwrap();
 
@@ -116,12 +125,22 @@ async fn a_remix_that_fails_leaves_no_document_or_database() {
     let original = service.publish(&edit(), 1, second, now()).await.unwrap();
     // The original's bytes are gone, so copying them fails after the
     // database is made.
-    service.objects.0.lock().unwrap().retain(|(document_id, sha256), _| {
-        document_id != DOCUMENT || *sha256 != original.files["index.html"].sha256
-    });
+    service
+        .objects
+        .0
+        .lock()
+        .unwrap()
+        .retain(|(document_id, sha256), _| {
+            document_id != DOCUMENT || *sha256 != original.files["index.html"].sha256
+        });
 
     let result = service
-        .remix(&ben_views(), &CreationPrincipal::User(ben()), remix_request(), now())
+        .remix(
+            &ben_views(),
+            &CreationPrincipal::User(ben()),
+            remix_request(),
+            now(),
+        )
         .await;
 
     assert!(matches!(result, Err(ArtifactError::NotFound)));
@@ -148,11 +167,23 @@ async fn a_trashed_artifact_is_not_remixed() {
         .push(DOCUMENT.to_owned());
 
     let result = service
-        .remix(&ben_views(), &CreationPrincipal::User(ben()), remix_request(), now())
+        .remix(
+            &ben_views(),
+            &CreationPrincipal::User(ben()),
+            remix_request(),
+            now(),
+        )
         .await;
 
     assert!(matches!(result, Err(ArtifactError::NotFound)));
-    assert!(!service.documents.documents.lock().unwrap().contains_key(REMIX));
+    assert!(
+        !service
+            .documents
+            .documents
+            .lock()
+            .unwrap()
+            .contains_key(REMIX)
+    );
 }
 
 #[test]

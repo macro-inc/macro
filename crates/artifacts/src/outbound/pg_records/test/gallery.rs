@@ -34,10 +34,7 @@ async fn a_remix_records_where_it_came_from_after_the_original_is_deleted(pool: 
         document_id: Some(DOCUMENT.to_owned()),
         version: 3,
     };
-    records
-        .insert(OTHER_DOCUMENT, Some(&origin))
-        .await
-        .unwrap();
+    records.insert(OTHER_DOCUMENT, Some(&origin)).await.unwrap();
 
     assert_eq!(records.remix_origin(DOCUMENT).await.unwrap(), None);
     assert_eq!(
@@ -81,8 +78,8 @@ async fn the_gallery_lists_the_teams_listed_artifacts_newest_first(pool: PgPool)
     version(&pool, DOCUMENT, 2, "2026-11-03T00:00:00Z").await;
     version(&pool, OTHER_DOCUMENT, 1, "2026-11-02T00:00:00Z").await;
     version(&pool, THIRD_DOCUMENT, 1, "2026-11-04T00:00:00Z").await;
-    let listed = GalleryListing {
-        listed: true,
+    let listed = GalleryListing::Listed {
+        team_id: TEAM,
         shared_by_listing: false,
     };
     records.set_listing(DOCUMENT, listed).await.unwrap();
@@ -118,6 +115,27 @@ async fn the_gallery_lists_the_teams_listed_artifacts_newest_first(pool: PgPool)
             .is_empty()
     );
 
+    // Listed in a team its owner is not on (they moved): no gallery shows it.
+    records
+        .set_listing(
+            OTHER_DOCUMENT,
+            GalleryListing::Listed {
+                team_id: OTHER_TEAM,
+                shared_by_listing: false,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(
+        records
+            .listed_in_team(OTHER_TEAM, 200)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(records.listed_in_team(TEAM, 200).await.unwrap().len(), 1);
+    records.set_listing(OTHER_DOCUMENT, listed).await.unwrap();
+
     records
         .set_listing(DOCUMENT, GalleryListing::default())
         .await
@@ -134,6 +152,23 @@ async fn an_unshared_artifact_has_no_team_share_but_knows_its_owners_team(pool: 
     let records = PgArtifactRecords::new(pool.clone());
     owner_in_team(&pool).await;
     artifact_document(&pool, DOCUMENT).await;
+    // Every document gets its sharing row when it is created.
+    let share_permission_id = uuid::Uuid::now_v7().to_string();
+    sqlx::query!(
+        r#"INSERT INTO "SharePermission" (id) VALUES ($1)"#,
+        share_permission_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO "DocumentPermission" ("documentId", "sharePermissionId") VALUES ($1, $2)"#,
+        DOCUMENT,
+        share_permission_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let share = records.team_share(DOCUMENT).await.unwrap();
 
@@ -142,19 +177,23 @@ async fn an_unshared_artifact_has_no_team_share_but_knows_its_owners_team(pool: 
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_share_by_listing_is_never_stored_unlisted(pool: PgPool) {
+async fn a_listing_keeps_its_team_and_the_share_it_made(pool: PgPool) {
     let records = PgArtifactRecords::new(pool.clone());
     artifact_document(&pool, DOCUMENT).await;
+    let listed = GalleryListing::Listed {
+        team_id: TEAM,
+        shared_by_listing: true,
+    };
 
-    let result = records
-        .set_listing(
-            DOCUMENT,
-            GalleryListing {
-                listed: false,
-                shared_by_listing: true,
-            },
-        )
-        .await;
+    records.set_listing(DOCUMENT, listed).await.unwrap();
+    assert_eq!(records.listing(DOCUMENT).await.unwrap(), listed);
 
-    assert!(result.is_err());
+    records
+        .set_listing(DOCUMENT, GalleryListing::Unlisted)
+        .await
+        .unwrap();
+    assert_eq!(
+        records.listing(DOCUMENT).await.unwrap(),
+        GalleryListing::Unlisted
+    );
 }

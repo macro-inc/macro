@@ -459,7 +459,10 @@ async fn a_structure_copy_keeps_tables_columns_options_and_views_but_no_rows() {
         .iter()
         .find(|c| {
             tables.contains(&c.table_id)
-                && w.definitions[&c.property_definition_id].definition.display_name == "Status"
+                && w.definitions[&c.property_definition_id]
+                    .definition
+                    .display_name
+                    == "Status"
         })
         .unwrap();
     assert!(
@@ -475,7 +478,10 @@ async fn a_structure_copy_keeps_tables_columns_options_and_views_but_no_rows() {
         .collect();
     assert_eq!(views.len(), 1);
     assert!(w.positions.get(&views[0].id).is_none_or(Vec::is_empty));
-    assert!(!w.positions[&board].is_empty(), "the source keeps its places");
+    assert!(
+        !w.positions[&board].is_empty(),
+        "the source keeps its places"
+    );
 }
 
 #[tokio::test]

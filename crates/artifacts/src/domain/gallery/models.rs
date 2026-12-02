@@ -7,12 +7,25 @@ use crate::domain::models::VersionNumber;
 
 /// Whether an artifact is listed in its team's gallery.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct GalleryListing {
-    /// It is listed.
-    pub listed: bool,
-    /// Listing it shared it with the owner's team; unlisting removes that
-    /// share. Never set while it is not listed.
-    pub shared_by_listing: bool,
+pub enum GalleryListing {
+    /// Not listed.
+    #[default]
+    Unlisted,
+    /// Listed in `team_id`'s gallery.
+    Listed {
+        /// The owner's team when it was listed, whose gallery shows it while
+        /// the owner is still on it.
+        team_id: uuid::Uuid,
+        /// Listing shared it with that team; unlisting removes that share.
+        shared_by_listing: bool,
+    },
+}
+
+impl GalleryListing {
+    /// Whether it is listed.
+    pub fn is_listed(self) -> bool {
+        matches!(self, Self::Listed { .. })
+    }
 }
 
 /// The owner's team's explicit share of an artifact.

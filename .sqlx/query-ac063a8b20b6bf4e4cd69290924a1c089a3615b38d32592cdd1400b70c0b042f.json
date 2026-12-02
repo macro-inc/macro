@@ -1,12 +1,12 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT gallery, gallery_team_share FROM artifacts WHERE document_id = $1",
+  "query": "\n            SELECT gallery_team_id, gallery_team_share FROM artifacts\n            WHERE document_id = $1 AND gallery\n            ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "gallery",
-        "type_info": "Bool"
+        "name": "gallery_team_id",
+        "type_info": "Uuid"
       },
       {
         "ordinal": 1,
@@ -20,9 +20,9 @@
       ]
     },
     "nullable": [
-      false,
+      true,
       false
     ]
   },
-  "hash": "9383a781f6c9aedefa83e2994791457016e6a80feda6452c02a8706cbc4ae04d"
+  "hash": "ac063a8b20b6bf4e4cd69290924a1c089a3615b38d32592cdd1400b70c0b042f"
 }

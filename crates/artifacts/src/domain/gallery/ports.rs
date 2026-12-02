@@ -31,8 +31,9 @@ pub trait GalleryListings: Send + Sync + 'static {
         document_id: &str,
     ) -> impl Future<Output = Result<TeamShare, ArtifactError>> + Send;
 
-    /// The listed artifacts whose owner is on `team_id` and that are not in
-    /// the trash, most recently saved first, at most `limit`.
+    /// The artifacts listed in `team_id`'s gallery whose owner is still on
+    /// it and that are not in the trash, most recently saved first, at most
+    /// `limit`.
     fn listed_in_team(
         &self,
         team_id: uuid::Uuid,

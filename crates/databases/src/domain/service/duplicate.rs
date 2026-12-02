@@ -10,7 +10,9 @@ use serde::de::DeserializeOwned;
 use super::*;
 use crate::domain::catalog::{ColumnEntry, StorageTable};
 use crate::domain::derivation::Derivation;
-use crate::domain::duplicate::{DatabaseDuplicateRepo, DatabaseDuplicateService, DuplicateContents};
+use crate::domain::duplicate::{
+    DatabaseDuplicateRepo, DatabaseDuplicateService, DuplicateContents,
+};
 use crate::domain::journal::{JournalPlan, RestoredRow};
 use crate::domain::models::{
     Column, ColumnConfig, DatabaseView, NewDefinition, Write, Writes, WritesOutcome,

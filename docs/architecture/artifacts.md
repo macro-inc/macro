@@ -29,7 +29,7 @@ mentions are the document ones. There is no artifact entity type. The
 `artifacts` table holds only what a document does not, one row per artifact,
 written when it is created: `database_id` (its own database), the remix
 origin (`remixed_from_document_id`, `remixed_from_version`) and the gallery
-listing (`gallery`, `gallery_team_share`).
+listing (`gallery`, `gallery_team_id`, `gallery_team_share`).
 
 - Only the artifact domain creates one, through the documents domain's
   creation use case (`DocumentCreator::create_artifact`), so owner, folder,
@@ -789,12 +789,14 @@ The gallery is where a team finds artifacts to open and remix
   gallery (400).
 - **Unlisting** removes the team share only when the listing made it and it
   is still View; a share the owner set, or raised since, stays.
-- **Reading** (`GET /artifacts/gallery`) lists the listed artifacts whose
-  owner is on the caller's team (`owner_team`, through the partial index
-  `artifacts_gallery_idx`), out of the trash, at most 200, newest saved
+- **Reading** (`GET /artifacts/gallery`) lists the artifacts listed in the
+  caller's team (`gallery_team_id`, the owner's team when they listed it,
+  through the partial index `artifacts_gallery_team_idx`) whose owner is
+  still on it (`owner_team`), out of the trash, at most 200, newest saved
   first, with their current version and remix count, then keeps only those
   the caller can still open (one batch access query): the owner can take the
-  team share back in the share dialog without unlisting.
+  team share back in the share dialog without unlisting. An owner who moves
+  team lists again in the new one.
 - **In the web app** the gallery is `/app/artifacts`
   (`block-artifact/gallery-route-view.tsx`), reached from the rail's gallery
   button above pinned artifacts and, on a phone, from the dock's More

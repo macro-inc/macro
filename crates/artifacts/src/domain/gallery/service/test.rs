@@ -188,8 +188,8 @@ async fn listing_shares_with_the_team_at_view_and_unlisting_takes_it_back() {
         assert_eq!(world.team_level, Some(AccessLevel::View));
         assert_eq!(
             world.listings[DOCUMENT],
-            GalleryListing {
-                listed: true,
+            GalleryListing::Listed {
+                team_id: team(),
                 shared_by_listing: true,
             }
         );
@@ -225,7 +225,7 @@ async fn a_share_the_owner_raised_after_listing_stays_when_unlisted() {
 
     let world = fakes.0.lock().unwrap();
     assert_eq!(world.team_level, Some(AccessLevel::Comment));
-    assert!(!world.listings[DOCUMENT].listed);
+    assert!(!world.listings[DOCUMENT].is_listed());
 }
 
 #[tokio::test]

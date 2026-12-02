@@ -51,17 +51,15 @@ where
         document: &ArtifactDocument,
     ) -> Result<(), ArtifactError> {
         let share = self.listings.team_share(&document.document_id).await?;
-        if share.team_id.is_none() {
-            return Err(ArtifactError::NoTeam);
-        }
+        let team_id = share.team_id.ok_or(ArtifactError::NoTeam)?;
 
         let shared_by_listing = share.level.is_none();
         tracing::Span::current().record("shared_by_listing", shared_by_listing);
         self.listings
             .set_listing(
                 &document.document_id,
-                GalleryListing {
-                    listed: true,
+                GalleryListing::Listed {
+                    team_id,
                     shared_by_listing,
                 },
             )
@@ -76,7 +74,7 @@ where
             .await;
         if let Err(error) = shared {
             self.listings
-                .set_listing(&document.document_id, GalleryListing::default())
+                .set_listing(&document.document_id, GalleryListing::Unlisted)
                 .await
                 .inspect_err(|unlist| {
                     tracing::error!(error = ?unlist, "failed to unlist after its team share failed");
@@ -94,18 +92,20 @@ where
         document: &ArtifactDocument,
         listing: GalleryListing,
     ) -> Result<(), ArtifactError> {
-        if listing.shared_by_listing {
+        if let GalleryListing::Listed {
+            shared_by_listing: true,
+            ..
+        } = listing
+        {
             let share = self.listings.team_share(&document.document_id).await?;
             let removes = share.level == Some(AccessLevel::View);
             tracing::Span::current().record("removed_team_share", removes);
             if removes {
-                self.documents
-                    .set_team_share(receipt, None)
-                    .await?;
+                self.documents.set_team_share(receipt, None).await?;
             }
         }
         self.listings
-            .set_listing(&document.document_id, GalleryListing::default())
+            .set_listing(&document.document_id, GalleryListing::Unlisted)
             .await
     }
 }
@@ -121,7 +121,11 @@ where
         receipt: &EntityAccessReceipt<OwnerAccessLevel>,
     ) -> Result<bool, ArtifactError> {
         let document = self.document(&receipt.entity().entity_id).await?;
-        Ok(self.listings.listing(&document.document_id).await?.listed)
+        Ok(self
+            .listings
+            .listing(&document.document_id)
+            .await?
+            .is_listed())
     }
 
     #[tracing::instrument(
@@ -156,7 +160,7 @@ where
         }
 
         let listing = self.listings.listing(&document.document_id).await?;
-        match (listing.listed, listed) {
+        match (listing.is_listed(), listed) {
             (false, true) => self.list(receipt, &document).await?,
             (true, false) => self.unlist(receipt, &document, listing).await?,
             // Already as asked: listing again must not forget a share the
@@ -179,8 +183,9 @@ where
         let user = receipt
             .acting_user_id()
             .ok_or(ArtifactError::NoActingUser)?;
-        let team_id = uuid::Uuid::parse_str(&receipt.entity().entity_id)
-            .map_err(|error| ArtifactError::Internal(anyhow::anyhow!("team receipt id: {error}")))?;
+        let team_id = uuid::Uuid::parse_str(&receipt.entity().entity_id).map_err(|error| {
+            ArtifactError::Internal(anyhow::anyhow!("team receipt id: {error}"))
+        })?;
 
         let listed = self.listings.listed_in_team(team_id, GALLERY_LIMIT).await?;
         let span = tracing::Span::current();

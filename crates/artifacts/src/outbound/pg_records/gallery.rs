@@ -12,18 +12,25 @@ use crate::domain::models::VersionNumber;
 impl GalleryListings for PgArtifactRecords {
     async fn listing(&self, document_id: &str) -> Result<GalleryListing, ArtifactError> {
         let row = sqlx::query!(
-            "SELECT gallery, gallery_team_share FROM artifacts WHERE document_id = $1",
+            r#"
+            SELECT gallery_team_id, gallery_team_share FROM artifacts
+            WHERE document_id = $1 AND gallery
+            "#,
             document_id,
         )
         .fetch_optional(&self.pool)
         .await
         .map_err(internal)?;
-        Ok(row
-            .map(|row| GalleryListing {
-                listed: row.gallery,
-                shared_by_listing: row.gallery_team_share,
-            })
-            .unwrap_or_default())
+        // The table's check holds a listed row to a team.
+        Ok(
+            match row.and_then(|row| Some((row.gallery_team_id?, row.gallery_team_share))) {
+                Some((team_id, shared_by_listing)) => GalleryListing::Listed {
+                    team_id,
+                    shared_by_listing,
+                },
+                None => GalleryListing::Unlisted,
+            },
+        )
     }
 
     async fn set_listing(
@@ -31,16 +38,27 @@ impl GalleryListings for PgArtifactRecords {
         document_id: &str,
         listing: GalleryListing,
     ) -> Result<(), ArtifactError> {
+        let (listed, team_id, shared_by_listing) = match listing {
+            GalleryListing::Listed {
+                team_id,
+                shared_by_listing,
+            } => (true, Some(team_id), shared_by_listing),
+            GalleryListing::Unlisted => (false, None, false),
+        };
         // An artifact made before its row existed gets one here.
         sqlx::query!(
             r#"
-            INSERT INTO artifacts (document_id, gallery, gallery_team_share) VALUES ($1, $2, $3)
+            INSERT INTO artifacts (document_id, gallery, gallery_team_id, gallery_team_share)
+            VALUES ($1, $2, $3, $4)
             ON CONFLICT (document_id) DO UPDATE
-            SET gallery = EXCLUDED.gallery, gallery_team_share = EXCLUDED.gallery_team_share
+            SET gallery = EXCLUDED.gallery,
+                gallery_team_id = EXCLUDED.gallery_team_id,
+                gallery_team_share = EXCLUDED.gallery_team_share
             "#,
             document_id,
-            listing.listed,
-            listing.shared_by_listing,
+            listed,
+            team_id,
+            shared_by_listing,
         )
         .execute(&self.pool)
         .await
@@ -68,36 +86,46 @@ impl GalleryListings for PgArtifactRecords {
         team_id: uuid::Uuid,
         limit: u32,
     ) -> Result<Vec<GalleryEntry>, ArtifactError> {
-        // Every listed artifact, through the partial index that holds only
-        // them, kept when its owner is on the team, the way a team link
-        // finds the team (`owner_team`). The `OFFSET 0` fence keeps the
-        // listed artifacts the driving side: left to estimates, the planner
-        // can start from every live document and test each owner's team.
+        // The team's listings, through the partial index on the team they
+        // were listed in, kept while their owner is still on it (`owner_team`,
+        // as a team link finds the team). Remixes are counted for the page
+        // shown only.
         let rows = sqlx::query!(
             r#"
             SELECT
-                a.document_id,
-                d.name,
-                d.owner AS owner_id,
-                current.number AS "current_version!",
-                current.created_at AS "updated_at!",
+                listed.document_id,
+                listed.name,
+                listed.owner_id,
+                listed.current_version AS "current_version!",
+                listed.updated_at AS "updated_at!",
                 (
                     SELECT count(*) FROM artifacts remix
-                    WHERE remix.remixed_from_document_id = a.document_id
+                    WHERE remix.remixed_from_document_id = listed.document_id
                 ) AS "remix_count!"
-            FROM (SELECT document_id FROM artifacts WHERE gallery OFFSET 0) a
-            JOIN "Document" d ON d.id = a.document_id
-            CROSS JOIN LATERAL (
-                SELECT v.number, v.created_at
-                FROM artifact_versions v
-                WHERE v.document_id = a.document_id
-                ORDER BY v.number DESC
-                LIMIT 1
-            ) current
-            WHERE d."deletedAt" IS NULL
-              AND EXISTS (SELECT 1 FROM owner_team(d.owner) ot WHERE ot.team_id = $1)
-            ORDER BY current.created_at DESC
-            LIMIT $2
+            FROM (
+                SELECT
+                    a.document_id,
+                    d.name,
+                    d.owner AS owner_id,
+                    current.number AS current_version,
+                    current.created_at AS updated_at
+                FROM artifacts a
+                JOIN "Document" d ON d.id = a.document_id
+                CROSS JOIN LATERAL (
+                    SELECT v.number, v.created_at
+                    FROM artifact_versions v
+                    WHERE v.document_id = a.document_id
+                    ORDER BY v.number DESC
+                    LIMIT 1
+                ) current
+                WHERE a.gallery
+                  AND a.gallery_team_id = $1
+                  AND d."deletedAt" IS NULL
+                  AND EXISTS (SELECT 1 FROM owner_team(d.owner) ot WHERE ot.team_id = $1)
+                ORDER BY current.created_at DESC
+                LIMIT $2
+            ) listed
+            ORDER BY listed.updated_at DESC
             "#,
             team_id,
             i64::from(limit),
