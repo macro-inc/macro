@@ -224,7 +224,7 @@ pub async fn run<Waker: AgentWaker>(
                         continue;
                     }
                 };
-                let kafka_message = message.inner();
+                let kafka_message = &**message.inner();
                 let span = consumer_span(kafka_message, AgentWakeConsumerGroup::GROUP_NAME);
                 async {
                     match message.decode_payload() {
