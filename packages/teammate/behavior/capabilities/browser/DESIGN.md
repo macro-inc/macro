@@ -11,7 +11,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 | `browse.ts`  | The steps, each a `browser.step` span refused while someone else drives; untrusted wrapping; `onPage`. Pure.    |
 | `session.ts` | The real session: one Playwright connection, the current tab, events, dialogs, settling, snapshots. Only `context.ts` uses it. |
 | `files.ts`   | A sandboxed script's screenshot and upload files, opened where they really are, links resolved.                |
-| `bridge.ts`  | How a script's process sends its steps to the agent's session over the relay (`/local/browser/step`).         |
+| `bridge.ts`  | How a script's process sends its steps to the agent's session over the relay (`/local/browser/step`, and `/local/browser/save` for `saveToVault`). |
 | `context.ts` | The ports: in the agent's process the session, served on the relay; in a script's process the bridge.        |
 | `driver.ts`  | Who drives the screen: the agent, its owner (the harness's take-over file), or the CAPTCHA solver.              |
 | `index.ts`   | The functions the agent calls; `prompt.md` is the module's docs.                                                |
@@ -75,6 +75,10 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 - **A secret never passes through the agent:** `copySecret` puts it on the display's clipboard,
   `pasteInto` focuses the field and sends Chromium's `paste` editing command, which reads that
   clipboard. Typing a password with `fill` is what the docs tell it never to do.
+- **Storing a token a page shows:** `saveToVault` sends only the element's ref; the agent's process
+  reads the field (`session.read`, in turn with the steps and checked against who drives) and
+  stores it through the secrets area (`storeSecret`), and the script gets back the item. Its
+  `browser.save_to_vault` span has the field and the item's id, never the value.
 - **Spans** carry the step's kind, the host, who drove the screen (`agent`, `owner`, `solver`), the
   outcome (`ok`, `blocked_owner_control`, `blocked_solver`, `unavailable` when the browser never
   answered, `error`), whether a dialog is open and how many events came, as `computer.*` and

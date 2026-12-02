@@ -20,7 +20,7 @@ memory).
 | Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and, in Macro-credits mode, its Anthropic gateway access. The key and repo token rotate with each generation. |
 | Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). Deleted when the agent is removed; the account stays deactivated. |
 | Runtime | `packages/muppet` | Behaviors, event sources, typed capability modules, the code mode, the Claude Code agent. Pure: IO comes from an injected context. |
-| The agent's code | `packages/teammate`, in the agent's `node_modules` | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, mailbox (its own email), telemetry (its own recent spans). |
+| The agent's code | `packages/teammate`, in the agent's `node_modules` | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, vaultCredentials (vault items as API tokens), mailbox (its own email), telemetry (its own recent spans). |
 | Image | `nix/macro-box` | The agent service (a hardened system unit), its launcher, Claude Code, Chromium, Xvnc, ffmpeg, PulseAudio, bubblewrap, xclip, computer-use-linux, OpenCode (the CAPTCHA solver). |
 
 ## The repo
@@ -127,6 +127,23 @@ creates and updates items, and requests access, learning the owner's answer
 by polling. Items the agent created are usable at once; shared ones need the
 owner's approval once. No value reaches the model, logs, traces or disk. Each
 call carries the wake id as `X-Macro-Agent-Session-Id`.
+
+The `vaultCredentials` capability lets the agent's own code use an item as
+an API token without holding it. It needs `enable-agent-teammates` and
+`enable-passwords-v1` on the agent's creator (enforced by the vault).
+`httpRequest`, `socketConnect` and `socketListen` run in the agent's own process,
+which fetches the value with its key (`POST …/items/{item}/credential` with
+`X-Macro-Credential-Delivery: 1`, which the relay strips from scripts),
+keeps it in memory for at most 60 s, and sends it only over https or wss to
+the item's pinned hosts, following no redirect. An item is pinned when the
+agent stores it (`use`) or on its first use; only a person can clear a pin.
+A fetch between wakes (a listener's) carries the run id the process mints at
+start as `X-Macro-Agent-Run-Id`. Listeners are declared in the agent's
+memory, ack each message and wake the agent per message (at most 3 per
+agent, 200 wakes each per day); `passwords.credential.changed` drops a cached
+value at once, and a revoked item stops its listener. The browser's
+`saveToVault` reads a field by its snapshot ref in the agent's process and
+stores it, so a token a page shows never reaches the model.
 
 ## Telemetry
 

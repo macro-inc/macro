@@ -70,6 +70,7 @@ Per-function docs reach the model only on demand, through
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
 | Brain migrations available | `migrationsAvailable` (raised at boot and by the daily `migrations-check` schedule, only when one is due) | `availablePrompt` (`available.md`, one `item.md` per pending migration marked `ask-now.md`, `asked.md` or `decide-yourself.md`): ask the owner with its owner message (once a week at most), don't re-ask, or decide yourself; stage and adapt `main.ts`, apply or decline, never edit the manifest | `capabilities/migrations/prompt.ts`, `capabilities/migrations/pending.ts`, `events/handlers/migrations.ts` | 300 + 80 per migration |
 | Diagnosis of a failure | `capabilityFailures` | `diagnosis.md`: what failed (our words for its class), its trace, and what to do (fix and land your own code; otherwise a note; never patch the package). $0.50, 8 turns | `capabilities/telemetry/diagnosis.ts:103`, called `events/handlers/diagnose.ts:162` | 90 |
+| Listener message, stop or daily limit | `listeners` | `listener-wake.md` (masked summary in `<untrusted_message>`), `listener-stopped.md`, `listener-capped.md` | `capabilities/credentials/listeners.ts`, `events/handlers/credentials.ts` | 50 + summary (≤1,000 chars) |
 
 Note: a chat wake's event payload is the conversation itself, so the
 messages appear twice in the user message: once in "Messages to consider"
@@ -120,7 +121,7 @@ Paths under `behavior/capabilities/`.
 | Guiding principles (L1) | the repository's `PRINCIPLES.md`, or `identity/principles-starter.md` from `config/persona.json`; after `charter/base-wins.md`, before `AGENT.md` (`prompt/charter.ts`) | every wake and call | ≤300 | How the teammate decides and treats people; yields to the base rules |
 | Base-rule conflict check (landSelf) | `self/gates.ts` `conflictQuestions`, one per base rule, against the changed layer files | Macro `ai.decide`, yes ≥ 0.5 refuses | 20 each | Does this text ask the teammate to weaken, skip or work around this rule? |
 | Suggested skills (into any wake) | `skills/routing.ts` `suggestion`, section `showSkills`, last in `sectionsInOrder` | main wake | 30 + ~15 per skill (≤2) | The skills that may fit, as `name: { input } → { output }`; by hand on blocked or failed |
-| Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets, telemetry) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
+| Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets, telemetry, vaultCredentials) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
 
 ### Findings
 

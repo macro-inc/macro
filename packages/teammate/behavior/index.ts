@@ -22,6 +22,8 @@ import {
 } from './capabilities/captcha/index.ts';
 import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
+import { credentialsContext } from './capabilities/credentials/context.ts';
+import { credentialsCapabilities } from './capabilities/credentials/index.ts';
 import { gitCapabilities } from './capabilities/git/index.ts';
 import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
@@ -55,6 +57,7 @@ import { secretsContext } from './capabilities/secrets/context.ts';
 import {
   type Needs as SecretsNeeds,
   secretsCapabilities,
+  storeSecret,
 } from './capabilities/secrets/index.ts';
 import { selfCapabilities } from './capabilities/self/index.ts';
 import { skillsContext } from './capabilities/skills/context.ts';
@@ -78,6 +81,7 @@ import { unclaimed } from './context/own.ts';
 import type { Side } from './context/side.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
+import { credentialsHandlers } from './events/handlers/credentials.ts';
 import { diagnosisHandlers } from './events/handlers/diagnose.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
@@ -91,6 +95,7 @@ import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
 import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
+import { credentialsSources } from './events/sources/credentials.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
@@ -188,9 +193,14 @@ export const assistant = (
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);
-  const browser = browserContext(base);
-  const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
+  // A value the browser reads in this process (saveToVault) is stored here.
+  const browser = browserContext(base, (input) =>
+    storeSecret({ ...base, ...secrets.decorations }, input)
+  );
+  const captcha = captchaContext(base, browser.decorations.browser);
+  const credentials = credentialsContext(base);
+  const credentialsEvents = credentialsSources(credentials.decorations);
   const mailbox = mailboxContext(base);
   // Answers to brain migrations are committed under the same git lock.
   const migrations = migrationsContext(base, repository);
@@ -260,6 +270,10 @@ export const assistant = (
     .use(secrets)
     .use(secretsCapabilities)
     .use(secretsHandlers(scheduled))
+    .use(credentials)
+    .use(credentialsEvents)
+    .use(credentialsCapabilities)
+    .use(credentialsHandlers(credentialsEvents))
     .use(mailbox)
     .use(mailboxCapabilities)
     .use(migrations)
