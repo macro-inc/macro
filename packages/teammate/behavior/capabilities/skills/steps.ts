@@ -45,7 +45,7 @@ const mostMailPages = 5;
 const locateTimeoutMs = 30_000;
 
 /** The snapshot's line for a ref, if the page has that element. */
-export const lineOf = (snapshot: string, wanted: string): string | undefined =>
+const lineOf = (snapshot: string, wanted: string): string | undefined =>
   snapshot.split('\n').find((line) => line.includes(`[ref=${wanted}]`));
 
 const Located = z.union([
