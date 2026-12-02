@@ -119,6 +119,25 @@ agent runtime reports the same way.
   mailbox and mail through the `AgentMailboxes` port, after its keys are
   revoked, best effort: a failure is logged on `team_agents.release_mailbox`
   and removal goes on. A re-added agent is a new account with a fresh mailbox.
+- Removing an agent (and taking back a failed invite) removes and revokes
+  every connection its account holds through the `AgentConnections` port,
+  after its computer and keys are gone and before it leaves the team. Unlike
+  the mailbox this is not best effort: a failure fails the removal with the
+  agent still listed, and removing it again finishes. Its owner can't see or
+  revoke them once it is off the team.
+- Removal releases everything but the account, each step idempotent and the
+  seat last: computer, keys, connections, mailbox, repository (deleted, not
+  just re-tokened), membership. The account stays deactivated so what it
+  shared survives. `finish_removal` (internal `DELETE
+  /internal/team_agent_removal/{team_id}/{agent_user_id}` on
+  authentication_service, `InternalOnly`) runs the same steps for operators,
+  with or without a seat, to finish an agent a removal left half done; it
+  refuses an account that isn't an agent's, an agent seated on another
+  team, and a seatless agent with no computer on that team (a mistyped team
+  id). A seatless agent is named as its own remover. Enrollment skips a
+  released computer, so one that redials mid-removal gets no fresh key or
+  repo. `Phase::Destroying` is a released computer's terminal phase, not a
+  stuck one: check `hosted_runtime_effect` for a pending Destroy instead.
 
 ## Related
 
