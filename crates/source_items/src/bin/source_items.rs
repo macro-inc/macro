@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{ConnectOptions, Connection};
 use std::str::FromStr;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tracing::Instrument;
 
 env_vars! {
@@ -54,6 +54,10 @@ enum Command {
 /// Names the session in `pg_stat_activity`, so an operator can find and cancel it.
 const APPLICATION_NAME: &str = "source_items";
 
+/// As long as the pool waits to connect: a server that does not answer fails the run instead of
+/// holding a runner until the job times out.
+const FIRST_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
 #[tokio::main]
 async fn main() -> Result<(), rootcause::Report> {
     let args = Args::parse();
@@ -86,7 +90,11 @@ async fn connect(url: &str, on: Server) -> Result<PgPool, rootcause::Report> {
         .application_name(APPLICATION_NAME)
         // sqlx would log the audit's whole statement as slow; the run prints its timing.
         .disable_statement_logging();
-    let mut first = options.connect().await?;
+    let mut first = tokio::time::timeout(FIRST_CONNECT_TIMEOUT, options.connect())
+        .await
+        .map_err(|_| {
+            rootcause::report!("DATABASE_URL did not answer within {FIRST_CONNECT_TIMEOUT:?}")
+        })??;
     let reached = server(source_items::status::in_recovery(&mut first).await?);
     first.close().await?;
     if reached != on {

@@ -25,9 +25,9 @@ SELECT
         WHERE s.slot_type = 'logical'
         ORDER BY s.slot_name
     ) AS "logical_slots!",
-    -- How far this server's WAL goes: written on a primary, replayed on a standby.
+    -- How far this server's WAL goes: inserted on a primary, replayed on a standby.
     (CASE WHEN pg_catalog.pg_is_in_recovery() THEN pg_catalog.pg_last_wal_replay_lsn()
-          ELSE pg_catalog.pg_current_wal_lsn() END)::text AS wal_lsn,
+          ELSE pg_catalog.pg_current_wal_insert_lsn() END)::text AS wal_lsn,
     -- On a standby, how long ago the last transaction it replayed committed on the primary.
     CASE WHEN pg_catalog.pg_is_in_recovery()
         THEN (pg_catalog.now() - pg_catalog.pg_last_xact_replay_timestamp())::text

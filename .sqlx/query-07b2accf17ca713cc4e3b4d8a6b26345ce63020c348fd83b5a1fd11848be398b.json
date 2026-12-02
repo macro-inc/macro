@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (CASE WHEN pg_catalog.pg_is_in_recovery() THEN pg_catalog.pg_last_wal_replay_lsn()\n                       ELSE pg_catalog.pg_current_wal_insert_lsn() END)::text AS wal_lsn",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "wal_lsn",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "07b2accf17ca713cc4e3b4d8a6b26345ce63020c348fd83b5a1fd11848be398b"
+}

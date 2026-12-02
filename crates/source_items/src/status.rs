@@ -23,7 +23,7 @@ pub struct Status {
     pub unusable_indexes: Vec<String>,
     /// Logical replication slots, each a subscriber the triggers would also fire on.
     pub logical_slots: Vec<String>,
-    /// How far the server's WAL goes: written on a primary, replayed on a standby. `None` on a
+    /// How far the server's WAL goes: inserted on a primary, replayed on a standby. `None` on a
     /// standby before any replay.
     pub wal_lsn: Option<String>,
     /// On a standby, how long ago the last transaction it replayed committed on the primary.
@@ -72,13 +72,13 @@ pub async fn in_recovery(executor: impl PgExecutor<'_>) -> Result<bool, sqlx::Er
         .await
 }
 
-/// How far the server's WAL goes: the position written on a primary, the position replayed on a
-/// standby. A standby whose replayed position is at or past the one a primary printed when the
+/// How far the server's WAL goes: the position inserted on a primary (past every commit that
+/// returned, however `synchronous_commit` is set), the position replayed on a standby. A standby whose replayed position is at or past the one a primary printed when the
 /// backfill ended has the whole backfill.
 pub async fn wal_position(pool: &PgPool) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar!(
         r#"SELECT (CASE WHEN pg_catalog.pg_is_in_recovery() THEN pg_catalog.pg_last_wal_replay_lsn()
-                       ELSE pg_catalog.pg_current_wal_lsn() END)::text AS wal_lsn"#
+                       ELSE pg_catalog.pg_current_wal_insert_lsn() END)::text AS wal_lsn"#
     )
     .fetch_one(pool)
     .await
