@@ -9,6 +9,7 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { z } from 'zod';
+import type { Finished } from '../../agent/budget.ts';
 import {
   scriptToolName,
   type TraceSpan,
@@ -71,7 +72,7 @@ export type StatusNeeds = {
   /** Whether a schedule is the agent's own machinery, never shown as next. */
   readonly internal: (name: string) => boolean;
   /** Records a model call's cost on the budget ledger. */
-  readonly spend: (entry: object) => Promise<void>;
+  readonly spend: (entry: Finished) => Promise<void>;
 };
 
 const WatchingSchema: z.ZodType<Watching> = z.object({

@@ -6,6 +6,7 @@
  * old does it ask a small model for a better one. Rounds never overlap: a
  * change during one runs another after it.
  */
+import type { Finished } from '../../agent/budget.ts';
 import type { Trace, TraceSpan } from '../../agent/claude.ts';
 import {
   checkLine,
@@ -71,7 +72,7 @@ export type PublisherPorts = {
   /** Queued jobs and the owner's schedules, for the idle line. */
   readonly upcoming: () => Promise<readonly Upcoming[]>;
   /** Records a model call's cost on the budget ledger (`recordSpend`). */
-  readonly spend: (entry: object) => Promise<void>;
+  readonly spend: (entry: Finished) => Promise<void>;
   readonly trace: Trace;
   readonly timeZone: string;
 };
