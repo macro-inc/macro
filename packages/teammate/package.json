@@ -5,7 +5,7 @@
   "muppetApi": 5,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc --noEmit -p .",
     "test": "bun test --timeout 30000",
     "check": "bun run typecheck && bun run test"
   },

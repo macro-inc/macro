@@ -415,6 +415,7 @@ pub(crate) fn computer(id: ComputerId, phase: Phase, billing: BillingState) -> C
             failure: None,
             awaiting_agent: false,
             first_start_failures: 0,
+            agent_handed_over: false,
             refund: None,
         },
         harness_id: None,

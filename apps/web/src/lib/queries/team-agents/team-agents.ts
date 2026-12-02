@@ -11,6 +11,7 @@ import type { Accessor } from 'solid-js';
 import { invalidateAiBillingSummary } from '../auth';
 import { queryClient } from '../client';
 import { computerKeys } from '../computers/keys';
+import { invalidateHarnesses } from '../harnesses/harnesses';
 import { invalidateTeam } from '../team/teams';
 import { teamAgentKeys } from './keys';
 import { recordAgentTelemetryId } from './telemetry-id';
@@ -85,7 +86,8 @@ export function useTeamAgentsQuery(
 }
 
 async function invalidateAfterAgentChange(teamId: string) {
-  // The agent is a team member with its own computer on the subscription.
+  // The agent is a team member with its own computer on the subscription,
+  // and that computer is one of the team's harnesses.
   await Promise.all([
     queryClient.invalidateQueries({
       queryKey: teamAgentKeys.list(teamId).queryKey,
@@ -93,6 +95,7 @@ async function invalidateAfterAgentChange(teamId: string) {
     invalidateTeam(teamId),
     queryClient.invalidateQueries({ queryKey: computerKeys.list.queryKey }),
     queryClient.invalidateQueries({ queryKey: computerKeys.offers.queryKey }),
+    invalidateHarnesses(),
     invalidateAiBillingSummary(),
   ]);
 }

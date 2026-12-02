@@ -60,6 +60,7 @@ const OBSERVED_WORKFLOWS: &[&str] = &[
     "SDK Check",
     "Test macrod update",
     "Web App Pr Checks",
+    "Web Preview",
     "cargo deny advisories",
     "cargo deny check",
     "cargo workspace dependency check",

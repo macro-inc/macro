@@ -6,6 +6,7 @@ import { ScreenOverlay } from '../../components/screen-overlay';
 import { ScreenStage } from '../../components/screen-stage';
 import { layoutFrame, toGuestPoint } from '../../core/geometry';
 import type { AgentScreenModel } from './agent-screen-model';
+import { screenTitle } from './labels';
 
 /**
  * The picture with its state overlay, wired to the session and the input
@@ -52,7 +53,7 @@ export function ScreenPicture(props: {
 
   return (
     <ScreenStage
-      label={t('agentScreen.desktopTitle', { name: props.model.agentName() })}
+      label={screenTitle(props.model.agentName())}
       keyboardLabel={t('agentScreen.keyboardFor', {
         name: props.model.agentName(),
       })}
@@ -82,6 +83,7 @@ export function ScreenPicture(props: {
         agentName={props.model.agentName()}
         onTurnOn={props.model.turnOn()}
         onRetry={() => props.model.retry()}
+        onClose={props.model.close}
       />
       {props.children}
     </ScreenStage>

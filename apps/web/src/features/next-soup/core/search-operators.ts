@@ -409,7 +409,14 @@ export function searchOperatorPersonNames(
   known?: SearchOperatorKnownNames
 ): string[] {
   const { read } = searchQueryParts(text, [], undefined, known);
-  if (read.terms.length > 0) return [];
+  return read.terms.length > 0 ? [] : personNamesOf(read);
+}
+
+/**
+ * The names of people `read` gives after `from:`, `assignee:` or `author:`,
+ * lowercased, each once, at most `MAX_PERSON_NAMES`.
+ */
+export function personNamesOf(read: SearchOperators): string[] {
   return distinctPersonNames(read).slice(0, MAX_PERSON_NAMES);
 }
 
@@ -693,7 +700,8 @@ export type SearchOperators = {
  * search can reach channels or calls; `from:` and `in:` name senders and
  * channels only while the other operators leave channels or calls to search
  * too, and are otherwise Mail's. A `scope` narrows the search as a `type:`
- * naming its kinds would.
+ * naming its kinds would, and an operator it can't apply (`status:` in a
+ * channel) stays a word, as Mail's operators do where email isn't searched.
  */
 export function readSearchOperators(
   terms: readonly string[],
@@ -702,8 +710,10 @@ export function readSearchOperators(
   scope?: SearchOperatorScope
 ): SearchOperators {
   const read = entries(terms, bindings);
+  const inScope = (group: SearchOperatorGroup) =>
+    !scope || appliesInScope(group, scope);
   const typeKinds = read.flatMap((entry) =>
-    'group' in entry && entry.group.name === 'type'
+    'group' in entry && entry.group.name === 'type' && inScope(entry.group)
       ? [applies(entry.group)]
       : []
   );
@@ -713,6 +723,7 @@ export function readSearchOperators(
       ? typeKinds.reduce((all, kinds) => all & kinds, scoped ?? ALL_KINDS)
       : undefined;
   const readable = (group: SearchOperatorGroup, readsChannels: boolean) => {
+    if (!inScope(group)) return false;
     if (group.name === 'from' || group.name === 'in') return readsChannels;
     if (group.name === 'status') return callStatuses(group).length <= 1;
     return true;
@@ -1198,6 +1209,20 @@ export function searchQueryParts(
 
 /** Where an operator sits in a query, as offsets into its text. */
 export type SearchOperatorSpan = { start: number; end: number };
+
+/** Whether a scoped field applies `group`: one of its operators, or a `type:` keeping one of its kinds. */
+function appliesInScope(
+  group: SearchOperatorGroup,
+  scope: SearchOperatorScope
+): boolean {
+  if (scope.operators.includes(group.name)) return true;
+  return (
+    group.name === 'type' &&
+    group.values.some(
+      (value) => value.kind === 'type' && scope.kinds.includes(value.type)
+    )
+  );
+}
 
 /**
  * Where the query's operators are, to draw them: each whole token the search

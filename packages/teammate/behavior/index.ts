@@ -25,6 +25,10 @@ import { limits, logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
 import { repositoryOf } from './capabilities/heartbeat/live.ts';
+import {
+  nextWakeReporter,
+  type ReportNextWake,
+} from './capabilities/heartbeat/next-wake.ts';
 import { identityCapabilities } from './capabilities/identity/index.ts';
 import {
   wakes as wakeDigest,
@@ -79,9 +83,11 @@ export const assistant = (
   /** The agent's own capabilities, from its repository (`context/own.ts`). */
   own: readonly Module[],
   /** Restarts the agent onto code that landed; none outside a supervisor. */
-  restart?: () => Promise<void>,
+  restart: (() => Promise<void>) | undefined,
   /** Which wake ran for which event: the agent's process passes the one its agent reports to. */
-  wakes: Wakes = wakeRegistry()
+  wakes: Wakes = wakeRegistry(),
+  /** Tells the control plane the next scheduled wake, so a hibernated computer is woken for it. */
+  reportNextWake: ReportNextWake
 ) => {
   // Outgoing chat checks the agent's own function names, known once the
   // catalog below is built.
@@ -95,6 +101,7 @@ export const assistant = (
     }),
     clock: base.clock,
     tz: base.config.timeZone,
+    nextWake: nextWakeReporter({ reportNextWake, log: base.log }),
   });
   // Why the process is up, once per boot: first boot, restart, crash, update.
   const bootRecord = base.join(base.state.run(bootOwner), bootRecordFile);

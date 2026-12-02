@@ -7,7 +7,7 @@ import { afterAll, afterEach, expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Trace } from '../../../agent/claude.ts';
+import type { Trace } from '../../../agent/trace.ts';
 import type { Shell } from '../../../context/shell.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
@@ -71,7 +71,7 @@ const solveWith = async (
   const jobs = jobStore({
     disk: memoryDisk(),
     join,
-    directory: 'state/jobs',
+    directory: '.jobs',
     locks: 'run/jobs',
     lock: async () => ({ release: () => {} }),
   });

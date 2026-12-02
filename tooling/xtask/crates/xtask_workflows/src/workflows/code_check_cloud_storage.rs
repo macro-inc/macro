@@ -7,8 +7,13 @@
 //! AWS credentials anywhere).
 //!
 //! Critical path: `path-check` (no Rust compile on a warm binary cache) →
-//! `test`. `check` (fmt + clippy), `build-service-bins`, `doppler-config`, and
+//! `test`. `check` (fmt + clippy), `doppler-config`, and
 //! `graphql-schema-compat` run alongside `test`.
+//!
+//! No job builds the services' real binaries: the test job compiles each
+//! service's library, and the push to `main` deploys dev from real builds, so a
+//! failure only a real build finds (a recursion limit overflow while
+//! instantiating a `run` body) shows up in that deploy.
 
 use gh_workflow::expr::typed::{
     Bool, Expr, Flag, JobHandle, JobOutput, StepHandle, StepOutput, Str, env,
@@ -56,7 +61,6 @@ const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
 const CHECK: JobHandle<()> = JobHandle::new("check", ());
 const DOPPLER_CONFIG: JobHandle<()> = JobHandle::new("doppler-config", ());
 const TEST: JobHandle<()> = JobHandle::new("test", ());
-const BUILD_SERVICE_BINS: JobHandle<()> = JobHandle::new("build-service-bins", ());
 const GRAPHQL_SCHEMA_COMPAT: JobHandle<()> = JobHandle::new("graphql-schema-compat", ());
 
 struct FilterOutputs {
@@ -116,7 +120,6 @@ pub fn code_check_cloud_storage() -> Workflow {
         .add_job(CHECK, check())
         .add_job(DOPPLER_CONFIG, doppler_config())
         .add_job(TEST, test())
-        .add_job(BUILD_SERVICE_BINS, build_service_bins())
         .add_job(GRAPHQL_SCHEMA_COMPAT, graphql_schema_compat())
 }
 
@@ -351,50 +354,6 @@ pub(crate) fn with_test_compile_env(job: Job) -> Job {
     job.add_env(("CARGO_PROFILE_DEV_DEBUG", "0"))
         .add_env(("CARGO_PROFILE_TEST_DEBUG", "0"))
         .add_env(("RUSTFLAGS", "-Dwarnings -C link-arg=-fuse-ld=mold"))
-}
-
-/// Build the real binaries of the services whose `run` bodies only a real build
-/// compiles. The script picks them from the selected packages; this gate only
-/// avoids a dev shell when none can match.
-fn build_service_bins() -> Job {
-    steps::gated_job(&PATH_CHECK.outputs.should_run)
-        .timeout_minutes(20u32)
-        .cond(build_service_bins_condition())
-        .runs_on(runners::Runner::Large.with_cache_tag(vars::CI_CACHE_TAG))
-        .add_env(("CARGO_TARGET_REBUILD_ALL", rebuild_all_reason()))
-        .add_env(("RUST_PACKAGES", PATH_CHECK.outputs.rust_packages.read()))
-        .map(with_test_compile_env)
-        .add_env(("SQLX_OFFLINE", "true"))
-        .add_step(steps::checkout(false, false))
-        .add_step(steps::mount_cache_volume())
-        .add_step(steps::reuse_cargo_target())
-        .add_step(steps::setup_nix())
-        .add_step(steps::setup_dev_shell().timeout_minutes(vars::DEV_SHELL_TIMEOUT_MINUTES))
-        .add_step(steps::configure_namespace_sccache(vars::CI_SCCACHE_NAME))
-        .add_step(steps::code_mode_assets())
-        .add_step(
-            Step::new("build service binaries").run(include_str!("scripts/build_service_bins.sh")),
-        )
-        .add_step(steps::show_sccache_stats())
-        .add_step(steps::teardown_nix())
-        .add_step(steps::seal_cargo_target())
-}
-
-fn build_service_bins_condition() -> Expr<Bool> {
-    let rust_packages = || PATH_CHECK.outputs.rust_packages.read();
-    PATH_CHECK
-        .outputs
-        .should_run
-        .read()
-        .is_set()
-        .and(PATH_CHECK.outputs.skip_tests.read().is_unset())
-        .and(
-            rust_packages()
-                .eq("all")
-                .or(rust_packages().contains("document_storage_service"))
-                .or(rust_packages().contains("email_service"))
-                .or(rust_packages().contains("authentication_service")),
-        )
 }
 
 /// Whether the selected packages run code through the pinned Deno runtime.

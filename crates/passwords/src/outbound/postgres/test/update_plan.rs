@@ -55,7 +55,7 @@ async fn a_guarded_update_reads_one_row_without_statistics(pool: PgPool) {
     .await
     .expect("target item");
     sqlx::raw_sql(&format!(
-        "PREPARE guarded_update(uuid,uuid,jsonb,int,jsonb,int,bool,uuid,bigint) AS {UPDATE_RECORD_SQL}"
+        "PREPARE guarded_update(uuid,uuid,jsonb,int,jsonb,int,bool,uuid,bigint,jsonb) AS {UPDATE_RECORD_SQL}"
     ))
     .execute(&mut *connection)
     .await
@@ -69,7 +69,7 @@ async fn a_guarded_update_reads_one_row_without_statistics(pool: PgPool) {
         for (guard, expected_version, revision) in [("matches", 1, 1), ("fails", 9, 9)] {
             let mut transaction = connection.begin().await.expect("transaction");
             let plan: serde_json::Value = sqlx::raw_sql(&format!(
-                "EXPLAIN (ANALYZE, FORMAT JSON) EXECUTE guarded_update('{team}','{item}','{{\"name\":\"x\"}}',2,'[]',{expected_version},false,NULL,{revision})"
+                "EXPLAIN (ANALYZE, FORMAT JSON) EXECUTE guarded_update('{team}','{item}','{{\"name\":\"x\"}}',2,'[]',{expected_version},false,NULL,{revision},NULL)"
             ))
             .fetch_one(&mut *transaction)
             .await
