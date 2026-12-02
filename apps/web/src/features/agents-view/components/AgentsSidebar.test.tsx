@@ -1,4 +1,5 @@
 import { HomeListEntity } from '@app/features/home/components/HomeListEntity';
+import { publishSessionActivity } from '@core/agent-session/session-activity';
 import {
   attachGlobalDOMScope,
   useHotKeyRoot,
@@ -766,6 +767,26 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
       view.container.querySelector('[data-agent-code-details]')
     ).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('grows a second line only while there is something to show on it', () => {
+    const { view, setEntity } = setup();
+    const row = () =>
+      view.container.querySelector('[data-agent-session-row="coding-session"]');
+    const twoLines = () => row()?.classList.contains('min-h-12');
+    setEntity({ ...conversation, harness: 'in-memory', turnState: 'idle' });
+    expect(row()).toBeTruthy();
+    expect(twoLines()).toBe(false);
+
+    setEntity({ ...conversation, harness: 'in-memory', turnState: 'running' });
+    publishSessionActivity('coding-session', 'Searching your workspace');
+    // The shimmer draws its text in two stacked layers.
+    expect(screen.getAllByText('Searching your workspace')).not.toHaveLength(0);
+    expect(twoLines()).toBe(true);
+
+    publishSessionActivity('coding-session', null);
+    expect(screen.queryAllByText('Searching your workspace')).toHaveLength(0);
+    expect(twoLines()).toBe(false);
   });
 
   it('keeps Home sparkles stable while Agents reflects persisted activity', () => {
