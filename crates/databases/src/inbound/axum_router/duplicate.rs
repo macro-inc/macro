@@ -40,6 +40,7 @@ where
             viewer_of(&user).user_id,
             acting_bot,
             request.name,
+            DuplicateContents::Everything,
         )
         .await?;
     Ok((StatusCode::CREATED, Json(copy)))

@@ -105,6 +105,9 @@ service with Axum, agent-tool and Postgres adapters.
   its own entity and passes an internal receipt, as forms do; any op that is
   not a row insert, update or delete (adding a select option included)
   refuses the batch.
+- A duplicate copies everything or, with `DuplicateContents::Structure`
+  (an artifact's remix), tables, columns, options and views with no rows,
+  cells or card places.
 - A duplicate rewrites IDs while walking each column config, view and card
   position as JSON. Cells are rewritten only in their option and row references,
   never in text. Copy saved appearance into the duplicate's app entity in the

@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use super::*;
 use crate::domain::catalog::{ColumnEntry, StorageTable};
 use crate::domain::derivation::Derivation;
-use crate::domain::duplicate::{DatabaseDuplicateRepo, DatabaseDuplicateService};
+use crate::domain::duplicate::{DatabaseDuplicateRepo, DatabaseDuplicateService, DuplicateContents};
 use crate::domain::journal::{JournalPlan, RestoredRow};
 use crate::domain::models::{
     Column, ColumnConfig, DatabaseView, NewDefinition, Write, Writes, WritesOutcome,
@@ -481,12 +481,14 @@ where
     Access: AccessDirectory,
     Broker: MacroEventBroker,
 {
-    /// Read the source whole: schema, views, card places, rows and cells.
+    /// Read the source: schema and views, and for a copy of everything also
+    /// card places, rows and cells.
     async fn duplicate_source(
         &self,
         database: Database,
         tables: Vec<Table>,
         viewer: &Viewer,
+        contents: DuplicateContents,
     ) -> Result<Source, DatabaseError> {
         let table_ids: Vec<TableId> = tables.iter().map(|table| table.id).collect();
         let columns = self
@@ -499,9 +501,12 @@ where
             .views_for_tables(&table_ids)
             .await
             .map_err(repository_error)?;
+        // A copy of the structure reads no rows, so it has no cells, card
+        // places or related rows to carry; the plan then writes none.
+        let with_rows = contents == DuplicateContents::Everything;
         let mut positions = HashMap::new();
         for view in &views {
-            if matches!(view.layout, ViewLayout::Board { .. }) {
+            if with_rows && matches!(view.layout, ViewLayout::Board { .. }) {
                 let places = self
                     .repository
                     .view_positions(view.id)
@@ -512,7 +517,8 @@ where
         }
         let mut rows = HashMap::new();
         let mut count = 0;
-        for table in &table_ids {
+        let row_tables: &[TableId] = if with_rows { &table_ids } else { &[] };
+        for table in row_tables {
             let refs = self
                 .repository
                 .row_refs(*table)
@@ -561,6 +567,7 @@ where
                 database_id,
                 table_id,
             }) = &column.config
+                && with_rows
                 && visible_targets.contains(database_id)
                 && !target_rows.contains_key(table_id)
             {
@@ -615,13 +622,14 @@ where
     Access: AccessDirectory,
     Broker: MacroEventBroker,
 {
-    #[tracing::instrument(skip(self, receipt, owner, acting_bot, name), fields(database_id = %receipt.entity().entity_id, copy_id = tracing::field::Empty, tables = tracing::field::Empty, rows = tracing::field::Empty), err)]
+    #[tracing::instrument(skip(self, receipt, owner, acting_bot, name), fields(database_id = %receipt.entity().entity_id, ?contents, copy_id = tracing::field::Empty, tables = tracing::field::Empty, rows = tracing::field::Empty), err)]
     async fn duplicate_database(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         owner: MacroUserIdStr<'static>,
         acting_bot: Option<bot_id::BotId>,
         name: Option<String>,
+        contents: DuplicateContents,
     ) -> Result<Database, DatabaseError> {
         let database_id = receipt_database_id(&receipt)?;
         let (database, tables) = self
@@ -638,7 +646,9 @@ where
             user_id: owner.clone(),
             acting_bot: None,
         };
-        let source = self.duplicate_source(database, tables, &viewer).await?;
+        let source = self
+            .duplicate_source(database, tables, &viewer, contents)
+            .await?;
         let span = tracing::Span::current();
         span.record("tables", source.tables.len());
         span.record("rows", source.rows.values().map(Vec::len).sum::<usize>());

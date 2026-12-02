@@ -128,6 +128,7 @@ where
             user_id,
             None,
             display_name,
+            crate::domain::duplicate::DuplicateContents::Everything,
         )
         .await?;
         Ok(vec![EntityMutationEffect::updated(

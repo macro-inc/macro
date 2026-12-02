@@ -16,7 +16,7 @@ use models_properties::shared::{EntityReference, EntityType as PropertyEntityTyp
 use sqlx::PgPool;
 
 use super::apply_ops::{cells, edit, guests, insert_named_user, service, viewer};
-use crate::domain::duplicate::{DatabaseDuplicateRepo, DatabaseDuplicateService};
+use crate::domain::duplicate::{DatabaseDuplicateRepo, DatabaseDuplicateService, DuplicateContents};
 use crate::domain::journal::JournalPlan;
 use crate::domain::models::{
     ColumnConfig, ColumnId, Database, DatabaseId, RowId, TableId, ViewId, Write, Writes,
@@ -222,7 +222,13 @@ async fn a_duplicate_copies_tables_columns_rows_relations_and_boards(pool: PgPoo
         .unwrap();
 
     let copy = service
-        .duplicate_database(view(guests.database_id), duplicator(), None, None)
+        .duplicate_database(
+            view(guests.database_id),
+            duplicator(),
+            None,
+            None,
+            DuplicateContents::Everything,
+        )
         .await
         .unwrap();
 

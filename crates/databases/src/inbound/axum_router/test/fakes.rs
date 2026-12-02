@@ -512,6 +512,7 @@ impl crate::domain::duplicate::DatabaseDuplicateService for RecordingService {
         owner: MacroUserIdStr<'static>,
         acting_bot: Option<BotId>,
         name: Option<String>,
+        _contents: crate::domain::duplicate::DuplicateContents,
     ) -> Result<Database, DatabaseError> {
         self.duplicates.lock().unwrap().push((
             receipt.entity().entity_id.to_string(),

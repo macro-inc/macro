@@ -7,7 +7,7 @@ use models_databases::views::{
 };
 
 use super::*;
-use crate::domain::duplicate::DatabaseDuplicateService;
+use crate::domain::duplicate::{DatabaseDuplicateService, DuplicateContents};
 use crate::domain::models::ColumnConfig;
 
 /// The seeded `Offsite` database with a `Sessions(Title)` table holding
@@ -229,6 +229,7 @@ async fn a_viewer_duplicates_every_table_column_view_and_row_into_a_database_the
             user(VIEWER),
             None,
             None,
+            DuplicateContents::Everything,
         )
         .await
         .unwrap();
@@ -426,6 +427,58 @@ async fn a_viewer_duplicates_every_table_column_view_and_row_into_a_database_the
 }
 
 #[tokio::test]
+async fn a_structure_copy_keeps_tables_columns_options_and_views_but_no_rows() {
+    let Source { seeded, board, .. } = source().await;
+
+    let copy = seeded
+        .service
+        .duplicate_database(
+            view_receipt(seeded.database_id, VIEWER),
+            user(VIEWER),
+            None,
+            None,
+            DuplicateContents::Structure,
+        )
+        .await
+        .unwrap();
+
+    let w = seeded.world.lock().unwrap();
+    let tables: Vec<TableId> = w
+        .tables
+        .iter()
+        .filter(|t| t.database_id == copy.id)
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(tables.len(), 2);
+    for table in &tables {
+        assert!(w.columns.iter().any(|c| c.table_id == *table));
+        assert!(w.rows.get(table).is_none_or(Vec::is_empty));
+    }
+    let status = w
+        .columns
+        .iter()
+        .find(|c| {
+            tables.contains(&c.table_id)
+                && w.definitions[&c.property_definition_id].definition.display_name == "Status"
+        })
+        .unwrap();
+    assert!(
+        !w.definitions[&status.property_definition_id]
+            .property_options
+            .is_empty(),
+        "options are structure"
+    );
+    let views: Vec<&DatabaseView> = w
+        .views
+        .iter()
+        .filter(|v| v.database_id == copy.id)
+        .collect();
+    assert_eq!(views.len(), 1);
+    assert!(w.positions.get(&views[0].id).is_none_or(Vec::is_empty));
+    assert!(!w.positions[&board].is_empty(), "the source keeps its places");
+}
+
+#[tokio::test]
 async fn a_named_duplicate_takes_the_name_given() {
     let seeded = seeded().await;
 
@@ -436,6 +489,7 @@ async fn a_named_duplicate_takes_the_name_given() {
             user(VIEWER),
             None,
             Some("  Offsite 2027 ".into()),
+            DuplicateContents::Everything,
         )
         .await
         .unwrap();
@@ -464,6 +518,7 @@ async fn the_source_is_left_as_it_was() {
             user(VIEWER),
             None,
             None,
+            DuplicateContents::Everything,
         )
         .await
         .unwrap();
@@ -523,6 +578,7 @@ async fn a_trashed_database_is_not_duplicated() {
             user(VIEWER),
             None,
             None,
+            DuplicateContents::Everything,
         )
         .await
         .unwrap_err();
@@ -543,6 +599,7 @@ async fn a_refused_write_leaves_no_copy_behind() {
             user(VIEWER),
             None,
             None,
+            DuplicateContents::Everything,
         )
         .await
         .unwrap_err();
@@ -631,6 +688,7 @@ async fn relations_into_other_databases_follow_what_the_duplicator_can_see() {
             user(VIEWER),
             None,
             None,
+            DuplicateContents::Everything,
         )
         .await
         .unwrap();
@@ -651,6 +709,7 @@ async fn relations_into_other_databases_follow_what_the_duplicator_can_see() {
             user(VIEWER),
             None,
             None,
+            DuplicateContents::Everything,
         )
         .await
         .unwrap();
@@ -676,6 +735,7 @@ async fn a_name_at_the_limit_is_cut_short_to_fit_its_copy_suffix() {
             user(VIEWER),
             None,
             None,
+            DuplicateContents::Everything,
         )
         .await
         .unwrap();
@@ -710,6 +770,7 @@ async fn a_relation_naming_a_removed_row_is_copied_without_it() {
             user(VIEWER),
             None,
             None,
+            DuplicateContents::Everything,
         )
         .await
         .unwrap();
@@ -830,6 +891,7 @@ async fn a_shared_property_the_duplicator_cannot_bind_is_copied_into_one_the_cop
             user(VIEWER),
             None,
             None,
+            DuplicateContents::Everything,
         )
         .await
         .unwrap();
@@ -845,6 +907,7 @@ async fn a_shared_property_the_duplicator_cannot_bind_is_copied_into_one_the_cop
             user(VIEWER),
             None,
             None,
+            DuplicateContents::Everything,
         )
         .await
         .unwrap();
@@ -901,6 +964,7 @@ async fn a_formula_column_is_copied_with_its_values_computed_in_the_copy() {
             user(VIEWER),
             None,
             None,
+            DuplicateContents::Everything,
         )
         .await
         .unwrap();
@@ -942,6 +1006,7 @@ async fn a_copy_an_agent_makes_is_announced_as_the_agents_creation() {
             user(VIEWER),
             Some(agent),
             None,
+            DuplicateContents::Everything,
         )
         .await
         .unwrap();
