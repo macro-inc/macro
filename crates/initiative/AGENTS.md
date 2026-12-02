@@ -66,6 +66,10 @@ realtime appearance events do not re-ingest history.
   access can be added, and nobody can be removed. A new sharing field that
   isn't a grant joins the route check.
 
+- `outbound/resources.rs` reads child-task completion from stored status
+  categories, including hidden selections. Initiative completion remains tied
+  to the builtin Completed option. Missing task metadata stays incomplete.
+
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`

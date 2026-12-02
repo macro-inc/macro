@@ -8,7 +8,7 @@ use entity_access::domain::{
     ports::EntityAccessService,
 };
 use macro_user_id::user_id::MacroUserIdStr;
-use models_properties::service::property_value::PropertyValue;
+use models_properties::service::{property_option::PropertyOption, property_value::PropertyValue};
 use properties::{PropertiesErr, PropertiesService};
 use std::{collections::HashMap, sync::Arc};
 use system_properties::{StatusOption, SystemPropertiesService, SystemPropertyKey};
@@ -299,8 +299,11 @@ impl<P: PropertiesService, S: SystemPropertiesService, A: EntityAccessService> I
                                 Some(PropertyValue::SelectOption(options)),
                             ) => {
                                 snapshot.status = options.first().copied();
-                                snapshot.completed =
-                                    snapshot.status == Some(StatusOption::COMPLETED_UUID);
+                                snapshot.completed = status_is_completed(
+                                    snapshot.status,
+                                    key.entity_type,
+                                    property.options.as_deref(),
+                                );
                             }
                             (
                                 Some(SystemPropertyKey::Priority),
@@ -331,6 +334,24 @@ impl<P: PropertiesService, S: SystemPropertiesService, A: EntityAccessService> I
     }
 }
 
+/// Project status remains restricted to its builtin; task progress follows the
+/// selected status's category, including retained hidden selections.
+fn status_is_completed(
+    status: Option<uuid::Uuid>,
+    entity_type: EntityType,
+    options: Option<&[PropertyOption]>,
+) -> bool {
+    if entity_type != EntityType::Document {
+        return status == Some(StatusOption::COMPLETED_UUID);
+    }
+    options
+        .unwrap_or_default()
+        .iter()
+        .find(|option| Some(option.id) == status)
+        .and_then(|option| option.status_metadata.as_ref())
+        .is_some_and(|metadata| metadata.category.is_completed())
+}
+
 /// Rejected values are the caller's to fix; anything else is an internal failure.
 fn initial_property_error(error: PropertiesErr) -> InitiativeError {
     match error {
@@ -343,5 +364,52 @@ fn initial_property_error(error: PropertiesErr) -> InitiativeError {
         | PropertiesErr::TeamMembershipRequired
         | PropertiesErr::ManagedDefinition => InitiativeError::BadRequest(error.to_string()),
         error => InitiativeError::Internal(rootcause::report!(error).into()),
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use models_properties::service::property_option::{PropertyOption, PropertyOptionValue};
+    use models_properties::shared::task_status::{
+        EffectiveTaskStatus, TaskStatusCategory, TaskStatusLifecycle,
+    };
+
+    #[test]
+    fn child_task_completion_uses_status_category_without_changing_project_status() {
+        let id = uuid::uuid!("11111111-1111-1111-1111-111111111111");
+        let option = PropertyOption {
+            id,
+            property_definition_id: SystemPropertyKey::STATUS_UUID,
+            display_order: 0,
+            value: PropertyOptionValue::String("Resolved".into()),
+            color: None,
+            status_metadata: Some(EffectiveTaskStatus::new(
+                id,
+                TaskStatusCategory::Completed,
+                TaskStatusLifecycle::Active,
+                false,
+                false,
+                false,
+            )),
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        };
+        assert!(status_is_completed(
+            Some(id),
+            EntityType::Document,
+            Some(&[option.clone()])
+        ));
+        assert!(!status_is_completed(
+            Some(id),
+            EntityType::Initiative,
+            Some(&[option])
+        ));
+        assert!(!status_is_completed(Some(id), EntityType::Document, None));
+        assert!(status_is_completed(
+            Some(StatusOption::COMPLETED_UUID),
+            EntityType::Initiative,
+            None,
+        ));
     }
 }
