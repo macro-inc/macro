@@ -21,6 +21,7 @@ use task_dedup::{
     EmbeddingMarkdown, NewTask, PgTaskDedupService, TaskDedupError, TaskDuplicate,
     TaskSimilarityResult,
 };
+use tracing::Instrument;
 use uuid::Uuid;
 
 use super::{DocumentRouterState, Params};
@@ -208,23 +209,26 @@ pub fn spawn_task_duplicate_detection(
     lexical_client: Arc<LexicalClient>,
     mut task: NewTask,
 ) {
-    tokio::spawn(async move {
-        match lexical_client
-            .get_embedding_markdown(&task.document_id)
-            .await
-        {
-            Ok(markdown) => task.markdown = markdown,
-            Err(error) => tracing::warn!(
-                error=?error,
-                document_id=%task.document_id,
-                "failed to fetch embedding markdown for task dedup; embedding title only"
-            ),
+    // The detection outlives the create request; it stays in the create's trace.
+    tokio::spawn(
+        async move {
+            match lexical_client
+                .get_embedding_markdown(&task.document_id)
+                .await
+            {
+                Ok(markdown) => task.markdown = markdown,
+                Err(error) => tracing::warn!(
+                    error=?error,
+                    document_id=%task.document_id,
+                    "failed to fetch embedding markdown for task dedup; embedding title only"
+                ),
+            }
+            let _ = task_dedup_service.detect_new_task(task).await.inspect_err(
+                |error| tracing::error!(error=?error, "task duplicate detection failed"),
+            );
         }
-        let _ = task_dedup_service
-            .detect_new_task(task)
-            .await
-            .inspect_err(|error| tracing::error!(error=?error, "task duplicate detection failed"));
-    });
+        .in_current_span(),
+    );
 }
 
 fn task_dedup_error(error: TaskDedupError) -> DocumentError {
