@@ -46,7 +46,10 @@ import {
 afterEach(() => vi.clearAllMocks());
 
 /** The task the server made, in `projectId` when given. */
-function committed(projectId?: string) {
+function committed(
+  projectId?: string,
+  kind: 'committed' | 'committed-from-queue' = 'committed'
+) {
   const task = {
     __typename: 'GraphqlSoupDocument',
     id: 'task',
@@ -62,7 +65,7 @@ function committed(projectId?: string) {
         ]
       : [],
   };
-  return ok({ kind: 'committed', task });
+  return ok({ kind, task });
 }
 
 const create = (projectId?: string, id?: string) =>
@@ -110,6 +113,14 @@ it('says so when the created task did not join its project', async () => {
   );
 });
 
+it('says so when a queued create did not join its project', async () => {
+  mock.create.mockResolvedValue(committed(undefined, 'committed-from-queue'));
+  expect((await create('project'))?.documentId).toBe('generated');
+  expect(mock.failure).toHaveBeenCalledWith(
+    expect.stringContaining('could not be added to the project')
+  );
+});
+
 it('leaves out values that set nothing', async () => {
   mock.create.mockResolvedValue(committed());
   await createTaskWithProperties(
@@ -143,8 +154,10 @@ it.each([
   expect(mock.failure).not.toHaveBeenCalled();
 });
 
-it('confirms a create its queue sent later, without the server task', async () => {
-  mock.create.mockResolvedValue(ok({ kind: 'committed-from-queue' }));
+it('confirms a queued create whose task the cache could not give back', async () => {
+  mock.create.mockResolvedValue(
+    ok({ kind: 'committed-from-queue', task: undefined })
+  );
   const created = await createTaskWithProperties(
     'Ship it',
     '',

@@ -107,7 +107,7 @@ export type CreatedTask = {
   documentId: string;
   /**
    * The task as the server made it, with the properties that took; missing
-   * when the offline queue sent the create and only the cache holds it.
+   * when the create queued and reading it back from the cache failed.
    */
   task: SoupItemFieldsFragment | undefined;
 };
@@ -212,8 +212,7 @@ export async function createTaskWithProperties(
     return null;
   }
 
-  const task =
-    result.value.kind === 'committed' ? result.value.task : undefined;
+  const { task } = result.value;
   const created = { documentId: id, task };
   options?.onCreated?.(created);
   trackTaskCreated(created.documentId, properties, sent);

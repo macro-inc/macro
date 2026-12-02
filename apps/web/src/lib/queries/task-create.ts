@@ -9,18 +9,21 @@
  */
 
 import {
+  type CacheHost,
   executeOptimisticMutation,
   type OptimisticUpdate,
   optimisticMutationDispositionOf,
   type QueryRevalidation,
+  readRecordsByKeys,
   select,
+  selectRecords,
   upsertEmbeddedLink,
 } from '@graphql-cache/index';
 import { Telemetry } from '@macro-inc/observability';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { PropertyApiValues } from '@property/types';
 import type { CombinedError } from '@urql/core';
-import { err, ok, type Result } from 'neverthrow';
+import { err, ok, type Result, ResultAsync } from 'neverthrow';
 import { v7 as uuidv7, validate, version } from 'uuid';
 import {
   CreateTaskDocument,
@@ -32,6 +35,7 @@ import {
   GroupSoupDocument,
   type GroupSoupQueryVariables,
   type SoupItemFieldsFragment,
+  SoupItemFieldsFragmentDoc,
   type SoupPropertyFieldsFragment,
 } from '../service-clients/service-storage/graphql/generated/graphql';
 import {
@@ -94,9 +98,10 @@ export type TaskCreateOutcome =
   | { kind: 'committed'; task: SoupItemFieldsFragment }
   /**
    * The cache queued the create (offline, or behind older writes) and its
-   * queue sent it later: the server's task went to the cache, not here.
+   * queue sent it later: the server's task went to the cache, and is read
+   * back from it (missing when that read failed).
    */
-  | { kind: 'committed-from-queue' };
+  | { kind: 'committed-from-queue'; task: SoupItemFieldsFragment | undefined };
 
 /** Why a create did not land; the optimistic task is gone by then. */
 export type TaskCreateError =
@@ -275,6 +280,30 @@ function taskListRevalidations(): QueryRevalidation[] {
   );
 }
 
+const TASK_SELECTION = selectRecords(SoupItemFieldsFragmentDoc);
+
+/**
+ * The task a queued create made, as its commit left it in the cache, so the
+ * caller can check which of its properties took.
+ */
+async function committedTask(
+  host: CacheHost | undefined,
+  record: SoupItemFieldsFragment
+): Promise<SoupItemFieldsFragment | undefined> {
+  if (!host) return undefined;
+  const read = await ResultAsync.fromPromise(
+    readRecordsByKeys(host, TASK_SELECTION, [
+      `${record.__typename}:${record.id}`,
+    ]),
+    (error) => error
+  );
+  if (read.isErr()) {
+    console.warn('Reading the created task from the cache failed', read.error);
+    return undefined;
+  }
+  return read.value.records[0]?.record;
+}
+
 function createError(error: CombinedError): TaskCreateError {
   const [first] = error.graphQLErrors;
   if (!first) return { kind: 'failed', error };
@@ -361,7 +390,10 @@ export function createTask(
               error: error instanceof Error ? error : new Error(String(error)),
             });
           }
-          outcome = { kind: 'committed-from-queue' };
+          outcome = {
+            kind: 'committed-from-queue',
+            task: await committedTask(host, record),
+          };
         } else {
           const error =
             disposition?.kind === 'permanently-failed'

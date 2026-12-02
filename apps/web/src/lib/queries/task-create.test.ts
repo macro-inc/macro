@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mock = vi.hoisted(() => ({
   execute: vi.fn(),
   disposition: vi.fn(),
+  readRecords: vi.fn(),
   refetch: vi.fn(),
   waitForCommit: vi.fn(),
   dispose: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock('@graphql-cache/index', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@graphql-cache/index')>()),
   executeOptimisticMutation: mock.execute,
   optimisticMutationDispositionOf: mock.disposition,
+  readRecordsByKeys: mock.readRecords,
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => ({}),
@@ -182,15 +184,34 @@ describe('createTask', () => {
     });
   });
 
-  it('resolves a queued create once its queue sends it', async () => {
+  it('resolves a queued create with its task once its queue sends it', async () => {
     answer({}, { kind: 'queued', transactionId: 'tx' });
     mock.waitForCommit.mockResolvedValue(undefined);
+    const sent = { __typename: 'GraphqlSoupDocument', id: ID };
+    mock.readRecords.mockResolvedValue({
+      records: [{ recordKey: `GraphqlSoupDocument:${ID}`, record: sent }],
+    });
     expect((await createTask(task()))._unsafeUnwrap()).toEqual({
       kind: 'committed-from-queue',
+      task: sent,
     });
     expect(mock.waitForCommit).toHaveBeenCalledWith('tx');
+    expect(mock.readRecords.mock.lastCall?.[2]).toEqual([
+      `GraphqlSoupDocument:${ID}`,
+    ]);
     expect(mock.refetch).toHaveBeenCalledOnce();
     expect(mock.dispose).toHaveBeenCalledOnce();
+  });
+
+  it('resolves a queued create without its task when the cache read fails', async () => {
+    answer({}, { kind: 'queued', transactionId: 'tx' });
+    mock.waitForCommit.mockResolvedValue(undefined);
+    mock.readRecords.mockRejectedValue(new Error('closed'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await createTask(task()))._unsafeUnwrap()).toEqual({
+      kind: 'committed-from-queue',
+      task: undefined,
+    });
   });
 
   it('reports a queued create its queue could not send as failed', async () => {
