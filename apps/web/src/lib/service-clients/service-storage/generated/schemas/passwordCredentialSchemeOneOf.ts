@@ -4,11 +4,12 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { PasswordCredentialHeader } from './passwordCredentialHeader';
 
 /**
  * The value as the whole value of this header, for example `X-Api-Key`.
  */
 export type PasswordCredentialSchemeOneOf = {
   /** The value as the whole value of this header, for example `X-Api-Key`. */
-  header: string;
+  header: PasswordCredentialHeader;
 };

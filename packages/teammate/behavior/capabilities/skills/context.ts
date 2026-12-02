@@ -28,9 +28,9 @@ import {
   logStream,
   reflectionsDirectory,
   selfOwner,
-  stepModel,
+  stepRole,
   switchesFile,
-  thinkModel,
+  thinkRole,
 } from './config.ts';
 import type { Skills } from './index.ts';
 import type { Kit, MemoryPolicy } from './kit.ts';
@@ -77,13 +77,13 @@ export const skillsContext = (
   }));
   const ask = sideAsk({
     side: areas.side,
-    defaultModel: stepModel,
+    role: stepRole,
     purpose: 'skills.step',
   });
   const step = areas.browser.step;
   const think = sideAsk({
     side: areas.side,
-    defaultModel: thinkModel,
+    role: thinkRole,
     purpose: 'skills.think',
   });
   const { disk, join, clock } = base;

@@ -76,7 +76,7 @@ import { CHANNEL_LIST_LIVE_ROW, type ChannelListRow } from './channel-list-row';
 import { createByIdRead } from './create-by-id-read';
 import { createPredicateQuery } from './create-predicate-query';
 import type { SoupEntityRef } from './entity-input';
-import { crmExternalWriteTypes } from './external-write-scope';
+import { soupExternalWriteTypes } from './external-write-scope';
 import { isCachedMailView } from './mail-view';
 import {
   recordSoupNetworkAnswer,
@@ -693,7 +693,7 @@ export function createSoupLiveQuery(
       initialPageParam: null,
       context: {
         networkRevalidation: networkRevalidation(),
-        externalCacheWriteTypes: crmExternalWriteTypes(
+        externalCacheWriteTypes: soupExternalWriteTypes(
           chain?.input.initial.filters
         ),
         soupChainGeneration: chain?.generation,
