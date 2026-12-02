@@ -47,6 +47,6 @@ DataLoader) — plus database/form timelines and a realtime subscription.
 
 - Rules: `.agents/rules/rust/architecture.md`
 
-- Realtime `activityUpdates` rechecks current access for project and CRM records immediately before yielding a queued event; use the activity domain visibility policy and fail closed on permission lookup errors.
+- Realtime `activityUpdates` rechecks current access for project and CRM records immediately before yielding a queued event; use the activity domain visibility policy and terminate the stream on permission or payload lookup errors without awaiting the subscription forwarder.
 
 - Entity activity DataLoader batches share one request-viewer `ActivityPayloadVisibility` check after deduplicating event IDs across aliases; restore each edge's order from the filtered rows. Realtime updates use the same policy before serialization. Unavailable authorization fails closed.
