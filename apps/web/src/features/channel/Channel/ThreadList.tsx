@@ -175,6 +175,12 @@ export function ThreadList(props: ThreadListProps) {
     snapshot?.measurements?.map(({ key, size }) => [key, size])
   );
   let programmaticOffset: number | undefined;
+  // An explicit navigation whose scroll event has not arrived: until it does,
+  // the virtualizer's offset and direction predate the jump.
+  let jumpUnobserved = false;
+  // The row pressed during an upward scroll: what the press opens grows a
+  // row the reader is looking at. Cleared when the scroll stops.
+  let pressedRowKey: VirtualItem['key'] | undefined;
   // A scroll event dispatched while our own scrollTo runs is ours as well.
   // Native scrolling activates gesture compensation, so it must not be mistaken.
   let writingScroll = false;
@@ -491,8 +497,12 @@ export function ThreadList(props: ThreadListProps) {
           );
           readingGap = gap <= NEAR_BOTTOM_THRESHOLD ? 0 : gap;
         }
-        if (!isScrolling) trackReadingGap = false;
+        if (!isScrolling) {
+          trackReadingGap = false;
+          pressedRowKey = undefined;
+        }
         programmaticOffset = undefined;
+        jumpUnobserved = false;
         if (isScrolling && !isOwnScroll) scrollIntent.observeScroll();
         const logicalOffset =
           scrollCompensation?.observeOffset(
@@ -670,12 +680,36 @@ export function ThreadList(props: ThreadListProps) {
     // where it is when a split opens beside the channel.
     if (measuringRewrap || !instance.itemSizeCache.has(item.key))
       return item.start < offset;
-    // The core skips remeasurement corrections while scrolling backward.
-    // Without one, an image loading above the viewport as the reader scrolls
-    // up pushes the messages in view down by its height. Correct in either
-    // direction: Chromium keeps applying wheel and fling deltas after the
-    // write, and WebKit's counter-translation keeps its momentum.
-    return item.end <= offset;
+    // Right after a jump the offset below is the one before it, so correct
+    // only rows above it, and not while scrolling up unless WebKit
+    // compensation is active: the rule before rows above were corrected.
+    if (jumpUnobserved)
+      return (
+        item.end <= offset &&
+        (scrollCompensation !== undefined ||
+          instance.scrollDirection !== 'backward')
+      );
+    // A remeasured row above the viewport moves the scroll by its change, so
+    // an image loading there never pushes the messages in view down by its
+    // height. The core skips these corrections while scrolling backward; make
+    // them in either direction: Chromium keeps applying wheel and fling deltas
+    // after the write, and WebKit's counter-translation keeps its momentum.
+    if (item.end <= offset) return true;
+    // While the reader scrolls up, the row across the top edge is arriving
+    // from above, and its image often loads after it is in view: keep the
+    // first message starting in view still. At rest, or scrolling down, the
+    // row is being read or was just opened (a disclosure, a reply navigated
+    // to), so its visible part stays still and the core's rule applies. So
+    // does a row that reaches behind the composer, and the last row.
+    const readableEnd =
+      offset + (instance.scrollRect?.height ?? 0) - insets().end;
+    return (
+      instance.scrollDirection === 'backward' &&
+      item.key !== pressedRowKey &&
+      item.start < offset &&
+      item.end < readableEnd &&
+      item.index < instance.options.count - 1
+    );
   };
 
   const shortListOffset = () =>
@@ -698,6 +732,7 @@ export function ThreadList(props: ThreadListProps) {
     cancelReflow();
     scrollCompensation?.finish();
     readingGap = undefined;
+    jumpUnobserved = true;
     virtualizer.scrollToIndex(index, { align });
     scheduleScrollState();
     return true;
@@ -717,6 +752,7 @@ export function ThreadList(props: ThreadListProps) {
       setHolding(false);
       scrollCompensation?.finish();
       readingGap = 0;
+      jumpUnobserved = true;
       virtualizer.scrollToEnd({ behavior });
       scheduleScrollState();
       return true;
@@ -743,6 +779,7 @@ export function ThreadList(props: ThreadListProps) {
       const { start, end } = insets();
       const targetCenter =
         el.scrollTop + targetRect.top - scrollRect.top + targetRect.height / 2;
+      jumpUnobserved = true;
       virtualizer.scrollToOffset(
         clamp(
           targetCenter - (start + (el.clientHeight - start - end) / 2),
@@ -872,20 +909,22 @@ export function ThreadList(props: ThreadListProps) {
   // Capture phase: a disclosure may stop propagation of its own events.
   createEffect(() => {
     const element = scrollEl();
-    if (!element || !props.holdOnDisclosure) return;
-    const holdOnDisclosure = (target: EventTarget | null) => {
-      if (
-        target instanceof Element &&
-        contentRef?.contains(target) &&
-        target.closest('[aria-expanded]')
-      )
+    if (!element) return;
+    const onPress = (target: EventTarget | null) => {
+      if (!(target instanceof Element) || !contentRef?.contains(target)) return;
+      const row = [...(contentRef?.children ?? [])].find((row) =>
+        row.contains(target)
+      );
+      const index =
+        row instanceof HTMLElement ? Number(row.dataset.index) : NaN;
+      if (virtualizer.scrollDirection === 'backward')
+        pressedRowKey = virtualizer.measurementsCache[index]?.key;
+      if (props.holdOnDisclosure && target.closest('[aria-expanded]'))
         setHolding(true);
     };
-    const onPointerDown = (event: PointerEvent) =>
-      holdOnDisclosure(event.target);
+    const onPointerDown = (event: PointerEvent) => onPress(event.target);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Enter' || event.key === ' ')
-        holdOnDisclosure(event.target);
+      if (event.key === 'Enter' || event.key === ' ') onPress(event.target);
     };
     element.addEventListener('pointerdown', onPointerDown, { capture: true });
     element.addEventListener('keydown', onKeyDown, { capture: true });

@@ -155,45 +155,58 @@ test('a pane that narrows at the latest message stays at the latest message', as
 /**
  * Scrolls up through the list as a mouse wheel does, a few pixels a frame,
  * and on the gesture's tenth scroll event loads the image of a mounted
- * message well above the viewport. Returns how far the message being read
- * moved on screen in each frame.
+ * message: one well above the viewport, or the one whose top is above it and
+ * whose bottom is in view. Returns how far the first message that started in
+ * view moved on screen in each frame.
  */
-const scrollUpWhileImageLoads = async (page: Page, imageHeight: number) => {
-  await page.evaluate((imageHeight) => {
-    const scroller = document.querySelector('[data-channel-scroll]');
-    if (!scroller) throw new Error('No scroller');
-    const topOf = (row: Element) =>
-      row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-    let scrolls = 0;
-    scroller.addEventListener('scroll', function load() {
-      scrolls += 1;
-      if (scrolls < 10) return;
-      scroller.removeEventListener('scroll', load);
-      const [above] = [
-        ...document.querySelectorAll<HTMLElement>('[data-message]'),
-      ]
-        .filter((row) => topOf(row) + row.offsetHeight < -100)
-        .sort((a, b) => topOf(b) - topOf(a));
-      if (!above?.dataset.message) throw new Error('No message above');
-      window.loadImage(above.dataset.message, imageHeight);
-      window.loadedImage = above.dataset.message;
-    });
-    const read =
-      [...document.querySelectorAll<HTMLElement>('[data-message]')].find(
-        (row) => topOf(row) >= 0
-      )?.dataset.message ?? '';
-    window.frameShifts = [];
-    let last: number | undefined;
-    const frame = () => {
-      const row = document.querySelector(`[data-message="${read}"]`);
-      if (!row) return;
-      const top = topOf(row);
-      if (last !== undefined) window.frameShifts.push(top - last);
-      last = top;
+const scrollUpWhileImageLoads = async (
+  page: Page,
+  imageHeight: number,
+  where: 'above' | 'top edge'
+) => {
+  await page.evaluate(
+    ([imageHeight, where]) => {
+      const scroller = document.querySelector('[data-channel-scroll]');
+      if (!scroller) throw new Error('No scroller');
+      const topOf = (row: Element) =>
+        row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      let scrolls = 0;
+      scroller.addEventListener('scroll', function load() {
+        scrolls += 1;
+        if (scrolls < 10) return;
+        scroller.removeEventListener('scroll', load);
+        const [row] = [
+          ...document.querySelectorAll<HTMLElement>('[data-message]'),
+        ]
+          .filter((row) => {
+            const bottom = topOf(row) + row.offsetHeight;
+            return where === 'above'
+              ? bottom < -100
+              : topOf(row) < 0 && bottom > 0 && bottom < scroller.clientHeight;
+          })
+          .sort((a, b) => topOf(b) - topOf(a));
+        if (!row?.dataset.message) throw new Error(`No message ${where}`);
+        window.loadImage(row.dataset.message, imageHeight);
+        window.loadedImage = row.dataset.message;
+      });
+      const read =
+        [...document.querySelectorAll<HTMLElement>('[data-message]')].find(
+          (row) => topOf(row) >= 0
+        )?.dataset.message ?? '';
+      window.frameShifts = [];
+      let last: number | undefined;
+      const frame = () => {
+        const row = document.querySelector(`[data-message="${read}"]`);
+        if (!row) return;
+        const top = topOf(row);
+        if (last !== undefined) window.frameShifts.push(top - last);
+        last = top;
+        requestAnimationFrame(frame);
+      };
       requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
-  }, imageHeight);
+    },
+    [imageHeight, where] as const
+  );
   const cdp = await page.context().newCDPSession(page);
   const box = await page.locator('[data-channel-scroll]').boundingBox();
   if (!box) throw new Error('No scroller box');
@@ -211,19 +224,168 @@ const scrollUpWhileImageLoads = async (page: Page, imageHeight: number) => {
   }));
 };
 
-test('an image loading above the viewport while scrolling up does not move the message being read', async ({
+for (const where of ['above', 'top edge'] as const) {
+  test(`an image loading ${where === 'above' ? 'above the viewport' : 'in a message across the top edge'} while scrolling up does not move the messages below it`, async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('[data-message="message-199"]')).toBeVisible();
+
+    const { loaded, shifts } = await scrollUpWhileImageLoads(page, 240, where);
+
+    expect(loaded).toBeDefined();
+    // The whole gesture moved the message, a few pixels a frame; the image
+    // is 240 tall.
+    expect(shifts.reduce((total, shift) => total + shift, 0)).toBeGreaterThan(
+      300
+    );
+    expect(Math.max(...shifts.map(Math.abs))).toBeLessThan(40);
+  });
+}
+
+test('a message across the top edge that grows at rest keeps its visible part in place', async ({
   page,
 }) => {
+  await readHistory(page);
+  // A disclosure opened, or an image loaded, in the message the reader is
+  // looking at: it opens downward instead of scrolling out of view.
+  const edge = await page.evaluate(() => {
+    const scroller = document.querySelector('[data-channel-scroll]');
+    if (!scroller) throw new Error('No scroller');
+    const top = scroller.getBoundingClientRect().top;
+    const row = [...document.querySelectorAll<HTMLElement>('[data-message]')]
+      .map((row) => ({
+        id: row.dataset.message ?? '',
+        top: row.getBoundingClientRect().top - top,
+        bottom: row.getBoundingClientRect().bottom - top,
+      }))
+      .find((row) => row.top < 0 && row.bottom > 0);
+    if (!row) throw new Error('No message across the top edge');
+    return row;
+  });
+
+  await page.evaluate((id) => window.loadImage(id, 240), edge.id);
+  await settle(page);
+
+  await expectAnchorKept(page, { id: edge.id, offset: edge.top });
+});
+
+/**
+ * Places a 330px message holding a 20px reply 260px down across the top edge
+ * of the list, then, a few events into an upward wheel gesture, acts on the
+ * reply (follows a link to it, or presses it to open something) or presses
+ * the next message, and grows the message by 240px below the reply in the
+ * same frame. Returns how far the element acted on moved on screen in each of
+ * the next frames.
+ */
+const actWhileScrollingUp = async (
+  page: Page,
+  action: 'jump' | 'press' | 'press next'
+) => {
   await page.goto('/');
   await expect(page.locator('[data-message="message-199"]')).toBeVisible();
+  await page.evaluate(() => {
+    const scroller = document.querySelector('[data-channel-scroll]');
+    if (!scroller) throw new Error('No scroller');
+    scroller.scrollTop = scroller.scrollHeight - 3 * scroller.clientHeight;
+  });
+  await settle(page);
+  await page.evaluate(() => {
+    const row = [
+      ...document.querySelectorAll<HTMLElement>('[data-message]'),
+    ].find((row) => row.getBoundingClientRect().top > 30);
+    if (!row) throw new Error('No message in view');
+    row.style.position = 'relative';
+    const reply = document.createElement('div');
+    reply.id = 'reply';
+    reply.style.cssText = 'position:absolute;top:260px;height:20px';
+    row.append(reply);
+    const below = document.createElement('div');
+    below.id = 'below-reply';
+    below.style.height = `${330 - row.offsetHeight}px`;
+    row.append(below);
+  });
+  await settle(page);
+  await page.evaluate(() => {
+    const scroller = document.querySelector('[data-channel-scroll]');
+    const row = document.getElementById('reply')?.parentElement;
+    if (!scroller || !row) throw new Error('No reply');
+    scroller.scrollTop +=
+      row.getBoundingClientRect().top -
+      scroller.getBoundingClientRect().top +
+      150;
+  });
+  await settle(page);
 
-  const { loaded, shifts } = await scrollUpWhileImageLoads(page, 240);
+  await page.evaluate((action) => {
+    const scroller = document.querySelector('[data-channel-scroll]');
+    const reply = document.getElementById('reply');
+    const below = document.getElementById('below-reply');
+    const index = Number(
+      reply?.closest<HTMLElement>('[data-index]')?.dataset.index
+    );
+    const next = document.querySelector<HTMLElement>(
+      `[data-index="${index + 1}"] [data-message]`
+    );
+    if (!scroller || !reply || !below || !next) throw new Error('No reply');
+    const acted = action === 'press next' ? next : reply;
+    window.frameShifts = [];
+    let scrolls = 0;
+    scroller.addEventListener('scroll', function act() {
+      scrolls += 1;
+      if (scrolls < 3) return;
+      scroller.removeEventListener('scroll', act);
+      requestAnimationFrame(() => {
+        if (action === 'jump' && !window.jumpTo(reply))
+          throw new Error('Jump refused');
+        if (action !== 'jump')
+          acted.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true })
+          );
+        below.style.height = `${below.offsetHeight + 240}px`;
+        window.loadedImage = 'reply';
+        let last = acted.getBoundingClientRect().top;
+        const frame = () => {
+          const top = acted.getBoundingClientRect().top;
+          window.frameShifts.push(top - last);
+          last = top;
+          if (window.frameShifts.length < 10) requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      });
+    });
+  }, action);
+  const cdp = await page.context().newCDPSession(page);
+  const box = await page.locator('[data-channel-scroll]').boundingBox();
+  if (!box) throw new Error('No scroller box');
+  await cdp.send('Input.synthesizeScrollGesture', {
+    x: box.x + box.width / 2,
+    y: box.y + box.height / 2,
+    yDistance: 92,
+    speed: 200,
+    gestureSourceType: 'mouse',
+  });
+  await settle(page);
+  return page.evaluate(() => ({
+    acted: window.loadedImage,
+    shifts: window.frameShifts,
+  }));
+};
 
-  expect(loaded).toBeDefined();
-  // The whole gesture moved the message, a few pixels a frame; the image
-  // is 240 tall.
-  expect(shifts.reduce((total, shift) => total + shift, 0)).toBeGreaterThan(
-    300
-  );
-  expect(Math.max(...shifts.map(Math.abs))).toBeLessThan(40);
-});
+const ACTED_ON = {
+  jump: 'a reply jumped to while scrolling up stays in place as its message grows',
+  press:
+    'a reply pressed while scrolling up stays in place as its message grows',
+  'press next':
+    'a message pressed while scrolling up stays in place as the message above it grows',
+};
+
+for (const action of ['jump', 'press', 'press next'] as const) {
+  test(ACTED_ON[action], async ({ page }) => {
+    const { acted, shifts } = await actWhileScrollingUp(page, action);
+
+    expect(acted).toBeDefined();
+    expect(shifts.length).toBeGreaterThan(5);
+    expect(Math.max(...shifts.map(Math.abs))).toBeLessThan(40);
+  });
+}

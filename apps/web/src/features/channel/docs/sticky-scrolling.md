@@ -99,10 +99,24 @@ The `@tanstack/virtual-core` patch adds `useIOSScrollDeferral`, enabled by defau
 This list disables it because core deferral updates row positions without applying
 the matching scroll correction, which jumps to unrelated messages during a prepend.
 Channel compensation keeps logical row positions and offsets synchronized instead.
-While compensation is active, remeasuring a row entirely above the viewport also
-preserves the anchor when scrolling upward. The core's default backward-scroll
-exception otherwise lets late-loading images move the message being read. A row
-that spans the viewport's top is not compensated when its lower content grows.
+A remeasured row entirely above the viewport moves the scroll by its change in
+either scroll direction, in every browser. The core skips that correction while
+scrolling backward, which let an image loading above the viewport push the
+messages in view down by its height as the reader scrolled up. While the reader
+scrolls up, the row across the top edge is corrected too when its bottom is above
+the composer and it is not the last row: its image often loads once it is in view.
+At rest or scrolling down, that row keeps its visible part still, so a disclosure
+opened in it or a reply navigated to in it opens downward instead of leaving the
+screen. The same holds for the rest of an upward scroll once the reader presses
+in that row (a pointer down, or Enter or Space), since what the press opens is
+what they are looking at; other rows keep the correction. An explicit navigation (to a message, a reply or the
+latest) is written before its scroll event reaches the virtualizer, whose offset
+and direction still describe the position before the jump; until that event
+arrives, only rows entirely above are corrected, and while scrolling up only
+under WebKit compensation, as before this rule. The browser regression loads an
+image mid-gesture above the viewport and across the top edge, one across the top
+edge at rest, and grows a message right after a jump to a reply in it, a press
+on that reply, or a press on the next message, mid-gesture.
 
 Message images reserve a responsive box from attachment dimensions, with the loading
 placeholder overlaid inside it. Keep the border on the frame: a border on the image

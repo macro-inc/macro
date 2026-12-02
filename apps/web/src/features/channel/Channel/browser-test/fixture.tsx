@@ -36,6 +36,8 @@ declare global {
      * stored dimensions that has just loaded.
      */
     loadImage: (id: string, height: number) => void;
+    /** Centers an element of a message, as following a link to a reply does. */
+    jumpTo: (element: HTMLElement) => boolean;
   }
 }
 
@@ -67,6 +69,9 @@ function Fixture() {
           <ThreadList
             keys={keys}
             initialPosition={initialPosition}
+            onReady={(navigation) => {
+              window.jumpTo = navigation.scrollToElement;
+            }}
             onScroll={(_state, next) => {
               snapshot = next ?? snapshot;
             }}

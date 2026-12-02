@@ -539,13 +539,16 @@ since its host stays mounted across conversations; Back between two entries
 of one channel stays put when the entry's captured route target matches, as
 the history cause alone survives a search carried in after a Back), and a
 cached window that lost it loads around it without a highlight
-(`prepareUntargetedChannelWindow`). A row above the viewport that grows or
-shrinks (an image loading) moves the scroll by its change in either scroll
-direction, so scrolling up past it never jumps the messages in view
-(`shouldAdjustScrollPositionOnItemSizeChange`; the core skips it while
-scrolling backward). The backend-free regression over the production
-`ThreadList`, including a restore into a different loaded window and an image
-loading mid-gesture, is
+(`prepareUntargetedChannelWindow`). A row above the viewport
+that grows or shrinks (an image loading) moves the scroll by its change in
+either scroll direction, and so does the row across the top edge while the
+reader scrolls up, so scrolling up past an image never jumps the messages in
+view; at rest, after a press in it, and until a jump's scroll event
+arrives, that row keeps its visible part still
+(`shouldAdjustScrollPositionOnItemSizeChange`; the core skips both while
+scrolling backward; see `src/features/channel/docs/sticky-scrolling.md`). The
+backend-free regression over the production `ThreadList`, including a restore
+into a different loaded window and an image loading mid-gesture, is
 `bunx playwright test --config src/features/channel/Channel/browser-test/playwright.config.ts`.
 
 Discussion link scrolling has a backend-free browser regression:
