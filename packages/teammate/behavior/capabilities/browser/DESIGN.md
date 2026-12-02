@@ -51,7 +51,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   A take-over pauses only this computer use: the rest of the agent keeps running, a refused
   step records its drive (`capabilities/screen`), and the hand-back wakes the agent to look again
   and carry on. Anything else the agent runs (a Bash `xdotool`) is stopped at its display by the
-  image's display gate (`nix/macro-box/files/macro-agent-xgate.py`).
+  image's display gate (`nix/macro-box`).
 - **`withPage` is the only way to Playwright.** It hands `run` the session's current tab over a
   connection of the script's own, disconnects after, and returns what `run` returned as untrusted
   JSON. Attaching checks who drives itself, and while `run` runs who drives is checked every
