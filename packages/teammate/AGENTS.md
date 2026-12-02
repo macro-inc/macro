@@ -16,7 +16,14 @@ version it was made for. The repository's `cli.ts` imports this package's.
   `behavior/context`, paths only through config).
 - `PROMPTS.md`: every prompt each wake, call and side model gets, and the plan.
 - `behavior/index.ts`: the whole behavior; `index.ts` builds the real context;
-  `cli.ts` is `bin/agent`.
+  `cli.ts` is `bin/agent` (`commands.ts` for everything run as the agent).
+- `eval/`: `bin/agent eval`, the brain evaluation (Pi brain spec): 27 fixtures
+  woken through each arm's real brain, charter, requests and guards, in a world
+  of stand-in Macro capabilities. Each stand-in is checked against the real
+  function with `mirror` (`eval/world/mirror.ts`), so a changed signature fails
+  the typecheck: change the stand-in with it. Runs need no teammate
+  environment; arm A uses the machine's Claude Code login, browser tasks need
+  `EVAL_CHROMIUM` or `chromium` on PATH. Results land in `results.md`.
 
 ## Prompts
 
@@ -43,6 +50,11 @@ in `packages/sdk`:
 - `../starter-agent`: `bun run check` runs the repository against this package.
 
 ## Gotchas
+
+- `capabilities/<area>/index.ts` re-exports `behavior/capabilities/<area>`:
+  the path models guess for a capability (`@macro-inc/teammate/capabilities/chat`),
+  named in the charter's "How you run". A new area gets its file there too
+  (`test/capability-paths.test.ts` fails without it).
 
 - Anything in an agent's repository is read from `config.root` (the
   workspace), never beside this package: the package is read-only on a

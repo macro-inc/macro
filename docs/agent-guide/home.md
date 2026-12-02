@@ -44,6 +44,18 @@ lacks it, and that page then decides (a continuation page decides nothing);
 marking it done removes it at once, while only seeing it leaves it in place, as
 the server does.
 
+Every Mark Done (Home and its notification stacks, the Notifications inbox,
+Mail's lists and thread view, by click or E) shares one **Marked as
+done** notice (`next-soup/actions/marked-done-notice.ts`): each done changes
+the open notice in place and restarts its 3 seconds, so a run of dones never
+stacks or queues. Its Undo takes back the latest done; Cmd/Ctrl+Z (Z in Mail)
+walks back through the earlier ones, and × closes it for good. A done that only
+partly applied gets a notice of its own. While a toast that opened after the
+notice is still open, the next done opens the notice fresh in front of it
+rather than changing it out of sight; once that toast has gone, the notice is
+newest again and changes in place. Phones show no done notice (`hideOnMobile`); tablets show the desktop one.
+Check a run of three on desktop and that a swipe at 390px shows none.
+
 GraphQL-attached notification rows share the global feed's local seen/done
 overrides: Mark Done and Undo reflect local intent without waiting for an older
 cached notification snapshot to be replaced. These display overrides do not turn

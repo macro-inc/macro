@@ -108,9 +108,9 @@ impl<E: SoupEntityEdges> TimeTrackingMutationRoot<E> {
     }
 
     /// Start timing a task the viewer can edit. A timer running on another
-    /// task stops and saves its entry in the same step; when that timer ran
-    /// past the limit the start is refused with `TIMER_OVER_LIMIT` until the
-    /// viewer stops or discards it.
+    /// task stops and saves its entry in the same step, or is dropped when it
+    /// ran under half a minute; when that timer ran past the limit the start is
+    /// refused with `TIMER_OVER_LIMIT` until the viewer stops or discards it.
     #[tracing::instrument(skip_all, err(Debug))]
     async fn start_timer(
         &self,
@@ -138,10 +138,11 @@ impl<E: SoupEntityEdges> TimeTrackingMutationRoot<E> {
         })
     }
 
-    /// Stop the viewer's timer and save its entry. A timer past the limit is
-    /// refused with `TIMER_OVER_LIMIT` unless `endedAt` or `logAll` says what
-    /// to log. Stopping a timer that already stopped returns its entry; one
-    /// that was discarded returns none.
+    /// Stop the viewer's timer and save its entry; one that ran under half a
+    /// minute (up to `endedAt` when given) saves none. A timer past the limit
+    /// is refused with `TIMER_OVER_LIMIT` unless `endedAt` or `logAll` says
+    /// what to log. Stopping a timer that already stopped returns its entry;
+    /// one that was discarded returns none.
     #[tracing::instrument(skip_all, err(Debug))]
     async fn stop_timer(
         &self,

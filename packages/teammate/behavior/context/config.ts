@@ -20,9 +20,6 @@ export type Config = {
   /** The tsconfig scripts are type-checked with, and the file that exports the `Script` type they are held to (the teammate package's). */
   readonly tsconfig: string;
   readonly scriptType: string;
-  /** The encrypted credentials file of a self-hosted agent, and the program that reads it. */
-  readonly secrets: string;
-  readonly sops: string;
   /** The agent's own settings file, `agent.json`. */
   readonly settings: string;
   /** The home directory of the user the agent runs as. */
@@ -38,11 +35,16 @@ export type Config = {
   readonly identity: { readonly name: string; readonly email: string };
   /** The zone a wall-clock time means: the owner's day, not the machine's. */
   readonly timeZone: string;
-  /** Retention: days a per-run log is kept, and lines kept in a JSONL log or a channel's history. */
+  /**
+   * Retention: days a per-run log is kept, lines kept in a JSONL log or a
+   * channel's history, and days of detail (failures, wakes) kept before it
+   * is folded into the daily rollup.
+   */
   readonly keep: {
     readonly logDays: number;
     readonly logLines: number;
     readonly historyLines: number;
+    readonly detailDays: number;
   };
 };
 
@@ -52,7 +54,6 @@ const cliFile = 'cli.ts';
 const minute = 60_000;
 const tsconfigFile = 'tsconfig.json';
 const behaviorFile = 'index.ts';
-const secretsFile = 'secrets.enc.json';
 /** The agent's settings file, beside its code. */
 export const settingsFile = 'agent.json';
 
@@ -80,8 +81,6 @@ export const config = ({
   scriptTimeoutMs: 10 * minute,
   tsconfig: join(root, tsconfigFile),
   scriptType: join(behavior, behaviorFile),
-  secrets: join(root, secretsFile),
-  sops: 'sops',
   settings: join(root, settingsFile),
   home,
   model: settings.model,
@@ -92,5 +91,5 @@ export const config = ({
   },
   identity: { name: settings.name, email: settings.email },
   timeZone: settings.timeZone,
-  keep: { logDays: 30, logLines: 5000, historyLines: 1000 },
+  keep: { logDays: 30, logLines: 5000, historyLines: 1000, detailDays: 14 },
 });

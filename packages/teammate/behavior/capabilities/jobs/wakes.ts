@@ -2,7 +2,8 @@
  * The wakes digest: one line per wake, `state/jobs/wakes/<yyyy-mm-dd>.jsonl`,
  * committed with the job digests, so the owner's Activity sees every wake
  * (a chat reply, a heartbeat tick, a job's run) with its outcome, cost and
- * session, not only jobs. The Pi runtime calls `ended(run)` once per wake,
+ * session, not only jobs. After two weeks a day's file is folded into the
+ * daily rollup (`telemetry/rollup.ts`) and removed. The Pi runtime calls `ended(run)` once per wake,
  * after its session is copied into the repository; a job's run also adds
  * its cost and session to the job's digest. Pure parts here; the IO is the
  * caller's.

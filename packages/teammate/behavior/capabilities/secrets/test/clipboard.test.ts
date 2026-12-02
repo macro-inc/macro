@@ -9,7 +9,11 @@ type Spawned = {
   readonly options: RunOptions & { readonly detached?: boolean };
 };
 
-const fake = (exit?: number, read = { code: 0, stdout: 'from-a-page' }) => {
+const fake = (
+  exit?: number,
+  read = { code: 0, stdout: 'from-a-page' },
+  ready = async () => {}
+) => {
   const started: Spawned[] = [];
   const ran: Spawned[] = [];
   const shell = {
@@ -33,6 +37,7 @@ const fake = (exit?: number, read = { code: 0, stdout: 'from-a-page' }) => {
   const clipboard = xClipboard({
     shell,
     clock: fixedClock('2026-11-11T12:00:00Z'),
+    ready,
   });
   return { started, ran, clipboard };
 };
@@ -133,4 +138,26 @@ test('the server marks the clipboard with when its time is up while xclip serves
   expect(served.exitCode).toBe(3);
   expect((await Bun.file(join(home, 'seen')).text()).trim()).toBe(ends);
   expect(readdirSync(join(home, marks))).toEqual([]);
+});
+
+test('xclip waits for the display to be ready', async () => {
+  const gate: { release: () => void } = { release: () => {} };
+  const ready = () =>
+    new Promise<void>((resolve) => {
+      gate.release = resolve;
+    });
+  const { started, ran, clipboard } = fake(undefined, undefined, ready);
+  const putting = clipboard.put('code');
+  await Promise.resolve();
+  expect(started).toEqual([]);
+  gate.release();
+  await putting;
+  expect(started).toHaveLength(1);
+
+  const taking = clipboard.take();
+  await Promise.resolve();
+  expect(ran).toEqual([]);
+  gate.release();
+  expect(await taking).toBe('from-a-page');
+  expect(ran).toHaveLength(1);
 });

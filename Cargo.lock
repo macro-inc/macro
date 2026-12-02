@@ -704,6 +704,7 @@ dependencies = [
  "cognition",
  "computer_id",
  "computer_screen",
+ "computer_wake_client",
  "connection_gateway",
  "connection_gateway_client",
  "connectors",
@@ -744,6 +745,7 @@ dependencies = [
  "image_generation",
  "import",
  "import_asana",
+ "import_attio",
  "import_clickup",
  "import_hubspot",
  "import_jira",
@@ -929,11 +931,13 @@ dependencies = [
 name = "agent_mailbox"
 version = "0.1.0"
 dependencies = [
+ "agent_credentials",
  "agent_mailbox",
  "agent_mailbox_fake_vendor",
  "axum",
  "chrono",
  "email_validator",
+ "feature_flags",
  "http 1.4.0",
  "lazy-regex",
  "macro_authorization",
@@ -1364,6 +1368,7 @@ dependencies = [
  "image_generation",
  "import",
  "import_asana",
+ "import_attio",
  "import_clickup",
  "import_hubspot",
  "import_jira",
@@ -5335,6 +5340,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "computer_wake_client"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "macro_auth",
+ "macro_service_urls",
+ "macro_tower_layers",
+ "macro_user_id",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+ "workspace-hack",
+]
+
+[[package]]
 name = "concolor"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5503,6 +5528,7 @@ dependencies = [
  "feature_flags",
  "futures",
  "http 1.4.0",
+ "httpdate",
  "macro_authorization",
  "macro_db_migrator",
  "macro_env",
@@ -6312,9 +6338,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.0",
@@ -7149,6 +7175,7 @@ dependencies = [
  "activity",
  "agent_changes",
  "agent_correlation",
+ "agent_credentials",
  "agent_session",
  "agent_session_realtime",
  "ai_billing",
@@ -7308,6 +7335,7 @@ dependencies = [
  "system_properties",
  "task_dedup",
  "task_templates",
+ "team_agents",
  "teams",
  "thiserror 2.0.18",
  "time_tracking",
@@ -7782,7 +7810,7 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
 dependencies = [
- "curve25519-dalek 5.0.0",
+ "curve25519-dalek 5.1.0",
  "ed25519 3.0.0",
  "rand_core 0.10.1",
  "serde",
@@ -8176,6 +8204,7 @@ name = "email_service"
 version = "0.1.0"
 dependencies = [
  "agent_correlation",
+ "agent_credentials",
  "agent_mailbox",
  "anyhow",
  "authentication_service_client",
@@ -11695,6 +11724,7 @@ dependencies = [
  "dateparser",
  "feature_flags",
  "futures",
+ "import_attio",
  "import_hubspot",
  "import_notion",
  "import_tracker",
@@ -11742,6 +11772,28 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "workspace-hack",
+]
+
+[[package]]
+name = "import_attio"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "connectors",
+ "http 1.4.0",
+ "import_tracker",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -12806,7 +12858,7 @@ name = "libsignal-core"
 version = "0.1.0"
 source = "git+https://github.com/signalapp/libsignal?tag=v0.105.2#b369755533ef5a3fae9b31b989114f22e074dfab"
 dependencies = [
- "curve25519-dalek 5.0.0",
+ "curve25519-dalek 5.1.0",
  "derive_more 2.1.1",
  "displaydoc",
  "libsignal-debug",
@@ -16090,6 +16142,7 @@ dependencies = [
 name = "passwords"
 version = "0.1.0"
 dependencies = [
+ "agent_credentials",
  "async-trait",
  "axum",
  "chrono",
@@ -18396,7 +18449,7 @@ dependencies = [
  "cipher 0.5.2",
  "crypto-bigint 0.7.11",
  "ctr 0.10.1",
- "curve25519-dalek 5.0.0",
+ "curve25519-dalek 5.1.0",
  "data-encoding",
  "delegate",
  "der 0.8.2",
@@ -21597,6 +21650,7 @@ dependencies = [
  "chrono",
  "entity_access",
  "feature_flags",
+ "futures",
  "harness_id",
  "hosted_runtimes",
  "macro_authorization",
@@ -21617,6 +21671,7 @@ dependencies = [
  "teams",
  "thiserror 2.0.18",
  "tokio",
+ "tokio-util",
  "tower 0.5.3",
  "tracing",
  "user_api_key",
@@ -24706,7 +24761,7 @@ dependencies = [
  "crypto-common 0.2.2",
  "ctutils",
  "curve25519-dalek 4.1.3",
- "curve25519-dalek 5.0.0",
+ "curve25519-dalek 5.1.0",
  "data-encoding",
  "derive_more 2.1.1",
  "derive_more-impl",
@@ -24921,7 +24976,7 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7e8131a03190127fb2263afc72b322ecadae46b6ff8c6f399ff5d02f5559af6"
 dependencies = [
- "curve25519-dalek 5.0.0",
+ "curve25519-dalek 5.1.0",
  "rand_core 0.10.1",
  "zeroize",
 ]

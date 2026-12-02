@@ -17,11 +17,13 @@ import {
 } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { errorMessage } from '@macro-inc/muppet/core/error';
 import {
   envFileCredentials,
   parseEnvFile,
   withheldCredentials,
 } from '@macro-inc/muppet/utilities/credentials';
+import { spanRing } from '@macro-inc/muppet/utilities/telemetry';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { Macro } from '@macro-inc/sdk';
 import {
@@ -29,7 +31,7 @@ import {
   authority,
   authorityFiles,
 } from '../agent/authority.ts';
-import type { Trace } from '../agent/claude.ts';
+import type { Trace } from '../agent/trace.ts';
 import {
   type Addresses,
   addresses as addressesFrom,
@@ -46,15 +48,14 @@ import { type Config, config as makeConfig, settingsFile } from './config.ts';
 import type { Credentials } from './credentials.ts';
 import type { Disk } from './disk.ts';
 import { agentEnvironment } from './identity.ts';
-import { type Log, log as makeLog } from './log.ts';
+import { failuresLog, type Log, log as makeLog } from './log.ts';
 import { startRelay } from './relay.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
 import { timedOut } from './shell.ts';
-import { sopsCredentials } from './sops.ts';
 import { type Configured, type Startup, variables } from './startup.ts';
 import { state as makeState, type State } from './state.ts';
-import { trace } from './telemetry.ts';
+import { trace, type WatchedRing, watchedRing } from './telemetry.ts';
 
 /** The credential holding the key of the agent's own Macro account. */
 export const macroKey = 'MACRO_API_KEY';
@@ -90,6 +91,8 @@ export type Base = {
   readonly relayed: () => Promise<Readonly<Record<string, string>>>;
   /** Spans around an area's operations. */
   readonly trace: Trace;
+  /** This process's own recent spans (`startTelemetry` fills it): the agent reads its process's through `telemetry`. */
+  readonly ring: WatchedRing;
   /** What a child is started under so it can't read the enrollment's secrets: `Startup.sandbox`. */
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
@@ -146,6 +149,20 @@ export const disk: Disk = {
     const temporary = `${path}.${crypto.randomUUID()}.tmp`;
     await writeFile(temporary, text);
     await rename(temporary, path);
+  },
+  create: async (path, text) => {
+    await mkdir(dirname(path), { recursive: true });
+    return writeFile(path, text, { flag: 'wx' })
+      .then(() => true)
+      .catch((error: unknown) => {
+        if (
+          error instanceof Error &&
+          'code' in error &&
+          error.code === 'EEXIST'
+        )
+          return false;
+        throw error;
+      });
   },
   append: async (path, text) => {
     await mkdir(dirname(path), { recursive: true });
@@ -290,8 +307,7 @@ const held = async (
 
 /** Where the credentials come from, and where Macro is: a startup error names what is wrong. */
 const source = (
-  startup: Startup,
-  secrets: { readonly file: string; readonly sops: string }
+  startup: Startup
 ): Configured<{
   readonly credentials: Credentials;
   readonly addresses: () => Promise<Addresses>;
@@ -319,48 +335,28 @@ const source = (
         ...(from.webApp === undefined ? {} : { webApp: from.webApp }),
       },
     });
-  if (from.kind === 'file') {
-    const text = readText(from.file);
-    if (text === undefined)
-      return {
-        kind: 'invalid',
-        message: `${variables.credentialsFile} (${from.file}) can't be read`,
-      };
-    const parsed = parseEnvFile(text);
-    if (parsed.kind === 'malformed')
-      return {
-        kind: 'invalid',
-        message: `${from.file} line ${parsed.line}: ${parsed.reason}`,
-      };
-    const found = addressesFrom(parsed.values);
-    if (found.kind === 'invalid')
-      return { kind: 'invalid', message: `${from.file}: ${found.message}` };
-    return configured({
-      credentials: envFileCredentials({
-        file: from.file,
-        values: parsed.values,
-      }),
-      addresses: async () => found.value,
-    });
-  }
-  const credentials = sopsCredentials({ ...secrets, shell });
+  // The enrollment's credentials file: the only source.
+  const text = readText(from.file);
+  if (text === undefined)
+    return {
+      kind: 'invalid',
+      message: `${variables.credentialsFile} (${from.file}) can't be read`,
+    };
+  const parsed = parseEnvFile(text);
+  if (parsed.kind === 'malformed')
+    return {
+      kind: 'invalid',
+      message: `${from.file} line ${parsed.line}: ${parsed.reason}`,
+    };
+  const found = addressesFrom(parsed.values);
+  if (found.kind === 'invalid')
+    return { kind: 'invalid', message: `${from.file}: ${found.message}` };
   return configured({
-    credentials,
-    // Decrypted on first use, so where Macro is is only known then.
-    addresses: async () => {
-      const found = addressesFrom(
-        Object.fromEntries(
-          await Promise.all(
-            (await credentials.names()).map(
-              async (name) => [name, await credentials.get(name)] as const
-            )
-          )
-        )
-      );
-      if (found.kind === 'invalid')
-        throw new Error(`${secrets.file}: ${found.message}`);
-      return found.value;
-    },
+    credentials: envFileCredentials({
+      file: from.file,
+      values: parsed.values,
+    }),
+    addresses: async () => found.value,
   });
 };
 
@@ -393,7 +389,7 @@ export const base = (
     settings: settings.value,
     owner: () => owners?.owner() ?? settings.value.owner,
   });
-  const found = source(startup, { file: config.secrets, sops: config.sops });
+  const found = source(startup);
   if (found.kind === 'invalid') return found;
   const { credentials, addresses, relay: given } = found.value;
   let macro: Promise<Macro> | undefined;
@@ -480,6 +476,7 @@ export const base = (
       await channel.send(text);
     },
   });
+  const log = makeLog({ directory: state.log(logOwner), join, disk, clock });
   return configured({
     base: {
       config,
@@ -491,12 +488,19 @@ export const base = (
       shell,
       credentials,
       join,
-      log: makeLog({ directory: state.log(logOwner), join, disk, clock }),
+      log,
       macro: macroClient,
       environment: () => agentEnvironment({ config, credentials }),
       relay: async () => given ?? (await ownRelay()),
       relayed,
       trace,
+      ring: watchedRing(spanRing({ clock }), (error) => {
+        // `Log.event` never throws.
+        void log.event(failuresLog, {
+          kind: 'telemetry',
+          error: errorMessage(error),
+        });
+      }),
       sandbox: startup.sandbox,
       browserEndpoint: startup.browserEndpoint,
       ...(given === undefined
