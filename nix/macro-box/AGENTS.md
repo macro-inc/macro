@@ -186,11 +186,10 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   next (the path unit watches `PathChanged` and `PathExists`, so one staged
   after the last claim still starts it; the unit times out after 30 s, so a
   FIFO can't hold it). The agent's own path unit then starts it.
-- `macro-agent.service` is a system unit running as `macro`, the user
-  harnessd keeps Claude's sign-in for. It binds that sign-in
-  (`macro.box.harnessd.stateDirectory` + `/claude`) read-only and names it
-  in `HARNESSD_STATE_DIRECTORY`; the image's `claude` wrapper reads it.
-  `KillMode=process`: calls outlive a restart.
+- `macro-agent.service` runs as `macro`. Pi reaches the model gateways using
+  enrollment credentials. The agent sandbox masks harnessd's state, and
+  the agent's home is provisioned without Claude onboarding settings.
+  `KillMode=process` lets calls outlive a restart.
 - The agent and every unit of its desktop share one sandbox, in
   `macro-agent.slice`: user `macro` with group `macro-agent`,
   `ProtectHome=tmpfs` with only `/home/macro/agent` (its `HOME`) bound,
@@ -468,9 +467,8 @@ existing credentials: no new pairing and no Claude login.
   neither the agent's unit nor Openbox can reach `systemd-run --user`,
   macro's session bus, its files, `:0`, 5900 or 9222, and the agent's
   browser can't open macro's files or DevTools;
-  `claude` in its unit keeps the gateway environment without a sign-in and
-  gets `CLAUDE_CODE_OAUTH_TOKEN` from a (fake) `credential.json`, which it
-  cannot write;
+  the teammate unit has no Claude sign-in environment or onboarding file
+  and cannot read the harnessd credential fixture;
   three failed boots of a broken commit roll the workspace back to last-good;
   the restart marker restarts it; removing the file stops it.
   A fourth VM enrolls from a file against `files/test-fake-macro.py` on

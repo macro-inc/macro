@@ -3,10 +3,9 @@
 # `agentEnvironment` when the enrollment carries an agent and rewrites it on
 # re-enrollment; without an agent the file is absent and nothing runs.
 #
-# It runs as macro, the user harnessd keeps Claude's sign-in for, but in a
-# hardened system unit: its own home under ~macro/agent and nothing else of
-# /home, no privilege gain (so no sudo), no capabilities. agent.env reaches
-# it as a systemd credential, never as process environment.
+# It runs as macro in a hardened system unit: its own home under ~macro/agent
+# and nothing else of /home, no privilege gain (so no sudo), no capabilities.
+# agent.env reaches it as a systemd credential.
 {
   config,
   lib,
@@ -46,9 +45,6 @@ let
   # Every process of the agent and its desktop has this primary group, and
   # the firewall keeps it off macro's own desktop and browser.
   agentGroup = "macro-agent";
-  # harnessd's Claude sign-in (`credential.json`), which the `claude`
-  # wrapper reads.
-  claudeSignIn = "${config.macro.box.harnessd.stateDirectory}/claude";
   # macro's own desktop is :0.
   displayNumber = 1;
   display = ":${toString displayNumber}";
@@ -182,8 +178,6 @@ let
     MUPPET_CREDENTIALS_FILE = "%d/agent.env";
     MUPPET_LAST_GOOD_FILE = lastGood;
     MUPPET_RESTART_FILE = restartFile;
-    # harnessd's sign-in, bound read-only below.
-    HARNESSD_STATE_DIRECTORY = claudeSignIn;
     MUPPET_MCP_SERVERS_JSON = builtins.toJSON mcpServers;
     # The agent's Chromium on its desktop, for muppet's browser utility.
     MUPPET_BROWSER_CDP_URL = browserCdpUrl;
@@ -209,7 +203,11 @@ let
     # macro's group may enter it, and the agent runs in that group too; the
     # directory outlives the socket, so a recreated socket stays hidden.
     # No "-": the agent doesn't start rather than start without the mask.
-    InaccessiblePaths = [ pauseState ];
+    InaccessiblePaths = [
+      pauseState
+      # With no data disk, harnessd's state is outside the masked /home.
+      "-${config.macro.box.harnessd.stateDirectory}"
+    ];
     BindPaths = [ home ];
     ReadWritePaths = [ desktopRuntime ];
     PrivateTmp = true;
@@ -237,11 +235,7 @@ let
     RestartSec = 2;
   };
   hardening = sandbox // {
-    # The token `claude` reads.
-    BindReadOnlyPaths = [
-      claudeSignIn
-      runtimeBundles
-    ];
+    BindReadOnlyPaths = [ runtimeBundles ];
     ReadWritePaths = sandbox.ReadWritePaths ++ [ "${runtimeControl}/receipts" ];
     MemoryMax = "75%";
     TasksMax = 4096;
@@ -509,12 +503,6 @@ in
         group = agentGroup;
         mode = "0700";
       };
-      # Bound into the agent's unit, so it exists before the first sign-in.
-      ${claudeSignIn}.d = {
-        user = "macro";
-        group = "macro";
-        mode = "0700";
-      };
       ${browserProfile}.d = {
         user = "macro";
         group = "macro";
@@ -524,17 +512,6 @@ in
         user = "macro";
         group = "macro";
         mode = "0700";
-      };
-      # Claude Code's first-run screens never show in a service.
-      "${home}/.claude.json" = {
-        C.argument = toString (
-          pkgs.writeText "agent-claude.json" (builtins.toJSON { hasCompletedOnboarding = true; })
-        );
-        Z = {
-          user = "macro";
-          group = "macro";
-          mode = "0600";
-        };
       };
     };
 
