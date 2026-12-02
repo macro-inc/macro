@@ -77,7 +77,7 @@ belong to `import`; credentials belong to `connectors`.
   is required but nullable); never `#[serde(default)]` one. Every value must
   carry a timestamp `active_from`, an `active_until` (`null` while active; a
   timestamp marks history, which is skipped) and the `attribute_type` of the
-  attribute read; a value missing one is left empty with a warning naming the
+  attribute read; a value missing one is skipped with a warning naming the
   record id and slug. A record whose `workspace_id` or `object_id` is not the
   workspace's object fails the read.
 - Deals are off by default in Attio: no `deals` in `GET /v2/objects` warns

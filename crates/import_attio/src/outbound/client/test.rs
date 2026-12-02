@@ -502,7 +502,7 @@ async fn an_unreadable_value_warns_by_id_and_slug_only() {
     assert_eq!(inventory.companies[0].domains, ["attio.com"]);
     assert!(
         inventory.warnings.iter().any(|warning| warning
-            == "Attio company 891dcbfc-9141-415d-9b2a-2238a6cc0101: its domains value could not be read, so it is left empty."),
+            == "Attio company 891dcbfc-9141-415d-9b2a-2238a6cc0101: an unreadable domains value was skipped."),
         "{:?}",
         inventory.warnings
     );
@@ -535,7 +535,8 @@ async fn read_companies(
     connections(service).inventory(&user(), &|_| {}).await
 }
 
-const NAME_LEFT_EMPTY: &str = "Attio company 891dcbfc-9141-415d-9b2a-2238a6cc0101: its name value could not be read, so it is left empty.";
+const NAME_LEFT_EMPTY: &str =
+    "Attio company 891dcbfc-9141-415d-9b2a-2238a6cc0101: an unreadable name value was skipped.";
 
 #[tokio::test(start_paused = true)]
 async fn a_value_missing_its_required_activity_fields_is_left_empty_with_a_warning() {
@@ -672,7 +673,7 @@ async fn an_owner_missing_its_required_actor_id_is_unreadable_but_a_null_one_is_
         missing
             .warnings
             .iter()
-            .any(|warning| warning.contains("its owner value could not be read")),
+            .any(|warning| warning.contains("an unreadable owner value was skipped")),
         "{:?}",
         missing.warnings
     );

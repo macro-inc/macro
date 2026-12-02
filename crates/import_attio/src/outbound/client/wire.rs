@@ -373,7 +373,7 @@ impl<'a> Values<'a> {
 
     fn warn(&mut self, slug: &str) {
         self.warnings.push(format!(
-            "Attio {} {}: its {slug} value could not be read, so it is left empty.",
+            "Attio {} {}: an unreadable {slug} value was skipped.",
             self.object.singular(),
             self.id
         ));
