@@ -1,11 +1,14 @@
+import { spanRing } from '@macro-inc/muppet/utilities/telemetry';
+import { roles } from '../behavior/agent/roles.ts';
 import { passthrough } from '../behavior/agent/trace.ts';
 import { config as makeConfig } from '../behavior/context/config.ts';
 import { memoryCredentials } from '../behavior/context/credentials.ts';
+import { unrecorded } from '../behavior/context/effects.ts';
 import type { Base } from '../behavior/context/index.ts';
 import { log as makeLog } from '../behavior/context/log.ts';
-import type { WorkLogRow } from '../behavior/context/work-log.ts';
 import type { Settings } from '../behavior/context/settings.ts';
 import { state as makeState } from '../behavior/context/state.ts';
+import { watchedRing } from '../behavior/context/telemetry.ts';
 import { type FixedClock, fixedClock } from './clock.ts';
 import { type MemoryDisk, memoryDisk } from './disk.ts';
 import { type FakeShell, fakeShell } from './shell.ts';
@@ -22,7 +25,6 @@ export const settings = (over: Partial<Settings> = {}): Settings => ({
   name: 'Sam Rivera',
   email: 'sam@example.com',
   timeZone: 'UTC',
-  model: 'test-model',
   ...over,
 });
 
@@ -32,8 +34,6 @@ export type FakeContext = Base & {
   readonly files: MemoryDisk;
   readonly clock: FixedClock;
   readonly shell: FakeShell;
-  /** The work log rows written, in order. */
-  readonly workLogged: WorkLogRow[];
 };
 
 /**
@@ -53,13 +53,13 @@ export const fakeContext = (
   const clock = fixedClock(start);
   const disk = memoryDisk({}, clock);
   const shell = fakeShell();
-  const workLogged: WorkLogRow[] = [];
   const configuration = makeConfig({
     root,
     behavior: join(root, 'behavior'),
     home: '/home/agent',
     join,
     settings: settings(),
+    roles: roles(undefined, 'config/models.json'),
   });
   const unexpected = (what: string) => async (): Promise<never> => {
     throw new Error(`this test didn't expect the context's ${what}`);
@@ -79,17 +79,14 @@ export const fakeContext = (
     environment: async () => ({}),
     relay: unexpected('relay'),
     relayed: async () => ({}),
-    workLog: async (row) => {
-      workLogged.push(row);
-      return 'written';
-    },
     trace: passthrough,
+    ring: watchedRing(spanRing({ clock }), () => undefined),
+    effects: unrecorded,
     sandbox: [],
     browserEndpoint: 'http://127.0.0.1:9222',
     disk,
     clock,
     shell,
-    workLogged,
     ...parts,
   };
 };

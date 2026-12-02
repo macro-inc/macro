@@ -87,7 +87,7 @@ export const runScenario = async (
   };
   const arm: Arm = {
     name: 'A',
-    brain: 'claude-code',
+    brain: 'pi',
     model: 'scripted',
     build: () => ({ agent: brain }),
   };
@@ -96,6 +96,9 @@ export const runScenario = async (
       out,
       chromium: '',
       scriptTimeoutMs: 30_000,
+      // The scripted brain calls no model.
+      models: () =>
+        Promise.reject(new Error('a scenario has no model runtime')),
     });
   } finally {
     await rm(out, { recursive: true, force: true });

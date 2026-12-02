@@ -5,13 +5,16 @@
  * it landed, and which tests failed. The raw output stays in the `tests` log
  * (`state/log/tests.jsonl`), which isn't committed.
  */
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { type Disk, jsonLine } from '../../context/disk.ts';
-import {
-  idOf,
-  maxDetailBytes,
-  type WorkLogRow,
-} from '../../context/work-log.ts';
+import { maxDetailBytes, type WorkLogRow } from '../work-log/wire.ts';
+
+/** A stable UUID for `text`, so a retried write is the same row. */
+export const idOf = (text: string): string => {
+  const hex = createHash('sha256').update(text).digest('hex').slice(0, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+};
 
 export const TestLine = z.object({
   /** The commit that was checked. */
@@ -57,7 +60,9 @@ const keptReason = 500;
  * dropped from the end until it fits. The id is the commit and outcome's, so a
  * check repeated on the same commit writes one row.
  */
-export const workLogRow = (line: TestLine): WorkLogRow => {
+export const workLogRow = (
+  line: TestLine
+): Extract<WorkLogRow, { readonly kind: 'tests' }> => {
   const reason = line.reason?.slice(0, keptReason);
   const failing = line.failing.map((name) => name.slice(0, keptName));
   const detail = (names: readonly string[]) => ({
@@ -75,6 +80,7 @@ export const workLogRow = (line: TestLine): WorkLogRow => {
   return {
     id: idOf(`tests:${line.sha}:${line.outcome}`),
     kind: 'tests',
+    entities: [],
     summary:
       line.outcome === 'untested'
         ? `untested: ${reason ?? 'no test beside new code'}`.slice(0, 200)

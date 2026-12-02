@@ -114,7 +114,7 @@ never a gate. A skill's recorded runs are replayed with `replay` (see
 - Every check, and every refusal for a missing test, is one typed line in
   `state/jobs/tests/<date>.jsonl` (sha, outcome, pass/fail/skip, failing test
   names), committed like the wakes digest. The owner's Activity tab reads the
-  work log instead: land also writes a `tests` row there (`context.workLog`,
+  work log instead: land also writes a `tests` row there (`work-log/wire.ts`,
   `jobs/tests.ts` `workLogRow`; failing names are cut to fit the harness's
   2048-byte detail). The raw line also goes to the `tests` log
   (`state/log/tests.jsonl`, not committed).

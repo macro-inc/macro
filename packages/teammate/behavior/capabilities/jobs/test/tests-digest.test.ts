@@ -55,6 +55,7 @@ test('the work log row carries the digest line without its time, and the same co
   expect(row).toEqual({
     id: row.id,
     kind: 'tests',
+    entities: [],
     summary: '9 passed, 2 failed',
     detail: {
       sha: 'abc123',
@@ -89,7 +90,7 @@ test('an untested line says why, and a detail past the harness limit loses faili
     (_, index) => `${index}:${'n'.repeat(190)}`
   );
   const row = workLogRow(line({ failing: names }));
-  const detail = row.detail as { failing: string[]; fail: number };
+  const { detail } = row;
   expect(
     new TextEncoder().encode(JSON.stringify(row.detail)).length
   ).toBeLessThanOrEqual(2048);

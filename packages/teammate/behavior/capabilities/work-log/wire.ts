@@ -37,7 +37,27 @@ export type Entity = {
   readonly entityId: string;
 };
 
-/** What the runtime's code saw, never the model: a CAPTCHA met, or a site signed in to. */
+/**
+ * The most JSON bytes a row's detail may take (`MAX_DETAIL_BYTES` in
+ * `crates/teammate_work_log`); the harness refuses more.
+ */
+export const maxDetailBytes = 2048;
+
+/** A landing's tests (`TestsRun` in `crates/teammate_work_log`). */
+export type TestsRun = {
+  readonly sha: string;
+  readonly outcome: 'passed' | 'failed' | 'untested';
+  readonly pass: number;
+  readonly fail: number;
+  readonly skip: number;
+  readonly failing: readonly string[];
+  readonly reason?: string;
+};
+
+/**
+ * What the runtime's code saw, never the model: a CAPTCHA met, a site signed
+ * in to, or a landing's tests.
+ */
 export type Seen =
   | {
       readonly kind: 'captcha';
@@ -51,6 +71,11 @@ export type Seen =
       readonly kind: 'signIn';
       readonly summary: string;
       readonly detail: { readonly item: string };
+    }
+  | {
+      readonly kind: 'tests';
+      readonly summary: string;
+      readonly detail: TestsRun;
     };
 
 /**

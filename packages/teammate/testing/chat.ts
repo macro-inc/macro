@@ -85,6 +85,9 @@ export const fakeChat = ({
     incoming: (async function* () {})(),
     handled: () => undefined,
     listening: async () => undefined,
+    attachment: async () => {
+      throw new Error("this test didn't expect an attachment to be read");
+    },
     ...over,
   };
   return Object.assign(chat, { said, lines });

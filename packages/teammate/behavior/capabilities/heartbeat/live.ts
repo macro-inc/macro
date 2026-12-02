@@ -14,6 +14,8 @@ import type { People } from '../../contracts.ts';
 import type { Chat } from '../chat/macro.ts';
 import type { JobStore } from '../jobs/store.ts';
 import { recordTests, testsFile, workLogRow } from '../jobs/tests.ts';
+import { workLogPorts } from '../work-log/context.ts';
+import { writeWorkLog } from '../work-log/wire.ts';
 import {
   type RepositoryState,
   repositoryHeading,
@@ -266,9 +268,8 @@ export const landDepsOf = async (
         line
       );
       await log.event('tests', line);
-      const written = await context.workLog(workLogRow(line));
-      if (written === 'refused')
-        await log.event('tests', { op: 'work-log', outcome: 'refused' });
+      // A failed write is logged in the work-log stream; the land goes on.
+      await writeWorkLog(workLogPorts(context), workLogRow(line), undefined);
     },
   });
   return {
