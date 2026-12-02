@@ -585,6 +585,23 @@ tools/HTTP/GraphQL surfaces over them.
 - The pipeline `edit` route refuses `sharing` from a scoped agent session
   (`agent_correlation::context::refuse_sharing`, 403); a new sharing field
   joins that check.
+- Mailbox removal (`domain/mailbox_removal`, `inbound/mailbox_removal.rs`,
+  `companies_repo/mailbox_removal.rs`) removes what one mailbox alone added:
+  preview (`POST /crm/mailbox-removals/preview`, read-only) and remove with
+  its revision and a request key (`POST /crm/mailbox-removals`), the Trash
+  under `/crm/trash`. `mailbox_removal/qualify.sql` is the one rule both use:
+  a person whose only source is the mailbox and whom nobody worked on, a
+  company whose people all qualify and nobody worked on. A new way to work on
+  a record (a new owner of rows that name it) adds a probe there, or a
+  removal deletes work. Its shape takes a team and a link, so depopulation can
+  call it later. A member removes for their own mailbox, an admin for any;
+  an admin's removal stops a still-sharing mailbox first (`stopped_by_admin`
+  in its sharing history and a notice to its owner). Removed rows are deleted
+  with a JSON copy in `crm_removed_records`; a restore re-inserts them under
+  their own ids and skips any whose domain or address CRM has again. Nothing
+  touches `crm_blocked_domains`. `crm_trash::purge_expired_removals` (the
+  `trash_purge` feature, sqlx only) is what `deleted_item_poller` runs after
+  30 days.
 
 ## Related
 

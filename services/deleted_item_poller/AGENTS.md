@@ -4,12 +4,13 @@
 
 Shared infrastructure: EventBridge-scheduled Lambda that sweeps users'
 deleted items (chats, documents, projects) older than 30 days and queues
-them for permanent deletion.
+them for permanent deletion, and deletes CRM Trash removals past their
+`purge_after`.
 
 ## Start here
 
 - `src/handler.rs`: runs `handle_chats`, `handle_documents`, `handle_projects`
-  concurrently via `tokio::join!`, so one kind's failure does not cancel the
+  and `handle_crm_trash` concurrently via `tokio::join!`, so one kind's failure does not cancel the
   others; each publishes purge events through `MacroEventBroker`, then queues
   deletion (chats, documents) or deletes directly (projects).
 - `src/context.rs`: DB pool + event broker + queue clients.
@@ -44,6 +45,9 @@ them for permanent deletion.
 - A document is queued for deletion only after its purge event is delivered.
   Whatever fails stays in trash for the next run; a repeated purge event only
   removes the document from search again.
+- CRM Trash removals are deleted at most `CRM_TRASH_PURGE_LIMIT` per run,
+  oldest `purge_after` first; deleting a removal deletes its copies of the
+  records, which were already gone from CRM.
 - Lambda does not retry a failed run (`maximumRetryAttempts: 0` in
   `infra/stacks/deleted-item-poller/lambda.ts`): a retry would queue the
   documents the failed run had already queued. The next scheduled run picks up

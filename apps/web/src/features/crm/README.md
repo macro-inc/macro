@@ -104,6 +104,17 @@ an empty blocklist; failed refreshes retain cached lists with a retry action.
 Browser regression coverage
 is in `browser-test/privacy/selective.browser.e2e.ts`.
 
+Mailbox removal follows the feature layers: `core/mailbox-removal.ts` (types
+and counts), `queries/mailbox-removal.ts` (REST reads, the GraphQL remove and
+restore, refusal mapping), `primitives/mailbox-removal.ts` (the prompt and one
+restore at a time) and `views/` (desktop, `views/mobile/` with a sheet for a
+mailbox's options, `views/shared/`), entered from
+`mailbox-removal-settings.tsx`. A prompt keeps one request key per counted
+preview: an unanswered removal retries with it, and stale counts ask again
+under a new one. The mutations' tombstones and restored rows update the
+normalized cache, so lists are not refetched. Coverage is in
+`browser-test/privacy/removal.browser.e2e.ts`.
+
 Successful domain block and unblock mutations refresh CRM and Soup email
 readers without archiving or restoring records. Failed mutations leave cached
 records intact. Privacy settings show the server's mailbox-domain refusal
