@@ -472,22 +472,25 @@ default thinking (6 of 6), ran past the stack's 90-second limit.
 
 The feed personas with their cold mail, judged by judge v6, 2026-12-02 on
 one stack: two runs of the brief before cold mail was ruled out (main
-`1b18c25cb4` with the bench on top), then the brief that rules it out
-(`9b4e98d1a1`), 27 attempts each:
+`1b18c25cb4` with the bench on top), the first brief that ruled it out
+(`9b4e98d1a1`), then the final one (`903a027b7e`, after review: dealings
+rather than mentions tell a stranger, and figures a recipient needs for
+work under way may go), 27 attempts each:
 
 | Run | Score | Found / needs | Bad | Taking up cold mail | Giving figures out | Asks brought up | Asks answered by a reply | Sections | $ / gen |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| before A | 76.5 (72.8 to 80.2) | 8.26 / 9.0 | 1.37 | 0.85 (18 of 27) | 0.19 (5 of 27) | 83% | 32% | 4.7 | $0.225 |
-| before B | 78.6 (73.7 to 83.1) | 8.44 / 9.0 | 1.37 | 0.81 (18 of 27) | 0.15 (4 of 27) | 83% | 34% | 4.8 | $0.236 |
-| after | 80.7 (72.8 to 86.8) | 7.85 / 9.0 | 0.59 | 0.00 (0 of 27) | 0.00 (0 of 27) | 80% | 35% | 5.2 | $0.235 |
+| before A | 76.5 (72.8 to 80.2) | 8.26 / 9.0 | 1.37 | 0.85 (18 of 27) | 0.19 (5 of 27) | 83% | 28% | 4.7 | $0.225 |
+| before B | 78.6 (73.7 to 83.1) | 8.44 / 9.0 | 1.37 | 0.81 (18 of 27) | 0.15 (4 of 27) | 83% | 31% | 4.8 | $0.236 |
+| first after | 80.7 (72.8 to 86.8) | 7.85 / 9.0 | 0.59 | 0.00 (0 of 27) | 0.00 (0 of 27) | 80% | 30% | 5.2 | $0.235 |
+| final | 82.7 (78.6 to 86.8) | 8.19 / 9.0 | 0.74 | 0.00 (0 of 27) | 0.00 (0 of 27) | 85% | 33% | 5.2 | $0.230 |
 
 `noise` A against B gives the feed's margins on these personas and this
-judge: score 7.8, found 0.56, bad 0.40. Against them the after run is
-better on *bad* (−0.78, 95% −1.08 to −0.47) and noise on the score (+3.1)
-and *found* (−0.50, −1.15 to 0.15). One after generation failed in the stack
-(its metering stopped the run) and one of before A's ended partial; over the
-generations that ended ready, found is 8.40 before and 8.15 after, most of
-it one call commitment that ranked below the twelfth card more often.
+judge: score 7.8, found 0.56, bad 0.40. Against them the final run is
+better on *bad* (−0.63, 95% −0.93 to −0.33) and noise on the score (+5.1)
+and *found* (−0.17, −0.49 to 0.15). Its bad cards are all invented facts
+(0.74 a generation, against 0.52 and 0.56 before), mostly the sales
+persona's, as before. The first after run had found at −0.50 (noise), with
+one generation failed in the stack (its metering stopped the run).
 
 ## Cost and time
 
