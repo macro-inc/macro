@@ -9,6 +9,7 @@ import { expect, type Mailbox, test } from './harness/fixtures';
 import { emulatorUrl, trashFolder } from './harness/journeys';
 import {
   catchUpFinished,
+  focusedRowId,
   focusRow,
   openThreadId,
   rowIds,
@@ -224,8 +225,9 @@ for (const provider of PROVIDERS) {
       confirmed('F-074');
     });
 
-    // When this fails, Undo in the "Moved to Trash" notice does nothing: the
-    // thread stays in the provider's trash and out of the list.
+    // When this fails, Undo in the "Moved to Trash" notice does nothing (the
+    // thread stays in the provider's trash and out of the list), or it leaves
+    // the keyboard off the list, so the list's keys do nothing until a click.
     test('Undo in the Trash notice brings the thread back', async ({
       page,
       mailbox,
@@ -257,6 +259,10 @@ for (const provider of PROVIDERS) {
         .poll(async () => (await held(mailbox, 'Agenda'))?.labels)
         .not.toContain(trashFolder(provider));
       expect((await held(mailbox, 'Agenda'))?.inInbox).toBe(true);
+      // Back on the restored row, the list's keys work without a click.
+      await expect.poll(() => focusedRowId(page)).toBe(agenda.id);
+      await page.keyboard.press('Shift+Digit3');
+      await expect(row(page, agenda.id)).toHaveCount(0);
       confirmed('F-083');
     });
 
