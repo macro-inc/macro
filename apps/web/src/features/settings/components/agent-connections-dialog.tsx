@@ -369,7 +369,7 @@ function AgentConnections(props: { agent: TeamAgent; onClose: () => void }) {
 
 /**
  * The Connections dialog for one agent teammate: the apps and servers it
- * uses as itself, and its image's local servers. Only its inviter manages
+ * uses as itself. Only its inviter manages
  * them (the server answers 404 to anyone else); closed without an agent.
  */
 export function AgentConnectionsDialog(props: {

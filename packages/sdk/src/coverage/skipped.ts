@@ -25,8 +25,8 @@ import type { Sdk as StorageSdk } from '../../generated/storage/sdk.gen';
 import type { Sdk as UnfurlSdk } from '../../generated/unfurl/sdk.gen';
 
 export const agentHarnessExcluded = [
-  // An agent teammate's own connected apps: its runtime's `mcp` capability
-  // calls them through its relay.
+  // An agent teammate's own connected apps: called by the teammate runtime
+  // (packages/teammate), not by SDK users.
   'callOwnConnectedAppTool',
   'listOwnConnectedAppTools',
   'listOwnConnectedApps',

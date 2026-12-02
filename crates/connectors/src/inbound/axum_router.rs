@@ -7,7 +7,7 @@
 
 use crate::domain::discovery::ConnectorCatalogService;
 use crate::domain::models::{
-    AddedBy, AgentAccount, ConnectorKey, ConnectorsError, ServerUrl, is_agent_account,
+    AddedBy, AgentAccount, ConnectingFor, ConnectorKey, ConnectorsError, ServerUrl, is_agent_account,
 };
 use crate::domain::service::ConnectionManagementService;
 use crate::inbound::dto::{
@@ -192,7 +192,9 @@ impl IntoResponse for ConnectorsHttpError {
                 ConnectorsError::UnknownApp(_) | ConnectorsError::NotFound(_) => {
                     StatusCode::NOT_FOUND
                 }
-                ConnectorsError::NeedsReauth(_) => StatusCode::CONFLICT,
+                ConnectorsError::NeedsReauth(_) | ConnectorsError::SignedInAccountOnly(_) => {
+                    StatusCode::CONFLICT
+                }
                 ConnectorsError::NonPublicServer(_)
                 | ConnectorsError::NotHttps(_)
                 | ConnectorsError::EmptyName => StatusCode::BAD_REQUEST,
@@ -412,7 +414,7 @@ where
 {
     let user = &authorization.authorization.user.macro_user_id;
     refuse_managed(&state, user).await?;
-    start_connect_for(&state, user, &path).await
+    start_connect_for(&state, user, &path, ConnectingFor::Themselves).await
 }
 
 /// [`start_connect`] for `user`.
@@ -420,12 +422,13 @@ pub(crate) async fn start_connect_for<S, C, Auth>(
     state: &ConnectorsRouterState<S, C, Auth>,
     user: &MacroUserIdStr<'static>,
     path: &ConnectorPath,
+    connecting: ConnectingFor,
 ) -> Result<Json<ConnectStepResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
 {
     let key = path.key()?;
-    let step = state.connectors.start_connect(user, &key).await?;
+    let step = state.connectors.start_connect(user, &key, connecting).await?;
 
     Ok(Json(step.into()))
 }

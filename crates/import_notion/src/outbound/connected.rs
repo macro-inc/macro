@@ -123,6 +123,7 @@ fn transport_class(error: &ConnectorsError) -> TransportClass {
         ConnectorsError::UnknownApp(_)
         | ConnectorsError::NonPublicServer(_)
         | ConnectorsError::NotHttps(_)
+        | ConnectorsError::SignedInAccountOnly(_)
         | ConnectorsError::EmptyName => TransportClass::Other,
     }
 }

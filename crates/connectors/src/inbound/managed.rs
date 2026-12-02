@@ -8,7 +8,7 @@
 //! manager's credential, a scoped run's, or any program.
 
 use crate::domain::discovery::ConnectorCatalogService;
-use crate::domain::models::{AddedBy, ConnectorsError, ServerUrl};
+use crate::domain::models::{AddedBy, ConnectingFor, ConnectorsError, ServerUrl};
 use crate::domain::service::ConnectionManagementService;
 use crate::inbound::axum_router::{
     ConnectorsHttpError, ConnectorsRouterState, add_server_for, complete_connect_for, list_for,
@@ -239,7 +239,13 @@ where
 {
     let manager = person(&authorization.authorization, &headers)?;
     let account = managed_account(&state, manager, &path.account).await?;
-    start_connect_for(&state, &account, &path.connector()).await
+    start_connect_for(
+        &state,
+        &account,
+        &path.connector(),
+        ConnectingFor::ManagedAccount,
+    )
+    .await
 }
 
 #[utoipa::path(

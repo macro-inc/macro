@@ -172,6 +172,24 @@ async fn an_owner_connects_and_adds_a_server_for_their_teammate() {
 }
 
 #[tokio::test]
+async fn an_owner_cannot_connect_github_through_the_account_link_for_their_teammate() {
+    // The link page links whoever is signed in: the owner's own GitHub.
+    let fake = FakeConnectors::new();
+    let router = router(&fake);
+
+    let (status, _) = send(
+        &router,
+        "POST",
+        &format!("{TEAMMATE}/app/github/connect"),
+        "owner",
+        None,
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
 async fn anyone_else_finds_no_such_account() {
     let fake = FakeConnectors::new()
         .with_catalog_app("linear")

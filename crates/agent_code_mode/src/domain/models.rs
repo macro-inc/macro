@@ -269,7 +269,7 @@ pub enum CodeModeError {
     /// The supervised request task failed unexpectedly.
     #[error("code execution task failed")]
     Task(#[source] tokio::task::JoinError),
-    /// An agent teammate's connected apps or local servers could not be read
+    /// An agent teammate's connected apps could not be read
     /// or changed for now: a store or the teammate directory failed.
     #[error("the teammate's connected apps are unavailable; try again later")]
     TeammateAppsUnavailable,

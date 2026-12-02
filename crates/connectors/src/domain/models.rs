@@ -206,6 +206,16 @@ pub enum ConnectStep {
     },
 }
 
+/// Whose connection is being made: the signed-in account's own, or a managed
+/// account's (an owner connecting for their agent teammate).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectingFor {
+    /// The signed-in account's own connection.
+    Themselves,
+    /// An account the signed-in person manages.
+    ManagedAccount,
+}
+
 /// Who is adding a server by URL, which decides the destinations allowed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddedBy {
@@ -783,6 +793,10 @@ pub enum ConnectorsError {
     /// cleartext, so a plain `http` server could never be called.
     #[error("`{0}` is not an https URL; MCP servers are reached over https only")]
     NotHttps(ServerUrl),
+    /// This connection can only be made by the account signed in to the
+    /// browser (the GitHub account link), so nobody makes it for another.
+    #[error("{0} can only be connected by the signed-in account itself")]
+    SignedInAccountOnly(ConnectorKey),
     /// The display name is empty.
     #[error("the name is empty")]
     EmptyName,

@@ -195,10 +195,14 @@ export function TeamMemberMenu(props: TeamMemberMenuProps) {
 /** An agent teammate's Change voice, Connections, Clone brain and Remove, behind its ⋯. */
 export function TeamAgentMenu(props: TeamAgentMenuProps): JSX.Element {
   return (
-    <Show when={props.onChangeVoice ||
+    <Show
+      when={
+        props.onChangeVoice ||
         props.onConnections ||
         props.cloneBrain ||
-        props.onRemove}>
+        props.onRemove
+      }
+    >
       <Dropdown placement="bottom-end">
         <MenuTrigger name={props.name} />
         <Dropdown.Content class="min-w-48 max-w-80">

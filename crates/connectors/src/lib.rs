@@ -20,7 +20,7 @@ mod outbound;
 
 pub use domain::models::{
     AddedBy, AgentAccount, ApiHandle, ApiRequest, ApiResponse, ClosedConnections, ConnectStep,
-    Connector, ConnectorId, ConnectorKey, ConnectorsError, InvalidConnectorId, InvalidServerUrl,
+    ConnectingFor, Connector, ConnectorId, ConnectorKey, ConnectorsError, InvalidConnectorId, InvalidServerUrl,
     McpConnections, McpHandle, PermitRefused, Permitted, Result, Selection, ServerUrl, Sought,
     Status, Upstream, UserMcpTools,
 };

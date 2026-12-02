@@ -82,7 +82,7 @@ pub trait AgentAccounts: Send + Sync + 'static {
 
 /// Who manages an agent teammate: the person who invited it, while they
 /// are on its team. Services that let a teammate's owner change what it may
-/// use (its connections, its local servers) ask here.
+/// use (its connections) ask here.
 pub trait TeamAgentManagers: Send + Sync + 'static {
     /// Storage failure.
     type Err: std::error::Error + Send + Sync + 'static;
