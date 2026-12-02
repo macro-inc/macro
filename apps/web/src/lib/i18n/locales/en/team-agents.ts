@@ -25,9 +25,9 @@ export default {
   inviteInProgress: 'This agent is still being added. Wait a moment.',
   invalid: 'Check the name, job description, and personality.',
   notEnabled: "Agent teammates aren't available for this team yet.",
-  computerUnavailable: "Couldn't buy a computer for this agent.",
+  computerUnavailable: "Couldn't get a computer for this agent.",
   repositoryFailed:
-    "Couldn't set up the agent's workspace. Nothing was charged. Try again.",
+    "Couldn't set up the agent's workspace, so no computer was set up. Try again.",
   failed: "Couldn't invite the agent. Try again.",
   statusProvisioning: 'Setting up',
   statusStarting: 'Starting',
