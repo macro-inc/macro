@@ -451,8 +451,6 @@ export const storageExcluded = [
   // normal human session and item access. Agent SDK credentials cannot access it.
   'passwordsActivity',
   'passwordsAgentAccessRequests',
-  // Pending: the agent vault wraps the credential fetch (forAgent) next.
-  'passwordsAgentFetchCredential',
   'passwordsAgentResolveRequest',
   'passwordsAgentRevoke',
   'passwordsClearCredentialUse',

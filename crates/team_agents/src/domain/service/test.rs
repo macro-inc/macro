@@ -98,6 +98,7 @@ impl TeamAgentRepository for FakeRepository {
                 persona_seed: account.persona_seed.clone(),
                 created_at: chrono::DateTime::UNIX_EPOCH,
                 first_online_at: None,
+                activity: None,
             },
             account.purchase_key.clone(),
         ));
@@ -607,6 +608,7 @@ async fn a_repeated_invite_before_the_first_bought_its_computer_is_refused_and_c
             },
             created_at: chrono::DateTime::UNIX_EPOCH,
             first_online_at: None,
+            activity: None,
         },
         PurchaseKey::try_new("invite-1".to_owned()).unwrap(),
     ));
@@ -1383,6 +1385,7 @@ fn agent_without_a_computer(created_at: chrono::DateTime<chrono::Utc>) -> TeamAg
         },
         created_at,
         first_online_at: None,
+        activity: None,
     }
 }
 

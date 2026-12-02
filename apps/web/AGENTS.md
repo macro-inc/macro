@@ -288,8 +288,8 @@ a result whose matches come back on two pages keeping one row with all of
 them; `GLOBAL_SEARCH_SCREENSHOT_DIR` saves that case's screenshot) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
-Phone Search's starter pills (a Type pill naming every type the search
-joins as alternatives, and its tap keeping them) and its full text keeping
+Phone Search's starter pills (the Type and From pills naming every value
+the search keeps, and their tap keeping them) and its full text keeping
 one row for a result whose matches come back on two pages are in the same
 suite's `mobile-input.browser.e2e.ts`, on phone and tablet;
 `MOBILE_SEARCH_SCREENSHOT_DIR` saves their screenshots.
@@ -1165,9 +1165,18 @@ once, which records the account if the flow made one.
   write is pending and for 30 seconds after it commits: an inbox page read
   issued before the commit, or answered by a replica behind it, lands
   afterwards and would flash the rows back. A failed write, a thread the
-  server refused, Undo and Restore show the rows again at once. A replayed
+  server refused, Undo and Restore show the rows again at once. Undo also
+  predicts each thread back as it was: the Trash reads the fields its answer
+  replaces (`EmailTrashRestoreFields`) from the cache before it is sent
+  (giving up after 250 ms), and the restore sends them as its optimistic
+  answer. The restore waits only until the Trash is in the cache's queue
+  (`onEnqueued`), never for its answer; without the queue it waits for the
+  answer. A restore queued behind the Trash is reported done when admitted,
+  and one the server refuses later still raises "Failed to restore from
+  Trash" (`onRestoreRefused`). A thread the cache did not hold yet comes
+  back when the restore is answered. A replayed
   Trash's settlement says only that it committed, so the mailbox effects
-  exchange publishes which threads each Trash's answer accepted
+  exchange publishes which threads each Trash's or restore's answer accepted
   (`onEmailTrashAcknowledged`), live or replayed.
 
 Agent split headers show live viewers through `BlockLiveIndicators` with the

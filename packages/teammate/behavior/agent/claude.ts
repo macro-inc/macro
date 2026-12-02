@@ -17,6 +17,7 @@ import {
   type ScreenDriver,
 } from './computer.ts';
 import type { Guard } from './guard.ts';
+import { packagedPlugin } from './skills.ts';
 import { passthrough, type Trace } from './trace.ts';
 import {
   capabilityTools,
@@ -149,7 +150,7 @@ export const agentClaude = ({
   /** How many times this process was stopped so far (`processStops`), so a desktop call that a take-over froze says so. */
   readonly processStopped?: () => number;
   /** Told each wake's id as it starts, with its event (`wakes.ts`). */
-  readonly started?: (event: EventContext, id: string) => void;
+  readonly started?: (event: EventContext, id: string) => void | Promise<void>;
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
   readonly shownInRequest?: readonly string[];
 }): Agent =>
@@ -218,6 +219,8 @@ export const agentClaude = ({
             },
             // Only what is passed here: the machine's own Claude settings belong to its user's sessions.
             settingSources: [],
+            // Skills the package ships, and nothing from the machine's or the repository's own.
+            plugins: [{ type: 'local', path: packagedPlugin }],
             hooks: {
               PreToolUse: [
                 {

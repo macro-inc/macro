@@ -1,4 +1,5 @@
 import { searchQueryParts } from '@app/features/next-soup/core/search-operators';
+import type { SearchWait } from '@app/features/next-soup/core/search-unmatched';
 import type { EntryState } from '@components/app/split-layout/layoutManager';
 import type {
   EntityItem,
@@ -51,6 +52,7 @@ const mocks = vi.hoisted(() => ({
   loadingEntities: (() => false) as Accessor<boolean>,
   refreshError: (() => false) as Accessor<boolean>,
   fullTextError: (() => undefined) as Accessor<Error | undefined>,
+  fullTextWaits: (() => undefined) as Accessor<SearchWait | undefined>,
   active: (() => true) as Accessor<boolean>,
   setActive: (_active: boolean) => {},
   entryState: undefined as EntryState | undefined,
@@ -217,6 +219,7 @@ vi.mock('../queries/mobile-full-text-search', () => {
     isLoading: () => mocks.fullTextLoading(),
     isSettling: () => mocks.fullTextSettling(),
     error: () => mocks.fullTextError(),
+    waits: () => mocks.fullTextWaits(),
     hasNextPage: () => mocks.hasMore,
     isFetchingNextPage: () => mocks.loadingMore,
     fetchNextPage: mocks.fetchNextPage,
@@ -294,6 +297,7 @@ beforeEach(() => {
   mocks.loadingEntities = () => false;
   mocks.refreshError = () => false;
   mocks.fullTextError = () => undefined;
+  mocks.fullTextWaits = () => undefined;
   mocks.fullTextItems = [];
   mocks.fullTextData = () => mocks.fullTextItems;
   mocks.fullTextLoading = () => false;
@@ -1432,4 +1436,24 @@ it('searches Channels for a name written as #name', () => {
     query: 'battle',
     category: 'all',
   });
+});
+
+it('says a search waits for a word in place of no results, as the Search view does', () => {
+  const [waits, setWaits] = createSignal<SearchWait>();
+  mocks.fullTextWaits = waits;
+  SearchState.setQuery('-birds');
+  SearchState.searchFullText('all');
+  render(() => <MobileSearchResults />);
+  expect(screen.getByText('No results')).toBeTruthy();
+  setWaits('left-out');
+  expect(
+    screen.getByText(
+      'Words after a minus are left out. Add a word to search for.'
+    )
+  ).toBeTruthy();
+  expect(screen.queryByText('No results')).toBeNull();
+  setWaits('unfinished');
+  expect(
+    screen.getByText('Finish the filter, or add a word to search for.')
+  ).toBeTruthy();
 });

@@ -6,7 +6,7 @@ import { readJson } from '../../context/disk.ts';
 import type { Base } from '../../context/index.ts';
 import { maintenanceSource } from '../../context/runtime-maintenance.ts';
 import type { Chat } from '../chat/macro.ts';
-import type { Receipts } from '../chat/receipts.ts';
+import { answerOnce, type Receipts } from '../chat/receipts.ts';
 import type { Lock } from '../jobs/store.ts';
 import { jobStore } from '../jobs/store.ts';
 import type { JobTasks, Synced } from '../jobs/tasks.ts';
@@ -51,6 +51,33 @@ const directoryChanges = (directory: string): AsyncIterable<void> => ({
 const locksOwner = 'jobs';
 
 /** The later area's context: `work`, which the chat and calls areas hand jobs to, and the job digests. */
+/**
+ * Posts where a job was asked: a thread's reply, or a top-level post. Its
+ * receipt is the wake's like any other send, so a reply run whose only
+ * answer was the acknowledgement counts as having answered; and in a reply
+ * run that already answered there, nothing more is posted
+ * (`AlreadyAnswered`): one answer per ask, the acknowledgement included.
+ */
+export const answeringPost =
+  (
+    chat: Pick<Chat, 'send' | 'reply'>,
+    receipts: Pick<Receipts, 'record' | 'claim' | 'unclaim'>
+  ): Post =>
+  async ({ channelId, root }, text) => {
+    const posted = await answerOnce(receipts, channelId, root, () =>
+      root === undefined
+        ? chat.send(channelId, text)
+        : chat.reply(channelId, root, text)
+    );
+    await receipts.record({
+      kind: root === undefined ? 'post' : 'reply',
+      channelId,
+      messageId: posted.messageId,
+      ...(root === undefined ? {} : { root }),
+    });
+    return posted;
+  };
+
 export const laterContext = (
   {
     clock,
@@ -63,7 +90,7 @@ export const laterContext = (
     readonly state: Pick<Base['state'], 'run' | 'jobs' | 'jobFiles'>;
   },
   chat: Pick<Chat, 'send' | 'reply'>,
-  receipts: Pick<Receipts, 'record'>,
+  receipts: Pick<Receipts, 'record' | 'claim' | 'unclaim'>,
   lock: Lock,
   /** The running agent's boot record, which a script's process reads to know whose runs are live. */
   bootRecord: string
@@ -75,22 +102,7 @@ export const laterContext = (
     locks: state.run(locksOwner),
     lock,
   });
-  // A thread's reply, or a top-level post: where the job was asked. Its
-  // receipt is the wake's like any other send, so a reply run whose only
-  // answer was the acknowledgement counts as having answered.
-  const post: Post = async ({ channelId, root }, text) => {
-    const posted =
-      root === undefined
-        ? await chat.send(channelId, text)
-        : await chat.reply(channelId, root, text);
-    await receipts.record({
-      kind: root === undefined ? 'post' : 'reply',
-      channelId,
-      messageId: posted.messageId,
-      ...(root === undefined ? {} : { root }),
-    });
-    return posted;
-  };
+  const post = answeringPost(chat, receipts);
   // Each job's Macro task, as the agent itself (through the relay in a
   // script's process).
   const tasks: JobTasks = {

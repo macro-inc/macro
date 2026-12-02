@@ -12,7 +12,7 @@ async function compose(page: Page, text: string, options = '') {
   return page.getByRole('dialog');
 }
 
-test('search messages from Julia writes its kind and sender into Search for, and waits for a word', async ({
+test('search messages from Julia writes its kind and sender into Search for, and searches them with no word', async ({
   page,
 }) => {
   const dialog = await compose(page, 'search all recent messages from julia');
@@ -22,10 +22,13 @@ test('search messages from Julia writes its kind and sender into Search for, and
   });
   await expect(query).toHaveText('type:channel from:julia@macro.com');
   await expect(dialog.getByLabel('Search filters')).toHaveCount(0);
-  await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
+  // The service lists what a sender sent, so a sender alone is asked about.
+  await expect(page.getByTestId('global-search-requests')).toContainText(
+    '"query":"type:channel from:julia@macro.com"'
+  );
   await expect(
     dialog.getByText('Add search text to search by sender or speaker.')
-  ).toBeVisible();
+  ).toHaveCount(0);
   await query.click();
   await page.keyboard.press('End');
   await page.keyboard.type(' budget');
@@ -318,12 +321,16 @@ test('ArrowDown past the last suggestion in Search for goes on to the results', 
     exact: true,
   });
   await expect(rows.getByRole('option')).toHaveCount(8);
+  // The search already names documents, so no row offers them again.
+  await expect(
+    rows.getByRole('option', { name: 'type:doc', exact: true })
+  ).toHaveCount(0);
 
   for (let press = 0; press < 8; press++) {
     await page.keyboard.press('ArrowDown');
   }
   await expect(rows.getByRole('option', { selected: true })).toHaveText(
-    'type:calendar'
+    'type:markdown'
   );
   await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
 

@@ -186,8 +186,8 @@ export const spannedWakes = ({
 }: {
   readonly trace: Trace;
   readonly wakeId: () => string;
-  /** Told each wake's id as it starts, with its event. */
-  readonly started?: (event: EventContext, id: string) => void;
+  /** Told each wake's id as it starts, with its event, before the wake runs anything. */
+  readonly started?: (event: EventContext, id: string) => void | Promise<void>;
   readonly run: (
     wake: WakeContext,
     id: string,
@@ -197,7 +197,7 @@ export const spannedWakes = ({
   wake: (wake) =>
     trace(wakeSpan, async (span) => {
       const id = wakeId();
-      started?.(wake.event, id);
+      await started?.(wake.event, id);
       span.set('agent.event', wake.event.name);
       span.set('agent.wake_id', id);
       const woke = await run(wake, id, span);

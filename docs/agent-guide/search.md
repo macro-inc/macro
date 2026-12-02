@@ -62,7 +62,9 @@ nothing there, so the query searched is the text the field shows; find in a chan
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
 move the highlight and leave the cursor where it is, Enter, Tab or a click writes
-the highlighted row, and Escape hides them. With no row highlighted, Enter and
+the highlighted row, and Escape hides them. `type:` offers no kind or file type
+the search already names, by any of its names (beside `type:meeting`, no
+`type:calendar`), on desktop and phone alike. With no row highlighted, Enter and
 Tab write the first row while an operator is still being typed (`assignee:pi`,
 `type:`); a plain word, or an operator typed whole beside a longer one
 (`tag:launch` beside `launch-plan`, quoted or not), is searched as typed, and
@@ -130,14 +132,15 @@ list doesn't have yet reads every joined channel's name from the server
 (`walkCurrentJoinedChannels` in `queries/channel/joined-names.ts`, span
 `search.channel_names.read`), once per account and login
 (`channelKeys.joinedNames`, which login resets) and per stretch of loading,
-and once that answers a name it lacks is missing. A sender or an
-`in:` name alone goes to the service, which searches the mail it reaches
-(`from:me`, `in:travel`); an `in:` name alone that is one of the person's
+and once that answers a name it lacks is missing. An `in:` name alone
+goes to the service, which searches the mail it reaches (`in:travel`), and
+so does a sender alone, which also lists their channel messages and the
+call segments they spoke, newest first (`from:me`, `type:channel from:me`,
+`in:#launch from:me`, with minus words or not); an `in:` name alone that is one of the person's
 channels lists through the feed as `in:#` alone does, without its Mail label
 (`searchServiceText`). A name that is one of Mail's views is that view first:
 `in:inbox` stays Mail's Inbox beside a channel named Inbox, which `in:#Inbox`
-names, and the suggestions offer. A sender beside `type:channel` or `in:#` with no word
-waits for one. A minus before a word or quoted phrase
+names, and the suggestions offer. A minus before a word or quoted phrase
 (`budget -draft`) leaves out every result holding it, the name matches below
 included; minus words alone wait for a word, as an operator still being typed
 does, unless the search is of email alone. Opening Search on a tag writes
@@ -241,7 +244,11 @@ picked date, and Unread toggles `is:unread`. Once the text sets an operator, its
 pill shows the value (You, Tasks, a tag, Last 7 days) and tapping it again edits
 it. Types the search joins as alternatives (`type:task OR type:meeting`) are
 each named on the Type pill (Tasks or Calendar), and tapping it keeps them and
-starts another `type:`, as the field keeps every type typed. Each starter row reads and updates its own Search history entry, including
+starts another `type:`, as the field keeps every type typed. The From and Tag
+pills name every sender or tag the same way, joined as the search reads them
+(You or ana@…; a and b without an `OR`), and tapping one that names several
+keeps them and writes `OR from:` or `OR tag:` after them at the end, so the
+next one is an alternative. Each starter row reads and updates its own Search history entry, including
 while another entry is in front. Name results follow `type:` alone; any other
 operator, Mail's among them, lists full text, which sends operators beside a
 word to the search service and lists operators alone through the feed. Typed

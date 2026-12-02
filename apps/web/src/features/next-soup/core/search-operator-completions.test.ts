@@ -57,6 +57,30 @@ describe('searchOperatorCompletions', () => {
     expect(searchOperatorTypedWhole('type:meet', VALUES)).toBe(false);
   });
 
+  it('leaves out the kinds and file types the search already names', () => {
+    expect(inserts('type:task OR type:meeting type:')).toEqual([
+      'type:doc',
+      'type:email',
+      'type:channel',
+      'type:call',
+      'type:folder',
+      'type:agent',
+      'type:markdown',
+      'type:canvas',
+    ]);
+    expect(
+      inserts('type:meeting type:ca'),
+      'the calendar, named as meetings'
+    ).toEqual(['type:call', 'type:canvas']);
+    expect(inserts('type:Events budget type:mee')).toEqual([]);
+    expect(inserts('type:pdf type:p')).toEqual([]);
+    expect(inserts('type:pdf type:')).toContain('type:doc');
+    expect(
+      searchOperatorTypedWhole('type:task type:task', VALUES),
+      'a repeat typed whole is still whole'
+    ).toBe(true);
+  });
+
   it('offers me, then people, for the operators that name someone', () => {
     expect(inserts('assignee:')).toEqual([
       'assignee:me',

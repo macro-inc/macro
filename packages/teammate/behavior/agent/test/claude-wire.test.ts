@@ -10,6 +10,7 @@ import type {
   SDKMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import { agentClaude, capabilityServer } from '../claude.ts';
+import { packagedPlugin } from '../skills.ts';
 
 const wakeId = '0190e3b0-0000-7000-8000-0000000000aa';
 
@@ -135,10 +136,13 @@ const preToolUse = (options: Options): HookCallbackMatcher['hooks'][number] => {
 
 test("Claude Code's prompt and options", async () => {
   const { call, woke } = await run();
-  const { abortController, hooks, mcpServers, ...options } = call.options;
+  const { abortController, hooks, mcpServers, plugins, ...options } =
+    call.options;
   expect(woke).toEqual({ kind: 'done', reply: 'hello' });
   expect(call.prompt).toMatchSnapshot();
   expect(options).toMatchSnapshot();
+  // The packaged skills, by where they are, which is the checkout's own.
+  expect(plugins).toEqual([{ type: 'local', path: packagedPlugin }]);
   expect(Object.keys(hooks ?? {})).toMatchSnapshot();
 });
 

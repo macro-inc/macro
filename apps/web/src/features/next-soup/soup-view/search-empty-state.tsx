@@ -15,6 +15,7 @@ import {
   unmatchedSearchOperator,
 } from '../core/search-unmatched';
 import { createSearchOperatorValues } from './filters-bar/search-operator-values';
+import { searchWaitMessage } from './search-wait-message';
 import { useSoupView } from './soup-view-context';
 
 /** How long typing settles before a name is asked, as the lookup waits. */
@@ -109,11 +110,9 @@ export function SearchEmptyState() {
       );
     }
     if (!soup.searchAwaitingInput()) return t('searchResults.noResultsHint');
-    return match(searchWaitReason(soup.searchText(), soup.searchBindings()))
-      .with('left-out', () => t('searchResults.waitsLeftOut'))
-      .with('sender', () => t('searchResults.waitsSender'))
-      .with('unfinished', () => t('searchResults.waitsUnfinished'))
-      .exhaustive();
+    return searchWaitMessage(
+      searchWaitReason(soup.searchText(), soup.searchBindings())
+    );
   };
 
   const fixAction = () => {

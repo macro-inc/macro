@@ -146,6 +146,20 @@ export const disk: Disk = {
     await writeFile(temporary, text);
     await rename(temporary, path);
   },
+  create: async (path, text) => {
+    await mkdir(dirname(path), { recursive: true });
+    return writeFile(path, text, { flag: 'wx' })
+      .then(() => true)
+      .catch((error: unknown) => {
+        if (
+          error instanceof Error &&
+          'code' in error &&
+          error.code === 'EEXIST'
+        )
+          return false;
+        throw error;
+      });
+  },
   append: async (path, text) => {
     await mkdir(dirname(path), { recursive: true });
     await appendFile(path, text);
