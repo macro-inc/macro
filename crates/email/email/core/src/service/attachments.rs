@@ -13,7 +13,7 @@
 use std::pin::Pin;
 use std::sync::Arc;
 
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use sha2::{Digest, Sha256};
 
 use crate::{

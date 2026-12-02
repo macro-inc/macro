@@ -9,21 +9,37 @@ pub async fn claim_delivery(
     message: Uuid,
     lease: i32,
 ) -> anyhow::Result<Option<DeliveryClaim>> {
-    state::claim_delivery(pool, link, message, lease).await
+    state::claim_delivery(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(pool),
+        link,
+        message,
+        lease,
+    )
+    .await
 }
 pub async fn begin_submission(
     pool: &PgPool,
     claim: &DeliveryClaim,
     lease: i32,
 ) -> anyhow::Result<bool> {
-    state::begin_submission(pool, claim, lease).await
+    state::begin_submission(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(pool),
+        claim,
+        lease,
+    )
+    .await
 }
 pub async fn release_preparation(
     pool: &PgPool,
     claim: &DeliveryClaim,
     retry: i32,
 ) -> anyhow::Result<()> {
-    state::release_preparation(pool, claim, retry).await
+    state::release_preparation(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(pool),
+        claim,
+        retry,
+    )
+    .await
 }
 pub async fn pause_delivery(
     pool: &PgPool,
@@ -31,11 +47,17 @@ pub async fn pause_delivery(
     unconfirmed: bool,
     retry: i32,
 ) -> anyhow::Result<()> {
-    state::pause_delivery(pool, claim, unconfirmed, retry).await
+    state::pause_delivery(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(pool),
+        claim,
+        unconfirmed,
+        retry,
+    )
+    .await
 }
 pub async fn complete_delivery(
     tx: &mut PgConnection,
     claim: &DeliveryClaim,
 ) -> anyhow::Result<bool> {
-    state::complete_delivery(tx, claim).await
+    state::complete_delivery(&mut crate::scheduled_delivery_pg::PgDeliveryTx(tx), claim).await
 }

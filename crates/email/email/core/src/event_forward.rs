@@ -24,7 +24,7 @@
 mod test;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use calendar_events::domain::{
+use calendar_events_core::{
     ics::{CalendarEventForwardKind, IcsParticipant},
     ports::CalendarEventForwardSource,
 };

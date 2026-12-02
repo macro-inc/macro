@@ -506,7 +506,7 @@ pub async fn build_tool_service_context_from_env(
                 crm::outbound::email_rule_discovery::PgEmailRuleDiscovery,
             )),
             FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(pool.clone())),
-            sqs_client,
+            email::outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client),
             crm_service.clone(),
             entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
                 entity_access_management::outbound::PgRepository::new(pool.clone()),
@@ -731,12 +731,12 @@ pub async fn build_tool_service_context_from_env(
                 import::outbound::mcp_slack_source::McpSlackSource::new(Arc::clone(&connections)),
             ))
             .with_tracker_connections(
-                Arc::new(import_linear::client::LinearConnections::new(
-                    Arc::clone(&connections),
-                )),
-                Arc::new(import_jira::client::JiraConnections::new(
-                    Arc::clone(&connections),
-                )),
+                Arc::new(import_linear::client::LinearConnections::new(Arc::clone(
+                    &connections,
+                ))),
+                Arc::new(import_jira::client::JiraConnections::new(Arc::clone(
+                    &connections,
+                ))),
                 Arc::new(import_asana::outbound::client::AsanaConnections::new(
                     Arc::clone(&connections),
                 )),

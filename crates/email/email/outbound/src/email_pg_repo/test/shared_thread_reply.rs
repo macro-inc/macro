@@ -37,7 +37,7 @@ fn service(
     NoOpCrmService,
     (),
 > {
-    EmailServiceImpl {
+    EmailServiceImpl::from(email_core::service::EmailServiceParts {
         sender_provider: Arc::new(email_core::senders::UnavailableEmailSenderProvider),
         shared_thread_replies: Arc::new(shared_thread_replies),
         email_repo: EmailPgRepo::new(
@@ -52,7 +52,7 @@ fn service(
         entity_access_management_service: (),
         macro_event_broker: NoopMacroEventBroker,
         sent_undo_delay_secs: 5,
-    }
+    })
 }
 
 /// A second user with an inbox of their own; user1's thread is shared with them.

@@ -137,7 +137,7 @@ pub(super) async fn attachments_by_thread_ids(
 ) -> Result<Vec<Attachment>, sqlx::Error> {
     Ok(sqlx::query_file_as!(
         AttachmentDbRow,
-        "src/outbound/email_pg_repo/preview/attachments_by_thread_ids.sql",
+        "src/email_pg_repo/preview/attachments_by_thread_ids.sql",
         thread_ids
     )
     .fetch_all(pool)

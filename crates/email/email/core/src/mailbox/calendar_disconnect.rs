@@ -1,7 +1,7 @@
 //! Owner-only removal of an inbox's calendar capability.
 
 use super::catalog::{InboxAccess, InboxAccessError, InboxAccessRepository, InboxCatalogService};
-use calendar_events::domain::ports::CalendarMutationError;
+use calendar_events_core::ports::CalendarMutationError;
 use std::sync::Arc;
 use uuid::Uuid;
 

@@ -35,7 +35,7 @@ use std::sync::Arc;
 type Service = EmailServiceImpl<
     EmailPgRepo,
     FrecencyQueryServiceImpl<FrecencyPgStorage>,
-    sqs_client::SQS,
+    email::outbound::sqs_enqueuer::SqsEmailEnqueuer,
     CrmServiceImpl<CompaniesRepositoryImpl, NoOpCompanyMetadataResolver>,
     EntityAccessManagementServiceImpl<PgRepository>,
 >;
@@ -68,7 +68,7 @@ impl Stack {
                 Arc::new(PgAccessRepository::new(pool.clone())),
             ),
             FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(pool.clone())),
-            sqs,
+            email::outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs),
             CrmServiceImpl::new(
                 CompaniesRepositoryImpl::new(pool.clone()),
                 NoOpCompanyMetadataResolver,

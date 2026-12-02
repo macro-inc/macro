@@ -6,7 +6,7 @@
 #[cfg(test)]
 mod test;
 
-use ::activity::{
+use ::activity_core::{
     Action, Activity, ActivitySource, Actor, CommonAction, DomainActivity, EntityType, Ingest,
     event_time,
 };

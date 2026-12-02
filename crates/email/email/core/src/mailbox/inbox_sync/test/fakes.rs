@@ -1,6 +1,6 @@
 use super::super::*;
 use email_types::{db, service};
-use macro_event_broker::{EventBrokerError, MacroEvent};
+use macro_event_broker_core::{EventBrokerError, MacroEvent};
 use macro_user_id::{email::EmailStr, user_id::MacroUserIdStr};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};

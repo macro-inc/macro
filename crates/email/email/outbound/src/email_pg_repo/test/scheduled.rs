@@ -161,7 +161,7 @@ async fn sent_or_claimed_delivery_rejects_update_cancel_and_migration(
 async fn service_authorizes_actor_and_validates_future_time(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    let service = EmailServiceImpl {
+    let service = EmailServiceImpl::from(email_core::service::EmailServiceParts {
         sender_provider: std::sync::Arc::new(email_core::senders::UnavailableEmailSenderProvider),
         shared_thread_replies: std::sync::Arc::new(
             email_core::shared_thread_replies::NoSharedThreadReplies,
@@ -176,7 +176,7 @@ async fn service_authorizes_actor_and_validates_future_time(
         entity_access_management_service: (),
         macro_event_broker: NoopMacroEventBroker,
         sent_undo_delay_secs: 5,
-    };
+    });
     let (link, message) = identity();
     let stranger = MacroUserIdStr::parse_from_str("macro|stranger@example.com")?;
     assert!(matches!(
@@ -221,7 +221,7 @@ async fn scheduled_source_rejects_delete_and_migration_into_existing_reply(
         domain::services::FrecencyQueryServiceImpl, outbound::postgres::FrecencyPgStorage,
     };
 
-    let service = EmailServiceImpl {
+    let service = EmailServiceImpl::from(email_core::service::EmailServiceParts {
         sender_provider: std::sync::Arc::new(email_core::senders::UnavailableEmailSenderProvider),
         shared_thread_replies: std::sync::Arc::new(
             email_core::shared_thread_replies::NoSharedThreadReplies,
@@ -238,7 +238,7 @@ async fn scheduled_source_rejects_delete_and_migration_into_existing_reply(
         entity_access_management_service: (),
         macro_event_broker: NoopMacroEventBroker,
         sent_undo_delay_secs: 5,
-    };
+    });
     let (link, message) = identity();
     service
         .change_schedule(actor(), link, message, future(), None, 0)
@@ -287,7 +287,7 @@ async fn scheduled_source_rejects_delete_and_migration_into_existing_reply(
     assert_eq!(subject.as_deref(), Some("Re: Hello World"));
     assert!(
         service
-            .email_repo
+            .email_repo()
             .get_simple_message(message, &[link])
             .await?
             .is_some()
@@ -552,7 +552,7 @@ async fn initial_schedule_prepares_signature_but_time_updates_preserve_content(
         .execute(&pool).await?;
     sqlx::query!("UPDATE email_messages SET body_html_sanitized = '<p>Hello</p>', body_text = 'Hello' WHERE id = $1", message)
         .execute(&pool).await?;
-    let service = EmailServiceImpl {
+    let service = EmailServiceImpl::from(email_core::service::EmailServiceParts {
         sender_provider: std::sync::Arc::new(email_core::senders::UnavailableEmailSenderProvider),
         shared_thread_replies: std::sync::Arc::new(
             email_core::shared_thread_replies::NoSharedThreadReplies,
@@ -569,7 +569,7 @@ async fn initial_schedule_prepares_signature_but_time_updates_preserve_content(
         entity_access_management_service: (),
         macro_event_broker: NoopMacroEventBroker,
         sent_undo_delay_secs: 5,
-    };
+    });
     service
         .change_schedule(actor(), link, message, future(), None, 0)
         .await?;

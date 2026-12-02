@@ -9,7 +9,7 @@ use crate::{
     ports::{EmailMessageEnqueuer, EmailRepo},
 };
 use frecency_core::ports::FrecencyQueryService;
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use std::collections::HashSet;
 use std::ops::Range;
 use uuid::Uuid;
@@ -112,11 +112,12 @@ where
     T: EmailRepo,
     U: FrecencyQueryService,
     E: EmailMessageEnqueuer,
-    CS: crm::domain::service::CrmService,
+    CS: crm_core::service::CrmService,
     B: MacroEventBroker,
     anyhow::Error: From<T::Err>,
     anyhow::Error: From<E::Err>,
 {
+    test_visible! {
     /// Set `action`'s state on the thread; the number of messages it changed.
     pub(crate) async fn change_thread_mailbox_state_impl(
         &self,
@@ -164,6 +165,7 @@ where
             .await?
             .successful_ids
             .len())
+    }
     }
 
     /// Report spam and Not spam for a Gmail thread. Gmail's own buttons move
@@ -249,6 +251,7 @@ where
             failed_ids: vec![],
         })
     }
+    test_visible! {
     #[tracing::instrument(err, skip(self, macro_id), fields(%thread_id))]
     pub(crate) async fn mark_thread_seen_impl(
         &self,
@@ -312,7 +315,9 @@ where
             .successful_ids
             .len())
     }
+    }
 
+    test_visible! {
     #[tracing::instrument(err, skip(self, macro_id), fields(%thread_id))]
     pub(crate) async fn mark_thread_unread_impl(
         &self,
@@ -345,7 +350,9 @@ where
             .successful_ids
             .len())
     }
+    }
 
+    test_visible! {
     /// Resolve the owning inbox server-side, including delegated inboxes.
     #[tracing::instrument(err, skip(self, macro_id), fields(%thread_id, archived))]
     pub(crate) async fn set_thread_archived_impl(
@@ -366,6 +373,7 @@ where
         }
         self.set_thread_inbox(&link, thread_id, macro_id, !archived)
             .await
+    }
     }
 
     /// Outlook folders have no INBOX label row; only Gmail stores one. The
@@ -550,6 +558,7 @@ where
         })
     }
 
+    test_visible! {
     /// Archive or unarchive caller-owned/delegated threads, sending Gmail one
     /// write per inbox. A thread that can't change is reported as failed
     /// without failing the others.
@@ -664,6 +673,7 @@ where
             return Err(error);
         }
         Ok(result)
+    }
     }
 
     /// Commit one thread's label change to the DB, capturing what sending it

@@ -17,9 +17,7 @@ pub use email_inbound as inbound;
 pub use email_outbound as outbound;
 
 /// Conversions into the Soup wire models.
+/// Conversions from email models into their Soup wire shapes (`email_core::soup`).
 pub use email_core::soup;
-
-#[cfg(test)]
-pub(crate) use email_core::telemetry_capture;
 
 pub use email_core::trace_context;

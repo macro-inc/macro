@@ -32,7 +32,11 @@ async fn delete_message_clears_calendar_flag_when_last_ics_message_removed(
     .expect("fixture message present");
 
     let mut tx = pool.begin().await?;
-    let deletion = delete_message_with_tx(&mut *tx, &message).await?;
+    let deletion = delete_message_with_tx(
+        &mut crate::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
+        &message,
+    )
+    .await?;
     tx.commit().await?;
 
     // The thread survives (a second message remains) and the flag flips off
@@ -72,7 +76,11 @@ async fn delete_message_clears_kind_flags_of_its_attachments(
     .await?
     .expect("fixture message present");
     let mut tx = pool.begin().await?;
-    delete_message_with_tx(&mut *tx, &message).await?;
+    delete_message_with_tx(
+        &mut crate::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
+        &message,
+    )
+    .await?;
     tx.commit().await?;
 
     // The PDF and PNG left with the message; the other message's .docx stays.
@@ -111,8 +119,16 @@ async fn delete_message_reports_already_deleted_message(
     .expect("fixture message present");
 
     let mut conn = pool.acquire().await?;
-    let first = delete_message_with_tx(&mut *conn, &message).await?;
-    let second = delete_message_with_tx(&mut *conn, &message).await?;
+    let first = delete_message_with_tx(
+        &mut crate::scheduled_delivery_pg::PgDeliveryTx(&mut *conn),
+        &message,
+    )
+    .await?;
+    let second = delete_message_with_tx(
+        &mut crate::scheduled_delivery_pg::PgDeliveryTx(&mut *conn),
+        &message,
+    )
+    .await?;
 
     assert!(matches!(first, MessageDeletion::Deleted { .. }));
     assert_eq!(second, MessageDeletion::AlreadyDeleted);
@@ -178,7 +194,11 @@ async fn draft_discard_recomputes_thread_metadata(pool: Pool<Postgres>) -> anyho
     };
 
     let mut conn = pool.acquire().await?;
-    let deletion = delete_message_with_tx(&mut *conn, &draft).await?;
+    let deletion = delete_message_with_tx(
+        &mut crate::scheduled_delivery_pg::PgDeliveryTx(&mut *conn),
+        &draft,
+    )
+    .await?;
     assert_eq!(
         deletion,
         MessageDeletion::Deleted {

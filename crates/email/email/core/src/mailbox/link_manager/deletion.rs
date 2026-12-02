@@ -11,7 +11,7 @@ use super::{LinkDeletion, purge::PurgePacing};
 use crate::events::{EmailMacroEvent, LinkDisconnectReason, LinkDisconnectedMetadata};
 use anyhow::Context;
 use email_types::service::{link::Link, pubsub::DeletionReason};
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 
 /// Coordinates physical deletion after the lifecycle service permits it.
 pub struct LinkDeletionService<R, G, A, C, P, N, B> {

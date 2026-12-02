@@ -24,6 +24,7 @@ where
     T: EmailRepo,
     anyhow::Error: From<T::Err>,
 {
+    test_visible! {
     pub(crate) async fn resolve_sending_inbox_impl(
         &self,
         macro_id: MacroUserIdStr<'_>,
@@ -68,6 +69,7 @@ where
             sender_address,
             accessible_inboxes,
         })
+    }
     }
 
     /// The accessible inbox that has `address` as a verified send-as alias,

@@ -13,6 +13,7 @@ pub struct PollIntervals {
     pub unsubscribed: u32,
 }
 
+test_visible! {
 /// Every folder of every mailbox shares the sync loops, so polling every 2
 /// minutes the folders of mailboxes Graph already notifies put the polls, and
 /// the notified folders waiting behind them, far past their schedule.
@@ -20,3 +21,4 @@ pub(crate) const POLL_INTERVALS: PollIntervals = PollIntervals {
     subscribed: 10 * 60,
     unsubscribed: 2 * 60,
 };
+}

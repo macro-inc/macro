@@ -57,7 +57,7 @@ impl PgMailboxSync {
             .await
             .map_err(db_error)?;
             let payload = serde_json::json!({"kind":"organization","thread_id":row.thread_id,
-                "labels_gained":labels_gained,"traceparent":crate::trace_context::current()});
+                "labels_gained":labels_gained,"traceparent":email_core::trace_context::current()});
             sqlx::query!("INSERT INTO email_projection_outbox (id,link_id,generation,payload) VALUES ($1,$2,$3,$4)",macro_uuid::generate_uuid_v7(),lease.mailbox.link_id,lease.mailbox.sync_generation,payload).execute(&mut **tx).await.map_err(db_error)?;
         }
         Ok(())

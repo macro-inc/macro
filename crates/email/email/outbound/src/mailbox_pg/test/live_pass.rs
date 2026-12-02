@@ -25,11 +25,11 @@ struct Folder {
 }
 
 impl Folder {
-    fn answering(pages: Vec<Result<MailboxChangePage, EmailApiError>>) -> Arc<Self> {
-        Arc::new(Self {
+    fn answering(pages: Vec<Result<MailboxChangePage, EmailApiError>>) -> Shared<Self> {
+        Shared(Arc::new(Self {
             pages: Mutex::new(pages.into()),
             ..Self::default()
-        })
+        }))
     }
 
     fn reads(&self) -> Vec<(Option<String>, RoundStart)> {
@@ -37,7 +37,24 @@ impl Folder {
     }
 }
 
-impl MailboxGateway for Arc<Folder> {
+/// Shares a double between the live and import reads; the gateway port is
+/// the core's, so it is implemented on this local handle rather than `Arc`.
+pub(super) struct Shared<T>(Arc<T>);
+
+impl<T> Clone for Shared<T> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
+}
+
+impl<T> std::ops::Deref for Shared<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl MailboxGateway for Shared<Folder> {
     async fn folders(&self, _: MailboxKey) -> Result<MailFolderCatalog, EmailApiError> {
         Ok(MailFolderCatalog::Folders(Vec::new()))
     }
@@ -87,10 +104,10 @@ fn delta(token: &str) -> StreamPosition {
 /// The service with live reads from `live` and import reads from `import`.
 fn service(
     repo: &PgMailboxSync,
-    live: &Arc<Folder>,
-    import: &Arc<Folder>,
+    live: &Shared<Folder>,
+    import: &Shared<Folder>,
     switch: bool,
-) -> MailboxSyncService<PgMailboxSync, Arc<Folder>, PgMailboxSync> {
+) -> MailboxSyncService<PgMailboxSync, Shared<Folder>, PgMailboxSync> {
     let live_pass = LiveImportPass::default();
     live_pass.set(switch);
     MailboxSyncService::new(repo.clone(), live.clone(), import.clone(), repo.clone())

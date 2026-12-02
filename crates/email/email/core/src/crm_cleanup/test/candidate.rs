@@ -1,5 +1,5 @@
 use super::*;
-use crm::domain::model::CrmError;
+use crm_core::model::CrmError;
 
 #[tokio::test]
 async fn a_duplicate_claim_still_checks_and_removes_the_stored_links_contribution() {

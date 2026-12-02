@@ -8,15 +8,24 @@ use email_core::scheduled_delivery::state::{
 use email_db_client::messages::delete;
 use email_db_client::messages::scheduled::delivery;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use std::ops::DerefMut;
 use uuid::Uuid;
+
+/// The pool behind the delivery, deletion and scheduled-draft ports.
+#[derive(Clone, Copy)]
+pub struct PgDeliveryStore<'a>(pub &'a PgPool);
+
+/// A connection (a borrowed one or an owned transaction) behind the delivery
+/// statement ports.
+pub struct PgDeliveryTx<C>(pub C);
 
 /// Owned transaction; early domain returns drop it without an explicit commit.
 pub struct PgClaimTransaction(Transaction<'static, Postgres>);
 
-impl ClaimStore for PgPool {
+impl ClaimStore for PgDeliveryStore<'_> {
     type Transaction = PgClaimTransaction;
     async fn begin(&self) -> anyhow::Result<Self::Transaction> {
-        Ok(PgClaimTransaction(self.begin().await?))
+        Ok(PgClaimTransaction(self.0.begin().await?))
     }
 }
 impl ClaimTransaction for PgClaimTransaction {
@@ -71,10 +80,10 @@ impl ClaimTransaction for PgClaimTransaction {
         Ok(self.0.commit().await?)
     }
 }
-impl DeliveryTransitions for PgPool {
+impl DeliveryTransitions for PgDeliveryStore<'_> {
     async fn begin_submission(&self, claim: &DeliveryClaim, lease: i32) -> anyhow::Result<u64> {
         delivery::begin_submission(
-            self,
+            self.0,
             claim.schedule.message_id,
             claim.schedule.link_id,
             claim.token.0,
@@ -84,7 +93,7 @@ impl DeliveryTransitions for PgPool {
     }
     async fn release_preparation(&self, claim: &DeliveryClaim, retry: i32) -> anyhow::Result<()> {
         delivery::release_preparation(
-            self,
+            self.0,
             claim.schedule.message_id,
             claim.schedule.link_id,
             claim.token.0,
@@ -99,7 +108,7 @@ impl DeliveryTransitions for PgPool {
         retry: i32,
     ) -> anyhow::Result<()> {
         delivery::pause_delivery(
-            self,
+            self.0,
             claim.schedule.message_id,
             claim.schedule.link_id,
             claim.token.0,
@@ -109,13 +118,13 @@ impl DeliveryTransitions for PgPool {
         .await
     }
 }
-impl CompletionQueries for PgConnection {
+impl<C: DerefMut<Target = PgConnection> + Send> CompletionQueries for PgDeliveryTx<C> {
     async fn message_sent(&mut self, link: Uuid, message: Uuid) -> anyhow::Result<Option<bool>> {
-        delivery::completion_message_sent(self, link, message).await
+        delivery::completion_message_sent(&mut *self.0, link, message).await
     }
     async fn complete(&mut self, claim: &DeliveryClaim) -> anyhow::Result<u64> {
         delivery::complete_delivery(
-            self,
+            &mut *self.0,
             claim.schedule.message_id,
             claim.schedule.link_id,
             claim.token.0,
@@ -124,7 +133,9 @@ impl CompletionQueries for PgConnection {
     }
 }
 
-impl email_core::scheduled_delivery::identity::MessageIdentityQueries for PgConnection {
+impl<C: DerefMut<Target = PgConnection> + Send>
+    email_core::scheduled_delivery::identity::MessageIdentityQueries for PgDeliveryTx<C>
+{
     async fn imported_message(
         &mut self,
         link_id: Uuid,
@@ -132,7 +143,7 @@ impl email_core::scheduled_delivery::identity::MessageIdentityQueries for PgConn
         provider_id: &str,
     ) -> anyhow::Result<Option<Uuid>> {
         email_db_client::messages::sent_identity::imported_message(
-            self,
+            &mut *self.0,
             link_id,
             message_id,
             provider_id,
@@ -146,7 +157,7 @@ impl email_core::scheduled_delivery::identity::MessageIdentityQueries for PgConn
         imported_id: Uuid,
     ) -> anyhow::Result<()> {
         email_db_client::messages::sent_identity::adopt_metadata(
-            self,
+            &mut *self.0,
             link_id,
             message_id,
             imported_id,
@@ -154,30 +165,52 @@ impl email_core::scheduled_delivery::identity::MessageIdentityQueries for PgConn
         .await
     }
     async fn adopt_labels(&mut self, message_id: Uuid, imported_id: Uuid) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_labels(self, message_id, imported_id).await
+        email_db_client::messages::sent_identity::adopt_labels(
+            &mut *self.0,
+            message_id,
+            imported_id,
+        )
+        .await
     }
     async fn adopt_recipients(
         &mut self,
         message_id: Uuid,
         imported_id: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_recipients(self, message_id, imported_id)
-            .await
+        email_db_client::messages::sent_identity::adopt_recipients(
+            &mut *self.0,
+            message_id,
+            imported_id,
+        )
+        .await
     }
     async fn adopt_calendar(&mut self, message_id: Uuid, imported_id: Uuid) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_calendar(self, message_id, imported_id)
-            .await
+        email_db_client::messages::sent_identity::adopt_calendar(
+            &mut *self.0,
+            message_id,
+            imported_id,
+        )
+        .await
     }
     async fn adopt_replies(&mut self, message_id: Uuid, imported_id: Uuid) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_replies(self, message_id, imported_id).await
+        email_db_client::messages::sent_identity::adopt_replies(
+            &mut *self.0,
+            message_id,
+            imported_id,
+        )
+        .await
     }
     async fn adopt_client_ids(
         &mut self,
         message_id: Uuid,
         imported_id: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_client_ids(self, message_id, imported_id)
-            .await
+        email_db_client::messages::sent_identity::adopt_client_ids(
+            &mut *self.0,
+            message_id,
+            imported_id,
+        )
+        .await
     }
     async fn adopt_draft_attachments(
         &mut self,
@@ -185,7 +218,7 @@ impl email_core::scheduled_delivery::identity::MessageIdentityQueries for PgConn
         imported_id: Uuid,
     ) -> anyhow::Result<()> {
         email_db_client::messages::sent_identity::adopt_draft_attachments(
-            self,
+            &mut *self.0,
             message_id,
             imported_id,
         )
@@ -197,14 +230,15 @@ impl email_core::scheduled_delivery::identity::MessageIdentityQueries for PgConn
         imported_id: Uuid,
     ) -> anyhow::Result<()> {
         email_db_client::messages::sent_identity::adopt_forwarded_attachments(
-            self,
+            &mut *self.0,
             message_id,
             imported_id,
         )
         .await
     }
     async fn remove_imported_message(&mut self, imported_id: Uuid) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::remove_imported_message(self, imported_id).await
+        email_db_client::messages::sent_identity::remove_imported_message(&mut *self.0, imported_id)
+            .await
     }
     async fn duplicate_attachments(
         &mut self,
@@ -212,7 +246,7 @@ impl email_core::scheduled_delivery::identity::MessageIdentityQueries for PgConn
         imported_id: Uuid,
     ) -> anyhow::Result<Vec<(Uuid, Uuid)>> {
         email_db_client::messages::sent_identity::duplicate_attachments(
-            self,
+            &mut *self.0,
             message_id,
             imported_id,
         )
@@ -224,7 +258,7 @@ impl email_core::scheduled_delivery::identity::MessageIdentityQueries for PgConn
         local_attachment_id: Uuid,
     ) -> anyhow::Result<()> {
         email_db_client::messages::sent_identity::adopt_attachment_storage(
-            self,
+            &mut *self.0,
             provider_attachment_id,
             local_attachment_id,
         )
@@ -236,7 +270,7 @@ impl email_core::scheduled_delivery::identity::MessageIdentityQueries for PgConn
         local_attachment_id: Uuid,
     ) -> anyhow::Result<()> {
         email_db_client::messages::sent_identity::adopt_forwarded_references(
-            self,
+            &mut *self.0,
             provider_attachment_id,
             local_attachment_id,
         )
@@ -248,7 +282,7 @@ impl email_core::scheduled_delivery::identity::MessageIdentityQueries for PgConn
         local_attachment_id: Uuid,
     ) -> anyhow::Result<()> {
         email_db_client::messages::sent_identity::adopt_document_references(
-            self,
+            &mut *self.0,
             provider_attachment_id,
             local_attachment_id,
         )
@@ -259,7 +293,7 @@ impl email_core::scheduled_delivery::identity::MessageIdentityQueries for PgConn
         local_attachment_id: Uuid,
     ) -> anyhow::Result<()> {
         email_db_client::messages::sent_identity::remove_duplicate_attachment(
-            self,
+            &mut *self.0,
             local_attachment_id,
         )
         .await
@@ -269,15 +303,25 @@ impl email_core::scheduled_delivery::identity::MessageIdentityQueries for PgConn
         message_id: Uuid,
         imported_id: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_attachments(self, message_id, imported_id)
-            .await
+        email_db_client::messages::sent_identity::adopt_attachments(
+            &mut *self.0,
+            message_id,
+            imported_id,
+        )
+        .await
     }
 }
 
-impl email_core::scheduled_delivery::identity::ThreadIdentityQueries for PgConnection {
+impl<C: DerefMut<Target = PgConnection> + Send>
+    email_core::scheduled_delivery::identity::ThreadIdentityQueries for PgDeliveryTx<C>
+{
     async fn original_thread(&mut self, message_id: Uuid, link_id: Uuid) -> anyhow::Result<Uuid> {
-        email_db_client::threads::provider_identity::original_thread(self, message_id, link_id)
-            .await
+        email_db_client::threads::provider_identity::original_thread(
+            &mut *self.0,
+            message_id,
+            link_id,
+        )
+        .await
     }
     async fn canonical_thread(
         &mut self,
@@ -285,7 +329,7 @@ impl email_core::scheduled_delivery::identity::ThreadIdentityQueries for PgConne
         provider_thread_id: &str,
     ) -> anyhow::Result<Option<Uuid>> {
         email_db_client::threads::provider_identity::canonical_thread(
-            self,
+            &mut *self.0,
             link_id,
             provider_thread_id,
         )
@@ -298,7 +342,10 @@ impl email_core::scheduled_delivery::identity::ThreadIdentityQueries for PgConne
         canonical: Uuid,
     ) -> anyhow::Result<()> {
         email_db_client::threads::provider_identity::move_message_thread(
-            self, message_id, link_id, canonical,
+            &mut *self.0,
+            message_id,
+            link_id,
+            canonical,
         )
         .await
     }
@@ -309,12 +356,16 @@ impl email_core::scheduled_delivery::identity::ThreadIdentityQueries for PgConne
         canonical: Uuid,
     ) -> anyhow::Result<()> {
         email_db_client::threads::provider_identity::move_attempt_thread(
-            self, message_id, link_id, canonical,
+            &mut *self.0,
+            message_id,
+            link_id,
+            canonical,
         )
         .await
     }
     async fn original_thread_empty(&mut self, original: Uuid) -> anyhow::Result<bool> {
-        email_db_client::threads::provider_identity::original_thread_empty(self, original).await
+        email_db_client::threads::provider_identity::original_thread_empty(&mut *self.0, original)
+            .await
     }
     async fn redirect_thread_aliases(
         &mut self,
@@ -323,7 +374,10 @@ impl email_core::scheduled_delivery::identity::ThreadIdentityQueries for PgConne
         canonical: Uuid,
     ) -> anyhow::Result<()> {
         email_db_client::threads::provider_identity::redirect_thread_aliases(
-            self, link_id, original, canonical,
+            &mut *self.0,
+            link_id,
+            original,
+            canonical,
         )
         .await
     }
@@ -334,15 +388,18 @@ impl email_core::scheduled_delivery::identity::ThreadIdentityQueries for PgConne
         canonical: Uuid,
     ) -> anyhow::Result<()> {
         email_db_client::threads::provider_identity::redirect_original_thread(
-            self, original, link_id, canonical,
+            &mut *self.0,
+            original,
+            link_id,
+            canonical,
         )
         .await
     }
     async fn metadata(&mut self, thread: Uuid, link: Uuid) -> anyhow::Result<()> {
-        email_db_client::threads::update::update_thread_metadata(self, thread, link).await
+        email_db_client::threads::update::update_thread_metadata(&mut *self.0, thread, link).await
     }
     async fn attachment_flags(&mut self, thread: Uuid) -> anyhow::Result<()> {
-        email_db_client::threads::update::sync_thread_attachment_flags(self, thread).await
+        email_db_client::threads::update::sync_thread_attachment_flags(&mut *self.0, thread).await
     }
     async fn mark_sent(
         &mut self,
@@ -352,7 +409,7 @@ impl email_core::scheduled_delivery::identity::ThreadIdentityQueries for PgConne
         message: Uuid,
     ) -> anyhow::Result<()> {
         email_db_client::messages::update::mark_message_as_sent(
-            self,
+            &mut *self.0,
             provider,
             provider_thread,
             link,
@@ -366,50 +423,55 @@ impl email_core::scheduled_delivery::identity::ThreadIdentityQueries for PgConne
         link: Uuid,
         provider: &str,
     ) -> anyhow::Result<()> {
-        email_db_client::threads::update::update_thread_provider_id(self, thread, link, provider)
-            .await
+        email_db_client::threads::update::update_thread_provider_id(
+            &mut *self.0,
+            thread,
+            link,
+            provider,
+        )
+        .await
     }
 }
 
 /// Independent retained-deletion transaction.
-pub struct PgDeletionTransaction(Transaction<'static, Postgres>);
-impl DeletionStore for PgPool {
+pub struct PgDeletionTransaction(PgDeliveryTx<Transaction<'static, Postgres>>);
+impl DeletionStore for PgDeliveryStore<'_> {
     type Transaction = PgDeletionTransaction;
     async fn begin(&self) -> anyhow::Result<Self::Transaction> {
-        Ok(PgDeletionTransaction(self.begin().await?))
+        Ok(PgDeletionTransaction(PgDeliveryTx(self.0.begin().await?)))
     }
 }
 impl DeletionTransaction for PgDeletionTransaction {
-    type Queries = PgConnection;
+    type Queries = PgDeliveryTx<Transaction<'static, Postgres>>;
     fn queries(&mut self) -> &mut Self::Queries {
         &mut self.0
     }
     async fn commit(self) -> anyhow::Result<()> {
-        Ok(self.0.commit().await?)
+        Ok(self.0.0.commit().await?)
     }
 }
-impl DeletionQueries for PgConnection {
+impl<C: DerefMut<Target = PgConnection> + Send> DeletionQueries for PgDeliveryTx<C> {
     async fn delete_message(&mut self, message: Uuid) -> anyhow::Result<bool> {
-        delete::delete_db_message(self, message).await
+        delete::delete_db_message(&mut *self.0, message).await
     }
     async fn has_deferred(&mut self, message: Uuid) -> anyhow::Result<bool> {
-        delete::has_deferred_deletion(self, message).await
+        delete::has_deferred_deletion(&mut *self.0, message).await
     }
     async fn lock_thread(&mut self, thread: Uuid) -> anyhow::Result<()> {
-        delete::lock_thread(self, thread).await
+        delete::lock_thread(&mut *self.0, thread).await
     }
     async fn metadata(&mut self, thread: Uuid, link: Uuid) -> anyhow::Result<()> {
-        email_db_client::threads::update::update_thread_metadata(self, thread, link).await
+        email_db_client::threads::update::update_thread_metadata(&mut *self.0, thread, link).await
     }
     async fn attachment_flags(&mut self, thread: Uuid) -> anyhow::Result<()> {
-        email_db_client::threads::update::sync_thread_attachment_flags(self, thread).await
+        email_db_client::threads::update::sync_thread_attachment_flags(&mut *self.0, thread).await
     }
     async fn message(
         &mut self,
         message: Uuid,
         link: Uuid,
     ) -> anyhow::Result<Option<deletion::DeletionMessage>> {
-        Ok(delete::deletion_message(self, message, link)
+        Ok(delete::deletion_message(&mut *self.0, message, link)
             .await?
             .map(|row| deletion::DeletionMessage {
                 thread_id: row.thread_id,
@@ -422,7 +484,7 @@ impl DeletionQueries for PgConnection {
         &mut self,
         message: Uuid,
     ) -> anyhow::Result<Option<deletion::DeferredDeletion>> {
-        Ok(delete::deferred_deletion(self, message)
+        Ok(delete::deferred_deletion(&mut *self.0, message)
             .await?
             .map(|row| deletion::DeferredDeletion {
                 provider_id: row.provider_id,
@@ -430,30 +492,31 @@ impl DeletionQueries for PgConnection {
             }))
     }
     async fn remove_deferred(&mut self, message: Uuid) -> anyhow::Result<()> {
-        delete::remove_deferred_deletion(self, message).await
+        delete::remove_deferred_deletion(&mut *self.0, message).await
     }
     async fn active_attempt(&mut self, message: Uuid, link: Uuid) -> anyhow::Result<bool> {
-        delete::has_active_attempt(self, message, link).await
+        delete::has_active_attempt(&mut *self.0, message, link).await
     }
     async fn recipients(&mut self, message: Uuid) -> anyhow::Result<Vec<String>> {
-        delete::deletion_recipients(self, message).await
+        delete::deletion_recipients(&mut *self.0, message).await
     }
     async fn cleanup_contacts(&mut self, link: Uuid, emails: &[String]) -> anyhow::Result<()> {
-        email_db_client::crm_cleanup::candidates::insert_candidates(self, link, emails).await?;
+        email_db_client::crm_cleanup::candidates::insert_candidates(&mut *self.0, link, emails)
+            .await?;
         Ok(())
     }
 }
 
-impl deletion::EmptyThreadQueries for PgConnection {
+impl<C: DerefMut<Target = PgConnection> + Send> deletion::EmptyThreadQueries for PgDeliveryTx<C> {
     async fn thread_has_messages(&mut self, thread_id: Uuid) -> anyhow::Result<bool> {
-        email_db_client::threads::delete::thread_has_messages(self, thread_id).await
+        email_db_client::threads::delete::thread_has_messages(&mut *self.0, thread_id).await
     }
     async fn delete_empty_thread(&mut self, thread_id: Uuid) -> anyhow::Result<u64> {
-        email_db_client::threads::delete::delete_empty_thread(self, thread_id).await
+        email_db_client::threads::delete::delete_empty_thread(&mut *self.0, thread_id).await
     }
 }
 
-impl email_core::scheduled::drafts::ScheduledDraftQueries for PgPool {
+impl email_core::scheduled::drafts::ScheduledDraftQueries for PgDeliveryStore<'_> {
     type Stored = email_types::db::message::Message;
     async fn scheduled_rows(
         &self,
@@ -462,7 +525,7 @@ impl email_core::scheduled::drafts::ScheduledDraftQueries for PgPool {
         limit: u32,
     ) -> anyhow::Result<Vec<Self::Stored>> {
         email_db_client::messages::scheduled::get::get_scheduled_db_messages_by_link_id(
-            self, link, offset, limit,
+            self.0, link, offset, limit,
         )
         .await
     }
@@ -470,7 +533,8 @@ impl email_core::scheduled::drafts::ScheduledDraftQueries for PgPool {
         &self,
         rows: Vec<Self::Stored>,
     ) -> anyhow::Result<Vec<email_types::service::message::Message>> {
-        email_db_client::messages::get::convert_db_messages_to_service_concurrent(self, rows).await
+        email_db_client::messages::get::convert_db_messages_to_service_concurrent(self.0, rows)
+            .await
     }
 }
 

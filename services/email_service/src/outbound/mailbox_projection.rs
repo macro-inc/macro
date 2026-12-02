@@ -9,10 +9,7 @@ use contacts::domain::{
 use email::domain::{
     events::EmailMacroEvent,
     invitation_extraction::InvitationExtractionRepository,
-    mailbox::{
-        DatabaseFailure, EffectFailure, MailboxError, MailboxKey, projection::*,
-        telemetry::defer_reason,
-    },
+    mailbox::{EffectFailure, MailboxError, MailboxKey, projection::*, telemetry::defer_reason},
     models::calendar_invitation::CalendarInvitation,
 };
 use email_db_client::attachments::provider::upload::ClaimedAttachment;
@@ -64,7 +61,7 @@ fn failed<E: std::fmt::Debug>(error: E) -> MailboxError {
 fn database_failed(error: &dyn std::fmt::Debug, cause: Option<&sqlx::Error>) -> MailboxError {
     tracing::warn!(?error, "mailbox projection effect deferred");
     cause.map_or(MailboxError::Persistence, |cause| {
-        MailboxError::database(DatabaseFailure::from(cause))
+        MailboxError::database(email::outbound::mailbox_pg::database_failure(cause))
     })
 }
 

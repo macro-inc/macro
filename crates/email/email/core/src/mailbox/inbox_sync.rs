@@ -34,7 +34,7 @@ use delete_message::delete_message;
 use email_types::gmail::inbox_sync::{InboxSyncOperation, InboxSyncPubsubMessage};
 use email_types::service::link::Link;
 use email_types::service::pubsub::{DetailedError, FailureReason, ProcessingError};
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use std::result;
 use update_labels::update_labels;
 

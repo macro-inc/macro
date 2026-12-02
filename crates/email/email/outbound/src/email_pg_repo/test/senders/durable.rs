@@ -37,9 +37,14 @@ async fn durable_send_freezes_the_authorized_alias_through_contact_sync(
     );
     // Provider synchronization may rewrite contacts while the send is queued.
     sqlx::query!("UPDATE email_contacts SET email_address = id::text || '@changed.example', name = 'Changed contact' WHERE link_id = $1", inbox_id()).execute(&pool).await?;
-    let claim = claim_delivery(&pool, inbox_id(), admitted.message_id.unwrap(), 300)
-        .await?
-        .unwrap();
+    let claim = claim_delivery(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        inbox_id(),
+        admitted.message_id.unwrap(),
+        300,
+    )
+    .await?
+    .unwrap();
     let content: PreparedSendContent = serde_json::from_value(claim.prepared_content.unwrap())?;
     assert_eq!(content.sender.email, "resident@example.com");
     assert_eq!(content.sender.name.as_deref(), Some("Property manager"));
@@ -51,7 +56,7 @@ async fn durable_send_freezes_the_authorized_alias_through_contact_sync(
     changed.message.sender_email = Some(EmailStr::try_from("user1@example.com".to_owned())?);
     assert!(matches!(
         service
-            .email_repo
+            .email_repo()
             .read_send_attempt(&actor(), inbox_id(), attempt, Some(&changed))
             .await,
         Err(EmailErr::SendAttemptConflict)

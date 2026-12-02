@@ -1,7 +1,7 @@
 //! Requests, outcomes and original connection error categories.
 
 use super::super::initialization::InitializationError;
-use calendar_events::domain::models::{CalendarGrantIntent, GoogleScopeSet};
+use calendar_events_core::models::{CalendarGrantIntent, GoogleScopeSet};
 use email_api_client_core::models::EmailApiError;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;

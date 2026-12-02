@@ -35,15 +35,15 @@ use crate::{
         EmailThreadMailProjectionService, EmailThreadMetadataService, EmailThreadPreviewService,
     },
 };
-use crm::domain::service::CrmService;
+use crm_core::service::CrmService;
 use email_thread_id::EmailThreadId;
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AccessLevel, EditAccessLevel, EntityAccessReceipt, EntityPermission, ViewAccessLevel,
 };
-use entity_access_management::domain::ports::EntityAccessManagementService;
+use entity_access_management_core::ports::EntityAccessManagementService;
 use entity_kind::EntityType;
 use frecency_core::ports::FrecencyQueryService;
-use macro_event_broker::{MacroEventBroker, NoopMacroEventBroker};
+use macro_event_broker_core::{MacroEventBroker, NoopMacroEventBroker};
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{PaginatedCursor, SimpleSortMethod};
 use std::collections::{HashMap, HashSet};
@@ -77,6 +77,72 @@ pub struct EmailServiceImpl<T, U, E, CS, Eam, B = NoopMacroEventBroker> {
     pub(crate) sender_provider: std::sync::Arc<dyn crate::senders::EmailSenderProvider>,
     pub(crate) shared_thread_replies:
         std::sync::Arc<dyn crate::shared_thread_replies::SharedThreadReplyAccess>,
+}
+
+/// Every part of an [`EmailServiceImpl`], so the adapter crates' tests can
+/// assemble one without the service's trait bounds.
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub struct EmailServiceParts<T, U, E, CS, Eam, B = NoopMacroEventBroker> {
+    pub email_repo: T,
+    pub frecency_service: U,
+    pub enqueuer: E,
+    pub crm_service: CS,
+    pub entity_access_management_service: Eam,
+    pub macro_event_broker: B,
+    pub sent_undo_delay_secs: u32,
+    pub sender_provider: std::sync::Arc<dyn crate::senders::EmailSenderProvider>,
+    pub shared_thread_replies:
+        std::sync::Arc<dyn crate::shared_thread_replies::SharedThreadReplyAccess>,
+}
+
+#[cfg(any(test, feature = "test-utils"))]
+impl<T, U, E, CS, Eam, B> From<EmailServiceParts<T, U, E, CS, Eam, B>>
+    for EmailServiceImpl<T, U, E, CS, Eam, B>
+{
+    fn from(parts: EmailServiceParts<T, U, E, CS, Eam, B>) -> Self {
+        Self {
+            email_repo: parts.email_repo,
+            frecency_service: parts.frecency_service,
+            enqueuer: parts.enqueuer,
+            crm_service: parts.crm_service,
+            entity_access_management_service: parts.entity_access_management_service,
+            macro_event_broker: parts.macro_event_broker,
+            sent_undo_delay_secs: parts.sent_undo_delay_secs,
+            sender_provider: parts.sender_provider,
+            shared_thread_replies: parts.shared_thread_replies,
+        }
+    }
+}
+
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+impl<T, U, E, CS, Eam, B> EmailServiceImpl<T, U, E, CS, Eam, B> {
+    /// The repository, for the adapter crates' tests.
+    pub fn email_repo(&self) -> &T {
+        &self.email_repo
+    }
+
+    /// Set how long a sent message stays undoable, for the adapter crates' tests.
+    pub fn set_sent_undo_delay_secs(&mut self, secs: u32) {
+        self.sent_undo_delay_secs = secs;
+    }
+
+    /// The same service with another enqueuer, for the adapter crates' tests.
+    pub fn with_enqueuer<E2>(self, enqueuer: E2) -> EmailServiceImpl<T, U, E2, CS, Eam, B> {
+        EmailServiceImpl {
+            email_repo: self.email_repo,
+            frecency_service: self.frecency_service,
+            enqueuer,
+            crm_service: self.crm_service,
+            entity_access_management_service: self.entity_access_management_service,
+            macro_event_broker: self.macro_event_broker,
+            sent_undo_delay_secs: self.sent_undo_delay_secs,
+            sender_provider: self.sender_provider,
+            shared_thread_replies: self.shared_thread_replies,
+        }
+    }
 }
 
 impl<T, U, E, CS, Eam> EmailServiceImpl<T, U, E, CS, Eam>

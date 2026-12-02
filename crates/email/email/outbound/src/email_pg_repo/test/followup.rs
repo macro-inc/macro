@@ -59,13 +59,13 @@ async fn outlook_followup_moves_the_thread_through_mailbox_commands(
         .set_followup_inbox(owner.clone(), OUTLOOK_RECEIVED, OUTLOOK_LINK, false, None)
         .await?;
     let archived = mailbox
-        .email_repo
+        .email_repo()
         .thread_by_id(OUTLOOK_RECEIVED)
         .await?
         .unwrap();
     assert!(!archived.inbox_visible);
     assert_eq!(
-        archive_operations(&mailbox.email_repo, OUTLOOK_RECEIVED).await?,
+        archive_operations(&mailbox.email_repo(), OUTLOOK_RECEIVED).await?,
         vec![(MailboxAction::Archived(true), true)]
     );
 
@@ -79,20 +79,20 @@ async fn outlook_followup_moves_the_thread_through_mailbox_commands(
         )
         .await?;
     let returned = mailbox
-        .email_repo
+        .email_repo()
         .thread_by_id(OUTLOOK_RECEIVED)
         .await?
         .unwrap();
     assert!(returned.inbox_visible);
     assert_eq!(
         mailbox
-            .email_repo
+            .email_repo()
             .followup_returned_at(OUTLOOK_RECEIVED, OUTLOOK_LINK)
             .await?,
         Some(returned_at)
     );
     assert_eq!(
-        archive_operations(&mailbox.email_repo, OUTLOOK_RECEIVED).await?,
+        archive_operations(&mailbox.email_repo(), OUTLOOK_RECEIVED).await?,
         vec![(MailboxAction::Archived(false), true)]
     );
     Ok(())
@@ -124,7 +124,7 @@ async fn outlook_followup_returns_a_sent_only_thread_to_the_inbox(
         )
         .await?;
     let returned = mailbox
-        .email_repo
+        .email_repo()
         .thread_by_id(OUTLOOK_SENT_ONLY)
         .await?
         .unwrap();
@@ -138,14 +138,14 @@ async fn outlook_followup_returns_a_sent_only_thread_to_the_inbox(
         .set_followup_inbox(owner, OUTLOOK_SENT_ONLY, OUTLOOK_LINK, false, None)
         .await?;
     let archived = mailbox
-        .email_repo
+        .email_repo()
         .thread_by_id(OUTLOOK_SENT_ONLY)
         .await?
         .unwrap();
     assert!(!archived.inbox_visible);
     assert_eq!(
         mailbox
-            .email_repo
+            .email_repo()
             .followup_returned_at(OUTLOOK_SENT_ONLY, OUTLOOK_LINK)
             .await?,
         None
@@ -172,7 +172,7 @@ async fn outlook_followup_is_unavailable_in_trash_or_junk(
         unavailable(&mailbox, &owner).await?,
         "synced into Deleted Items"
     );
-    assert_return_refused(&mailbox, &mailbox.email_repo, &owner).await?;
+    assert_return_refused(&mailbox, &mailbox.email_repo(), &owner).await?;
     sqlx::query!(
         r#"UPDATE email_messages SET mailbox_state = mailbox_state || '{"in_inbox":true,"in_trash":false}' WHERE thread_id = $1"#,
         OUTLOOK_RECEIVED
@@ -181,12 +181,12 @@ async fn outlook_followup_is_unavailable_in_trash_or_junk(
     .await?;
     assert!(!unavailable(&mailbox, &owner).await?);
 
-    queue(&mailbox.email_repo, &owner, MailboxAction::Junk(true)).await?;
+    queue(&mailbox.email_repo(), &owner, MailboxAction::Junk(true)).await?;
     assert!(
         unavailable(&mailbox, &owner).await?,
         "pending move to Junk Email"
     );
-    assert_return_refused(&mailbox, &mailbox.email_repo, &owner).await?;
+    assert_return_refused(&mailbox, &mailbox.email_repo(), &owner).await?;
     Ok(())
 }
 
@@ -208,7 +208,7 @@ async fn outlook_followup_ignores_a_category_named_trash(
     .execute(&pool)
     .await?;
     queue(
-        &mailbox.email_repo,
+        &mailbox.email_repo(),
         &owner,
         MailboxAction::Category {
             name: "TRASH".into(),
@@ -379,7 +379,10 @@ async fn followup_return_authorizes_the_thread_inbox_and_supports_sent_only(
         "must not invent an inbound message"
     );
     assert!(returned.reminder_returned_at.is_some());
-    let metadata = mailbox.email_repo.thread_metadata_by_ids(&[thread]).await?;
+    let metadata = mailbox
+        .email_repo()
+        .thread_metadata_by_ids(&[thread])
+        .await?;
     assert_eq!(metadata.len(), 1);
     assert_eq!(
         metadata[0].reminder_returned_at,
@@ -391,7 +394,7 @@ async fn followup_return_authorizes_the_thread_inbox_and_supports_sent_only(
         .await?;
     assert!(
         !mailbox
-            .email_repo
+            .email_repo()
             .thread_by_id(thread)
             .await?
             .unwrap()

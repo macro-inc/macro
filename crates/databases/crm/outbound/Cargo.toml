@@ -83,7 +83,7 @@ macro_event_broker = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
 messages = { workspace = true, default-features = true, features = ["ports"], optional = true }
 model_notifications = { workspace = true, optional = true }
-notification = { workspace = true, optional = true }
+notification = { workspace = true, optional = true, features = ["outbound"] }
 opentelemetry = { workspace = true, features = ["trace"], optional = true }
 permissions_types = { workspace = true }
 properties = { workspace = true, features = ["ports"] }

@@ -331,7 +331,7 @@ fn service(
     crm::domain::service::NoOpCrmService,
     (),
 > {
-    email_core::service::EmailServiceImpl {
+    email_core::service::EmailServiceImpl::from(email_core::service::EmailServiceParts {
         email_repo: EmailPgRepo::new(
             pool.clone(),
             std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(pool)),
@@ -346,7 +346,7 @@ fn service(
         shared_thread_replies: std::sync::Arc::new(
             email_core::shared_thread_replies::NoSharedThreadReplies,
         ),
-    }
+    })
 }
 
 #[sqlx::test(

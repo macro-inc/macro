@@ -56,16 +56,19 @@ impl InboxSyncDeleteTransaction for PgInboxSyncTransaction {
         message: &service::message::SimpleMessage,
     ) -> Result<MessageDeletion, Self::Err> {
         use email::domain::scheduled_delivery::deletion::MessageDeletion as StoredDeletion;
-        email::domain::scheduled_delivery::deletion::delete_message_with_tx(&mut *self.0, message)
-            .await
-            .map(|deletion| match deletion {
-                StoredDeletion::AlreadyDeleted => MessageDeletion::AlreadyDeleted,
-                StoredDeletion::Deferred => MessageDeletion::Deferred,
-                StoredDeletion::Deleted { deleted_thread } => {
-                    MessageDeletion::Deleted { deleted_thread }
-                }
-            })
-            .map_err(Into::into)
+        email::domain::scheduled_delivery::deletion::delete_message_with_tx(
+            &mut email::outbound::scheduled_delivery_pg::PgDeliveryTx(&mut *self.0),
+            message,
+        )
+        .await
+        .map(|deletion| match deletion {
+            StoredDeletion::AlreadyDeleted => MessageDeletion::AlreadyDeleted,
+            StoredDeletion::Deferred => MessageDeletion::Deferred,
+            StoredDeletion::Deleted { deleted_thread } => {
+                MessageDeletion::Deleted { deleted_thread }
+            }
+        })
+        .map_err(Into::into)
     }
 
     async fn cleanup_contacts(

@@ -1,5 +1,10 @@
 //! Part of `email`: the domain: models, ports and services. No I/O.
 
+// Not every feature set uses `test_visible!`.
+#[allow(unused_imports)]
+#[macro_use]
+extern crate test_visibility;
+
 /// Event-to-activity mappings for this domain.
 pub mod activity;
 #[cfg(feature = "calendar_invitations")]
@@ -83,10 +88,11 @@ pub mod backfill_jobs;
 #[cfg(feature = "mailbox")]
 pub mod crm_cleanup;
 
-/// Conversions into the Soup wire models.
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub mod telemetry_capture;
+
+/// Conversions from email models into their Soup wire shapes.
 pub mod soup;
-
-#[cfg(test)]
-pub(crate) mod telemetry_capture;
-
 pub mod trace_context;

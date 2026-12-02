@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 /// Maximum number of changed threads sent to the realtime pipeline per filter write.
 #[cfg(feature = "outbound")]
-pub(crate) const MAX_SENDER_FILTER_THREAD_UPDATES: usize = 250;
+pub const MAX_SENDER_FILTER_THREAD_UPDATES: usize = 250;
 
 /// Outcome of a sender filter write and coverage of its realtime publication.
 #[derive(Debug)]
@@ -27,7 +27,8 @@ pub struct EmailFilterChange<T> {
 
 #[cfg(feature = "outbound")]
 impl<T> EmailFilterChange<T> {
-    pub(crate) fn new(result: T, mut changed_thread_ids: Vec<Uuid>) -> Self {
+    /// The change, capping the threads published at [`MAX_SENDER_FILTER_THREAD_UPDATES`].
+    pub fn new(result: T, mut changed_thread_ids: Vec<Uuid>) -> Self {
         let truncated = changed_thread_ids.len() > MAX_SENDER_FILTER_THREAD_UPDATES;
         changed_thread_ids.truncate(MAX_SENDER_FILTER_THREAD_UPDATES);
         Self {

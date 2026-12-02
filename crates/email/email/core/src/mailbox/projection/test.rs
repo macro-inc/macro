@@ -129,7 +129,7 @@ fn notification_retry_preserves_ids_and_staff_push_policy() {
 
 #[test]
 fn user_category_keeps_its_event_type_and_publication_identity() {
-    use macro_event_broker::MacroEvent;
+    use macro_event_broker_core::MacroEvent;
     let context = context();
     let id = Uuid::now_v7();
     let action = crate::models::mailbox_action::MailboxAction::Category {
@@ -152,7 +152,7 @@ fn user_category_keeps_its_event_type_and_publication_identity() {
 
 #[tokio::test]
 async fn persisted_projection_restores_invocation_when_publishing_later() {
-    use macro_event_broker::MacroEvent;
+    use macro_event_broker_core::MacroEvent;
     let context = context();
     let id = Uuid::now_v7();
     let event: ProjectionEvent = serde_json::from_value(serde_json::json!({
@@ -249,11 +249,13 @@ impl MailboxProjectionRepository for OneEvent {
 }
 
 #[derive(Default, Clone)]
-struct Published(std::sync::Arc<std::sync::Mutex<Vec<macro_event_broker::Event<EmailTopicEvent>>>>);
+struct Published(
+    std::sync::Arc<std::sync::Mutex<Vec<macro_event_broker_core::Event<EmailTopicEvent>>>>,
+);
 
 impl MailboxProjectionEffects for Published {
     async fn publish(&self, event: EmailMacroEvent) -> Result<(), MailboxError> {
-        use macro_event_broker::MacroEvent;
+        use macro_event_broker_core::MacroEvent;
         self.0.lock().unwrap().push(event.event().clone());
         Ok(())
     }
@@ -288,7 +290,7 @@ async fn gains(
     event: serde_json::Value,
     context: ProjectionContext,
     current_generation: bool,
-) -> Vec<(macro_event_broker::Event<EmailTopicEvent>, Vec<Uuid>)> {
+) -> Vec<(macro_event_broker_core::Event<EmailTopicEvent>, Vec<Uuid>)> {
     let published = Published::default();
     let repository = OneEvent {
         event: std::sync::Mutex::new(Some(serde_json::from_value(event).unwrap())),

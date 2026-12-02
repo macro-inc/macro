@@ -1,6 +1,6 @@
-use entity_access::domain::models::EntityAccessReceipt;
-use entity_access::domain::models::MemberTeamRole;
-use entity_access::domain::models::ViewAccessLevel;
+use entity_access_core::models::EntityAccessReceipt;
+use entity_access_core::models::MemberTeamRole;
+use entity_access_core::models::ViewAccessLevel;
 
 use crate::{
     models::{
@@ -66,9 +66,10 @@ where
     T: EmailRepo,
     U: FrecencyQueryService,
     E: crate::ports::EmailMessageEnqueuer,
-    CS: crm::domain::service::CrmService,
+    CS: crm_core::service::CrmService,
     anyhow::Error: From<T::Err>,
 {
+    test_visible! {
     #[tracing::instrument(err, skip(self, req))]
     pub(crate) async fn get_email_thread_previews_impl(
         &self,
@@ -178,7 +179,9 @@ where
             .into_page();
         Ok(continued(page, continue_below, limit as usize, sort_method))
     }
+    }
 
+    test_visible! {
     /// Hydrate the Soup preview of each receipt-authorized thread. The
     /// receipts settled who may read the threads; the preview query only
     /// renders them, scoped to the inboxes that own them.
@@ -203,7 +206,9 @@ where
             .collect();
         self.thread_previews_by_id(viewer, threads).await
     }
+    }
 
+    test_visible! {
     /// The preview of one thread in the caller's own or delegated inboxes,
     /// fresh from this service's pool. Ownership is checked here, never by
     /// the caller.
@@ -226,6 +231,7 @@ where
             .await?
             .into_iter()
             .next())
+    }
     }
 
     /// Render already-authorized `(thread, inbox)` pairs, each in the view of
@@ -349,14 +355,14 @@ where
             item_filters::ast::CrmScope::Addresses(a) => (&[], a.as_slice()),
         };
 
-        let access = crm::domain::auth::CrmTeamReceipt::from_team_receipt(receipt.clone())
+        let access = crm_core::auth::CrmTeamReceipt::from_team_receipt(receipt.clone())
             .map_err(|_| EmailErr::Unauthorized)?;
         let precheck = self
             .crm_service
             .crm_scope_precheck(&access, domains, addresses)
             .await
             .map_err(|error| match error {
-                crm::domain::model::CrmError::AccessDenied => EmailErr::Unauthorized,
+                crm_core::model::CrmError::AccessDenied => EmailErr::Unauthorized,
                 error => EmailErr::RepoErr(anyhow::anyhow!("crm precheck failed: {error}")),
             })?;
 

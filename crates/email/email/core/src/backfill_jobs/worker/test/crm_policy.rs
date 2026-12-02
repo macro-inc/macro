@@ -1,5 +1,5 @@
 use super::*;
-use ::crm::domain::{email_policy_work::*, email_privacy::EmailContributionMailbox};
+use ::crm_core::{email_policy_work::*, email_privacy::EmailContributionMailbox};
 
 fn request() -> PopulateCrmPolicyPayload {
     PopulateCrmPolicyPayload {

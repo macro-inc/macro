@@ -221,7 +221,7 @@ pub fn build_bot_tool_context(
 pub type ToolUserEmailService = EmailServiceImpl<
     EmailPgRepo,
     ToolFrecencyService,
-    sqs_client::SQS,
+    email::outbound::sqs_enqueuer::SqsEmailEnqueuer,
     ToolCrmService,
     ToolEamService,
     ToolEventBroker,

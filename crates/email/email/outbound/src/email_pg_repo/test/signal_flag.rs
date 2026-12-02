@@ -94,7 +94,7 @@ async fn filter_changes_publish_bounded_reindex_batches(
     let owner = MacroUserIdStr::try_from_email("sigflag_email@example.com")?;
     let thread = Uuid::parse_str(THREAD_PLAIN_SIGNAL)?;
     let link = service
-        .email_repo
+        .email_repo()
         .owned_link_for_thread(thread, owner)
         .await?
         .expect("fixture inbox");

@@ -1,7 +1,7 @@
 //! Capabilities used by physical link deletion, preserving the existing leaf errors.
 
 use super::super::purge::{LinkPurgeRepository, LinkPurgeService, PurgePacing, PurgeSummary};
-use crm::domain::{model::CrmError, service::CrmService};
+use crm_core::{model::CrmError, service::CrmService};
 use email_api_client_core::models::EmailApiError;
 use email_types::service::{cache::TokenCacheKey, link::Link};
 use macro_user_id::user_id::MacroUserIdStr;

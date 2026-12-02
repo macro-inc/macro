@@ -1,12 +1,12 @@
 //! Saved calendar invitation use cases with their dependencies composed once.
 
 use super::invitation_resolution::InvitationSnapshotRepository;
-use calendar_events::domain::{
+use calendar_events_core::{
     invitations::{CalendarInvitationService, InvitationResolution},
     models::CalendarEvent,
     ports::{CalendarMutationError, CalendarSnapshotImporter},
 };
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use rootcause::Report;
 use std::{collections::HashMap, sync::Arc};
 use uuid::Uuid;

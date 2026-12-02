@@ -1,5 +1,5 @@
 use super::*;
-use calendar_events::domain::models::{AppliedGoogleGrant, CalendarGrantIntent};
+use calendar_events_core::models::{AppliedGoogleGrant, CalendarGrantIntent};
 use email_types::service::link::Link;
 use uuid::Uuid;
 

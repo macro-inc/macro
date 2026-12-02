@@ -1,5 +1,5 @@
 use super::*;
-use ::crm::domain::model::CrmError;
+use ::crm_core::model::CrmError;
 use email_types::service::{backfill::PopulateCrmPolicyPayload, pubsub::FailureReason};
 
 /// No child fan-out: completing a page means every contact effect is durable.

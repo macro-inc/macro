@@ -6,7 +6,7 @@ use crate::{
     },
     ports::{EmailRepo, RecipientsByMessageId},
 };
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AccessLevel, EntityAccessReceipt, EntityPermission, EntityType, ViewAccessLevel,
 };
 use frecency_core::ports::FrecencyQueryService;
@@ -30,9 +30,10 @@ where
     T: EmailRepo,
     U: FrecencyQueryService,
     E: crate::ports::EmailMessageEnqueuer,
-    CS: crm::domain::service::CrmService,
+    CS: crm_core::service::CrmService,
     anyhow::Error: From<T::Err>,
 {
+    test_visible! {
     /// An entity share grants access to that entity only. Following a retained
     /// thread's alias requires independent access to its entire inbox.
     pub(crate) async fn resolve_thread_read_id_impl(
@@ -52,6 +53,7 @@ where
             .await
             .map_err(anyhow::Error::from)?
             .unwrap_or(thread_id))
+    }
     }
 
     /// Fetch thread row, paginated messages, and their core sub-resources
@@ -279,6 +281,7 @@ where
             .collect())
     }
 
+    test_visible! {
     #[tracing::instrument(err, skip(self, receipt))]
     pub(crate) async fn get_thread_with_messages_impl(
         &self,
@@ -304,7 +307,9 @@ where
 
         Ok(Some(thread_from_row(thread_row, messages)))
     }
+    }
 
+    test_visible! {
     #[tracing::instrument(err, skip(self, receipt))]
     pub(crate) async fn get_thread_parsed_impl(
         &self,
@@ -357,6 +362,7 @@ where
             labels,
         }))
     }
+    }
 
     /// Fetch canonical metadata for authorized email threads in one repository batch.
     pub(crate) async fn get_email_thread_metadata_impl(
@@ -401,6 +407,7 @@ where
             .collect())
     }
 
+    test_visible! {
     /// Fetch the newest non-draft content message for each authorized thread in one
     /// repository batch, then assemble senders, recipients, and labels in bulk.
     pub(crate) async fn get_latest_messages_parsed_impl(
@@ -456,7 +463,9 @@ where
             })
             .collect())
     }
+    }
 
+    test_visible! {
     /// Fetch and fully hydrate the newest non-draft content message for each
     /// authorized thread.
     pub(crate) async fn get_latest_messages_full_impl(
@@ -503,6 +512,7 @@ where
             .into_iter()
             .map(|message| (message.thread_db_id, message))
             .collect())
+    }
     }
 }
 

@@ -3,14 +3,14 @@ use super::{
     invitation_resolution::InvitationSnapshotRepository,
     models::calendar_invitation::{CalendarInvitation, InvitationDateTime, InvitationMethod},
 };
-use calendar_events::domain::{
+use calendar_events_core::{
     ics::EventSnapshot,
     invitations::MAX_INVITATION_BATCH,
     models::{CalendarEvent, EventTime},
     ports::{CalendarMutationError, CalendarSnapshotImporter},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use uuid::Uuid;
 
 /// Add a shared event saved from one of an authorized thread's messages to

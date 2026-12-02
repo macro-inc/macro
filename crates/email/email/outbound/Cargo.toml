@@ -99,8 +99,8 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+email_core = { workspace = true, default-features = false, features = ["test-utils"] }
 async-trait = { workspace = true }
-attachment = { workspace = true }
 base64 = { workspace = true }
 crm = { workspace = true, default-features = true, features = ["outbound"] }
 email_api_client_core = { workspace = true, features = ["ports"] }

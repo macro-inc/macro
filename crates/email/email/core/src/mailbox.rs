@@ -1014,7 +1014,7 @@ const IMPORT_PACE_SECONDS: u32 = 10;
 /// rounds that read the import's first two pages stay ahead of the ones
 /// `IMPORT_QUEUED_AHEAD` paced behind them on every later trip, so without
 /// this an Archive or Deleted Items folder imports before the Inbox.
-pub(crate) fn import_round_lead_seconds(role: FolderRole) -> u32 {
+pub fn import_round_lead_seconds(role: FolderRole) -> u32 {
     match role {
         FolderRole::Inbox => 2,
         FolderRole::Sent => 1,

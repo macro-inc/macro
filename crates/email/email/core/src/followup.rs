@@ -81,8 +81,8 @@ pub trait EmailFollowupMailbox: Send + Sync + 'static {
         &self,
         user: MacroUserIdStr<'static>,
         receipts: Vec<
-            entity_access::domain::models::EntityAccessReceipt<
-                entity_access::domain::models::ViewAccessLevel,
+            entity_access_core::models::EntityAccessReceipt<
+                entity_access_core::models::ViewAccessLevel,
             >,
         >,
         filters: &ReminderThreadFilter,

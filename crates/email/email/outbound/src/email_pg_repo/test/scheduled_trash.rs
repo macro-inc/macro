@@ -16,17 +16,35 @@ fn identity() -> (Uuid, Uuid) {
 
 async fn claim(pool: &Pool<Postgres>) -> anyhow::Result<DeliveryClaim> {
     let (link, message) = identity();
-    Ok(claim_delivery(pool, link, message, 300)
-        .await?
-        .expect("fixture has a due scheduled draft"))
+    Ok(claim_delivery(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(pool),
+        link,
+        message,
+        300,
+    )
+    .await?
+    .expect("fixture has a due scheduled draft"))
 }
 
 async fn preserve_submission(pool: Pool<Postgres>, unconfirmed: bool) -> anyhow::Result<()> {
     let (link, message) = identity();
     let claim = claim(&pool).await?;
-    assert!(begin_submission(&pool, &claim, 300).await?);
+    assert!(
+        begin_submission(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            300
+        )
+        .await?
+    );
     if unconfirmed {
-        pause_delivery(&pool, &claim, true, 300).await?;
+        pause_delivery(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            true,
+            300,
+        )
+        .await?;
     }
     let repo = EmailPgRepo::new(
         pool.clone(),
@@ -41,7 +59,13 @@ async fn preserve_submission(pool: Pool<Postgres>, unconfirmed: bool) -> anyhow:
     );
     assert!(get_scheduled_message(&pool, link, message).await?.is_some());
     let mut tx = pool.begin().await?;
-    assert!(complete_delivery(&mut *tx, &claim).await?);
+    assert!(
+        complete_delivery(
+            &mut crate::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
+            &claim
+        )
+        .await?
+    );
     tx.commit().await?;
     Ok(())
 }
@@ -80,7 +104,14 @@ async fn trash_revokes_preparation_before_submission(pool: Pool<Postgres>) -> an
             .await?,
         vec![message]
     );
-    assert!(!begin_submission(&pool, &claim, 300).await?);
+    assert!(
+        !begin_submission(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            300
+        )
+        .await?
+    );
     Ok(())
 }
 
@@ -91,7 +122,12 @@ async fn trash_revokes_preparation_before_submission(pool: Pool<Postgres>) -> an
 async fn trash_revokes_backed_off_preparation(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let (link, message) = identity();
     let claim = claim(&pool).await?;
-    release_preparation(&pool, &claim, 300).await?;
+    release_preparation(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        &claim,
+        300,
+    )
+    .await?;
     let repo = EmailPgRepo::new(
         pool.clone(),
         std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
@@ -103,7 +139,14 @@ async fn trash_revokes_backed_off_preparation(pool: Pool<Postgres>) -> anyhow::R
             .await?,
         vec![message]
     );
-    assert!(!begin_submission(&pool, &claim, 300).await?);
+    assert!(
+        !begin_submission(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            300
+        )
+        .await?
+    );
     Ok(())
 }
 
@@ -140,8 +183,21 @@ async fn trash_preserves_ambiguous_legacy_claim(pool: Pool<Postgres>) -> anyhow:
 async fn trash_cancels_definitively_failed_delivery(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let (link, message) = identity();
     let claim = claim(&pool).await?;
-    assert!(begin_submission(&pool, &claim, 300).await?);
-    pause_delivery(&pool, &claim, false, 300).await?;
+    assert!(
+        begin_submission(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            300
+        )
+        .await?
+    );
+    pause_delivery(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        &claim,
+        false,
+        300,
+    )
+    .await?;
     let repo = EmailPgRepo::new(
         pool.clone(),
         std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
@@ -170,9 +226,10 @@ async fn trash_racing_submission_has_one_winner(pool: Pool<Postgres>) -> anyhow:
         )),
     );
     let messages = [message];
+    let store = crate::scheduled_delivery_pg::PgDeliveryStore(&pool);
     let (deleted, submitted) = tokio::join!(
         repo.delete_scheduled_messages_batch(&messages, link),
-        begin_submission(&pool, &claim, 300)
+        begin_submission(&store, &claim, 300)
     );
     let deleted = deleted?;
     assert_eq!(deleted.is_empty(), submitted?);

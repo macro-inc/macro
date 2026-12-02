@@ -21,7 +21,7 @@ pub enum EmailErr {
     /// Live selected-rule expansion could not be completed within its budget.
     #[cfg(feature = "ports")]
     #[error(transparent)]
-    EmailRuleLimitExceeded(#[from] crm::domain::email_rule_discovery::EmailRuleLimitExceeded),
+    EmailRuleLimitExceeded(#[from] crm_core::email_rule_discovery::EmailRuleLimitExceeded),
     /// A repository/infrastructure error.
     #[error(transparent)]
     RepoErr(#[from] anyhow::Error),

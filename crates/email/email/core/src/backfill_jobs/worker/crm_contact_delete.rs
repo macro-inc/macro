@@ -13,7 +13,7 @@ use email_types::service::{
 /// then `crm_contacts` if no other sources remain, then `crm_companies`
 /// (with `crm_domains` falling out via FK cascade) if no other contacts
 /// remain. See
-/// [`crm::domain::companies_repo::CompaniesRepository::depopulate_contact`].
+/// [`crm_core::companies_repo::CompaniesRepository::depopulate_contact`].
 ///
 /// Pre-check: before invoking the CRM cascade we verify via
 /// the stored-message lookup that

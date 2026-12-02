@@ -75,7 +75,7 @@ impl PgMailboxSync {
 }
 
 fn db_error(error: sqlx::Error) -> MailboxError {
-    MailboxError::database(DatabaseFailure::from(&error))
+    MailboxError::database(database_failure(&error))
 }
 
 /// For `email_db_client` calls, which wrap their `sqlx` errors in `anyhow`.
@@ -84,13 +84,13 @@ fn wrapped_db_error(error: anyhow::Error) -> MailboxError {
         .chain()
         .find_map(|cause| cause.downcast_ref::<sqlx::Error>())
         .map_or(MailboxError::Persistence, |error| {
-            MailboxError::database(DatabaseFailure::from(error))
+            MailboxError::database(database_failure(error))
         })
 }
 
 /// Lets any adapter keep a database error's SQLSTATE without its message.
-impl From<&sqlx::Error> for DatabaseFailure {
-    fn from(error: &sqlx::Error) -> Self {
+pub fn database_failure(error: &sqlx::Error) -> DatabaseFailure {
+    {
         match error {
             sqlx::Error::Database(error) => error.code().map_or(DatabaseFailure::Other, |code| {
                 DatabaseFailure::Sqlstate(code.into_owned())

@@ -1,7 +1,7 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{Duration, Utc};
 use frecency_core::ports::FrecencyQueryService;
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::time::Instant;
 use uuid::Uuid;
@@ -24,7 +24,7 @@ where
     T: EmailRepo + EmailSendRepo,
     U: FrecencyQueryService,
     E: EmailMessageEnqueuer,
-    CS: crm::domain::service::CrmService,
+    CS: crm_core::service::CrmService,
     Eam: Send + Sync,
     B: MacroEventBroker,
     anyhow::Error: From<T::Err> + From<E::Err>,
@@ -336,7 +336,7 @@ where
     T: EmailRepo + EmailSendRepo,
     U: FrecencyQueryService,
     E: EmailMessageEnqueuer,
-    CS: crm::domain::service::CrmService,
+    CS: crm_core::service::CrmService,
     anyhow::Error: From<T::Err>,
 {
     async fn hydrate_send_attempt(

@@ -6,7 +6,7 @@ pub mod drafts;
 
 pub use super::service::signature::SignaturePreparation;
 use chrono::{DateTime, Utc};
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
@@ -145,7 +145,7 @@ where
     }
 }
 
-pub(crate) fn validate_schedule_change(
+pub fn validate_schedule_change(
     change: ScheduleChange,
     now: DateTime<Utc>,
 ) -> Result<(), EmailErr> {

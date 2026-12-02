@@ -68,7 +68,7 @@ impl<R: InboxCatalogRepository> InboxCatalogService<R> {
                 );
                 let has_calendar = match facts.link.provider {
                     UserProvider::Gmail => {
-                        calendar_events::domain::models::GoogleScopeSet::from_scopes(
+                        calendar_events_core::models::GoogleScopeSet::from_scopes(
                             facts.granted_scopes.clone(),
                         )
                         .has_calendar_capability()

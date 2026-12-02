@@ -14,7 +14,7 @@ impl MailboxCredentialHealthRepository for PgMailboxSync {
         let failed = |error: sqlx::Error| TokenError::Transient {
             message: format!(
                 "could not persist mailbox health: {}",
-                DatabaseFailure::from(&error)
+                super::database_failure(&error)
             ),
         };
         // Nearly every token fetch reports the health already stored. Reading

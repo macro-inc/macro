@@ -23,7 +23,7 @@ where
     T: EmailRepo,
     U: FrecencyQueryService,
     E: crate::ports::EmailMessageEnqueuer,
-    CS: crm::domain::service::CrmService,
+    CS: crm_core::service::CrmService,
     anyhow::Error: From<T::Err>,
 {
     pub(crate) async fn message_operation_status_impl(
@@ -84,6 +84,7 @@ where
             .await
     }
 
+    test_visible! {
     #[tracing::instrument(err, skip(self, link, accessible_inboxes, input))]
     pub(crate) async fn create_draft_impl(
         &self,
@@ -97,7 +98,9 @@ where
         self.prepare_and_insert_db_message(link, accessible_inboxes, input, true)
             .await
     }
+    }
 
+    test_visible! {
     #[tracing::instrument(err, skip(self, macro_id, input))]
     pub(crate) async fn save_draft_for_user_impl(
         &self,
@@ -168,6 +171,7 @@ where
             draft,
             link,
         })
+    }
     }
 
     /// Resolve the user-scoped save's client handles into server IDs.
@@ -240,6 +244,7 @@ where
         Ok(())
     }
 
+    test_visible! {
     #[tracing::instrument(err, skip(self, macro_id))]
     pub(crate) async fn delete_draft_for_user_impl(
         &self,
@@ -356,6 +361,7 @@ where
             deleted: true,
             thread_deleted: deletion.thread_deleted,
         })
+    }
     }
 
     /// Shared pipeline for creating a draft or a sent message.

@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
+use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
 use frecency_core::models::AggregateFrecency;
 use item_filters::ast::{CrmScope, LiteralTree, email::EmailLiteral};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -97,7 +97,6 @@ impl FromStr for PreviewView {
 }
 
 #[derive(Debug, Clone)]
-#[non_exhaustive]
 pub struct EmailThreadPreview {
     pub id: Uuid,
     pub provider_id: Option<String>,

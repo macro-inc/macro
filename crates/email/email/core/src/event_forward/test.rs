@@ -1,7 +1,7 @@
 use super::*;
 use crate::models::{Link, ResolvedSendingInbox, UserProvider};
-use calendar_events::domain::ics::CalendarEventForwardKind;
-use calendar_events::domain::ics::{CalendarEventForward, CalendarEventIcs};
+use calendar_events_core::ics::CalendarEventForwardKind;
+use calendar_events_core::ics::{CalendarEventForward, CalendarEventIcs};
 use rootcause::Report;
 use std::sync::Mutex;
 

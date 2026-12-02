@@ -22,9 +22,14 @@ async fn admit_and_claim(pool: &Pool<Postgres>) -> anyhow::Result<(SendAttemptId
     )
     .admit_send(&actor(), link(), attempt, input)
     .await?;
-    let claim = claim_delivery(pool, link(), message(), 300)
-        .await?
-        .expect("due send must be claimable");
+    let claim = claim_delivery(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(pool),
+        link(),
+        message(),
+        300,
+    )
+    .await?
+    .expect("due send must be claimable");
     Ok((attempt, claim))
 }
 
@@ -52,7 +57,12 @@ async fn active_backed_off_and_expired_preparation_can_be_cancelled(
     for backoff in [None, Some(false), Some(true)] {
         let (attempt, claim) = admit_and_claim(&pool).await?;
         if let Some(expired) = backoff {
-            release_preparation(&pool, &claim, 300).await?;
+            release_preparation(
+                &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+                &claim,
+                300,
+            )
+            .await?;
             if expired {
                 expire(&pool).await?;
             }
@@ -69,9 +79,27 @@ async fn active_backed_off_and_expired_preparation_can_be_cancelled(
             repo.cancel_send(&actor(), link(), attempt).await?.status,
             SendAttemptStatus::Cancelled
         );
-        assert!(!begin_submission(&pool, &claim, 300).await?);
-        release_preparation(&pool, &claim, 300).await?;
-        pause_delivery(&pool, &claim, true, 300).await?;
+        assert!(
+            !begin_submission(
+                &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+                &claim,
+                300
+            )
+            .await?
+        );
+        release_preparation(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            300,
+        )
+        .await?;
+        pause_delivery(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            true,
+            300,
+        )
+        .await?;
         let restored = sqlx::query!(
             "SELECT is_draft, body_text FROM email_messages WHERE id = $1",
             message(),
@@ -81,15 +109,27 @@ async fn active_backed_off_and_expired_preparation_can_be_cancelled(
         assert!(restored.is_draft);
         assert_eq!(restored.body_text.as_deref(), Some("Editable body"));
         assert!(
-            claim_delivery(&pool, link(), message(), 300)
-                .await?
-                .is_none()
+            claim_delivery(
+                &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+                link(),
+                message(),
+                300
+            )
+            .await?
+            .is_none()
         );
 
         // Reusing the draft creates a different delivery authority. The cancelled
         // worker must not revive itself against the replacement schedule.
         let (replacement, next_claim) = admit_and_claim(&pool).await?;
-        assert!(!begin_submission(&pool, &claim, 300).await?);
+        assert!(
+            !begin_submission(
+                &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+                &claim,
+                300
+            )
+            .await?
+        );
         assert_ne!(claim.token, next_claim.token);
         repo.cancel_send(&actor(), link(), replacement).await?;
     }
@@ -111,7 +151,12 @@ async fn schedule_cancellation_fences_managed_preparation_during_backoff(
     );
     for expired in [false, true] {
         let (attempt, claim) = admit_and_claim(&pool).await?;
-        release_preparation(&pool, &claim, 300).await?;
+        release_preparation(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            300,
+        )
+        .await?;
         if expired {
             expire(&pool).await?;
         }
@@ -133,7 +178,14 @@ async fn schedule_cancellation_fences_managed_preparation_during_backoff(
                 .is_err()
         );
         repo.cancel_send(&actor(), link(), attempt).await?;
-        assert!(!begin_submission(&pool, &claim, 300).await?);
+        assert!(
+            !begin_submission(
+                &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+                &claim,
+                300
+            )
+            .await?
+        );
         assert_eq!(
             repo.read_send_attempt(&actor(), link(), attempt, None)
                 .await?
@@ -159,7 +211,14 @@ async fn submitted_delivery_remains_locked_after_lease_expiry(
         )),
     );
     let (attempt, claim) = admit_and_claim(&pool).await?;
-    assert!(begin_submission(&pool, &claim, 300).await?);
+    assert!(
+        begin_submission(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            300
+        )
+        .await?
+    );
     expire(&pool).await?;
     assert_eq!(
         repo.cancel_send(&actor(), link(), attempt).await?.status,
@@ -170,11 +229,22 @@ async fn submitted_delivery_remains_locked_after_lease_expiry(
             .await,
         Err(EmailErr::MessageDeliveryConflict(_))
     ));
-    let recovered = claim_delivery(&pool, link(), message(), 300)
-        .await?
-        .unwrap();
+    let recovered = claim_delivery(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        link(),
+        message(),
+        300,
+    )
+    .await?
+    .unwrap();
     assert!(recovered.requires_reconciliation);
-    pause_delivery(&pool, &recovered, true, 300).await?;
+    pause_delivery(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        &recovered,
+        true,
+        300,
+    )
+    .await?;
     assert_eq!(
         repo.cancel_send(&actor(), link(), attempt).await?.status,
         SendAttemptStatus::DeliveryUnconfirmed
@@ -233,15 +303,22 @@ async fn cancellation_and_submission_race_has_exactly_one_winner(
     for _ in 0..12 {
         let (attempt, claim) = admit_and_claim(&pool).await?;
         let caller = actor();
+        let store = crate::scheduled_delivery_pg::PgDeliveryStore(&pool);
         let (cancelled, submitted) = tokio::join!(
             repo.cancel_send(&caller, link(), attempt),
-            begin_submission(&pool, &claim, 300),
+            begin_submission(&store, &claim, 300),
         );
         let cancelled = cancelled?;
         if submitted? {
             assert_eq!(cancelled.status, SendAttemptStatus::Sending);
             // A definite provider rejection makes another attempt safe.
-            pause_delivery(&pool, &claim, false, 300).await?;
+            pause_delivery(
+                &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+                &claim,
+                false,
+                300,
+            )
+            .await?;
             repo.cancel_send(&caller, link(), attempt).await?;
         } else {
             assert_eq!(cancelled.status, SendAttemptStatus::Cancelled);

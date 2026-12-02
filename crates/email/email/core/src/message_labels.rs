@@ -4,7 +4,7 @@ use super::events::{EmailEventOrigin, EmailMacroEvent, LabelRef};
 use super::models::UserProvider;
 use super::models::mailbox_action::{MailboxAction, MailboxActionMessage, MailboxActionTarget};
 use super::ports::EmailMessageEnqueuer;
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 

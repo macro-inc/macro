@@ -29,7 +29,7 @@ fn service(
     NoOpCrmService,
     (),
 > {
-    EmailServiceImpl {
+    EmailServiceImpl::from(email_core::service::EmailServiceParts {
         email_repo: EmailPgRepo::new(
             pool.clone(),
             std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
@@ -46,7 +46,7 @@ fn service(
         shared_thread_replies: std::sync::Arc::new(
             email_core::shared_thread_replies::NoSharedThreadReplies,
         ),
-    }
+    })
 }
 
 fn caller() -> MacroUserIdStr<'static> {

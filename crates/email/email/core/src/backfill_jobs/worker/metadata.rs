@@ -6,7 +6,7 @@ use email_types::service::{
     link,
     pubsub::{DetailedError, FailureReason, ProcessingError},
 };
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 
 /// This step is invoked by BackfillMessage once all messages in a thread have been backfilled.
 /// Updates the thread metadata in the database, the replying_to_id values of its messages, and

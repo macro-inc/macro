@@ -673,7 +673,7 @@ async fn a_mid_request_import_cannot_outgrow_the_sparse_probe(
         assert!(count > 0 && count <= TeamReadTuning::DEFAULT.superset_limit);
         // A second connection commits more recipient hits than the sparse cap.
         let written = sqlx::query_file!(
-            "src/outbound/email_pg_repo/dynamic/query/team_scope/test/import_after_probe.sql",
+            "src/email_pg_repo/dynamic/query/team_scope/test/import_after_probe.sql",
             gamma_link(0),
         )
         .execute(&pool)

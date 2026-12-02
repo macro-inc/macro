@@ -11,7 +11,7 @@ use crate::models::{
     UserProvider,
 };
 use email_thread_id::EmailThreadId;
-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
+use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{PaginatedCursor, SimpleSortMethod};
 use std::collections::HashMap;

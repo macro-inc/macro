@@ -7,7 +7,7 @@ use tracing::span::{Attributes, Id, Record};
 use tracing_subscriber::layer::{Context, SubscriberExt};
 use tracing_subscriber::registry::LookupSpan;
 
-pub(crate) type Fields = HashMap<&'static str, String>;
+pub type Fields = HashMap<&'static str, String>;
 
 #[derive(Default)]
 struct Values(Fields);
@@ -29,10 +29,10 @@ struct Captured {
 
 /// Install with [`Telemetry::install`] for the current thread.
 #[derive(Clone, Default)]
-pub(crate) struct Telemetry(Arc<Mutex<Captured>>);
+pub struct Telemetry(Arc<Mutex<Captured>>);
 
 impl Telemetry {
-    pub(crate) fn install(&self) -> tracing::subscriber::DefaultGuard {
+    pub fn install(&self) -> tracing::subscriber::DefaultGuard {
         let guard =
             tracing::subscriber::set_default(tracing_subscriber::registry().with(self.clone()));
         // A callsite another test thread registered while this subscriber was
@@ -42,7 +42,7 @@ impl Telemetry {
     }
 
     /// Closed spans with this name, oldest first.
-    pub(crate) fn spans(&self, name: &str) -> Vec<Fields> {
+    pub fn spans(&self, name: &str) -> Vec<Fields> {
         let captured = self.0.lock().unwrap();
         captured
             .spans
@@ -53,12 +53,12 @@ impl Telemetry {
     }
 
     /// Every closed span with its name, oldest first.
-    pub(crate) fn all_spans(&self) -> Vec<(&'static str, Fields)> {
+    pub fn all_spans(&self) -> Vec<(&'static str, Fields)> {
         self.0.lock().unwrap().spans.clone()
     }
 
     /// Events whose message is `message`, with their level.
-    pub(crate) fn events(&self, message: &str) -> Vec<(tracing::Level, Fields)> {
+    pub fn events(&self, message: &str) -> Vec<(tracing::Level, Fields)> {
         let captured = self.0.lock().unwrap();
         captured
             .events

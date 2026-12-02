@@ -1,6 +1,6 @@
 use super::*;
 use crate::mailbox::initialization::{InitializationError, InitializeMailbox};
-use calendar_events::domain::models::{AppliedGoogleGrant, CalendarGrantIntent};
+use calendar_events_core::models::{AppliedGoogleGrant, CalendarGrantIntent};
 use email_api_client_core::models::{AccessToken, EmailApiError};
 use email_types::service::link::{Link, UserProvider};
 use macro_user_id::{email::EmailStr, user_id::MacroUserIdStr};

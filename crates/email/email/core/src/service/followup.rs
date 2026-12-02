@@ -8,7 +8,7 @@ use crate::{
     ports::{EmailMessageEnqueuer, EmailRepo},
 };
 use frecency_core::ports::FrecencyQueryService;
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 
 use super::EmailServiceImpl;
 
@@ -17,7 +17,7 @@ where
     T: EmailRepo + EmailFollowupRepo,
     U: FrecencyQueryService,
     E: EmailMessageEnqueuer,
-    CS: crm::domain::service::CrmService,
+    CS: crm_core::service::CrmService,
     Eam: Send + Sync + 'static,
     B: MacroEventBroker,
     anyhow::Error: From<T::Err> + From<E::Err>,
@@ -26,8 +26,8 @@ where
         &self,
         user: MacroUserIdStr<'static>,
         receipts: Vec<
-            entity_access::domain::models::EntityAccessReceipt<
-                entity_access::domain::models::ViewAccessLevel,
+            entity_access_core::models::EntityAccessReceipt<
+                entity_access_core::models::ViewAccessLevel,
             >,
         >,
         filters: &ReminderThreadFilter,

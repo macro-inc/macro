@@ -1,5 +1,5 @@
 use super::*;
-use ::crm::domain::model::CrmError;
+use ::crm_core::model::CrmError;
 use email_types::service::{
     backfill::*,
     link,
@@ -15,7 +15,7 @@ use email_types::service::{
 /// insert new company rows; received-direction populates fan out for
 /// the sender and only touch already-tracked companies. The consumer
 /// resolves the team for the link (no-op if no team), then delegates
-/// to [`crm::domain::service::CrmService::populate_contact`] which
+/// to [`crm_core::service::CrmService::populate_contact`] which
 /// applies the full insert / update matrix.
 ///
 /// `first_at` / `last_at` come from the producer pre-computed. Per-

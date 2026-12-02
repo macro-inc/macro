@@ -30,7 +30,24 @@ impl Provider {
     }
 }
 
-impl MailboxGateway for Arc<Provider> {
+/// Shares a double between the live and import reads; the gateway port is
+/// the core's, so it is implemented on this local handle rather than `Arc`.
+pub(super) struct Shared<T>(Arc<T>);
+
+impl<T> Clone for Shared<T> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
+}
+
+impl<T> std::ops::Deref for Shared<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl MailboxGateway for Shared<Provider> {
     async fn folders(&self, _: MailboxKey) -> Result<MailFolderCatalog, EmailApiError> {
         Ok(MailFolderCatalog::Folders(Vec::new()))
     }
@@ -63,8 +80,8 @@ impl MailboxGateway for Arc<Provider> {
 fn sync(
     repo: &PgMailboxSync,
     provider: Provider,
-) -> MailboxSyncService<PgMailboxSync, Arc<Provider>, PgMailboxSync> {
-    let provider = Arc::new(provider);
+) -> MailboxSyncService<PgMailboxSync, Shared<Provider>, PgMailboxSync> {
+    let provider = Shared(Arc::new(provider));
     MailboxSyncService::new(repo.clone(), provider.clone(), provider, repo.clone())
 }
 

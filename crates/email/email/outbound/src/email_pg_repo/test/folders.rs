@@ -56,7 +56,7 @@ async fn gmail_folder_restore_refreshes_all_mail_before_provider_sync(
         ),
     ] {
         service
-            .email_repo
+            .email_repo()
             .insert_message_labels_batch(&[message], "Label_Work", link)
             .await?;
         let mut tx = pool.begin().await?;
@@ -64,7 +64,7 @@ async fn gmail_folder_restore_refreshes_all_mail_before_provider_sync(
         tx.commit().await?;
         assert!(
             service
-                .email_repo
+                .email_repo()
                 .thread_by_id(thread)
                 .await?
                 .unwrap()
@@ -80,11 +80,11 @@ async fn gmail_folder_restore_refreshes_all_mail_before_provider_sync(
                 .await?;
         }
 
-        let restored = service.email_repo.thread_by_id(thread).await?.unwrap();
+        let restored = service.email_repo().thread_by_id(thread).await?.unwrap();
         assert_eq!(restored.latest_non_spam_message_ts, Some(date));
         assert_eq!(restored.inbox_visible, in_inbox);
         let found = service
-            .email_repo
+            .email_repo()
             .labels_by_message_ids(&[message], Some(&owner))
             .await?;
         let mut found: Vec<_> = found[&message]
@@ -96,7 +96,7 @@ async fn gmail_folder_restore_refreshes_all_mail_before_provider_sync(
 
         for view in [folder, PreviewViewStandardLabel::All] {
             let rows = service
-                .email_repo
+                .email_repo()
                 .previews_for_view_cursor(
                     PreviewCursorQuery {
                         view: PreviewView::StandardLabel(view),
@@ -171,7 +171,7 @@ async fn gmail_report_spam_moves_the_thread_out_of_the_inbox(
     let provider_id = "all-mail-message-1-1".to_string();
     let views = async |view| -> anyhow::Result<bool> {
         let rows = service
-            .email_repo
+            .email_repo()
             .previews_for_view_cursor(
                 PreviewCursorQuery {
                     view: PreviewView::StandardLabel(view),
@@ -192,7 +192,7 @@ async fn gmail_report_spam_moves_the_thread_out_of_the_inbox(
     assert!(enqueuer.0.lock().unwrap().is_empty());
     assert!(
         !service
-            .email_repo
+            .email_repo()
             .thread_by_id(thread)
             .await?
             .unwrap()
@@ -200,7 +200,7 @@ async fn gmail_report_spam_moves_the_thread_out_of_the_inbox(
     );
 
     service
-        .email_repo
+        .email_repo()
         .insert_message_labels_batch(&[message], "INBOX", link)
         .await?;
     let mut tx = pool.begin().await?;
@@ -208,7 +208,7 @@ async fn gmail_report_spam_moves_the_thread_out_of_the_inbox(
     tx.commit().await?;
     assert!(
         service
-            .email_repo
+            .email_repo()
             .thread_by_id(thread)
             .await?
             .unwrap()
@@ -223,14 +223,14 @@ async fn gmail_report_spam_moves_the_thread_out_of_the_inbox(
 
     assert!(
         !service
-            .email_repo
+            .email_repo()
             .thread_by_id(thread)
             .await?
             .unwrap()
             .inbox_visible
     );
     let labels = service
-        .email_repo
+        .email_repo()
         .labels_by_message_ids(&[message], Some(&owner))
         .await?;
     assert_eq!(
@@ -275,7 +275,7 @@ async fn gmail_report_spam_moves_the_thread_out_of_the_inbox(
         .await?;
     assert!(
         !service
-            .email_repo
+            .email_repo()
             .thread_by_id(thread)
             .await?
             .unwrap()

@@ -183,6 +183,7 @@ impl<R: LinkPurgeRepository> LinkPurgeService<R> {
         Ok(deleted)
     }
 
+    test_visible! {
     pub(crate) async fn purge_message_batch(
         &self,
         link_id: Uuid,
@@ -224,6 +225,7 @@ impl<R: LinkPurgeRepository> LinkPurgeService<R> {
             threads,
             next_cursor: full.then_some(last_thread_id),
         })
+    }
     }
 
     async fn delete_threads(
@@ -279,10 +281,12 @@ impl<R: LinkPurgeRepository> LinkPurgeService<R> {
     }
 }
 
+test_visible! {
 pub(crate) struct MessageBatch {
-    pub(crate) messages: u64,
-    pub(crate) threads: u64,
-    pub(crate) next_cursor: Option<Uuid>,
+    pub messages: u64,
+    pub threads: u64,
+    pub next_cursor: Option<Uuid>,
+}
 }
 struct ThreadBatch {
     deleted: u64,

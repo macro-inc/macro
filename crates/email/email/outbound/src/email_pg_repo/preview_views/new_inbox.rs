@@ -20,7 +20,7 @@ pub(crate) async fn new_inbox_preview_cursor(
 
     sqlx::query_file_as!(
         ThreadPreviewCursorDbRow,
-        "src/outbound/email_pg_repo/preview_views/new_inbox.sql",
+        "src/email_pg_repo/preview_views/new_inbox.sql",
         link_ids,         // $1
         query_limit,      // $2
         cursor_timestamp, // $3

@@ -17,12 +17,30 @@ async fn preserve_attempt(pool: Pool<Postgres>, unconfirmed: bool) -> anyhow::Re
     let mut input = prepared();
     input.undo_delay_secs = 0;
     repo.admit_send(&actor(), link(), attempt, input).await?;
-    let claim = claim_delivery(&pool, link(), message(), 300)
+    let claim = claim_delivery(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        link(),
+        message(),
+        300,
+    )
+    .await?
+    .unwrap();
+    assert!(
+        begin_submission(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            300
+        )
         .await?
-        .unwrap();
-    assert!(begin_submission(&pool, &claim, 300).await?);
+    );
     if unconfirmed {
-        pause_delivery(&pool, &claim, true, 300).await?;
+        pause_delivery(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            true,
+            300,
+        )
+        .await?;
     }
     // The trash caller retained a draft snapshot from before admission.
     assert!(
@@ -102,14 +120,26 @@ async fn trash_rechecks_draft_state_after_admission(pool: Pool<Postgres>) -> any
     let mut input = prepared();
     input.undo_delay_secs = 0;
     repo.admit_send(&actor(), link(), attempt, input).await?;
-    let claim = claim_delivery(&pool, link(), message(), 300)
-        .await?
-        .unwrap();
+    let claim = claim_delivery(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        link(),
+        message(),
+        300,
+    )
+    .await?
+    .unwrap();
     assert!(
         repo.delete_scheduled_messages_batch(&[cached.db_id], link())
             .await?
             .is_empty()
     );
-    assert!(begin_submission(&pool, &claim, 300).await?);
+    assert!(
+        begin_submission(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            300
+        )
+        .await?
+    );
     Ok(())
 }

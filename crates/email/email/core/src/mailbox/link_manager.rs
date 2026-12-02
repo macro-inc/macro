@@ -18,7 +18,7 @@ use crate::events::{EmailMacroEvent, LinkReauthRequiredMetadata};
 use anyhow::{Context, anyhow};
 use email_types::service::link::Link;
 use email_types::service::pubsub::LinkManagerMessage;
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use std::future::Future;
 use std::time::Duration;
 use uuid::Uuid;

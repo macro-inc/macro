@@ -8,9 +8,9 @@ composer, and rendering boundaries.
 
 | Layer | Location | Responsibility |
 | --- | --- | --- |
-| Inbound | [HTTP API](../../services/email_service/src/api.rs), [queue workers](../../services/email_service/src/pubsub/mod.rs), [email routes and tools](../../crates/email/email/src/inbound.rs) | Extract identity and requests, decode messages, call a domain service, render errors, acknowledge or retain deliveries. |
-| Domain | [email domain](../../crates/email/email/src/domain.rs) | Authorization and workflow decisions, retry/disposition policy, state transitions, and ports for effects. |
-| Outbound | [service adapters](../../services/email_service/src/outbound.rs), [email adapters](../../crates/email/email/src/outbound.rs) | Implement ports using PostgreSQL, provider APIs, Redis, queues, storage and notifications. |
+| Inbound | [HTTP API](../../services/email_service/src/api.rs), [queue workers](../../services/email_service/src/pubsub/mod.rs), [email routes and tools](../../crates/email/email/inbound/src/lib.rs) | Extract identity and requests, decode messages, call a domain service, render errors, acknowledge or retain deliveries. |
+| Domain | [email domain](../../crates/email/email/core/src/lib.rs) | Authorization and workflow decisions, retry/disposition policy, state transitions, and ports for effects. |
+| Outbound | [service adapters](../../services/email_service/src/outbound.rs), [email adapters](../../crates/email/email/outbound/src/lib.rs) | Implement ports using PostgreSQL, provider APIs, Redis, queues, storage and notifications. |
 | SQL access | [email_db_client](../../crates/email/email_db_client/AGENTS.md) | Existing statements, relational predicates, locks, and legacy storage helpers that remain to be separated. |
 | Composition | [API composition](../../services/email_service/src/composition/api.rs), [shared composition](../../services/email_service/src/composition.rs), [worker types](../../services/email_service/src/composition/workers.rs) | Build clients and adapters, then inject them into services. Worker-specific composition stays beside each worker in `worker::context`. |
 

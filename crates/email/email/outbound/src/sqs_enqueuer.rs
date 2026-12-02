@@ -9,7 +9,11 @@ use email_types::service::pubsub::ScheduledPubsubMessage;
 use sqs_client::SQS;
 use uuid::Uuid;
 
-impl EmailMessageEnqueuer for SQS {
+/// The SQS client as the email domain's message enqueuer.
+#[derive(Clone)]
+pub struct SqsEmailEnqueuer(pub SQS);
+
+impl EmailMessageEnqueuer for SqsEmailEnqueuer {
     type Err = anyhow::Error;
 
     const MAX_LABEL_WRITE_MESSAGES: usize = MAX_BATCH_MODIFY_MESSAGES;
@@ -20,14 +24,15 @@ impl EmailMessageEnqueuer for SQS {
         message_id: Uuid,
         delay_seconds: Option<i32>,
     ) -> Result<(), Self::Err> {
-        self.enqueue_email_scheduled_message(
-            ScheduledPubsubMessage {
-                link_id,
-                message_id,
-            },
-            delay_seconds,
-        )
-        .await
+        self.0
+            .enqueue_email_scheduled_message(
+                ScheduledPubsubMessage {
+                    link_id,
+                    message_id,
+                },
+                delay_seconds,
+            )
+            .await
     }
 
     #[tracing::instrument(
@@ -43,14 +48,15 @@ impl EmailMessageEnqueuer for SQS {
         labels_to_remove: Vec<String>,
         pending_write_id: Uuid,
     ) -> Result<(), Self::Err> {
-        self.enqueue_gmail_label_write(
-            link_id,
-            messages,
-            labels_to_add,
-            labels_to_remove,
-            pending_write_id,
-        )
-        .await
+        self.0
+            .enqueue_gmail_label_write(
+                link_id,
+                messages,
+                labels_to_add,
+                labels_to_remove,
+                pending_write_id,
+            )
+            .await
     }
 
     #[tracing::instrument(skip(self, email_address), err)]
@@ -59,11 +65,12 @@ impl EmailMessageEnqueuer for SQS {
         link_id: Uuid,
         email_address: String,
     ) -> Result<(), Self::Err> {
-        self.enqueue_gmail_ops_notification(GmailOpsPubsubMessage {
-            link_id,
-            operation: GmailOpsOperation::BlockSender(BlockSenderPayload { email_address }),
-        })
-        .await
+        self.0
+            .enqueue_gmail_ops_notification(GmailOpsPubsubMessage {
+                link_id,
+                operation: GmailOpsOperation::BlockSender(BlockSenderPayload { email_address }),
+            })
+            .await
     }
 
     #[tracing::instrument(skip(self, email_address), err)]
@@ -72,10 +79,11 @@ impl EmailMessageEnqueuer for SQS {
         link_id: Uuid,
         email_address: String,
     ) -> Result<(), Self::Err> {
-        self.enqueue_gmail_ops_notification(GmailOpsPubsubMessage {
-            link_id,
-            operation: GmailOpsOperation::UnblockSender(UnblockSenderPayload { email_address }),
-        })
-        .await
+        self.0
+            .enqueue_gmail_ops_notification(GmailOpsPubsubMessage {
+                link_id,
+                operation: GmailOpsOperation::UnblockSender(UnblockSenderPayload { email_address }),
+            })
+            .await
     }
 }

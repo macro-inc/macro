@@ -2,7 +2,7 @@
 
 use super::super::initialization::{InitializationError, InitializeMailbox};
 use super::{ConnectionError, ConnectionRequest, GoogleConnectionAttempt, SharedInboxPromotion};
-use calendar_events::domain::models::{AppliedGoogleGrant, CalendarGrantIntent};
+use calendar_events_core::models::{AppliedGoogleGrant, CalendarGrantIntent};
 use email_api_client_core::models::{AccessToken, EmailApiError};
 use email_types::service::link::Link;
 use macro_user_id::user_id::MacroUserIdStr;

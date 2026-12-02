@@ -2,7 +2,7 @@ use super::*;
 use crate::backfill_jobs::BackfillJobRepository;
 use crate::mailbox::connection::ConnectionSourceError;
 use crate::mailbox::inbox_sync::{CrmContactRecipient, ThreadReindexQueue};
-use ::crm::domain::{
+use ::crm_core::{
     email_policy_work::{EmailPolicyHistoryContact, EmailPolicyHistoryPage},
     email_privacy::EmailContributionMailbox,
     model::{CrmError, DepopulateContactOutcome},
@@ -10,7 +10,7 @@ use ::crm::domain::{
 use email_api_client_core::models::{EmailApiError, MessageWithCalendarParts};
 use email_types::service::link::{Link, UserProvider};
 use futures::future::BoxFuture;
-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
+use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
 use macro_user_id::{email::EmailStr, user_id::MacroUserIdStr};
 use std::{
     collections::HashSet,

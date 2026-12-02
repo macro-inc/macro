@@ -11,7 +11,7 @@ use sqlx::{PgConnection, Postgres, Transaction};
 
 /// A lock timeout is the inbox being busy, which the caller can retry.
 fn failed(error: sqlx::Error) -> InboxLifecycleError {
-    if DatabaseFailure::from(&error).is_lock_timeout() {
+    if super::database_failure(&error).is_lock_timeout() {
         InboxLifecycleError::Contended
     } else {
         InboxLifecycleError::Unavailable

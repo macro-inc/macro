@@ -520,7 +520,7 @@ async fn run_server() -> anyhow::Result<()> {
             crm::outbound::email_rule_discovery::PgEmailRuleDiscovery,
         )),
         frecency_service.clone(),
-        sqs_client.clone(),
+        email::outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client.clone()),
         crm_service.clone(),
         entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
             entity_access_management::outbound::PgRepository::new(db.clone()),
@@ -551,7 +551,7 @@ async fn run_server() -> anyhow::Result<()> {
                 crm::outbound::email_rule_discovery::PgEmailRuleDiscovery,
             )),
             frecency_service.clone(),
-            sqs_client.clone(),
+            email::outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client.clone()),
             crm_service.clone(),
             entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
                 entity_access_management::outbound::PgRepository::new(readonly_db.clone()),

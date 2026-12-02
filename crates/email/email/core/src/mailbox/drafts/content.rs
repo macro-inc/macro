@@ -6,7 +6,7 @@ use crate::{
 };
 use email_api_client_core::models::{EmailApiError, ProviderId, SendRequest};
 use email_types::service::{address::ContactInfo, message::MessageToSend};
-use entity_access::domain::{models::ViewAccessLevel, ports::EntityAccessService};
+use entity_access_core::{models::ViewAccessLevel, ports::EntityAccessService};
 use futures::future::BoxFuture;
 use macro_user_id::user_id::MacroUserIdStr;
 use sha2::{Digest, Sha256};

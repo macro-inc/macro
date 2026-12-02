@@ -89,7 +89,7 @@ async fn sender_survives_save_reopen_and_delivery_and_cannot_leak_to_another_inb
     ));
     // Rejected sender changes must not delete/move the original draft.
     let unchanged = service
-        .email_repo
+        .email_repo()
         .get_simple_message(saved.draft.db_id, &[inbox_id()])
         .await?
         .unwrap();

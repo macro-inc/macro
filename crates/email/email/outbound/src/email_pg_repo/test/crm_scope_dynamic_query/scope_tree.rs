@@ -46,7 +46,7 @@ async fn previews_in(
     query: Query<Uuid, SimpleSortMethod, LiteralTree<EmailLiteral>>,
     crm_scope: CrmScope,
 ) -> anyhow::Result<Ids> {
-    let service = EmailServiceImpl {
+    let service = EmailServiceImpl::from(email_core::service::EmailServiceParts {
         email_repo: EmailPgRepo::new(
             pool.clone(),
             std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
@@ -64,7 +64,7 @@ async fn previews_in(
         sent_undo_delay_secs: 0,
         sender_provider: Arc::new(email_core::senders::UnavailableEmailSenderProvider),
         shared_thread_replies: Arc::new(email_core::shared_thread_replies::NoSharedThreadReplies),
-    };
+    });
     let user = MacroUserIdStr::parse_from_str(ALICE)?.into_owned();
     let team_receipt = EntityAccessReceipt::<MemberTeamRole>::try_new(
         EntityAccessAuth::Authenticated(user.clone()),

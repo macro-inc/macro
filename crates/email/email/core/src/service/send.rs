@@ -4,7 +4,7 @@ use crate::{
     ports::{EmailMessageEnqueuer, EmailRepo},
 };
 use frecency_core::ports::FrecencyQueryService;
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 
 use super::EmailServiceImpl;
 
@@ -13,11 +13,12 @@ where
     T: EmailRepo,
     U: FrecencyQueryService,
     E: EmailMessageEnqueuer,
-    CS: crm::domain::service::CrmService,
+    CS: crm_core::service::CrmService,
     B: MacroEventBroker,
     anyhow::Error: From<T::Err>,
     anyhow::Error: From<E::Err>,
 {
+    test_visible! {
     #[tracing::instrument(skip_all, err)]
     pub(crate) async fn send_message_for_user_impl(
         &self,
@@ -35,6 +36,7 @@ where
         self.resolve_client_handles(&mut input, &link_ids).await?;
         input.actor = Some(macro_id);
         self.send_message_impl(link, &inboxes, input).await
+    }
     }
 
     #[tracing::instrument(err, skip(self, link, accessible_inboxes, input))]

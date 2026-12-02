@@ -39,7 +39,7 @@ async fn archive_publishes_one_user_attributed_event_after_commit(
     service
         .set_thread_archived_impl(owner.clone(), id, true)
         .await?;
-    assert_inbox_state(&service.email_repo, id, false).await?;
+    assert_inbox_state(&service.email_repo(), id, false).await?;
     let events = events.lock().unwrap();
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["event_type"], "email.thread_archived");
@@ -53,18 +53,7 @@ pub(super) fn service_with_enqueuer<E: EmailMessageEnqueuer>(
     enqueuer: E,
 ) -> EmailServiceImpl<EmailPgRepo, FrecencyQueryServiceImpl<FrecencyPgStorage>, E, NoOpCrmService, ()>
 {
-    let original = service(pool);
-    EmailServiceImpl {
-        email_repo: original.email_repo,
-        frecency_service: original.frecency_service,
-        enqueuer,
-        crm_service: original.crm_service,
-        entity_access_management_service: original.entity_access_management_service,
-        macro_event_broker: original.macro_event_broker,
-        sent_undo_delay_secs: original.sent_undo_delay_secs,
-        sender_provider: original.sender_provider,
-        shared_thread_replies: original.shared_thread_replies,
-    }
+    service(pool).with_enqueuer(enqueuer)
 }
 
 type LabelWrite = (Uuid, Vec<(Uuid, String)>, Vec<String>, Vec<String>);
@@ -127,7 +116,7 @@ async fn archive_sends_gmail_only_the_messages_still_in_the_inbox(
     let first = Uuid::parse_str("11111111-aaaa-aaaa-aaaa-111111111111")?;
     let second = Uuid::parse_str("11111111-bbbb-bbbb-bbbb-111111111111")?;
     service
-        .email_repo
+        .email_repo()
         .delete_message_labels_batch(&[second], "INBOX", link)
         .await?;
 
@@ -153,7 +142,7 @@ async fn archive_sends_gmail_only_the_messages_still_in_the_inbox(
         pending_markers(&pool).await?,
         vec![(first, "INBOX".to_string(), write_id)]
     );
-    assert_inbox_state(&service.email_repo, thread, false).await?;
+    assert_inbox_state(&service.email_repo(), thread, false).await?;
     Ok(())
 }
 
@@ -214,7 +203,7 @@ async fn archive_enqueue_failure_restores_only_changed_labels_and_the_original_f
     let first = Uuid::parse_str("11111111-aaaa-aaaa-aaaa-111111111111")?;
     let second = Uuid::parse_str("11111111-bbbb-bbbb-bbbb-111111111111")?;
     service
-        .email_repo
+        .email_repo()
         .delete_message_labels_batch(&[second], "INBOX", link)
         .await?;
     assert!(matches!(
@@ -229,17 +218,17 @@ async fn archive_enqueue_failure_restores_only_changed_labels_and_the_original_f
     ));
     assert!(
         service
-            .email_repo
+            .email_repo()
             .thread_by_id(thread)
             .await?
             .unwrap()
             .inbox_visible
     );
     let labels = service
-        .email_repo
+        .email_repo()
         .labels_by_message_ids(
             &[first, second],
-            Some(&inbox_owner(&service.email_repo.pool).await),
+            Some(&inbox_owner(&service.email_repo().pool).await),
         )
         .await?;
     for (id, expected) in [(first, true), (second, false)] {
@@ -287,7 +276,7 @@ async fn failed_enqueue_hands_markers_back_to_the_write_still_on_its_way(
             .is_err()
     );
 
-    assert_inbox_state(&queued.email_repo, thread, false).await?;
+    assert_inbox_state(&queued.email_repo(), thread, false).await?;
     assert_eq!(
         pending_markers(&pool).await?,
         vec![
@@ -343,8 +332,8 @@ async fn archive_undo_redo_are_idempotent_and_use_the_threads_own_inbox(
         service
             .set_thread_archived_impl(owner.clone(), second, archived)
             .await?;
-        assert_inbox_state(&service.email_repo, second, !archived).await?;
-        assert_inbox_state(&service.email_repo, first, true).await?;
+        assert_inbox_state(&service.email_repo(), second, !archived).await?;
+        assert_inbox_state(&service.email_repo(), first, true).await?;
         // Model provider sync between actions, including delayed Undo. The
         // inbox sort timestamp legitimately vanishes when INBOX is removed.
         let mut tx = pool.begin().await?;
@@ -358,7 +347,7 @@ async fn archive_undo_redo_are_idempotent_and_use_the_threads_own_inbox(
         if archived {
             assert!(
                 service
-                    .email_repo
+                    .email_repo()
                     .thread_by_id(second)
                     .await?
                     .unwrap()
@@ -394,7 +383,7 @@ async fn archive_rejects_inaccessible_and_empty_threads(
             Err(EmailErr::ThreadNotFound)
         ));
     }
-    assert_inbox_state(&service.email_repo, first, true).await?;
+    assert_inbox_state(&service.email_repo(), first, true).await?;
     assert!(matches!(
         service
             .set_thread_archived_impl(
@@ -433,7 +422,7 @@ async fn failed_archive_rolls_back_inbox_label_removal(pool: Pool<Postgres>) -> 
             .await,
         Err(EmailErr::RepoErr(_))
     ));
-    assert_inbox_state(&service.email_repo, thread, true).await?;
+    assert_inbox_state(&service.email_repo(), thread, true).await?;
     assert!(pending_markers(&pool).await?.is_empty());
     Ok(())
 }
@@ -610,7 +599,7 @@ async fn unarchive_uses_messages_when_the_inbox_sort_timestamp_is_missing(
     let thread = Uuid::parse_str("11111111-1111-1111-1111-111111111111")?;
     assert!(
         service
-            .email_repo
+            .email_repo()
             .thread_by_id(thread)
             .await?
             .unwrap()
@@ -624,7 +613,7 @@ async fn unarchive_uses_messages_when_the_inbox_sort_timestamp_is_missing(
             false,
         )
         .await?;
-    assert_inbox_state(&service.email_repo, thread, true).await?;
+    assert_inbox_state(&service.email_repo(), thread, true).await?;
     Ok(())
 }
 
@@ -651,13 +640,13 @@ async fn unarchive_rejects_sent_only_and_drafts_but_accepts_self_addressed_mail(
                 .await,
             Err(EmailErr::ThreadHasNoInboundMessages)
         ));
-        assert_inbox_state(&service.email_repo, thread, false).await?;
+        assert_inbox_state(&service.email_repo(), thread, false).await?;
     }
     let self_addressed = Uuid::parse_str("66666666-6666-6666-6666-666666666666")?;
     service
         .set_thread_archived_impl(owner, self_addressed, false)
         .await?;
-    assert_inbox_state(&service.email_repo, self_addressed, true).await?;
+    assert_inbox_state(&service.email_repo(), self_addressed, true).await?;
     Ok(())
 }
 
@@ -673,7 +662,7 @@ async fn outlook_archive_moves_the_thread_through_mailbox_commands(
     let received = Uuid::parse_str("0a000000-0000-0000-0000-0000000000a1")?;
     let sent_only = Uuid::parse_str("0a000000-0000-0000-0000-0000000000a2")?;
     let inbox_visible = |thread| {
-        let repo = &service.email_repo;
+        let repo = service.email_repo();
         async move { anyhow::Ok(repo.thread_by_id(thread).await?.unwrap().inbox_visible) }
     };
     for archived in [true, false] {
@@ -782,8 +771,8 @@ async fn bulk_archive_sends_one_gmail_write_per_inbox_and_reports_threads_it_ski
             ),
         ]
     );
-    assert_inbox_state(&service.email_repo, primary_thread, false).await?;
-    assert_inbox_state(&service.email_repo, secondary_thread, false).await?;
+    assert_inbox_state(&service.email_repo(), primary_thread, false).await?;
+    assert_inbox_state(&service.email_repo(), secondary_thread, false).await?;
     Ok(())
 }
 
@@ -810,8 +799,8 @@ async fn bulk_archive_reports_an_enqueue_outage_instead_of_failing_every_thread(
         .await;
 
     assert!(matches!(result, Err(EmailErr::EnqueueErr(_))));
-    assert_inbox_state(&service.email_repo, primary_thread, true).await?;
-    assert_inbox_state(&service.email_repo, secondary_thread, true).await?;
+    assert_inbox_state(&service.email_repo(), primary_thread, true).await?;
+    assert_inbox_state(&service.email_repo(), secondary_thread, true).await?;
     assert!(pending_markers(&pool).await?.is_empty());
     Ok(())
 }
@@ -917,8 +906,8 @@ async fn bulk_archive_reverts_only_the_threads_whose_write_could_not_be_queued(
             ),
         ]
     );
-    assert_inbox_state(&service.email_repo, queued_thread, false).await?;
-    assert_inbox_state(&service.email_repo, unqueued_thread, true).await?;
+    assert_inbox_state(&service.email_repo(), queued_thread, false).await?;
+    assert_inbox_state(&service.email_repo(), unqueued_thread, true).await?;
     Ok(())
 }
 

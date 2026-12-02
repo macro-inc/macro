@@ -125,7 +125,7 @@ impl SendSnapshot {
         ))
     }
     /// Retain the delivery snapshot and a stable identity for replay comparison.
-    pub(crate) fn persisted_request(&self) -> Result<Value, serde_json::Error> {
+    pub fn persisted_request(&self) -> Result<Value, serde_json::Error> {
         let mut request = serde_json::to_value(self)?;
         request[FINGERPRINT_FIELD] = serde_json::to_value(Fingerprint {
             version: APPROVAL_VERSION,
@@ -136,10 +136,7 @@ impl SendSnapshot {
 
     /// Compare approved fields, supporting pre-versioned snapshots and rejecting
     /// unknown versions without granting another delivery attempt.
-    pub(crate) fn matches_approved_request(
-        &self,
-        request: &Value,
-    ) -> Result<bool, serde_json::Error> {
+    pub fn matches_approved_request(&self, request: &Value) -> Result<bool, serde_json::Error> {
         if let Some(fingerprint) = request.get(FINGERPRINT_FIELD) {
             let fingerprint: Fingerprint = serde_json::from_value(fingerprint.clone())?;
             return match fingerprint.version {

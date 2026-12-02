@@ -391,7 +391,7 @@ async fn an_existing_grant_applies_permissions_without_registering_a_watch() {
         by_grant: Some(link("macro|actor@example.com")),
         ..Data::default()
     };
-    data.attempt.requested_scopes = calendar_events::domain::models::GOOGLE_CALENDAR_SCOPES
+    data.attempt.requested_scopes = calendar_events_core::models::GOOGLE_CALENDAR_SCOPES
         .map(str::to_owned)
         .to_vec();
     let (service, fake) = service(data);
@@ -535,7 +535,7 @@ async fn discovery_preserves_every_outcome_call_order_and_warning() {
                 _ => None,
             },
             scopes: if mode == "calendar" {
-                calendar_events::domain::models::GOOGLE_CALENDAR_SCOPES
+                calendar_events_core::models::GOOGLE_CALENDAR_SCOPES
                     .map(str::to_owned)
                     .to_vec()
             } else if mode == "gmail" {

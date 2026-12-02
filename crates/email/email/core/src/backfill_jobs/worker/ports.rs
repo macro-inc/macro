@@ -7,14 +7,14 @@ use super::{
 use crate::backfill_jobs::BackfillJobRepository;
 use crate::mailbox::connection::ConnectionSourceError;
 use crate::mailbox::inbox_sync::{CrmContactRecipient, ThreadReindexQueue};
-use crm::domain::{
+use crm_core::{
     email_privacy::EmailContributionMailbox,
     model::{CrmError, DepopulateContactOutcome},
 };
 use email_api_client_core::models::{EmailApiError, MessageWithCalendarParts};
 use email_types::service::{backfill::*, link::Link, pubsub::ProcessingError};
 use futures::future::BoxFuture;
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
@@ -227,20 +227,20 @@ pub trait BackfillCrm: Send + Sync + 'static {
         &self,
         payload: &email_types::service::backfill::PopulateCrmPolicyPayload,
     ) -> impl Future<
-        Output = Result<Option<crm::domain::email_policy_work::EmailPolicyHistoryPage>, CrmError>,
+        Output = Result<Option<crm_core::email_policy_work::EmailPolicyHistoryPage>, CrmError>,
     > + Send;
     /// Apply one address using the original generation, never current consent by substitution.
     fn populate_policy_contact(
         &self,
         payload: &email_types::service::backfill::PopulateCrmPolicyPayload,
-        page: &crm::domain::email_policy_work::EmailPolicyHistoryPage,
-        contact: &crm::domain::email_policy_work::EmailPolicyHistoryContact,
+        page: &crm_core::email_policy_work::EmailPolicyHistoryPage,
+        contact: &crm_core::email_policy_work::EmailPolicyHistoryContact,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
     /// Durably hand off the next page only after all effects succeeded.
     fn finish_policy_history_page(
         &self,
         payload: &email_types::service::backfill::PopulateCrmPolicyPayload,
-        page: &crm::domain::email_policy_work::EmailPolicyHistoryPage,
+        page: &crm_core::email_policy_work::EmailPolicyHistoryPage,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
     /// The current team, if any.
     fn get_team_id_for_user(

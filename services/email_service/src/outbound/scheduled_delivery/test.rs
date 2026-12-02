@@ -117,10 +117,22 @@ async fn recovered_completion_publishes_canonical_thread_and_keeps_message_ident
         "INSERT INTO email_scheduled_messages (link_id, message_id, send_time) VALUES ($1, $2, NOW() - INTERVAL '1 second')",
         link, original_message,
     ).execute(&pool).await?;
-    let claim = super::delivery::claim_delivery(&pool, link, original_message, 300)
+    let claim = super::delivery::claim_delivery(
+        &email::outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        link,
+        original_message,
+        300,
+    )
+    .await?
+    .unwrap();
+    assert!(
+        super::delivery::begin_submission(
+            &email::outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            300
+        )
         .await?
-        .unwrap();
-    assert!(super::delivery::begin_submission(&pool, &claim, 300).await?);
+    );
     sqlx::query!(
         "UPDATE email_threads SET provider_id = 'confirmed-thread' WHERE id = $1",
         canonical_thread,
@@ -149,8 +161,18 @@ async fn recovered_completion_publishes_canonical_thread_and_keeps_message_ident
         "confirmed-thread",
     )
     .await?;
-    assert!(super::delivery::complete_delivery(&mut *tx, &claim).await?);
-    super::process_sent_message(&mut *tx, &mut sent).await?;
+    assert!(
+        super::delivery::complete_delivery(
+            &mut email::outbound::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
+            &claim
+        )
+        .await?
+    );
+    super::process_sent_message(
+        &mut email::outbound::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
+        &mut sent,
+    )
+    .await?;
     tx.commit().await?;
 
     // The worker publishes its message_sent event from this updated value.

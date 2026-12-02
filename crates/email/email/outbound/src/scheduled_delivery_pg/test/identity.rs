@@ -75,8 +75,20 @@ async fn complete(pool: &PgPool, claim: &delivery::DeliveryClaim) -> anyhow::Res
     if !delivery::complete_delivery(&mut tx, claim).await? {
         return Ok(false);
     }
-    reconcile_message(&mut *tx, LINK, MESSAGE, "sent-provider-message").await?;
-    let thread = reconcile_sent_thread(&mut *tx, LINK, MESSAGE, "sent-provider-thread").await?;
+    reconcile_message(
+        &mut crate::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
+        LINK,
+        MESSAGE,
+        "sent-provider-message",
+    )
+    .await?;
+    let thread = reconcile_sent_thread(
+        &mut crate::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
+        LINK,
+        MESSAGE,
+        "sent-provider-thread",
+    )
+    .await?;
     mark_message_as_sent(
         &mut tx,
         "sent-provider-message",
@@ -380,7 +392,13 @@ async fn failed_completion_rolls_back_adoption(pool: PgPool) -> anyhow::Result<(
     let mut tx = pool.begin().await?;
     lock_provider_thread(&mut tx, LINK, "sent-provider-thread").await?;
     assert!(delivery::complete_delivery(&mut tx, &claim).await?);
-    reconcile_message(&mut *tx, LINK, MESSAGE, "sent-provider-message").await?;
+    reconcile_message(
+        &mut crate::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
+        LINK,
+        MESSAGE,
+        "sent-provider-message",
+    )
+    .await?;
     tx.rollback().await?;
     assert_eq!(
         sqlx::query_scalar!(

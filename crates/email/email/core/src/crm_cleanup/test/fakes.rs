@@ -1,6 +1,6 @@
 use super::*;
 use chrono::{DateTime, TimeDelta, Utc};
-use crm::domain::model::{CrmError, DepopulateContactOutcome};
+use crm_core::model::{CrmError, DepopulateContactOutcome};
 use email_types::service::{
     crm_cleanup::{CrmCleanupCandidate, CrmCleanupJob},
     link::{Link, UserProvider},

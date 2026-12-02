@@ -1,5 +1,5 @@
 use super::*;
-use crm::domain::model::DepopulateContactOutcome;
+use crm_core::model::DepopulateContactOutcome;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 use tracing::instrument::WithSubscriber;

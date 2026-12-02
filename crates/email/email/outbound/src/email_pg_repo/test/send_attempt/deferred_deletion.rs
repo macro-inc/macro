@@ -24,22 +24,49 @@ async fn deletion_retains_delivery_and_reconciliation_after_submission(
     repo.admit_send(&actor(), link(), attempt, approved).await?;
     sqlx::query!("UPDATE email_scheduled_messages SET send_time=NOW()-INTERVAL '1 minute' WHERE message_id=$1", message()).execute(&pool).await?;
     assert!(!delete_db_message(&pool, message()).await?);
-    let claim = delivery::claim_delivery(&pool, link(), message(), 300)
-        .await?
-        .unwrap();
+    let claim = delivery::claim_delivery(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        link(),
+        message(),
+        300,
+    )
+    .await?
+    .unwrap();
     assert!(!claim.requires_reconciliation);
     assert!(claim.prepared_content.is_some());
-    assert!(delivery::begin_submission(&pool, &claim, 300).await?);
-    assert!(!delete_db_message(&pool, message()).await?);
-    delivery::pause_delivery(&pool, &claim, true, 0).await?;
     assert!(
-        reconcile_deferred_deletion(&pool, link(), message())
-            .await?
-            .is_none()
-    );
-    let recovery = delivery::claim_delivery(&pool, link(), message(), 300)
+        delivery::begin_submission(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            300
+        )
         .await?
-        .unwrap();
+    );
+    assert!(!delete_db_message(&pool, message()).await?);
+    delivery::pause_delivery(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        &claim,
+        true,
+        0,
+    )
+    .await?;
+    assert!(
+        reconcile_deferred_deletion(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            link(),
+            message()
+        )
+        .await?
+        .is_none()
+    );
+    let recovery = delivery::claim_delivery(
+        &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        link(),
+        message(),
+        300,
+    )
+    .await?
+    .unwrap();
     assert!(recovery.requires_reconciliation);
     assert_eq!(recovery.message_id_header, claim.message_id_header);
     assert!(recovery.prepared_content.is_some());
@@ -76,9 +103,13 @@ async fn failed_send_keeps_recoverable_content_until_cancel(
     .await?;
     assert!(!delete_db_message(&pool, message()).await?);
     assert!(
-        reconcile_deferred_deletion(&pool, link(), message())
-            .await?
-            .is_none()
+        reconcile_deferred_deletion(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            link(),
+            message()
+        )
+        .await?
+        .is_none()
     );
     assert!(
         sqlx::query_scalar!(
@@ -91,9 +122,13 @@ async fn failed_send_keeps_recoverable_content_until_cancel(
     );
     repo.cancel_send(&actor(), link(), attempt).await?;
     assert!(
-        reconcile_deferred_deletion(&pool, link(), message())
-            .await?
-            .is_none()
+        reconcile_deferred_deletion(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            link(),
+            message()
+        )
+        .await?
+        .is_none()
     );
     let restored = repo.send_message_row(link(), message()).await?.unwrap();
     assert!(restored.is_draft);
@@ -134,9 +169,13 @@ async fn deferred_deletion_cannot_delete_a_resend_with_the_same_provider_identit
     repo.admit_send(&actor(), link(), second, prepared_generation(2))
         .await?;
     assert!(
-        reconcile_deferred_deletion(&pool, link(), message())
-            .await?
-            .is_none()
+        reconcile_deferred_deletion(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            link(),
+            message()
+        )
+        .await?
+        .is_none()
     );
     assert!(repo.send_message_row(link(), message()).await?.is_some());
     assert_eq!(
@@ -187,9 +226,13 @@ async fn terminal_deletion_applies_only_to_the_captured_provider_identity(
     )
     .await?;
     assert!(
-        reconcile_deferred_deletion(&pool, link(), message())
-            .await?
-            .is_none()
+        reconcile_deferred_deletion(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            link(),
+            message()
+        )
+        .await?
+        .is_none()
     );
     assert!(repo.send_message_row(link(), message()).await?.is_some());
     // A deletion for the confirmed sent identity is still applied normally.
@@ -236,15 +279,23 @@ async fn confirmed_delivery_with_unchanged_provider_identity_finishes_deferred_d
     )
     .await?;
     assert!(
-        reconcile_deferred_deletion(&pool, link(), message())
-            .await?
-            .is_some()
+        reconcile_deferred_deletion(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            link(),
+            message()
+        )
+        .await?
+        .is_some()
     );
     assert!(repo.send_message_row(link(), message()).await?.is_none());
     assert!(
-        reconcile_deferred_deletion(&pool, link(), message())
-            .await?
-            .is_none()
+        reconcile_deferred_deletion(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            link(),
+            message()
+        )
+        .await?
+        .is_none()
     );
     assert_eq!(
         repo.read_send_attempt(&actor(), link(), attempt, None)

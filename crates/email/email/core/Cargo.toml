@@ -5,8 +5,10 @@ publish = false
 version = "0.1.0"
 
 [features]
+# Exposes test doubles and internals to the adapter crates' tests.
+test-utils = ["dep:tracing-subscriber"]
 calendar_invitations = [
-  "dep:calendar_events",
+  "dep:calendar_events_core",
   "dep:chrono-tz",
   "dep:ical",
   "dep:url",
@@ -15,7 +17,7 @@ mailbox = [
   "ports",
   "dep:email_api_client_core",
   "dep:email_types",
-  "dep:calendar_events",
+  "dep:calendar_events_core",
   "dep:subtle",
   "dep:url",
 ]
@@ -37,10 +39,10 @@ gmail_senders = ["gmail_token", "dep:email_types"]
 gmail_token = ["ports"]
 http_client = ["ports"]
 inbound = ["ports"]
-outbound = ["dep:calendar_events", "ports"]
+outbound = ["dep:calendar_events_core", "ports"]
 sqs = ["dep:email_types", "ports"]
 ports = [
-  "crm/ports",
+  "crm_core/ports",
   "dep:chrono-tz",
   "dep:tokio",
   "frecency_core/ports",
@@ -48,23 +50,24 @@ ports = [
 s3 = ["ports"]
 
 [dependencies]
+soup_types = { workspace = true }
+test_visibility = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-activity = { workspace = true }
+activity_core = { workspace = true, default-features = false }
 agent_correlation = { workspace = true }
 anyhow = { workspace = true }
 attachment = { workspace = true, optional = true }
 base64 = { workspace = true }
-calendar_events = { workspace = true, optional = true }
+calendar_events_core = { workspace = true, default-features = false, optional = true }
 chrono = { workspace = true, features = ["serde"] }
 chrono-tz = { workspace = true, optional = true }
-crm = { workspace = true }
+crm_core = { workspace = true, default-features = false }
 email_api_client_core = { workspace = true, optional = true, features = ["ports"] }
-email_db_client = { workspace = true }
 email_thread_id = { workspace = true }
 email_types = { workspace = true, optional = true }
 email_utils = { workspace = true }
-entity_access = { workspace = true, default-features = true }
-entity_access_management = { workspace = true, features = ["ports"] }
+entity_access_core = { workspace = true, default-features = false }
+entity_access_management_core = { workspace = true, default-features = false, features = ["ports"] }
 entity_kind = { workspace = true }
 entity_mutation = { workspace = true }
 filter_ast = { workspace = true }
@@ -73,7 +76,7 @@ futures = { workspace = true }
 ical = { version = "0.11", default-features = false, features = ["ical"], optional = true }
 item_filters = { workspace = true, default-features = true }
 lol_html = { workspace = true }
-macro_event_broker = { workspace = true }
+macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
@@ -87,7 +90,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 serde_with = { workspace = true }
 sha2 = { workspace = true }
-soup_types = { workspace = true }
 strum = { workspace = true }
 subtle = { workspace = true, optional = true }
 thiserror = { workspace = true }
@@ -97,11 +99,11 @@ tracing-opentelemetry = { workspace = true }
 url = { workspace = true, optional = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
+tracing-subscriber = { workspace = true, optional = true, features = ["env-filter"] }
 
 [dev-dependencies]
-crm = { workspace = true, default-features = true, features = ["outbound"] }
+crm_core = { workspace = true, default-features = false, features = ["outbound"] }
 email_api_client_core = { workspace = true, features = ["ports"] }
-email_db_client = { workspace = true }
 email_types = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }

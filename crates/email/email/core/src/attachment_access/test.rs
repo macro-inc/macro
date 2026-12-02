@@ -1,6 +1,6 @@
 use super::*;
 use crate::models::{EmailErr, EmailFilter, EmailInboxDetails, LinkLabel};
-use entity_access::domain::ports::NoOpEntityAccessService;
+use entity_access_core::ports::NoOpEntityAccessService;
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},

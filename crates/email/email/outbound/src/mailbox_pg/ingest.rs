@@ -300,7 +300,7 @@ impl MailboxIngest for PgMailboxSync {
             "is_draft":message.is_draft,"is_sent":message.is_sent,
             "version":version,"actor":sent_actor,
             "calendar_parts":content.calendar_parts,
-            "labels_gained":labels_gained,"traceparent":crate::trace_context::current(),
+            "labels_gained":labels_gained,"traceparent":email_core::trace_context::current(),
         });
         // Calendar part file names come from the sender.
         email_db_client::parse::nul_characters::remove_from_json(

@@ -18,8 +18,9 @@ pub mod read_receipts_pg;
 mod s3_draft_attachment_storage;
 #[cfg(feature = "outbound")]
 mod shared_thread_replies;
+/// The SQS adapter for the email domain's message enqueuer port.
 #[cfg(feature = "sqs")]
-mod sqs_enqueuer;
+pub mod sqs_enqueuer;
 
 #[cfg(feature = "outbound")]
 pub use email_pg_repo::EmailPgRepo;

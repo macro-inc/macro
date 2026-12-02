@@ -13,7 +13,7 @@ pub(super) fn service(
     NoOpCrmService,
     (),
 > {
-    EmailServiceImpl {
+    EmailServiceImpl::from(email_core::service::EmailServiceParts {
         email_repo: EmailPgRepo::new(
             pool.clone(),
             std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
@@ -30,7 +30,7 @@ pub(super) fn service(
         shared_thread_replies: std::sync::Arc::new(
             email_core::shared_thread_replies::NoSharedThreadReplies,
         ),
-    }
+    })
 }
 
 #[sqlx::test(
@@ -57,16 +57,16 @@ async fn mark_unread_uses_the_threads_inbox_and_updates_authoritative_read_state
     }
 
     let messages = service
-        .email_repo
+        .email_repo()
         .get_thread_label_messages(thread_id, link_id)
         .await?;
     assert_eq!(messages.len(), 1);
     assert!(!messages[0].is_read);
     let labels = service
-        .email_repo
+        .email_repo()
         .labels_by_message_ids(
             &[messages[0].db_id],
-            Some(&inbox_owner(&service.email_repo.pool).await),
+            Some(&inbox_owner(&service.email_repo().pool).await),
         )
         .await?;
     let unread_labels: Vec<_> = labels[&messages[0].db_id]
@@ -77,7 +77,7 @@ async fn mark_unread_uses_the_threads_inbox_and_updates_authoritative_read_state
     assert_eq!(unread_labels[0].id, Some(unread_label_id));
     assert!(
         !service
-            .email_repo
+            .email_repo()
             .thread_by_id(thread_id)
             .await?
             .unwrap()
@@ -87,22 +87,22 @@ async fn mark_unread_uses_the_threads_inbox_and_updates_authoritative_read_state
     service.mark_thread_seen_impl(owner, thread_id).await?;
     assert!(
         service
-            .email_repo
+            .email_repo()
             .thread_by_id(thread_id)
             .await?
             .unwrap()
             .is_read
     );
     let messages = service
-        .email_repo
+        .email_repo()
         .get_thread_label_messages(thread_id, link_id)
         .await?;
     assert!(messages.iter().all(|message| message.is_read));
     let labels = service
-        .email_repo
+        .email_repo()
         .labels_by_message_ids(
             &[messages[0].db_id],
-            Some(&inbox_owner(&service.email_repo.pool).await),
+            Some(&inbox_owner(&service.email_repo().pool).await),
         )
         .await?;
     assert!(
@@ -134,7 +134,7 @@ async fn mark_unread_rejects_inaccessible_threads_without_changing_them(
     ));
     assert!(
         service
-            .email_repo
+            .email_repo()
             .thread_by_id(thread_id)
             .await?
             .unwrap()
@@ -177,12 +177,12 @@ async fn assert_failed_read_state_preserves_labels_and_flags(
     // The first inbox's fixture messages are unread; give them matching labels
     // to exercise rollback of label deletion as well as insertion.
     let messages = service
-        .email_repo
+        .email_repo()
         .get_thread_label_messages(first_thread, first_link)
         .await?;
     let ids: Vec<_> = messages.iter().map(|message| message.db_id).collect();
     service
-        .email_repo
+        .email_repo()
         .insert_message_labels_batch(&ids, "UNREAD", first_link)
         .await?;
 
@@ -206,18 +206,18 @@ async fn assert_failed_read_state_preserves_labels_and_flags(
             error.to_string().contains(failure),
             "unexpected error: {error}"
         );
-        let thread = service.email_repo.thread_by_id(thread_id).await?.unwrap();
+        let thread = service.email_repo().thread_by_id(thread_id).await?.unwrap();
         assert_eq!(thread.is_read, was_read);
         let messages = service
-            .email_repo
+            .email_repo()
             .get_thread_label_messages(thread_id, link_id)
             .await?;
         assert!(!messages.is_empty());
         assert!(messages.iter().all(|message| message.is_read == was_read));
         let ids: Vec<_> = messages.iter().map(|message| message.db_id).collect();
         let labels = service
-            .email_repo
-            .labels_by_message_ids(&ids, Some(&inbox_owner(&service.email_repo.pool).await))
+            .email_repo()
+            .labels_by_message_ids(&ids, Some(&inbox_owner(&service.email_repo().pool).await))
             .await?;
         for id in ids {
             let has_unread = labels

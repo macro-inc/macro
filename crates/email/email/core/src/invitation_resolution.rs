@@ -2,11 +2,11 @@
 use super::models::calendar_invitation::{
     CalendarInvitation, InvitationDateTime, InvitationMethod,
 };
-use calendar_events::domain::invitations::{
+use calendar_events_core::invitations::{
     CalendarInvitationService, InvitationIdentity, InvitationResolution, InvitationRevision,
     MAX_INVITATION_BATCH,
 };
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use rootcause::Report;
 use std::{collections::HashMap, future::Future};
 use uuid::Uuid;

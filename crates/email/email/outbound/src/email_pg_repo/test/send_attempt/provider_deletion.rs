@@ -53,7 +53,11 @@ async fn provider_delete_lookup_locks_the_snapshot_until_deletion_is_deferred(
         Some("55P03")
     );
     assert_eq!(
-        delete_message_with_tx(&mut *deletion, &snapshot).await?,
+        delete_message_with_tx(
+            &mut crate::scheduled_delivery_pg::PgDeliveryTx(&mut *deletion),
+            &snapshot
+        )
+        .await?,
         MessageDeletion::Deferred
     );
     deletion.commit().await?;
@@ -62,9 +66,13 @@ async fn provider_delete_lookup_locks_the_snapshot_until_deletion_is_deferred(
     // Cleanup of the earlier deletion must preserve the restored draft.
     repo.cancel_send(&actor(), link(), attempt).await?;
     assert!(
-        reconcile_deferred_deletion(&pool, link(), message())
-            .await?
-            .is_none()
+        reconcile_deferred_deletion(
+            &crate::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            link(),
+            message()
+        )
+        .await?
+        .is_none()
     );
     let restored = repo.send_message_row(link(), message()).await?.unwrap();
     assert!(restored.is_draft);

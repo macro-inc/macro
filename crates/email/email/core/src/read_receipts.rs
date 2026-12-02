@@ -4,7 +4,7 @@
 //! delivery, and clients that block images never fetch them.
 
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
+use entity_access_core::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
 use lol_html::{HtmlRewriter, Settings, element};
 use macro_user_id::user_id::MacroUserIdStr;
 use rand::RngCore;

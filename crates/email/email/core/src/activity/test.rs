@@ -1,10 +1,10 @@
-use ::activity::Action;
+use ::activity_core::Action;
 use chrono::Utc;
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use macro_event_broker::Event;
+use macro_event_broker_core::Event;
 
 use super::*;
 use crate::events::{MessageSentMetadata, ThreadArchivedMetadata};

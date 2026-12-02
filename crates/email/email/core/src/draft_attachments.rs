@@ -4,7 +4,7 @@ use super::{
     models::{AttachmentDraft, UserProvider},
     ports::EmailUserRepo,
 };
-use entity_access::domain::{models::ViewAccessLevel, ports::EntityAccessService};
+use entity_access_core::{models::ViewAccessLevel, ports::EntityAccessService};
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::future::Future;

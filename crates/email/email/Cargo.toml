@@ -105,3 +105,7 @@ macro_event_broker = { workspace = true }
 
 [dev-dependencies]
 crm = { workspace = true, default-features = true, features = ["outbound"] }
+
+[package.metadata.cargo-shear]
+# Preserve the original facade dependency activation; the layer crates use the core crates.
+ignored = ["activity", "entity_access", "entity_access_management", "macro_event_broker"]
