@@ -169,6 +169,7 @@ export default {
   done: 'Done',
   addDescription: 'Add description',
   createEvent: 'Create event',
+  syncingCalendar: 'Syncing your calendar…',
   saveEvent: 'Save',
   thisEvent: 'This event',
   allEvents: 'All events',

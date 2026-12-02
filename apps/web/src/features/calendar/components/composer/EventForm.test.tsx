@@ -37,13 +37,16 @@ vi.mock('@property/editors/selectors/PropertyEntitySelector', () => ({
 }));
 
 import { createCalendarComposer } from '../../primitives/create-calendar-composer';
+import { createCalendarComposerSetup } from '../../primitives/create-calendar-composer-setup';
 import { ComposerSubmit } from './actions/ComposerSubmit';
 import { createCalendarEventFormController } from './create-calendar-event-form-controller';
 import { EventForm } from './EventForm';
 import type { EventEditorCalendarOption } from './event-form-model';
+import { ComposerCalendar } from './parts/ComposerCalendar';
 import { ComposerConference } from './parts/ComposerConference';
 import { ComposerNotices } from './parts/ComposerNotices';
 import { ComposerRoot } from './parts/ComposerRoot';
+import { ComposerTitle } from './parts/ComposerTitle';
 
 class ObserverStub {
   observe() {}
@@ -780,3 +783,70 @@ it('lets the composer save a removed Google Meet with no notice', async () => {
     undefined
   );
 });
+
+it.each([{ phone: false }, { phone: true }])(
+  'the composer waits for its first calendar to create (phone=$phone)',
+  async ({ phone }) => {
+    const [calendars, setCalendars] = createSignal<EventEditorCalendarOption[]>(
+      []
+    );
+    calendar.syncing = () => true;
+    const onSubmit = vi.fn();
+    let model!: ReturnType<typeof createCalendarComposer>;
+    render(() => {
+      const setup = createCalendarComposerSetup(
+        {
+          form: {
+            initialValue: {
+              title: 'Customer demo',
+              allDay: false,
+              start: '2030-01-01T12:00',
+              end: '2030-01-01T13:00',
+              recurrenceLines: [],
+              guests: '',
+              location: '',
+              description: '',
+              conference: 'none',
+            },
+            calendarOptions: calendars,
+            guestOptions: () => [],
+          },
+        },
+        () => ({ pending: false, onSubmit })
+      );
+      model = setup.model;
+      return (
+        <ComposerRoot model={model}>
+          <ComposerTitle autofocus={false} />
+          <ComposerCalendar />
+          <ComposerSubmit fullWidth={phone} />
+        </ComposerRoot>
+      );
+    });
+
+    expect(screen.getByRole('status').textContent).toBe(
+      'Syncing your calendar…'
+    );
+    expect(screen.queryByRole('button', { name: 'Calendar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create event' })).toBeNull();
+    const title = screen.getByRole('textbox', { name: 'Title' });
+    fireEvent.submit(document.getElementById(model.ids.form)!);
+    expect(onSubmit).not.toHaveBeenCalled();
+    await userEvent.setup().type(title, ' revised');
+
+    setCalendars([WORK_CALENDAR]);
+
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Calendar' })).toBeTruthy();
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Create event' }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Customer demo revised',
+        calendarId: WORK_CALENDAR.id,
+      }),
+      undefined
+    );
+  }
+);

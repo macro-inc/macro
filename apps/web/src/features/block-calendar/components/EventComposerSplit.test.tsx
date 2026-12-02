@@ -69,6 +69,9 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
   }),
 }));
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
+vi.mock('@queries/calendar/first-sync', () => ({
+  useCalendarFirstSync: () => () => false,
+}));
 vi.mock('@app/features/calendar/hooks/use-synced-calendar-event', () => ({
   useSyncedCalendarEvent: () => () => undefined,
 }));

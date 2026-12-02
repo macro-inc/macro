@@ -266,24 +266,36 @@ export function DesktopComposerFields(props: {
               size="md"
               icon={<CalendarIcon class="size-4.5" />}
             >
-              <Summary
-                group="calendar"
-                title={
-                  <span class="flex min-h-6 items-center gap-2">
-                    <CalendarSwatch
-                      color={
-                        controller.selectedCalendarOption()?.color ??
-                        DEFAULT_CALENDAR_SOURCE.color
-                      }
-                      class="rounded-sm"
-                    />
-                    {controller.selectedCalendarOption()?.label ??
-                      t('calendar.chooseCalendar')}
-                  </span>
+              <Show
+                when={!model.calendarFirstSync()}
+                fallback={
+                  <Summary
+                    group="calendar"
+                    title={calendarDetail()}
+                    detail=""
+                    onOpen={openGroup}
+                  />
                 }
-                detail={calendarDetail()}
-                onOpen={openGroup}
-              />
+              >
+                <Summary
+                  group="calendar"
+                  title={
+                    <span class="flex min-h-6 items-center gap-2">
+                      <CalendarSwatch
+                        color={
+                          controller.selectedCalendarOption()?.color ??
+                          DEFAULT_CALENDAR_SOURCE.color
+                        }
+                        class="rounded-sm"
+                      />
+                      {controller.selectedCalendarOption()?.label ??
+                        t('calendar.chooseCalendar')}
+                    </span>
+                  }
+                  detail={calendarDetail()}
+                  onOpen={openGroup}
+                />
+              </Show>
             </ComposerFieldRow>
           }
         >

@@ -1,3 +1,4 @@
+import { useCalendarFirstSync } from '@queries/calendar/first-sync';
 import { mergeProps } from 'solid-js';
 import {
   type CalendarEventFormController,
@@ -18,8 +19,19 @@ export function createCalendarComposerSetup(
   ) => Omit<CalendarComposerOptions, 'controller'>
 ) {
   const controller = createCalendarEventFormController(source.form);
+  const calendarFirstSync = useCalendarFirstSync(
+    () => !source.form.isEdit && controller.calendarOptions().length === 0
+  );
   const model = createCalendarComposer(
-    mergeProps({ controller }, options(controller))
+    mergeProps(
+      {
+        controller,
+        get calendarFirstSync() {
+          return calendarFirstSync();
+        },
+      },
+      options(controller)
+    )
   );
   return { controller, model };
 }
