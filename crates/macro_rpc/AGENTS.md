@@ -1,5 +1,7 @@
 # macro_rpc
 
+Role model for `rpc-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 What every typed RPC service shares, whatever its transport: one error

@@ -1,5 +1,7 @@
 # firecracker_host_rpc
 
+Role model for `rpc-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Macro computers on Firecracker: the host agent's API
