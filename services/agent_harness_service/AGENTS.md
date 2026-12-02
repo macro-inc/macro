@@ -189,6 +189,19 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   their owners (`teams.rs`: `team_agents`, entity access), never raw SQL
   here. One worker on `computer_tasks` (`take_overs.rs`), every minute, logs
   take-overs of agents' computers from the screen audit.
+  Credit pauses (`credits.rs`): when admission refuses a teammate's payer
+  (its creator) for credits, every brain route (`BrainAccess`, and the
+  Anthropic gateway's message admission) answers 403 coded
+  `out_of_ai_credits` (message's leading token and `x-macro-refusal`
+  header) and opens the teammate's pause; a sweep on `computer_tasks`, every
+  minute on each replica that runs the computer operator (none without it),
+  asks who pays now (`PgAgentCreators::seat_of`), reads each payer's
+  standing once (`ai_billing::composition::pg_standing_reader`) and, once
+  they can spend again, closes the pause and wakes the computer through
+  `agent_waker` (`WakeCause::UsageRestored`), retrying a failed wake with
+  backoff. The runtime reads them from `POST
+  /brain/teammate/usage-restored` `{"after": <id>|null}` →
+  `{"events":[{id, restoredAt, reason, remaining: {minor, currency}|null}]}`.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
   teammates' `captcha` MCP. Same brain key, `enable-agent-teammates` check and

@@ -177,6 +177,8 @@ async fn serve() -> anyhow::Result<()> {
         }),
         rollout: BrainRollout::always_on(),
         admission: Arc::new(DisabledAiAdmissionService),
+        // Admission is off here, so nothing is refused for credits.
+        credit_pauses: Arc::new(NeverOutOfCredits),
     };
     let recorder = Arc::new(BenchUsage::default());
 
@@ -283,4 +285,19 @@ async fn serve() -> anyhow::Result<()> {
     tracing::info!(address = %listener.local_addr()?, "brain bench listening");
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+/// The bench's admission is off, so no call is refused for credits and no
+/// teammate is ever paused.
+struct NeverOutOfCredits;
+
+impl crate::teammates::CreditPauseRecorder for NeverOutOfCredits {
+    fn out_of_credits<'a>(
+        &'a self,
+        _agent: &'a MacroUserIdStr<'static>,
+        _payer: &'a MacroUserIdStr<'static>,
+        _reason: ai_billing::DenyReason,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+        unreachable!("the bench's admission never refuses")
+    }
 }
