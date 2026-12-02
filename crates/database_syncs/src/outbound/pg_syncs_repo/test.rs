@@ -948,6 +948,72 @@ async fn a_claim_whose_table_is_gone_at_its_finish_stores_nothing(pool: PgPool) 
     assert_eq!(repository.sync(pending.id).await.unwrap(), None);
 }
 
+/// Abort the first insert into `table` as a deadlock victim.
+async fn deadlock_first_insert_into(pool: &PgPool, table: &str) {
+    sqlx::raw_sql(&format!(
+        r#"
+        CREATE SEQUENCE insert_attempts;
+        CREATE FUNCTION deadlock_once() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF nextval('insert_attempts') = 1 THEN
+                RAISE EXCEPTION 'chosen as a deadlock victim' USING ERRCODE = '40P01';
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER deadlock_once BEFORE INSERT ON {table}
+            FOR EACH ROW EXECUTE FUNCTION deadlock_once();
+        "#
+    ))
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_claim_chosen_as_a_deadlock_victim_is_interrupted_not_busy(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, _) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool.clone());
+    let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
+    deadlock_first_insert_into(&pool, "database_sync_claims").await;
+
+    let claimed = repository
+        .claim_source(
+            database,
+            &SyncSource::GranolaMeetings,
+            &alice,
+            Uuid::now_v7(),
+        )
+        .await;
+
+    assert!(
+        matches!(claimed, Ok(SourceClaim::Interrupted)),
+        "{claimed:?}"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_finish_chosen_as_a_deadlock_victim_is_interrupted_not_busy(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, table) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool.clone());
+    let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
+    let pending = new_sync(database, table, ALICE, SyncSource::GranolaMeetings);
+    repository
+        .claim_source(database, &SyncSource::GranolaMeetings, &alice, pending.id)
+        .await
+        .unwrap();
+    deadlock_first_insert_into(&pool, "database_syncs").await;
+
+    let finished = repository.finish_claim(pending).await;
+
+    assert!(
+        matches!(finished, Ok(FinishedClaim::Interrupted)),
+        "{finished:?}"
+    );
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_rows_recorded_revision_only_moves_forward(pool: PgPool) {
     insert_user(&pool, ALICE).await;

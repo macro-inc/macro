@@ -709,3 +709,69 @@ async fn a_promotion_and_its_creators_profile_deletion_both_finish(pool: PgPool)
     .unwrap();
     assert_eq!(left, 0);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn two_profiles_with_claims_in_each_others_databases_both_delete(pool: PgPool) {
+    let (_, _, databases, alice, alices_database) = cut_off_syncs(&pool).await;
+    let bob = unique_user();
+    insert_user(&pool, bob.as_ref()).await;
+    let bobs_database = databases
+        .create_database(databases::domain::models::CreateDatabase {
+            name: "Bob's meetings".to_string(),
+            owner_id: bob.clone(),
+            acting_bot: None,
+            first_table: None,
+        })
+        .await
+        .unwrap()
+        .id;
+    // Each starts syncing their own meetings into the other's database.
+    let claims = PgSyncsRepo::new(pool.clone());
+    for (database, creator) in [(bobs_database, &alice), (alices_database, &bob)] {
+        let claimed = claims
+            .claim_source(
+                database,
+                &SyncSource::GranolaMeetings,
+                creator,
+                Uuid::now_v7(),
+            )
+            .await
+            .unwrap();
+        assert!(matches!(
+            claimed,
+            crate::domain::models::SourceClaim::Pending(_)
+        ));
+    }
+    // Each profile delete is held after the first claim it deletes.
+    let alices_hold = hold_at(
+        &pool,
+        "hold_alices_profile",
+        "AFTER DELETE",
+        "database_sync_claims",
+        "profile_alice",
+        4251,
+    )
+    .await;
+    let bobs_hold = hold_at(
+        &pool,
+        "hold_bobs_profile",
+        "AFTER DELETE",
+        "database_sync_claims",
+        "profile_bob",
+        4252,
+    )
+    .await;
+
+    let alices_delete = delete_profile(named_pool(&pool, "profile_alice").await, alice);
+    let bobs_delete = delete_profile(named_pool(&pool, "profile_bob").await, bob);
+    until_lock_waiter(&pool, Some("profile_alice"), Some(4251)).await;
+    // Bob's delete waits too: at his own hold, or behind Alice's on a claim
+    // they both delete first.
+    until_waiting(&pool, "profile_bob").await;
+    let_go(alices_hold, 4251).await;
+    let_go(bobs_hold, 4252).await;
+
+    let (alices, bobs) = (alices_delete.await.unwrap(), bobs_delete.await.unwrap());
+    assert!(alices.is_ok() && bobs.is_ok(), "{alices:?} {bobs:?}");
+    assert_eq!(claim_rows(&pool).await, 0);
+}
