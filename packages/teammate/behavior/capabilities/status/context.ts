@@ -19,6 +19,7 @@ import { type Base, macroKey } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
 import { Conversation } from '../chat/entry.ts';
 import type { JobStore } from '../jobs/store.ts';
+import { wakeVariable } from '../secrets/config.ts';
 import { upcoming } from './compose.ts';
 import {
   type Completion,
@@ -52,8 +53,6 @@ export type StatusPorts = {
 export const routeName = 'status';
 const signalPath = 'signal';
 const traceparentHeader = 'traceparent';
-/** Where a script's process finds the wake it runs in. */
-const wakeVariable = 'MUPPET_WAKE_ID';
 /** How many of the waking conversation's messages the line is written from. */
 const shownMessages = 3;
 /** Neither the harness nor the model may hold a round up for long. */
