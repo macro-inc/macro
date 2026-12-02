@@ -2,7 +2,7 @@
 
 use super::{models::*, ports::*, timeline::*};
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{EntityAccessReceipt, EntityType, RequiredPermission};
+use entity_access_core::models::{EntityAccessReceipt, EntityType, RequiredPermission};
 use macro_user_id::user_id::MacroUserIdStr;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -353,8 +353,8 @@ fn view_scope<T: RequiredPermission>(
     access: &EntityAccessReceipt<T>,
 ) -> ExternalChatResult<(&str, Uuid)> {
     let principal = match access.auth() {
-        entity_access::domain::models::EntityAccessAuth::Authenticated(user) => user.as_ref(),
-        entity_access::domain::models::EntityAccessAuth::Bot(bot) => bot.bot_id_str().as_ref(),
+        entity_access_core::models::EntityAccessAuth::Authenticated(user) => user.as_ref(),
+        entity_access_core::models::EntityAccessAuth::Bot(bot) => bot.bot_id_str().as_ref(),
         _ => return Err(ExternalChatError::Forbidden.into()),
     };
     Ok((principal, receipt_chat(access)?))

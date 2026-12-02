@@ -7,18 +7,18 @@ version = "0.1.0"
 [features]
 ports = [
   "dep:async-trait",
-  "dep:entity_access",
+  "dep:entity_access_core",
   "dep:image",
   "dep:macro_user_id",
   "dep:nom",
   "dep:rootcause",
   "dep:sha2",
-  "entity_access/ports",
+  "entity_access_core/ports",
 ]
-outbound = ["dep:entity_access", "entity_access/ports", "ports"]
+outbound = ["dep:entity_access_core", "entity_access_core/ports", "ports"]
 inbound = [
-  "dep:entity_access",
-  "entity_access/inbound",
+  "dep:entity_access_core",
+  "entity_access_core/inbound",
   "ports",
   "schema",
 ]
@@ -28,7 +28,7 @@ schema = ["dep:utoipa"]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 async-trait = { workspace = true, optional = true }
 chrono = { workspace = true }
-entity_access = { workspace = true, optional = true }
+entity_access_core = { workspace = true, default-features = false, optional = true }
 entity_kind = { workspace = true }
 image = { workspace = true, optional = true }
 macro_user_id = { workspace = true, optional = true }
