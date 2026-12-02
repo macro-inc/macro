@@ -24,8 +24,9 @@ mod test;
 /// [`AppConnectedContinuation`] produces only once it has checked that the
 /// session's owner reported the connection. Such a turn may act with the
 /// owner's access (never as their word) when the turn before it acted for
-/// them and ended offering those apps' connect buttons
-/// ([`connect_buttons`]); a batch with any other event acts for nobody.
+/// them and those apps' connect buttons ([`connect_buttons`]) were offered
+/// by it or by an earlier turn with only the owner's turns since; a batch
+/// with any other event acts for nobody.
 #[must_use]
 pub fn continues_for_owner(notifications: &[Notification]) -> bool {
     !notifications.is_empty()

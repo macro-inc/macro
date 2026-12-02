@@ -62,11 +62,13 @@ advertised by its app slug. The `app.connected` resume check
 (`outbound/connected_apps.rs`) reads the same service's `status`. Never
 filter connections by source, flag or `enabled` here. A wake made only of
 `app.connected` events continues the owner's own work when the turn before it
-acted for the owner and ended offering each app's `<m-connect-app>` button:
+acted for the owner and each app's `<m-connect-app>` button was offered by it
+or by an earlier turn with only turns prompted for the owner since (the owner
+may ask something else before clicking the card; `recorded_turns` reads them):
 `stage_notifications` opens it as a `Program` turn for
 them (`domain/app_connections.rs` `continues_for_owner`), so their own calls
-are not held as a bot's. Any other wake, or one after someone else's turn,
-acts for nobody.
+are not held as a bot's. Any other wake, one after someone else's turn, or one
+whose button came before someone else's or a system turn, acts for nobody.
 Use `external_mcp_servers` to preserve the host-reachable egress URL override.
 
 External chat replies use `domain/service/external_replies.rs` and the
