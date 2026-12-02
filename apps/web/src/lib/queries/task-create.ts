@@ -291,7 +291,12 @@ export function groupedTaskLinks(
   return getActiveGraphqlSoupRevalidations().flatMap((query) => {
     if (query.document !== GroupSoupDocument) return [];
     const { input } = query.variables as GroupSoupQueryVariables;
-    if (!input.initial || taskListExcludes(input, task)) return [];
+    if (
+      !input.initial ||
+      !inputCanIncludeTasks(input) ||
+      taskListExcludes(input, task)
+    )
+      return [];
     const keys = localSoupGroupKeys(record, input.initial, now);
     if (!keys) return [];
     // Rooted at the reader's own query, so the read after commit is its one read.

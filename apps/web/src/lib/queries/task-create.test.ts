@@ -471,4 +471,30 @@ describe('taskListExcludes', () => {
     expect(groupedTaskLinks(task(), record, new Date(0))).toHaveLength(1);
     mock.active = [];
   });
+
+  it('adds no link to a mounted grouped list whose documents have no tasks', () => {
+    const record = optimisticTaskRecord(task(), 'owner', new Date(0));
+    mock.active = [
+      {
+        document: GroupSoupDocument,
+        variables: {
+          input: {
+            initial: {
+              filters: {
+                documentFilter: {
+                  literal: { id: '00000000-0000-0000-0000-000000000000' },
+                },
+              },
+              groupBy: {
+                field: 'PROPERTY',
+                propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+              },
+            },
+          },
+        },
+      },
+    ];
+    expect(groupedTaskLinks(task(), record, new Date(0))).toEqual([]);
+    mock.active = [];
+  });
 });
