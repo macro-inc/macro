@@ -25,6 +25,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `google_token` |  |
 | [`invite_email`](invite_email/AGENTS.md) | Belongs to notifications: domain models and Askama templates for invitation emails — referral-to-Macro invites, team invites, channel invites, call invites, and the … |
 | [`reminders`](reminders/AGENTS.md) | Part of the Email feature. |
+| [`reminders/core`](reminders/core/AGENTS.md) (package `reminders_core`) | Part of `reminders`: the domain: models, ports and services. No I/O. |
+| [`reminders/inbound`](reminders/inbound/AGENTS.md) (package `reminders_inbound`) | Part of `reminders`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`reminders/outbound`](reminders/outbound/AGENTS.md) (package `reminders_outbound`) | Part of `reminders`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 
 ## Recipes
 

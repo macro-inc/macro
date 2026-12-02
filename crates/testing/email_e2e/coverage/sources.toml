@@ -113,8 +113,8 @@ at = ""
 # the email worker binary, so it has no `consumes` to check.
 [[queue]]
 name = "reminder-dispatch"
-type = "crates/email/reminders/src/domain/models.rs::ReminderDispatchOperation"
-envelope = "crates/email/reminders/src/domain/models.rs::ReminderDispatchMessage"
+type = "crates/email/reminders/core/src/models.rs::ReminderDispatchOperation"
+envelope = "crates/email/reminders/core/src/models.rs::ReminderDispatchMessage"
 
 # kind `kafka`: the events published to a topic, one row per enum variant.
 [[kafka]]
@@ -248,7 +248,7 @@ routes = ["POST /search"]
 
 [[elsewhere]]
 service = "document_storage_service"
-file = "crates/email/reminders/src/inbound/axum_router.rs"
+file = "crates/email/reminders/inbound/src/axum_router.rs"
 routes = [
     "GET /reminders/email/collection",
     "GET /reminders/email/{thread_id}",

@@ -535,6 +535,9 @@ members = [
   "crates/email/email/core",
   "crates/email/email/inbound",
   "crates/email/email/outbound",
+  "crates/email/reminders/core",
+  "crates/email/reminders/inbound",
+  "crates/email/reminders/outbound",
 ]
 
 [workspace.dependencies]
@@ -1352,6 +1355,9 @@ rate_limit_outbound = { path = "crates/platform/rate_limit/outbound", default-fe
 readonly_pool = { path = "crates/platform/readonly_pool" }
 referral = { path = "crates/billing/referral" }
 reminders = { path = "crates/email/reminders" }
+reminders_core = { path = "crates/email/reminders/core", default-features = false }
+reminders_inbound = { path = "crates/email/reminders/inbound", default-features = false }
+reminders_outbound = { path = "crates/email/reminders/outbound", default-features = false }
 remote_env_var = { path = "crates/platform/remote_env_var" }
 roles_and_permissions = { path = "crates/entities/roles_and_permissions", default-features = false }
 roles_and_permissions_core = { path = "crates/entities/roles_and_permissions/core", default-features = false }
