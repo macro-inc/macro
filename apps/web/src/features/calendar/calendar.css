@@ -982,7 +982,7 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	left: 0;
 }
 
-/* An embed's hour gutter is narrower than the expanded time, so a first-column today shows it as the Day view does. */
+/* The hour gutter is narrower than the expanded time, so in an embed a first-column today shows it as the Day view does. */
 .calendar-embed
 	.calendar-view
 	.fc

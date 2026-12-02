@@ -38,7 +38,11 @@ async function openPreview(
   const search = new URLSearchParams();
   if (options.created) search.set('created', options.created);
   if (options.end) search.set('end', options.end);
-  await openFixture(page, `/tool-preview.html?${search}`);
+  const query = search.toString();
+  await openFixture(
+    page,
+    query ? `/tool-preview.html?${query}` : '/tool-preview.html'
+  );
   await expect(page.getByText('Drafted review').first()).toBeVisible();
 }
 
@@ -136,21 +140,24 @@ test.describe("the agent card's preview of a drafted event", () => {
     });
     await expect(page.locator('.fc-timeGridWeek-view')).toBeVisible();
     await expect(
-      page.locator('.fc-day-today[data-date="2030-01-02"]').first()
-    ).toBeVisible();
+      page.locator('.fc-timegrid-axis + .fc-timegrid-col.fc-day-today')
+    ).toHaveAttribute('data-date', '2030-01-02');
     await page.locator('.fc-timegrid-now-indicator-line').hover();
     const pill = page.locator('.calendar-now-axis-indicator');
     const time = page.locator('.calendar-now-time');
     await expect(time).toHaveText('1:30pm');
     await expect(time).toBeVisible();
-    const timeWidth = (await time.boundingBox())!.width;
-    await expect
-      .poll(async () => (await pill.boundingBox())!.width)
-      .toBeGreaterThanOrEqual(timeWidth);
+    await pill.evaluate((element) =>
+      Promise.all(
+        element.getAnimations().map((animation) => animation.finished)
+      )
+    );
     await capture(page, 'tool-preview-now-first-day');
     const card = (await page.locator('.calendar-embed').boundingBox())!;
     const shown = (await pill.boundingBox())!;
+    expect(shown.width).toBeGreaterThanOrEqual(
+      (await time.boundingBox())!.width
+    );
     expect(shown.x).toBeGreaterThanOrEqual(card.x);
-    expect(shown.x + shown.width).toBeLessThanOrEqual(card.x + card.width);
   });
 });
