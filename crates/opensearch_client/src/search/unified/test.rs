@@ -2,7 +2,7 @@ use super::*;
 
 use crate::search::builder::updated_at_sort;
 use chrono::Utc;
-use models_search_cursor::SearchMethodCursor;
+use models_search_cursor::{MISSING_HIT_ID, SearchMethodCursor};
 use opensearch_query_builder::ToOpenSearchJson;
 
 #[test]
@@ -576,6 +576,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
         cursor: SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
             entity_id,
             updated_at: time,
+            hit_id: None,
         })),
     };
 
@@ -846,7 +847,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
           ]
         }
       },
-      "search_after": [time.timestamp_millis(), entity_id.to_string()],
+      "search_after": [time.timestamp_millis(), entity_id.to_string(), MISSING_HIT_ID],
       "size": 21,
       "sort": updated_at_sort().iter().map(|s| s.to_json()).collect::<Vec<_>>(),
     });
@@ -907,6 +908,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
         cursor: SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
             entity_id,
             updated_at: time,
+            hit_id: None,
         })),
     };
 

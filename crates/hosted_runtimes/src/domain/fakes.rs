@@ -139,6 +139,8 @@ pub struct FakeRepo {
     pub overcommit: overcommit::FakeOvercommit,
     /// Usage readings, each computer's in the order recorded.
     pub usage: Mutex<HashMap<ComputerId, Vec<crate::domain::usage::StoredSample>>>,
+    /// Minutes each computer was awake.
+    pub awake: Mutex<std::collections::HashSet<(ComputerId, chrono::DateTime<chrono::Utc>)>>,
     /// Moves (`domain::moves`), in the order created.
     pub moves: Mutex<Vec<crate::domain::moves::ComputerMove>>,
     /// Image upgrades.

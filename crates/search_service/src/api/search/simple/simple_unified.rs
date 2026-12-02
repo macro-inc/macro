@@ -88,6 +88,7 @@ fn cursor_from_tagged(tagged: &TaggedSearchHit) -> Option<SearchMethodCursor> {
         .map(|ts| SearchMethodCursor::UpdatedAt {
             entity_id: tagged.hit.entity_id,
             updated_at: ts,
+            hit_id: tagged.hit.hit_id(),
         })
 }
 

@@ -5306,7 +5306,8 @@ export class Sdk extends HeyApiClient {
 
     /**
      * Start timing a task. A timer running on another task stops and is saved in
-     * the same call, unless it ran past the limit (`timer_over_limit`).
+     * the same call, or is dropped when it ran under half a minute, unless it ran
+     * past the limit (`timer_over_limit`).
      */
     public startTimer<ThrowOnError extends boolean = false>(options: Options<StartTimerData, ThrowOnError>): RequestResult<StartTimerResponses, StartTimerErrors, ThrowOnError> {
         return (options.client ?? this.client).post<StartTimerResponses, StartTimerErrors, ThrowOnError>({
@@ -5320,9 +5321,10 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Stop the caller's timer and save its entry. A timer past the limit needs
-     * `endedAt` or `logAll`. Stopping a timer that already stopped returns its
-     * entry; one that was discarded returns `logged: null`.
+     * Stop the caller's timer and save its entry; one that ran under half a minute
+     * saves none. A timer past the limit needs `endedAt` or `logAll`. Stopping a
+     * timer that already stopped returns its entry; one that was discarded returns
+     * `logged: null`.
      */
     public stopTimer<ThrowOnError extends boolean = false>(options: Options<StopTimerData, ThrowOnError>): RequestResult<StopTimerResponses, StopTimerErrors, ThrowOnError> {
         return (options.client ?? this.client).post<StopTimerResponses, StopTimerErrors, ThrowOnError>({

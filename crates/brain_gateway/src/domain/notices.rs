@@ -36,7 +36,13 @@ fn responses(body: &mut Map<String, Value>, frames: &[String]) -> bool {
     });
     let items = match body.get_mut("input").map(Value::take) {
         Some(Value::String(text)) => vec![json!({ "role": "user", "content": text })],
-        Some(Value::Array(items)) if !items.is_empty() => items,
+        // A compaction request's trigger must stay its last item: the
+        // notices wait for the next request.
+        Some(Value::Array(items))
+            if !items.is_empty() && !items.last().is_some_and(is_compaction_trigger) =>
+        {
+            items
+        }
         other => {
             if let Some(other) = other {
                 body.insert("input".to_owned(), other);
@@ -49,6 +55,13 @@ fn responses(body: &mut Map<String, Value>, frames: &[String]) -> bool {
         Value::Array(items.into_iter().chain([notice]).collect()),
     );
     true
+}
+
+/// OpenAI's input item that asks for the conversation to be compacted.
+const OPENAI_COMPACTION_TRIGGER: &str = "compaction_trigger";
+
+fn is_compaction_trigger(item: &Value) -> bool {
+    item.get("type").and_then(Value::as_str) == Some(OPENAI_COMPACTION_TRIGGER)
 }
 
 /// Gemini: more `text` parts in the last `contents` turn when it is the

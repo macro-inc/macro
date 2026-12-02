@@ -21,8 +21,11 @@ use axum::{
     routing::{get, post},
 };
 use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
+    InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
+    UserOrInternal,
 };
+use macro_user_id::cowlike::CowLike as _;
+use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use std::sync::Arc;
 
@@ -130,6 +133,10 @@ where
         .route(
             "/connectors/{kind}/{id}/complete",
             post(complete_connect::<S, C, Auth>),
+        )
+        .route(
+            "/internal/connectors/user/{user}",
+            axum::routing::delete(remove_account_connectors::<S, C, Auth>),
         )
         .with_state(state)
 }
@@ -463,6 +470,31 @@ where
     let key = path.key()?;
     state.connectors.remove(user, &key).await?;
     fire(state.on_removed.as_ref(), user, std::slice::from_ref(&key)).await;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Remove every connection an account holds, revoking each where its
+/// provider can; the account holding none is answered the same. For the
+/// services that close an account (removing an agent teammate), never for a
+/// person: internal callers only. A connection that would not go fails the
+/// call after the rest are removed, so calling again finishes the job.
+#[tracing::instrument(skip_all, err)]
+pub async fn remove_account_connectors<S, C, Auth>(
+    State(state): State<ConnectorsRouterState<S, C, Auth>>,
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    Path(user): Path<String>,
+) -> Result<StatusCode, ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+    C: ConnectorCatalogService,
+    Auth: MacroAuthorizationService,
+{
+    let user = MacroUserIdStr::parse_from_str(&user)
+        .map_err(|_| ConnectorsHttpError::InvalidRequest("not a user id".to_owned()))?
+        .into_owned();
+    let removed = state.connectors.remove_all(&user).await?;
+    fire(state.on_removed.as_ref(), &user, &removed).await;
 
     Ok(StatusCode::NO_CONTENT)
 }

@@ -15,6 +15,7 @@ import { getDefaultCalendarTimeFormat } from './time-format';
 interface CalendarPreferences {
   periodView: CalendarPeriodView;
   hiddenSourceIds: string[];
+  teamOooMemberSelections: Record<string, string[]>;
   sourceColors: Record<string, string | undefined>;
   accountColors: Record<string, string | undefined>;
   showWeekends: boolean;
@@ -28,6 +29,7 @@ export const useCalendarPreferences = createSharedRoot(() => {
   const defaultPreferences: CalendarPreferences = {
     periodView: getPreferredCalendarPeriodView(),
     hiddenSourceIds: [],
+    teamOooMemberSelections: {},
     sourceColors: {},
     accountColors: {},
     showWeekends: true,
