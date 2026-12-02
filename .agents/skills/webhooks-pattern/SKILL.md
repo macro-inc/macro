@@ -59,7 +59,7 @@ Anti-examples:
   handler.
 - **Secrets.** Webhook secrets come from config, per environment
   ([config-pattern](../config-pattern/SKILL.md)). Per-user secrets are stored
-  encrypted (CS-72).
+  encrypted (CS-72, [encrypted-db-pattern](../encrypted-db-pattern/SKILL.md)).
   An empty secret never verifies (`webhook_signature::verify` fails closed).
 - **Secret-URL endpoints** (no vendor signature: `database_webhooks`,
   Pipedream's `?secret=`): a random token in the path, stored only as a

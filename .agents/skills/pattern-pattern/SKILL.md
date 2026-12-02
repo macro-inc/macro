@@ -78,6 +78,7 @@ carries the role-model line.
 | [config-pattern](../config-pattern/SKILL.md) | Config values, secrets, service URLs, queue names |
 | [connected-accounts-pattern](../connected-accounts-pattern/SKILL.md) | User OAuth connections and token stores |
 | [database-pattern](../database-pattern/SKILL.md) | Features on the reusable database engine |
+| [encrypted-db-pattern](../encrypted-db-pattern/SKILL.md) | Secrets stored encrypted in Postgres with KMS |
 | [entity-pattern](../entity-pattern/SKILL.md) | A new entity kind end to end |
 | [external-provider-pattern](../external-provider-pattern/SKILL.md) | Calling a third-party API through a port |
 | [feature-flags-pattern](../feature-flags-pattern/SKILL.md) | Feature flags, web and backend |

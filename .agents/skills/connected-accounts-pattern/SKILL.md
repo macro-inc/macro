@@ -39,8 +39,8 @@ don't build a store: add a `Source` to `connectors` (its Recipes).
 
 Anti-examples:
 - `connectors`' native source keeps MCP credentials under one static AES key
-  (`outbound/native/models/aes_key.rs`), not KMS. It is legacy; new stores
-  follow CS-72.
+  (`outbound/native/models/aes_key.rs`), not KMS. It is legacy until
+  [encrypted-db-pattern](../encrypted-db-pattern/SKILL.md) migrates it.
 - Refresh-token grants are hand-written again in `fusionauth`,
   `codex_cloud_agents` and `email_service`'s backfill binaries. Not built: a
   shared token crate. Until there is one, keep each refresh behind one port,
