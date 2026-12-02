@@ -6,51 +6,72 @@ version = "0.1.0"
 
 [features]
 default = []
-# Adapter implementations are added separately; models remain usable alone.
-inbound = ["dep:axum", "dep:utoipa", "dep:macro_authorization", "entity_access/inbound", "ports"]
-outbound = ["ports"]
-ports = ["dep:entity_access", "dep:futures", "dep:rootcause", "dep:tracing"]
-gateway = ["dep:connection_gateway_client", "outbound"]
-ledger = ["dep:import", "outbound"]
-postgres = ["dep:sqlx", "ledger"]
-s3 = ["dep:aws-sdk-s3", "dep:base64", "dep:macro_aws_config", "dep:s3_key", "dep:tokio", "outbound"]
-sqs = ["dep:aws-sdk-sqs", "dep:macro_queues", "outbound"]
-search = ["dep:reqwest", "outbound"]
-worker = ["dep:tokio", "dep:tokio-util", "ports"]
+inbound = [
+  "entity_access/inbound",
+  "ports",
+  "slack_integration_core/inbound",
+  "dep:slack_integration_inbound",
+  "slack_integration_inbound/inbound",
+  "slack_integration_outbound?/inbound",
+]
+outbound = [
+  "ports",
+  "slack_integration_core/outbound",
+  "slack_integration_inbound?/outbound",
+  "dep:slack_integration_outbound",
+  "slack_integration_outbound/outbound",
+]
+ports = ["dep:entity_access", "slack_integration_core/ports"]
+gateway = [
+  "outbound",
+  "slack_integration_core/gateway",
+  "slack_integration_inbound?/gateway",
+  "slack_integration_outbound?/gateway",
+]
+ledger = [
+  "outbound",
+  "slack_integration_core/ledger",
+  "slack_integration_inbound?/ledger",
+  "slack_integration_outbound?/ledger",
+]
+postgres = [
+  "ledger",
+  "slack_integration_core/postgres",
+  "slack_integration_inbound?/postgres",
+  "slack_integration_outbound?/postgres",
+]
+s3 = [
+  "outbound",
+  "slack_integration_core/s3",
+  "slack_integration_inbound?/s3",
+  "slack_integration_outbound?/s3",
+]
+sqs = [
+  "outbound",
+  "slack_integration_core/sqs",
+  "slack_integration_inbound?/sqs",
+  "slack_integration_outbound?/sqs",
+]
+search = [
+  "outbound",
+  "slack_integration_core/search",
+  "slack_integration_inbound?/search",
+  "slack_integration_outbound?/search",
+]
+worker = [
+  "ports",
+  "slack_integration_core/worker",
+  "dep:slack_integration_inbound",
+  "slack_integration_inbound/worker",
+  "slack_integration_outbound?/worker",
+]
 
 [dependencies]
-aws-sdk-s3 = { workspace = true, optional = true }
-aws-sdk-sqs = { workspace = true, optional = true }
-axum = { workspace = true, optional = true }
-base64 = { workspace = true, optional = true }
-chrono = { workspace = true }
-connection_gateway_client = { workspace = true, optional = true }
-entity_access = { workspace = true, optional = true }
-futures = { workspace = true, optional = true }
-import = { workspace = true, optional = true }
-macro_authorization = { workspace = true, features = ["axum"], optional = true }
-macro_aws_config = { workspace = true, optional = true }
-macro_queues = { workspace = true, optional = true }
-macro_user_id = { workspace = true }
-mention_utils = { workspace = true }
-reqwest = { workspace = true, optional = true }
-rootcause = { workspace = true, optional = true }
-s3_key = { workspace = true, optional = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-sha2 = { workspace = true }
-sqlx = { workspace = true, optional = true }
-thiserror = { workspace = true }
-tokio = { workspace = true, optional = true, features = ["io-util"] }
-tokio-util = { workspace = true, optional = true }
-tracing = { workspace = true, optional = true }
-utoipa = { workspace = true, optional = true }
-url = { workspace = true }
-uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+entity_access = { workspace = true, optional = true }
+slack_integration_core = { workspace = true, default-features = false }
+slack_integration_inbound = { workspace = true, default-features = false, optional = true }
+slack_integration_outbound = { workspace = true, default-features = false, optional = true }
 
 [dev-dependencies]
-model_user = { workspace = true }
-tokio = { workspace = true }
-tower = { workspace = true }
-
+sqlx = { workspace = true }

@@ -525,6 +525,9 @@ members = [
   "crates/comms/external_chat/core",
   "crates/comms/external_chat/inbound",
   "crates/comms/external_chat/outbound",
+  "crates/comms/slack_integration/core",
+  "crates/comms/slack_integration/inbound",
+  "crates/comms/slack_integration/outbound",
 ]
 
 [workspace.dependencies]
@@ -1367,6 +1370,9 @@ shown_text = { path = "crates/ai/shown_text" }
 single_flight = { path = "crates/platform/single_flight" }
 skills = { path = "crates/agents/skills", default-features = false }
 slack_integration = { path = "crates/comms/slack_integration" }
+slack_integration_core = { path = "crates/comms/slack_integration/core", default-features = false }
+slack_integration_inbound = { path = "crates/comms/slack_integration/inbound", default-features = false }
+slack_integration_outbound = { path = "crates/comms/slack_integration/outbound", default-features = false }
 sns_client = { path = "crates/aws/sns_client" }
 soup = { path = "crates/search/soup" }
 soup-filter-cache-adapter = { path = "crates/soup_filter_cache_adapter" }

@@ -49,6 +49,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`messages/inbound`](messages/inbound/AGENTS.md) (package `messages_inbound`) | Part of `messages`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`messages/outbound`](messages/outbound/AGENTS.md) (package `messages_outbound`) | Part of `messages`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`slack_integration`](slack_integration/AGENTS.md) | Part of the channels/chat (messaging) feature — lets a team bring its Slack history into Macro. |
+| [`slack_integration/core`](slack_integration/core/AGENTS.md) (package `slack_integration_core`) | Part of `slack_integration`: the domain: models, ports and services. No I/O. |
+| [`slack_integration/inbound`](slack_integration/inbound/AGENTS.md) (package `slack_integration_inbound`) | Part of `slack_integration`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`slack_integration/outbound`](slack_integration/outbound/AGENTS.md) (package `slack_integration_outbound`) | Part of `slack_integration`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 
 ## Recipes
 

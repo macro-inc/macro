@@ -8,16 +8,16 @@ export, map it onto Macro channels/messages/users, and import it as a job.
 
 ## Start here
 
-- `src/domain/importer.rs` + `src/domain/importer/stream.rs`/`targets.rs`:
+- `core/src/importer.rs` + `core/src/importer/stream.rs`/`targets.rs`:
   the import pipeline and its target resolution (which Macro entities a
   Slack channel/user maps to).
-- `src/domain/slack/`: Slack-format parsing — `mrkdwn.rs`, `reactions.rs`,
+- `core/src/slack/`: Slack-format parsing — `mrkdwn.rs`, `reactions.rs`,
   `threads.rs`, `users.rs`, `references.rs`, `export.rs`.
-- `src/domain/service.rs`: the job lifecycle service.
-- `src/inbound/axum_router.rs` (`create.rs`, `uploads.rs`, `jobs.rs`) and
-  `src/inbound/worker.rs`: the upload/create HTTP routes and the import worker.
-- `src/outbound/pg_slack_import_repo.rs`: job/batch/upload/reference persistence.
-- `src/outbound/pg_slack_import_repo/channel_updates.rs`: coalesced channel
+- `core/src/service.rs`: the job lifecycle service.
+- `inbound/src/axum_router.rs` (`create.rs`, `uploads.rs`, `jobs.rs`) and
+  `inbound/src/worker.rs`: the upload/create HTTP routes and the import worker.
+- `outbound/src/pg_slack_import_repo.rs`: job/batch/upload/reference persistence.
+- `outbound/src/pg_slack_import_repo/channel_updates.rs`: coalesced channel
   publication outbox, written in the same transaction as import changes.
 
 ## Scope
@@ -37,11 +37,11 @@ export, map it onto Macro channels/messages/users, and import it as a job.
 ## Recipes
 
 - Add a Slack format quirk (new mrkdwn token, reaction, reference type):
-  `src/domain/slack/<area>.rs` → its sibling `test.rs` →
-  `src/domain/importer/targets.rs` if it changes what the importer maps to.
-- Add an import stage: `src/domain/importer.rs` →
-  `src/outbound/pg_slack_import_repo/lifecycle.rs` →
-  `src/inbound/worker.rs`.
+  `core/src/slack/<area>.rs` → its sibling `test.rs` →
+  `core/src/importer/targets.rs` if it changes what the importer maps to.
+- Add an import stage: `core/src/importer.rs` →
+  `outbound/src/pg_slack_import_repo/lifecycle.rs` →
+  `inbound/src/worker.rs`.
 
 ## Checks
 
@@ -50,7 +50,7 @@ export, map it onto Macro channels/messages/users, and import it as a job.
 ## Gotchas
 
 - References (channel/user mentions) are reconciled after import, not at
-  parse time — see `src/domain/reference_reconciliation.rs`; don't resolve
+  parse time — see `core/src/reference_reconciliation.rs`; don't resolve
   them inline in `slack/references.rs`.
 
 ## Related
