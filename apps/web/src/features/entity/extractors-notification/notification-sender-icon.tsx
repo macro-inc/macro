@@ -9,7 +9,6 @@ import {
 } from '@notifications/notification-sender';
 import { Avatar, AvatarGroup } from '@ui';
 import { createMemo, For, Match, Show, Switch } from 'solid-js';
-import { match } from 'ts-pattern';
 import type { Notification } from '../types/notification';
 import {
   getGithubSenderAvatarUrl,
@@ -27,6 +26,36 @@ interface NotificationSenderIconProps {
 type Sender =
   | { kind: 'user'; id: string }
   | { kind: 'agent'; agent: NotificationAgentSender };
+
+/**
+ * One sender's avatar. It follows `sender` as it changes: a row keeps its
+ * avatar mounted while its newest notification, and so its sender, changes.
+ */
+function SenderAvatar(props: { sender: Sender; size: 'sm' | 'md' | 'lg' }) {
+  return (
+    <Switch>
+      <Match when={props.sender.kind === 'user' && props.sender}>
+        {(user) => (
+          <UserIcon
+            id={user().id}
+            size={props.size}
+            suppressClick
+            showTooltip={false}
+          />
+        )}
+      </Match>
+      <Match when={props.sender.kind === 'agent' && props.sender}>
+        {(sender) => (
+          <BotIcon
+            name={sender().agent.name}
+            avatarUrl={sender().agent.avatarUrl}
+            size={props.size}
+          />
+        )}
+      </Match>
+    </Switch>
+  );
+}
 
 /**
  * Displays the sender icon(s) for a notification
@@ -85,21 +114,6 @@ export function NotificationSenderIcon(props: NotificationSenderIconProps) {
   const maxShown = () => (senders().length === 2 ? 2 : 1);
   const remaining = () => Math.max(0, senders().length - maxShown());
 
-  const renderSender = (sender: Sender) =>
-    match(sender)
-      .with({ kind: 'user' }, (user) => (
-        <UserIcon
-          id={user.id}
-          size={size()}
-          suppressClick
-          showTooltip={false}
-        />
-      ))
-      .with({ kind: 'agent' }, ({ agent }) => (
-        <BotIcon name={agent.name} avatarUrl={agent.avatarUrl} size={size()} />
-      ))
-      .exhaustive();
-
   return (
     <Switch>
       <Match when={githubSender()}>
@@ -110,11 +124,13 @@ export function NotificationSenderIcon(props: NotificationSenderIconProps) {
         )}
       </Match>
       <Match when={senders().length === 1 && senders()[0]}>
-        {(sender) => renderSender(sender())}
+        {(sender) => <SenderAvatar sender={sender()} size={size()} />}
       </Match>
       <Match when={senders().length > 1}>
         <AvatarGroup size={size()}>
-          <For each={senders().slice(0, maxShown())}>{renderSender}</For>
+          <For each={senders().slice(0, maxShown())}>
+            {(sender) => <SenderAvatar sender={sender} size={size()} />}
+          </For>
           <Show when={remaining()}>
             <AvatarGroup.Count size={size()}>+{remaining()}</AvatarGroup.Count>
           </Show>
