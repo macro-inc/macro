@@ -130,7 +130,12 @@ export type RunEnded = {
   /** Set when the run continued a job's session. */
   readonly jobId?: string;
   readonly outcome: 'done' | 'failed' | 'timed_out';
-  readonly reason?: 'budget' | 'provider_error' | 'no_reply' | 'error';
+  readonly reason?:
+    | 'budget'
+    | 'turns'
+    | 'provider_error'
+    | 'no_reply'
+    | 'error';
   readonly costUsd: number;
   readonly turns: number;
   /** ISO 8601. */
@@ -144,6 +149,7 @@ export type RunEnded = {
 type Outcome =
   | { readonly kind: 'done'; readonly reply: string }
   | { readonly kind: 'budget' }
+  | { readonly kind: 'turns' }
   | { readonly kind: 'timeout' }
   | { readonly kind: 'provider_error'; readonly error: string }
   | { readonly kind: 'no_reply' };
@@ -304,7 +310,7 @@ export const agentPi = ({
     started: wakeStarted,
     run: async ({ request, systemPrompt, event, state }, id, span) => {
       const started = clock.now();
-      const { budgetUsd, timeoutMs, cwd } = profile(event);
+      const { budgetUsd, timeoutMs, cwd, maxTurns } = profile(event);
       span.set('agent.brain', 'pi');
       span.set('gen_ai.operation.name', 'invoke_agent');
       const where = thread(event, id);
@@ -338,9 +344,9 @@ export const agentPi = ({
       let turns = 0;
       // Input excludes what was read from or written to the cache, as each provider reports it.
       const tokens = { input: 0, cached: 0, cacheWrite: 0, output: 0 };
-      let stopped: 'budget' | 'timeout' | undefined;
+      let stopped: 'budget' | 'turns' | 'timeout' | undefined;
       let session: AgentSession | undefined;
-      const stop = (why: 'budget' | 'timeout') => {
+      const stop = (why: 'budget' | 'turns' | 'timeout') => {
         stopped ??= why;
         void session?.abort();
       };
@@ -428,6 +434,7 @@ export const agentPi = ({
           });
           currentTurn = undefined;
           if (costUsd >= budgetUsd) stop('budget');
+          else if (maxTurns !== undefined && turns >= maxTurns) stop('turns');
           return undefined;
         });
         pi.on('tool_execution_start', ({ toolCallId, toolName }) => {
@@ -571,6 +578,10 @@ export const agentPi = ({
             kind: 'failed' as const,
             error: `stopped at the run's budget of $${budgetUsd}`,
           }))
+          .with({ kind: 'turns' }, () => ({
+            kind: 'failed' as const,
+            error: `stopped at the run's ${maxTurns} turns`,
+          }))
           .with({ kind: 'timeout' }, () => ({
             kind: 'failed' as const,
             error: `timed out after ${timeoutMs}ms`,
@@ -639,6 +650,7 @@ export const agentPi = ({
               }))
               .with(
                 { kind: 'budget' },
+                { kind: 'turns' },
                 { kind: 'provider_error' },
                 { kind: 'no_reply' },
                 ({ kind }) => ({

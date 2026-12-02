@@ -28,7 +28,7 @@ export type Profile = {
   readonly cwd: string;
   /** Other directories the run may work in. */
   readonly directories: readonly string[];
-  /** At most this many turns, when the wake is held to a few. */
+  /** The most model turns it may take; unlimited when absent. */
   readonly maxTurns?: number;
 };
 
