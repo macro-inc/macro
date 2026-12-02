@@ -10,6 +10,7 @@ import {
   rowIds,
   sentOperations,
 } from './harness/list';
+import { notice, replyEditor } from './harness/send';
 import { confirmed, did, saw } from './ledger/record';
 
 const from = 'Grace <grace@example.com>';
@@ -353,6 +354,72 @@ test.describe('mail that arrives while the list is open', () => {
     saw('STL-900');
     // The rows came with the live updates, not from reading the list again.
     expect(sent.filter(({ name }) => name === 'Soup').length).toBe(listReads);
+  });
+
+  // Class web-new-mail-not-inserted: when this fails, an answer to a thread
+  // the user replied to (which marks it done) stays out of the open inbox,
+  // so replies to the user's own mail are found only in Sent.
+  //
+  // Runs only with EMAIL_E2E_LIVE_UPDATES=1, as the test above.
+  test('an answer to a thread the user replied to brings it back to the open list', async ({
+    page,
+    mailbox,
+  }) => {
+    test.skip(
+      !process.env.EMAIL_E2E_LIVE_UPDATES,
+      'needs the Kafka broker to itself'
+    );
+    test.setTimeout(120_000);
+    await mailbox.deliver({
+      from,
+      subject: 'Terms',
+      text: 'Can you sign?',
+      messageId: 'terms-1@example.com',
+    });
+    const terms = await mailbox.synced('Terms');
+    await mailbox.open();
+    await expect.poll(() => rowIds(page)).toEqual([terms.id]);
+    await expect
+      .poll(() => catchUpFinished(page), { timeout: 60_000 })
+      .toBe(true);
+
+    await page.getByRole('grid', { name: 'Email' }).getByText('Terms').click();
+    await page.getByText('Reply...').click();
+    await replyEditor(page).pressSequentially('Which version?');
+    await page.getByRole('button', { name: 'Send email' }).click();
+    await expect(notice(page, 'Email sent')).toBeVisible();
+    await expect
+      .poll(async () =>
+        (await mailbox.providerMessages()).some(
+          (message) => message.subject === 'Re: Terms'
+        )
+      )
+      .toBe(true);
+    await mailbox.open();
+    await expect.poll(() => rowIds(page)).toEqual([]);
+    const updates = await liveUpdates(page);
+    const before = await updates();
+
+    await mailbox.deliver({
+      from,
+      subject: 'Re: Terms',
+      text: 'The second one.',
+      messageId: 'terms-2@example.com',
+      inReplyTo: 'terms-1@example.com',
+    });
+    await expect
+      .poll(async () => {
+        const response = await mailbox.api(
+          '/email/email/threads/previews/cursor/inbox?limit=100'
+        );
+        const { items } = (await response.json()) as {
+          items: { id: string }[];
+        };
+        return items.map((item) => item.id);
+      })
+      .toEqual([terms.id]);
+    await expect.poll(updates).toBeGreaterThan(before);
+    await expect.poll(() => rowIds(page)).toEqual([terms.id]);
   });
 });
 
