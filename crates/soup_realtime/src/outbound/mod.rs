@@ -13,3 +13,7 @@ pub mod soup_consumer;
 /// Session dependencies for PR updates.
 #[cfg(feature = "outbound")]
 pub mod agent_sessions;
+
+/// Task project lookup used by the task progress event consumer.
+#[cfg(feature = "consumer")]
+pub mod task_initiatives;

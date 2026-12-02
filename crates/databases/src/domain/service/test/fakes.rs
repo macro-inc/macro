@@ -634,6 +634,31 @@ impl CellStore for FakeCells {
     }
 }
 
+impl crate::domain::ports::DatabaseStorage for FakeCells {
+    type Error = FakeError;
+
+    async fn create_storage(&self) -> Result<DatabaseId, FakeError> {
+        unreachable!("the database fixture has already provisioned storage")
+    }
+
+    async fn storage_row_page(
+        &self,
+        _: TableId,
+        _: Option<RowId>,
+        _: i64,
+    ) -> Result<Vec<RowRef>, FakeError> {
+        unreachable!("the cell write does not page through stored rows")
+    }
+
+    async fn delete_storage(&self, _: DatabaseId) -> Result<(), FakeError> {
+        unreachable!("the cell write does not delete storage")
+    }
+
+    async fn apply_storage_writes(&self, writes: &Writes) -> Result<WritesOutcome, FakeError> {
+        self.apply_writes(writes).await
+    }
+}
+
 impl crate::domain::duplicate::DatabaseDuplicateRepo for FakeCells {
     type Error = FakeError;
     async fn duplicate_database(

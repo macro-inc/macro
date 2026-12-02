@@ -96,6 +96,11 @@ tasks itself.
 - Every `macro.time_entries` event refreshes its task's document row, which
   carries the new Time logged property; the event itself is not a property
   event, so this is the only way a total reaches other viewers live.
+- Task completion changes look up the task's current initiative by its
+  Project property and update that initiative for its viewers. Database and
+  pipeline cell writes carry the affected initiative IDs directly. The
+  audience includes teams named by `TEAM` links. Project detail, references and
+  list readers still use Activity to cover dependency events outside Soup.
 - Call starts, archives, record edits and imports patch the
   viewer's current row. Attendance patches go only to the viewer whose
   attendance changed. Edits revisit prior viewers when a grant may have

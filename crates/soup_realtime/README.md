@@ -7,3 +7,7 @@ The inbound consumer maps each source event to `Patch::Updated(Entity)` or `Patc
 The Soup topic carries `Patch<(MacroUserIdStr<'static>, Entity<'static>)>` and is also keyed by recipient user ID. The consumer publishes an event's patches in batches of up to 500, each resolved with one entity-access lookup per entity type and retried as a unit, so a large folder event makes a bounded number of lookups. A source event's offset is committed once every batch is published, or once a batch exhausts its five attempts, when the rest of that event is logged and dropped so it cannot wedge its partition. Shutdown mid-event leaves the event uncommitted for redelivery, so downstream consumers must tolerate duplicate patches. The Soup-topic receiver returns after five failed receives so its supervisor can restart it.
 
 `SoupRealtimeConsumerService` consumes recipient-targeted patches and distributes `Patch<Entity<'static>>` values through instance-local, user-keyed subscriptions.
+
+A task completing or reopening refreshes its current initiative. A database
+or pipeline cell write identifies the old and new projects in its committed
+journal, and the consumer sends each affected project to its own audience, including viewers authorized by a team link.

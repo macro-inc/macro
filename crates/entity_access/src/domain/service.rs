@@ -1271,8 +1271,11 @@ impl<R: AccessRepository> EntityAudienceLookup for EntityAccessServiceImpl<R> {
                 .collect()
         };
 
-        // A single entity keeps its cached per-entity lookup.
-        if let [id] = ids.as_slice() {
+        // A single entity usually keeps its cached per-entity lookup.
+        // Initiative patches also need the current TEAM link audience.
+        if let [id] = ids.as_slice()
+            && entity_type != EntityType::Initiative
+        {
             let canonical_id = id.to_string();
             let users = self.get_users_by_entity(&canonical_id, entity_type).await?;
             return Ok(vec![EntityAudience {

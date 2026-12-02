@@ -147,3 +147,13 @@ it('drops a queued read when disposed during the one in flight', async () => {
   await Promise.all([first, queued]);
   expect(read).toHaveBeenCalledOnce();
 });
+
+it('refreshes references from Activity when a database lifecycle event has no Soup patch', async () => {
+  const { read, answer, dispose } = register();
+  const pushed = activity.refresh?.();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(read).toHaveBeenCalledOnce();
+  await answer();
+  await pushed;
+  dispose();
+});

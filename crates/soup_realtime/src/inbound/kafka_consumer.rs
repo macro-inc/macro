@@ -14,7 +14,7 @@ use std::{collections::HashSet, future::Future, time::Duration};
 
 use crate::domain::{
     models::{Patch, SoupRealtimePatch},
-    ports::{PullRequestSessions, SoupRealtimeService},
+    ports::{PullRequestSessions, SoupRealtimeService, TaskInitiativeLookup},
     service::SoupRealtimeServiceImpl,
 };
 use call::domain::events::{CallListChange, CallMacroEvent, CallTopicEvent};
@@ -23,6 +23,7 @@ use channels::domain::{
     models::{ChannelType, ReferencedShareItemType},
 };
 use chat::domain::events::{ChatMacroEvent, ChatTopicEvent};
+use databases::domain::events::{DatabaseMacroEvent, DatabaseTopicEvent};
 use documents::domain::events::{DocumentMacroEvent, DocumentTopicEvent, InteractionReason};
 use email::domain::events::{EmailMacroEvent, EmailTopicEvent};
 use github_pull_requests::broker::{GithubPullRequestMacroEvent, GithubPullRequestTopicEvent};
@@ -41,7 +42,7 @@ use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
 use rootcause::prelude::{Report, ResultExt as _};
-use system_properties::SystemPropertyKey;
+use system_properties::{StatusOption, SystemPropertyKey};
 use time_tracking::domain::events::{TimeEntryMacroEvent, TimeEntryTopicEvent};
 use tokio_retry::{Retry, strategy::ExponentialBackoff};
 use tracing::Instrument as _;
@@ -64,6 +65,7 @@ macro_event_broker::declare_topics!(
     DeclaredMacroEvent:
         GithubPullRequestMacroEvent,
         DocumentMacroEvent,
+        DatabaseMacroEvent,
         ProjectMacroEvent,
         ChatMacroEvent,
         EmailMacroEvent,
@@ -639,6 +641,44 @@ fn patches_from_time_entry_event(event: &TimeEntryTopicEvent) -> Vec<SoupRealtim
     }
 }
 
+fn task_with_changed_progress(event: &PropertyTopicEvent) -> Option<&str> {
+    let is_completed = |value: &Option<PropertyValue>| {
+        matches!(
+            value,
+            Some(PropertyValue::SelectOption(options))
+                if options.first() == Some(&StatusOption::COMPLETED_UUID)
+        )
+    };
+    match event {
+        PropertyTopicEvent::EntityPropertyUpdated(change)
+            if change.entity_type == PropertyEntityType::Task
+                && change.property_definition_id == SystemPropertyKey::STATUS_UUID
+                && is_completed(&change.previous_value) != is_completed(&change.value) =>
+        {
+            Some(&change.entity_id)
+        }
+        PropertyTopicEvent::EntityPropertyDeleted(change)
+            if change.entity_type == PropertyEntityType::Task
+                && change.property_definition_id == SystemPropertyKey::STATUS_UUID =>
+        {
+            Some(&change.entity_id)
+        }
+        _ => None,
+    }
+}
+
+fn patches_from_database_event(event: &DatabaseTopicEvent) -> Vec<SoupRealtimePatch> {
+    let DatabaseTopicEvent::ProjectReferencesChanged { initiative_ids, .. } = event else {
+        return Vec::new();
+    };
+    // The database or pipeline may have a different audience from the project.
+    // Each project viewer will read only the reference rows they can access.
+    initiative_ids
+        .iter()
+        .map(|id| update(EntityType::Initiative, id))
+        .collect()
+}
+
 fn patches_from_event(event: &DeclaredMacroEvent) -> Vec<SoupRealtimePatch> {
     match event {
         DeclaredMacroEvent::GithubPullRequestMacroEvent(event) => {
@@ -651,6 +691,9 @@ fn patches_from_event(event: &DeclaredMacroEvent) -> Vec<SoupRealtimePatch> {
         }
         DeclaredMacroEvent::DocumentMacroEvent(event) => {
             patches_from_document_event(&event.event().event)
+        }
+        DeclaredMacroEvent::DatabaseMacroEvent(event) => {
+            patches_from_database_event(&event.event().event)
         }
         DeclaredMacroEvent::ProjectMacroEvent(event) => {
             patches_from_project_event(&event.event().event)
@@ -705,7 +748,7 @@ enum EventOutcome {
 }
 
 #[tracing::instrument(
-    skip(service, sessions, event, commit),
+    skip(service, sessions, task_projects, event, commit),
     fields(
         entity_count = tracing::field::Empty,
         recipient_lookup_count = tracing::field::Empty,
@@ -716,6 +759,7 @@ enum EventOutcome {
 async fn process_event<S: SoupRealtimeService, L: PullRequestSessions>(
     service: &S,
     sessions: &L,
+    task_projects: &impl TaskInitiativeLookup,
     event: &DeclaredMacroEvent,
     commit: impl FnOnce(),
 ) -> EventOutcome {
@@ -743,6 +787,26 @@ async fn process_event<S: SoupRealtimeService, L: PullRequestSessions>(
                     "skipping linked session updates after lookup retries; publishing PR records"
                 );
             }
+        }
+    }
+    if let DeclaredMacroEvent::PropertyMacroEvent(event) = event
+        && let Some(task_id) = task_with_changed_progress(&event.event().event)
+    {
+        match Retry::start(notify_retry_strategy(), || {
+            task_projects.initiative_of(task_id)
+        })
+        .await
+        {
+            Ok(Some(initiative)) => {
+                push_unique_update(&mut patches, EntityType::Initiative, &initiative)
+            }
+            Ok(None) => {}
+            Err(error) => tracing::error!(
+                error = ?error,
+                task_id,
+                attempts = MAX_NOTIFY_ATTEMPTS,
+                "skipping initiative progress update after lookup retries"
+            ),
         }
     }
     let mut outcome = if patches.is_empty() {
@@ -822,11 +886,12 @@ impl SoupRealtimeServiceImpl {
     /// intentionally preferring consumer progress over delivery during persistent
     /// failures. Shutdown during processing or retry backoff leaves the event
     /// uncommitted for replay.
-    #[tracing::instrument(skip(self, sessions, shutdown), fields(brokers), err)]
+    #[tracing::instrument(skip(self, sessions, task_projects, shutdown), fields(brokers), err)]
     pub async fn run_entity_update_consumer(
         &self,
         brokers: &str,
         sessions: &impl PullRequestSessions,
+        task_projects: &impl TaskInitiativeLookup,
         shutdown: impl Future<Output = ()> + Send,
     ) -> Result<(), Report> {
         let consumer = KafkaEventConsumer::<SoupRealtimeConsumerGroup>::from_env(brokers)?;
@@ -882,7 +947,7 @@ impl SoupRealtimeServiceImpl {
                     tokio::select! {
                         biased;
                         _ = &mut shutdown => break,
-                        _ = process_event(self, sessions, &event, || {
+                        _ = process_event(self, sessions, task_projects, &event, || {
                             commit_logged(&consumer, kafka_message);
                         }).instrument(span) => {}
                     }

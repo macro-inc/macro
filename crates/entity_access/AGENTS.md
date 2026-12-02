@@ -46,6 +46,9 @@ depended-on crates in the backend.
   If its users are exactly its `entity_access` grants, also list it in
   `GRANT_AUDIENCE_KINDS` (`src/domain/service.rs`) so bulk lookups group it; otherwise
   it falls back to one lookup per entity.
+  Initiative patch audiences also include the owner's current team when the
+  initiative's link is `TEAM`, matching Soup's `initiative/by_ids.sql`.
+  Route single and batched initiative audiences through the same current read.
 - Debug a specific grant: `cargo run -p entity_access --bin explain_access
   --features explain_binary`.
 

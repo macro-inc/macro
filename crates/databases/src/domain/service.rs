@@ -47,7 +47,7 @@ use crate::domain::models::{
     InferColumnTypeOutcome, ListedDatabase, OpBatch, OptionId, PropertyDefinitionId,
     QueryDefinition, QueryId, RowId, RowRef, SavedQuery, SavedQueryError, SchemaError,
     SharingError, SyncWriteFence, Table, TableDetail, TableId, TableVersion, ViewId, Viewer,
-    grant_writes,
+    WritesOutcome, grant_writes,
 };
 use crate::domain::ports::{
     AccessDirectory, CellStore, ColumnDefinitionStore, DatabasesRepo, DatabasesService,
@@ -268,6 +268,25 @@ where
     fn emit(&self, event: DatabaseMacroEvent) {
         if let Err(error) = self.broker.send_event(&event) {
             tracing::warn!(error = ?error, "failed to publish database event");
+        }
+    }
+
+    /// Publish project dependencies only after the app or storage write committed.
+    fn publish_project_reference_changes(&self, database_id: DatabaseId, outcome: &WritesOutcome) {
+        if let WritesOutcome::Applied {
+            project_reference_changes,
+            ..
+        } = outcome
+        {
+            for initiative_ids in project_reference_changes.chunks(500) {
+                self.emit(DatabaseMacroEvent::new(
+                    database_id.to_string(),
+                    events::DatabaseTopicEvent::ProjectReferencesChanged {
+                        database_id,
+                        initiative_ids: initiative_ids.to_vec(),
+                    },
+                ));
+            }
         }
     }
 

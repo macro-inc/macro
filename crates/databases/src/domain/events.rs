@@ -8,6 +8,7 @@ use macro_event_broker::{Event, MacroEvent, TopicEvent};
 use macro_event_topics::MacroDatabasesTopic;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::domain::models::{DatabaseId, TableId, TableVersion};
 
@@ -151,6 +152,14 @@ pub enum DatabaseTopicEvent {
     /// event per database per write, however many tables the write touched.
     #[serde(rename = "database.tables_changed")]
     TablesChanged(DatabaseTablesChangedMetadata),
+    /// Committed cell writes changed which projects rows reference.
+    #[serde(rename = "database.project_references_changed")]
+    ProjectReferencesChanged {
+        /// App database or pipeline storage whose rows changed.
+        database_id: DatabaseId,
+        /// Initiatives that gained or lost a reference.
+        initiative_ids: Vec<Uuid>,
+    },
     /// Who the database is shared with changed.
     #[serde(rename = "database.sharing_changed")]
     SharingChanged(DatabaseSharingChangedMetadata),
