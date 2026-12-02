@@ -1,3 +1,4 @@
+import { SERVICE_SEARCH_DEBOUNCE_MS } from '@app/features/soup/search/service-debounce';
 import type {
   Bucket,
   EntityItem,
@@ -6,7 +7,7 @@ import type {
   QuickAccessListOptions,
 } from '@core/context/quickAccess/types';
 import type { CommandWithInfo } from '@core/hotkey/getCommands';
-import { createRoot, createSignal } from 'solid-js';
+import { createEffect, createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CACHE_SEARCH_BUDGET_MS,
@@ -98,6 +99,7 @@ function setup(
     const [loading, setLoading] = createSignal(true);
     const [searching, setSearching] = createSignal(false);
     const [error, setError] = createSignal<unknown>();
+    const [text, setQuery] = createSignal(query);
     const [category, setCategory] = createSignal<CategoryFilter>('all');
     const [entityMode, setEntityMode] = createSignal(false);
     const [scope, setScope] = createSignal<CommandWithInfo[]>([]);
@@ -113,7 +115,7 @@ function setup(
       error,
       loadMore: async () => {},
     };
-    const result = useCommandItems(() => query, category, {
+    const result = useCommandItems(text, category, {
       searchActive: () => true,
       serviceSearch,
     });
@@ -123,6 +125,7 @@ function setup(
       setLoading,
       setSearching,
       setError,
+      setQuery,
       setCategory,
       setEntityMode,
       setScope,
@@ -267,6 +270,38 @@ describe('command menu entity loading', () => {
     expect(service.active()).toBe(false);
     setError(new Error('owner handoff blocked'));
     expect(service.active()).toBe(true);
+  });
+
+  it('asks the search service once typing pauses, not on every keystroke', () => {
+    vi.useFakeTimers();
+    try {
+      const requests: string[] = [];
+      const source = (
+        search: () => string,
+        active: () => boolean
+      ): CommandServiceSearchSource => {
+        // A query per text the service is asked for, as its query key is.
+        createEffect(() => {
+          if (active() && search()) requests.push(search());
+        });
+        return {
+          items: () => [],
+          isLoading: () => false,
+          error: () => undefined,
+        };
+      };
+      const { setQuery, setError } = setup('', source);
+      // The cache fails every search, so the service is asked from the first key.
+      setError(new Error('owner handoff blocked'));
+      for (const text of ['b', 'bu', 'bud', 'budg', 'budge', 'budget']) {
+        setQuery(text);
+        vi.advanceTimersByTime(80);
+      }
+      vi.advanceTimersByTime(SERVICE_SEARCH_DEBOUNCE_MS);
+      expect(requests).toEqual(['budget']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('leaves the search service alone while the cache answers in time', () => {

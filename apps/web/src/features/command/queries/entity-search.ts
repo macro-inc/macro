@@ -1,10 +1,13 @@
+import { SERVICE_SEARCH_DEBOUNCE_MS } from '@app/features/soup/search/service-debounce';
 import {
   type Bucket,
   type QuickAccessItem,
   useQuickAccess,
 } from '@core/context/quickAccess';
+import { filterQuickAccessItems } from '@core/context/quickAccess/entity-search';
 import { type EntityItem, exclude } from '@core/context/quickAccess/types';
 import { useUserId } from '@core/context/user';
+import { debouncedDependent } from '@core/util/debounce';
 import { isTransientRequestError } from '@core/util/request-error';
 import { Telemetry } from '@macro-inc/observability';
 import { useTeamMembers } from '@queries/team/members';
@@ -151,19 +154,26 @@ export function useEntitySearch(
     onCleanup(() => clearTimeout(timer));
   });
   const serviceActive = () => cacheLate() && hasQuery();
-  const service = options.serviceSearch?.(
+  // The service is asked once typing pauses, as Search asks it, not on every
+  // keystroke; until then its rows are the ones that still match the text.
+  const serviceText = debouncedDependent(
     () => scopedSearchTerm().trim(),
-    serviceActive
+    SERVICE_SEARCH_DEBOUNCE_MS
   );
+  const service = options.serviceSearch?.(serviceText, serviceActive);
   const serviceItems = createMemo((): QuickAccessItem[] => {
     const buckets = new Set(listBuckets() ?? []);
-    return (service?.items() ?? []).filter((item) => buckets.has(item.bucket));
+    const rows = (service?.items() ?? []).filter((item) =>
+      buckets.has(item.bucket)
+    );
+    const text = scopedSearchTerm().trim();
+    return text === serviceText() ? rows : filterQuickAccessItems(rows, text);
   });
   const serviceLoading = () => serviceActive() && !!service?.isLoading();
   // One span per query the search service is asked for: why the cache was
   // passed over, and how the service answered.
   createEffect(
-    on([serviceActive, () => scopedSearchTerm().trim()], ([active, term]) => {
+    on([serviceActive, serviceText], ([active, term]) => {
       if (!active || !service || !term) return;
       const span = Telemetry.span('command.search_service_fallback');
       span.setAttr('search.query_length', term.length);

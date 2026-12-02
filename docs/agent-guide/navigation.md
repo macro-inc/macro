@@ -434,8 +434,8 @@ finds only projects the cache or the Quick Access feed has loaded. When the
 cache has not answered a typed Cmd+K search within two seconds, or has failed
 it (a cache that is starting, busy, or changing owner across tabs), Cmd+K and
 phone Search's name list also ask the search service for names matching the
-text (`useCommandServiceSearch`, `search_on: name`) and list them among the
-rows, in the category picked, until the query is cleared; a late cache answer
+text (`useCommandServiceSearch`, `search_on: name`), once typing pauses for
+`SERVICE_SEARCH_DEBOUNCE_MS` as Search does, and list them among the rows, in the category picked, until the query is cleared; a late cache answer
 still joins them. Selecting a
 project opens its overview; Shift-selection opens a new split. The global Create menu also offers `Project` (C, then P), including
 the full mobile Create sheet. Project opens the same popover host as task creation: a dialog
