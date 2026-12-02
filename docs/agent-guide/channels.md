@@ -71,6 +71,11 @@ split, and a collapsed Chat sidebar opens for it. Without a list, including a
 narrow split that shows the conversation alone, Esc reaches the split as before
 (clearing a selection, leaving spotlight).
 
+With the Notifications [feed of cards](notifications.md#feed-of-cards-prototype)
+on, a conversation's row is shown by its card, whose reply box stands in for
+the channel's composer: a click or Enter on the row focuses it, and Esc there
+returns to the row in one step, since the card has no message list.
+
 A click in a draft moves the caret where it lands, including a quick
 trackpad or touch tap and a click while the page is busy. The composer
 re-focuses itself only for clicks outside its text; re-focusing on a click in
