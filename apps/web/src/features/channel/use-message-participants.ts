@@ -59,9 +59,7 @@ export function useMessageParticipants(
 
   return createMemo(() =>
     match(parent().type)
-      .with('channel', () =>
-        channelMentionPeople(channelParticipants)
-      )
+      .with('channel', () => channelMentionPeople(channelParticipants))
       .with(P.union('document', 'initiative', 'call'), () => undefined)
       .with(P.union('crm_company', 'crm_contact'), () => teamMembers())
       .exhaustive(() => [])

@@ -337,7 +337,7 @@ test('CMP-17 typing the name of someone outside the channel says only participan
 
 // If this fails, a member typed in the @ menu before the channel's members
 // have loaded is missing from it, with nothing to say they are coming.
-test('CMP-19 the @ menu waits for the channel\'s members instead of listing no one', async ({
+test("CMP-19 the @ menu waits for the channel's members instead of listing no one", async ({
   page,
   ada,
   people,
