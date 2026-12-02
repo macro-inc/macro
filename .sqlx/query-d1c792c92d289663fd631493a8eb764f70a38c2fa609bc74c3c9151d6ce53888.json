@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT broadcast_id AS \"broadcast_id!\"\n            FROM teammate_broadcast_standing\n            WHERE agent_user_id = $1 AND kind = 'stop'\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "broadcast_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "d1c792c92d289663fd631493a8eb764f70a38c2fa609bc74c3c9151d6ce53888"
+}

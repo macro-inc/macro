@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE teammate_broadcast_delivery d\n            SET delivered_at = COALESCE(d.delivered_at, $2)\n            FROM teammate_broadcast b\n            WHERE d.agent_user_id = $1 AND d.acked_at IS NULL AND b.id = d.broadcast_id\n            RETURNING b.id, b.seq, b.kind, b.text, b.sent_at, b.traceparent\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "seq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "text",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "sent_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "traceparent",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "5f57579a8db31aab46c5e8f7a086a4d2df4ca0f27e9a4fdd32f1cd5538283fc7"
+}

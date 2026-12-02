@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT host_id, vcpus, memory_gib, disk_gib, hibernated_at\n            FROM hosted_runtime WHERE id = $1\n            ",
+  "query": "\n            SELECT host_id, vcpus, memory_gib, disk_gib, hibernated_at,\n                EXISTS (\n                    SELECT 1 FROM teammate_broadcast_standing s\n                    WHERE s.agent_user_id = hosted_runtime.agent_user_id AND s.kind = 'stop'\n                ) AS \"stopped!\"\n            FROM hosted_runtime WHERE id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,11 @@
         "ordinal": 4,
         "name": "hibernated_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "stopped!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -39,8 +44,9 @@
       false,
       false,
       false,
-      true
+      true,
+      null
     ]
   },
-  "hash": "b65f515c869502669b0f28f34894da7d9fab3bc7e353493eec8b28eddcaa3845"
+  "hash": "0ac1cf407311d51ffb6ab8e2271d32121a229dc05b04295d1e3e2ee074a41a4b"
 }

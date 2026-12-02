@@ -831,6 +831,7 @@ dependencies = [
  "system_properties",
  "task_date_firings",
  "team_agents",
+ "teammate_broadcast",
  "teams",
  "tempfile",
  "thiserror 2.0.18",
@@ -21623,6 +21624,26 @@ dependencies = [
  "tracing",
  "user_api_key",
  "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammate_broadcast"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "chrono",
+ "macro_db_migrator",
+ "macro_user_id",
+ "opentelemetry",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]
