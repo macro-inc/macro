@@ -250,7 +250,9 @@ Kinds of values: `Data`, `Handle(T)`, `Handles(T)` (a list of handles),
   result holds no handle and no function anywhere inside it; a result that
   does is `"mixed"`, and a `Mixed` value can only be passed back to the SDK.
   Whoever generates the config from the SDK checks this with the type checker
-  (the return type must be assignable to a JSON value type). The analyzer
+  (the return type must be assignable to a JSON value type). The same holds for
+  what the SDK throws (a `catch` binding is data), and no handle has a `then`
+  member (`await` would call it). The analyzer
   refuses a config in which a method or prop name is banned (D1), a `returns`
   names an unknown handle type, or `extends` cycles. *Why: data methods (B2)
   share names with handle methods (`Array.join` and `Channel.join`), so a
