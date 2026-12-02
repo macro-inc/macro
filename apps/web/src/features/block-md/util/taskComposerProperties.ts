@@ -105,8 +105,11 @@ export function defaultTaskPropertyValues(
 /** A task the composer created, keyed by the id it was created under. */
 export type CreatedTask = {
   documentId: string;
-  /** The task as the server made it, with the properties that took. */
-  task: SoupItemFieldsFragment;
+  /**
+   * The task as the server made it, with the properties that took; missing
+   * when the offline queue sent the create and only the cache holds it.
+   */
+  task: SoupItemFieldsFragment | undefined;
 };
 
 type TaskDefinition = PropertyDefinition | PropertyDefinitionDetailResponse;
@@ -168,8 +171,9 @@ function newTaskProperties(
  * omitted), and sending the same id again returns the same task, so a
  * recovered draft can be sent again without making a second task.
  *
- * Resolves with the task once the server has made it, or null when the
- * server refused it (the lists drop it again) or the offline queue holds it.
+ * Resolves with the task once the server has made it (after the offline
+ * queue sends it, when it queued), or null when the create failed and the
+ * lists dropped it again.
  */
 export async function createTaskWithProperties(
   taskTitle: string,
@@ -191,32 +195,34 @@ export async function createTaskWithProperties(
 ): Promise<CreatedTask | null> {
   options?.onMutate?.();
   const id = taskCreateId(options?.id);
+  const sent = newTaskProperties(properties, definitions);
   const result = await createTask({
     id,
     title: taskTitle,
     content: taskContent,
-    properties: newTaskProperties(properties, definitions),
+    properties: sent,
     pinnedPropertyDefinitionIds: options?.pinnedPropertyDefinitionIds,
     shareWithTeam: options?.shareWithTeam,
   });
   fireAndForget(invalidateUserQuota(), 'create-entity');
 
-  if (result.isErr() || result.value.kind === 'queued') {
+  if (result.isErr()) {
     if (options?.showFailureToast !== false)
       toast.failure('Failed to create Task');
     return null;
   }
 
-  const { task } = result.value;
-  const created = { documentId: task.id, task };
+  const task =
+    result.value.kind === 'committed' ? result.value.task : undefined;
+  const created = { documentId: id, task };
   options?.onCreated?.(created);
-  trackTaskCreated(created.documentId, properties);
+  trackTaskCreated(created.documentId, properties, sent);
   upsertToHistory({ itemId: created.documentId, itemType: 'document' });
 
   // Creation keeps the task when a property is rejected, so confirm a chosen
   // project took and say when it didn't.
   const projectId = chosenProjectId(properties);
-  if (projectId && !taskIsInProject(task, projectId)) {
+  if (projectId && task && !taskIsInProject(task, projectId)) {
     toast.failure(
       'Task created, but could not be added to the project. Use Add to project from the task menu to try again.'
     );
@@ -227,9 +233,12 @@ export async function createTaskWithProperties(
 
 function trackTaskCreated(
   documentId: string,
-  properties: Array<[string, PropertyApiValues]>
+  properties: Array<[string, PropertyApiValues]>,
+  sent: readonly NewTaskProperty[]
 ) {
-  const has = (id: string) => properties.some(([key]) => key === id);
+  // Only values the create sent: an emptied pill sends nothing.
+  const has = (id: string) =>
+    sent.some((property) => property.definitionId === id);
   analytics.track('create_entity', {
     entityType: 'task',
     entityId: documentId,

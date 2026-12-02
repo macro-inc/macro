@@ -80,7 +80,7 @@ const create = (projectId?: string, id?: string) =>
 it('creates the task under the caller id with its Project in one create', async () => {
   mock.create.mockResolvedValue(committed('project'));
   const created = await create('project', 'client-id');
-  expect(created?.documentId).toBe('task');
+  expect(created?.documentId).toBe('client-id');
   expect(mock.create).toHaveBeenCalledWith(
     expect.objectContaining({
       id: 'client-id',
@@ -98,13 +98,13 @@ it('creates the task under the caller id with its Project in one create', async 
   expect(mock.failure).not.toHaveBeenCalled();
   expect(mock.track).toHaveBeenCalledWith(
     'create_entity',
-    expect.objectContaining({ entityId: 'task', projectId: 'project' })
+    expect.objectContaining({ entityId: 'client-id', projectId: 'project' })
   );
 });
 
 it('says so when the created task did not join its project', async () => {
   mock.create.mockResolvedValue(committed());
-  expect((await create('project'))?.documentId).toBe('task');
+  expect((await create('project'))?.documentId).toBe('generated');
   expect(mock.failure).toHaveBeenCalledWith(
     expect.stringContaining('could not be added to the project')
   );
@@ -124,7 +124,7 @@ it('leaves out values that set nothing', async () => {
 
 it.each([
   ['refused', err({ kind: 'refused', code: 'FORBIDDEN', message: 'no' })],
-  ['queued', ok({ kind: 'queued' })],
+  ['failed', err({ kind: 'failed', error: new Error('offline') })],
 ])('reports a %s create as not made', async (_kind, result) => {
   mock.create.mockResolvedValue(result);
   const onCreated = vi.fn();
@@ -141,6 +141,35 @@ it.each([
   expect(onCreated).not.toHaveBeenCalled();
   expect(history).not.toHaveBeenCalled();
   expect(mock.failure).not.toHaveBeenCalled();
+});
+
+it('confirms a create its queue sent later, without the server task', async () => {
+  mock.create.mockResolvedValue(ok({ kind: 'committed-from-queue' }));
+  const created = await createTaskWithProperties(
+    'Ship it',
+    '',
+    [],
+    new Map(),
+    vi.fn(),
+    { id: 'queued-id' }
+  );
+  expect(created).toEqual({ documentId: 'queued-id', task: undefined });
+  expect(mock.failure).not.toHaveBeenCalled();
+});
+
+it('counts only values the create sent', async () => {
+  mock.create.mockResolvedValue(committed());
+  await createTaskWithProperties(
+    'Ship it',
+    '',
+    [[SYSTEM_PROPERTY_IDS.ASSIGNEES, { valueType: 'ENTITY', refs: [] }]],
+    new Map(),
+    vi.fn()
+  );
+  expect(mock.track).toHaveBeenCalledWith(
+    'create_entity',
+    expect.objectContaining({ hasAssignee: false })
+  );
 });
 
 it('confirms creation before recording history', async () => {

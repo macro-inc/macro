@@ -29,7 +29,6 @@ import {
   type GraphqlPropertyEntityType,
   type GraphqlSetPropertyValue,
   GroupSoupDocument,
-  GroupSoupMembershipDocument,
   type GroupSoupQueryVariables,
   type SoupItemFieldsFragment,
   type SoupPropertyFieldsFragment,
@@ -39,6 +38,7 @@ import {
   getGraphqlSoupClient,
 } from '../service-clients/service-storage/graphql-soup';
 import { cachedUserId } from './auth/cached-user-id';
+import { observePropertyMutationSettlements } from './properties/graphql/mutation-settlements';
 import {
   apiValuesToGraphqlPropertyValue,
   temporaryGraphqlPropertyId,
@@ -81,10 +81,15 @@ export type NewTask = {
   shareWithTeam?: boolean;
 };
 
-/** A create the server made, or one the offline queue holds to send later. */
+/** A create the server made. */
 export type TaskCreateOutcome =
+  /** The server answered this send with the task it made. */
   | { kind: 'committed'; task: SoupItemFieldsFragment }
-  | { kind: 'queued' };
+  /**
+   * The cache queued the create (offline, or behind older writes) and its
+   * queue sent it later: the server's task went to the cache, not here.
+   */
+  | { kind: 'committed-from-queue' };
 
 /** Why a create did not land; the optimistic task is gone by then. */
 export type TaskCreateError =
@@ -95,11 +100,16 @@ export type TaskCreateError =
 
 const TASK_TYPENAME = 'GraphqlSoupDocument';
 
+/** Whether `candidate` is an id `createTask` takes: a UUIDv7. */
+export function isTaskCreateId(candidate: string | undefined): boolean {
+  return (
+    candidate !== undefined && validate(candidate) && version(candidate) === 7
+  );
+}
+
 /** A UUIDv7 task id: `candidate` when it is one, otherwise a new one. */
 export function taskCreateId(candidate?: string): string {
-  return candidate && validate(candidate) && version(candidate) === 7
-    ? candidate
-    : uuidv7();
+  return candidate && isTaskCreateId(candidate) ? candidate : uuidv7();
 }
 
 /** Status starts at Not started unless the create sets it. */
@@ -170,6 +180,13 @@ export function optimisticTaskRecord(
   now: Date
 ): CreateTaskMutation['createTask'] {
   const timestamp = now.toISOString();
+  const properties = withDefaultStatus(task.properties);
+  // Soup reads a task as completed when its Status is Completed.
+  const status = properties.find(
+    (property) => property.definitionId === SYSTEM_PROPERTY_IDS.STATUS
+  )?.input;
+  const isCompleted =
+    status?.selectOption === PROPERTY_OPTION_IDS.STATUS.COMPLETED;
   return {
     __typename: TASK_TYPENAME,
     id: task.id,
@@ -188,8 +205,8 @@ export function optimisticTaskRecord(
     documentName: task.title,
     isFavorited: false,
     notifications: [],
-    subType: { __typename: 'GraphqlTaskSubType', isCompleted: false },
-    properties: withDefaultStatus(task.properties).map((property) =>
+    subType: { __typename: 'GraphqlTaskSubType', isCompleted },
+    properties: properties.map((property) =>
       optimisticProperty(task.id, property)
     ),
   };
@@ -211,7 +228,8 @@ export function groupedTaskLinks(
     if (!input.initial) return [];
     const keys = localSoupGroupKeys(record, input.initial, now);
     if (!keys) return [];
-    const bins = select(GroupSoupMembershipDocument, { input })
+    // Rooted at the reader's own query, so the read after commit is its one read.
+    const bins = select(GroupSoupDocument, { input })
       .field('user')
       .field('groupSoup')
       .field('bins');
@@ -221,7 +239,8 @@ export function groupedTaskLinks(
         linkField: 'items',
         countField: 'totalCount',
         entity: { __typename: TASK_TYPENAME, id: record.id },
-        insertFields: { nextCursor: null },
+        // A group the list did not have yet.
+        insertFields: { nextCursor: null, label: null, displayOrder: null },
       })
     );
   });
@@ -257,7 +276,9 @@ function createInput(task: NewTask) {
 
 /**
  * Create `task`: it shows in mounted lists at once, the server's answer
- * replaces it in place, and a refused create rolls it back.
+ * replaces it in place, and a refused create rolls it back. A create the
+ * cache queues (offline, or behind older writes) resolves once its queue
+ * sends it, as a queued property option add does.
  */
 export function createTask(
   task: NewTask
@@ -267,51 +288,72 @@ export function createTask(
     async (span): Promise<Result<TaskCreateOutcome, TaskCreateError>> => {
       span.setAttr('document.id', task.id);
       span.setAttr('task.property_count', task.properties.length);
-      const now = new Date();
-      const record = optimisticTaskRecord(task, cachedUserId() ?? '', now);
-      const cached = getGraphqlSoupCacheHost() !== undefined;
-      span.setAttr('cache.enabled', cached);
-      const result = await executeOptimisticMutation(
-        getGraphqlSoupClient(),
-        CreateTaskDocument,
-        { input: createInput(task) },
-        { createTask: record },
-        {
-          uuid: task.id,
-          updates: cached ? groupedTaskLinks(record, now) : [],
-          revalidations: getUnmaintainedGraphqlSoupRevalidations(),
-        }
-      ).toPromise();
-      const disposition = optimisticMutationDispositionOf(result);
-      if (disposition?.kind === 'queued') {
-        span.setAttr('task.create_outcome', 'queued');
-        return ok({ kind: 'queued' as const });
-      }
-      const error =
-        disposition?.kind === 'permanently-failed'
-          ? disposition.error
-          : result.error;
-      if (error || !result.data) {
-        const failure: TaskCreateError = error
-          ? createError(error)
-          : {
-              kind: 'failed',
-              error: new Error('createTask returned no data'),
-            };
+      // Context does not survive the awaits below; the lists read in it.
+      const parent = Telemetry.captureContext();
+      const fail = (failure: TaskCreateError) => {
         span.setAttr('task.create_outcome', failure.kind);
         if (failure.kind === 'refused' && failure.code)
           span.setAttr('task.create_error_code', failure.code);
         span.error(failure.kind === 'failed' ? failure.error : failure.message);
         return err(failure);
+      };
+      const now = new Date();
+      const record = optimisticTaskRecord(task, cachedUserId() ?? '', now);
+      const host = getGraphqlSoupCacheHost();
+      span.setAttr('cache.enabled', host !== undefined);
+      // Observe before sending: a settlement can arrive before the result.
+      const settlements = observePropertyMutationSettlements(host);
+      try {
+        const result = await executeOptimisticMutation(
+          getGraphqlSoupClient(),
+          CreateTaskDocument,
+          { input: createInput(task) },
+          { createTask: record },
+          {
+            uuid: task.id,
+            updates: host ? groupedTaskLinks(record, now) : [],
+            revalidations: getUnmaintainedGraphqlSoupRevalidations(),
+          }
+        ).toPromise();
+        const disposition = optimisticMutationDispositionOf(result);
+        let outcome: TaskCreateOutcome;
+        if (disposition?.kind === 'queued') {
+          span.setAttr('task.create_queued', true);
+          try {
+            await settlements.waitForCommit(disposition.transactionId);
+          } catch (error: unknown) {
+            return fail({
+              kind: 'failed',
+              error: error instanceof Error ? error : new Error(String(error)),
+            });
+          }
+          outcome = { kind: 'committed-from-queue' };
+        } else {
+          const error =
+            disposition?.kind === 'permanently-failed'
+              ? disposition.error
+              : result.error;
+          if (error) return fail(createError(error));
+          if (!result.data)
+            return fail({
+              kind: 'failed',
+              error: new Error('createTask returned no data'),
+            });
+          outcome = { kind: 'committed', task: result.data.createTask };
+        }
+        span.setAttr('task.create_outcome', outcome.kind);
+        // Touched feeds take the task from one by-id read; without the cache
+        // the lists read again, since nothing put the task in them.
+        parent.run(() =>
+          refetchSoupEntity(task.id, 'document', {
+            ownTouch: true,
+            refreshGraphql: host === undefined,
+          })
+        );
+        return ok(outcome);
+      } finally {
+        settlements.dispose();
       }
-      span.setAttr('task.create_outcome', 'committed');
-      // Touched feeds take the task from one by-id read; without the cache the
-      // lists read again, since nothing put the task in them.
-      refetchSoupEntity(task.id, 'document', {
-        ownTouch: true,
-        refreshGraphql: !cached,
-      });
-      return ok({ kind: 'committed' as const, task: result.data.createTask });
     }
   );
 }

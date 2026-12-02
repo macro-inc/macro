@@ -52,7 +52,7 @@ export function TasksCreateAction(props: {
       // Creation keeps the task when a property is rejected, so say when the
       // parent the person chose did not take.
       if (
-        created &&
+        created?.task &&
         !createdTaskReferences(
           created.task,
           SYSTEM_PROPERTY_IDS.PARENT_TASK,

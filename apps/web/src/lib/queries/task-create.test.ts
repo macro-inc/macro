@@ -7,6 +7,8 @@ const mock = vi.hoisted(() => ({
   execute: vi.fn(),
   disposition: vi.fn(),
   refetch: vi.fn(),
+  waitForCommit: vi.fn(),
+  dispose: vi.fn(),
   cacheHost: { current: {} as unknown },
 }));
 
@@ -18,6 +20,12 @@ vi.mock('@graphql-cache/index', async (importOriginal) => ({
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => ({}),
   getGraphqlSoupCacheHost: () => mock.cacheHost.current,
+}));
+vi.mock('./properties/graphql/mutation-settlements', () => ({
+  observePropertyMutationSettlements: () => ({
+    waitForCommit: mock.waitForCommit,
+    dispose: mock.dispose,
+  }),
 }));
 vi.mock('./auth/cached-user-id', () => ({ cachedUserId: () => 'owner' }));
 vi.mock('./soup/cache', () => ({ refetchSoupEntity: mock.refetch }));
@@ -77,6 +85,30 @@ describe('taskCreateId', () => {
 });
 
 describe('optimisticTaskRecord', () => {
+  it('is completed when created with Completed status', () => {
+    const record = optimisticTaskRecord(
+      task({
+        properties: [
+          {
+            definitionId: SYSTEM_PROPERTY_IDS.STATUS,
+            value: {
+              valueType: 'SELECT_STRING',
+              values: [PROPERTY_OPTION_IDS.STATUS.COMPLETED],
+            },
+            input: { selectOption: PROPERTY_OPTION_IDS.STATUS.COMPLETED },
+            definition: undefined,
+          },
+        ],
+      }),
+      'owner',
+      new Date(0)
+    );
+    expect(record.subType).toEqual({
+      __typename: 'GraphqlTaskSubType',
+      isCompleted: true,
+    });
+  });
+
   it('is the task under the client id, Not started unless set', () => {
     const record = optimisticTaskRecord(task(), 'owner', new Date(0));
     expect(record).toMatchObject({
@@ -147,12 +179,25 @@ describe('createTask', () => {
     });
   });
 
-  it('reports a queued create without a read', async () => {
-    answer({}, { kind: 'queued', transactionId: ID });
+  it('resolves a queued create once its queue sends it', async () => {
+    answer({}, { kind: 'queued', transactionId: 'tx' });
+    mock.waitForCommit.mockResolvedValue(undefined);
     expect((await createTask(task()))._unsafeUnwrap()).toEqual({
-      kind: 'queued',
+      kind: 'committed-from-queue',
+    });
+    expect(mock.waitForCommit).toHaveBeenCalledWith('tx');
+    expect(mock.refetch).toHaveBeenCalledOnce();
+    expect(mock.dispose).toHaveBeenCalledOnce();
+  });
+
+  it('reports a queued create its queue could not send as failed', async () => {
+    answer({}, { kind: 'queued', transactionId: 'tx' });
+    mock.waitForCommit.mockRejectedValue(new Error('refused'));
+    expect((await createTask(task()))._unsafeUnwrapErr()).toMatchObject({
+      kind: 'failed',
     });
     expect(mock.refetch).not.toHaveBeenCalled();
+    expect(mock.dispose).toHaveBeenCalledOnce();
   });
 
   it('carries the reason the server refused it', async () => {
