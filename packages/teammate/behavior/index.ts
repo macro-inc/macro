@@ -22,6 +22,7 @@ import {
 } from './capabilities/captcha/index.ts';
 import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
+import { gitCapabilities } from './capabilities/git/index.ts';
 import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
 import { limits, logs } from './capabilities/heartbeat/config.ts';
@@ -62,12 +63,20 @@ import {
   skillsCapabilities,
 } from './capabilities/skills/index.ts';
 import { catalogEntries } from './capabilities/skills/library.ts';
+import { telemetryContext } from './capabilities/telemetry/context.ts';
+import {
+  failuresAt,
+  telemetryOwner,
+} from './capabilities/telemetry/failures.ts';
+import { telemetryCapabilities } from './capabilities/telemetry/index.ts';
+import { dailyFile, rollupRules } from './capabilities/telemetry/rollup.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
+import { diagnosisHandlers } from './events/handlers/diagnose.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
@@ -76,6 +85,7 @@ import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
+import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 
@@ -128,7 +138,13 @@ export const assistant = (
   // Other areas hand the heartbeat their snapshot sections and prune rules here.
   const heartbeat = heartbeatContext(base, {
     sections: [],
-    prune: [],
+    // Two weeks of failures and wakes, then one line a day each.
+    prune: rollupRules({
+      failures: failuresAt(base.state, base.join),
+      wakes: base.join(base.state.jobs, wakesDirectory),
+      daily: base.join(base.state.memory(telemetryOwner), dailyFile),
+      days: base.config.keep.detailDays,
+    }),
     restart,
   });
   // The one committer of what the library writes to the repository (jobs,
@@ -190,10 +206,11 @@ export const assistant = (
     decide: chat.decorations.chat.decide,
     schedules: scheduled.decorations.schedules,
   });
+  const telemetry = telemetryContext(base);
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
-    .use(failureHandlers())
+    .use(failureHandlers({ version: packageJson.version }))
     .use(booted)
     .use(lifecycleHandlers(booted))
     .decorate({ commits })
@@ -222,6 +239,7 @@ export const assistant = (
     .use(peopleHandlers())
     .use(heartbeat)
     .use(heartbeatCapabilities)
+    .use(gitCapabilities)
     .use(selfCapabilities)
     .use(heartbeatHandlers(scheduled))
     .use(tools)
@@ -241,6 +259,10 @@ export const assistant = (
     .use(mailboxCapabilities)
     .use(skills)
     .use(skillsCapabilities)
+    .use(telemetry)
+    .use(telemetryCapabilities)
+    .use(telemetryHandlers(telemetry))
+    .use(diagnosisHandlers(telemetry))
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<
