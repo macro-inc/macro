@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import type { JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HomeChatStart } from './HomeChatStart';
@@ -8,7 +9,7 @@ type ChildrenProps = { children?: JSX.Element };
 const mocks = vi.hoisted(() => ({
   asideCollapsed: false,
   asideOverlay: false,
-  suggestionsEnabled: false,
+  listSuggestions: vi.fn(),
 }));
 
 vi.mock('@app/components/view-shell', () => ({
@@ -30,11 +31,12 @@ vi.mock('@app/components/view-shell', () => ({
 vi.mock('@channel/DebugSuspense', () => ({
   DebugSuspense: (props: ChildrenProps) => props.children,
 }));
+// Everyone with suggestions on: Home still reads none of them.
 vi.mock('@app/features/suggestions/use-suggestions-flag', () => ({
-  useSuggestionsFlag: () => () => mocks.suggestionsEnabled,
+  useSuggestionsFlag: () => () => true,
 }));
-vi.mock('@app/features/suggestions/home-priorities', () => ({
-  HomePriorities: () => <div data-testid="home-today" />,
+vi.mock('@service-scheduled-action/client', () => ({
+  scheduledActionClient: { listSuggestions: mocks.listSuggestions },
 }));
 vi.mock('@core/component/AI/component/DragDrop', () => ({
   DragDropWrapper: (props: ChildrenProps & { class?: string }) => (
@@ -53,12 +55,16 @@ vi.mock('../home-agent-composer', () => ({
 beforeEach(() => {
   mocks.asideCollapsed = false;
   mocks.asideOverlay = false;
-  mocks.suggestionsEnabled = false;
+  mocks.listSuggestions.mockReset();
 });
 afterEach(cleanup);
 
-function renderHome() {
-  return render(() => <HomeChatStart />);
+function renderHome(client = new QueryClient()) {
+  return render(() => (
+    <QueryClientProvider client={client}>
+      <HomeChatStart />
+    </QueryClientProvider>
+  ));
 }
 
 describe('Home agent composer alignment', () => {
@@ -88,16 +94,21 @@ describe('Home agent composer alignment', () => {
 });
 
 describe('Home below the composer', () => {
-  it('leaves the space empty while suggestions are off', () => {
+  it('shows only the composer, with no Today strip or top priorities', () => {
     renderHome();
 
-    expect(screen.queryByTestId('home-today')).toBeNull();
+    expect(screen.getByTestId('home-agent-composer')).toBeTruthy();
+    expect(screen.queryByText('Today')).toBeNull();
+    expect(screen.queryByText('Your top priorities')).toBeNull();
+    expect(screen.queryByRole('button', { name: /For you/ })).toBeNull();
   });
 
-  it('shows today and the top priorities when suggestions are on', async () => {
-    mocks.suggestionsEnabled = true;
-    renderHome();
+  it('reads no suggestions or calendar for the space below the composer', async () => {
+    const client = new QueryClient();
+    renderHome(client);
+    await Promise.resolve();
 
-    expect(await screen.findByTestId('home-today')).toBeTruthy();
+    expect(mocks.listSuggestions).not.toHaveBeenCalled();
+    expect(client.getQueryCache().getAll()).toEqual([]);
   });
 });
