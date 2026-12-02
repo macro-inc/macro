@@ -17,21 +17,21 @@ export function CalendarMainSkeleton(
           <ViewSkeleton.Control control={2} />
           <ViewSkeleton.Control
             control="Today"
-            class="hidden @min-[580px]/split-header:inline-flex"
+            class="hidden @min-[840px]/split-header:inline-flex"
           />
           <ViewSkeleton.Control
             control={1}
-            class="@min-[580px]/split-header:hidden"
+            class="@min-[840px]/split-header:hidden"
           />
           <h1 class="min-w-0 truncate text-xl font-semibold">{props.title}</h1>
           <div class="flex-1" />
           <ViewSkeleton.Control
             control="Booking links"
-            class="hidden @min-[580px]/split-header:inline-flex"
+            class="hidden @min-[1160px]/split-header:inline-flex"
           />
           <ViewSkeleton.Control
             control={1}
-            class="@min-[580px]/split-header:hidden"
+            class="@min-[1160px]/split-header:hidden"
           />
           <div class="hidden items-center gap-1 @min-[740px]/split-header:flex">
             <For each={CALENDAR_PERIODS}>
@@ -46,11 +46,11 @@ export function CalendarMainSkeleton(
           />
           <ViewSkeleton.Control
             control="+ New ⌄"
-            class="hidden @min-[580px]/split-header:inline-flex"
+            class="hidden @min-[840px]/split-header:inline-flex"
           />
           <ViewSkeleton.Control
             control={1}
-            class="@min-[580px]/split-header:hidden"
+            class="@min-[840px]/split-header:hidden"
           />
         </div>
       </ViewShell.TopBar>

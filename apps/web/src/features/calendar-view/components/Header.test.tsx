@@ -264,6 +264,10 @@ describe('calendar headers', () => {
   );
 
   it.each([
+    [1180, 'October 2026', true, false],
+    [1179, 'October 2026', true, false],
+    [860, 'October 2026', true, false],
+    [859, 'October 2026', true, false],
     [760, 'October 2026', true, false],
     [759, 'October 2026', false, true],
     [600, 'October 2026', false, true],
@@ -276,7 +280,7 @@ describe('calendar headers', () => {
     'collapses desktop controls at pane width %i',
     (width, heading, tabs, menu) => {
       state.width = () => width;
-      render(() => <Header presentation="workspace" />);
+      const { container } = render(() => <Header presentation="workspace" />);
       expect(screen.getByRole('heading', { name: heading })).toBeTruthy();
       expect(Boolean(screen.queryByRole('radio', { name: 'Agenda' }))).toBe(
         tabs
@@ -286,7 +290,7 @@ describe('calendar headers', () => {
       ).toBe(menu);
       const today = screen.getByRole('button', { name: 'Go to today' });
       expect(today.textContent).toBe(
-        width < 600 ? String(new Date().getDate()) : 'Today'
+        width < 860 ? String(new Date().getDate()) : 'Today'
       );
       expect(
         screen.getByRole('button', { name: 'Search events' })
@@ -294,9 +298,13 @@ describe('calendar headers', () => {
       expect(
         screen.getByRole('button', { name: 'New event or call' })
       ).toBeTruthy();
+      expect(
+        container.querySelector<HTMLElement>('.calendar-header-create')?.dataset
+          .compact
+      ).toBe(String(width < 860));
       const booking = screen.getByRole('button', { name: 'Booking links' });
-      expect(booking.parentElement?.dataset.compact).toBe(String(width < 600));
-      expect(booking.dataset.size).toBe(width < 600 ? 'icon-md' : 'md');
+      expect(booking.parentElement?.dataset.compact).toBe(String(width < 1180));
+      expect(booking.dataset.size).toBe(width < 1180 ? 'icon-md' : 'md');
       expect(
         booking.parentElement?.nextElementSibling?.contains(
           screen.queryByRole('button', { name: 'Choose calendar view' }) ??

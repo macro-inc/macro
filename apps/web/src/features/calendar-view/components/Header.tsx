@@ -97,7 +97,8 @@ export function Header(props: {
     () => paneSize.width ?? 0,
     () => ({
       fullHeader: { min: 760 },
-      labeledActions: { min: 600 },
+      labeledBooking: { min: 1180 },
+      labeledActions: { min: 860 },
       fullTitle: { min: 420 },
       titleWithYear: { min: 340 },
       inlineSearch: { min: 1040 },
@@ -387,10 +388,11 @@ export function Header(props: {
               </HeaderActionGroup>
               {todayButton(breakpoints.labeledActions() ? 'label' : 'date')}
             </div>
-            {/* The row wraps only once the title can't keep a short label's
-                width; it truncates before then and grows back to fit. */}
+            {/* The actions wrap below once the full title no longer fits
+                beside them; the title truncates only when it can't fit on its
+                own row. */}
             <h1
-              class="min-w-0 max-w-fit shrink grow basis-24 truncate"
+              class="min-w-0 truncate"
               classList={{
                 invisible: searchCoversControls(),
                 'pointer-events-none': searchCoversControls(),
@@ -424,11 +426,11 @@ export function Header(props: {
             >
               <span
                 class="calendar-header-booking"
-                data-compact={!breakpoints.labeledActions()}
+                data-compact={!breakpoints.labeledBooking()}
               >
                 <CalendarSchedulingActions
                   compact
-                  iconOnly={!breakpoints.labeledActions()}
+                  iconOnly={!breakpoints.labeledBooking()}
                 />
               </span>
               <Show

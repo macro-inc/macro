@@ -608,7 +608,9 @@ hides the badge and stops its upcoming-events fetch. The row previews the
 Calendar button beside the switch, with a sample `23m` pill only while it is on.
 
 Desktop `Booking links` uses the existing dropdown in the header's right group,
-before the view switcher and New. It collapses to a link icon below 600px pane width.
+before the view switcher and New. It collapses to a link icon below 1180px pane width,
+and Today and New collapse to icons below 860px, so the full month and year stay visible;
+when they still don't fit, the actions wrap below the title instead of cutting it.
 Its entries copy existing links, and Manage opens Scheduling. Phone booking links
 stay in the navigation drawer. The first header, drawer, or Scheduling mount after a
 primary writable calendar connects sets up the default personal booking link
