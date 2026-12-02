@@ -10,6 +10,7 @@ agent_correlation = { path = "../agent_correlation", features = ["postgres"] }
 serde_json = { workspace = true }
 chrono = { workspace = true }
 anyhow = { workspace = true }
+rootcause = { workspace = true }
 async-graphql = { workspace = true, features = ["dataloader"] }
 axum = { workspace = true }
 agent_session = { path = "../agent_session", default-features = false }
@@ -96,7 +97,6 @@ model_user = { path = "../model_user" }
 models_pagination = { path = "../models_pagination" }
 models_permissions = { path = "../models_permissions" }
 models_soup = { path = "../models_soup" }
-rootcause = { workspace = true }
 scheduled_action = { path = "../scheduled_action" }
 serde = { workspace = true }
 uuid = { workspace = true }

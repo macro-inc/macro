@@ -156,7 +156,7 @@ async fn a_create_still_running_asks_for_a_retry_and_reads_nothing() {
 async fn an_internal_failure_hides_its_cause() {
     let harness = harness();
     let creation = Arc::new(RecordingTaskCreation::default());
-    *creation.refusal.lock().unwrap() = Some(TaskCreationError::Internal(anyhow::anyhow!(
+    *creation.refusal.lock().unwrap() = Some(TaskCreationError::Internal(rootcause::report!(
         "database password=hunter2"
     )));
 
