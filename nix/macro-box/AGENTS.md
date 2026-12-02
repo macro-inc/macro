@@ -402,8 +402,9 @@ and restores every computer from that snapshot. Contract with the host:
   the marker from the role `macro-restore` keeps in
   `/var/lib/macro-restore/role`. The agent's wakes can start before its
   healthy boot: its browser, captcha solving, clipboard and call sharing
-  wait up to 45 s for DevTools, `:1` or PulseAudio
-  (`packages/starter-agent/behavior/context/desktop-ready.ts`), and
+  wait up to 45 s for DevTools, `:1` or PulseAudio, then fail naming the
+  one that didn't come up
+  (`packages/teammate/behavior/context/desktop-ready.ts`), and
   `computer-use-linux` starts through a wrapper that waits up to 45 s for
   `:1` and the agent's bus. A screen viewer retries for about 25 s. macro's
   sessions' browser calls wait only 10 s for 9222 (`cdp-wait.mjs`), so one

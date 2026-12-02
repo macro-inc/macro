@@ -317,7 +317,7 @@ in
     # (it can't start, or is slow), the desktops start anyway, so its screen
     # comes up. The agent's wakes can start before its healthy boot: its
     # browser, captcha solving, clipboard and call sharing wait up to 45 s
-    # for their sockets (the starter's desktop-ready.ts), as does
+    # for their sockets (teammate's desktop-ready.ts), as does
     # computer-use-linux (_agent.nix). macro's sessions' browser calls wait
     # only 10 s for 9222 (cdp-wait.mjs); a screen viewer retries for ~25 s.
     systemd.targets.macro-agent-desktop = {

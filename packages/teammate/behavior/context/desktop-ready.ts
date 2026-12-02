@@ -3,8 +3,8 @@
  * its sound server. A computer restored for a new agent starts them only once
  * the agent's boot is healthy (or 30 s after its start), and wakes can come
  * before that, so a first connection may find them still starting. Each wait
- * is bounded: past it the caller connects as before and fails with its own
- * error.
+ * is bounded: past it, it throws a {@link DesktopNotReady} that names what
+ * didn't come up, instead of the caller failing later on its own.
  */
 import { stat } from 'node:fs/promises';
 
@@ -21,21 +21,30 @@ export type Waiting = {
   readonly sleep?: (ms: number) => Promise<void>;
 };
 
-/** Asks `ready` until it answers true or `within` passes; whether it did. */
+/** A part of the agent's desktop that didn't come up in time. */
+export class DesktopNotReady extends Error {
+  constructor(what: string, withinMs: number) {
+    super(`${what} did not come up within ${withinMs / 1000} s`);
+    this.name = 'DesktopNotReady';
+  }
+}
+
+/** Asks `ready` until it answers true; throws a {@link DesktopNotReady} naming `what` once `within` passes. */
 export const waitUntil = async (
   ready: () => Promise<boolean>,
+  what: string,
   {
     within = desktopWithinMs,
     every = askEveryMs,
     now = () => performance.now(),
     sleep = (ms) => Bun.sleep(ms),
   }: Waiting = {}
-): Promise<boolean> => {
+): Promise<void> => {
   const deadline = now() + within;
   for (;;) {
-    if (await ready().catch(() => false)) return true;
+    if (await ready().catch(() => false)) return;
     const left = deadline - now();
-    if (left <= 0) return false;
+    if (left <= 0) throw new DesktopNotReady(what, within);
     await sleep(Math.min(every, left));
   }
 };
@@ -71,16 +80,31 @@ const socketAt = (path: string | undefined) => async (): Promise<boolean> =>
 export const waitForBrowser = (
   endpoint: string,
   waiting?: Waiting
-): Promise<boolean> => waitUntil(devToolsAnswer(endpoint), waiting);
+): Promise<void> =>
+  waitUntil(
+    devToolsAnswer(endpoint),
+    `the agent's browser at ${endpoint}`,
+    waiting
+  );
 
 /** Waits for the X display `display` (DISPLAY) to have its socket. */
 export const waitForDisplay = (
   display: string | undefined,
   waiting?: Waiting
-): Promise<boolean> => waitUntil(socketAt(displaySocket(display)), waiting);
+): Promise<void> =>
+  waitUntil(
+    socketAt(displaySocket(display)),
+    `the agent's desktop display ${display}`,
+    waiting
+  );
 
 /** Waits for the sound server `server` (PULSE_SERVER) to have its socket. */
 export const waitForSound = (
   server: string | undefined,
   waiting?: Waiting
-): Promise<boolean> => waitUntil(socketAt(soundSocket(server)), waiting);
+): Promise<void> =>
+  waitUntil(
+    socketAt(soundSocket(server)),
+    `the agent's sound server ${server}`,
+    waiting
+  );

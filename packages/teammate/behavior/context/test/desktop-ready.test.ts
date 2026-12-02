@@ -3,9 +3,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  DesktopNotReady,
   displaySocket,
   soundSocket,
   waitForBrowser,
+  waitForDisplay,
   waitForSound,
   waitUntil,
 } from '../desktop-ready.ts';
@@ -28,12 +30,11 @@ describe('waitForBrowser', () => {
       });
     }, 300);
     try {
-      expect(
-        await waitForBrowser(`http://127.0.0.1:${port}`, {
-          ...quick,
-          within: 10_000,
-        })
-      ).toBe(true);
+      await waitForBrowser(`http://127.0.0.1:${port}`, {
+        ...quick,
+        within: 10_000,
+      });
+      expect(browser).toBeDefined();
     } finally {
       clearTimeout(late);
       browser?.stop(true);
@@ -45,21 +46,21 @@ describe('waitForBrowser', () => {
     const { port } = probe;
     probe.stop(true);
     const started = performance.now();
-    expect(
-      await waitForBrowser(`http://127.0.0.1:${port}`, {
-        ...quick,
-        within: 300,
-      })
-    ).toBe(false);
+    const waiting = waitForBrowser(`http://127.0.0.1:${port}`, {
+      ...quick,
+      within: 300,
+    });
+    await expect(waiting).rejects.toThrow(DesktopNotReady);
+    await expect(waiting).rejects.toThrow(
+      `the agent's browser at http://127.0.0.1:${port} did not come up within 0.3 s`
+    );
     expect(performance.now() - started).toBeGreaterThanOrEqual(300);
   });
 
   test("doesn't wait for a DevTools WebSocket", async () => {
-    expect(
-      await waitForBrowser('ws://127.0.0.1:1/devtools/browser/x', {
-        within: 0,
-      })
-    ).toBe(true);
+    await waitForBrowser('ws://127.0.0.1:1/devtools/browser/x', {
+      within: 0,
+    });
   });
 });
 
@@ -75,20 +76,31 @@ describe('waitForSound', () => {
       });
     }, 300);
     try {
-      expect(
-        await waitForSound(`unix:${join(directory, 'never')}`, {
+      await expect(
+        waitForSound(`unix:${join(directory, 'never')}`, {
           ...quick,
           within: 100,
         })
-      ).toBe(false);
-      expect(
-        await waitForSound(`unix:${path}`, { ...quick, within: 10_000 })
-      ).toBe(true);
+      ).rejects.toThrow(
+        `the agent's sound server unix:${join(directory, 'never')} did not come up within 0.1 s`
+      );
+      await waitForSound(`unix:${path}`, { ...quick, within: 10_000 });
+      expect(server).toBeDefined();
     } finally {
       clearTimeout(late);
       server?.stop(true);
       await rm(directory, { recursive: true, force: true });
     }
+  });
+});
+
+describe('waitForDisplay', () => {
+  test('names the display that never came up', async () => {
+    await expect(
+      waitForDisplay(':4242', { ...quick, within: 100 })
+    ).rejects.toThrow(
+      "the agent's desktop display :4242 did not come up within 0.1 s"
+    );
   });
 });
 
@@ -108,16 +120,15 @@ describe('sockets', () => {
 describe('waitUntil', () => {
   test('a check that throws counts as not ready', async () => {
     let asked = 0;
-    expect(
-      await waitUntil(
-        async () => {
-          asked += 1;
-          if (asked < 3) throw new Error('refused');
-          return true;
-        },
-        { ...quick, within: 5_000 }
-      )
-    ).toBe(true);
+    await waitUntil(
+      async () => {
+        asked += 1;
+        if (asked < 3) throw new Error('refused');
+        return true;
+      },
+      'the check',
+      { ...quick, within: 5_000 }
+    );
     expect(asked).toBe(3);
   });
 });
