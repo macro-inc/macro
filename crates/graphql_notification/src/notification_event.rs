@@ -766,6 +766,8 @@ pub enum GraphqlCrmEmailSharingChangeReason {
     CompaniesMerged,
     /// People (contacts) their rules named were merged.
     ContactsMerged,
+    /// A team admin stopped their mailbox sharing.
+    StoppedByAdmin,
 }
 
 /// GraphQL wrapper for CRM email sharing change metadata.
@@ -788,6 +790,9 @@ impl GraphqlCrmEmailSharingChangedMetadata {
             }
             CrmEmailSharingChangeReason::ContactsMerged => {
                 GraphqlCrmEmailSharingChangeReason::ContactsMerged
+            }
+            CrmEmailSharingChangeReason::StoppedByAdmin => {
+                GraphqlCrmEmailSharingChangeReason::StoppedByAdmin
             }
         }
     }

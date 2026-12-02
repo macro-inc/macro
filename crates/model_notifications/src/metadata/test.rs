@@ -1973,6 +1973,19 @@ fn a_crm_email_sharing_notice_names_no_company_count_or_person() {
         serde_json::to_value(&people).unwrap()["reason"],
         "contacts_merged"
     );
+
+    let stopped = CrmEmailSharingChangedMetadata {
+        team_id: uuid::Uuid::nil(),
+        reason: CrmEmailSharingChangeReason::StoppedByAdmin,
+    };
+    assert_eq!(
+        stopped.format_body(None).unwrap(),
+        "A team admin stopped sharing your email with CRM. You can share it again in CRM settings."
+    );
+    assert_eq!(
+        serde_json::to_value(&stopped).unwrap()["reason"],
+        "stopped_by_admin"
+    );
 }
 
 #[test]

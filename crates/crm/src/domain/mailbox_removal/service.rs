@@ -81,6 +81,7 @@ pub trait MailboxRemovalRepository: CrmMemberAccess + Send + Sync + 'static {
 
 /// Tells a member an admin stopped their mailbox sharing. Best effort: a
 /// notice that fails never undoes the stop.
+// async_trait: the service holds it as `Arc<dyn RemovalNotices>`.
 #[async_trait::async_trait]
 pub trait RemovalNotices: Send + Sync {
     /// Tell `member` their mailbox stopped sharing with `team_id`. `key`
