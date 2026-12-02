@@ -160,6 +160,7 @@ test.skipIf(executable === null)(
         mail: async () => ({
           address: async () => 'agent@agents.example.com',
           code: async () => undefined,
+          entered: () => {},
         }),
         solve: async () => ({ outcome: 'noChallenge' }),
         decide: async ({ input, questions }) => {
@@ -202,6 +203,7 @@ test.skipIf(executable === null)(
         mail: async () => ({
           address: async () => 'agent@agents.example.com',
           code: async () => undefined,
+          entered: () => {},
         }),
         solve: async () => ({ outcome: 'noChallenge' }),
         decide: async ({ input, questions }) => {

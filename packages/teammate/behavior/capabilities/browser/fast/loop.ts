@@ -441,6 +441,7 @@ export const runSubgoal = (
                     }),
               },
             });
+            if (keys) mail.entered();
             if (
               stepped.observed === undefined &&
               stepped.dialog !== undefined

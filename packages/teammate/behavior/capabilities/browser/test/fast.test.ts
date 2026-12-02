@@ -463,6 +463,7 @@ const ownMail = (codes: readonly (string | undefined)[] = []) => {
   return {
     address: async () => 'jev-agent@agents.example.com',
     code: async () => codes[asked++],
+    entered: () => {},
   };
 };
 
