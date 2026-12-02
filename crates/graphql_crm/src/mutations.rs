@@ -14,9 +14,17 @@ use macro_user_id::user_id::MacroUserIdStr;
 use model_entity::EntityType;
 use uuid::Uuid;
 
+mod mailbox_removal;
 mod pipeline_import;
 mod record_merge;
-use crm::domain::{pipelines::PipelineService, record_merge::service::RecordMerges};
+use crm::domain::{
+    mailbox_removal::service::MailboxRemovals, pipelines::PipelineService,
+    record_merge::service::RecordMerges,
+};
+use mailbox_removal::{
+    CrmMailboxRemovalPayload, CrmRemovalWriteAdapter, CrmRemovalWriteApi, CrmTrashRestorePayload,
+    RemoveCrmMailboxRecordsInput, RestoreCrmTrashRecordsInput,
+};
 use pipeline_import::{
     CrmPipelineImportAdapter, CrmPipelineImportApi, CrmPipelineImportPayload,
     InsertCrmPipelineRowsInput,
@@ -188,6 +196,31 @@ impl<E: SoupEntityEdges> CrmMutationRoot<E> {
         Ok(CrmMergePayload::from(outcome))
     }
 
+    /// Remove the companies and people only one mailbox added, as a preview
+    /// counted them, into the CRM Trash.
+    #[tracing::instrument(name = "crm.remove_mailbox_records", skip_all, err(Debug), fields(link_id = %input.link_id.as_str()))]
+    async fn remove_crm_mailbox_records(
+        &self,
+        ctx: &Context<'_>,
+        input: RemoveCrmMailboxRecordsInput,
+    ) -> async_graphql::Result<CrmMailboxRemovalPayload<E>> {
+        let user = require_authenticated_user(ctx)?;
+        let outcome = removals(ctx)?.remove(user, input).await?;
+        Ok(CrmMailboxRemovalPayload::from(outcome))
+    }
+
+    /// Put records from the CRM Trash back.
+    #[tracing::instrument(name = "crm.restore_trash_records", skip_all, err(Debug), fields(removal_id = %input.removal_id.as_str()))]
+    async fn restore_crm_trash_records(
+        &self,
+        ctx: &Context<'_>,
+        input: RestoreCrmTrashRecordsInput,
+    ) -> async_graphql::Result<CrmTrashRestorePayload<E>> {
+        let user = require_authenticated_user(ctx)?;
+        let outcome = removals(ctx)?.restore(user, input).await?;
+        Ok(CrmTrashRestorePayload::from(outcome))
+    }
+
     /// Change a CRM company's name for its owning team.
     #[tracing::instrument(name = "crm.rename_company", skip_all, err(Debug), fields(company_id = %input.company_id.as_str()))]
     async fn rename_crm_company(
@@ -278,6 +311,7 @@ impl<E: SoupEntityEdges> CrmMutationRoot<E> {
 pub struct CrmMutationContext {
     records: Arc<dyn CrmWriteApi>,
     merges: Option<Arc<dyn CrmMergeWriteApi>>,
+    removals: Option<Arc<dyn CrmRemovalWriteApi>>,
     pipeline_import: Option<Arc<dyn CrmPipelineImportApi>>,
 }
 
@@ -287,8 +321,19 @@ impl CrmMutationContext {
         Self {
             records: Arc::new(CrmWriteAdapter { crm, access }),
             merges: None,
+            removals: None,
             pipeline_import: None,
         }
+    }
+
+    /// Compose the same mailbox removal service used by the CRM REST adapter.
+    pub fn with_removal_service<R: MailboxRemovals, A: EntityAccessService>(
+        mut self,
+        removals: Arc<R>,
+        access: Arc<A>,
+    ) -> Self {
+        self.removals = Some(Arc::new(CrmRemovalWriteAdapter { removals, access }));
+        self
     }
 
     /// Compose the same merge service used by the CRM REST adapter.
@@ -445,6 +490,13 @@ impl<C: CrmService, A: EntityAccessService> CrmWriteApi for CrmWriteAdapter<C, A
             result.map_err(write_error)
         })
     }
+}
+
+fn removals<'a>(ctx: &'a Context<'_>) -> async_graphql::Result<&'a Arc<dyn CrmRemovalWriteApi>> {
+    ctx.data::<CrmMutationContext>()?
+        .removals
+        .as_ref()
+        .ok_or_else(|| coded_error("CRM removal service unavailable", "INTERNAL_SERVER_ERROR"))
 }
 
 fn parse_id(id: &ID, field: &str) -> async_graphql::Result<Uuid> {
