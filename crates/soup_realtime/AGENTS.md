@@ -3,8 +3,8 @@
 ## What it is
 
 Part of the Soup query feature (Home/Recent/Signal) — keeps cached Soup
-results live by turning document/project/chat/email/channel/property/call Kafka
-events into recipient-targeted Soup patches, and fanning those out to
+results live by turning document/project/chat/email/channel/property/call/agent
+session Kafka events into recipient-targeted Soup patches, and fanning those out to
 instance-local, user-keyed subscriptions. No composition root; starts no
 tasks itself.
 
@@ -36,7 +36,7 @@ tasks itself.
   `model_owner`; feature-gated: `channels`, `chat`, `documents`, `email`,
   `call`, `github_pull_requests`, `initiative`, `properties`, `projects`,
   `system_properties`, `time_tracking`, `rdkafka` (`consumer`),
-  `agent_session`/`entity_access` (`outbound`).
+  `entity_access` (`outbound`), `agent_session` (both).
 - Used by: `complete_graph`, `graphql_soup`, `attention_feed`.
 
 ## Recipes
@@ -90,9 +90,17 @@ tasks itself.
   An agent DM's membership repair (`crates/channels` `ensure_agent_dm`)
   raises nothing: no writer marks a direct agent DM row left except deleting
   its bot, after which the DM cannot be reopened.
-- Agent sessions have no source event here: their patches come from channel
-  references, linked pull requests, and the harness publishing through
-  `outbound/agent_sessions.rs`' `SoupWorkRegistrationSignal` for registered work.
+- Agent sessions enter and leave lists from `macro.agent_session_lifecycle`:
+  `agent_session.opened` (a fresh session, or a warm one claimed) updates the
+  session for its current accessors and names its owner and audience, since
+  the lookup can lag a session just created; `agent_session.deleted` deletes
+  it for its owner and audience only (`SoupRealtimePatch::only_for`), as its
+  grants are gone. Every other lifecycle event patches nothing: list-field
+  changes (turn state, rename, archive, pull request, branch, task) reach
+  every session's viewers from the harness, through `agent_session`'s
+  `SessionListRealtime` and `outbound/agent_sessions.rs`'
+  `SoupWorkRegistrationSignal`. Channel references and linked pull requests
+  patch sessions too.
 - Every `macro.time_entries` event refreshes its task's document row, which
   carries the new Time logged property; the event itself is not a property
   event, so this is the only way a total reaches other viewers live.
