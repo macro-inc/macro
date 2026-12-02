@@ -150,6 +150,9 @@ vi.mock('@queries/auth/ai-billing', () => ({
     },
   }),
 }));
+vi.mock('@queries/team/teams', () => ({
+  useCurrentTeamQuery: () => ({ isPending: false, data: null }),
+}));
 vi.mock('@queries/agents/capabilities', () => ({
   useAgentCapabilitiesQuery: (
     target: () => { model?: string } | undefined

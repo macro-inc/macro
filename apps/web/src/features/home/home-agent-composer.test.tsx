@@ -122,6 +122,9 @@ vi.mock('../agents-view/queries/repository-branches', () => ({
     retry: vi.fn(),
   }),
 }));
+vi.mock('@queries/team/teams', () => ({
+  useCurrentTeamQuery: () => ({ isPending: false, data: null }),
+}));
 vi.mock('@queries/auth/ai-billing', () => ({
   useAiBillingSummaryQuery: () => ({ isSuccess: true, data: { tier: 'max' } }),
 }));

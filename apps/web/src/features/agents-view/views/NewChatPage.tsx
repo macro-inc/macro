@@ -30,6 +30,8 @@ import AutoIcon from '@icon/system/regular/sparkle.svg';
 import { useAgentCapabilitiesQuery } from '@queries/agents/capabilities';
 import { chooseAgentMode } from '@queries/agents/mode-choice';
 import { useAiBillingSummaryQuery } from '@queries/auth/ai-billing';
+import { queryReadyGate } from '@queries/gate';
+import { useCurrentTeamQuery } from '@queries/team/teams';
 import type { PromptAttachment } from '@service-agent-harness/generated/schemas';
 import { Tabs } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
@@ -98,6 +100,17 @@ export type StartConversation = {
   onFailure?: () => void;
 };
 
+function greeting(mode: ComposerMode, teamName: string | undefined) {
+  if (mode === 'code') {
+    return teamName
+      ? `What should ${teamName} build?`
+      : 'What should we build?';
+  }
+  return teamName
+    ? `What should ${teamName} work on?`
+    : 'What should we work on?';
+}
+
 /** One agent choice determines the session kind, default model, and repository context. */
 export function NewChatPage(props: {
   compact?: boolean;
@@ -138,6 +151,10 @@ export function NewChatPage(props: {
 }) {
   const userId = useUserId();
   const billing = useAiBillingSummaryQuery();
+  const teamQuery = useCurrentTeamQuery();
+  const team = () =>
+    queryReadyGate(teamQuery) ? teamQuery.data?.team : undefined;
+  const teamName = () => team()?.name.trim() || undefined;
   const { openSettings } = useSettingsState();
   const recentAgents = createMemo(() => createRecentAgentSelections(userId()));
   const repositories = createRecentRepositories(userId());
@@ -848,13 +865,14 @@ export function NewChatPage(props: {
       <section class="page newchat" data-active aria-label="New conversation">
         <div ref={tourTarget(AGENTS_TOUR.composer)} class="col">
           <div class="greeting">
-            <ComposerGreeting wireframe={coding()}>
+            <ComposerGreeting
+              wireframe={coding()}
+              iconUrl={teamName() ? (team()?.icon_url ?? undefined) : undefined}
+            >
               <Show when={mode()} keyed>
                 {(currentMode) => (
                   <span class="greeting-text">
-                    {currentMode === 'code'
-                      ? 'What should we build?'
-                      : 'What should we work on?'}
+                    {greeting(currentMode, teamName())}
                   </span>
                 )}
               </Show>
