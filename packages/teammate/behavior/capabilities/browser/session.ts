@@ -16,7 +16,9 @@ import {
   type Page,
   chromium as playwright,
 } from 'playwright-core';
+import { maskSecrets } from '../../redaction/index.ts';
 import {
+  maskSeen,
   mostSnapshot,
   mostText,
   type Places,
@@ -26,6 +28,7 @@ import {
   type Target,
   wrapped,
 } from './browse.ts';
+import type { BrowserEvent } from './events.ts';
 import { readWithin, writeWithin } from './files.ts';
 
 /** How long an action waits for its element before it fails with the page as it is. */
@@ -44,7 +47,7 @@ type Live = {
   readonly browser: Browser;
   readonly context: BrowserContext;
   page: Page;
-  readonly events: string[];
+  readonly events: BrowserEvent[];
   dialog: Dialog | undefined;
   /** The tab the open dialog is on. */
   dialogPage: Page | undefined;
@@ -104,7 +107,10 @@ export const browserSession = ({
     page.on('dialog', (dialog) => {
       session.dialog = dialog;
       session.dialogPage = page;
-      session.events.push(`a ${dialog.type()} dialog opened`);
+      session.events.push({
+        name: 'computer.browser.dialog',
+        type: dialog.type(),
+      });
       session.dialogShown?.();
     });
     // Answered elsewhere (the owner, a script's own connection): only that dialog.
@@ -114,7 +120,11 @@ export const browserSession = ({
       session.dialogPage = undefined;
     });
     page.on('close', () => {
-      session.events.push(`a tab closed: ${page.url()}`);
+      session.events.push({
+        name: 'computer.browser.tab',
+        change: 'closed',
+        url: page.url(),
+      });
       if (session.dialogPage === page) {
         session.dialog = undefined;
         session.dialogPage = undefined;
@@ -158,9 +168,11 @@ export const browserSession = ({
     context.on('page', (opened) => {
       watch(session, opened);
       session.page = opened;
-      session.events.push(
-        `a new tab opened and is now current: ${opened.url() || 'loading'}`
-      );
+      session.events.push({
+        name: 'computer.browser.tab',
+        change: 'opened',
+        url: opened.url(),
+      });
     });
     // Playwright doesn't take over downloads in a browser it attached to, so
     // the browser saves them itself, here, and says when each is done.
@@ -175,7 +187,11 @@ export const browserSession = ({
       if (name === undefined || state === 'inProgress') return;
       names.delete(guid);
       if (state !== 'completed') {
-        session.events.push(`a download was canceled: ${name}`);
+        session.events.push({
+          name: 'computer.browser.download',
+          change: 'canceled',
+          file: name,
+        });
         return;
       }
       // Saved under its guid; named so two downloads of one file never collide.
@@ -189,8 +205,13 @@ export const browserSession = ({
       );
       session.events.push(
         moved
-          ? `download saved: ${path}`
-          : `a download couldn't be saved: ${name}`
+          ? {
+              name: 'computer.browser.download',
+              change: 'saved',
+              file: name,
+              path,
+            }
+          : { name: 'computer.browser.download', change: 'failed', file: name }
       );
     });
     await cdp.send('Browser.setDownloadBehavior', {
@@ -300,15 +321,18 @@ export const browserSession = ({
     if (!snapshot) return { ...base, ...events() };
     // A dialog that opens while the snapshot is taken would hang it.
     const opens = dialogOpens(live);
-    const full = await Promise.race([
+    const taken = await Promise.race([
       page.ariaSnapshot({ mode: 'ai', timeout: snapshotWithinMs }),
       opens.shown,
     ]).finally(opens.done);
-    if (full === 'dialog')
+    if (taken === 'dialog')
       return seen(live, more, { snapshot: false, from: page });
+    // Masked before it is cut or written: a cut can't split a token, and the
+    // file the agent reads has none either. `step` counts them on its span.
+    const { value: full, count: snapshotMasked } = maskSecrets(taken);
     live.snapshots++;
     if (full.length <= mostSnapshot)
-      return { ...base, ...events(), snapshot: full };
+      return { ...base, ...events(), snapshot: full, snapshotMasked };
     await mkdir(snapshots, { recursive: true });
     const path = join(snapshots, `${Date.now()}-${live.snapshots}.yaml`);
     await writeFile(path, full);
@@ -317,6 +341,7 @@ export const browserSession = ({
       ...events(),
       snapshot: `${full.slice(0, mostSnapshot)}\n… (cut at ${mostSnapshot} of ${full.length} characters: the whole snapshot is in fullSnapshot)`,
       fullSnapshot: path,
+      snapshotMasked,
     };
   };
 
@@ -353,15 +378,19 @@ export const browserSession = ({
     return seen(live);
   };
 
-  /** A failed step's error, carrying the page as it is now so the next step can use fresh refs. */
+  /**
+   * A failed step's error, carrying the page as it is now so the next step
+   * can use fresh refs, with the secrets in both masked like a result's.
+   */
   const failed = async (live: Live, error: unknown): Promise<Error> => {
     const now = await seen(live).catch(() => undefined);
-    const why =
+    const why = maskSecrets(
       error instanceof Error
         ? (error.message.split('\n')[0] ?? '')
-        : String(error);
+        : String(error)
+    ).value;
     return new Error(
-      `${why}\nThe page may have changed: use the refs of the page as it is now.${now === undefined ? '' : `\n${JSON.stringify(wrapped(now))}`}`
+      `${why}\nThe page may have changed: use the refs of the page as it is now.${now === undefined ? '' : `\n${JSON.stringify(wrapped(maskSeen(now).value))}`}`
     );
   };
 

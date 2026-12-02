@@ -1,7 +1,7 @@
 //! Preserve MCP state within an account without sharing it between accounts.
 use crate::domain::{
     error::EgressError,
-    model::{AgentSessionId, UpstreamCall},
+    model::{McpCaller, UpstreamCall},
     ports::ActorMcpTransport,
 };
 use connectors::guarded_http::{self, AddressPolicy};
@@ -29,13 +29,13 @@ type Connection = Arc<OnceCell<Arc<Client>>>;
 
 #[derive(Hash, PartialEq, Eq)]
 struct AccountSession {
-    session: AgentSessionId,
+    caller: McpCaller,
     actor: MacroUserIdStr<'static>,
     endpoint: String,
     credential: [u8; 32],
 }
 
-/// A bounded pool isolated by session, selected user, endpoint, and credential.
+/// A bounded pool isolated by caller, selected user, endpoint, and credential.
 pub struct HttpActorMcpTransport {
     policy: AddressPolicy,
     client: TracedClient,
@@ -62,7 +62,7 @@ impl HttpActorMcpTransport {
 
     async fn connection(
         &self,
-        session: AgentSessionId,
+        caller: McpCaller,
         actor: MacroUserIdStr<'static>,
         upstream: UpstreamCall,
     ) -> Result<Arc<Client>, EgressError> {
@@ -88,7 +88,7 @@ impl HttpActorMcpTransport {
             fingerprint.update([0]);
         }
         let key = AccountSession {
-            session,
+            caller,
             actor,
             endpoint: upstream.url().to_string(),
             credential: fingerprint.finalize().into(),
@@ -133,12 +133,12 @@ impl ActorMcpTransport for HttpActorMcpTransport {
     // The caller's `connected_app.mcp_exchange` span is the outbound span.
     async fn exchange(
         &self,
-        session: AgentSessionId,
+        caller: McpCaller,
         actor: MacroUserIdStr<'static>,
         upstream: UpstreamCall,
         request: Value,
     ) -> Result<Value, EgressError> {
-        let client = self.connection(session, actor, upstream).await?;
+        let client = self.connection(caller, actor, upstream).await?;
         match request["method"].as_str() {
             Some("tools/list") => client
                 .list_all_tools()
