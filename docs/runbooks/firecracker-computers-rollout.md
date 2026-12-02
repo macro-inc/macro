@@ -244,7 +244,8 @@ release-channel --database-url-file <file> set-image <channel> <x.y.z> \
   first image, no host is admitting yet, so nothing is refused.
 - Each write is audited on the channel row: `image_target_set_by` (the
   `--actor`) and `image_target_set_at`, which `release-channel ... show
-  <channel>` prints as `image <x.y.z> (set by hand by <actor> at <time>)`.
+  <channel>` prints as `image <x.y.z> (set by hand by <actor> at <time>)`;
+  a later promotion of a candidate clears them.
   The write also logs one warning event, `release channel image target set
   by hand` (`release_channel.image_set = true`, `channel`, `from`, `to`,
   `at`), without the actor.

@@ -228,6 +228,7 @@ impl ReleaseChannels for FakeReleaseChannels {
                 return false;
             }
             channel.image_target = channel.image_candidate.take();
+            channel.image_target_set = None;
             channel.updated_at = now;
             true
         })

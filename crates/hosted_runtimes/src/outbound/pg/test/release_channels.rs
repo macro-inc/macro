@@ -653,7 +653,17 @@ async fn an_image_target_is_set_directly_and_names_the_one_it_replaced(pool: PgP
         })
     );
     // The candidate stays.
-    assert_eq!(channel.image_candidate, Some(candidate));
+    assert_eq!(channel.image_candidate, Some(candidate.clone()));
+    // A promotion sets the target, so no one set it by hand any more.
+    assert!(
+        channels
+            .promote_image_candidate(&stable, &candidate, now())
+            .await
+            .unwrap()
+    );
+    let channel = channels.get(&stable).await.unwrap().unwrap();
+    assert_eq!(channel.image_target, Some(candidate));
+    assert_eq!(channel.image_target_set, None);
 
     assert!(matches!(
         channels

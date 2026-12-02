@@ -488,6 +488,8 @@ impl ReleaseChannels for PgReleaseChannels {
             UPDATE release_channel
             SET image_version = candidate_image_version,
                 candidate_image_version = NULL,
+                image_target_set_by = NULL,
+                image_target_set_at = NULL,
                 updated_at = $3
             WHERE channel = $1 AND candidate_image_version = $2
             "#,

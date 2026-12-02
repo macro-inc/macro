@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE release_channel\n            SET image_version = candidate_image_version,\n                candidate_image_version = NULL,\n                image_target_set_by = NULL,\n                image_target_set_at = NULL,\n                updated_at = $3\n            WHERE channel = $1 AND candidate_image_version = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "452a43e6517f8d107e325ecff9dc128e508e767aeb6522a9d38bf3854f15ee5d"
+}

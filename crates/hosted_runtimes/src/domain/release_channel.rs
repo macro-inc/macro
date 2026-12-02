@@ -362,8 +362,8 @@ pub struct ReleaseChannel {
     /// The image release waiting to become the image target, once every
     /// admitting host holds it.
     pub image_candidate: Option<Version>,
-    /// Who last set the image target by hand, and when; `None` while no one
-    /// has (promotions leave it).
+    /// Who set the image target by hand, and when; `None` when the target
+    /// came from a promotion or no one has set it.
     pub image_target_set: Option<ImageTargetSet>,
     /// How it rolls out.
     pub settings: ChannelSettings,
