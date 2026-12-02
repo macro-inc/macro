@@ -1477,6 +1477,40 @@ async fn run_server() -> anyhow::Result<()> {
         }
     });
 
+    // Persist calendar topic receipts before acknowledging offsets. A source
+    // awaiting first-sync certification stays in the bounded durable retry queue.
+    let crm_calendar_activity_brokers = config.kafka_brokers.as_ref().to_string();
+    consumer_tracker.spawn({
+        let cancellation_token = consumer_cancellation_token.clone();
+        let consumer = crm::inbound::calendar_activity::CalendarActivityConsumer::new(
+            crm::outbound::calendar_activity::PgCalendarActivity::new(
+                db.clone(),
+                calendar_events::outbound::pg_team::PgCalendarTeamRepository::new(db.clone()),
+            ),
+        );
+        async move {
+            loop {
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                let result = consumer
+                    .run(
+                        &crm_calendar_activity_brokers,
+                        cancellation_token.cancelled(),
+                    )
+                    .await;
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                tracing::error!(?result, "CRM calendar activity consumer exited");
+                tokio::select! {
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                }
+            }
+        }
+    });
+
     let call_internal_state = InternalCallRouterState::new(call_service.clone());
 
     // Create the SQS worker for delete document processing before config is moved.

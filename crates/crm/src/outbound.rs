@@ -1,3 +1,6 @@
+/// Source-certified shared meeting activity store.
+#[cfg(feature = "calendar_activity")]
+pub mod calendar_activity;
 /// Postgres store linking archived call records to CRM records
 #[cfg(feature = "call_link")]
 pub mod call_link;

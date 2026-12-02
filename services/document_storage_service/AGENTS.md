@@ -61,6 +61,10 @@ threads, pins, recents, notifications, folders, activity.
   page that timed out or lost its client frees its slot, and its statement
   would otherwise run on. Lanes, planning,
   lane loop, turns and wire format: `crates/soup_sync_stream`.
+- `src/server.rs` hosts CRM's `macro.calendar` consumer on the consumer tracker,
+  composing its domain storage port and primary-backed `SharedCalendarMeetingSource`.
+  Durable receipts retain first-sync work; source authorization and history commit together.
+- `src/server.rs` runs CRM directory-enrichment activity fan-out on the consumer tracker every two seconds, up to 32 transactions per turn. CRM owns the worker policy, PostgreSQL cursor and activity transaction.
 - `src/server.rs`: composition root, including access-request routes and the
   tracked delivery dispatcher; `src/outbound/access_requests.rs` composes the
   notification/withdrawal/realtime ports. Policy lives in `crates/access_requests`.

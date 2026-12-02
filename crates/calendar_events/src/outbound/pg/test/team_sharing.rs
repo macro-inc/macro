@@ -631,3 +631,141 @@ async fn team_sources_follow_direct_delegation_without_recursive_resharing(pool:
         "revoking the direct link removes every team projection from that link"
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn crm_meeting_waits_for_source_certification_then_requires_team_details(pool: PgPool) {
+    use crate::domain::team::crm::{SharedCalendarMeetingSource, SharedMeetingRead};
+
+    let owner = "macro|crm-calendar-owner@example.com";
+    let viewer = "macro|crm-calendar-viewer@example.com";
+    let team_id = insert_team(&pool, viewer, &[viewer, owner]).await;
+    let outsider = "macro|crm-calendar-outsider@example.com";
+    let foreign_team = insert_team(&pool, outsider, &[outsider]).await;
+    let link = insert_link(&pool, owner).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+    let (account, calendar) = provider_ids(&repo, link).await;
+    let meeting = timed_upsert(
+        owner,
+        link,
+        (account, calendar),
+        "crm-calendar",
+        "Shared",
+        1,
+    );
+    let event_id = meeting.event.id;
+    repo.upsert_event_fixture(meeting).await.unwrap();
+    let team = PgCalendarTeamRepository::new(pool.clone());
+    assert_eq!(
+        team.meeting_for_crm(event_id, owner, team_id)
+            .await
+            .unwrap(),
+        SharedMeetingRead::Denied
+    );
+    sqlx::query("INSERT INTO calendar_team_sharing(user_id,sharing) VALUES ($1,'all')")
+        .bind(owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        team.meeting_for_crm(event_id, owner, team_id)
+            .await
+            .unwrap(),
+        SharedMeetingRead::Pending
+    );
+    sqlx::query("UPDATE calendars SET synced_at=now() WHERE id=$1")
+        .bind(calendar)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE calendar_accounts SET sync_status='ready',last_synced_at=now() WHERE id=$1",
+    )
+    .bind(account)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE calendars SET snapshot_normalization_version=1 WHERE id=$1")
+        .bind(calendar)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        team.meeting_for_crm(event_id, owner, team_id)
+            .await
+            .unwrap(),
+        SharedMeetingRead::Ready {
+            meeting_uid: "crm-calendar".into(),
+            attendee_emails: vec!["guest@example.com".into()],
+        }
+    );
+    let mut activity_transaction = pool.begin().await.unwrap();
+    assert!(matches!(
+        team.read_shared_meeting(&mut activity_transaction, event_id, owner, team_id)
+            .await
+            .unwrap(),
+        SharedMeetingRead::Ready { .. }
+    ));
+    let mut revocation = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL lock_timeout = '100ms'")
+        .execute(&mut *revocation)
+        .await
+        .unwrap();
+    let error = sqlx::query("UPDATE calendar_team_sharing SET sharing = 'none' WHERE user_id = $1")
+        .bind(owner)
+        .execute(&mut *revocation)
+        .await
+        .expect_err("source authorization must remain locked through the activity write");
+    assert_eq!(
+        error
+            .as_database_error()
+            .and_then(|error| error.code())
+            .as_deref(),
+        Some("55P03")
+    );
+    revocation.rollback().await.unwrap();
+    activity_transaction.commit().await.unwrap();
+    sqlx::query("UPDATE calendar_accounts SET sync_status='disabled' WHERE id=$1")
+        .bind(account)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        team.meeting_for_crm(event_id, owner, team_id)
+            .await
+            .unwrap(),
+        SharedMeetingRead::Denied
+    );
+    sqlx::query("UPDATE calendar_accounts SET sync_status='ready' WHERE id=$1")
+        .bind(account)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        team.meeting_for_crm(event_id, owner, foreign_team)
+            .await
+            .unwrap(),
+        SharedMeetingRead::Denied
+    );
+    sqlx::query("UPDATE calendar_event_sources SET provider_access_role=NULL WHERE event_id=$1")
+        .bind(event_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        team.meeting_for_crm(event_id, owner, team_id)
+            .await
+            .unwrap(),
+        SharedMeetingRead::Denied
+    );
+    sqlx::query("UPDATE calendar_team_sharing SET sharing='busy_only' WHERE user_id=$1")
+        .bind(owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        team.meeting_for_crm(event_id, owner, team_id)
+            .await
+            .unwrap(),
+        SharedMeetingRead::Denied
+    );
+}

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM calendar_event_sources WHERE event_id = $1 ORDER BY id LIMIT 33 FOR SHARE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4e7ba3b7aa7906c1568231a2d6ba032fe05a0b76a3972f2c34cfcc95cd278981"
+}

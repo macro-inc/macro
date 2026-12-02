@@ -5942,6 +5942,7 @@ dependencies = [
  "async-trait",
  "axum",
  "bot_id",
+ "calendar_events",
  "call",
  "chrono",
  "csv",

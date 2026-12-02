@@ -274,7 +274,7 @@ impl<R: CalendarTeamRepository, N: CalendarTeamNotifier> CalendarTeamService
     }
 }
 
-fn project(
+pub(super) fn project(
     source: &TeamSourceOccurrence,
     sharing: TeamCalendarSharing,
     viewer_emails: &[String],

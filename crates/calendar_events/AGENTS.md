@@ -638,6 +638,14 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   `deferred_until`, and each deferral logs `deferring a Google Calendar
   account round at the inbox's request limit` with the same fields.
 
+- `domain/team/crm.rs` exposes `SharedCalendarMeetingSource` for CRM. Prove
+  owner-team membership, `All` sharing, normal provider certification and exact
+  occurrence detail projection; retain their row locks in the caller's activity
+  transaction. Fence each key lookup and cap source IDs before joining accounts
+  or calendars. Return `Pending` for temporary readiness and deny revoked roles.
+  CRM uses the transaction port, not the standalone `meeting_for_crm` convenience
+  read. Never borrow canonical attendees or expose private/busy-only details.
+
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/db.md`

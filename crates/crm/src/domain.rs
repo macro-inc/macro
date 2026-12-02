@@ -32,6 +32,10 @@ pub mod email_policy_work;
 #[cfg(feature = "ports")]
 pub(crate) mod generic_email_domains;
 
+/// Content-free, stable activity from source-certified shared meetings.
+#[cfg(feature = "calendar_activity")]
+pub mod calendar_activity;
+
 /// Restartable directory-enrichment activity fan-out.
 #[cfg(feature = "ports")]
 pub mod enrichment_activity;

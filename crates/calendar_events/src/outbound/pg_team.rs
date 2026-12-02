@@ -13,10 +13,12 @@ use serde::Deserialize;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+mod crm;
 mod ooo;
 pub(super) use ooo::list_team_out_of_office;
 
 /// PostgreSQL implementation of the team-calendar repository.
+#[derive(Clone)]
 pub struct PgCalendarTeamRepository {
     pool: PgPool,
 }

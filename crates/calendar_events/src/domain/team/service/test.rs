@@ -519,3 +519,48 @@ async fn distinct_source_projections_are_preserved_independent_of_page_size() {
     );
     assert_eq!(all, paged);
 }
+
+#[test]
+fn crm_meeting_attendees_require_exact_public_meeting_details() {
+    use super::super::crm::meeting_attendees;
+    let mut row = source();
+    row.event.event_type = EventType::Default;
+    row.event.attendees[0].email = "Buyer@Example.com".into();
+    assert_eq!(
+        meeting_attendees(&[row.clone()]),
+        Some(vec!["buyer@example.com".into()])
+    );
+    row.event.visibility = EventVisibility::Private;
+    assert_eq!(meeting_attendees(&[row.clone()]), Some(vec![]));
+    row.event.visibility = EventVisibility::Default;
+    row.event.event_type = EventType::FocusTime;
+    assert_eq!(meeting_attendees(&[row.clone()]), Some(vec![]));
+    row.event.event_type = EventType::Default;
+    row.occurrence.is_cancelled = true;
+    assert_eq!(meeting_attendees(&[row]), Some(vec![]));
+}
+
+#[test]
+fn crm_meeting_attendees_never_take_a_private_occurrence() {
+    use super::super::crm::meeting_attendees;
+    let mut row = source();
+    row.event.event_type = EventType::Default;
+    row.occurrence.recurrence_id = Some("original".into());
+    row.overrides.push(CalendarEventOverride {
+        reminders: None,
+        automatic_decline: None,
+        sequence: None,
+        source_updated_at: None,
+        recurrence_id: "original".into(),
+        original_time: EventStart::Timed(Utc::now()),
+        time: row.occurrence.time.clone(),
+        title: None,
+        description: None,
+        location: None,
+        status: None,
+        visibility: Some(EventVisibility::Private),
+        transparency: None,
+        attendees: None,
+    });
+    assert_eq!(meeting_attendees(&[row]), Some(vec![]));
+}

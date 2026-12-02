@@ -62,7 +62,8 @@ distribution.
   `email_focus_worker` asks `UserActivity` over 7 days before working an
   inbox.
 
-- CRM pipeline lifecycle and row changes write activity in their owning transaction; pipeline events participate in subject ranking. Referenced CRM records receive content-free `edited` summaries so private pipeline values and identities do not leak through record history.
+- CRM pipeline lifecycle and row changes write activity in their owning transaction; pipeline events participate in subject ranking. Only records owned by the pipeline's currently shared team receive content-free `edited` summaries; private or narrower-shared pipeline activity stays on the pipeline.
+- Keep `call_linked` source call IDs in the pinned codec; the shared payload policy must authorize each source call before exposing the company/contact event, including after access revocation.
 - `record_merged` is written by the CRM merge inside its own transaction (`insert_activities`), with only the values the team can see; GraphQL serves it as `GraphqlActivityRecordMerged` (the merged records' ids and names, and the dropped values), shown in a company's Activity section.
 
 ## Recipes
@@ -92,6 +93,6 @@ distribution.
 - The activity topic schema is v2 for the session event; older realtime consumers skip v2 frames during a rolling deployment, and new consumers skip v1 frames. Both feeds recover missed frames through authorized reads on reconnect.
 
 - `domain/visible_reads.rs` owns current project and CRM visibility for personal/team/range reads and overview references. Compose it with the primary-backed `outbound/entity_access_audience` adapter. Keep raw cursors when filtering denied rows; subscription adapters also recheck retained events before emission.
-- `ActivityPayloadVisibility` is a feature-independent, object-safe port for current property and embedded-reference authorization on read-side records. The properties domain supplies `PropertiesActivityPayloadVisibility`; compose it at read boundaries before exposing payloads. Unknown and malformed property actions are dropped rather than exposed.
+- `ActivityPayloadVisibility` is a feature-independent, object-safe port for current property and embedded-reference authorization on read-side records. The properties domain supplies `PropertiesActivityPayloadVisibility`; compose it at read boundaries before exposing payloads. Unknown and malformed actions are dropped rather than exposed.
 
 - VisibleActivityReads filters personal and team feeds through `ActivityPayloadVisibility` with the human viewer; preserve raw page cursors when filtering rows.

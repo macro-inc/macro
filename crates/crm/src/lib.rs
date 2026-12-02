@@ -18,6 +18,7 @@ pub mod domain;
     feature = "inbound",
     feature = "ai_tools",
     feature = "call_link",
+    feature = "calendar_activity",
     all(test, feature = "axum")
 ))]
 pub mod inbound;
@@ -28,6 +29,7 @@ pub mod inbound;
     feature = "search",
     feature = "lookup",
     feature = "email_discovery",
-    feature = "call_link"
+    feature = "call_link",
+    feature = "calendar_activity"
 ))]
 pub mod outbound;
