@@ -85,11 +85,13 @@ export function SearchOperatorSuggestions(props: {
   maxHeight?: number;
 }) {
   let list: HTMLDivElement | undefined;
-  // A menu that scrolls keeps its highlighted row in view, as arrows move it.
+  // A menu that scrolls keeps its highlighted row in view as arrows move it
+  // and as its room changes. The new max-height is already on the list when
+  // this runs: Solid applies bindings before effects.
   createEffect(
     on(
-      () => props.active,
-      (active) => {
+      [() => props.active, () => props.maxHeight],
+      ([active]) => {
         if (!list || list.scrollHeight <= list.clientHeight) return;
         list.ownerDocument
           .getElementById(`${props.listId}-${active}`)
