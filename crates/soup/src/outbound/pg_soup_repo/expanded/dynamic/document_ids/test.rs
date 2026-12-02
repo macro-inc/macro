@@ -271,6 +271,68 @@ fn arrays_follow_fixed_binds(item_source: ItemSource) {
     }
 }
 
+#[test]
+fn category_ids_reserve_a_slot_before_document_ids() {
+    for sort in [
+        DynamicSort::Timestamp(SimpleSortMethod::UpdatedAt),
+        DynamicSort::name(SoupSortDirection::Asc),
+        DynamicSort::name(SoupSortDirection::Desc),
+        DynamicSort::Property {
+            property_definition_id: SystemPropertyKey::DUE_DATE_UUID,
+            direction: SoupSortDirection::Asc,
+        },
+    ] {
+        let filter = EntityFilterAst {
+            document_filter: Some(Arc::new(Expr::and(
+                any_of(&[IN_A, IN_B]),
+                Expr::val(DocumentLiteral::IncludeCbmAtmNc(true)),
+            ))),
+            ..Default::default()
+        };
+        for (grouped, item_source) in [
+            (false, ItemSource::ItemTables),
+            (false, ItemSource::SourceItems),
+            (true, ItemSource::ItemTables),
+        ] {
+            let first = first_document_id_slot(sort, grouped);
+            let mut ids = DocumentIdArrays::starting_at(first);
+            let sql = if grouped {
+                build_grouped_query(
+                    &filter,
+                    false,
+                    &GroupingConfig {
+                        field: GroupByField::EntityType,
+                        group_key: None,
+                        per_group_limit: None,
+                    },
+                    sort,
+                    DocumentGrants::Estimated,
+                    &mut ids,
+                )
+                .0
+                .sql()
+                .to_owned()
+            } else {
+                build_query_from(
+                    &filter,
+                    false,
+                    sort,
+                    DocumentGrants::Estimated,
+                    item_source,
+                    "macro|viewer@example.com",
+                    &mut ids,
+                )
+                .0
+                .sql()
+                .to_owned()
+            };
+            assert!(sql.contains(&format!("= ANY(${first}::text[])")));
+            assert!(sql.contains(&format!("d.id = ANY(${}::text[])", first + 1)));
+            assert_eq!(ids.into_binds(), vec![strings(&[IN_A, IN_B])]);
+        }
+    }
+}
+
 async fn flat_page(
     pool: &PgPool,
     cursor: Query<Uuid, SimpleSortMethod, EntityFilterAst>,

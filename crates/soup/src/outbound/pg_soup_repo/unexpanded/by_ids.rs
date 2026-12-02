@@ -5,7 +5,7 @@ use model_entity::{Entity, EntityType};
 use models_soup::item::SoupItem;
 use sqlx::PgPool;
 use std::str::FromStr;
-use system_properties::{StatusOption, SystemPropertyKey};
+use system_properties::SystemPropertyKey;
 use uuid::Uuid;
 
 /// Returns objects that a user has EXPLICIT access to by their IDs, including project items.
@@ -37,7 +37,6 @@ pub async fn unexpanded_soup_by_ids<'a>(
     }
 
     let status_property_id = SystemPropertyKey::STATUS_UUID;
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     let items: Vec<SoupItem<()>> = sqlx::query!(
         r#"
@@ -73,7 +72,8 @@ pub async fn unexpanded_soup_by_ids<'a>(
                 d."updatedAt"::timestamptz as "sort_ts!",
                 CASE
                     WHEN dt.sub_type = 'task'
-                        AND ep_status.values->'value' ? $5
+                        AND task_status_category_from_value(ep_status.values)
+                            = $5::text
                     THEN true
                     WHEN dt.sub_type = 'task'
                     THEN false
@@ -197,7 +197,7 @@ pub async fn unexpanded_soup_by_ids<'a>(
         document_ids.as_slice(), // $2
         chat_ids.as_slice(),     // $3
         project_ids.as_slice(),  // $4
-        completed_option_id,     // $5
+        "completed",             // $5
         status_property_id,      // $6
     )
     .try_map(map_soup_type!())

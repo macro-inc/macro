@@ -21,6 +21,7 @@ mod test;
 #[derive(Debug)]
 pub(in crate::outbound::pg_soup_repo) struct DocumentIdArrays {
     first_slot: usize,
+    leading_parameter: Option<usize>,
     arrays: Vec<Vec<String>>,
 }
 
@@ -30,8 +31,30 @@ impl DocumentIdArrays {
     pub(in crate::outbound::pg_soup_repo) fn starting_at(first_slot: usize) -> Self {
         Self {
             first_slot,
+            leading_parameter: None,
             arrays: Vec::new(),
         }
+    }
+
+    /// Reserve a fixed bind before any document-ID arrays are rendered.
+    pub(super) fn reserve_leading_parameter(&mut self) -> usize {
+        assert!(
+            self.arrays.is_empty(),
+            "reserve parameters before rendering document IDs"
+        );
+        assert!(
+            self.leading_parameter.is_none(),
+            "reserve only one leading parameter"
+        );
+        let reserved = self.first_slot;
+        self.leading_parameter = Some(reserved);
+        self.first_slot += 1;
+        reserved
+    }
+
+    /// The category snapshot's bind, shared with projected feed filter rendering.
+    pub(super) fn reserved_leading_parameter(&self) -> Option<usize> {
+        self.leading_parameter
     }
 
     /// The arrays to bind, in slot order.

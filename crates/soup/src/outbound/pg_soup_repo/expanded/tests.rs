@@ -4,8 +4,8 @@ use crate::{
         expanded::{
             by_ids::{expanded_soup_by_ids, expanded_soup_by_ids_with_projection},
             dynamic::{
-                ExpandedDynamicCursorArgs, expanded_dynamic_cursor_soup,
-                expanded_dynamic_cursor_soup_with_projection,
+                ExpandedDynamicCursorArgs, GroupedDynamicCursorArgs, expanded_dynamic_cursor_soup,
+                expanded_dynamic_cursor_soup_grouped, expanded_dynamic_cursor_soup_with_projection,
             },
         },
         populate_properties,
@@ -4320,13 +4320,30 @@ async fn test_dyn_task_include_cbm_atm_nc_bypasses_document_filters(
     };
 
     let filters = EntityFilterAst::new_from_filters(entity_filters)?.unwrap();
+    // A custom completed option must not be returned as an unfinished assigned task.
+    let completed_status = Uuid::from_u128(0x99);
+    sqlx::query!(
+        "INSERT INTO property_options (id, property_definition_id, string_value, task_status_category) VALUES ($1, $2, 'Finished', 'completed')",
+        completed_status,
+        SystemPropertyKey::STATUS_UUID
+    )
+    .execute(&db)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values) VALUES (gen_random_uuid(), $1, 'TASK', $2, jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($3::text)))",
+        DYN_DOC_TASK_NO_STATUS,
+        SystemPropertyKey::STATUS_UUID,
+        completed_status.to_string()
+    )
+    .execute(&db)
+    .await?;
 
     let items = dyn_fetch(
         &db,
         "macro|user-1@test.com",
         50,
         SimpleSortMethod::UpdatedAt,
-        filters,
+        filters.clone(),
         false,
     )
     .await?;
@@ -4339,7 +4356,7 @@ async fn test_dyn_task_include_cbm_atm_nc_bypasses_document_filters(
         })
         .collect();
 
-    let expected_docs: HashSet<Uuid> = [DYN_DOC_ROOT_PDF, DYN_DOC_DEEP_PDF, DYN_DOC_TASK_NO_STATUS]
+    let expected_docs: HashSet<Uuid> = [DYN_DOC_ROOT_PDF, DYN_DOC_DEEP_PDF]
         .iter()
         .map(|s| uuid(s))
         .collect();
@@ -4348,6 +4365,38 @@ async fn test_dyn_task_include_cbm_atm_nc_bypasses_document_filters(
         doc_ids, expected_docs,
         "include_cbm_atm_nc should OR in matching assigned not-completed tasks"
     );
+
+    let viewer = items
+        .iter()
+        .find_map(|item| match item {
+            SoupItem::Document(document) if document.id == uuid(DYN_DOC_ROOT_PDF) => {
+                Some(document.owner_id.principal_id())
+            }
+            _ => None,
+        })
+        .expect("fixture includes its owner's root document");
+    let grouped = expanded_dynamic_cursor_soup_grouped(
+        &db,
+        GroupedDynamicCursorArgs {
+            user_id: MacroUserIdStr::parse_from_str(&viewer)?.copied(),
+            limit: 50,
+            cursor: Query::Sort(SimpleSortMethod::UpdatedAt.into(), filters),
+            exclude_frecency: false,
+            grouping: models_grouping::GroupingConfig {
+                field: models_grouping::GroupByField::EntityType,
+                group_key: None,
+                per_group_limit: None,
+            },
+        },
+    )
+    .await?;
+    let grouped_ids: HashSet<Uuid> = grouped
+        .filter_map(|row| match row.item {
+            SoupItem::Document(doc) => Some(doc.id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(grouped_ids, expected_docs);
 
     Ok(())
 }
@@ -4364,6 +4413,33 @@ async fn test_dyn_task_include_cbm_atm_nc_bypasses_document_filters(
 )]
 async fn test_dyn_task_completion_status(db: PgPool) -> anyhow::Result<()> {
     use models_soup::document::SoupDocumentSubType;
+
+    let completed_status = Uuid::from_u128(0x00000000_0000_0000_0000_000000000099);
+    sqlx::query!(
+        "INSERT INTO property_options (id, property_definition_id, string_value, task_status_category) VALUES ($1, $2, $3, $4)",
+        completed_status,
+        SystemPropertyKey::STATUS_UUID,
+        "Resolved work",
+        "completed"
+    )
+    .execute(&db)
+    .await?;
+    sqlx::query!(
+        "UPDATE entity_properties SET values = $1 WHERE entity_id = $2 AND property_definition_id = $3",
+        serde_json::json!({"type": "SelectOption", "value": [completed_status]}),
+        DYN_DOC_TASK_COMPLETED,
+        SystemPropertyKey::STATUS_UUID
+    )
+    .execute(&db)
+    .await?;
+
+    // Completion means the category, not the category of a familiar builtin ID.
+    sqlx::query!(
+        "UPDATE property_options SET task_status_category = 'started' WHERE id = $1",
+        system_properties::StatusOption::COMPLETED_UUID,
+    )
+    .execute(&db)
+    .await?;
 
     let items = dyn_fetch(
         &db,
@@ -4386,6 +4462,16 @@ async fn test_dyn_task_completion_status(db: PgPool) -> anyhow::Result<()> {
         }
         other => panic!("Expected Task sub_type, got {:?}", other),
     }
+
+    let viewer = doc.owner_id.principal_id();
+    let by_ids = expanded_soup_by_ids(
+        &db,
+        MacroUserIdStr::parse_from_str(&viewer)?.copied(),
+        &[EntityType::Document.with_entity_str(DYN_DOC_TASK_COMPLETED)],
+    )
+    .await?;
+    assert!(matches!(by_ids.as_slice(), [SoupItem::Document(document)]
+        if document.sub_type.as_ref().is_some_and(|sub_type| sub_type.is_task_completed() == Some(true))));
 
     // Incomplete task (status = In Progress)
     let doc = unwrap_enum!(

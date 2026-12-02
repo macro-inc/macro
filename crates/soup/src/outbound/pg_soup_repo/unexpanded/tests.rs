@@ -453,10 +453,34 @@ async fn test_unexpanded_soup_by_ids_access_control(pool: Pool<Postgres>) -> any
 )]
 async fn test_is_completed_field(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let user_id = MacroUserIdStr::parse_from_str("macro|user@user.com").unwrap();
+    let custom_completed = Uuid::new_v4();
+    sqlx::query!(
+        "INSERT INTO property_options (id, property_definition_id, string_value, task_status_category) VALUES ($1, $2, $3, $4)",
+        custom_completed,
+        system_properties::SystemPropertyKey::STATUS_UUID,
+        "Custom finished",
+        "completed"
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE entity_properties SET values = jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($1::text)) WHERE entity_id = $2 AND entity_type = 'TASK' AND property_definition_id = $3",
+        custom_completed.to_string(),
+        "11111111-1111-1111-1111-111111111111",
+        system_properties::SystemPropertyKey::STATUS_UUID
+    )
+    .execute(&pool)
+    .await?;
 
+    sqlx::query!(
+        "UPDATE property_options SET task_status_category = 'started' WHERE id = $1",
+        system_properties::StatusOption::COMPLETED_UUID,
+    )
+    .execute(&pool)
+    .await?;
     let result = unexpanded_generic_cursor_soup(
         &pool,
-        user_id,
+        user_id.copied(),
         10,
         Query::Sort(SimpleSortMethod::UpdatedAt, ()),
     )
@@ -487,6 +511,13 @@ async fn test_is_completed_field(pool: Pool<Postgres>) -> anyhow::Result<()> {
         Some(&Some(true)),
         "Completed task should have is_completed = true"
     );
+
+    let ids = [EntityType::Document.with_entity_str("11111111-1111-1111-1111-111111111111")];
+    let by_id = unexpanded_soup_by_ids(&pool, user_id.copied(), &ids).await?;
+    assert!(matches!(
+        by_id.as_slice(),
+        [SoupItem::Document(doc)] if doc.sub_type.as_ref().is_some_and(|sub_type| sub_type.is_task_completed() == Some(true))
+    ));
 
     assert_eq!(
         is_completed_map.get(&incomplete_task_id),

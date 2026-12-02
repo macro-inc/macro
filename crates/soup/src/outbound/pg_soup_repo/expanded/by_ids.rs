@@ -9,7 +9,7 @@ use model_entity::{Entity, EntityType};
 use models_soup::item::SoupItem;
 use sqlx::PgPool;
 use std::str::FromStr;
-use system_properties::{StatusOption, SystemPropertyKey};
+use system_properties::SystemPropertyKey;
 use uuid::Uuid;
 
 /// Returns objects that a user has EXPLICIT and IMPLICIT access to by their IDs, excluding project items.
@@ -41,7 +41,6 @@ async fn expanded_soup_by_ids_hydrated<'a>(
 
     let status_property_id = SystemPropertyKey::STATUS_UUID;
     let assignees_property_id = SystemPropertyKey::ASSIGNEES_UUID;
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     let items: Vec<SoupProjectionHydration> = sqlx::query!(
         r#"
@@ -104,7 +103,8 @@ async fn expanded_soup_by_ids_hydrated<'a>(
                 uh."updatedAt"::timestamptz as "viewed_at",
                 CASE
                     WHEN dt.sub_type = 'task'
-                        AND ep_status.values->'value' ? $4
+                        AND task_status_category_from_value(ep_status.values)
+                            = $4::text
                     THEN true
                     WHEN dt.sub_type = 'task'
                     THEN false
@@ -191,7 +191,7 @@ async fn expanded_soup_by_ids_hydrated<'a>(
         user_id.as_ref(),        // $1
         document_ids.as_slice(), // $2
         chat_ids.as_slice(),     // $3
-        completed_option_id,     // $4
+        "completed",             // $4
         status_property_id,      // $5
         assignees_property_id,   // $6
     )

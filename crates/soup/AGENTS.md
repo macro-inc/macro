@@ -175,6 +175,11 @@ rows, initiatives, ...) and get back a single unified, paginated result.
 - `expanded/` vs `unexpanded/` queries exist because hydrating full entities
   is expensive — don't widen `unexpanded` to return hydrated data; add a new
   `expanded` path instead.
+- Task completion in expanded and by-ID Soup reads uses the stored status
+  category, not the builtin Completed ID. The unexpanded cursor materializes
+  its page before decoding status categories; keep that per-option lookup
+  after the page limit. `IncludeCbmAtmNc` excludes both completed and canceled
+  tasks while leaving unknown status unresolved.
 - Extend the existing dynamic query for property sorts and date-range groups; do not rebuild its source UNION in a candidate pipeline.
 - Keep property definition IDs unchecked like existing filters/grouping; enforce item visibility through the existing source access gates.
 - Order property pages by typed key with explicit ASC/DESC and NULLS LAST, then update timestamp and descending ID; keep timestamp SQL unchanged.
@@ -211,6 +216,7 @@ rows, initiatives, ...) and get back a single unified, paginated result.
   Feed tests load `fixtures/source_items_triggers.sql` first, which installs
   the triggers whatever the migrations did and marks the empty table
   backfilled. Rollout: `SOURCE_ITEMS_ROLLOUT.md`.
+- Resolve `IncludeCbmAtmNc` closed IDs once per repeatable-read request from at most 101 system Status options, reject catalogs over 100, and bind the snapshot before document-ID arrays; skip the lookup on unrelated filters and replace this A/B guard with scoped catalogs before custom writes.
 - `candidate_gates.rs` encodes access-gate SQL shared across repo queries;
   changing it changes what every entity kind can return.
 - Keep the notified feed's notification lookup behind a lateral `OFFSET 0`

@@ -1,6 +1,112 @@
 use super::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::sync::Arc;
+use system_properties::StatusOption;
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn closed_status_lookup_is_bounded_and_uses_stored_categories(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let mut connection = pool.acquire().await?;
+    let filter = EntityFilterAst {
+        document_filter: Some(Arc::new(Expr::val(DocumentLiteral::IncludeCbmAtmNc(true)))),
+        ..Default::default()
+    };
+    let custom = Uuid::from_u128(0x99);
+    sqlx::query!(
+        "INSERT INTO property_options (id, property_definition_id, string_value, task_status_category) VALUES ($1, $2, 'Finished', 'completed')",
+        custom,
+        SystemPropertyKey::STATUS_UUID,
+    ).execute(&mut *connection).await?;
+    sqlx::query!(
+        "UPDATE property_options SET task_status_category = 'started' WHERE id = $1",
+        StatusOption::COMPLETED_UUID,
+    )
+    .execute(&mut *connection)
+    .await?;
+    let ids = load_closed_task_status_ids(&mut connection, &filter).await?;
+    assert!(ids.contains(&custom.to_string()));
+    assert!(!ids.contains(&StatusOption::COMPLETED_UUID.to_string()));
+    sqlx::query!(
+        "INSERT INTO property_options (id, property_definition_id, string_value) SELECT gen_random_uuid(), $1, 'Additional ' || n FROM generate_series(1, 100 - (SELECT COUNT(*)::int FROM property_options WHERE property_definition_id = $1)) n",
+        SystemPropertyKey::STATUS_UUID,
+    ).execute(&mut *connection).await?;
+    assert!(
+        load_closed_task_status_ids(&mut connection, &filter)
+            .await
+            .is_ok()
+    );
+    sqlx::query!(
+        "INSERT INTO property_options (id, property_definition_id, string_value) VALUES (gen_random_uuid(), $1, 'Beyond cap')",
+        SystemPropertyKey::STATUS_UUID,
+    ).execute(&mut *connection).await?;
+    assert!(
+        load_closed_task_status_ids(&mut connection, &filter)
+            .await
+            .is_err()
+    );
+    assert!(
+        load_closed_task_status_ids(&mut connection, &EntityFilterAst::default())
+            .await?
+            .is_empty()
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn closed_status_membership_rejects_malformed_values(pool: PgPool) -> anyhow::Result<()> {
+    let id = StatusOption::COMPLETED_UUID.to_string();
+    let predicate = task_status_closed_predicate(2);
+    let query =
+        format!("SELECT COALESCE({predicate}, false) FROM (SELECT $1::jsonb AS values) ep_status");
+    for (value, expected) in [
+        (
+            serde_json::json!({"type": "SelectOption", "value": [id.clone()]}),
+            true,
+        ),
+        (
+            serde_json::json!({"type": "SelectOption", "value": [id.to_uppercase()]}),
+            true,
+        ),
+        (
+            serde_json::json!({"type": "SelectOption", "value": [id.clone(), id.clone()]}),
+            false,
+        ),
+        (
+            serde_json::json!({"type": "SelectOption", "value": "not-an-array"}),
+            false,
+        ),
+        (
+            serde_json::json!({"type": "SelectOption", "value": {}}),
+            false,
+        ),
+        (
+            serde_json::json!({"type": "SelectOption", "value": [42]}),
+            false,
+        ),
+        (
+            serde_json::json!({"type": "SelectOption", "value": [Uuid::from_u128(0x88)]}),
+            false,
+        ),
+        (
+            serde_json::json!({"type": "Text", "value": [id.clone()]}),
+            false,
+        ),
+        (serde_json::Value::Null, false),
+    ] {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "tests the generated SQL predicate"
+        )]
+        let actual: bool = sqlx::query_scalar(&query)
+            .bind(value)
+            .bind(vec![id.clone()])
+            .fetch_one(&pool)
+            .await?;
+        assert_eq!(actual, expected);
+    }
+    Ok(())
+}
 
 #[test]
 fn nil_project_ids_are_impossible_but_parent_and_negated_filters_are_not() {
@@ -486,7 +592,7 @@ async fn grouped_query_explain_local(pool: PgPool) -> anyhow::Result<()> {
                     .bind(50_i64)
                     .bind(timestamp)
                     .bind(cursor_id.clone())
-                    .bind(StatusOption::COMPLETED_UUID.to_string())
+                    .bind("completed")
                     .bind(SystemPropertyKey::STATUS_UUID)
                     .bind(SystemPropertyKey::ASSIGNEES_UUID)
                     .bind(grouping.group_key.clone())
@@ -684,7 +790,7 @@ async fn explain_first_page(
         .bind(50_i64)
         .bind(None::<DateTime<Utc>>)
         .bind(None::<String>)
-        .bind(StatusOption::COMPLETED_UUID.to_string())
+        .bind("completed")
         .bind(SystemPropertyKey::STATUS_UUID)
         .bind(SystemPropertyKey::ASSIGNEES_UUID)
         .bind(&source_ids);
