@@ -460,7 +460,10 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
   }
 
   /**
-   * Delete the channel. This is not reversible.
+   * Delete the channel permanently. The owner can always delete it. A workspace
+   * admin can delete a team channel of their team, or a private or public
+   * channel they participate in whose active owner belongs to that team. Direct
+   * messages stay with the owner.
    *
    * @destructive
    * @idempotent

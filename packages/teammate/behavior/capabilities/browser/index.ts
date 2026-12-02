@@ -11,10 +11,10 @@ import { fill as fillPrompt } from '../../prompt/fill.ts';
 import { solveCaptcha } from '../captcha/index.ts';
 import type { MailboxContext } from '../mailbox/index.ts';
 import { onPage, type Stepped, type Target } from './browse.ts';
-import type { BrowserContext } from './context.ts';
+import type { BrowserContext, Saved, SaveToVault } from './context.ts';
 import { type Outcome, runSubgoal as runFast } from './fast/loop.ts';
 import { beginMail } from './fast/mailbox.ts';
-import { decideThroughMacro, writeThroughMacro } from './fast/platform.ts';
+import { decideThroughMacro } from './fast/platform.ts';
 import docs from './prompt.md' with { type: 'text' };
 
 type Needs = Pick<BrowserContext, 'browser' | 'trace' | 'join' | 'clock'>;
@@ -23,7 +23,7 @@ type Needs = Pick<BrowserContext, 'browser' | 'trace' | 'join' | 'clock'>;
 type SolverNeeds = Parameters<typeof solveCaptcha>[0];
 
 type FastNeeds = Needs &
-  Pick<BrowserContext, 'macro'> &
+  Pick<BrowserContext, 'macro' | 'writeBrowserField'> &
   MailboxContext &
   SolverNeeds;
 
@@ -48,7 +48,7 @@ export const runSubgoal = (
     {
       step: needs.browser.step,
       decide: decideThroughMacro(needs.macro),
-      write: writeThroughMacro(needs.macro),
+      write: needs.writeBrowserField,
       mail: () =>
         beginMail({
           mailbox: needs.mailbox,
@@ -107,6 +107,17 @@ export const type = (
  */
 export const pasteInto = (needs: Needs, target: Target): Promise<Stepped> =>
   needs.browser.step({ kind: 'paste', target });
+
+/**
+ * Stores what a field on the page holds (a token a page shows you, masked)
+ * in your team's vault, by its snapshot `ref`, without it passing through
+ * you: your running process reads it and stores it. `item` is a new one
+ * (`{ name, kind: 'api' | 'login', url?, use? }`, created with its `secret`
+ * or `password`) or a hit you may edit; `field` is which of its fields the
+ * value is. Returns the stored item, never the value.
+ */
+export const saveToVault = (needs: Needs, input: SaveToVault): Promise<Saved> =>
+  needs.browser.save(input);
 
 /** Picks options of a native `<select>` by value or label. */
 export const select = (
@@ -240,6 +251,7 @@ export const browserModule = module({
     fill,
     type,
     pasteInto,
+    saveToVault,
     select,
     check,
     hover,

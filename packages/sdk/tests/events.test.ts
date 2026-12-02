@@ -83,6 +83,32 @@ describe('MacroEvents', () => {
     ]);
   });
 
+  test("listen() hands on the publisher's traceparent when the server sends one", async () => {
+    const traceparent = `00-${'1'.repeat(32)}-${'2'.repeat(16)}-01`;
+    const delivered: (string | undefined)[] = [];
+    const both = Promise.withResolvers<void>();
+    globalThis.fetch = (async (_input) =>
+      new Response(
+        `${sseBody({ ...created, traceparent })}${sseBody(created)}`,
+        { status: 200, headers: { 'content-type': 'text/event-stream' } },
+      )) as typeof fetch;
+
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+    macro.events.on('document.created', (event) => {
+      delivered.push(event.traceparent);
+      if (delivered.length === 2) both.resolve();
+    });
+    const stop = await macro.events.listen();
+    await both.promise;
+    stop();
+
+    // An older server sends the envelope alone.
+    expect(delivered).toEqual([traceparent, undefined]);
+  });
+
   test('listen() skips the stream heartbeats a newer server sends', async () => {
     const delivered = Promise.withResolvers<string>();
     const errors: unknown[] = [];

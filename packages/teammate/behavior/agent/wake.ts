@@ -1,7 +1,7 @@
 /**
  * What every brain's wake shares, whichever program runs the model: the user
  * message, the capability tools, the guard check on each tool call, and the
- * wake's span and log lines. A brain (`claude.ts`, `pi.ts`) only adapts these
+ * wake's span and log lines. The brain (`pi/index.ts`) only adapts these
  * to its own wire.
  */
 import type {
@@ -28,7 +28,7 @@ export type Profile = {
   readonly cwd: string;
   /** Other directories the run may work in. */
   readonly directories: readonly string[];
-  /** At most this many turns, when the wake is held to a few. */
+  /** The most model turns it may take; unlimited when absent. */
   readonly maxTurns?: number;
 };
 
@@ -37,6 +37,14 @@ export type Profile = {
  * harness gives it, and no side call, the notices of a person taking over
  * its screen.
  */
+/**
+ * The header that names the wake a model request belongs to: the wake id,
+ * the same on every request of the wake, whatever its provider. The harness
+ * bills the request to that wake, and lets a wake already running finish
+ * when the spending limit refuses new work.
+ */
+export const wakeHeader = 'x-macro-agent-session-id';
+
 export const mainLoopHeader = {
   name: 'x-macro-agent-loop',
   value: 'main',
@@ -71,7 +79,11 @@ export type WakeTool<Shape extends z.ZodRawShape> = {
   readonly name: string;
   readonly description: string;
   readonly shape: Shape;
-  readonly run: (input: z.infer<z.ZodObject<Shape>>) => Promise<ToolAnswer>;
+  /** `invocationId` is the brain's id of this tool call, when it gives one. */
+  readonly run: (
+    input: z.infer<z.ZodObject<Shape>>,
+    invocationId?: string
+  ) => Promise<ToolAnswer>;
 };
 
 /** How many secrets were masked out of a wake's script results; never which. */
@@ -97,8 +109,11 @@ export const capabilityTools = (
     description:
       'Type-check a TypeScript module that exports `async function main({ context, log })`, then run it with your context, and get back what main returned and everything it passed to log, or the type errors that kept it from running. Use it to use your capabilities.',
     shape: { source: z.string() },
-    run: async ({ source }) => {
-      const executed = await state.code.execute(source, { wakeId });
+    run: async ({ source }, invocationId) => {
+      const executed = await state.code.execute(source, {
+        wakeId,
+        ...(invocationId === undefined ? {} : { invocationId }),
+      });
       const result = maskedJson(executed);
       if (result.count > 0) {
         masked += result.count;

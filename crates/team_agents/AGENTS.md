@@ -14,15 +14,18 @@ hosted_runtimes' `PurchaseKey`, profile and avatar checks), so a bad field is a
 400 before anything is created →
 account rows + `team_agents` row in one transaction (`"User"."isAgent"`, a
 placeholder `@agents.macro.invalid` address, no sign-in) →
-`TeamService::add_team_agent` (included seat, no Stripe change) → workspace
-repo on agent_git (served by agent_harness_service) → `ComputerService::purchase_for_agent`, the normal
-per-computer purchase with the computer linked to the agent
-(`hosted_runtime.agent_user_id`). A failure before the purchase completes
-undoes the repo, membership and account, newest first; the charge is part of
-the purchase, so a declined card leaves nothing behind. The computer is handed
-the agent's credentials when macrod connects, without waiting for the charge,
-so that undo also revokes the agent's keys and mailbox (the lifecycle also
-queues `undo_invite` for a decline, in case the request dies first), and
+`TeamService::add_team_agent` (included seat, no Stripe change) →
+`ComputerService::purchase_for_agent`, the normal per-computer purchase with
+the computer linked to the agent (`hosted_runtime.agent_user_id`), while the
+workspace repo is seeded on agent_git (served by agent_harness_service)
+alongside the join and purchase. The seed is a head start, not a step: it
+issues no token, a failure is logged, and enrollment's `AgentRepos::create`
+makes a missing repo. A failure of the join or purchase undoes the
+credentials, repo, membership and account, newest first; the charge is part
+of the purchase, so a declined card leaves nothing behind. The computer is
+handed the agent's credentials when macrod connects, without waiting for the
+charge, so that undo also revokes the agent's keys and mailbox (the lifecycle
+also queues `undo_invite` for a decline, in case the request dies first), and
 `issue_enrollment` issues nothing to a released computer (and revokes the key
 and voids the repo token it issued as one was released). The agent can report
 online and greet before a decline takes it back. If the computer then
@@ -153,7 +156,9 @@ the report's trace.
 - Removal releases everything but the account, each step idempotent and the
   seat last: computer, keys, connections, mailbox, repository (deleted, not
   just re-tokened), membership. The account stays deactivated so what it
-  shared survives. `finish_removal` (internal `DELETE
+  shared survives: removing the seat sets `"User"."deactivatedAt"` in the
+  same statement, and names lists answer `status: deactivated`, which the web
+  shows as a Removed DM. `finish_removal` (internal `DELETE
   /internal/team_agent_removal/{team_id}/{agent_user_id}` on
   authentication_service, `InternalOnly`) runs the same steps for operators,
   with or without a seat, to finish an agent a removal left half done; it

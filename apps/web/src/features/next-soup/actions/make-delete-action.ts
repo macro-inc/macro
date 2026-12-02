@@ -74,7 +74,10 @@ function reportTrashedEmails(
 
 type MakeDeleteOptions = {
   userId: () => string | undefined;
+  /** True when the viewer administers the given team. */
   isTeamAdmin?: (teamId: string) => boolean;
+  /** True when the viewer administers a team that `memberUserId` belongs to. */
+  isAdminOfTeammate?: (memberUserId: string) => boolean;
   onDeleted?: (entities: EntityData[]) => void;
 };
 
@@ -112,11 +115,19 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
     }
     if (entity.type === 'channel') {
       if (entity.ownerId === userId()) return true;
-      return (
-        entity.channelType === 'team' &&
-        !!entity.teamId &&
-        (options.isTeamAdmin?.(entity.teamId) ?? false)
-      );
+      if (entity.channelType === 'team') {
+        return (
+          !!entity.teamId && (options.isTeamAdmin?.(entity.teamId) ?? false)
+        );
+      }
+      if (entity.channelType === 'private' || entity.channelType === 'public') {
+        return (
+          entity.isParticipant !== false &&
+          !!entity.ownerId &&
+          (options.isAdminOfTeammate?.(entity.ownerId) ?? false)
+        );
+      }
+      return false;
     }
     // The types the delete mutation supports; it skips any other.
     if (
@@ -235,7 +246,10 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
       soup.selection.clear();
       const next = nextSurvivingRow();
       if (next || hadPartialDeletion) soup.focus.set(next?.id);
-      fireAndForget(restoreSoupFocus(next?.id), 'entity-actions');
+      fireAndForget(
+        (soup.restoreFocus ?? restoreSoupFocus)(next?.id),
+        'entity-actions'
+      );
     };
 
     const trashEmailEntities = () => {
@@ -249,7 +263,10 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
 
       reportTrashedEmails(handle, emailEntities.length);
 
-      fireAndForget(restoreSoupFocus(next?.id), 'entity-actions');
+      fireAndForget(
+        (soup.restoreFocus ?? restoreSoupFocus)(next?.id),
+        'entity-actions'
+      );
     };
 
     if (nonEmailEntities.length > 0) {
@@ -292,7 +309,10 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
             firstRemaining?.id ??
             (hadPartialDeletion ? nextSurvivingRow()?.id : undefined);
           if (target || hadPartialDeletion) soup.focus.set(target);
-          fireAndForget(restoreSoupFocus(target), 'entity-actions');
+          fireAndForget(
+            (soup.restoreFocus ?? restoreSoupFocus)(target),
+            'entity-actions'
+          );
         },
       });
     } else if (emailEntities.length > 0) {

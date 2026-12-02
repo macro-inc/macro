@@ -178,27 +178,48 @@ test("push: a fast-forward pushes; the owner's push is rebased under yours; noth
   );
 });
 
-test('push: never forced; a conflict is reported, uncommitted changes are named, the commits stay local', async () => {
+test('push: never forced; a conflict is reported and the commits stay local', async () => {
   const box = await setup();
   await box.theirs('code.ts', 'THEIRS\n');
   await box.write(`${box.live}/code.ts`, 'MINE\n');
-  await box.write(`${box.live}/scratch.md`, 'later\n');
+  await box.write(
+    `${box.live}/scratch.md`,
+    "not committed, and in nobody's way\n"
+  );
   await commit(
     box.repository(),
     { message: 'feat: mine', paths: ['code.ts'] },
     wait
   );
+  expect(await push(box.repository(), wait)).toEqual({ result: 'conflict' });
+  expect(await box.subjects(box.live)).toBe('feat: mine\ninit\n');
+  expect(await box.git(box.remote, 'show', 'main:code.ts')).toBe('THEIRS\n');
+  expect(await box.read(`${box.live}/scratch.md`)).toContain('not committed');
+  expect(box.sent).toHaveLength(1);
+});
+
+test("push: uncommitted changes stay; the owner's change to one of those files waits, named", async () => {
+  const box = await setup();
+  await box.theirs('owner.md', 'theirs\n');
+  await box.write(`${box.live}/state/memory/notes.md`, 'mine\n');
+  await commit(box.repository(), { message: 'chore(notes): mine' }, wait);
+  await box.write(`${box.live}/scratch.md`, 'not committed\n');
+  expect(await push(box.repository(), wait)).toEqual({ result: 'pushed' });
+  expect(await box.read(`${box.live}/scratch.md`)).toBe('not committed\n');
+
+  await box.theirs('code.ts', 'THEIRS\n');
+  await box.write(`${box.live}/code.ts`, 'MINE, not committed\n');
+  await box.write(`${box.live}/state/memory/notes.md`, 'more\n');
+  await commit(
+    box.repository(),
+    { message: 'chore(notes): more', paths: ['state/memory/notes.md'] },
+    wait
+  );
   expect(await push(box.repository(), wait)).toEqual({
     result: 'uncommitted-changes',
-    paths: ['scratch.md'],
+    paths: ['code.ts'],
   });
-  await commit(box.repository(), { message: 'chore: scratch' }, wait);
-  expect(await push(box.repository(), wait)).toEqual({ result: 'conflict' });
-  expect(await box.subjects(box.live)).toBe(
-    'chore: scratch\nfeat: mine\ninit\n'
-  );
-  expect(await box.git(box.remote, 'show', 'main:code.ts')).toBe('THEIRS\n');
-  expect(box.sent).toHaveLength(1);
+  expect(await box.read(`${box.live}/code.ts`)).toBe('MINE, not committed\n');
 });
 
 test('push: off main, or with no remote, nothing is pushed', async () => {

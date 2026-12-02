@@ -267,8 +267,11 @@ export class AgentSession {
     this.unsubscribeSocket = subscribeSocketSessionStarted(() => {
       fireAndForget(this.resync(), 'agent-session');
     });
+    // A turn starting or ending also publishes an update, but its rows
+    // arrive through the live follow; refetching the whole log for it
+    // stalled the page for half a second twice a turn on a long session.
     this.unsubscribeUpdated = subscribeAgentSessionUpdated((event) => {
-      if (event.agentSessionId === this.id)
+      if (event.agentSessionId === this.id && event.logLive !== true)
         fireAndForget(this.resync(), 'agent-session');
     });
     // The subscription survives a reconnect, but not the rows published

@@ -1,4 +1,5 @@
 import type { DateValue } from '@core/util/date';
+import type { AccountStatus } from '@service-auth/generated/schemas/accountStatus';
 import type { Accessor } from 'solid-js';
 
 export type { ContactInfo } from '@service-email/generated/schemas';
@@ -24,6 +25,8 @@ type BaseUserName = {
   firstName?: string;
   lastName?: string;
   isAgent?: boolean;
+  /** Active, or deactivated as a removed agent teammate's account is. */
+  status?: AccountStatus;
 };
 
 type UserNameLoading = { loading: true } & BaseUserName;
