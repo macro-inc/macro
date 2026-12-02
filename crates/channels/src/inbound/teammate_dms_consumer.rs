@@ -24,7 +24,7 @@ use macro_event_broker::{
 };
 use macro_event_topics::MacroTeamsTopic;
 use macro_user_id::user_id::MacroUserIdStr;
-use rdkafka::message::{BorrowedMessage, Message};
+use rdkafka::message::Message;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::time::Duration;
