@@ -20,6 +20,7 @@ use crate::domain::models::{
 };
 use crate::domain::plan::{Fingerprint, RowMapping};
 use crate::domain::ports::DatabaseSyncsRepo;
+use crate::domain::source::table_id;
 use crate::trace_context;
 
 /// A sync's status from its stored outcome columns.
@@ -297,6 +298,13 @@ impl From<serde_json::Error> for ClaimError {
     }
 }
 
+/// Whether `error` is a foreign key's refusal.
+fn foreign_key_violated(error: &sqlx::Error) -> bool {
+    error
+        .as_database_error()
+        .is_some_and(|database| database.is_foreign_key_violation())
+}
+
 /// Begin a claim's or a finish's transaction, its lock waits bounded.
 async fn begin_bounded(
     pool: &PgPool,
@@ -461,16 +469,19 @@ impl PgSyncsRepo {
         if !free {
             return Ok(SourceClaim::IdTaken);
         }
+        let claimed_table = table_id(sync_id);
         sqlx::query!(
             r#"
-            INSERT INTO database_sync_claims (sync_id, database_id, source, source_config, owner)
-            VALUES ($1, $2, $3, $4, $5)
+            INSERT INTO database_sync_claims
+                (sync_id, database_id, source, source_config, owner, table_id)
+            VALUES ($1, $2, $3, $4, $5, $6)
             "#,
             sync_id,
             database_id.as_uuid(),
             kind.as_ref(),
             config,
             owner,
+            claimed_table.as_uuid(),
         )
         .execute(&mut *transaction)
         .await?;
@@ -540,7 +551,16 @@ impl PgSyncsRepo {
             trace_context::current(),
         )
         .fetch_optional(&mut *transaction)
-        .await?;
+        .await;
+        let stored = match stored {
+            // The table went after the claim was read: its delete ended the
+            // claim and tombstoned the id.
+            Err(error) if foreign_key_violated(&error) => {
+                transaction.rollback().await?;
+                return Ok(FinishedClaim::Ended);
+            }
+            stored => stored?,
+        };
         sqlx::query!(
             "DELETE FROM database_sync_claims WHERE sync_id = $1",
             sync.id

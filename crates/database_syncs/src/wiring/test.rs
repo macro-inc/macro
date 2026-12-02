@@ -1115,19 +1115,14 @@ async fn a_table_deleted_before_its_claim_is_finished_retires_the_claim(pool: Pg
         vec![fresh]
     );
     // The deleted table's id is never claimed again.
-    let reused = syncs
-        .create_sync(
-            edits(&owner, database),
-            NewSync {
-                id: first,
-                source: SyncSource::GranolaMeetings,
-            },
-        )
-        .await;
-    assert!(
-        matches!(reused, Err(DatabaseSyncError::IdTaken)),
-        "{reused:?}"
-    );
+    let retired = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM database_sync_tombstones WHERE sync_id = $1) AS "retired!""#,
+        first,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(retired);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

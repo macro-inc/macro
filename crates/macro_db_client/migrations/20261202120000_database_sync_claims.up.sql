@@ -6,7 +6,8 @@
 --
 -- A new table, so only expands the schema: code already deployed never reads
 -- it. Its foreign keys lock their existing parents (database_entities,
--- "User") until commit; wait for them only briefly.
+-- "User") until commit, and the trigger below locks database_tables; wait
+-- for them only briefly.
 SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE database_sync_claims (
@@ -17,6 +18,9 @@ CREATE TABLE database_sync_claims (
     -- Whose meetings, for Granola; NULL for a Notion data source, one source
     -- for every editor.
     owner TEXT REFERENCES "User"(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    -- The table the sync's id derives, made by whichever create finishes
+    -- the claim; no foreign key, as the claim comes before it.
+    table_id UUID NOT NULL UNIQUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -39,3 +43,30 @@ BEGIN
     RETURN FOUND;
 END;
 $$;
+
+-- A synced or claimed table deleted: its sync id is retired with it, in the
+-- delete's transaction. A claim of the table ends, so no create finishes it
+-- and the source's next create claims a fresh id and table; the id, the
+-- sync's or the claim's, is tombstoned, so no create claims it again and
+-- collides with the deleted table's history. Ending the claim waits for a
+-- table write still holding it, and a finish after it stores nothing.
+CREATE FUNCTION database_sync_table_deleted()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    WITH unclaimed AS (
+        DELETE FROM database_sync_claims WHERE table_id = OLD.id RETURNING sync_id
+    )
+    INSERT INTO database_sync_tombstones (sync_id)
+    SELECT sync_id FROM unclaimed
+    UNION
+    SELECT id FROM database_syncs WHERE table_id = OLD.id
+    ON CONFLICT (sync_id) DO NOTHING;
+    RETURN OLD;
+END;
+$$;
+
+CREATE TRIGGER database_sync_table_deleted
+    BEFORE DELETE ON database_tables
+    FOR EACH ROW EXECUTE FUNCTION database_sync_table_deleted();
