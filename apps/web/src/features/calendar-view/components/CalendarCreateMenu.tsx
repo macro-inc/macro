@@ -1,4 +1,5 @@
 import { ViewCreateButton } from '@app/components/view-shell/ViewCreateButton';
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { Dropdown } from '@ui';
 import type { JSX } from 'solid-js';
 
@@ -23,6 +24,7 @@ export function CalendarCreateMenu(props: {
       />
       <Dropdown.Content
         class="w-80 max-w-[calc(100vw-2rem)]"
+        onPointerDownOutside={closeMenuWithoutCreatingEvent}
         onCloseAutoFocus={(event) => {
           if (props.restoreFocus === false) event.preventDefault();
         }}

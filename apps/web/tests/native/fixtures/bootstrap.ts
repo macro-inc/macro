@@ -87,9 +87,23 @@ export const bootstrapResponses = new Map<
   ['POST /email/email/links/health-check', { body: {} }],
   ['GET /email/email/labels', { body: EMAIL_LABELS }],
   ['GET /calendar/calendars', { body: { calendars: [] } }],
+  // The fixture user has saved no calendar time zone; the app saves the
+  // device's.
+  ['GET /calendar/time-zone', { body: { askToUpdate: false } }],
+  ['PUT /calendar/time-zone', { body: { askToUpdate: false } }],
   ['GET /dss/calendar-events', { body: CALENDAR_OCCURRENCES }],
   // The fixture user has saved no booking settings.
   ['GET /calendar/scheduling/settings', { body: {}, status: 404 }],
+  // A stored zone, so the app has none to fill in, and no prompt to change it.
+  [
+    'GET /calendar/time-zone',
+    {
+      body: {
+        askToUpdate: false,
+        timeZone: { timeZone: 'UTC', source: 'setting' },
+      },
+    },
+  ],
   ['GET /contacts/contacts', { body: { contacts: [] } }],
   ['GET /dss/bots', { body: [] }],
   ['GET /dss/agents', { body: [] }],
