@@ -41,9 +41,6 @@ by `cargo x deps`; see [Rust development](../docs/development/rust.md#crate-laye
 These stay at the top level:
 
 - `workspace-hack`: hakari's generated crate; CI and hakari expect this path.
-- `coding_agent_worker/install/`: compatibility shims retain previously
-  published install URLs. The daemon crate and canonical installers live
-  under `agents/macrod/`.
 
 ## Layout rule
 
