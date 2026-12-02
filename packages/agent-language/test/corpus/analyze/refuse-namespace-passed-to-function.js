@@ -1,4 +1,4 @@
-// refuse: T1
+// refuse: S6
 const create = async (ns) => {
   await ns.create({ name: "x" });
 };

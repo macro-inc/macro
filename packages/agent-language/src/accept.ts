@@ -32,6 +32,7 @@ import {
   type Diagnostic,
   locationOf,
   parseProgram,
+  PLAIN_DATA_METHODS,
   Violation,
 } from './language';
 
@@ -94,12 +95,15 @@ function memberHead(node: MemberExpression): Expression | Super {
 
 export class Acceptor {
   readonly root: string;
+  /** Every name the program declares anywhere, to tell S3/F2 from S1. */
+  private declaredLater = new Map<string, 'function' | 'other'>();
 
   constructor(options: AcceptOptions = {}) {
     this.root = options.root ?? 'macro';
   }
 
   check(program: Program): void {
+    this.declaredLater = collectDeclarations(program);
     const scope = new Scope();
     for (const statement of program.body) {
       if (statement.type === 'ImportDeclaration' || statement.type.startsWith('Export'))
@@ -284,7 +288,7 @@ export class Acceptor {
     if (kind === undefined) {
       if (id.name === this.root || BUILTIN_NAMES.has(id.name))
         fail('S4', `"${id.name}" can't be assigned`, id);
-      fail('S1', `"${id.name}" is not bound`, id);
+      this.unbound(id.name, id);
     }
     if (kind !== 'let') fail('S4', `"${id.name}" is not a \`let\` and can't be assigned`, id);
   }
@@ -320,7 +324,7 @@ export class Acceptor {
         return;
       case 'ArrayExpression':
         for (const element of node.elements) {
-          if (element === null) outside(node, 'A hole in an array literal');
+          if (element === null) fail('D3', 'Array literals have no holes', node);
           this.expression(element.type === 'SpreadElement' ? element.argument : element, ctx);
         }
         return;
@@ -330,9 +334,9 @@ export class Acceptor {
             this.expression(property.argument, ctx);
             continue;
           }
-          if (property.computed) outside(property, 'A computed key');
+          if (property.computed) fail('D3', 'Object keys are never computed', property);
           if (property.kind !== 'init' || property.method)
-            outside(property, 'A getter, setter or method');
+            fail('D3', 'Object literals have no getters, setters or methods', property);
           const key = staticKey(property.key, false);
           if (key === undefined || (property.key.type === 'Literal' && typeof property.key.value !== 'string'))
             outside(property.key, 'This object key');
@@ -398,7 +402,7 @@ export class Acceptor {
     if (name === 'undefined') return;
     if (name === this.root) fail('S6', `"${name}" is only the head of a member chain`, id);
     if (BUILTIN_NAMES.has(name)) fail('B1', `"${name}" is only called as a builtin`, id);
-    fail('S1', `"${name}" is not bound`, id);
+    this.unbound(name, id);
   }
 
   private member(node: MemberExpression, ctx: Context, asCallee = false): void {
@@ -449,14 +453,17 @@ export class Acceptor {
         this.arguments(node.arguments, ctx, () => false);
         return;
       }
-      if (kind === undefined && !BUILTIN_NAMES.has(callee.name) && callee.name !== this.root)
-        fail('S1', `"${callee.name}" is not bound`, callee);
+      if (callee.name === this.root) fail('S6', `"${callee.name}" itself is not called`, callee);
+      if (kind === undefined && !BUILTIN_NAMES.has(callee.name)) this.unbound(callee.name, callee);
       if (kind === undefined && BUILTIN_NAMES.has(callee.name))
         fail('B1', `"${callee.name}" is not a callable builtin`, callee);
       fail('S8', `"${callee.name}" is not a named function and can't be called`, callee);
     }
     if (callee.type !== 'MemberExpression') {
-      this.expression(callee, ctx);
+      // Syntax outside the grammar (a sequence) is reported as such; any
+      // other callee is a value being called.
+      if (callee.type !== 'ArrowFunctionExpression' && callee.type !== 'CallExpression')
+        this.expression(callee, ctx);
       fail('S8', 'Only named functions and `.name` methods are called', callee);
     }
     const calleeHead = memberHead(callee);
@@ -488,8 +495,68 @@ export class Acceptor {
       ))
         fail('B2', "replaceAll's replacement is a string literal or template", replacement);
     }
+    if (this.isData(object, ctx)) this.dataMethod(node, name);
     this.member(callee, ctx, true);
     this.arguments(node.arguments, ctx, (i) => i === 0 && CALLBACK_METHODS.has(name));
+  }
+
+  /** S1 vs S3 vs F2: a name that isn't bound here. */
+  private unbound(name: string, node: Node): never {
+    const later = this.declaredLater.get(name);
+    if (later === 'function')
+      fail('F2', `"${name}" is declared later; a function calls only functions declared before it`, node);
+    if (later === 'other') fail('S3', `"${name}" is used before its declaration`, node);
+    fail('S1', `"${name}" is not bound`, node);
+  }
+
+  /**
+   * Is this expression written as data: built from literals alone, so it is
+   * data whatever the config says? Names are left to the analyzer, which
+   * reports a handle bound by `const` as T5 at the binding rather than B2 at
+   * its use.
+   */
+  private isData(node: Expression | Super, ctx: Context): boolean {
+    switch (node.type) {
+      case 'Literal':
+      case 'TemplateLiteral':
+      case 'ArrayExpression':
+      case 'ObjectExpression':
+      case 'NewExpression':
+        return true;
+      case 'BinaryExpression':
+      case 'LogicalExpression':
+        return this.isData(node.left as Expression, ctx) && this.isData(node.right, ctx);
+      case 'UnaryExpression':
+        return this.isData(node.argument, ctx);
+      case 'MemberExpression':
+        return this.isData(node.object, ctx);
+      case 'ChainExpression':
+        return this.isData(node.expression, ctx);
+      case 'CallExpression': {
+        const callee = node.callee;
+        if (callee.type === 'Identifier')
+          return BUILTIN_FUNCTIONS.has(callee.name) && ctx.scope.lookup(callee.name) === undefined;
+        if (callee.type !== 'MemberExpression' || callee.computed || callee.property.type !== 'Identifier')
+          return false;
+        const name = callee.property.name;
+        if (callee.object.type === 'Identifier' && BUILTIN_MEMBERS.has(callee.object.name))
+          return !(callee.object.name === 'Promise');
+        return name !== 'map' && this.isData(callee.object, ctx);
+      }
+      default:
+        return false;
+    }
+  }
+
+  /** B2 on a receiver known to be data. */
+  private dataMethod(node: CallExpression, name: string): void {
+    if (PLAIN_DATA_METHODS.has(name)) return;
+    if (!CALLBACK_METHODS.has(name))
+      fail('B2', `"${name}" is not a data method`, node.callee);
+    const [callback] = node.arguments;
+    if (callback === undefined && name === 'sort') return;
+    if (callback?.type !== 'ArrowFunctionExpression')
+      fail('B2', `\`.${name}\` takes an inline arrow`, node);
   }
 
   private arguments(
@@ -508,6 +575,39 @@ export class Acceptor {
       this.expression(arg, ctx);
     });
   }
+}
+
+/** Every declared name: functions (top-level `const f = () => ...`) and the rest. */
+function collectDeclarations(program: Program): Map<string, 'function' | 'other'> {
+  const names = new Map<string, 'function' | 'other'>();
+  const addPattern = (pattern: unknown): void => {
+    const p = pattern as { type?: string; name?: string; properties?: unknown[]; elements?: unknown[]; value?: unknown };
+    if (p?.type === 'Identifier' && p.name && !names.has(p.name)) names.set(p.name, 'other');
+    for (const prop of p?.properties ?? []) addPattern((prop as { value?: unknown }).value);
+    for (const element of p?.elements ?? []) addPattern(element);
+  };
+  const visit = (node: unknown, topLevel: boolean): void => {
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child, topLevel);
+      return;
+    }
+    if (typeof node !== 'object' || node === null) return;
+    const n = node as Record<string, unknown> & { type?: string };
+    if (typeof n.type !== 'string') return;
+    if (n.type === 'VariableDeclaration') {
+      for (const d of n.declarations as { id: { type: string; name?: string }; init?: { type: string } | null }[]) {
+        if (topLevel && d.init?.type === 'ArrowFunctionExpression' && d.id.type === 'Identifier')
+          names.set(d.id.name!, 'function');
+        else addPattern(d.id);
+      }
+    }
+    if (n.type === 'ArrowFunctionExpression') for (const p of n.params as unknown[]) addPattern(p);
+    if (n.type === 'CatchClause') addPattern(n.param);
+    for (const [key, value] of Object.entries(n))
+      if (key !== 'loc') visit(value, n.type === 'Program' && key === 'body');
+  };
+  visit(program, false);
+  return names;
 }
 
 /** Parse a program, or the `parse` diagnostic. */

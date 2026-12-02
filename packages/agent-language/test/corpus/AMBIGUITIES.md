@@ -204,3 +204,32 @@ decision; if the decision differs from the corpus, change the files named.
     `config/sdk-slice.json`. T3, T6 and T10 have no refuse file of their own:
     their violations are reported under T5 (items 18 and 19), and T10 is
     covered by every `calls` file.
+
+## Resolutions (spec updated in GRAMMAR.md and RULES.md)
+
+- 1-3: kept as `parse`; RULES.md section 2 now says which violations are
+  JavaScript early errors.
+- 4, 5, 6, 7: the grammar now uses `IdentifierName` after `.`/`?.` and for
+  keys, allows a trailing comma in calls and arrays, allows `new Date` without
+  parentheses, and the table typo is fixed.
+- 9-13, 16-20, 32-35: the corpus choices stand; RULES.md now states them
+  (D3 for getters/computed keys/holes, outer node first, T5 covers `?:`, `||`,
+  `??`, destructuring and promises of handles returned from named functions,
+  props are inherited, only a `.map` arrow may return a handle).
+- 14, 15: implemented as S3 and F2 (a name declared later in the program).
+- 21-25, 28: a root chain that doesn't end in a call is S6 in the acceptor
+  (S6 now says "ends in a call"), so the namespace/method-as-value files expect
+  S6; `ids.map(macro.tasks.byId)` is S6 too (the receiver is a name, so B2 is
+  the analyzer's and S6 comes first).
+- 26, 27: the RULES.md rows now say S8 (the outer call), with the inner rule in
+  parentheses.
+- 29, 38, 39, 40, 41: stated in RULES.md (reading a data method is allowed;
+  `sort()` needs no callback; the reviver is an allowed arrow; the S2 builtin
+  list; shadowing is checked in text order).
+- 30: `refuse: T5` (renamed `analyze/refuse-function-returns-promise-of-handle.js`).
+- 31: discarding a handle is allowed (T5).
+- 36: the program's result must be data (T4).
+- B2 with a named receiver (`o.hasOwnProperty`, `xs.splice`) is the
+  analyzer's, so those two files moved from `reject/` to `analyze/`; the
+  acceptor checks B2 only on receivers written as data (`"x".big()`).
+- 45: `test/config.test.ts` covers T9 and a second config.

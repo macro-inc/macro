@@ -309,8 +309,10 @@ class Analyzer {
     const settled = frame.async && kind.k === 'promise' ? kind.of : kind;
     if (frame.kind === 'named') {
       if (frame.async) needData(settled, node, "A named function's result");
-      else if (!(settled.k === 'promise' && settled.of.k === 'data'))
-        needData(settled, node, "A named function's result");
+      else if (settled.k === 'promise') {
+        if (settled.of.k !== 'data')
+          fail('T5', `A named function returns data or a promise of data, not a promise of ${describe(settled.of)}`, node);
+      } else needData(settled, node, "A named function's result");
     }
     frame.returns.push(settled);
   }
@@ -436,6 +438,8 @@ class Analyzer {
     const object = this.kindOf(node.object as Expression, ctx);
     if (node.optional && object.k !== 'data')
       fail('D2', `\`?.\` is only on data, not ${describe(object)}`, node);
+    if (node.computed && object.k !== 'data')
+      fail('D2', `Computed access is only on data, not ${describe(object)}`, node);
     const name = node.computed ? undefined : (node.property as { name: string }).name;
     switch (object.k) {
       case 'data':

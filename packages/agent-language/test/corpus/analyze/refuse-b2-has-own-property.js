@@ -1,3 +1,3 @@
-// reject: B2
+// refuse: B2
 const o = {};
 const h = o.hasOwnProperty("x");

@@ -71,7 +71,15 @@ rules; the analysis is then the set of SDK methods it can call.
 ## 2. Static rules (config-free; enforced by `accept`)
 
 Parts of S8, D2 and B2 depend on whether a value is data or a handle; `analyze`
-checks those parts, with the same rule ids.
+checks those parts, with the same rule ids (`accept` checks B2 only when the
+receiver is written as data, such as a literal).
+
+Errors are reported one at a time: the first in a walk of the tree in source
+order, an enclosing node before the nodes inside it, the grammar and these
+rules before the typing rules. Some violations are already JavaScript early
+errors, which acorn reports as `parse`: `break` outside a loop (S7), a name
+declared twice in one scope or a duplicate parameter (S2), `await` in a
+non-async function.
 
 Each rule: the rule, then why.
 
@@ -84,8 +92,11 @@ Each rule: the rule, then why.
   `arguments`, `Reflect`, `Proxy`...), so the root is the only way out of the
   program.*
 - **S2.** No binding may reuse a name already in scope, the root name, a
-  builtin name, or `undefined` (no shadowing). *Why: a name means one thing everywhere, so a
-  reader and the analyzer resolve it the same way.*
+  builtin name (`Promise`, `JSON`, `Object`, `Array`, `Math`, `String`,
+  `Number`, `Boolean`, `Date`), or `undefined` (no shadowing), checked in text
+  order. Other globals (`Reflect`, `Symbol`) are unbound (S1), so their names
+  are free. *Why: a name means one thing everywhere, so a reader and the
+  analyzer resolve it the same way.*
 - **S3.** Scopes are JavaScript's block scopes. A name is visible from the end
   of its declaration to the end of its block; using it earlier (including in
   its own initializer) is rejected. *Why: no temporal-dead-zone surprises and
@@ -99,8 +110,9 @@ Each rule: the rule, then why.
   (`o["__proto__"].padStart = ...`), which turns inert data into callable
   hooks; building data with literals is enough.*
 - **S6.** The root name appears only as the head of a static member chain
-  (`macro.x.y`): never alone, and with no computed access (`[...]`) and no
-  `?.` before the chain's first call. *Why: `macro` and its namespaces are not
+  (`macro.x.y`) that ends in a call (`macro.x.y(...)`): never alone, never
+  read, passed or spread without a call, and with no computed access (`[...]`)
+  and no `?.` before that call. *Why: `macro` and its namespaces are not
   values, and every step to a method is written out (decision 1).*
 - **S7.** `break` and `continue` appear only inside a `for-of` body, and not
   inside a function nested in it. *Why: no labels and no other loops.*
@@ -122,7 +134,8 @@ Each rule: the rule, then why.
   recursion. *Why: every invocation of every function is a visible call site,
   and analyzing functions by inlining terminates.*
 - **F3.** An inline arrow appears only as a callback argument of a data method
-  that takes one (B2) or of `.map` on a list of handles (T6). It is never
+  that takes one (B2), of `.map` on a list of handles (T6), or `JSON.parse`'s
+  reviver (B1). It is never
   stored, returned, or passed anywhere else (not to SDK methods, not to user
   functions, not to `Promise.all`). *Why: callbacks run only through a fixed
   set of well-understood builtins, and an arrow passed to the SDK could be
@@ -179,7 +192,9 @@ Each rule: the rule, then why.
     `flatMap`, `reduce`, `sort`, `forEach`;
   - dates: `toISOString`, `getTime`.
 
-  A callback argument must be an inline arrow. *Why: these are the operations
+  A callback argument must be an inline arrow; `sort()` may have none. A data
+  method may be read without a call (`"x".trim`); the value is inert (S8).
+  *Why: these are the operations
   agent programs actually need; each calls nothing but its own arrow.*
 - **B3.** `new` appears only as `new Date(...)`. *Why: the SDK takes dates;
   no other constructor is needed.*
@@ -206,26 +221,28 @@ Kinds of values: `Data`, `Handle(T)`, `Handles(T)` (a list of handles),
   method is written out in full.*
 - **T2. Handle calls.** `h.m(args)` where `h : Handle(T)` must name a method
   `m` of `T` or a type `T` extends. `h.p` without a call must name a prop of
-  `T` and gives `Data`. *Why: a handle's type is always known, so its method
+  `T` or a type it extends, and gives `Data`. *Why: a handle's type is always known, so its method
   is too.*
 - **T3. Call kinds.** A call of a method with `sync: true` has the kind its
   `returns` gives. A call of any other method has kind `Promise(k)`. A call
   of an `async` named function has kind `Promise(Data)`; of a non-async one,
-  the kind of its body's result, which must be `Data` or `Promise(...)`.
+  the kind of its body's result, which must be `Data` or `Promise(Data)` (T5).
 - **T4. Await.** `await e` requires `e : Promise(k)` and gives `k`. A promise
   appears only as the operand of `await`, as an element of `Promise.all`'s
-  argument, as an inline arrow's result (in `.map`), or as a function's return
-  value. *Why: no promise floats; every call finishes before the program
+  argument, as an inline arrow's result (in `.map`), or as a named function's
+  or inline arrow's return value (not the program's: its result is data). *Why: no promise floats; every call finishes before the program
   ends.*
 - **T5. Handles are not data.** A `Handle`, `Handles`, or `Mixed` value
   appears only: as the receiver of a method call or prop read (`Handle`), as
   the receiver of `.map` or `.length` (`Handles`), inside an argument of an
-  SDK method call, as an argument of a named-function call, as an inline
-  arrow's result, or as the discarded value of an expression statement
+  SDK method call, as an argument of a named-function call, as the result of
+  an inline arrow passed to `.map` (`ids.map((id) => macro.tasks.byId(id))` is
+  `Handles(Task)`), or as the discarded value of an expression statement
   (`await macro.tasks.create(...);`). It is never bound by `const`/`let`/`for`/`catch`, never an
-  operand of an operator, a template, or a builtin, never the receiver of a
-  data method, never returned from a named function or the program, and never
-  inside a literal outside an SDK argument. *Why: a handle hidden inside data
+  operand of an operator (`?:`, `||` and `??` included), a template, or a
+  builtin, never destructured, never the receiver of a data method, never
+  returned from a named function or the program (nor a promise of one), and
+  never inside a literal outside an SDK argument. *Why: a handle hidden inside data
   could be reached by a data method that shares its name with a handle method
   (`join` is both `Array.join` and `Channel.join`).*
 - **T6. Aliasing.** A handle gets a name only as a parameter: of a named
@@ -347,8 +364,8 @@ Rejected (with the rule):
 | `await macro.tasks["create"]({ name: "x" });` | S6: computed access on the root chain |
 | `await macro.tasks.byId("1").then((t) => t.delete());` | D1: `then` is banned |
 | `const k = "delete"; await macro.tasks.byId("1")[k]();` | D4: computed callee |
-| `[].map.constructor("return macro")();` | D1: `constructor` |
-| `const x = {}; x["const" + "ructor"]["constructor"]("...")();` | D4: computed callee |
+| `[].map.constructor("return macro")();` | S8: the result of a call is called (and D1: `constructor`) |
+| `const x = {}; x["const" + "ructor"]["constructor"]("...")();` | S8: the result of a call is called (and D4) |
 | `globalThis.macro.tasks.create({});` | S1: `globalThis` is not bound |
 | `eval("macro.tasks.create({})");` | S1: `eval` is not bound |
 | `macro.tasks.create({ name: "x" });` | T4: a promise not awaited |

@@ -75,11 +75,11 @@ Unary        = ( "!" | "-" | "+" | "typeof" ) Unary
              | Postfix ;
 AwaitExpr    = "await" Unary ;
 
-Postfix      = Primary { "." PropName | "?." PropName
+Postfix      = Primary { "." IdentifierName | "?." IdentifierName
                         | "[" Expr "]" | "?.[" Expr "]"
                         | Arguments } ;
 CallExpr     = Postfix ;                     (* whose last step is Arguments *)
-Arguments    = "(" [ Argument { "," Argument } ] ")" ;
+Arguments    = "(" [ Argument { "," Argument } [ "," ] ] ")" ;
 Argument     = Expr | Arrow ;                (* arrows: F3 *)
 Arrow        = [ "async" ] ( Ident | "(" [ Params ] ")" ) "=>" FnBody ;
 
@@ -89,15 +89,15 @@ Primary      = Literal
              | ArrayLiteral
              | ObjectLiteral
              | "(" Expr ")"
-             | "new" "Date" Arguments ;          (* B3 *)
+             | "new" "Date" [ Arguments ] ;      (* B3 *)
 
 Literal      = StringLiteral | NumericLiteral | "true" | "false" | "null" | "undefined" ;
 Template     = "`" { TemplateChars | "${" Expr "}" } "`" ;     (* untagged only *)
-ArrayLiteral = "[" [ Element { "," Element } ] "]" ;            (* no holes *)
+ArrayLiteral = "[" [ Element { "," Element } [ "," ] ] "]" ;    (* no holes: D3 *)
 Element      = Expr | "..." Expr ;
-ObjectLiteral= "{" [ Property { "," Property } [ "," ] ] "}" ;
+ObjectLiteral= "{" [ Property { "," Property } [ "," ] ] "}" ;   (* D3 *)
 Property     = PropName ":" Expr | Ident | "..." Expr ;          (* D3 *)
-PropName     = Ident | StringLiteral ;                           (* never computed *)
+PropName     = IdentifierName | StringLiteral ;                  (* never computed: D3 *)
 Ident        = IdentifierName - ReservedWord ;
 ```
 
@@ -119,7 +119,7 @@ assignment to anything but a plain name.
 | FunctionDecl | `VariableDeclaration` (`const`, one declarator) whose init is `ArrowFunctionExpression` |
 | VarDecl | `VariableDeclaration` (`const`/`let`, exactly one declarator, init required) |
 | Pattern | `Identifier`, `ObjectPattern` of `Property` (non-computed, value `Identifier`), `ArrayPattern` of `Identifier` (no holes) |
-| IfStmt, ForOfStmt, TryStmt | `IfStmt`, `ForOfStatement` (`await: false`), `TryStatement` (no `finalizer`) |
+| IfStmt, ForOfStmt, TryStmt | `IfStatement`, `ForOfStatement` (`await: false`), `TryStatement` (no `finalizer`) |
 | Return/Throw/Break/Continue | `ReturnStatement`, `ThrowStatement`, `BreakStatement`/`ContinueStatement` (no label) |
 | ExprStmt | `ExpressionStatement` of `AwaitExpression`, `CallExpression`, `ChainExpression` of a call, `AssignmentExpression`, `UpdateExpression` |
 | Block | `BlockStatement` |

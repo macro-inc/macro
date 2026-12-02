@@ -1,3 +1,3 @@
-// refuse: T1
+// refuse: S6
 const flag = true;
 await (flag ? macro.tasks : macro.documents).create({ name: "x" });

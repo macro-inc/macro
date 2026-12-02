@@ -1,2 +1,2 @@
-// refuse: T1
+// refuse: S6
 const copy = { ...macro.tasks };
