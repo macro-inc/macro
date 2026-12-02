@@ -7416,7 +7416,6 @@ name = "cursor_cloud_agents_core"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
- "agent_fold",
  "agent_runtime_protocol",
  "agent_session_core",
  "bytes",
@@ -21868,7 +21867,6 @@ dependencies = [
  "glob",
  "http 1.4.0",
  "jev_classifier",
- "macro_db_migrator",
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
@@ -21885,7 +21883,6 @@ dependencies = [
  "serde_json",
  "shared_entity_registry",
  "shown_text",
- "sqlx",
  "strum 0.27.2",
  "suggestions_core",
  "system_properties_core",
@@ -23317,7 +23314,6 @@ dependencies = [
 name = "skills_core"
 version = "0.1.0"
 dependencies = [
- "ai_toolset",
  "anyhow",
  "async-trait",
  "chrono",
@@ -24776,7 +24772,6 @@ dependencies = [
  "serde_json",
  "shown_text",
  "strum 0.27.2",
- "suggestions_db_utils",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
