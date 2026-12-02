@@ -33,6 +33,7 @@ fn team_2() -> Uuid {
 
 fn new_option(display_order: i32, value: PropertyOptionValue) -> PropertyOption {
     PropertyOption {
+        status_metadata: None,
         id: Uuid::nil(),
         property_definition_id: Uuid::nil(),
         display_order,

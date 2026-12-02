@@ -20,10 +20,28 @@ use crate::{NoOpEntityPropertyReader, entity_properties_loader};
 fn in_progress(property_definition_id: Uuid) -> PropertyOption {
     let now = chrono::Utc::now();
     PropertyOption {
+        status_metadata: None,
         id: Uuid::from_u128(2),
         property_definition_id,
         display_order: 3,
         value: PropertyOptionValue::String("In Progress".to_owned()),
+        color: None,
+        created_at: now,
+        updated_at: now,
+    }
+}
+
+fn completed(property_definition_id: Uuid) -> PropertyOption {
+    let now = chrono::Utc::now();
+    PropertyOption {
+        status_metadata: models_properties::shared::task_status::EffectiveTaskStatus::builtin(
+            models_properties::shared::task_status::BuiltinTaskStatus::COMPLETED_UUID,
+            property_definition_id,
+        ),
+        id: models_properties::shared::task_status::BuiltinTaskStatus::Completed.uuid(),
+        property_definition_id,
+        display_order: 4,
+        value: PropertyOptionValue::String("Completed".to_owned()),
         color: None,
         created_at: now,
         updated_at: now,
@@ -73,7 +91,7 @@ impl EntityPropertyReader for TestReader {
         Ok(definitions
             .into_iter()
             .map(|definition| PropertyDefinitionWithOptions {
-                property_options: vec![in_progress(definition.id)],
+                property_options: vec![in_progress(definition.id), completed(definition.id)],
                 definition,
             })
             .collect())
@@ -89,7 +107,10 @@ impl EntityPropertyReader for TestReader {
         Ok(property_definition_ids
             .iter()
             .filter_map(|id| match id.as_u128() {
-                1 => Some((*id, vec![in_progress(*id)])),
+                1 => Some((*id, vec![in_progress(*id), completed(*id)])),
+                n if n == models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID.as_u128() => {
+                    Some((*id, vec![in_progress(*id), completed(*id)]))
+                }
                 4 => Some((*id, Vec::new())),
                 _ => None,
             })
@@ -183,6 +204,36 @@ async fn selected_options_have_distinct_global_identity_and_typed_values() {
         "GraphqlStringPropertyOptionValue"
     );
     assert_eq!(option["value"]["value"], "In Progress");
+}
+
+#[tokio::test]
+async fn builtin_status_metadata_is_additive_and_unknown_options_remain_unknown() {
+    let response = schema(Arc::default())
+        .execute("{ definitions { options { id statusMetadata { category lifecycle statusVisible categoryVisible isSelectable isBuiltin } } } options(definitionId: \"00000001-0000-0000-0000-000000000002\") { id statusMetadata { category lifecycle statusVisible categoryVisible isSelectable isBuiltin } } }")
+        .await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let data = response.data.into_json().expect("JSON result");
+    let option = &data["definitions"][0]["options"][0];
+    assert_eq!(option["id"], Uuid::from_u128(2).to_string());
+    assert!(option["statusMetadata"].is_null());
+
+    // The fake definition is not Status, so even a builtin ID is not classified there.
+    assert!(data["definitions"][0]["options"][1]["statusMetadata"].is_null());
+    assert_eq!(data["options"][0]["id"], Uuid::from_u128(2).to_string());
+    assert!(data["options"][0]["statusMetadata"].is_null());
+    let builtin = &data["options"][1];
+    assert_eq!(
+        builtin["id"],
+        models_properties::shared::task_status::BuiltinTaskStatus::Completed
+            .uuid()
+            .to_string()
+    );
+    assert_eq!(builtin["statusMetadata"]["category"], "COMPLETED");
+    assert_eq!(builtin["statusMetadata"]["lifecycle"], "ACTIVE");
+    assert_eq!(builtin["statusMetadata"]["statusVisible"], true);
+    assert_eq!(builtin["statusMetadata"]["categoryVisible"], true);
+    assert_eq!(builtin["statusMetadata"]["isSelectable"], true);
+    assert_eq!(builtin["statusMetadata"]["isBuiltin"], true);
 }
 
 #[tokio::test]

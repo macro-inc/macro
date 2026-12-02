@@ -89,6 +89,7 @@ fn definition(data_type: DataType) -> PropertyDefinition {
 fn option(id: Uuid, value: &str) -> PropertyOption {
     let now = chrono::Utc::now();
     PropertyOption {
+        status_metadata: None,
         id,
         property_definition_id: DEFINITION,
         display_order: 0,

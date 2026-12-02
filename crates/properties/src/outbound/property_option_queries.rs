@@ -17,6 +17,57 @@ use crate::domain::model::{
     UpdatePropertyOptionOutcome,
 };
 
+/// Attach immutable status categories with one bounded primary-key read.
+/// Generic catalogs keep their existing membership, order, and SQL queries.
+#[tracing::instrument(name = "task_status.catalog.read", skip_all, err)]
+pub(super) async fn attach_status_metadata(
+    pool: &Pool<Postgres>,
+    options: &mut [PropertyOption],
+) -> anyhow::Result<()> {
+    use models_properties::shared::task_status::{BuiltinTaskStatus, EffectiveTaskStatus};
+
+    const MAX_STATUS_OPTIONS: usize = 100;
+    let mut ids = std::collections::BTreeSet::new();
+    for option in options
+        .iter()
+        .filter(|option| option.property_definition_id == BuiltinTaskStatus::DEFINITION_UUID)
+    {
+        ids.insert(option.id);
+        anyhow::ensure!(
+            ids.len() <= MAX_STATUS_OPTIONS,
+            "task status catalog exceeds safe option limit"
+        );
+    }
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<_> = ids.into_iter().collect();
+    let rows = sqlx::query!(
+        "SELECT id, property_definition_id, task_status_category FROM property_options WHERE id = ANY($1) AND property_definition_id = $2",
+        &ids,
+        BuiltinTaskStatus::DEFINITION_UUID,
+    )
+    .fetch_all(pool)
+    .await?;
+    let metadata: HashMap<_, _> = rows
+        .into_iter()
+        .map(|row| {
+            (
+                row.id,
+                EffectiveTaskStatus::from_stored_category(
+                    row.id,
+                    row.property_definition_id,
+                    row.task_status_category.as_deref(),
+                ),
+            )
+        })
+        .collect();
+    for option in options {
+        option.status_metadata = metadata.get(&option.id).cloned().flatten();
+    }
+    Ok(())
+}
+
 /// Keep selected options alive until their assignment commits. Validation
 /// happens after waiting for removals, so a stale writer cannot resurrect a
 /// deleted option in JSON. Ordered locks also support multi-select values.
@@ -75,7 +126,11 @@ pub async fn get_property_option(
     .fetch_optional(pool)
     .await?;
 
-    Ok(row.map(TryInto::try_into).transpose()?)
+    let mut option: Option<PropertyOption> = row.map(TryInto::try_into).transpose()?;
+    if let Some(option) = option.as_mut() {
+        attach_status_metadata(pool, std::slice::from_mut(option)).await?;
+    }
+    Ok(option)
 }
 
 /// Gets all property options for a property definition, ordered for display.
@@ -152,6 +207,11 @@ pub async fn get_property_options_batch(
             .push(option);
     }
 
+    if let Some(options) =
+        result.get_mut(&models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID)
+    {
+        attach_status_metadata(pool, options).await?;
+    }
     Ok(result)
 }
 
@@ -214,6 +274,7 @@ pub async fn insert_property_option(
     .await?;
 
     Ok(PropertyOption {
+        status_metadata: None,
         id: row.id,
         property_definition_id,
         display_order,
@@ -272,6 +333,7 @@ pub async fn insert_property_option_unless_id_taken(
     };
 
     Ok(CreatePropertyOptionWithIdOutcome::Created(PropertyOption {
+        status_metadata: None,
         id: row.id,
         property_definition_id,
         display_order,

@@ -77,6 +77,7 @@ impl EntityPropertyReader for TestReader {
                     is_metadata: false,
                 }),
                 options: vec![PropertyOption {
+                    status_metadata: None,
                     id: Uuid::from_u128(2),
                     property_definition_id: definition_id,
                     display_order: 0,

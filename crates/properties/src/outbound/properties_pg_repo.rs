@@ -232,10 +232,11 @@ impl PropertiesRepo for PropertiesPgRepo {
         &self,
         property_definition_id: Uuid,
     ) -> Result<Vec<PropertyOption>, Self::Err> {
-        Ok(
+        let mut options =
             property_option_queries::get_property_options(&self.pool, property_definition_id)
-                .await?,
-        )
+                .await?;
+        property_option_queries::attach_status_metadata(&self.pool, &mut options).await?;
+        Ok(options)
     }
 
     #[tracing::instrument(skip(self, user_id), err)]

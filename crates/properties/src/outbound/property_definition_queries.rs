@@ -410,6 +410,7 @@ async fn read_property_definitions_with_options(
             };
 
             let option = PropertyOption {
+                status_metadata: None,
                 id: option_id,
                 property_definition_id: row.id,
                 display_order: row.option_display_order.unwrap_or(0),
@@ -428,6 +429,16 @@ async fn read_property_definitions_with_options(
         (&d.definition.display_name, d.definition.id)
     });
 
+    if let Some(definition) = results.iter_mut().find(|definition| {
+        definition.definition.id
+            == models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID
+    }) {
+        super::property_option_queries::attach_status_metadata(
+            pool,
+            &mut definition.property_options,
+        )
+        .await?;
+    }
     Ok(results)
 }
 
@@ -917,6 +928,7 @@ pub async fn get_caller_tag_definitions_with_options(
             };
 
             entry.property_options.push(PropertyOption {
+                status_metadata: None,
                 id: option_id,
                 property_definition_id: row.id,
                 display_order: row.option_display_order.unwrap_or(0),

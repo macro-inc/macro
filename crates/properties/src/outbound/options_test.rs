@@ -8,7 +8,7 @@ use crate::domain::model::{
 };
 use crate::domain::ports::PropertiesRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use models_properties::service::property_option::PropertyOptionValue;
+use models_properties::service::property_option::{PropertyOption, PropertyOptionValue};
 use models_properties::service::property_value::PropertyValue;
 use models_properties::{DataType, EntityType};
 use sqlx::{Pool, Postgres};
@@ -20,6 +20,128 @@ const PRIORITY_OPTION_LOW: &str = "10111111-1111-1111-1111-111111111111";
 const PRIORITY_OPTION_MEDIUM: &str = "10111111-1111-1111-1111-111111111112";
 const PRIORITY_OPTION_HIGH: &str = "10111111-1111-1111-1111-111111111113";
 const PRIORITY_OPTION_URGENT: &str = "10111111-1111-1111-1111-111111111114";
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn task_categories_resolve_from_metadata_without_reinterpreting_unknown_ids(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let completed = sqlx::query_scalar!(
+        "SELECT task_status_category($1)",
+        Uuid::from_u128(0x00000001_0000_0000_0002_000000000004)
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(completed.as_deref(), Some("completed"));
+
+    let canceled = sqlx::query_scalar!(
+        "SELECT task_status_category($1)",
+        Uuid::from_u128(0x00000001_0000_0000_0002_000000000005)
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(canceled.as_deref(), Some("canceled"));
+
+    let unknown = sqlx::query_scalar!("SELECT task_status_category($1)", Uuid::nil())
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(unknown, None);
+
+    let non_status = sqlx::query_scalar!(
+        "SELECT task_status_category($1)",
+        Uuid::from_u128(0x00000001_0000_0000_0003_000000000001)
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(non_status, None);
+    let custom_id = Uuid::from_u128(0x00000000_0000_0000_0000_000000000099);
+    sqlx::query!(
+        "INSERT INTO property_options (id, property_definition_id, string_value, task_status_category) VALUES ($1, $2, $3, $4)",
+        custom_id,
+        Uuid::from_u128(0x00000001_0000_0000_0000_000000000002),
+        "Not a category label",
+        "completed"
+    )
+    .execute(&pool)
+    .await?;
+    let custom = sqlx::query_scalar!("SELECT task_status_category($1)", custom_id)
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(custom.as_deref(), Some("completed"));
+    let repo = PropertiesPgRepo::new(pool.clone());
+    let option = repo.get_property_option(custom_id).await?.unwrap();
+    assert_eq!(
+        option.status_metadata.unwrap().category,
+        models_properties::shared::task_status::TaskStatusCategory::Completed,
+    );
+    let options = repo
+        .get_property_options(
+            models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID,
+        )
+        .await?;
+    assert!(
+        options
+            .iter()
+            .any(|option| option.id == custom_id && option.status_metadata.is_some())
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn task_category_value_decoder_rejects_malformed_or_multiple_selections(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let completed = sqlx::query_scalar!(
+        "SELECT task_status_category_from_value($1)",
+        serde_json::json!({"type": "SelectOption", "value": [
+            "00000001-0000-0000-0002-000000000004"
+        ]})
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(completed.as_deref(), Some("completed"));
+
+    for value in [
+        serde_json::json!({"type": "SelectOption", "value": []}),
+        serde_json::json!({"type": "SelectOption", "value": ["not-a-uuid"]}),
+        serde_json::json!({"type": "SelectOption", "value": "not-an-array"}),
+        serde_json::json!({"type": "String", "value": "completed"}),
+        serde_json::json!({"type": "SelectOption", "value": [
+            "00000001-0000-0000-0002-000000000004",
+            "00000001-0000-0000-0002-000000000005"
+        ]}),
+    ] {
+        let category = sqlx::query_scalar!("SELECT task_status_category_from_value($1)", value)
+            .fetch_one(&pool)
+            .await?;
+        assert_eq!(category, None);
+    }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn task_status_metadata_reads_reject_an_unbounded_catalog(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = PropertiesPgRepo::new(pool.clone());
+    let option = repo
+        .get_property_option(
+            models_properties::shared::task_status::BuiltinTaskStatus::NOT_STARTED_UUID,
+        )
+        .await?
+        .unwrap();
+    let mut options: Vec<_> = (1..=101)
+        .map(|id| PropertyOption {
+            id: Uuid::from_u128(id),
+            ..option.clone()
+        })
+        .collect();
+    assert!(
+        super::property_option_queries::attach_status_metadata(&pool, &mut options)
+            .await
+            .is_err()
+    );
+    Ok(())
+}
 
 fn team_1() -> Uuid {
     "0e000000-0000-0000-0000-000000000001".parse().unwrap()

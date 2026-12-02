@@ -11,6 +11,7 @@ use models_properties::{
         property_definition_with_options::PropertyDefinitionWithOptions,
         property_option::{PropertyOption, PropertyOptionValue},
     },
+    shared::task_status::{EffectiveTaskStatus, TaskStatusCategory, TaskStatusLifecycle},
 };
 
 use crate::{EntityPropertiesDataLoader, EntityPropertyReader, GraphqlPropertyDataType};
@@ -184,6 +185,8 @@ pub struct GraphqlPropertyOption {
     value: GraphqlPropertyOptionValue,
     /// Optional display color.
     color: Option<String>,
+    /// Known task status metadata, absent when the option has no known category.
+    status_metadata: Option<GraphqlTaskStatusMetadata>,
     /// Creation time as RFC 3339.
     created_at: String,
     /// Last update time as RFC 3339.
@@ -192,6 +195,7 @@ pub struct GraphqlPropertyOption {
 
 impl From<PropertyOption> for GraphqlPropertyOption {
     fn from(option: PropertyOption) -> Self {
+        let status_metadata = option.status_metadata.map(Into::into);
         Self {
             id: ID(option.id.to_string()),
             property_definition_id: ID(option.property_definition_id.to_string()),
@@ -205,8 +209,87 @@ impl From<PropertyOption> for GraphqlPropertyOption {
                 }
             },
             color: option.color,
+            status_metadata,
             created_at: option.created_at.to_rfc3339(),
             updated_at: option.updated_at.to_rfc3339(),
+        }
+    }
+}
+
+/// The stable semantic category of a task status.
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GraphqlTaskStatusCategory {
+    /// Work not yet scheduled.
+    Backlog,
+    /// Work not yet begun.
+    Unstarted,
+    /// Work in progress.
+    Started,
+    /// Work awaiting review.
+    InReview,
+    /// Successfully finished work.
+    Completed,
+    /// Canceled work.
+    Canceled,
+}
+
+impl From<TaskStatusCategory> for GraphqlTaskStatusCategory {
+    fn from(category: TaskStatusCategory) -> Self {
+        match category {
+            TaskStatusCategory::Backlog => Self::Backlog,
+            TaskStatusCategory::Unstarted => Self::Unstarted,
+            TaskStatusCategory::Started => Self::Started,
+            TaskStatusCategory::InReview => Self::InReview,
+            TaskStatusCategory::Completed => Self::Completed,
+            TaskStatusCategory::Canceled => Self::Canceled,
+        }
+    }
+}
+
+/// Lifecycle of a task status.
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GraphqlTaskStatusLifecycle {
+    /// Available for new selections when visible.
+    Active,
+    /// Retained only for existing selections.
+    Retired,
+}
+
+impl From<TaskStatusLifecycle> for GraphqlTaskStatusLifecycle {
+    fn from(lifecycle: TaskStatusLifecycle) -> Self {
+        match lifecycle {
+            TaskStatusLifecycle::Active => Self::Active,
+            TaskStatusLifecycle::Retired => Self::Retired,
+        }
+    }
+}
+
+/// Effective task status metadata for a known option.
+#[derive(SimpleObject)]
+pub struct GraphqlTaskStatusMetadata {
+    /// Semantic category, not derived from the label.
+    category: GraphqlTaskStatusCategory,
+    /// Active or retired lifecycle.
+    lifecycle: GraphqlTaskStatusLifecycle,
+    /// Whether this status is visible for new selections.
+    status_visible: bool,
+    /// Whether the category is enabled for new selections.
+    category_visible: bool,
+    /// Whether new selections accept this status.
+    is_selectable: bool,
+    /// Whether this is a system status.
+    is_builtin: bool,
+}
+
+impl From<EffectiveTaskStatus> for GraphqlTaskStatusMetadata {
+    fn from(status: EffectiveTaskStatus) -> Self {
+        Self {
+            category: status.category.into(),
+            lifecycle: status.lifecycle.into(),
+            status_visible: status.status_visible,
+            category_visible: status.category_visible,
+            is_selectable: status.is_selectable,
+            is_builtin: status.is_builtin,
         }
     }
 }
