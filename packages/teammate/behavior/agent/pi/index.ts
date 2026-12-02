@@ -45,6 +45,7 @@ import {
   toolGate,
   toolMaskedAttribute,
   type WakeTool,
+  wakeHeader,
   wakePrompt,
 } from '../wake.ts';
 import { type ModelChoice, modelName, type Thinking } from './models.ts';
@@ -337,6 +338,7 @@ export const agentPi = ({
         // The provider's gateway span joins this turn's, and the gateway knows the main loop.
         pi.on('before_provider_headers', async ({ headers }) => {
           headers[mainLoopHeader.name] = mainLoopHeader.value;
+          headers[wakeHeader] = id;
           const traceparent = await currentTurn?.traceparent;
           if (traceparent !== undefined) headers.traceparent = traceparent;
         });

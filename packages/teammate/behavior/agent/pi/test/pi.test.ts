@@ -27,6 +27,7 @@ import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
 import type { Guard } from '../../guard.ts';
 import type { Trace } from '../../trace.ts';
+import { wakeHeader } from '../../wake.ts';
 import { agentPi } from '../index.ts';
 
 const wakeId = '0190e3b0-0000-7000-8000-0000000000c1';
@@ -123,6 +124,7 @@ const rig = async ({
     agentDirectory: join(root, 'pi'),
     skills,
   });
+  const sentHeaders: Record<string, string | null>[] = [];
   const agent = agentPi({
     model: { provider: 'anthropic', id: 'claude-test' },
     thinking: 'low',
@@ -146,6 +148,9 @@ const rig = async ({
               : undefined
           );
           options.hooks(pi);
+          pi.on('before_provider_headers', ({ headers }) => {
+            sentHeaders.push({ ...headers });
+          });
         },
       }),
     sessions,
@@ -166,7 +171,14 @@ const rig = async ({
     wakeId: () => wakeId,
     trace,
   });
-  return { agent, faux, recorded, spans, file: sessions.file('wake', wakeId) };
+  return {
+    agent,
+    faux,
+    recorded,
+    spans,
+    sentHeaders,
+    file: sessions.file('wake', wakeId),
+  };
 };
 
 /** A file's text once something has written a line to it, watched rather than polled. */
@@ -506,6 +518,21 @@ test('a write is shown to the guards as Write with an absolute file_path', async
     },
   ]);
   expect(readFileSync(join(root, 'notes.md'), 'utf8')).toBe('hi');
+});
+
+test('every model request of a wake names the wake, so the harness bills it to that wake', async () => {
+  const { agent, faux, sentHeaders } = await rig();
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall('bash', { command: 'true' }), {
+      stopReason: 'toolUse',
+    }),
+    fauxAssistantMessage('done'),
+  ]);
+  await agent.wake(wake());
+  expect(sentHeaders.map((headers) => headers[wakeHeader])).toEqual([
+    wakeId,
+    wakeId,
+  ]);
 });
 
 test('a wake stops at its budget', async () => {
