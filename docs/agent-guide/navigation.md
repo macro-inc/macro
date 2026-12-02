@@ -985,7 +985,9 @@ Search mode embeds Global Search's editor and result rows with highlighted
 message snippets; there is no filter row. **Search for** holds the whole search,
 as the Search view's field does: the extracted filters are written into it as
 operators before the keywords, and it reads, draws and suggests operators the
-same way. Extraction first selects the search type, then uses its schema:
+same way. Extraction first selects the search type, the kind of item the draft
+asks for whoever wrote it and whatever it is about (“find documents written by
+Teo” is a document search), or every kind when it names none, then uses its schema:
 Channels has In/From; Tasks has status, priority, assignees and creators; Calls
 has In/From/attendance; Email has importance (written as `in:signal` or
 `in:noise`) and connected inboxes; Documents have authors, who wrote, own or
