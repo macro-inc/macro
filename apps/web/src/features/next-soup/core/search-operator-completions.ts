@@ -63,6 +63,8 @@ export type SearchOperatorValues = {
   tags: readonly string[];
   inboxes: readonly string[];
   channels: readonly SearchOperatorChannel[];
+  /** The caller's mail labels' names, where a search's fix can offer one. */
+  labels?: readonly string[];
 };
 
 export type SearchOperatorCompletion =
