@@ -39,6 +39,7 @@ members = [
   "crates/agent_trigger",
   "crates/ai_billing",
   "crates/ai_usage",
+  "crates/usage_ledger",
   "crates/attention_feed",
   "crates/bot_id",
   "crates/brain_gateway",
