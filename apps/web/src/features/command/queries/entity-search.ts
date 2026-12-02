@@ -39,8 +39,33 @@ export const CACHE_SEARCH_BUDGET_MS = 2_000;
 /** The search service's names for a typed search, as Cmd+K rows. */
 export type CommandServiceSearchSource = {
   items: Accessor<EntityItem[]>;
+  /** Asked for the text: active, the service on, and text it searches. */
+  isAsking: Accessor<boolean>;
   isLoading: Accessor<boolean>;
   error: Accessor<unknown>;
+};
+
+/** Searches the search service for a category's names: `text`, narrowed to
+ * the `type:` names given (none for every kind). */
+export type CommandServiceSearch = (
+  search: Accessor<string>,
+  active: Accessor<boolean>,
+  types: Accessor<readonly string[] | undefined>
+) => CommandServiceSearchSource;
+
+/**
+ * The `type:` names a category's service search is narrowed to, so its page
+ * limit counts only the kinds the category lists. All asks for every kind; a
+ * category the service doesn't list (people, projects) isn't asked.
+ */
+const SERVICE_TYPES_BY_CATEGORY: Partial<
+  Record<EntitySearchCategory, readonly string[]>
+> = {
+  channels: ['channel'],
+  dms: ['channel'],
+  documents: ['doc', 'folder'],
+  tasks: ['task'],
+  chats: ['agent'],
 };
 
 export type EntitySearchCategory =
@@ -91,10 +116,7 @@ export function useEntitySearch(
       active: Accessor<boolean>
     ) => CommandContactSource;
     /** Names from the search service, asked while the cache isn't answering. */
-    serviceSearch?: (
-      search: Accessor<string>,
-      active: Accessor<boolean>
-    ) => CommandServiceSearchSource;
+    serviceSearch?: CommandServiceSearch;
   }
 ) {
   const quickAccess = useQuickAccess();
@@ -153,14 +175,26 @@ export function useEntitySearch(
     const timer = setTimeout(() => setCacheLate(true), CACHE_SEARCH_BUDGET_MS);
     onCleanup(() => clearTimeout(timer));
   });
-  const serviceActive = () => cacheLate() && hasQuery();
+  const serviceTypes = () => {
+    const picked = categoryFilter();
+    return picked === 'all' || picked === 'commands'
+      ? undefined
+      : SERVICE_TYPES_BY_CATEGORY[picked];
+  };
+  const serviceCovers = () =>
+    categoryFilter() === 'all' || serviceTypes() !== undefined;
+  const serviceActive = () => cacheLate() && hasQuery() && serviceCovers();
   // The service is asked once typing pauses, as Search asks it, not on every
   // keystroke; until then its rows are the ones that still match the text.
   const serviceText = debouncedDependent(
     () => scopedSearchTerm().trim(),
     SERVICE_SEARCH_DEBOUNCE_MS
   );
-  const service = options.serviceSearch?.(serviceText, serviceActive);
+  const service = options.serviceSearch?.(
+    serviceText,
+    serviceActive,
+    serviceTypes
+  );
   const serviceItems = createMemo((): QuickAccessItem[] => {
     const buckets = new Set(listBuckets() ?? []);
     const rows = (service?.items() ?? []).filter((item) =>
@@ -173,8 +207,8 @@ export function useEntitySearch(
   // One span per query the search service is asked for: why the cache was
   // passed over, and how the service answered.
   createEffect(
-    on([serviceActive, serviceText], ([active, term]) => {
-      if (!active || !service || !term) return;
+    on([() => !!service?.isAsking(), serviceText], ([asking, term]) => {
+      if (!asking || !service || !term) return;
       const span = Telemetry.span('command.search_service_fallback');
       span.setAttr('search.query_length', term.length);
       span.setAttr(
@@ -308,7 +342,7 @@ export function useEntitySearch(
     isSearchingEntities: () =>
       hasQuery() &&
       !!activeList()?.isSearching?.() &&
-      !(serviceActive() && service && !service.isLoading()),
+      !(service?.isAsking() && !service.isLoading()),
     pagination: {
       windowKey: () => {
         if (

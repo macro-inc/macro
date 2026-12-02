@@ -1,10 +1,15 @@
 import { searchBase } from '@app/features/next-soup/queries/embedded-search';
 import { buildSoupSearchRequest } from '@app/features/next-soup/queries/search-request';
 import { soupSearchMatchType } from '@app/features/soup/search/create-search-state';
+import { ENABLE_SEARCH_SERVICE } from '@core/constant/featureFlags';
 import { filterQuickAccessItems } from '@core/context/quickAccess/entity-search';
 import type { EntityBucket, EntityItem } from '@core/context/quickAccess/types';
 import type { EntityData } from '@entity';
-import { useSearchSoupQuery } from '@queries/soup/search';
+import { queryReadyGate } from '@queries/gate';
+import {
+  useSearchSoupQuery,
+  validateSearchServiceText,
+} from '@queries/soup/search';
 import { toDate } from 'date-fns';
 import type { Accessor } from 'solid-js';
 import type { CommandServiceSearchSource } from './entity-search';
@@ -63,19 +68,28 @@ export function serviceResultItem(entity: EntityData): EntityItem | undefined {
 }
 
 /**
- * Names matching the typed text from the search service, read only while
- * `active`: the same base search as Search, matched on names, as the cache's
- * own search matches them.
+ * Names matching the typed text from the search service, asked only while
+ * `active`, the service is on and the text holds something it searches: the
+ * same base search as Search, matched on names, as the cache's own search
+ * matches them. `types` are the `type:` names a picked category narrows the
+ * request to, so its page limit counts only those kinds; none for All.
  */
 export function useCommandServiceSearch(
   search: Accessor<string>,
-  active: Accessor<boolean>
+  active: Accessor<boolean>,
+  types: Accessor<readonly string[] | undefined>
 ): CommandServiceSearchSource {
+  const isAsking = () =>
+    active() &&
+    ENABLE_SEARCH_SERVICE &&
+    validateSearchServiceText(search().trim());
   const query = useSearchSoupQuery(
     () => {
       const text = search().trim();
       const request = buildSoupSearchRequest(searchBase(), {
-        query: text,
+        query: [...(types() ?? []).map((type) => `type:${type}`), text].join(
+          ' '
+        ),
         matchType: soupSearchMatchType(text),
       });
       return {
@@ -83,11 +97,13 @@ export function useCommandServiceSearch(
         body: { ...request.body, search_on: 'name' },
       };
     },
-    () => ({ enabled: active() })
+    () => ({ enabled: isAsking() })
   );
   const items = (): EntityItem[] => {
-    if (!active()) return [];
-    const rows = (query.data ?? []).flatMap((entity) => {
+    // A pending query's data suspends the nearest Suspense boundary when read,
+    // which would blank the cache's rows too; disabled ones stay pending.
+    if (!isAsking() || !queryReadyGate(query)) return [];
+    const rows = query.data.flatMap((entity) => {
       const item = serviceResultItem(entity);
       return item ? [item] : [];
     });
@@ -99,7 +115,8 @@ export function useCommandServiceSearch(
   };
   return {
     items,
-    isLoading: () => active() && (query.isPending || query.isFetching),
-    error: () => (active() ? query.error : undefined),
+    isAsking,
+    isLoading: () => isAsking() && (query.isPending || query.isFetching),
+    error: () => (isAsking() ? query.error : undefined),
   };
 }

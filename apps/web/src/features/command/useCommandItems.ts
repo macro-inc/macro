@@ -22,7 +22,7 @@ import {
   newProjectCommand,
 } from './project-items';
 import {
-  type CommandServiceSearchSource,
+  type CommandServiceSearch,
   useEntitySearch,
 } from './queries/entity-search';
 import { sameRankInput } from './rank-command-search-items';
@@ -366,10 +366,7 @@ export function useCommandItems(
       active: Accessor<boolean>
     ) => CommandContactSource;
     /** Names from the search service while the cache isn't answering. */
-    serviceSearch?: (
-      search: Accessor<string>,
-      active: Accessor<boolean>
-    ) => CommandServiceSearchSource;
+    serviceSearch?: CommandServiceSearch;
   }
 ) {
   const showSearchRow = options?.showSearchRow ?? true;

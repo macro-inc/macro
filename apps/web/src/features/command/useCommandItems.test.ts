@@ -11,6 +11,7 @@ import { createEffect, createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CACHE_SEARCH_BUDGET_MS,
+  type CommandServiceSearch,
   type CommandServiceSearchSource,
   useEntitySearch,
 } from './queries/entity-search';
@@ -86,13 +87,7 @@ afterEach(() => {
   dispose?.();
   mocks.goTo = [];
 });
-function setup(
-  query = '',
-  serviceSearch?: (
-    search: () => string,
-    active: () => boolean
-  ) => CommandServiceSearchSource
-) {
+function setup(query = '', serviceSearch?: CommandServiceSearch) {
   return createRoot((cleanup) => {
     dispose = cleanup;
     const [items, setItems] = createSignal<QuickAccessItem[]>([]);
@@ -191,22 +186,32 @@ describe('command menu entity loading', () => {
     const [answer, setAnswer] = createSignal<EntityItem[]>();
     const asked: string[] = [];
     let active: () => boolean = () => false;
+    let types: () => readonly string[] | undefined = () => undefined;
     const source = (
       search: () => string,
-      isActive: () => boolean
+      isActive: () => boolean,
+      kinds: () => readonly string[] | undefined
     ): CommandServiceSearchSource => {
       active = isActive;
+      types = kinds;
       return {
         items: () => {
           if (!isActive()) return [];
           asked.push(search());
           return answer() ?? [];
         },
+        isAsking: isActive,
         isLoading: () => isActive() && answer() === undefined,
         error: () => undefined,
       };
     };
-    return { source, setAnswer, asked, active: () => active() };
+    return {
+      source,
+      setAnswer,
+      asked,
+      active: () => active(),
+      types: () => types(),
+    };
   }
 
   const channel: EntityItem = {
@@ -264,6 +269,22 @@ describe('command menu entity loading', () => {
     }
   });
 
+  it('narrows the service request to a picked category, and asks nothing for people', () => {
+    const service = serviceStub();
+    const { setError, setCategory } = setup('battlefield', service.source);
+    setError(new Error('owner handoff blocked'));
+    expect(service.active()).toBe(true);
+    // All asks for every kind.
+    expect(service.types()).toBeUndefined();
+    setCategory('channels');
+    expect(service.active()).toBe(true);
+    expect(service.types()).toEqual(['channel']);
+    setCategory('documents');
+    expect(service.types()).toEqual(['doc', 'folder']);
+    setCategory('people');
+    expect(service.active()).toBe(false);
+  });
+
   it('asks the search service at once when the cache fails a typed search', () => {
     const service = serviceStub();
     const { setError } = setup('battlefield', service.source);
@@ -286,6 +307,7 @@ describe('command menu entity loading', () => {
         });
         return {
           items: () => [],
+          isAsking: active,
           isLoading: () => false,
           error: () => undefined,
         };

@@ -1,8 +1,107 @@
 import type { EntityData } from '@entity';
-import { describe, expect, it, vi } from 'vitest';
-import { serviceResultBucket, serviceResultItem } from './service-search';
+import { createRoot } from 'solid-js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  serviceResultBucket,
+  serviceResultItem,
+  useCommandServiceSearch,
+} from './service-search';
 
-vi.mock('@queries/soup/search', () => ({ useSearchSoupQuery: vi.fn() }));
+/** A search query stand-in: its state, how often its data was read, and the
+ * request it was given. */
+const mocks = vi.hoisted(() => ({
+  serviceOn: true,
+  reads: 0,
+  state: { isPending: true, isFetching: true, isPlaceholderData: false },
+  data: undefined as unknown,
+  request: undefined as
+    | (() => { body: { query?: string; search_on?: string } })
+    | undefined,
+  enabled: undefined as (() => { enabled?: boolean }) | undefined,
+}));
+vi.mock('@core/constant/featureFlags', () => ({
+  get ENABLE_SEARCH_SERVICE() {
+    return mocks.serviceOn;
+  },
+}));
+vi.mock('@queries/soup/search', () => ({
+  validateSearchServiceText: (text: string) =>
+    text.replaceAll('"', '').trim().length > 0,
+  useSearchSoupQuery: (
+    request: NonNullable<typeof mocks.request>,
+    options: NonNullable<typeof mocks.enabled>
+  ) => {
+    mocks.request = request;
+    mocks.enabled = options;
+    return {
+      ...mocks.state,
+      error: null,
+      get data() {
+        mocks.reads++;
+        return mocks.data;
+      },
+    };
+  },
+}));
+vi.mock('@app/features/next-soup/queries/embedded-search', () => ({
+  searchBase: () => ({}),
+}));
+vi.mock('@app/features/next-soup/queries/search-request', () => ({
+  buildSoupSearchRequest: (_state: unknown, search: { query: string }) => ({
+    params: { page_size: 100 },
+    body: { search_on: 'name_content', query: search.query },
+  }),
+}));
+
+afterEach(() => {
+  mocks.serviceOn = true;
+  mocks.reads = 0;
+  mocks.state = { isPending: true, isFetching: true, isPlaceholderData: false };
+  mocks.data = undefined;
+});
+
+function source(text: string, types?: readonly string[]) {
+  return createRoot((dispose) => ({
+    dispose,
+    source: useCommandServiceSearch(
+      () => text,
+      () => true,
+      () => types
+    ),
+  }));
+}
+
+describe('useCommandServiceSearch', () => {
+  it('reads no rows from a pending query, whose data would suspend', () => {
+    const { source: search, dispose } = source('scope');
+    expect(search.items()).toEqual([]);
+    expect(search.isLoading()).toBe(true);
+    expect(mocks.reads).toBe(0);
+    dispose();
+  });
+
+  it('asks nothing, and loads nothing, for text it cannot search or with the service off', () => {
+    const quotes = source('""');
+    expect(quotes.source.isAsking()).toBe(false);
+    expect(quotes.source.isLoading()).toBe(false);
+    expect(mocks.enabled?.().enabled).toBe(false);
+    quotes.dispose();
+    mocks.serviceOn = false;
+    const off = source('scope');
+    expect(off.source.isAsking()).toBe(false);
+    expect(off.source.isLoading()).toBe(false);
+    off.dispose();
+  });
+
+  it('narrows the request to the picked kinds before its limit, matching names', () => {
+    const { dispose } = source('scope', ['doc', 'folder']);
+    expect(mocks.request?.().body).toMatchObject({
+      query: 'type:doc type:folder scope',
+      search_on: 'name',
+    });
+    dispose();
+  });
+});
 
 const base = { ownerId: 'owner', name: 'Launch plan' };
 
