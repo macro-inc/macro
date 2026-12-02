@@ -707,12 +707,6 @@ lining up with its icon, and `+N more` keeping a 44px tap target on touch:
 Use `wrap-anywhere` alone on wrapping text: `break-words` is emitted later and
 overrides `[overflow-wrap:anywhere]`, which then no longer shrinks min-content.
 
-The desktop app's local runtime setup (find an agent, connect, create the
-agent, retry, open a session, and a computer whose daemon is paired to another
-Macro account, which setup refuses at once instead of retrying) has a
-backend-free browser regression over a scripted runtime:
-`bunx playwright test --config src/features/local-runtime/browser-test/playwright.config.ts`.
-
 Connect Cursor's API-key field (`SecretInput` from `@ui`, which every secret
 field uses) has a backend-free desktop/phone regression over a scripted auth
 service: masked while typing, the reveal toggle keeping focus, excluded from
@@ -1134,10 +1128,6 @@ Connect can close without reporting success (an OAuth provider severs its
 consent popup's opener) even though Pipedream created the account. Every close
 without success, on web and native, asks `POST /connectors/{key}/complete`
 once, which records the account if the flow made one.
-Desktop Home and Agents new-conversation and active-session composers show the shared **Run agents
-on this computer** invitation until this installation is paired or the current
-user dismisses it locally. Keep the invitation tied to bundled macrod support,
-not to account-wide paired machine count; a user can pair several computers.
 
 ### General
 
