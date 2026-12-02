@@ -21,6 +21,8 @@ export function artifactsTabLabel(tab: ArtifactsTab): string {
 export function ArtifactsTabs(props: {
   model: ArtifactsPageModel;
   size?: TabsSize;
+  /** Let the pills flow onto a second line where four don't fit. */
+  wrap?: boolean;
   ref?: (element: HTMLElement) => void;
 }) {
   return (
@@ -28,6 +30,7 @@ export function ArtifactsTabs(props: {
       aria-label={t('artifacts.tabsLabel')}
       ref={props.ref}
       size={props.size}
+      wrap={props.wrap}
       touch="pills"
       options={props.model.tabs().map((tab) => ({
         value: tab.id,

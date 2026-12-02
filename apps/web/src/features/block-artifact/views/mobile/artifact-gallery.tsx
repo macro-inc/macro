@@ -39,7 +39,7 @@ export function MobileArtifactGalleryView(props: {
         <MobileHeader.Title label={t('artifacts.gallery')} />
       </MobileHeader>
       <div class="flex flex-col gap-2 px-4 pb-2">
-        <ArtifactsTabs model={props.model} />
+        <ArtifactsTabs model={props.model} wrap />
         <SearchBar
           label={t('artifacts.gallerySearch')}
           placeholder={t('artifacts.gallerySearch')}
