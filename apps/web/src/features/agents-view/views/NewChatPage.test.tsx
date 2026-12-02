@@ -681,6 +681,47 @@ describe('agent-led new conversation', () => {
     }
   );
   it.each([false, true])(
+    'omits Thinking when a plain model has no effort options (touch: %s)',
+    async (touch) => {
+      mocks.touch = touch;
+      const user = userEvent.setup();
+      render(() => (
+        <UnifiedModelSelector
+          state={{
+            model: 'google/gemini-4-hydrogen',
+            models: [
+              {
+                id: 'google/gemini-4-hydrogen',
+                label: 'Gemini 4 Hydrogen',
+              },
+            ],
+            suggestedModels: [
+              {
+                id: 'google/gemini-4-hydrogen',
+                label: 'Gemini 4 Hydrogen',
+              },
+            ],
+            onModel: () => {},
+            onEffort: () => {},
+            onSpeed: () => {},
+          }}
+        />
+      ));
+      await user.click(
+        screen.getByRole('button', { name: 'Choose an agent or model' })
+      );
+      const card = await screen.findByRole('dialog');
+      expect(within(card).queryByRole('slider')).toBeNull();
+      expect(within(card).queryByText('Thinking')).toBeNull();
+      expect(
+        within(card).queryByText('Not available for this model')
+      ).toBeNull();
+      expect(
+        within(card).getByRole('button', { name: 'Gemini 4 Hydrogen' })
+      ).toBeTruthy();
+    }
+  );
+  it.each([false, true])(
     'keeps the custom-agent Auto pin reachable through Back (touch: %s)',
     async (touch) => {
       mocks.touch = touch;

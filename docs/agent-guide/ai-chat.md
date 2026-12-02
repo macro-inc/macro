@@ -795,8 +795,8 @@ the shimmer.
   Universal-input AI drafts and routine agent/model targets use the same selector,
   but have no editable Thinking or Speed because those hosts store only a target.
 - **Thinking** keeps its custom slider in the card with an accent fill and a neutral unfilled track. Pointer choices commit on release;
-  arrow keys, Home, and End commit immediately. Models with at most one effort
-  option retain a disabled-looking slot labeled **Not available for this model**.
+  arrow keys, Home, and End commit immediately. Hide Thinking when a model has
+  fewer than two effort options.
   Agent cards show Thinking and Speed only when the runtime advertises them;
   Auto has no settings. Thinking label rows use the same inset as Model labels;
   the track itself spans the card content width. **Speed** opens a small menu above its button,
@@ -2578,8 +2578,8 @@ Its trigger shows the selected name, available Thinking level, and nonstandard
 speed glyph. Desktop model picking returns to the card; phone model picking
 closes the sheet. Back returns to the card without changing selection.
 Thinking and Speed changes leave the card open. The slider commits on release
-or each navigation key. Models without adjustable thinking keep the no-thinking
-slot; agent cards retain their Model row and show other settings only when supported. Auto opens the model list directly and offers no Thinking or Speed. Back still reaches its card, preserving any custom-agent keep-model control. Search covers all models and agents.
+or each navigation key. Hide Thinking when a model has fewer than two effort
+options; agent cards retain their Model row and show other settings only when supported. Auto opens the model list directly and offers no Thinking or Speed. Back still reaches its card, preserving any custom-agent keep-model control. Search covers all models and agents.
 Recent stores five model IDs per user; More models opens the complete provider
 catalog. See all retains the existing agent availability and connection groups.
 Model names use the host's label, and agent-group headings follow the interface language. Refreshing a provider catalog preserves the focused model row. Returning from the phone sheet restores focus to the card's model button.

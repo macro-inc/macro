@@ -102,9 +102,9 @@ an external harness result.
 
 The Agents new-chat and running-session composers use one card-first selector.
 Model cards expose Thinking through the shared Slider, with pointer commits on
-release and immediate keyboard commits. Models with at most one effort option
-retain the no-thinking slot. Agent cards expose the same advertised controls,
-without a no-thinking slot, and a Model row opens that agent's runtime catalog.
+release and immediate keyboard commits. Hide Thinking when a model has fewer than two effort options. Agent cards
+expose the same advertised controls, and a Model row opens that agent's
+runtime catalog.
 Auto retains the name row alone. The name opens in-place desktop selection pages
 or a phone sheet. Existing EffortSelector and legacy pickers remain unwired for
 reference.

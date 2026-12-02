@@ -18,8 +18,7 @@ export function ModelSelectorCard(props: {
   const state = useUnifiedModelSelector();
   const custom = () => state.agent && state.agent.id !== MACRO_PERSONA_ID;
   const controls = () => state.model?.toLowerCase() !== 'auto';
-  const thinking = () =>
-    controls() && (!custom() || (state.effort?.options.length ?? 0) > 1);
+  const thinking = () => controls() && (state.effort?.options.length ?? 0) > 1;
   const speed = () => controls() && speedChoices(state.speeds ?? []).length > 1;
   return (
     <div

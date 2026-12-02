@@ -1,7 +1,6 @@
 /** Model controls beside the AI composers: reasoning effort and priority tier. */
 export default {
   thinking: 'Thinking',
-  thinkingUnavailable: 'Not available for this model',
   shortUsageFast: '2×',
   shortUsageUltrafast: '6×',
   modelSelector: 'Choose an agent or model',
