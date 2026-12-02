@@ -1429,9 +1429,12 @@ list is narrower than 840px, those columns show their values as icons and their
 headings as icons with tooltips, as the Tasks list does, and Tasks and Updated
 leave the grid without an empty column. Search (`Cmd/Ctrl+F`), `Sort projects`,
 `Group projects`, and `Filter projects` sit above the list. Groups default to
-Status; choose None, Priority, or Assignee to change them. Click a group header
+Status; choose None, Priority, Assignee, or Tag to change them. Tag groups list
+a project under each of its tags, with untagged projects under No tag last.
+Click a group header
 or use the list's disclosure keys to collapse or expand it. Sort by Updated
-or Created. Filters include Status, Priority, and Assigned to me;
+or Created. Filters include Status, Priority, Assigned to me, and Tags (any
+selected tag matches; at most 10, and further tags are disabled at the cap);
 `Filter due date` provides From and Through bounds and `Clear dates`.
 Search and filters apply before pagination. Scrolling or navigating near the
 end loads more projects; `Load more projects` also continues the list.
