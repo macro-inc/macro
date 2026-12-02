@@ -346,3 +346,14 @@ it('sends a body at the native transport limit', async () => {
   await transport('https://storage.example/put', { method: 'PUT', body });
   expect(nativeFetch).toHaveBeenCalledOnce();
 });
+
+it('counts a string body in UTF-8 bytes', async () => {
+  const transport = createPlatformFetch(vi.fn<typeof fetch>());
+  // Three UTF-8 bytes per character: over the limit, though its length isn't.
+  const body = '€'.repeat(Math.floor(NATIVE_HTTP_MAX_BODY_BYTES / 3) + 1);
+
+  await expect(
+    transport('https://storage.example/put', { method: 'PUT', body })
+  ).rejects.toBeInstanceOf(NativeRequestTooLargeError);
+  expect(nativeFetch).not.toHaveBeenCalled();
+});

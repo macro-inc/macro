@@ -189,14 +189,13 @@ export function getUploadFileSize(file: File): number {
 export async function getNativeStagedUploadChecksum(
   file: NativeStagedUpload
 ): Promise<string> {
-  if (file.sha256) return file.sha256;
   if (file.source === 'desktop-file') {
-    // Rust hashes the file where it is; it is never read into JS.
-    file.sha256 = await invoke<string>('hash_desktop_upload_file', {
-      token: file.token,
-    });
-    return file.sha256;
+    // Rust hashes the file where it is; it is never read into JS. Not cached
+    // here: the user's file can change before a retry, and Rust hashes it
+    // again when it has.
+    return invoke<string>('hash_desktop_upload_file', { token: file.token });
   }
+  if (file.sha256) return file.sha256;
   if (!file.previewSrc) throw new Error('Native attachment bytes unavailable');
   // Use the WebView's asset protocol, not the native HTTP client, for local files.
   const response = await fetch(file.previewSrc);

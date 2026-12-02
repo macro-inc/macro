@@ -147,7 +147,7 @@ describe('stageForNativeUpload', () => {
 });
 
 describe('desktop file checksums', () => {
-  it('asks Rust for the digest once', async () => {
+  it('asks Rust each time, which hashes again only after a change', async () => {
     native.invoke.mockResolvedValue('ab'.repeat(32));
     const staged: NativeStagedUpload = {
       source: 'desktop-file',
@@ -161,10 +161,11 @@ describe('desktop file checksums', () => {
       'ab'.repeat(32)
     );
     await getNativeStagedUploadChecksum(staged);
-    expect(native.invoke).toHaveBeenCalledOnce();
+    expect(native.invoke).toHaveBeenCalledTimes(2);
     expect(native.invoke).toHaveBeenCalledWith('hash_desktop_upload_file', {
       token: 'desktop-file-0123',
     });
+    expect(staged.sha256).toBeUndefined();
   });
 });
 

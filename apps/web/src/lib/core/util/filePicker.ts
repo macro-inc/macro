@@ -38,12 +38,12 @@ function buildAcceptString(options?: UploadPickerOptions): string {
   return acceptString;
 }
 
-function filterFilesFromInput(
-  fileList: FileList | null,
+/** Picked files the caller takes: dotfiles leave unless it keeps them. */
+function filterPickedFiles(
+  files: File[],
   options?: UploadPickerOptions
 ): File[] {
   const filterDotfiles = options?.filterDotfiles ?? true;
-  const files = Array.from(fileList || []);
   return filterDotfiles ? files.filter((f) => !f.name.startsWith('.')) : files;
 }
 
@@ -82,7 +82,7 @@ function openUploadPicker(
   const input = createHiddenFileInput(options);
 
   const handleChange = () => {
-    const files = filterFilesFromInput(input.files, options);
+    const files = filterPickedFiles(Array.from(input.files ?? []), options);
     // Always cleanup before invoking callback to avoid re-entrancy leaks
     cleanup();
     // Only call onSelect if there are files selected
@@ -115,10 +115,11 @@ async function pickNatively(
   openInput: () => void,
   onSelect: (files: File[]) => void | Promise<void>
 ) {
-  const files = await pickUploadFilesOrOpenInput(openInput, {
+  const picked = await pickUploadFilesOrOpenInput(openInput, {
     multiple: options.multiple,
     accept: acceptList(buildAcceptString(options)),
   });
+  const files = filterPickedFiles(picked, options);
   if (files.length > 0) await onSelect(files);
 }
 

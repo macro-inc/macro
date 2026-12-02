@@ -45,9 +45,19 @@ function knownBodyBytes(body: BodyInit | null | undefined): number | undefined {
   if (body instanceof Blob) return body.size;
   if (body instanceof ArrayBuffer) return body.byteLength;
   if (ArrayBuffer.isView(body)) return body.byteLength;
-  // At least one byte per UTF-16 unit; the exact count would copy the string.
-  if (typeof body === 'string') return body.length;
+  if (typeof body === 'string') return stringBodyBytes(body);
   return undefined;
+}
+
+/**
+ * A string's UTF-8 size, as far as the limit needs it: each UTF-16 unit
+ * encodes to one to three bytes, so only a string between a third of the
+ * limit and the limit is encoded (one copy) to count.
+ */
+function stringBodyBytes(body: string): number {
+  if (body.length > NATIVE_HTTP_MAX_BODY_BYTES) return body.length;
+  if (body.length * 3 <= NATIVE_HTTP_MAX_BODY_BYTES) return body.length;
+  return new TextEncoder().encode(body).byteLength;
 }
 
 /**
