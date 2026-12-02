@@ -65,8 +65,8 @@ mail is unsolicited sales, marketing and recruiting mail from strangers, some
 of it asking for the person's figures; asks are real asks from people they
 work with or who want to buy from them, unsolicited leads included. From the
 cards' targets alone: cards on cold mail, replies to it (a card whose reply
-draft is in its thread, or a reply card without a draft whose first thread
-it is; other threads a card cites are background), and the share of asks
+draft is in its thread, or a reply card without a draft whose first email
+thread or channel message it is; other threads a card cites are background), and the share of asks
 some card points at and some reply answers. `rescore` finds those threads by
 their place in the inbox, so it scores them only when the persona's mail is
 the one the run read; `rejudge` refuses a feed captured before cards kept

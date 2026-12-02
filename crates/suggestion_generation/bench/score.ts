@@ -244,9 +244,10 @@ export function scoreRoutines(generation: Generation, marks: RoutineMark[], trut
 export function feedMail(generation: Generation, mail?: MailThreads) {
   const cards = generation.cards.filter((card) => card.state === 'proposed');
   const threads = (card: CardRow) => new Set(card.targets.filter((t) => t.entity_type === 'email_thread').map((t) => t.entity_id));
-  // What a card replies on: its draft's thread, else a reply's first item (the one it is about, maybe a channel message); the rest it cites are background.
+  // What a card replies on: its draft's thread, else, as the service reads a reply (`SuggestionService` waiting), its first email thread or
+  // channel message; the rest it cites are background.
   const replies = (card: CardRow) => {
-    const replied = card.targets.find((t) => t.role === 'draft') ?? (card.action === 'reply' ? card.targets[0] : undefined);
+    const replied = card.targets.find((t) => t.role === 'draft') ?? (card.action === 'reply' ? card.targets.find((t) => t.entity_type === 'email_thread' || t.entity_type === 'channel') : undefined);
     return new Set(replied?.entity_type === 'email_thread' ? [replied.entity_id] : []);
   };
   const sections = cards.flatMap((card) => (card.topic_key?.startsWith('area:') ? [card.topic_key] : []));
