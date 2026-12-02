@@ -262,8 +262,17 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   image's `node_modules` (a `bun.lock` that differs from the image's is
   adopted and committed, unless the agent changed `package.json` from the
   template's first commit; then the boot fails: new packages need a new
-  image), then execs `bun cli.ts run` (with muppet's `host/maintenance.ts`
-  preloaded when the runtime has it). Exit 0 (stop) and 75 (restart after a
+  image), lays the agent's library patches over them with the teammate's
+  `patches.ts` (`patches/` in its repo; one that doesn't apply leaves its
+  package unpatched; a boot that ran with a patch applied and stopped
+  unclean before it was healthy, last-good's code included, is followed by
+  one with every patch off, kept off until the head or the patches change,
+  so the rollback counts on only if that fails too: `agent-stopped` reads
+  `patches-boot` and writes `patches-failed`), then execs `bun cli.ts run`
+  with `NODE_PRESERVE_SYMLINKS=1`, so packages resolve through the overlay
+  (every child inherits it, Claude Code and MCP servers too), and muppet's
+  `host/maintenance.ts`, from the workspace's packages, is preloaded when
+  the runtime has it. Exit 0 (stop) and 75 (restart after a
   land) are not failures; 78 counts unless the boot was on last-good.
   `agent-stopped` (`ExecStopPost`) counts
   any other exit before the runtime wrote `~/agent/state/last-good` for that
@@ -772,11 +781,11 @@ existing credentials: no new pairing and no Claude login.
   `files/claude-wrapper` against a fake claude: no credential, a credential,
   an unreadable one and one without a token.
 - `nix build .#checks.x86_64-linux.macro-box-boot` runs
-  `files/test-start-agent.sh`: start-agent's lock adoption, rollback and
-  muppet API check (the code's `muppetApi` against the image's `apiLevel`),
-  its rewrite of a hostile `.git/config`, `commondir` and global config (a
-  boot that commits runs none of it), and agent-stopped's failure count,
-  against local git repositories.
+  `files/test-start-agent.sh`: start-agent's lock adoption, patches, rollback
+  and muppet API check (the code's `muppetApi` against the image's
+  `apiLevel`), its rewrite of a hostile `.git/config`, `commondir` and global
+  config (a boot that commits runs none of it), and agent-stopped's failure
+  count, against local git repositories.
 - `tests/runtime-bundles/run.sh [image]` boots a disposable Docker agent
   computer with synthetic input and exercises the systemd update
   transaction, bridge, rollback and recovery.
