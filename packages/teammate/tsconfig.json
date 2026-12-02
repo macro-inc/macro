@@ -22,9 +22,11 @@
     "cli.ts",
     "commands.ts",
     "behavior",
+    "capabilities",
     "eval",
     "skills",
-    "test"
+    "test",
+    ".migrations"
   ],
   "exclude": ["behavior/capabilities/dashboard/page"]
 }

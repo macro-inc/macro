@@ -57,8 +57,9 @@ function createHomeList() {
       );
       return showing.length === 1 ? previewed(showing[0].entity.id) : undefined;
     },
-    focusEntityRow: (entityId) =>
-      list.focus.set(rowKey(entityId), { reason: 'programmatic' }),
+    rowIdOf: (entityId) => rowKey(entityId),
+    list,
+    focusList: () => {},
   });
   const actionState = toEntityActionListState({
     controller: list,
@@ -85,6 +86,7 @@ function createHomeList() {
   const focusActionRow = (id: string) => {
     openRow.pin();
     list.focus.set(rowKey(id), { reason: 'pointer', force: true });
+    list.selection.setAnchor(rowKey(id));
   };
   const openId = () => openRow.openEntity()?.id;
   return {
@@ -116,6 +118,23 @@ describe('createHomeOpenRow', () => {
       expect(movesOnWithout(actionState, marked)).toBe(false);
       stayOnOpenEntity(actionState, marked);
       expect(list.focus.key()).toBe(rowKey('yew'));
+      dispose();
+    });
+  });
+
+  it('extends a Shift selection from the open row after another row is marked done', () => {
+    createRoot((dispose) => {
+      const { list, actionState, preview, focusActionRow } = createHomeList();
+
+      preview('yew');
+      focusActionRow('spruce');
+      stayOnOpenEntity(actionState, new Set(['spruce']));
+      expect(list.selection.anchor()).toBe(rowKey('yew'));
+
+      list.selection.extendRange(rowKey('teak'), true);
+      expect(list.selection.isSelected(rowKey('yew'))).toBe(true);
+      expect(list.selection.isSelected(rowKey('teak'))).toBe(true);
+      expect(list.selection.isSelected(rowKey('spruce'))).toBe(false);
       dispose();
     });
   });

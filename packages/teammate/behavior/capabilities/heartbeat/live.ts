@@ -40,7 +40,13 @@ import {
   scheduleFindings,
   watchFindings,
 } from './stuck.ts';
-import { type Beat, Cursor, mentionedIds, type Stale } from './tick.ts';
+import {
+  type Beat,
+  type Checked,
+  Cursor,
+  mentionedIds,
+  type Stale,
+} from './tick.ts';
 
 /** What the repository's adapters need: the heartbeat's context, the scheduler and Macro (from chat). */
 export type RepositoryNeeds = HeartbeatContext & {
@@ -87,11 +93,12 @@ export const repositoryOf = (context: RepositoryNeeds): Repository => {
   // parameter with a default (fixed in 7.1 nightlies); annotate until 7.1 ships.
   const git: Repository['git'] = async (
     args,
-    { cwd }: Parameters<Repository['git']>[1] = {}
+    { cwd, env }: Parameters<Repository['git']>[1] = {}
   ) =>
     context.shell.run(gitCommand(settings.git, cwd ?? config.root, args), {
       env: {
         ...(await context.environment()),
+        ...env,
         GIT_AUTHOR_NAME: config.identity.name,
         GIT_AUTHOR_EMAIL: config.identity.email,
         GIT_COMMITTER_NAME: config.identity.name,
@@ -116,6 +123,7 @@ export const repositoryOf = (context: RepositoryNeeds): Repository => {
     hold: (waitMs) => heartbeat.lock(heartbeat.paths.gitLock, waitMs),
     clock,
     log: (line) => log.event(logs.heartbeat, { line }),
+    trace: context.trace,
   };
 };
 
@@ -425,7 +433,7 @@ export const requestOf =
 export const beatOf = (
   context: Needs,
   wake: (prompt: string) => Promise<Woke>,
-  check: (prompt: string, stale: Stale) => Promise<Woke>
+  check: (prompt: string, stale: Stale) => Promise<Checked>
 ): Beat => {
   const { config, heartbeat, disk, clock, log, people } = context;
   const repository = repositoryOf(context);

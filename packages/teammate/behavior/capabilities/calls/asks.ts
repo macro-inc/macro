@@ -8,6 +8,7 @@
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
+import type { ModelChoice } from '../../agent/pi/models.ts';
 import type { Disk } from '../../context/disk.ts';
 import { fill } from '../../prompt/fill.ts';
 import { elapsed } from './config.ts';
@@ -19,7 +20,10 @@ import switchText from './switch.md' with { type: 'text' };
 import type { Ask, AskRow, Asks, NewAskRow, SwitchVerdict } from './types.ts';
 
 /** A quick model is enough: the answer is one JSON object, and anything unclear is a stay. */
-export const switchModel = 'claude-sonnet-5-5';
+export const switchModel: ModelChoice = {
+  provider: 'anthropic',
+  id: 'claude-sonnet-5-5',
+};
 /** An older message isn't asking now. */
 export const askMaxAgeMs = 30 * 60_000;
 const maxTopic = 2000;

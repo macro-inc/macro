@@ -16,6 +16,7 @@ import {
   searchOperatorPersonNames,
   searchOperatorSpans,
   searchQueryParts,
+  searchTypeToken,
   splitSearchTerms,
 } from './search-operators';
 
@@ -692,5 +693,30 @@ describe('searchOperatorPersonNames', () => {
     expect(searchOperatorPersonNames('assignee:ana tag:team offsite')).toEqual(
       []
     );
+  });
+});
+
+describe('searchTypeToken', () => {
+  it('names each Search type by the type: token that reads back as it', () => {
+    const types: SearchIndexId[] = [
+      'document-or-file',
+      'task',
+      'email',
+      'channels',
+      'calls',
+      'folders',
+      'agent',
+      'calendar',
+    ];
+    for (const type of types) {
+      const token = searchTypeToken(type);
+      expect(token).toBeDefined();
+      expect(searchOperatorIndexes(read(`${token} launch`))).toEqual([type]);
+    }
+    expect(searchTypeToken('document-or-file')).toBe('type:doc');
+    // Two of them read as alternatives, as typed search reads them.
+    expect(
+      searchOperatorIndexes(read('type:doc type:task launch')).sort()
+    ).toEqual(['document-or-file', 'task']);
   });
 });

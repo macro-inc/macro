@@ -10,8 +10,9 @@ import type {
   Line,
   Posted,
 } from '../../behavior/capabilities/chat/macro.ts';
+import { AlreadyAnswered } from '../../behavior/capabilities/chat/receipts.ts';
 import { mirror } from './mirror.ts';
-import { type Message, record, type WorldContext } from './state.ts';
+import { answered, type Message, record, type WorldContext } from './state.ts';
 
 const plain = ({ id, from, sender_id, at, text }: Message): Line => ({
   id,
@@ -28,6 +29,7 @@ const posted = (
   extra: { readonly root?: string; readonly to?: string } = {}
 ): Posted => {
   if (text.trim() === '') throw new Error('text: empty');
+  if (answered(world, channelId, extra.root)) throw new AlreadyAnswered();
   const messageId = world.id();
   record(world, { kind: 'posted', channelId, messageId, text, ...extra });
   return { channelId, messageId };

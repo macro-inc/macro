@@ -22,6 +22,7 @@ import {
 } from './capabilities/captcha/index.ts';
 import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
+import { gitCapabilities } from './capabilities/git/index.ts';
 import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
 import { limits, logs } from './capabilities/heartbeat/config.ts';
@@ -43,7 +44,8 @@ import { laterCapabilities } from './capabilities/later/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
 import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
 import { memoryCapabilities } from './capabilities/memory/index.ts';
-import type { PeopleClaude } from './capabilities/people/ask.ts';
+import { migrationsContext } from './capabilities/migrations/context.ts';
+import { migrationsCapabilities } from './capabilities/migrations/index.ts';
 import {
   type PeopleContext,
   peopleContext,
@@ -62,20 +64,31 @@ import {
   skillsCapabilities,
 } from './capabilities/skills/index.ts';
 import { catalogEntries } from './capabilities/skills/library.ts';
+import { telemetryContext } from './capabilities/telemetry/context.ts';
+import {
+  failuresAt,
+  telemetryOwner,
+} from './capabilities/telemetry/failures.ts';
+import { telemetryCapabilities } from './capabilities/telemetry/index.ts';
+import { dailyFile, rollupRules } from './capabilities/telemetry/rollup.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
+import type { Side } from './context/side.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
+import { diagnosisHandlers } from './events/handlers/diagnose.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
 import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
+import { migrationsHandlers } from './events/handlers/migrations.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
+import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 
@@ -90,8 +103,8 @@ const cleanStopFile = 'clean-stop.json';
 export const assistant = (
   base: Base,
   agent: Agent,
-  /** How areas other than the wake run Claude Code: as a wake does. */
-  claude: PeopleClaude,
+  /** How areas ask a model one question, outside a wake (`context/side.ts`). */
+  side: Side,
   /** The agent's own capabilities, from its repository (`context/own.ts`). */
   own: readonly Module[],
   /** Restarts the agent onto code that landed; none outside a supervisor. */
@@ -128,24 +141,29 @@ export const assistant = (
   // Other areas hand the heartbeat their snapshot sections and prune rules here.
   const heartbeat = heartbeatContext(base, {
     sections: [],
-    prune: [],
+    // Two weeks of failures and wakes, then one line a day each.
+    prune: rollupRules({
+      failures: failuresAt(base.state, base.join),
+      wakes: base.join(base.state.jobs, wakesDirectory),
+      daily: base.join(base.state.memory(telemetryOwner), dailyFile),
+      days: base.config.keep.detailDays,
+    }),
     restart,
   });
   // The one committer of what the library writes to the repository (jobs,
-  // sessions): batched and paced, under the same git lock as every commit.
+  // digests, each area's records; never the agent's own changes, which it
+  // commits with git's commit): batched and paced, under the same git lock
+  // as every commit.
   // Only the agent's own process asks it: a script's process ends too soon.
+  const repository = () =>
+    repositoryOf({
+      ...base,
+      ...heartbeat.decorations,
+      schedules: scheduled.decorations.schedules,
+      chat: chat.decorations.chat,
+    });
   const commits = committer({
-    commit: (message) =>
-      commit(
-        repositoryOf({
-          ...base,
-          ...heartbeat.decorations,
-          schedules: scheduled.decorations.schedules,
-          chat: chat.decorations.chat,
-        }),
-        message,
-        limits.commitLockWait
-      ),
+    commit: (message) => commit(repository(), message, limits.commitLockWait),
     clock: base.clock,
     // The log is where the committer reports; a line that can't be written
     // has nowhere else to go, and must not reject unobserved.
@@ -161,11 +179,12 @@ export const assistant = (
     heartbeat.decorations.heartbeat.lock,
     bootRecord
   );
-  const people = peopleContext(base, chat.decorations, claude);
+  const people = peopleContext(base, chat.decorations, side);
   const calls = callsContext(base, {
     chat: chat.decorations.chat,
     work: later.decorations.work,
     people: people.decorations.people,
+    side,
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);
@@ -173,6 +192,8 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const mailbox = mailboxContext(base);
+  // Answers to brain migrations are committed under the same git lock.
+  const migrations = migrationsContext(base, repository);
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
   const skills = skillsContext(base, {
@@ -186,14 +207,15 @@ export const assistant = (
       );
       return answer.outcome === 'solved' || answer.outcome === 'noChallenge';
     },
-    claude,
+    side,
     decide: chat.decorations.chat.decide,
     schedules: scheduled.decorations.schedules,
   });
+  const telemetry = telemetryContext(base);
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
-    .use(failureHandlers())
+    .use(failureHandlers({ version: packageJson.version }))
     .use(booted)
     .use(lifecycleHandlers(booted))
     .decorate({ commits })
@@ -222,8 +244,9 @@ export const assistant = (
     .use(peopleHandlers())
     .use(heartbeat)
     .use(heartbeatCapabilities)
+    .use(gitCapabilities)
     .use(selfCapabilities)
-    .use(heartbeatHandlers(scheduled))
+    .use(heartbeatHandlers(scheduled, heartbeat))
     .use(tools)
     .use(toolsCapabilities)
     .use(calls)
@@ -239,8 +262,21 @@ export const assistant = (
     .use(secretsHandlers(scheduled))
     .use(mailbox)
     .use(mailboxCapabilities)
+    .use(migrations)
+    .use(migrationsCapabilities)
+    .use(
+      migrationsHandlers(
+        scheduled,
+        booted,
+        migrations.sources.migrationsAvailable
+      )
+    )
     .use(skills)
     .use(skillsCapabilities)
+    .use(telemetry)
+    .use(telemetryCapabilities)
+    .use(telemetryHandlers(telemetry))
+    .use(diagnosisHandlers(telemetry))
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<
