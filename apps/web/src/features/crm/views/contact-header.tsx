@@ -10,6 +10,7 @@ import { useCrmContext } from '../context/crm-context';
 import type { CrmContact as CrmContactResponse } from '../core/contact';
 import { ContactCompanyField, ContactEmailField } from './contact-properties';
 import { ContactVisibilityButton } from './contact-visibility-button';
+import { ContactHeadingActions } from './record-actions';
 import { useSetContactNameMutation } from './use-crm';
 
 // Renames overwrite `crm_contacts.name`, which is already team-scoped —
@@ -109,6 +110,9 @@ export function ContactHeader(props: {
               }}
             />
           )}
+        </Show>
+        <Show when={props.contact}>
+          {(contact) => <ContactHeadingActions contact={contact()} />}
         </Show>
       </div>
       <Show when={props.contact}>

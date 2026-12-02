@@ -6,7 +6,9 @@ import CheckSquareIcon from '@icon/system/regular/check-square.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { Show } from 'solid-js';
+import { RecordHeadingButton } from '../components/record-heading-button';
 import { useCrmContext } from '../context/crm-context';
+import type { CrmContact } from '../core/contact';
 import type { CrmTaskRecord } from '../core/record';
 import { crmTaskComposerContext } from '../task-composer';
 import { CrmCopyLinkButton } from './copy-link-button';
@@ -16,23 +18,41 @@ import {
   useContactQuery,
 } from './use-crm';
 
-/** An island segment that opens a new email to these recipients. */
+/** Opens a new email to these recipients. */
 function EmailAction(props: {
   /** What the tooltip says the email is; the button itself reads Email. */
   label: string;
   recipients: string[];
-  disabled?: boolean;
   disabledReason?: string;
 }) {
   const crm = useCrmContext();
   return (
-    <HeaderActionButton
-      grouped
+    <RecordHeadingButton
       label={t('crmRecord.email')}
       tooltip={props.disabledReason ?? props.label}
-      disabled={props.disabled}
+      disabled={props.recipients.length === 0}
       onClick={() => crm.openEmailComposer(props.recipients)}
-      icon={<EnvelopeIcon class="size-3.5 shrink-0 pointer-events-none" />}
+      icon={<EnvelopeIcon class="size-3 mobile:size-4" />}
+    />
+  );
+}
+
+/**
+ * A new task about the record, its Companies (and for a person, Contacts)
+ * property filled in as the record's Tasks section does.
+ */
+function TaskAction(props: { record: CrmTaskRecord }) {
+  const crm = useCrmContext();
+  return (
+    <RecordHeadingButton
+      label={t('crmRecord.task')}
+      tooltip={t('crmRecord.addTask')}
+      onClick={() =>
+        crm.openTaskComposer({
+          composerContext: crmTaskComposerContext(props.record),
+        })
+      }
+      icon={<CheckSquareIcon class="size-3 mobile:size-4" />}
     />
   );
 }
@@ -52,46 +72,15 @@ function AskMacroAction(props: { onClick: () => void; disabled?: boolean }) {
 }
 
 /**
- * A new task about the record, its Companies (and for a person, Contacts)
- * property filled in as the record's Tasks section does.
+ * Beside a company's name: email its team (the people on its first Team page
+ * with an address) and add a task about it.
  */
-function TaskAction(props: {
-  record: () => CrmTaskRecord | undefined;
-  disabled?: boolean;
-}) {
-  const crm = useCrmContext();
-  return (
-    <HeaderActionButton
-      grouped
-      label={t('crmRecord.task')}
-      tooltip={t('crmRecord.addTask')}
-      disabled={props.disabled}
-      onClick={() => {
-        const record = props.record();
-        if (!record) return;
-        crm.openTaskComposer({
-          composerContext: crmTaskComposerContext(record),
-        });
-      }}
-      icon={<CheckSquareIcon class="size-3.5 shrink-0 pointer-events-none" />}
-    />
-  );
-}
-
-/**
- * A company's top-bar actions: email its team, add a task, ask Macro about it,
- * and share it to a channel or a DM. People are added from the Team section.
- */
-export function CompanyRecordActions(props: { companyId: string }) {
-  const crm = useCrmContext();
-  const { company: read } = useCompanyQuery(() => props.companyId);
-  const company = (): CrmCompanyEntity | undefined => read();
-  const contacts = useCompanyContactsQuery(() => {
-    const current = company();
-    return current
-      ? { companyId: current.id, archived: false, search: '' }
-      : undefined;
-  });
+export function CompanyHeadingActions(props: { company: CrmCompanyEntity }) {
+  const contacts = useCompanyContactsQuery(() => ({
+    companyId: props.company.id,
+    archived: false,
+    search: '',
+  }));
   const recipients = () => [
     ...new Set(
       contacts.contacts
@@ -99,6 +88,51 @@ export function CompanyRecordActions(props: { companyId: string }) {
         .filter((email) => email.length > 0)
     ),
   ];
+  return (
+    <>
+      <EmailAction
+        label={t('crmRecord.emailTeam')}
+        recipients={recipients()}
+        disabledReason={
+          !contacts.isPending && recipients().length === 0
+            ? t('crmRecord.noContactsToEmail')
+            : undefined
+        }
+      />
+      <TaskAction record={{ type: 'company', id: props.company.id }} />
+    </>
+  );
+}
+
+/** Beside a person's name: email them and add a task about them. */
+export function ContactHeadingActions(props: { contact: CrmContact }) {
+  const email = () => props.contact.email?.trim() || undefined;
+  return (
+    <>
+      <EmailAction
+        label={t('crmRecord.email')}
+        recipients={email() ? [email() as string] : []}
+        disabledReason={email() ? undefined : t('crmRecord.noEmailAddress')}
+      />
+      <TaskAction
+        record={{
+          type: 'contact',
+          id: props.contact.id,
+          companyId: props.contact.companyId ?? undefined,
+        }}
+      />
+    </>
+  );
+}
+
+/**
+ * A company's top-bar actions: ask Macro about it, and share it to a channel
+ * or a DM. Email and Task sit beside its name; people are added from Team.
+ */
+export function CompanyRecordActions(props: { companyId: string }) {
+  const crm = useCrmContext();
+  const { company: read } = useCompanyQuery(() => props.companyId);
+  const company = (): CrmCompanyEntity | undefined => read();
   const name = () => {
     const current = company();
     return current?.name || current?.domains[0]?.domain || '';
@@ -106,27 +140,6 @@ export function CompanyRecordActions(props: { companyId: string }) {
 
   return (
     <>
-      <HeaderActionGroup label={t('crmRecord.emailTeam')}>
-        <EmailAction
-          label={t('crmRecord.emailTeam')}
-          recipients={recipients()}
-          disabled={!company() || recipients().length === 0}
-          disabledReason={
-            company() && !contacts.isPending && recipients().length === 0
-              ? t('crmRecord.noContactsToEmail')
-              : undefined
-          }
-        />
-      </HeaderActionGroup>
-      <HeaderActionGroup label={t('crmRecord.addTask')}>
-        <TaskAction
-          disabled={!company()}
-          record={() => {
-            const current = company();
-            return current ? { type: 'company', id: current.id } : undefined;
-          }}
-        />
-      </HeaderActionGroup>
       <HeaderActionGroup label={t('entityActions.askMacro')}>
         <AskMacroAction
           disabled={!company()}
@@ -156,43 +169,17 @@ export function CompanyRecordActions(props: { companyId: string }) {
 }
 
 /**
- * A person's top-bar actions: email them, add a task, ask Macro about them,
- * and share them to a channel or a DM.
+ * A person's top-bar actions: ask Macro about them, and share them to a
+ * channel or a DM. Email and Task sit beside their name.
  */
 export function ContactRecordActions(props: { contactId: string }) {
   const crm = useCrmContext();
   const query = useContactQuery(() => props.contactId);
   const contact = () => (query.isSuccess ? query.data : undefined);
-  const email = () => contact()?.email?.trim() || undefined;
   const name = () => contact()?.name || contact()?.email || '';
-  const noEmailReason = () =>
-    contact() && !email() ? t('crmRecord.noEmailAddress') : undefined;
 
   return (
     <>
-      <HeaderActionGroup label={t('crmRecord.email')}>
-        <EmailAction
-          label={t('crmRecord.email')}
-          recipients={email() ? [email() as string] : []}
-          disabled={!email()}
-          disabledReason={noEmailReason()}
-        />
-      </HeaderActionGroup>
-      <HeaderActionGroup label={t('crmRecord.addTask')}>
-        <TaskAction
-          disabled={!contact()}
-          record={() => {
-            const current = contact();
-            return current
-              ? {
-                  type: 'contact',
-                  id: current.id,
-                  companyId: current.companyId ?? undefined,
-                }
-              : undefined;
-          }}
-        />
-      </HeaderActionGroup>
       <HeaderActionGroup label={t('entityActions.askMacro')}>
         <AskMacroAction
           disabled={!contact()}

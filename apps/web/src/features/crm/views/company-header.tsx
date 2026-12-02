@@ -13,6 +13,7 @@ import { createEffect, createSignal, onMount, Show } from 'solid-js';
 import { AddToPipeline } from '../add-to-pipeline';
 import { CompanyDomainField } from './company-domain-field';
 import { CompanyVisibilityButton } from './company-visibility-button';
+import { CompanyHeadingActions } from './record-actions';
 import { useSetCompanyNameMutation } from './use-crm';
 
 function Description(props: { text: string }) {
@@ -108,6 +109,9 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
               }}
             />
           )}
+        </Show>
+        <Show when={props.company}>
+          {(company) => <CompanyHeadingActions company={company()} />}
         </Show>
       </div>
       <Show when={props.company}>
