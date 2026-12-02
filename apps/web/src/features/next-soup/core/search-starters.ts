@@ -438,8 +438,13 @@ export function searchStarterLabel(
     return t('searchOperators.after', { date: set.value });
   if (set.name === 'before')
     return t('searchOperators.before', { date: set.value });
-  // A status or priority reads as words: `in_progress` is "in progress".
-  if (starter !== 'date') return set.value.replaceAll('_', ' ');
+  // A status or priority the search names reads as its name, in words
+  // (`in_progress` and `in progress` are "In progress"); another as typed.
+  if (starter !== 'date') {
+    const named = set.value.toLowerCase().replaceAll(' ', '_');
+    const key = VALUE_KEYS[named];
+    return key ? t(key) : set.value.replaceAll('_', ' ');
+  }
   return `${set.name}:${set.value}`;
 }
 
@@ -455,6 +460,21 @@ const STARTER_KEYS: Record<SearchStarter, TranslationKey> = {
   priority: 'searchOperators.starterPriority',
   inbox: 'searchOperators.starterInbox',
   in: 'searchOperators.starterIn',
+};
+
+const VALUE_KEYS: Partial<Record<string, TranslationKey>> = {
+  not_started: 'searchOperators.statusNotStarted',
+  in_progress: 'searchOperators.statusInProgress',
+  in_review: 'searchOperators.statusInReview',
+  completed: 'searchOperators.statusCompleted',
+  canceled: 'searchOperators.statusCanceled',
+  missed: 'searchOperators.statusMissed',
+  attended: 'searchOperators.statusAttended',
+  unattended: 'searchOperators.statusUnattended',
+  urgent: 'searchOperators.priorityUrgent',
+  high: 'searchOperators.priorityHigh',
+  medium: 'searchOperators.priorityMedium',
+  low: 'searchOperators.priorityLow',
 };
 
 const TYPE_KEYS: Record<SearchOperatorType, TranslationKey> = {

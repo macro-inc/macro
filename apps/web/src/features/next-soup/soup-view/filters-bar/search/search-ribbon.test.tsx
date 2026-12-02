@@ -129,3 +129,14 @@ it('picks a date span from Date’s menu, and picks it off again', async () => {
   await pickSpan(await screen.findByRole('button', { name: 'Last 7 days' }));
   await waitFor(() => expect(text()).toBe('type:email '));
 });
+
+it('replaces a date that isn’t one of the menu’s spans with the span picked', async () => {
+  const { text } = renderRibbon('type:email older_than:7d');
+  const trigger = screen.getByRole('button', { name: 'older_than:7d' });
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: 'Enter' });
+  const span = await screen.findByRole('menuitem', { name: /Last 7 days/ });
+  span.focus();
+  fireEvent.keyDown(span, { key: 'Enter' });
+  await waitFor(() => expect(text()).toBe('type:email newer_than:7d '));
+});

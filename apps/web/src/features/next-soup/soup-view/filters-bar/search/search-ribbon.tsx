@@ -199,10 +199,15 @@ function FilterLabel(props: { label: string; set: boolean }) {
 /** Date's spans, written as `newer_than:`; the span set picks it off. */
 function DateFilter(props: { label: string; set: boolean }) {
   const soup = useSoupView();
-  const span = () =>
-    searchStarterValues(soup.searchText(), 'date', soup.searchBindings())
-      .at(-1)
-      ?.value.toLowerCase();
+  // Only a `newer_than:` is one of the menu's spans: `older_than:7d` isn't.
+  const span = () => {
+    const set = searchStarterValues(
+      soup.searchText(),
+      'date',
+      soup.searchBindings()
+    ).at(-1);
+    return set?.name === 'newer_than' ? set.value.toLowerCase() : undefined;
+  };
   const pick = (value: string) =>
     soup.setSearchText(
       replaceSearchOperator(

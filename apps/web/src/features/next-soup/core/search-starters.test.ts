@@ -214,11 +214,18 @@ describe('the ribbon’s starters', () => {
     expect(searchStarterApplies('type:call', 'status')).toBe(true);
   });
 
-  it('labels a person as You and a status in words', () => {
+  it('labels a person as You and a status by its name', () => {
     const label = (text: string, starter: 'assignee' | 'status') =>
       searchStarterLabel(starter, searchStarterValues(text, starter));
     expect(label('assignee:me', 'assignee')).toBe('searchOperators.you');
-    expect(label('status:in_progress', 'status')).toBe('in progress');
+    expect(label('status:in_progress', 'status')).toBe(
+      'searchOperators.statusInProgress'
+    );
+    expect(label('type:task status:In progress', 'status')).toBe(
+      'searchOperators.statusInProgress'
+    );
+    // A status the search reads by another word stays as typed.
+    expect(label('status:open', 'status')).toBe('open');
     expect(label('launch', 'status')).toBe('searchOperators.starterStatus');
   });
 });
