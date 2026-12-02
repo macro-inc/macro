@@ -48,12 +48,12 @@ const read = ['xclip', '-selection', 'clipboard', '-o'];
 export const xClipboard = ({
   shell,
   clock,
-  ready = async () => undefined,
+  ready,
 }: {
   readonly shell: Pick<Shell, 'start' | 'run'>;
   readonly clock: Pick<Clock, 'sleep'>;
   /** Waits for the display, which may still be starting (see desktop-ready.ts). */
-  readonly ready?: () => Promise<unknown>;
+  readonly ready: () => Promise<void>;
 }): Clipboard => ({
   put: async (value, ttlMs) => {
     await ready();
