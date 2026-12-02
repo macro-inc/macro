@@ -49,7 +49,7 @@ function MentionedImage(props: { mention: DocumentMentionRef }) {
 
   return (
     <Show when={shown()}>
-      <div class="mt-2 max-w-md">
+      <div class="mt-2 min-w-0 max-w-full">
         <ImageDocumentCard
           documentId={props.mention.documentId}
           fileName={fileName()}

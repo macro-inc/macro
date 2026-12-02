@@ -45,6 +45,17 @@ async function height(page: Page, section: string): Promise<number> {
   return box.height;
 }
 
+/** How far the section's widest box reaches past its right edge, in px. */
+const overflow = (page: Page, section: string) =>
+  page.locator(`[data-section="${section}"]`).evaluate((root) => {
+    const edge = root.getBoundingClientRect().right;
+    let right = edge;
+    for (const each of root.querySelectorAll('*')) {
+      right = Math.max(right, each.getBoundingClientRect().right);
+    }
+    return right - edge;
+  });
+
 const loadedImages = (page: Page, section: string) =>
   page
     .locator(`[data-section="${section}"] img`)
@@ -97,6 +108,8 @@ for (const width of [1300, 390]) {
 
       expect(await height(page, 'unsized-image')).toBe(single);
       expect(await height(page, 'unsized-gallery')).toBe(gallery);
+      expect(await overflow(page, 'unsized-image')).toBe(0);
+      expect(await overflow(page, 'unsized-gallery')).toBe(0);
     });
 
     test('videos keep their height when their metadata loads', async ({
@@ -120,6 +133,8 @@ for (const width of [1300, 390]) {
 
       expect(await height(page, 'unsized-video')).toBe(unsized);
       expect(await height(page, 'sized-video')).toBe(sized);
+      expect(await overflow(page, 'unsized-video')).toBe(0);
+      expect(await overflow(page, 'sized-video')).toBe(0);
       // A video stored with its size takes that shape; 640x360 is 16:9.
       const frame = await page
         .locator('[data-section="sized-video"] video')
@@ -155,6 +170,7 @@ for (const width of [1300, 390]) {
       await files.release('photo-1200x800.png');
       await expect.poll(() => loadedImages(page, 'mentioned-image')).toBe(1);
       expect(await height(page, 'mentioned-image'), 'image').toBe(before);
+      expect(await overflow(page, 'mentioned-image')).toBe(0);
     });
   });
 }

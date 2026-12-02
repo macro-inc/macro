@@ -40,15 +40,15 @@ export function ImageDocumentPreviewStatus(props: {
 }
 
 /**
- * The card's preview area. It keeps one size whether it shows the pending
+ * The card's preview area. It keeps one height whether it shows the pending
  * status or the image, and the image is contained in it, so loading never
- * changes the card's height (or its width, which would rewrap a row of
- * cards).
+ * changes the card's height. The card's width is its own, not its image's,
+ * so a row of cards never rewraps either.
  */
 function ImageDocumentPreviewFrame(props: ParentProps) {
   return (
     <div
-      class="flex h-64 w-112 max-w-full items-center justify-center bg-surface"
+      class="flex h-64 w-full items-center justify-center bg-surface"
       data-image-document-preview
     >
       {props.children}
@@ -86,7 +86,7 @@ export function ImageDocumentCard(props: {
     <button
       type="button"
       aria-label={`Open ${props.fileName} in a new split`}
-      class="block w-fit max-w-full overflow-hidden rounded-xl border border-edge-muted text-left hover:border-accent hover-transition-border focus-visible:outline-2 focus-visible:outline-accent"
+      class="block w-112 max-w-full overflow-hidden rounded-xl border border-edge-muted text-left hover:border-accent hover-transition-border focus-visible:outline-2 focus-visible:outline-accent"
       {...open}
     >
       <ImageDocumentCardHeader fileName={props.fileName} />
