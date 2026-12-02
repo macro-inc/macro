@@ -25,6 +25,7 @@ import {
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
+import { showImage } from '../../content.ts';
 import type { Guard } from '../../guard.ts';
 import type { Trace } from '../../trace.ts';
 import { wakeHeader } from '../../wake.ts';
@@ -428,6 +429,35 @@ test('a script runs in the parent with the wake id', async () => {
     kind: 'done',
     reply: 'got {"kind":"succeeded","output":42,"logs":""}',
   });
+});
+
+test("an image a script shows reaches the model as the tool result's image content", async () => {
+  const { agent, faux } = await rig();
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+  let seen: ToolResultMessage | undefined;
+  faux.setResponses([
+    fauxAssistantMessage(
+      fauxToolCall('RunCapabilityScript', {
+        source: 'export const main = () => image',
+      }),
+      { stopReason: 'toolUse' }
+    ),
+    (context) => {
+      seen = toolResult(context.messages);
+      return fauxAssistantMessage('looked');
+    },
+  ]);
+  expect(
+    await agent.wake(wake(async () => showImage('image/png', png)))
+  ).toEqual({ kind: 'done', reply: 'looked' });
+  expect(seen?.isError).toBe(false);
+  expect(seen?.content).toEqual([
+    {
+      type: 'text',
+      text: '{"kind":"succeeded","output":{"image":1},"logs":""}',
+    },
+    { type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
+  ]);
 });
 
 test('bash runs in the tool host, in the wake directory', async () => {
