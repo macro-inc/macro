@@ -559,6 +559,10 @@ again on unmute, no notice when the owner did not ask, no pill when the call
 isn't recorded) have a backend-free desktop/phone regression over a scripted
 call service, light and dark:
 `bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`.
+The owner stopping a call's recording (the More menu item on desktop, the
+button beside the Recording pill on phones, the confirm, a failed stop, and the
+pill saying Recording stopped then leaving for everyone) runs in the full call
+host: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts`.
 
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the
