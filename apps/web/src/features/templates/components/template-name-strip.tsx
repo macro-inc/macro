@@ -29,23 +29,23 @@ export function TemplateNameStrip(props: {
     <Show when={props.mode() !== null}>
       <div class="flex min-w-0 flex-1 items-center gap-3 mobile:flex-wrap">
         <div class="flex min-w-0 flex-1 items-center gap-2">
-          {/* Accent ink on its theme tint identifies templates without a new entity color. */}
+          {/* Template identity stays neutral; the accent is reserved for editing state. */}
           <span
             aria-hidden="true"
-            class="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-bg"
+            class="grid size-8 shrink-0 place-items-center rounded-lg bg-ink/10"
           >
-            <LayoutIcon class="size-4 text-accent" />
+            <LayoutIcon class="size-4 text-ink" />
           </span>
           <Input
             variant="bare"
             maxLength={120}
-            size={Math.max(1, props.name().length || placeholder().length)}
+            size="md"
             ref={(input) =>
               onElementConnect(input, () => {
                 if (props.mode() === 'new') input.focus();
               })
             }
-            class="ph-no-capture field-sizing-content w-auto max-w-full min-w-24 truncate rounded-none border-b px-0 text-base placeholder:text-base font-semibold hover:border-b-edge-muted focus:border-b-accent"
+            class="ph-no-capture flex-1 min-w-0 w-full truncate rounded-none border-b border-b-edge-muted px-0 text-base placeholder:text-base font-semibold focus:border-b-accent"
             aria-label={props.labels?.name ?? t('create.taskTemplateName')}
             placeholder={placeholder()}
             autocomplete="off"

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { Property } from '../types';
 
 const calendarPreferences = vi.hoisted(() => ({ timeFormat: '12-hour' }));
@@ -17,6 +18,7 @@ import {
   removeTime,
   rescheduledStartDue,
   startDueOf,
+  withStartDateBeforeDue,
 } from './start-due';
 
 const NOW = new Date(2026, 10, 20);
@@ -877,4 +879,26 @@ describe('rescheduledStartDue', () => {
       ).map((end) => end.field)
     ).toEqual(['start', 'due']);
   });
+});
+
+it('offers exactly one Start before Due when the selected controls already include Start', () => {
+  const start = { propertyDefinitionId: SYSTEM_PROPERTY_IDS.START_DATE };
+  const due = { propertyDefinitionId: SYSTEM_PROPERTY_IDS.DUE_DATE };
+  const other = { propertyDefinitionId: 'other' };
+  expect(withStartDateBeforeDue([start, other, due], start)).toEqual([
+    other,
+    start,
+    due,
+  ]);
+  expect(withStartDateBeforeDue([other, start, due, start], start)).toEqual([
+    other,
+    start,
+    due,
+  ]);
+  expect(withStartDateBeforeDue([other, due], start)).toEqual([
+    other,
+    start,
+    due,
+  ]);
+  expect(withStartDateBeforeDue([other], start)).toEqual([other]);
 });

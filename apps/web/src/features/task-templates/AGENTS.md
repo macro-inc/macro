@@ -35,6 +35,7 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - Include host-controlled fields in template defaults and pins without duplicating their controls.
 - Inject `TASK_TEMPLATE_CONTEXTUAL_PROPERTY_IDS` from the composer boundary; keep pure template functions independent of system identifiers.
 - Wait for property definitions before applying, editing, or saving templates; apply only definitions available to the viewer.
+- Defer Edit/New dialog mounting until picker dismissal finishes; disable these actions while definitions are unavailable.
 - Unwrap reactive query defaults before decoding templates into cloneable draft values.
 - Preserve settings for unavailable fields when editing a template.
 - Keep No template as the default, and retain the selected template across Create More.
@@ -43,8 +44,8 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - Open New template and Edit in their own dialog; preserve the task snapshot and recreate the editor handle when returning to the task composer.
 - Confirm dirty Close, Cancel, Escape, and outside interaction before returning to the unchanged task draft; save only the template, then return with it applied.
 - Preserve existing task title, prose, and attachments after saving a template; fill title and description only when blank.
-- Put the shared template identity strip in the header and danger-ghost Delete template at the footer's left, with Cancel/Save together on the right without wrapping.
-- Use the shared name Input with maxlength 120, matched text/placeholder sizing, and a hover/focus underline rather than a ring; focus only new names.
+- Put Delete template beside the header actions, using the shared secondary text control on desktop and trash icon on phones; keep its confirmation and footer Cancel/Save.
+- Use the wide shared name Input with maxlength 120, matched text/placeholder sizing, and a persistent bottom border rather than a ring; focus only new names.
 - Put the existing Share with team switch beside the inline name, disabled for immutable ownership while editing; omit ownership menus and editor avatars.
 - Stack visibility below the icon-tile and inline-name row on phones; keep the task-title editor independent.
 - Keep attachments and Create More hidden in template mode.

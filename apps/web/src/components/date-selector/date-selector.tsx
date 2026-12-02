@@ -18,6 +18,7 @@ export type DateSelectorOption<T> = {
   value: T;
   displayText: string;
   secondaryText?: string;
+  group?: string;
 };
 export type DateSelectorProps<T> = {
   options: readonly DateSelectorOption<T>[];
@@ -187,14 +188,14 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
       </div>
       <Show when={props.showOptions !== false}>
         <div
-          class="flex min-h-0 flex-1 p-1.5"
+          class="flex min-h-0 flex-1 flex-col p-1.5"
+          id={listId}
+          role="listbox"
+          aria-label={props.placeholder}
           onPointerDown={keepSearchFocus}
           onMouseDown={keepSearchFocus}
         >
           <div
-            id={listId}
-            role="listbox"
-            aria-label={props.placeholder}
             class={cn(
               'min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-hidden',
               !props.fillHeight && 'max-h-50'
@@ -222,57 +223,79 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
             >
               <For each={options()}>
                 {(option, index) => (
-                  <div
-                    role="option"
-                    id={`${listId}-${index()}`}
-                    aria-selected={isCurrent(option.value)}
-                    data-date-index={index()}
-                    class={rowClass(index())}
-                    onClick={() => select(option.value)}
-                    onMouseEnter={() => hover(index())}
-                  >
-                    <p class="min-w-0 flex-1 truncate">{option.displayText}</p>
-                    <span class="shrink-0 text-xs text-ink-muted">
-                      {option.secondaryText}
-                    </span>
-                    <SingleSelectCheck active={isCurrent(option.value)} />
-                  </div>
+                  <>
+                    <Show
+                      when={
+                        option.group &&
+                        option.group !== options()[index() - 1]?.group
+                      }
+                    >
+                      <p
+                        role="presentation"
+                        class="px-2 pt-2 pb-1 text-xs text-ink-muted"
+                      >
+                        {option.group}
+                      </p>
+                    </Show>
+                    <div
+                      role="option"
+                      id={`${listId}-${index()}`}
+                      aria-selected={isCurrent(option.value)}
+                      data-date-index={index()}
+                      aria-label={
+                        option.group
+                          ? `${option.group}: ${option.displayText}`
+                          : option.displayText
+                      }
+                      class={rowClass(index())}
+                      onClick={() => select(option.value)}
+                      onMouseEnter={() => hover(index())}
+                    >
+                      <p class="min-w-0 flex-1 truncate">
+                        {option.displayText}
+                      </p>
+                      <span class="shrink-0 text-xs text-ink-muted">
+                        {option.secondaryText}
+                      </span>
+                      <SingleSelectCheck active={isCurrent(option.value)} />
+                    </div>
+                  </>
                 )}
               </For>
             </Show>
-            <div class="border-t border-edge-muted mt-1 pt-1">
+          </div>
+          <div class="shrink-0 border-t border-edge-muted mt-1 pt-1">
+            <div
+              role="option"
+              id={`${listId}-${calendarIndex()}`}
+              aria-selected={false}
+              data-date-index={calendarIndex()}
+              class={rowClass(calendarIndex())}
+              onClick={() => props.onCustomDate()}
+              onMouseEnter={() => hover(calendarIndex())}
+            >
+              <p class="min-w-0 flex-1 truncate">
+                {props.labels?.customDate ?? t('taskDates.customDate')}
+              </p>
+              <span class="shrink-0 text-xs text-ink-muted">
+                {props.labels?.calendarHint ?? t('taskDates.calendarHint')}
+              </span>
+            </div>
+            <Show when={props.hasClear}>
               <div
                 role="option"
-                id={`${listId}-${calendarIndex()}`}
+                id={`${listId}-${clearIndex()}`}
                 aria-selected={false}
-                data-date-index={calendarIndex()}
-                class={rowClass(calendarIndex())}
-                onClick={() => props.onCustomDate()}
-                onMouseEnter={() => hover(calendarIndex())}
+                data-date-index={clearIndex()}
+                class={rowClass(clearIndex())}
+                onClick={() => clear()}
+                onMouseEnter={() => hover(clearIndex())}
               >
-                <p class="min-w-0 flex-1 truncate">
-                  {props.labels?.customDate ?? t('taskDates.customDate')}
+                <p class="truncate text-ink-muted">
+                  {props.labels?.clearDate ?? t('taskDates.clearDate')}
                 </p>
-                <span class="shrink-0 text-xs text-ink-muted">
-                  {props.labels?.calendarHint ?? t('taskDates.calendarHint')}
-                </span>
               </div>
-              <Show when={props.hasClear}>
-                <div
-                  role="option"
-                  id={`${listId}-${clearIndex()}`}
-                  aria-selected={false}
-                  data-date-index={clearIndex()}
-                  class={rowClass(clearIndex())}
-                  onClick={() => clear()}
-                  onMouseEnter={() => hover(clearIndex())}
-                >
-                  <p class="truncate text-ink-muted">
-                    {props.labels?.clearDate ?? t('taskDates.clearDate')}
-                  </p>
-                </div>
-              </Show>
-            </div>
+            </Show>
           </div>
         </div>
       </Show>

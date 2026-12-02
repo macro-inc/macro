@@ -9,6 +9,7 @@ import { fixedTemplateDate, resolveTemplateDates } from '../../core/dates';
 import {
   createTemplateDateSearch,
   type TemplateDateAnchor,
+  templateDateCompactLabel,
   templateDateResolvedLabel,
   templateDateRuleLabel,
 } from '../../primitives/date-search';
@@ -57,7 +58,18 @@ export function TemplateDateEditorBody(
     if (!rule) return undefined;
     return {
       value: rule,
-      displayText: templateDateRuleLabel(rule, anchorKind(), timeZone),
+      displayText:
+        rule.type === 'relative' && anchorKind() === 'today'
+          ? templateDateCompactLabel(rule, 'today')
+          : templateDateRuleLabel(rule, anchorKind(), timeZone),
+      group:
+        rule.type === 'fixed'
+          ? t('create.templateFixedDate')
+          : t(
+              anchorKind() === 'start'
+                ? 'create.templateRelativeToStart'
+                : 'create.templateRelativeToUseDay'
+            ),
       secondaryText:
         rule?.type === 'relative'
           ? templateDateResolvedLabel(rule, anchor(), timeZone)

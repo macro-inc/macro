@@ -21,7 +21,11 @@ import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { InlineTagsPill } from '@property/tags';
 import type { Property as PropertyType } from '@property/types';
 import { isDateProperty } from '@property/utils';
-import { type DateField, dateFieldOf } from '@property/utils/start-due';
+import {
+  type DateField,
+  dateFieldOf,
+  withStartDateBeforeDue,
+} from '@property/utils/start-due';
 import { Key } from '@solid-primitives/keyed';
 import { Button, EntityComposer, Scroll, ToggleSwitch, Tooltip } from '@ui';
 import {
@@ -307,12 +311,7 @@ function Properties(props: { class?: string }) {
     const shown = composer.properties();
     const start = draftDate(SYSTEM_PROPERTY_IDS.START_DATE);
     if (!startDateEnabled() || !start) return shown;
-    const due = shown.findIndex(
-      (property) =>
-        property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DUE_DATE
-    );
-    if (due < 0) return shown;
-    return [...shown.slice(0, due), start, ...shown.slice(due)];
+    return withStartDateBeforeDue(shown, start);
   };
   const shownPills = () => {
     const values = pills();

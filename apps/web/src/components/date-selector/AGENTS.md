@@ -20,6 +20,8 @@ Source-agnostic date/rule choices shared by property dates and entity-template d
 - Keep keyboard events scoped to the active selector; do not consume another field's typing.
 - Use `closeOnSelect={false}` for sheets that commit on Done, while retaining Escape cancellation.
 - Use `fillHeight` for a sized sheet; keep the list's own scrolling.
+- Keep Custom date and Clear date pinned outside the scrolling choices, while retaining their keyboard indices.
+- Render source-supplied group labels for relative and fixed choices; keep parsing and rule semantics in callers.
 - Keep the complete property-date suggestion list and its delayed focus in the property wrapper.
 
 ## Checks

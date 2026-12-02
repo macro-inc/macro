@@ -229,7 +229,7 @@ export function ProjectTemplateControls(props: {
       select: () => select(template),
       edit: template.canManage ? () => edit(template) : undefined,
     })),
-    loading: source.loading(),
+    loading: source.loading() || props.definitions.loading(),
     error: source.error(),
     hasMore: source.hasMore(),
     loadingMore: source.loadingMore(),

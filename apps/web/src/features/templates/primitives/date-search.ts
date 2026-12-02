@@ -37,7 +37,7 @@ export function templateDateRuleLabel(
     return t(
       anchor === 'start'
         ? 'create.templateSameDayAsStart'
-        : 'create.templateApplyDate'
+        : 'create.templateSameDayAsUse'
     );
   const weeks = rule.days % 7 === 0;
   const count = Math.abs(weeks ? rule.days / 7 : rule.days);
@@ -71,6 +71,44 @@ export function templateDateRuleLabel(
   );
 }
 
+export function templateDateCompactLabel(
+  rule: TemplateDate,
+  anchor: TemplateDateAnchor
+): string {
+  if (rule.type !== 'relative') return '';
+  const weeks = rule.days !== 0 && rule.days % 7 === 0;
+  const count = Math.abs(weeks ? rule.days / 7 : rule.days);
+  if (anchor === 'start') {
+    if (weeks)
+      return t(
+        rule.days < 0
+          ? 'create.templateStartMinusWeeks'
+          : 'create.templateStartPlusWeeks',
+        { count }
+      );
+    return t(
+      rule.days < 0
+        ? 'create.templateStartMinusDays'
+        : 'create.templateStartPlusDays',
+      { count }
+    );
+  }
+  if (rule.days === 0) return t('create.templateSameDay');
+  if (rule.days === 1) return t('create.templateDayAfter');
+  if (rule.days === -1) return t('create.templateDayBefore');
+  if (weeks)
+    return t(
+      rule.days < 0
+        ? 'create.templateBeforeWeeks'
+        : 'create.templateAfterWeeks',
+      { count }
+    );
+  return t(
+    rule.days < 0 ? 'create.templateBeforeDays' : 'create.templateAfterDays',
+    { count }
+  );
+}
+
 export function createTemplateDateSearch(options: {
   query: Accessor<string>;
   anchor: Accessor<Date>;
@@ -84,11 +122,22 @@ export function createTemplateDateSearch(options: {
       options.timeZone
     ).map((value) => ({
       value,
-      displayText: templateDateRuleLabel(
-        value,
-        options.anchorKind(),
-        options.timeZone
-      ),
+      displayText:
+        value.type === 'relative' && options.anchorKind() === 'today'
+          ? templateDateCompactLabel(value, 'today')
+          : templateDateRuleLabel(
+              value,
+              options.anchorKind(),
+              options.timeZone
+            ),
+      group:
+        value.type === 'fixed'
+          ? t('create.templateFixedDate')
+          : t(
+              options.anchorKind() === 'start'
+                ? 'create.templateRelativeToStart'
+                : 'create.templateRelativeToUseDay'
+            ),
       secondaryText:
         value.type === 'fixed'
           ? t('create.templateFixedDate')

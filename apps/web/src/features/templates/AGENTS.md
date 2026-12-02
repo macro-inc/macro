@@ -7,7 +7,7 @@ Reusable task and project template presentation and calendar-date rules. Feature
 ## Start here
 
 - `components/template-picker.tsx`: searchable desktop choices and touch picker sheets, extracted from task templates.
-- `components/template-name-strip.tsx`: accent-tinted layout-icon tile, 120-character inline name with hover/focus underline, and immutable team-sharing toggle; omit ownership menus and avatars.
+- `components/template-name-strip.tsx`: neutral layout-icon tile, wide 120-character name with a persistent underline, and immutable team-sharing toggle; omit ownership menus and avatars.
 - `core/dates.ts`: fixed calendar labels and whole-day offset arithmetic in the user's time zone.
 - `core/contents.ts`: shared blank-field application and reusable field capture, extracted from task templates.
 - `queries/configuration.ts`: shared wire/default conversion and retention of unavailable fields, extracted from task templates.
@@ -15,8 +15,9 @@ Reusable task and project template presentation and calendar-date rules. Feature
 - `template-date-editor.tsx` and `template-selector.tsx`: sole device boundaries over desktop/mobile compositions.
 - `views/shared/template-date-editor-body.tsx`: flat date-rule list shared by the property popover and filling touch sheet.
 - `core/date-search.ts` and `primitives/date-search.ts`: shared date-search parser/preset adapters, calendar-rule suggestions, and localized rule labels.
-- `components/template-date-pill.tsx` and `components/template-date-pair.tsx`: compact rules, full tooltips, a flag-shaped due icon, and adjacent nonwrapping date triggers.
+- `components/template-date-pill.tsx` and `components/template-date-pair.tsx`: value-only pills, plain-language start rules, Start + duration due rules, full tooltips, and adjacent nonwrapping triggers.
 - `views/shared/template-discard.ts`: owner-bound confirmation shared by independent task and project template dialogs.
+- `template-delete-action.tsx`: shared desktop Delete template / phone trash header action.
 
 ## Gotchas
 
@@ -28,9 +29,10 @@ Reusable task and project template presentation and calendar-date rules. Feature
 - Keep template-kind labels in the feature host; shared picker defaults preserve task-template copy.
 - Keep pagination props optional so task templates remain unchanged; load project pages near the scroll end or through Show more when filtered rows do not overflow.
 - Reuse `components/date-selector/` for search, checked current values, calendar/clear actions, and keyboard navigation; do not restore a Current row, tabs, or a numeric Apply form.
-- Keep stored offsets in whole days; display nonzero multiples of seven as weeks, and label negative offsets before the active anchor.
+- Keep stored offsets in whole days; group relative options by their use-day/start anchor and fixed options separately, with muted resolved dates.
 - Keep touch selections tentative until Done; Cancel and unchanged Done must not rewrite legacy fixed timestamps.
 - Confirm dirty template dismissal from Close, Cancel, Escape, and outside interaction; keep pristine and completed saves prompt-free.
+- Keep Custom date and Clear date pinned below the scrolling options; the date list never hides its actions behind scrolling.
 
 ## Checks
 

@@ -23,7 +23,7 @@ Initiative template selection, isolated authoring sessions, and ordered starter-
 - Keep template visibility separate from the created project's sharing choice.
 - Open the picker before fetching its first page; fetch subsequent 100-item pages near the scroll end or through Show more, retaining the backend `after` cursor. Search covers loaded pages only.
 - Preserve the parent project draft when entering or cancelling template editing.
-- Use the shared dirty-dismissal guard and place footer Delete at the left, with Cancel/Save together on the right without wrapping.
+- Use the shared dirty-dismissal guard and shared header Delete action; keep Cancel/Save together in the footer without wrapping.
 - Check a selected template missing from loaded pages by ID before detaching it; never treat an incomplete page set as proof of deletion.
 - Remove deleted entries optimistically from viewer-scoped pages, retain pagination data, and restore the removed entry on failure.
 - Retain the creation identity on failed project submissions and retries.

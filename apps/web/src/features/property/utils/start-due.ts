@@ -22,6 +22,21 @@ import { isDateProperty } from './typeGuards';
 /** Which end of a task's or project's dates the picker sets. */
 export type DateField = 'start' | 'due';
 
+/** Offer one Start control immediately before Due, even when Start is already visible. */
+export function withStartDateBeforeDue<
+  T extends { propertyDefinitionId: string },
+>(properties: readonly T[], start: T): readonly T[] {
+  const withoutStart = properties.filter(
+    (property) =>
+      property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.START_DATE
+  );
+  const due = withoutStart.findIndex(
+    (property) => property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DUE_DATE
+  );
+  if (due < 0) return properties;
+  return [...withoutStart.slice(0, due), start, ...withoutStart.slice(due)];
+}
+
 /**
  * A task's or project's Start Date and Due Date. Without `timed` each is a
  * whole local day; with it, each end is an exact moment with its time of day.

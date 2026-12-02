@@ -725,3 +725,79 @@ it('does not dismiss or open a discard prompt while an editor save is pending', 
     dispose();
   });
 });
+
+it('opens template editing after the picker has completed dismissal', async () => {
+  const events: string[] = [];
+  const [open, setOpen] = createSignal(true);
+  const edit = vi.fn(() => events.push('edit'));
+  render(() => (
+    <Show when={open()}>
+      <TemplatePicker
+        open
+        onOpenChange={(value) => {
+          if (!value) {
+            events.push('close');
+            setOpen(false);
+          }
+        }}
+        items={[
+          {
+            key: 'template',
+            label: 'Template',
+            shared: false,
+            select: () => {},
+            edit,
+          },
+        ]}
+        selectedKey="none"
+        selectedLabel="None"
+        teamName="Team"
+        dirty={false}
+        pending={false}
+        loading={false}
+        error={false}
+        onSelectNone={() => {}}
+        onRetry={() => {}}
+      />
+    </Show>
+  ));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Edit template Template' })
+  );
+  expect(events).toEqual(['close']);
+  await Promise.resolve();
+  expect(events).toEqual(['close', 'edit']);
+  expect(edit).toHaveBeenCalledOnce();
+});
+
+it('does not offer an active Edit action while template fields are loading', () => {
+  const edit = vi.fn();
+  render(() => (
+    <TemplatePicker
+      open
+      onOpenChange={() => {}}
+      items={[
+        {
+          key: 'template',
+          label: 'Template',
+          shared: false,
+          select: () => {},
+          edit,
+        },
+      ]}
+      selectedKey="none"
+      selectedLabel="None"
+      teamName="Team"
+      dirty={false}
+      pending={false}
+      loading
+      error={false}
+      onSelectNone={() => {}}
+      onRetry={() => {}}
+    />
+  ));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Edit template Template' })
+  );
+  expect(edit).not.toHaveBeenCalled();
+});

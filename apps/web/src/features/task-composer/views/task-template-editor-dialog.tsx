@@ -4,6 +4,7 @@ import { Button, Dialog, EntityComposer } from '@ui';
 import { Show } from 'solid-js';
 import { useTaskTemplateControls } from '../../task-templates/views/shared/task-template-controls';
 import { TemplateNameStrip } from '../../templates/components/template-name-strip';
+import { TemplateDeleteAction } from '../../templates/template-delete-action';
 import { createTemplateDiscardGuard } from '../../templates/views/shared/template-discard';
 import type { TaskComposerController } from '../primitives/task-composer';
 import { TaskComposerParts } from './shared/task-composer-parts';
@@ -61,6 +62,17 @@ export function TaskTemplateEditorDialog(props: {
             onNameChange={composer.setTemplateName}
             onTeamIdChange={composer.setTemplateTeamId}
           />
+          <Show
+            when={
+              composer.templateSelection().kind === 'editing' &&
+              controls.selectedCanManage()
+            }
+          >
+            <TemplateDeleteAction
+              disabled={composer.isSavingTemplate()}
+              onDelete={controls.remove}
+            />
+          </Show>
           <EntityComposer.Close
             onClick={close}
             disabled={composer.isSavingTemplate()}
@@ -74,27 +86,7 @@ export function TaskTemplateEditorDialog(props: {
         </EntityComposer.Main>
         <TaskComposerParts.ErrorMessage />
         <EntityComposer.Footer class="flex-nowrap items-center justify-between gap-2">
-          <div class="min-w-0 flex-1">
-            <Show
-              when={
-                composer.templateSelection().kind === 'editing' &&
-                controls.selectedCanManage()
-              }
-            >
-              <Button
-                variant="danger-ghost"
-                size="sm"
-                class="min-w-0 max-w-full"
-                disabled={composer.isSavingTemplate()}
-                onClick={controls.remove}
-              >
-                <span class="min-w-0 truncate">
-                  {t('create.taskTemplateDelete')}
-                </span>
-              </Button>
-            </Show>
-          </div>
-          <div class="flex shrink-0 items-center gap-2">
+          <div class="ml-auto flex shrink-0 items-center gap-2">
             <Button
               variant="ghost"
               size="sm"

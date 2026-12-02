@@ -155,7 +155,11 @@ function TemplateCommand(props: {
   );
 }
 
-function TemplateEdit(props: { label: string; onSelect(): void }) {
+function TemplateEdit(props: {
+  label: string;
+  disabled: boolean;
+  onSelect(): void;
+}) {
   const surface = useTemplateSurface();
   return (
     <Show
@@ -166,6 +170,7 @@ function TemplateEdit(props: { label: string; onSelect(): void }) {
           size="icon-xs"
           class="shrink-0"
           aria-label={props.label}
+          disabled={props.disabled}
           onClick={props.onSelect}
         >
           <PencilIcon class="size-4" />
@@ -180,6 +185,8 @@ function TemplateEdit(props: { label: string; onSelect(): void }) {
         })}
         aria-label={props.label}
         textValue={props.label}
+        disabled={props.disabled}
+        closeOnSelect={false}
         onSelect={props.onSelect}
       >
         <PencilIcon class="size-4" />
@@ -203,6 +210,11 @@ function TemplateChoices(
   const run = (action: () => void) => {
     props.onClose();
     action();
+  };
+  const openEditor = (action: () => void) => {
+    props.onClose();
+    // Mount the dialog after the closing menu's pointer/focus event has finished.
+    queueMicrotask(action);
   };
   const nearEnd: JSX.EventHandler<HTMLDivElement, Event> = (event) => {
     if (
@@ -378,7 +390,8 @@ function TemplateChoices(
                                     name: item.label,
                                   })
                                 }
-                                onSelect={() => run(edit())}
+                                disabled={props.pending || props.loading}
+                                onSelect={() => openEditor(edit())}
                               />
                             </div>
                           )}
@@ -403,7 +416,11 @@ function TemplateChoices(
             {(create) => (
               <>
                 <Dropdown.Separator class="my-1 border-edge-muted" />
-                <TemplateCommand onSelect={() => run(create())}>
+                <TemplateCommand
+                  closeOnSelect={false}
+                  disabled={props.pending || props.loading}
+                  onSelect={() => openEditor(create())}
+                >
                   <PlusIcon class="size-4 shrink-0" />
                   <span class="min-w-0 flex-1">
                     {props.labels?.new ?? t('create.taskTemplateNew')}

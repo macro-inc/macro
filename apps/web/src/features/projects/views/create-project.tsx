@@ -8,7 +8,11 @@ import { startDueEditorFor } from '@property/editors/popover/start-due-editor-fo
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { isDateProperty } from '@property/utils';
-import { type DateField, dateFieldOf } from '@property/utils/start-due';
+import {
+  type DateField,
+  dateFieldOf,
+  withStartDateBeforeDue,
+} from '@property/utils/start-due';
 import { Button, EntityComposer, ToggleSwitch } from '@ui';
 import { $getRoot } from 'lexical';
 import { createMemo, For, onMount, Show } from 'solid-js';
@@ -18,6 +22,7 @@ import { ProjectTemplateControls } from '../../project-templates/views/project-t
 import { TemplateDatePair } from '../../templates/components/template-date-pair';
 import { TemplateDatePill } from '../../templates/components/template-date-pill';
 import { TemplateNameStrip } from '../../templates/components/template-name-strip';
+import { TemplateDeleteAction } from '../../templates/template-delete-action';
 import { ProjectDescriptionComposer } from '../components/project-description-composer';
 import { useProjectsContext } from '../context/projects-context';
 import { PROJECT_NAME_ATTRIBUTE } from '../new-project-name-focus';
@@ -79,16 +84,7 @@ export function CreateProject(props: {
   const offeredPills = createMemo(() => {
     const shown = definitions.properties();
     if (!startDateEnabled()) return shown;
-    const due = shown.findIndex(
-      (property) =>
-        property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DUE_DATE
-    );
-    if (due < 0) return shown;
-    return [
-      ...shown.slice(0, due),
-      buildStartDateDefaultProperty(),
-      ...shown.slice(due),
-    ];
+    return withStartDateBeforeDue(shown, buildStartDateDefaultProperty());
   });
   // A draft can start with values the composer has no pill for, such as the
   // customer a project is created from; they follow the other pills.
@@ -205,7 +201,7 @@ export function CreateProject(props: {
     >
       <EntityComposer.Root>
         <EntityComposer.Header>
-          <div class="flex-1 flex items-center gap-2">
+          <div class="min-w-0 flex-1 flex items-center gap-2">
             <Show
               when={
                 !props.templateEditor &&
@@ -247,7 +243,12 @@ export function CreateProject(props: {
               )}
             </Show>
           </div>
-          <Show when={composer.edited()}>
+          <Show when={props.templateEditor?.remove}>
+            {(remove) => (
+              <TemplateDeleteAction disabled={pending()} onDelete={remove()} />
+            )}
+          </Show>
+          <Show when={!props.templateEditor && composer.edited()}>
             <Button
               tabIndex={-1}
               tooltip="Clear Draft"
@@ -407,26 +408,8 @@ export function CreateProject(props: {
               : 'items-center flex-wrap'
           }
         >
-          <Show when={props.templateEditor} fallback={<SharingToggle />}>
-            {(editor) => (
-              <div class="min-w-0 flex-1">
-                <Show when={editor().remove}>
-                  {(remove) => (
-                    <Button
-                      variant="danger-ghost"
-                      size="sm"
-                      class="min-w-0 max-w-full"
-                      disabled={pending()}
-                      onClick={remove()}
-                    >
-                      <span class="min-w-0 truncate">
-                        {t('create.taskTemplateDelete')}
-                      </span>
-                    </Button>
-                  )}
-                </Show>
-              </div>
-            )}
+          <Show when={!props.templateEditor}>
+            <SharingToggle />
           </Show>
           <div class="ml-auto flex shrink-0 items-center gap-2">
             <Show when={props.templateEditor}>
