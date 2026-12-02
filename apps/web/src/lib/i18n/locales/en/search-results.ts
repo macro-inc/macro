@@ -10,6 +10,21 @@ export default {
     one: '{{count}} more chat',
     other: '{{count}} more chats',
   },
+  // The Search view's state when a typed search lists nothing.
+  noResultsFor: 'No results for "{{query}}"',
+  documentation: 'Documentation',
+  noResultsHint:
+    'Search across messages, documents, tasks, and more. Try a different query or broaden your filters.',
+  waitsLeftOut: 'Words after a minus are left out. Add a word to search for.',
+  waitsSender: 'A search by sender needs a word to search for.',
+  waitsUnfinished: 'Finish the filter, or add a word to search for.',
+  noTagNamed: 'No tag named “{{name}}”.',
+  noChannelNamed: 'No channel named “{{name}}”.',
+  noInboxNamed: 'No inbox named “{{name}}”.',
+  noPersonNamed: 'No person named “{{name}}”.',
+  // An address still being typed after assignee: or author:.
+  notAnAddress: '“{{name}}” isn’t an address.',
+  didYouMean: 'Did you mean {{name}}?',
   // Where a result at no folder lives, shown when another result of its name
   // lives elsewhere.
   myFiles: 'My Files',

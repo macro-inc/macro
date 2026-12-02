@@ -699,10 +699,6 @@ const openEntity = async (
   const { allowDuplicate, openInNewSplit, splitHandle, mergeHistory } = options;
   let { location } = options;
 
-  if (!location) {
-    location = getRowClickFallbackLocation(entity);
-  }
-
   // Get dependencies internally
   const splitManager = globalSplitManager();
   if (!splitManager) {
@@ -789,6 +785,23 @@ const openEntity = async (
   }
 
   const content = getEntitySplitContent(entity);
+
+  // A row opens at its first hit. A hosted detail opened at a location may
+  // open a second copy (it goes to the router with `allowDuplicate`), so when
+  // a split already shows the result the row opens it without the hit and
+  // that split is reused. Other opens hand the hit to the split holding the
+  // result themselves. Shift asks for a new split either way.
+  if (!location) {
+    const fallback = getRowClickFallbackLocation(entity);
+    const hostedOpenElsewhere = () =>
+      (reviewsHostedContent(content) ??
+        callsHostedContent(content) ??
+        driveHostedContent(content, { allowDocuments: !isTouchDevice() })) !==
+        undefined && splitManager.findOpenView(content) !== undefined;
+    if (fallback && (openInNewSplit || !hostedOpenElsewhere())) {
+      location = fallback;
+    }
+  }
 
   const channelTarget = getChannelEntityTarget(entity, {
     channelNavigation: options.channelNavigation,
