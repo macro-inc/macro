@@ -397,38 +397,20 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   opened again. Before a take-over counts, `guest_files.rs` tells the agent
   (`TELL_SCRIPT`): `state/screen-drive.json` (drive id, the driver's display
   name, when; on hand-back also when and the note) then `state/screen-driver`
-  (`human:<driveId>:<takenAtMs>`). An agent whose runtime keeps the gate
-  (`state/screen-gate`, `packages/teammate/behavior/capabilities/screen`)
-  refuses its own desktop and browser steps while a person drives, gets the
-  take-over and hand-back as events, and keeps running: it is not frozen.
-  Its Bash can still reach the display past the gate until the display is
-  reached only through a broker (a follow-up). Any other agent (an older
-  runtime) is frozen for the drive before the take-over counts, as before
-  (`freeze <drive>`
-  through `socat` to the guest's root-owned `/run/macro-agent-pause/sock`,
-  `nix/macro-box/files/macro-agent-pause`; `frozen`/`idle` let it start,
-  anything else refuses it with `agentNotPausable`), sends `keep <drive>` on
-  each lease renewal (the guest thaws the agent itself 3 minutes after the
-  last; a keep answering `thawed`, `superseded` or `failed` is reported to
-  `ScreenService::refreeze`, which freezes again only while that drive is
-  live, and otherwise ends it with `agentNotPausable` to the driver;
-  `computers/screen/refreezes.rs` runs each computer's refreezes one at a
-  time in their own task, keeping the latest request that comes meanwhile
-  for right after), and
-  `thaw <drive>` after (the guest never freezes a thawed drive again; a few
-  tries off the request path, then `ScreenService::reap`; `superseded` means
-  a newer drive froze it). A computer that isn't running is never exec'd
-  into. An agent computer whose image has no helper fails a freeze and has
-  nothing to keep or thaw (`idle`). A take-over whose access check fails answers
-  `takeOverUnavailable` and keeps the socket. A gated agent's `keep` asks no
-  helper (`idle`). The hand-back's files (and a take-over's, when telling
-  failed before a freeze) are written off the request path: only each
-  computer's latest change, a few computers at a time by one worker. It also
-  keeps `state/harness-id`
+  (`human:<driveId>:<takenAtMs>`). The agent is never frozen: its runtime
+  (`packages/teammate/behavior/capabilities/screen`) refuses its own computer
+  use while a person drives, gets the take-over and hand-back as events, and
+  keeps running; the guest image's display gate holds the display. A tell
+  that fails or takes over 15 s refuses the take-over with
+  `agentNotPausable`; a guest without the agent's state directory (not an
+  agent's computer) has nothing to tell. A take-over whose access check fails
+  answers `takeOverUnavailable` and keeps the socket. The hand-back's files
+  are written off the request path: only each computer's latest change, a
+  few computers at a time by one worker. It also keeps `state/harness-id`
   (written from `sign_in_ahead.rs`). Each replica runs `ScreenService::reap`
-  every minute (lapsed leases, owed thaws).
-  Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.driver_file`/
-  `.freeze`/`.thaw`, and `ScreenService::reap`'s per round.
+  every minute (lapsed leases nobody read).
+  Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.tell`/
+  `.driver_file`, and `ScreenService::reap`'s per round.
 - `src/computers/claude_expiry.rs`: the notices of the operator's
   `ClaudeSignIns` pass (every 60 s), whose sign-ins come from
   `hosted_runtimes::outbound::pg_sign_ins::PgClaudeSignIns` (active Claude

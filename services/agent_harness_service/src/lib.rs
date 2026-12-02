@@ -1471,14 +1471,10 @@ pub async fn run() -> anyhow::Result<()> {
     let guest_files = computers::screen::guest_files::GuestFiles::new(
         computer_operator
             .clone()
-            .map(|operator| computers::screen::guest_files::Guest {
-                exec: operator.clone(),
-                power: operator,
-            }),
+            .map(|operator| computers::screen::guest_files::Guest { exec: operator }),
         &computer_tasks,
         service_shutdown.clone(),
     );
-    let unfrozen_drives = guest_files.unfrozen_drives();
     let screens: Arc<computers::screen::Screens> =
         Arc::new(computer_screen::domain::service::ScreenService::new(
             computer_screen::outbound::pg::PgScreenRepo::new(pool.clone()),
@@ -1500,39 +1496,8 @@ pub async fn run() -> anyhow::Result<()> {
             ),
             computers::screen::access::MacroPeople::new(pool.clone()),
         ));
-    // Freezes again (while live) or ends drives a renewal found unfrozen:
-    // each computer's one at a time, the latest request coalesced.
-    if let Some(mut unfrozen_drives) = unfrozen_drives {
-        let refreezes = computers::screen::refreezes::Refreezes::new(
-            {
-                let screens = Arc::clone(&screens);
-                Arc::new(move |computer, drive| {
-                    let screens = Arc::clone(&screens);
-                    Box::pin(async move {
-                        if let Err(error) = screens.refreeze(computer, &drive).await {
-                            tracing::warn!(error = ?error, "could not freeze an unfrozen drive's agent again");
-                        }
-                    })
-                })
-            },
-            computer_tasks.clone(),
-        );
-        let shutdown = service_shutdown.clone();
-        computer_tasks.spawn(async move {
-            loop {
-                let unfrozen = tokio::select! {
-                    () = shutdown.cancelled() => return,
-                    unfrozen = unfrozen_drives.recv() => unfrozen,
-                };
-                let Some(unfrozen) = unfrozen else {
-                    return;
-                };
-                refreezes.request(unfrozen.computer_id, unfrozen.drive);
-            }
-        });
-    }
-    // Releases lapsed leases and retries owed thaws, in case the process that
-    // should have thawed died first. One span per round.
+    // Releases lapsed leases nobody read, in case a notification was lost or
+    // the process that would have read them died. One span per round.
     {
         let screens = Arc::clone(&screens);
         let shutdown = service_shutdown.clone();

@@ -367,47 +367,24 @@ pub enum Release {
     /// Nobody touched it for the idle limit, or its socket closed and the
     /// grace ran out.
     Lapsed,
-    /// The take-over by `session` couldn't pause the agent, so it never
+    /// The take-over by `session` couldn't tell the agent, so it never
     /// started: no hand-back is recorded and its take-over notice goes.
     Refused {
         /// The socket that took over.
         session_id: SessionId,
     },
-    /// The agent couldn't be kept paused mid-drive: the drive that started
-    /// at `started_at` ends, with its hand-back notice.
-    Unpaused {
-        /// When the drive started.
-        started_at: DateTime<Utc>,
-    },
 }
 
 /// How a drive ended, as its audit row says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::AsRefStr, strum::EnumString)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::AsRefStr)]
 #[strum(serialize_all = "camelCase")]
 pub enum DriveEnd {
     /// The driver handed back.
     HandBack,
     /// The lease lapsed.
     Lapsed,
-    /// The agent couldn't be paused, so the take-over was refused.
+    /// The agent couldn't be told, so the take-over was refused.
     Refused,
-    /// The agent couldn't be kept paused mid-drive, so the drive ended.
-    Unpaused,
-}
-
-/// How an owed thaw was settled, as its drive's audit row says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::AsRefStr)]
-#[strum(serialize_all = "camelCase")]
-pub enum ThawSettled {
-    /// The guest thawed the agent (or it wasn't running).
-    Thawed,
-    /// A newer drive had frozen it since.
-    Superseded,
-    /// The guest kept failing while it ran, for longer than its own timer
-    /// takes to thaw the agent.
-    DeadMan,
-    /// Too long ago to matter: the computer thaws itself on resume.
-    Expired,
 }
 
 impl From<&Release> for DriveEnd {
@@ -416,14 +393,12 @@ impl From<&Release> for DriveEnd {
             Release::HandBack { .. } => Self::HandBack,
             Release::Lapsed => Self::Lapsed,
             Release::Refused { .. } => Self::Refused,
-            Release::Unpaused { .. } => Self::Unpaused,
         }
     }
 }
 
 /// An opaque id for one drive of a computer, from its start: what viewers
-/// see as `leaseId`, and what fences the guest's freeze and thaw. Lowercase
-/// hex.
+/// see as `leaseId`, and what the agent's drive files name. Lowercase hex.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DriveId(String);
 
@@ -458,46 +433,8 @@ impl DriveId {
     }
 }
 
-/// A drive whose agent was not yet confirmed thawed: ended, refused or
-/// lapsed, and the guest hasn't answered a thaw for it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OwedThaw {
-    /// The drive's audit row.
-    pub row: Uuid,
-    /// The computer.
-    pub computer_id: ComputerId,
-    /// Which drive it was.
-    pub drive: DriveId,
-    /// When the drive ended.
-    pub ended_at: DateTime<Utc>,
-    /// Thaws that failed while the computer ran.
-    pub failures: u32,
-    /// When the first of them failed.
-    pub first_failed_at: Option<DateTime<Utc>>,
-}
-
-/// How a thaw the guest answered came out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Thawed {
-    /// The agent runs (or wasn't running).
-    Running,
-    /// A newer drive froze it since: this one owes nothing.
-    Superseded,
-}
-
-/// Why a thaw didn't land.
+/// The agent on a computer couldn't be told a person drives, so the
+/// take-over is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum ThawFailed {
-    /// The computer is asleep or off: it is thawed once it runs (and its own
-    /// timer thaws it on resume).
-    #[error("the computer isn't running")]
-    NotRunning,
-    /// The guest didn't answer, or couldn't thaw.
-    #[error("the agent couldn't be thawed")]
-    Failed,
-}
-
-/// The agent on a computer couldn't be frozen for a take-over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the agent on this computer couldn't be paused")]
+#[error("the agent on this computer couldn't be told a person drives")]
 pub struct AgentNotPaused;
