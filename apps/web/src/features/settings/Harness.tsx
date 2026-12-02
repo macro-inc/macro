@@ -352,7 +352,7 @@ export function Harness(
                             <CursorDefaultModel />
                           </div>
                           <p class="text-xs text-ink-extra-muted">
-                            The model new `@cursor` sessions start on.
+                            The model new `@build` sessions start on.
                             Recommended models stay up top; everything else is
                             behind More models.
                           </p>

@@ -381,20 +381,25 @@ it('lists an agent only when it holds the typed words, never above a person who 
   });
 });
 
-it('finds Grok Build by its former @cursor handle', () => {
-  createRoot((dispose) => {
-    const grokBuild: IUser = {
-      id: CURSOR_BOT_PRINCIPAL_ID,
-      name: 'Grok Build',
-      email: 'Grok Build',
-    };
-    const scoped = useUsersMention({
-      searchTerm: () => 'cur',
-      users: () => [esteban, grokBuild],
+it('finds Grok Build by @cur, @bui and @gro', () => {
+  const grokBuild: IUser = {
+    id: CURSOR_BOT_PRINCIPAL_ID,
+    name: 'Grok Build',
+    email: 'Grok Build',
+  };
+  for (const term of ['cur', 'bui', 'gro', 'build', 'cursor']) {
+    createRoot((dispose) => {
+      const scoped = useUsersMention({
+        searchTerm: () => term,
+        users: () => [esteban, grokBuild],
+      });
+      expect(
+        scoped.users().map((item) => item.id),
+        term
+      ).toEqual([grokBuild.id]);
+      dispose();
     });
-    expect(scoped.users().map((item) => item.id)).toEqual([grokBuild.id]);
-    dispose();
-  });
+  }
 });
 
 it('puts an agent ahead of only the people it matches better than', () => {

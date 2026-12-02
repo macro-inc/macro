@@ -35,8 +35,7 @@ export function useAgentAssignees(
   // Reuse the message composer's system-agent roster and rollout policy.
   // Classic Macro replies inline without a session, so it cannot be assigned.
   const available = useAgentMentionUsers(savedAgents, enabled);
-  // The built-in Grok Build entry reads `@cursor` like a saved agent's
-  // handle, so searching its former name, Cursor, still finds it.
+  // The built-in Grok Build entry reads `@build` like a saved agent's handle.
   return () =>
     available()
       .filter((agent) => !isMacroAgentId(agent.id))

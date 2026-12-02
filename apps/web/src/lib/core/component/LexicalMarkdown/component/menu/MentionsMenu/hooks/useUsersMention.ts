@@ -1,4 +1,4 @@
-import { CURSOR_BOT_HANDLE, isCursorBotId } from '@core/constant/cursorAgent';
+import { agentSearchAliases } from '@core/constant/cursorAgent';
 import { type UserItem, useQuickAccess } from '@core/context/quickAccess';
 import { UNANSWERED_SEARCH_LIMIT_MS } from '@core/context/quickAccess/projected-list';
 import { useEmail, useUserId } from '@core/context/user';
@@ -94,12 +94,11 @@ const GROUPS = [
   },
 ] as const;
 
-/**
- * Cursor is now Grok Build: its bot keeps answering to `@cursor` in the
- * search, so people who still type the old name find it.
- */
-function formerHandle(id: string): string {
-  return isCursorBotId(id) ? ` | ${CURSOR_BOT_HANDLE}` : '';
+/** An agent's search aliases, appended to its search text. */
+function searchAliases(id: string): string {
+  return agentSearchAliases(id)
+    .map((alias) => ` | ${alias}`)
+    .join('');
 }
 
 /**
@@ -170,7 +169,7 @@ export function useUsersMention(
 
     return createFreshSearch<UserItem>({
       config: { ...baseConfig, ...NAME_MATCH_RANKING },
-      getName: (item) => `${item.searchText}${formerHandle(item.id)}`,
+      getName: (item) => `${item.searchText}${searchAliases(item.id)}`,
       getDisplayName: (item) => item.data.name || item.data.email,
       isPersonItem: (item) => !isBotMentionUser(item),
       getTimestamp: (item) => ({

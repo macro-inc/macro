@@ -7,6 +7,7 @@ import {
   type ModelSpeed,
   nativeSpeeds,
 } from '@core/component/AI/constant/speed';
+import { agentSearchAliases } from '@core/constant/cursorAgent';
 import type { RosterAgent } from './roster';
 
 export function modelSelection(
@@ -44,11 +45,11 @@ export function modelSelection(
       }))
       .filter((provider) => provider.options.length > 0),
     allModels,
-    // The handle too: Grok Build, renamed from Cursor, is still `cursor`.
-    agents: agents.filter(
-      (agent) =>
-        agent.name.toLocaleLowerCase().includes(search) ||
-        agent.handle.toLocaleLowerCase().includes(search)
+    // Handles too, and Grok Build's former one, `cursor`.
+    agents: agents.filter((agent) =>
+      [agent.name, agent.handle, ...agentSearchAliases(agent.botId)].some(
+        (text) => text.toLocaleLowerCase().includes(search)
+      )
     ),
   };
 }

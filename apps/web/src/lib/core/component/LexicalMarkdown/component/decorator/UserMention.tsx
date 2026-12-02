@@ -1,4 +1,5 @@
 import { UserCardTrigger } from '@core/component/UserCardTrigger';
+import { CURSOR_BOT_HANDLE, isCursorBotId } from '@core/constant/cursorAgent';
 import { getDisplayNameParts, macroIdToEmail, tryMacroId } from '@core/user';
 import type { UserMentionDecoratorProps } from '@macro-inc/lexical-core';
 import { useBotProfile } from '@queries/bots/profiles';
@@ -38,6 +39,10 @@ export function UserMention(props: UserMentionDecoratorProps) {
   const bot = useBotProfile(botId);
   const botName = () =>
     botId() && queryReadyGate(bot) ? bot.data?.name : undefined;
+  // Grok Build's mentions read as its handle, `@build`, including ones
+  // written while it was Cursor; its card still shows its name.
+  const botLabel = () =>
+    isCursorBotId(botId()) ? CURSOR_BOT_HANDLE : botName();
 
   const email = createMemo(() => {
     const id = macroId();
@@ -54,7 +59,7 @@ export function UserMention(props: UserMentionDecoratorProps) {
   const mentionDisplayName = createMemo(() => {
     const parts = displayNameParts();
     return (
-      botName() ||
+      botLabel() ||
       parts?.firstName ||
       propDisplayName() ||
       parts?.fullName ||
@@ -63,7 +68,7 @@ export function UserMention(props: UserMentionDecoratorProps) {
   });
 
   const tooltipDisplayName = createMemo(
-    () => displayNameParts()?.fullName || mentionDisplayName()
+    () => displayNameParts()?.fullName || botName() || mentionDisplayName()
   );
 
   // The live agent name is display only; the stored name stays as written.
