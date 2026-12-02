@@ -3,6 +3,7 @@ use std::time::Duration;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use models_databases::ColumnId;
 
+use super::claims::slot_key;
 use super::*;
 use crate::domain::models::{GranolaField, SyncField, SyncedColumn};
 use crate::domain::ports::WrittenRow;
