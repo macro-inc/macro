@@ -1,0 +1,25 @@
+[package]
+edition = "2024"
+name = "memory_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ai_toolset = { workspace = true }
+async-trait = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+macro_authorization = { workspace = true, features = ["axum"] }
+macro_user_id = { workspace = true }
+memory_core = { workspace = true, default-features = false }
+schemars = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+
+[dev-dependencies]
+model_user = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true }
+tower = { workspace = true, features = ["util"] }

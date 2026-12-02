@@ -1,7 +1,7 @@
 //! Notification inbox domain models: rows, entries and scopes. Keys, tokens,
 //! viewers and errors are the shared feed layer's (`attention_feed`).
 
-use attention_feed::domain::models::{
+use attention_feed_core::models::{
     DoneReceipt, FeedKey, FeedNotification, FeedPosition, FeedRevision,
 };
 use chrono::{DateTime, Utc};

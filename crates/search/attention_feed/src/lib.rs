@@ -1,28 +1,21 @@
 #![deny(missing_docs)]
-//! The layer every attention feed builds on: Home's work feed and the
-//! notifications inbox each keep their own model, and share how candidates
-//! are paged and refilled, how their notifications are loaded, completed,
-//! read and restored, how inbox email is archived, and how realtime changes
-//! are batched into recomputes.
-//!
-//! # Architecture
-//!
-//! - **domain**: viewers, keys, tokens, candidate keying, the reader, the
-//!   acknowledger, live batching, and the ports feeds depend on.
-//! - **inbound** (feature `inbound`): resolving the viewer a request is
-//!   evaluated as, at the entity access boundary.
-//! - **outbound** (feature `outbound`): adapters over the Soup,
-//!   notification, email, activity and realtime services.
-//! - **test_support** (feature `test-utils`): notification fixtures and port
-//!   fakes for the feeds' tests.
+//! Facade over the split `attention_feed` crates, kept so imports such as
+//! `attention_feed::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `attention_feed_core`: the domain: models, ports and services. No I/O.
+//! - `attention_feed_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `attention_feed_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`attention_feed_core`).
+pub use attention_feed_core as domain;
 
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`attention_feed_inbound`).
 #[cfg(feature = "inbound")]
-pub mod inbound;
+pub use attention_feed_inbound as inbound;
 
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`attention_feed_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
+pub use attention_feed_outbound as outbound;
 
 #[cfg(any(test, feature = "test-utils"))]
-pub mod test_support;
+pub use attention_feed_core::test_support;

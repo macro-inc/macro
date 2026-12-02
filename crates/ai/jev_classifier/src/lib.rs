@@ -1,15 +1,13 @@
-//! Yes/no classification of arbitrary JSON input with TypeSafe's Jev model.
-//!
-//! Hexagonal layout: [`domain`] owns the question and probability value
-//! objects, the provider port, and the metered classification use case;
-//! [`outbound`] implements the port against the TypeSafe API.
-//!
-//! The `decisions` feature adds the general named-decision use case: validated
-//! [`domain::DecisionRequest`] inputs, trusted-user AI admission, bounded
-//! concurrency and deadlines, and the existing classifier's usage recording.
-//! Request/response types and request validation remain available without it.
 #![deny(missing_docs)]
+//! Facade over the split `jev_classifier` crates, kept so imports such as
+//! `jev_classifier::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `jev_classifier_core`: the domain: models, ports and services. No I/O.
+//! - `jev_classifier_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`jev_classifier_core`).
+pub use jev_classifier_core as domain;
+
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`jev_classifier_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
+pub use jev_classifier_outbound as outbound;

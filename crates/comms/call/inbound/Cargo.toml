@@ -52,7 +52,6 @@ rate_limit = { workspace = true, features = ["axum"], optional = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-soup_types = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
@@ -63,7 +62,6 @@ call_core = { workspace = true, default-features = false, features = ["ports", "
 bot_id = { workspace = true }
 macro_user_id = { workspace = true }
 model_user = { workspace = true }
-pagination_types = { workspace = true }
 rate_limit = { workspace = true, features = ["axum", "testing"] }
 rootcause = { workspace = true }
 tokio = { workspace = true }

@@ -1,8 +1,6 @@
-use attention_feed::{
-    domain::{
-        models::{Candidate, FeedNotification, FeedPosition, FeedRevision},
-        ports::NotificationTransition,
-    },
+use attention_feed_core::{
+    models::{Candidate, FeedNotification, FeedPosition, FeedRevision},
+    ports::NotificationTransition,
     test_support::*,
 };
 use entity_kind::Entity;

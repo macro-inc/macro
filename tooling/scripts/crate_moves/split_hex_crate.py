@@ -10,8 +10,9 @@ usage (from the repository root, inside `nix develop` for rustfmt):
         write hex_splits/<name>.patch: the unstaged diff on top of the staged
         script output (generated files left out)
 
-The crate must have src/domain(.rs) and src/inbound(.rs) and/or
-src/outbound(.rs). Afterwards:
+The crate must have src/domain(.rs), or [place] its flat domain modules in
+"core"; src/inbound(.rs), src/outbound(.rs) or a [place]d adapter module
+become adapter crates, and a crate with none gets only its core. Afterwards:
 
   crates/<group>/<name>/            the facade: `pub use <name>_core as domain;`
                                     and feature-gated `inbound`/`outbound`
@@ -444,11 +445,8 @@ def main():
                 root_file = cand
         if root_file:
             present[layer] = (has_dir, root_file)
-    partial = "--domain-only" in flags and any(
-        os.path.isfile(f"{D}_{part}/Cargo.toml") for part in ("inbound", "outbound")
-    )
-    if "domain" not in present or (len(present) < 2 and not partial):
-        raise SystemExit(f"{D} is not hexagonal: has {sorted(present)}")
+    # A domain without adapters still gets its core: the facade keeps the
+    # crate's paths, and [place] can create an adapter from another module.
     parts = [PART_OF[l] for l in LAYERS if l in present]
 
     lib_text = read(f"{src}/lib.rs")
@@ -457,9 +455,13 @@ def main():
     # A nonstandard adapter module can opt into its own layer without a
     # preparatory source rename that the replay pipeline could not reproduce.
     missing_parts = [
-        part for part in ("inbound", "outbound") if part not in parts
+        part for part in PARTS if part not in parts
         and any(place_cfg.get(it.name) == part for it in extra_mods)
     ]
+    # A crate without src/domain is hexagonal when [place] builds its core
+    # from flat domain modules.
+    if "core" not in parts + missing_parts:
+        raise SystemExit(f"{D} is not hexagonal: has {sorted(present)}")
     parts = [part for part in PARTS if part in parts + missing_parts]
     gates = {}
     layer_items = {}
@@ -593,10 +595,10 @@ def main():
         if has_dir:
             if os.path.exists(os.path.join(ROOT, src, layer, "lib.rs")) and not root_file.endswith("mod.rs"):
                 raise SystemExit(f"{src}/{layer}/lib.rs exists; rename that module first")
-            # The layer's root file becomes its crate's lib.rs; moving it
-            # into the directory first moves both in one pair.
-            run("git", "mv", root_file, f"{src}/{layer}/lib.rs")
+            # The layer's root file becomes its crate's lib.rs in its own
+            # pair, so its relative paths are rewritten from where it was.
             pairs.append((f"{src}/{layer}", f"{D}/{part}/src"))
+            pairs.append((root_file, f"{D}/{part}/src/lib.rs"))
         else:
             pairs.append((root_file, f"{D}/{part}/src/lib.rs"))
     for it in extra_mods:

@@ -1,0 +1,1798 @@
+diff --git a/crates/databases/database_sql_runner/Cargo.toml b/crates/databases/database_sql_runner/Cargo.toml
+index 3f94517ebce..7eb4bb22a36 100644
+--- a/crates/databases/database_sql_runner/Cargo.toml
++++ b/crates/databases/database_sql_runner/Cargo.toml
+@@ -7,7 +7,11 @@ version = "0.1.0"
+ [features]
+ default = []
+ inbound = ["database_sql_runner_core/inbound", "dep:database_sql_runner_inbound", "database_sql_runner_inbound/inbound"]
+-ai_tools = ["database_sql_runner_core/ai_tools", "database_sql_runner_inbound?/ai_tools"]
++ai_tools = [
++  "database_sql_runner_core/ai_tools",
++  "dep:database_sql_runner_inbound",
++  "database_sql_runner_inbound/ai_tools",
++]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+diff --git a/crates/databases/database_sql_runner/core/Cargo.toml b/crates/databases/database_sql_runner/core/Cargo.toml
+index 51381407fad..4d2af00e8d4 100644
+--- a/crates/databases/database_sql_runner/core/Cargo.toml
++++ b/crates/databases/database_sql_runner/core/Cargo.toml
+@@ -7,21 +7,26 @@ version = "0.1.0"
+ [features]
+ inbound = ["dep:utoipa", "database_sql_engine/openapi"]
+ ai_tools = ["dep:schemars"]
++# The port fakes and fixture in `test_support`, for the adapters' tests.
++test-utils = ["dep:chrono", "dep:entity_kind", "dep:model_owner"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ base64 = { workspace = true }
+ bot_id = { workspace = true }
++chrono = { workspace = true, optional = true }
+ contacts_core = { workspace = true }
+ database_sql_engine = { workspace = true, features = ["schema"] }
+-databases = { workspace = true, features = ["ports", "view_rows"] }
++databases_core = { workspace = true, features = ["ports", "view_rows"] }
+ databases_types = { workspace = true }
+ email = { workspace = true }
+-entity_access = { workspace = true, features = ["ports"] }
++entity_kind = { workspace = true, optional = true }
++entity_access_core = { workspace = true, features = ["ports"] }
+ filter_ast = { workspace = true }
+ grouping_types = { workspace = true }
+ item_filters = { workspace = true }
+ macro_user_id = { workspace = true }
++model_owner = { workspace = true, optional = true }
+ pagination_types = { workspace = true }
+ properties_types = { workspace = true }
+ rootcause = { workspace = true }
+@@ -29,7 +34,7 @@ schemars = { workspace = true, optional = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+ sha2 = { workspace = true }
+-soup = { workspace = true, features = ["ports"] }
++soup_core = { workspace = true, features = ["ports"] }
+ soup_types = { workspace = true }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+@@ -37,10 +42,7 @@ utoipa = { workspace = true, optional = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-axum = { workspace = true }
+ chrono = { workspace = true }
+ entity_kind = { workspace = true }
+-macro_authorization = { workspace = true, features = ["axum"] }
+ model_owner = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+-tower = { workspace = true, features = ["util"] }
+diff --git a/crates/databases/database_sql_runner/core/src/catalog.rs b/crates/databases/database_sql_runner/core/src/catalog.rs
+index 1b82d61bc65..15eaaf87d8d 100644
+--- a/crates/databases/database_sql_runner/core/src/catalog.rs
++++ b/crates/databases/database_sql_runner/core/src/catalog.rs
+@@ -8,8 +8,8 @@ use database_sql_engine::catalog::{
+     Catalog, Column, ColumnSchema, DatabaseSchema, EntityKind, OptionSchema, PlatformTable,
+     PropertyType, Schema, TableSchema,
+ };
+-use databases::domain::catalog;
+-use databases::domain::models::{
++use databases_core::catalog;
++use databases_core::models::{
+     ColumnConfig, ColumnDetail, DatabaseDetail, DatabaseId, TableDetail, TableId,
+ };
+ use databases_types::OptionId;
+diff --git a/crates/databases/database_sql_runner/core/src/catalog/test.rs b/crates/databases/database_sql_runner/core/src/catalog/test.rs
+index 9b7f0741dc5..e334fc6044a 100644
+--- a/crates/databases/database_sql_runner/core/src/catalog/test.rs
++++ b/crates/databases/database_sql_runner/core/src/catalog/test.rs
+@@ -3,12 +3,12 @@ use database_sql_engine::catalog::{
+     ColumnSchema, DataType as SchemaDataType, DatabaseSchema, EntityKind, OptionSchema,
+     OptionValue, PlatformTable, PropertyType, Schema, TableSchema,
+ };
+-use databases::domain::models::{
++use databases_core::models::{
+     Column, ColumnConfig, ColumnDetail, Database, DatabaseDetail, Table, TableDetail, TableVersion,
+ };
+ use databases_types::position::Position;
+ use databases_types::{ColumnId, DatabaseId, OptionId, TableId};
+-use entity_access::domain::models::AccessLevel;
++use entity_access_core::models::AccessLevel;
+ use properties_types::service::property_definition::PropertyDefinition;
+ use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
+ use properties_types::service::property_option::PropertyOption;
+diff --git a/crates/databases/database_sql_runner/core/src/lib.rs b/crates/databases/database_sql_runner/core/src/lib.rs
+index 92dd907c8c2..df930786393 100644
+--- a/crates/databases/database_sql_runner/core/src/lib.rs
++++ b/crates/databases/database_sql_runner/core/src/lib.rs
+@@ -12,9 +12,15 @@ mod row_source;
+ 
+ mod service;
+ 
+-#[cfg(test)]
+-mod test_support;
++/// Fakes of the ports this crate drives, and a shared fixture, for tests.
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++pub mod test_support;
+ 
+ mod view_only;
+ 
+ pub mod view_rows;
++
++pub use outcome::{ResultColumn, ResultSet, SqlOutcome, SqlStatement};
++pub use service::{ChartColumns, DatabasesSql, SqlError, SqlRequest};
++pub use view_only::ViewOnlyAccess;
+diff --git a/crates/databases/database_sql_runner/core/src/ops_sink.rs b/crates/databases/database_sql_runner/core/src/ops_sink.rs
+index 2752562bcd2..cd41767103e 100644
+--- a/crates/databases/database_sql_runner/core/src/ops_sink.rs
++++ b/crates/databases/database_sql_runner/core/src/ops_sink.rs
+@@ -5,12 +5,10 @@ use std::collections::HashMap;
+ use std::sync::{Mutex, PoisonError};
+ 
+ use database_sql_engine::run::OpsSink;
+-use databases::domain::models::{
+-    DatabaseError, DatabaseId, OpBatch, TableId, TableVersion, Viewer,
+-};
+-use databases::domain::ports::DatabasesService;
++use databases_core::models::{DatabaseError, DatabaseId, OpBatch, TableId, TableVersion, Viewer};
++use databases_core::ports::DatabasesService;
+ use databases_types::{DatabaseOp, OpResult};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ 
+ /// Applies a statement's writes as `viewer`, keeping the table versions
+ /// they produced.
+diff --git a/crates/databases/database_sql_runner/core/src/outcome.rs b/crates/databases/database_sql_runner/core/src/outcome.rs
+index 17343cee52b..070b6ad911c 100644
+--- a/crates/databases/database_sql_runner/core/src/outcome.rs
++++ b/crates/databases/database_sql_runner/core/src/outcome.rs
+@@ -7,7 +7,7 @@ use database_sql_engine::catalog::{ColumnKind, EntityKind, SelectOption};
+ use database_sql_engine::fold::Cell;
+ use database_sql_engine::resolve::{Query, SelectItem};
+ use database_sql_engine::run::{Outcome, OutcomeKind};
+-use databases::domain::models::{ColumnId, RowId, TableId, TableVersion};
++use databases_core::models::{ColumnId, RowId, TableId, TableVersion};
+ use serde::Serialize;
+ 
+ use crate::catalog::ViewerCatalog;
+diff --git a/crates/databases/database_sql_runner/core/src/row_source.rs b/crates/databases/database_sql_runner/core/src/row_source.rs
+index 305b1583e54..9f3a95683b3 100644
+--- a/crates/databases/database_sql_runner/core/src/row_source.rs
++++ b/crates/databases/database_sql_runner/core/src/row_source.rs
+@@ -36,11 +36,11 @@ use pagination_types::{
+     Base64SerdeErr, Base64Str, CursorWithValAndFilter, Query, SimpleSortMethod, TypeEraseCursor,
+ };
+ use properties_types::service::property_value::PropertyValue;
+-use soup::domain::models::{
++use soup_core::models::{
+     GroupedSortRequest, SoupErr, SoupPropertiesField, SoupQuery, SoupRequest, SoupSortDirection,
+     SoupType,
+ };
+-use soup::domain::ports::SoupService;
++use soup_core::ports::SoupService;
+ use soup_types::item::SoupItem;
+ use uuid::Uuid;
+ 
+diff --git a/crates/databases/database_sql_runner/core/src/row_source/test.rs b/crates/databases/database_sql_runner/core/src/row_source/test.rs
+index 5a9af61ce46..71a604b7ef5 100644
+--- a/crates/databases/database_sql_runner/core/src/row_source/test.rs
++++ b/crates/databases/database_sql_runner/core/src/row_source/test.rs
+@@ -18,9 +18,9 @@ use properties_types::service::property_definition::PropertyDefinition;
+ use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
+ use properties_types::shared::{DataType, EntityReference, PropertyOwner};
+ use serde::Deserialize;
+-use soup::domain::models::grouping::ItemGroupingInfo;
+-use soup::domain::models::{EnrichedSoupItem, IntoSoupReqAst, SoupErr};
+-use soup::domain::ports::SoupOutput;
++use soup_core::models::grouping::ItemGroupingInfo;
++use soup_core::models::{EnrichedSoupItem, IntoSoupReqAst, SoupErr};
++use soup_core::ports::SoupOutput;
+ use soup_types::database_row::SoupDatabaseRow;
+ use soup_types::properties::SoupProperty;
+ 
+@@ -47,7 +47,7 @@ struct Exchange {
+ 
+ fn transcript(name: &str) -> Transcript {
+     let path = format!(
+-        "{}/../database_sql_engine/fixtures/transcripts/{name}.json",
++        "{}/../../database_sql_engine/fixtures/transcripts/{name}.json",
+         env!("CARGO_MANIFEST_DIR")
+     );
+     let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+@@ -154,8 +154,8 @@ impl SoupService for ReplaySoup {
+         &self,
+         request: SoupRequest<T>,
+         _team_receipt: Option<
+-            entity_access::domain::models::EntityAccessReceipt<
+-                entity_access::domain::models::MemberTeamRole,
++            entity_access_core::models::EntityAccessReceipt<
++                entity_access_core::models::MemberTeamRole,
+             >,
+         >,
+     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
+@@ -235,8 +235,8 @@ impl SoupService for ReplaySoup {
+         &self,
+         _: SoupRequest<T>,
+         _: Option<
+-            entity_access::domain::models::EntityAccessReceipt<
+-                entity_access::domain::models::MemberTeamRole,
++            entity_access_core::models::EntityAccessReceipt<
++                entity_access_core::models::MemberTeamRole,
+             >,
+         >,
+     ) -> Result<SoupOutput<T>, SoupErr>
+@@ -250,8 +250,8 @@ impl SoupService for ReplaySoup {
+         &self,
+         _: SoupRequest<T>,
+         _: Option<
+-            entity_access::domain::models::EntityAccessReceipt<
+-                entity_access::domain::models::MemberTeamRole,
++            entity_access_core::models::EntityAccessReceipt<
++                entity_access_core::models::MemberTeamRole,
+             >,
+         >,
+     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
+@@ -265,8 +265,8 @@ impl SoupService for ReplaySoup {
+         &self,
+         _: SoupRequest<T>,
+         _: Option<
+-            entity_access::domain::models::EntityAccessReceipt<
+-                entity_access::domain::models::MemberTeamRole,
++            entity_access_core::models::EntityAccessReceipt<
++                entity_access_core::models::MemberTeamRole,
+             >,
+         >,
+     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
+@@ -279,9 +279,9 @@ impl SoupService for ReplaySoup {
+     async fn group_labels<'a>(
+         &'a self,
+         _user_id: MacroUserIdStr<'a>,
+-        _group_by: &'a soup::domain::models::grouping::GroupByField,
++        _group_by: &'a soup_core::models::grouping::GroupByField,
+         _keys: &'a [String],
+-    ) -> Result<soup::domain::models::grouping::GroupLabels, SoupErr> {
++    ) -> Result<soup_core::models::grouping::GroupLabels, SoupErr> {
+         Ok(Default::default())
+     }
+ 
+diff --git a/crates/databases/database_sql_runner/core/src/service.rs b/crates/databases/database_sql_runner/core/src/service.rs
+index 60e34f8b255..c7de988c679 100644
+--- a/crates/databases/database_sql_runner/core/src/service.rs
++++ b/crates/databases/database_sql_runner/core/src/service.rs
+@@ -11,16 +11,16 @@ use std::sync::{Arc, Mutex, PoisonError};
+ use contacts_core::ports::ContactsService;
+ use database_sql_engine::resolve::{CompileError, Query};
+ use database_sql_engine::run::{OutcomeKind, RunError, RunFailure};
+-use databases::domain::models::{
++use databases_core::models::{
+     DatabaseError, DatabaseId, QueryDefinition, SavedQuery, SavedQueryError, TableId, TableVersion,
+     Viewer,
+ };
+-use databases::domain::ports::DatabasesService;
+-use databases::domain::receipt::database_receipt;
++use databases_core::ports::DatabasesService;
++use databases_core::receipt::database_receipt;
+ use databases_types::MAX_STATEMENT_LENGTH;
+-use entity_access::domain::models::{AccessError, EditAccessLevel};
+-use entity_access::domain::ports::EntityAccessService;
+-use soup::domain::ports::SoupService;
++use entity_access_core::models::{AccessError, EditAccessLevel};
++use entity_access_core::ports::EntityAccessService;
++use soup_core::ports::SoupService;
+ 
+ use crate::catalog::ViewerCatalog;
+ use crate::ops_sink::{ReceiptOpsSink, ReceiptWriteError};
+diff --git a/crates/databases/database_sql_runner/core/src/service/schema.rs b/crates/databases/database_sql_runner/core/src/service/schema.rs
+index 2b88d7e0a27..ebe6f3ea30f 100644
+--- a/crates/databases/database_sql_runner/core/src/service/schema.rs
++++ b/crates/databases/database_sql_runner/core/src/service/schema.rs
+@@ -5,7 +5,7 @@ use database_sql_engine::parse::schema::{
+     ColumnDefinition, SchemaChange, SchemaColumnKind, SchemaStatement,
+ };
+ use database_sql_engine::parse::{Identifier, TableName};
+-use databases::domain::models::{CreateDatabase, OpBatch};
++use databases_core::models::{CreateDatabase, OpBatch};
+ use databases_types::{
+     ColumnChange, ColumnId, ColumnKind, DatabaseOp, NewColumn, NewOption, OptionId, TableChange,
+ };
+@@ -20,7 +20,7 @@ fn database<'a>(
+     catalog: &'a ViewerCatalog,
+     name: Option<&Identifier>,
+     scope: Option<DatabaseId>,
+-) -> Result<&'a databases::domain::models::DatabaseDetail, SqlError> {
++) -> Result<&'a databases_core::models::DatabaseDetail, SqlError> {
+     let matches: Vec<_> = catalog
+         .databases
+         .iter()
+diff --git a/crates/databases/database_sql_runner/core/src/service/test.rs b/crates/databases/database_sql_runner/core/src/service/test.rs
+index 1ba8c331216..e1540c2f558 100644
+--- a/crates/databases/database_sql_runner/core/src/service/test.rs
++++ b/crates/databases/database_sql_runner/core/src/service/test.rs
+@@ -1,24 +1,10 @@
+-use chrono::{TimeZone, Utc};
+-use databases::domain::models::{
+-    Column, ColumnConfig, ColumnDetail, Database, DatabaseDetail, Table, TableDetail,
+-};
+-use properties_types::service::property_definition::PropertyDefinition;
+-use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
+-use properties_types::service::property_option::{PropertyOption, PropertyOptionValue};
+-use properties_types::shared::PropertyOwner;
+-use std::sync::{Arc, Mutex};
+-
+-use databases::domain::models::{DatabaseError, OpRefusal, QueryDefinition, TableVersion};
+-use databases_types::position::Position;
++use databases_core::models::{DatabaseError, OpRefusal, QueryDefinition, TableVersion};
+ use databases_types::{
+-    CellValue, CellWrite, ColumnId, ColumnResult, DatabaseId, DatabaseOp, OpResult, OptionId,
+-    OptionRef, RowChanges, RowId, RowsChange, RowsResult, TableId,
++    CellValue, CellWrite, ColumnResult, DatabaseId, DatabaseOp, OpResult, OptionRef, RowChanges,
++    RowsChange, RowsResult,
+ };
+-use entity_access::domain::models::AccessLevel;
++use entity_access_core::models::AccessLevel;
+ use item_filters::ast::database_row::DatabaseRowLiteral;
+-use properties_types::service::property_value::PropertyValue;
+-use properties_types::shared::{DataType, EntityReference, EntityType as PropertyEntityType};
+-use uuid::Uuid;
+ 
+ use super::*;
+ use database_sql_engine::catalog::{EntityKind, SelectOption};
+@@ -26,391 +12,8 @@ use database_sql_engine::fold::Cell;
+ use database_sql_engine::run::OutcomeKind;
+ 
+ use crate::outcome::{ResultColumn, ResultSet, SqlStatement};
+-use crate::test_support::{
+-    AppliedOps, OWNER, STRANGER, Shared, StoredRow, VIEWER, World, agent_for, row_literals, sql,
+-};
+-
+-const OFFSITE: DatabaseId = DatabaseId::from_uuid(Uuid::from_u128(0xdb01));
+-const GUESTS: TableId = TableId::from_uuid(Uuid::from_u128(0x7a01));
+-const VENUES: DatabaseId = DatabaseId::from_uuid(Uuid::from_u128(0xdb02));
+-const HALLS: TableId = TableId::from_uuid(Uuid::from_u128(0x7a02));
+-const SECRET: DatabaseId = DatabaseId::from_uuid(Uuid::from_u128(0xdb03));
+-const PLANS: TableId = TableId::from_uuid(Uuid::from_u128(0x7a03));
+-
+-const NAME: Uuid = Uuid::from_u128(0xc001);
+-const STATUS: Uuid = Uuid::from_u128(0xc002);
+-const HALL: Uuid = Uuid::from_u128(0xc003);
+-const CONTACT: Uuid = Uuid::from_u128(0xc004);
+-const HALL_NAME: Uuid = Uuid::from_u128(0xc005);
+-const PLAN_NAME: Uuid = Uuid::from_u128(0xc006);
+-
+-const NAME_COLUMN: ColumnId = ColumnId::from_uuid(Uuid::from_u128(0xb001));
+-const STATUS_COLUMN: ColumnId = ColumnId::from_uuid(Uuid::from_u128(0xb002));
+-const HALL_COLUMN: ColumnId = ColumnId::from_uuid(Uuid::from_u128(0xb003));
+-const CONTACT_COLUMN: ColumnId = ColumnId::from_uuid(Uuid::from_u128(0xb004));
+-const HALL_NAME_COLUMN: ColumnId = ColumnId::from_uuid(Uuid::from_u128(0xb005));
+-const PLAN_NAME_COLUMN: ColumnId = ColumnId::from_uuid(Uuid::from_u128(0xb006));
+-
+-const GOING: OptionId = OptionId::from_uuid(Uuid::from_u128(0xa001));
+-const MAYBE: OptionId = OptionId::from_uuid(Uuid::from_u128(0xa002));
+-
+-const MARIA: RowId = RowId::from_uuid(Uuid::from_u128(0xe001));
+-const SAM: RowId = RowId::from_uuid(Uuid::from_u128(0xe002));
+-const BALLROOM: RowId = RowId::from_uuid(Uuid::from_u128(0xe003));
+-const LAUNCH: RowId = RowId::from_uuid(Uuid::from_u128(0xe004));
+-
+-/// `Offsite.Guests` (relating to `Venues.Halls`) and `Venues` are the
+-/// owner's; the viewer can read `Offsite`; `Secret.Plans` is the
+-/// stranger's alone.
+-pub(crate) fn world() -> Shared {
+-    let reference = |id: &str| {
+-        PropertyValue::EntityRef(vec![EntityReference {
+-            entity_id: id.to_string(),
+-            entity_type: PropertyEntityType::User,
+-            specific_message_id: None,
+-        }])
+-    };
+-    Arc::new(Mutex::new(World {
+-        databases: vec![
+-            DatabaseDetail {
+-                database: Database {
+-                    id: OFFSITE,
+-                    name: "Offsite".into(),
+-                    owner_id: OWNER.to_string(),
+-                    created_at: Utc::now(),
+-                    trashed_at: None,
+-                    appearance: None,
+-                    project_id: None,
+-                },
+-                grant: AccessLevel::Owner,
+-                tables: vec![TableDetail {
+-                    table: Table {
+-                        id: GUESTS,
+-                        database_id: OFFSITE,
+-                        name: "Guests".into(),
+-                        position: "80".parse::<Position>().unwrap(),
+-                        version: TableVersion(1),
+-                    },
+-                    sql_name: "\"Guests\"".into(),
+-                    columns: vec![
+-                        ColumnDetail {
+-                            column: Column {
+-                                protections: vec![],
+-                                nullable: true,
+-                                id: NAME_COLUMN,
+-                                table_id: GUESTS,
+-                                property_definition_id: NAME,
+-                                position: "80".parse::<Position>().unwrap(),
+-                                config: None,
+-                                display_name: None,
+-                                infer_type: false,
+-                            },
+-                            sql_name: "\"Name\"".into(),
+-                            definition: PropertyDefinitionWithOptions {
+-                                definition: PropertyDefinition {
+-                                    id: NAME,
+-                                    owner: PropertyOwner::System,
+-                                    display_name: "Name".into(),
+-                                    data_type: DataType::String,
+-                                    is_multi_select: false,
+-                                    specific_entity_type: None,
+-                                    created_at: Utc::now(),
+-                                    updated_at: Utc::now(),
+-                                    is_system: false,
+-                                    is_metadata: false,
+-                                },
+-                                property_options: Vec::new(),
+-                            },
+-                            writable: true,
+-                            shared_outside_database: true,
+-                        },
+-                        ColumnDetail {
+-                            column: Column {
+-                                protections: vec![],
+-                                nullable: true,
+-                                id: STATUS_COLUMN,
+-                                table_id: GUESTS,
+-                                property_definition_id: STATUS,
+-                                position: "8180".parse::<Position>().unwrap(),
+-                                config: None,
+-                                display_name: None,
+-                                infer_type: false,
+-                            },
+-                            sql_name: "\"Status\"".into(),
+-                            definition: PropertyDefinitionWithOptions {
+-                                definition: PropertyDefinition {
+-                                    id: STATUS,
+-                                    owner: PropertyOwner::System,
+-                                    display_name: "Status".into(),
+-                                    data_type: DataType::SelectString,
+-                                    is_multi_select: false,
+-                                    specific_entity_type: None,
+-                                    created_at: Utc::now(),
+-                                    updated_at: Utc::now(),
+-                                    is_system: false,
+-                                    is_metadata: false,
+-                                },
+-                                property_options: vec![
+-                                    PropertyOption {
+-                                        id: GOING.into_uuid(),
+-                                        property_definition_id: STATUS,
+-                                        display_order: 0,
+-                                        value: PropertyOptionValue::String("Going".into()),
+-                                        color: None,
+-                                        created_at: Utc::now(),
+-                                        updated_at: Utc::now(),
+-                                    },
+-                                    PropertyOption {
+-                                        id: MAYBE.into_uuid(),
+-                                        property_definition_id: STATUS,
+-                                        display_order: 1,
+-                                        value: PropertyOptionValue::String("Maybe".into()),
+-                                        color: None,
+-                                        created_at: Utc::now(),
+-                                        updated_at: Utc::now(),
+-                                    },
+-                                ],
+-                            },
+-                            writable: true,
+-                            shared_outside_database: true,
+-                        },
+-                        ColumnDetail {
+-                            column: Column {
+-                                protections: vec![],
+-                                nullable: true,
+-                                id: HALL_COLUMN,
+-                                table_id: GUESTS,
+-                                property_definition_id: HALL,
+-                                position: "8280".parse::<Position>().unwrap(),
+-                                config: Some(ColumnConfig::Link {
+-                                    database_id: VENUES,
+-                                    table_id: HALLS,
+-                                }),
+-                                display_name: None,
+-                                infer_type: false,
+-                            },
+-                            sql_name: "\"Hall\"".into(),
+-                            definition: PropertyDefinitionWithOptions {
+-                                definition: PropertyDefinition {
+-                                    id: HALL,
+-                                    owner: PropertyOwner::System,
+-                                    display_name: "Hall".into(),
+-                                    data_type: DataType::Entity,
+-                                    is_multi_select: true,
+-                                    specific_entity_type: None,
+-                                    created_at: Utc::now(),
+-                                    updated_at: Utc::now(),
+-                                    is_system: false,
+-                                    is_metadata: false,
+-                                },
+-                                property_options: Vec::new(),
+-                            },
+-                            writable: true,
+-                            shared_outside_database: true,
+-                        },
+-                        ColumnDetail {
+-                            column: Column {
+-                                protections: vec![],
+-                                nullable: true,
+-                                id: CONTACT_COLUMN,
+-                                table_id: GUESTS,
+-                                property_definition_id: CONTACT,
+-                                position: "8380".parse::<Position>().unwrap(),
+-                                config: None,
+-                                display_name: None,
+-                                infer_type: false,
+-                            },
+-                            sql_name: "\"Contact\"".into(),
+-                            definition: PropertyDefinitionWithOptions {
+-                                definition: PropertyDefinition {
+-                                    id: CONTACT,
+-                                    owner: PropertyOwner::System,
+-                                    display_name: "Contact".into(),
+-                                    data_type: DataType::Entity,
+-                                    is_multi_select: false,
+-                                    specific_entity_type: Some(properties_types::EntityType::User),
+-                                    created_at: Utc::now(),
+-                                    updated_at: Utc::now(),
+-                                    is_system: false,
+-                                    is_metadata: false,
+-                                },
+-                                property_options: Vec::new(),
+-                            },
+-                            writable: true,
+-                            shared_outside_database: true,
+-                        },
+-                    ],
+-                    views: Vec::new(),
+-                }],
+-            },
+-            DatabaseDetail {
+-                database: Database {
+-                    id: VENUES,
+-                    name: "Venues".into(),
+-                    owner_id: OWNER.to_string(),
+-                    created_at: Utc::now(),
+-                    trashed_at: None,
+-                    appearance: None,
+-                    project_id: None,
+-                },
+-                grant: AccessLevel::Owner,
+-                tables: vec![TableDetail {
+-                    table: Table {
+-                        id: HALLS,
+-                        database_id: VENUES,
+-                        name: "Halls".into(),
+-                        position: "80".parse::<Position>().unwrap(),
+-                        version: TableVersion(1),
+-                    },
+-                    sql_name: "\"Halls\"".into(),
+-                    columns: vec![ColumnDetail {
+-                        column: Column {
+-                            protections: vec![],
+-                            nullable: true,
+-                            id: HALL_NAME_COLUMN,
+-                            table_id: HALLS,
+-                            property_definition_id: HALL_NAME,
+-                            position: "80".parse::<Position>().unwrap(),
+-                            config: None,
+-                            display_name: None,
+-                            infer_type: false,
+-                        },
+-                        sql_name: "\"Name\"".into(),
+-                        definition: PropertyDefinitionWithOptions {
+-                            definition: PropertyDefinition {
+-                                id: HALL_NAME,
+-                                owner: PropertyOwner::System,
+-                                display_name: "Name".into(),
+-                                data_type: DataType::String,
+-                                is_multi_select: false,
+-                                specific_entity_type: None,
+-                                created_at: Utc::now(),
+-                                updated_at: Utc::now(),
+-                                is_system: false,
+-                                is_metadata: false,
+-                            },
+-                            property_options: Vec::new(),
+-                        },
+-                        writable: true,
+-                        shared_outside_database: true,
+-                    }],
+-                    views: Vec::new(),
+-                }],
+-            },
+-            DatabaseDetail {
+-                database: Database {
+-                    id: SECRET,
+-                    name: "Secret".into(),
+-                    owner_id: OWNER.to_string(),
+-                    created_at: Utc::now(),
+-                    trashed_at: None,
+-                    appearance: None,
+-                    project_id: None,
+-                },
+-                grant: AccessLevel::Owner,
+-                tables: vec![TableDetail {
+-                    table: Table {
+-                        id: PLANS,
+-                        database_id: SECRET,
+-                        name: "Plans".into(),
+-                        position: "80".parse::<Position>().unwrap(),
+-                        version: TableVersion(1),
+-                    },
+-                    sql_name: "\"Plans\"".into(),
+-                    columns: vec![ColumnDetail {
+-                        column: Column {
+-                            protections: vec![],
+-                            nullable: true,
+-                            id: PLAN_NAME_COLUMN,
+-                            table_id: PLANS,
+-                            property_definition_id: PLAN_NAME,
+-                            position: "80".parse::<Position>().unwrap(),
+-                            config: None,
+-                            display_name: None,
+-                            infer_type: false,
+-                        },
+-                        sql_name: "\"Name\"".into(),
+-                        definition: PropertyDefinitionWithOptions {
+-                            definition: PropertyDefinition {
+-                                id: PLAN_NAME,
+-                                owner: PropertyOwner::System,
+-                                display_name: "Name".into(),
+-                                data_type: DataType::String,
+-                                is_multi_select: false,
+-                                specific_entity_type: None,
+-                                created_at: Utc::now(),
+-                                updated_at: Utc::now(),
+-                                is_system: false,
+-                                is_metadata: false,
+-                            },
+-                            property_options: Vec::new(),
+-                        },
+-                        writable: true,
+-                        shared_outside_database: true,
+-                    }],
+-                    views: Vec::new(),
+-                }],
+-            },
+-        ],
+-        grants: vec![
+-            (OWNER, OFFSITE, AccessLevel::Owner),
+-            (OWNER, VENUES, AccessLevel::Owner),
+-            (VIEWER, OFFSITE, AccessLevel::View),
+-            (STRANGER, SECRET, AccessLevel::Owner),
+-        ],
+-        rows: vec![
+-            StoredRow {
+-                id: MARIA.into_uuid(),
+-                table_id: GUESTS,
+-                database_id: OFFSITE,
+-                position: "80".to_string(),
+-                created_at: Utc.with_ymd_and_hms(2026, 9, 1, 9, 1, 0).unwrap(),
+-                cells: vec![
+-                    (NAME, PropertyValue::Str("Maria".into())),
+-                    (STATUS, PropertyValue::SelectOption(vec![GOING.into_uuid()])),
+-                    (
+-                        HALL,
+-                        PropertyValue::EntityRef(vec![EntityReference {
+-                            entity_id: BALLROOM.to_string(),
+-                            entity_type: PropertyEntityType::DatabaseRow,
+-                            specific_message_id: None,
+-                        }]),
+-                    ),
+-                    (CONTACT, reference("macro|maria@macro.com")),
+-                ],
+-            },
+-            StoredRow {
+-                id: SAM.into_uuid(),
+-                table_id: GUESTS,
+-                database_id: OFFSITE,
+-                position: "8180".to_string(),
+-                created_at: Utc.with_ymd_and_hms(2026, 9, 1, 9, 2, 0).unwrap(),
+-                cells: vec![
+-                    (NAME, PropertyValue::Str("Sam".into())),
+-                    (STATUS, PropertyValue::SelectOption(vec![MAYBE.into_uuid()])),
+-                ],
+-            },
+-            StoredRow {
+-                id: BALLROOM.into_uuid(),
+-                table_id: HALLS,
+-                database_id: VENUES,
+-                position: "8280".to_string(),
+-                created_at: Utc.with_ymd_and_hms(2026, 9, 1, 9, 3, 0).unwrap(),
+-                cells: vec![(HALL_NAME, PropertyValue::Str("Ballroom".into()))],
+-            },
+-            StoredRow {
+-                id: LAUNCH.into_uuid(),
+-                table_id: PLANS,
+-                database_id: SECRET,
+-                position: "8380".to_string(),
+-                created_at: Utc.with_ymd_and_hms(2026, 9, 1, 9, 4, 0).unwrap(),
+-                cells: vec![(PLAN_NAME, PropertyValue::Str("Launch".into()))],
+-            },
+-        ],
+-        contacts: vec!["macro|maria@macro.com", "macro|sam@macro.com"],
+-        ..World::default()
+-    }))
+-}
++use crate::test_support::world::*;
++use crate::test_support::{AppliedOps, OWNER, STRANGER, VIEWER, agent_for, row_literals, sql};
+ 
+ #[tokio::test]
+ async fn a_strangers_database_is_not_in_the_catalog() {
+@@ -1289,7 +892,4 @@ async fn schema_version_conflicts_keep_the_retry_signal() {
+ 
+ mod scopes;
+ 
+-#[cfg(feature = "inbound")]
+-mod http;
+-
+ mod query_contract;
+diff --git a/crates/databases/database_sql_runner/core/src/test_support.rs b/crates/databases/database_sql_runner/core/src/test_support.rs
+index f501b3606bb..a4760c81c2f 100644
+--- a/crates/databases/database_sql_runner/core/src/test_support.rs
++++ b/crates/databases/database_sql_runner/core/src/test_support.rs
+@@ -1,3 +1,4 @@
++#![allow(missing_docs)]
+ //! Fakes of the services the adapter runs on, sharing one [`World`]: the
+ //! databases service answers details and records ops, entity access mints
+ //! receipts from the world's grants, Soup answers table rows with Soup's
+@@ -10,19 +11,19 @@ use bot_id::BotId;
+ use chrono::{DateTime, Utc};
+ use contacts_core::models::messages::ContactsNodes;
+ use contacts_core::ports::ContactsService;
+-use databases::domain::models::{
++use databases_core::models::{
+     Awareness, ColumnCast, ColumnConversion, ColumnId, CreateDatabase, Database, DatabaseDetail,
+     DatabaseError, DatabaseId, InferColumnType, InferColumnTypeOutcome, ListedDatabase, OpBatch,
+     QueryDefinition, QueryId, SavedQuery, SavedQueryError, TableId, Viewer,
+ };
+-use databases::domain::ports::DatabasesService;
++use databases_core::ports::DatabasesService;
+ use databases_types::{DatabaseOp, OpResult};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessError, AccessLevel, BotAccessScope, CallChannelInfo, EditAccessLevel, Entity,
+     EntityAccessReceipt, EntityPermission, EntityType, OwnerAccessLevel, RequiredPermission,
+     TeamRole, UserTeamInfo, ViewAccessLevel,
+ };
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use filter_ast::Expr;
+ use grouping_types::GroupByField;
+ use item_filters::ast::EntityFilterAst;
+@@ -36,11 +37,11 @@ use properties_types::service::property_definition::PropertyDefinition;
+ use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
+ use properties_types::service::property_value::PropertyValue;
+ use properties_types::shared::{DataType, PropertyOwner};
+-use soup::domain::models::grouping::ItemGroupingInfo;
+-use soup::domain::models::{
++use soup_core::models::grouping::ItemGroupingInfo;
++use soup_core::models::{
+     EnrichedSoupItem, GroupedSortRequest, IntoSoupReqAst, SoupErr, SoupPropertiesField, SoupRequest,
+ };
+-use soup::domain::ports::{SoupOutput, SoupService};
++use soup_core::ports::{SoupOutput, SoupService};
+ use soup_types::database_row::SoupDatabaseRow;
+ use soup_types::item::SoupItem;
+ use soup_types::properties::SoupProperty;
+@@ -48,16 +49,16 @@ use uuid::Uuid;
+ 
+ use crate::service::DatabasesSql;
+ 
+-pub(crate) const OWNER: &str = "macro|owner@macro.com";
+-pub(crate) const VIEWER: &str = "macro|viewer@macro.com";
+-pub(crate) const STRANGER: &str = "macro|stranger@macro.com";
++pub const OWNER: &str = "macro|owner@macro.com";
++pub const VIEWER: &str = "macro|viewer@macro.com";
++pub const STRANGER: &str = "macro|stranger@macro.com";
+ 
+-pub(crate) fn user(id: &'static str) -> MacroUserIdStr<'static> {
++pub fn user(id: &'static str) -> MacroUserIdStr<'static> {
+     MacroUserIdStr::parse_from_str(id).expect("valid user id")
+ }
+ 
+ /// `id` acting through the Macro AI bot, as the agent tools act.
+-pub(crate) fn agent_for(id: &'static str) -> Viewer {
++pub fn agent_for(id: &'static str) -> Viewer {
+     Viewer {
+         user_id: user(id),
+         acting_bot: Some(bot_id::MACRO_AI_BOT_ID),
+@@ -66,62 +67,59 @@ pub(crate) fn agent_for(id: &'static str) -> Viewer {
+ 
+ /// Everything the fakes know.
+ #[derive(Default)]
+-pub(crate) struct World {
++pub struct World {
+     /// Every database, in creation order. Their `grant` is replaced by the
+     /// viewer's when they are answered.
+-    pub(crate) databases: Vec<DatabaseDetail>,
++    pub databases: Vec<DatabaseDetail>,
+     /// `(user, database, level)`.
+-    pub(crate) grants: Vec<(&'static str, DatabaseId, AccessLevel)>,
++    pub grants: Vec<(&'static str, DatabaseId, AccessLevel)>,
+     /// Every row of every table, oldest first.
+-    pub(crate) rows: Vec<StoredRow>,
++    pub rows: Vec<StoredRow>,
+     /// The people every viewer knows.
+-    pub(crate) contacts: Vec<&'static str>,
++    pub contacts: Vec<&'static str>,
+     /// Every batch of ops the databases service applied.
+-    pub(crate) applied: Vec<AppliedOps>,
++    pub applied: Vec<AppliedOps>,
+     /// What the databases service answers each batch of ops with, in order.
+-    pub(crate) op_answers: VecDeque<Result<Vec<OpResult>, DatabaseError>>,
++    pub op_answers: VecDeque<Result<Vec<OpResult>, DatabaseError>>,
+     /// Every question the databases service stored.
+-    pub(crate) saved: Vec<(Option<DatabaseId>, QueryDefinition)>,
+-    pub(crate) created: Vec<CreateDatabase>,
++    pub saved: Vec<(Option<DatabaseId>, QueryDefinition)>,
++    pub created: Vec<CreateDatabase>,
+     /// Versions observed atomically at apply time, which can advance after catalog reads.
+-    pub(crate) current_write_versions:
+-        std::collections::HashMap<TableId, databases::domain::models::TableVersion>,
+-    pub(crate) guarded:
+-        Vec<std::collections::HashMap<TableId, databases::domain::models::TableVersion>>,
++    pub current_write_versions:
++        std::collections::HashMap<TableId, databases_core::models::TableVersion>,
++    pub guarded: Vec<std::collections::HashMap<TableId, databases_core::models::TableVersion>>,
+     /// The filter of every Soup read, in order.
+-    pub(crate) soup_reads: Vec<EntityFilterAst>,
++    pub soup_reads: Vec<EntityFilterAst>,
+     /// Companies merged away, and the companies they were merged into.
+-    pub(crate) merged_companies: std::collections::HashMap<Uuid, Uuid>,
++    pub merged_companies: std::collections::HashMap<Uuid, Uuid>,
+     /// Contacts merged away, and the contacts they were merged into.
+-    pub(crate) merged_contacts: std::collections::HashMap<Uuid, Uuid>,
++    pub merged_contacts: std::collections::HashMap<Uuid, Uuid>,
+ }
+ 
+ /// One table row, its cells keyed by property definition.
+ #[derive(Clone)]
+-pub(crate) struct StoredRow {
+-    pub(crate) id: Uuid,
+-    pub(crate) table_id: TableId,
+-    pub(crate) database_id: DatabaseId,
+-    pub(crate) position: String,
+-    pub(crate) created_at: DateTime<Utc>,
+-    pub(crate) cells: Vec<(Uuid, PropertyValue)>,
++pub struct StoredRow {
++    pub id: Uuid,
++    pub table_id: TableId,
++    pub database_id: DatabaseId,
++    pub position: String,
++    pub created_at: DateTime<Utc>,
++    pub cells: Vec<(Uuid, PropertyValue)>,
+ }
+ 
+ /// A batch of ops, with the receipt it was applied under.
+ #[derive(Debug, Clone, PartialEq)]
+-pub(crate) struct AppliedOps {
+-    pub(crate) database: DatabaseId,
+-    pub(crate) level: AccessLevel,
+-    pub(crate) acting_bot: Option<BotId>,
+-    pub(crate) ops: Vec<DatabaseOp>,
++pub struct AppliedOps {
++    pub database: DatabaseId,
++    pub level: AccessLevel,
++    pub acting_bot: Option<BotId>,
++    pub ops: Vec<DatabaseOp>,
+ }
+ 
+-pub(crate) type Shared = Arc<Mutex<World>>;
++pub type Shared = Arc<Mutex<World>>;
+ 
+ /// The adapter over fakes sharing `world`.
+-pub(crate) fn sql(
+-    world: &Shared,
+-) -> DatabasesSql<FakeDatabases, FakeAccess, FakeSoup, FakeContacts> {
++pub fn sql(world: &Shared) -> DatabasesSql<FakeDatabases, FakeAccess, FakeSoup, FakeContacts> {
+     DatabasesSql::new(
+         Arc::new(FakeDatabases(world.clone())),
+         Arc::new(FakeAccess(world.clone())),
+@@ -131,7 +129,7 @@ pub(crate) fn sql(
+ }
+ 
+ #[derive(Clone)]
+-pub(crate) struct FakeDatabases(pub(crate) Shared);
++pub struct FakeDatabases(pub Shared);
+ 
+ impl DatabasesService for FakeDatabases {
+     async fn set_appearance(
+@@ -144,44 +142,44 @@ impl DatabasesService for FakeDatabases {
+     async fn apply_ops_with_changes(
+         &self,
+         _receipt: EntityAccessReceipt<EditAccessLevel>,
+-        _viewer: databases::domain::models::Viewer,
+-        _batch: databases::domain::models::OpBatch,
+-    ) -> Result<databases::domain::models::AppliedOps, DatabaseError> {
++        _viewer: databases_core::models::Viewer,
++        _batch: databases_core::models::OpBatch,
++    ) -> Result<databases_core::models::AppliedOps, DatabaseError> {
+         unimplemented!("the SQL adapter does not undo")
+     }
+ 
+     async fn undo_change(
+         &self,
+         _receipt: EntityAccessReceipt<EditAccessLevel>,
+-        _viewer: databases::domain::models::Viewer,
+-        _change: databases::domain::models::ChangeId,
+-    ) -> Result<databases::domain::journal::UndoOutcome, DatabaseError> {
++        _viewer: databases_core::models::Viewer,
++        _change: databases_core::models::ChangeId,
++    ) -> Result<databases_core::journal::UndoOutcome, DatabaseError> {
+         unimplemented!("the SQL adapter does not undo")
+     }
+ 
+     async fn table_changes(
+         &self,
+         _receipt: EntityAccessReceipt<ViewAccessLevel>,
+-        _table_id: databases::domain::models::TableId,
+-        _since: databases::domain::models::TableVersion,
+-    ) -> Result<databases::domain::journal::TableChanges, DatabaseError> {
++        _table_id: databases_core::models::TableId,
++        _since: databases_core::models::TableVersion,
++    ) -> Result<databases_core::journal::TableChanges, DatabaseError> {
+         unimplemented!("the SQL adapter reads no table changes")
+     }
+ 
+     async fn row_history(
+         &self,
+         _receipt: EntityAccessReceipt<ViewAccessLevel>,
+-        _table_id: databases::domain::models::TableId,
+-        _row_id: databases::domain::models::RowId,
+-    ) -> Result<Vec<databases::domain::journal::RowHistoryEntry>, DatabaseError> {
++        _table_id: databases_core::models::TableId,
++        _row_id: databases_core::models::RowId,
++    ) -> Result<Vec<databases_core::journal::RowHistoryEntry>, DatabaseError> {
+         unimplemented!("the SQL adapter reads no history")
+     }
+ 
+     async fn view_positions(
+         &self,
+         _receipt: EntityAccessReceipt<ViewAccessLevel>,
+-        _view_id: databases::domain::models::ViewId,
+-    ) -> Result<Vec<databases::domain::models::CardPosition>, DatabaseError> {
++        _view_id: databases_core::models::ViewId,
++    ) -> Result<Vec<databases_core::models::CardPosition>, DatabaseError> {
+         unimplemented!("the SQL adapter reads no card places")
+     }
+ 
+@@ -356,7 +354,7 @@ impl DatabasesService for FakeDatabases {
+ 
+ /// Mints receipts from the world's grants.
+ #[derive(Clone)]
+-pub(crate) struct FakeAccess(pub(crate) Shared);
++pub struct FakeAccess(pub Shared);
+ 
+ impl FakeAccess {
+     fn level(&self, user: &str, entity_id: &str) -> Option<AccessLevel> {
+@@ -506,7 +504,7 @@ impl EntityAccessService for FakeAccess {
+ /// Answers the world's rows, newest first, in one page, filtered the way
+ /// Soup filters: a property literal is membership, `NOT` its complement.
+ #[derive(Clone)]
+-pub(crate) struct FakeSoup(pub(crate) Shared);
++pub struct FakeSoup(pub Shared);
+ 
+ impl FakeSoup {
+     fn matching(&self, filter: &EntityFilterAst) -> Vec<StoredRow> {
+@@ -568,7 +566,7 @@ fn properties_match(expr: &Expr<PropertiesLiteral>, row: &StoredRow) -> bool {
+ }
+ 
+ /// A row as Soup returns it.
+-pub(crate) fn soup_item(row: &StoredRow) -> SoupItem<SoupPropertiesField> {
++pub fn soup_item(row: &StoredRow) -> SoupItem<SoupPropertiesField> {
+     SoupItem::DatabaseRow(SoupDatabaseRow {
+         id: row.id,
+         table_id: row.table_id.into_uuid(),
+@@ -606,7 +604,7 @@ impl SoupService for FakeSoup {
+     async fn get_user_soup_with_properties<T>(
+         &self,
+         request: SoupRequest<T>,
+-        _team_receipt: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
++        _team_receipt: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
+     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
+     where
+         SoupRequest<T>: IntoSoupReqAst,
+@@ -689,7 +687,7 @@ impl SoupService for FakeSoup {
+     async fn get_user_soup<T>(
+         &self,
+         _: SoupRequest<T>,
+-        _: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
++        _: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
+     ) -> Result<SoupOutput<T>, SoupErr>
+     where
+         SoupRequest<T>: IntoSoupReqAst,
+@@ -700,7 +698,7 @@ impl SoupService for FakeSoup {
+     async fn get_user_soup_with_frecency<T>(
+         &self,
+         _: SoupRequest<T>,
+-        _: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
++        _: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
+     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
+     where
+         SoupRequest<T>: IntoSoupReqAst,
+@@ -711,7 +709,7 @@ impl SoupService for FakeSoup {
+     async fn get_user_soup_with_properties_and_frecency<T>(
+         &self,
+         _: SoupRequest<T>,
+-        _: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
++        _: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
+     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
+     where
+         SoupRequest<T>: IntoSoupReqAst,
+@@ -722,9 +720,9 @@ impl SoupService for FakeSoup {
+     async fn group_labels<'a>(
+         &'a self,
+         _user_id: MacroUserIdStr<'a>,
+-        _group_by: &'a soup::domain::models::grouping::GroupByField,
++        _group_by: &'a soup_core::models::grouping::GroupByField,
+         _keys: &'a [String],
+-    ) -> Result<soup::domain::models::grouping::GroupLabels, SoupErr> {
++    ) -> Result<soup_core::models::grouping::GroupLabels, SoupErr> {
+         Ok(Default::default())
+     }
+ 
+@@ -737,7 +735,7 @@ impl SoupService for FakeSoup {
+ }
+ 
+ #[derive(Clone)]
+-pub(crate) struct FakeContacts(pub(crate) Shared);
++pub struct FakeContacts(pub Shared);
+ 
+ impl ContactsService for FakeContacts {
+     async fn query_contacts(
+@@ -768,7 +766,7 @@ impl ContactsService for FakeContacts {
+ }
+ 
+ /// The literals a read's row filter names, in order.
+-pub(crate) fn row_literals(filter: &EntityFilterAst) -> Vec<DatabaseRowLiteral> {
++pub fn row_literals(filter: &EntityFilterAst) -> Vec<DatabaseRowLiteral> {
+     fn walk(expr: &Expr<DatabaseRowLiteral>, out: &mut Vec<DatabaseRowLiteral>) {
+         match expr {
+             Expr::And(left, right) | Expr::Or(left, right) => {
+@@ -785,3 +783,5 @@ pub(crate) fn row_literals(filter: &EntityFilterAst) -> Vec<DatabaseRowLiteral>
+     }
+     out
+ }
++
++pub mod world;
+diff --git a/crates/databases/database_sql_runner/core/src/test_support/world.rs b/crates/databases/database_sql_runner/core/src/test_support/world.rs
+new file mode 100644
+index 00000000000..dae7222454a
+--- /dev/null
++++ b/crates/databases/database_sql_runner/core/src/test_support/world.rs
+@@ -0,0 +1,402 @@
++//! The shared fixture: three databases, their tables and the viewers' grants.
++use std::sync::{Arc, Mutex};
++
++use chrono::{TimeZone, Utc};
++use databases_core::models::{
++    Column, ColumnConfig, ColumnDetail, Database, DatabaseDetail, Table, TableDetail, TableVersion,
++};
++use databases_types::position::Position;
++use databases_types::{ColumnId, DatabaseId, OptionId, RowId, TableId};
++use entity_access_core::models::AccessLevel;
++use properties_types::service::property_definition::PropertyDefinition;
++use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
++use properties_types::service::property_option::{PropertyOption, PropertyOptionValue};
++use properties_types::service::property_value::PropertyValue;
++use properties_types::shared::{
++    DataType, EntityReference, EntityType as PropertyEntityType, PropertyOwner,
++};
++use uuid::Uuid;
++
++use super::{OWNER, STRANGER, Shared, StoredRow, VIEWER, World};
++
++pub const OFFSITE: DatabaseId = DatabaseId::from_uuid(Uuid::from_u128(0xdb01));
++pub const GUESTS: TableId = TableId::from_uuid(Uuid::from_u128(0x7a01));
++pub const VENUES: DatabaseId = DatabaseId::from_uuid(Uuid::from_u128(0xdb02));
++pub const HALLS: TableId = TableId::from_uuid(Uuid::from_u128(0x7a02));
++pub const SECRET: DatabaseId = DatabaseId::from_uuid(Uuid::from_u128(0xdb03));
++pub const PLANS: TableId = TableId::from_uuid(Uuid::from_u128(0x7a03));
++
++pub const NAME: Uuid = Uuid::from_u128(0xc001);
++pub const STATUS: Uuid = Uuid::from_u128(0xc002);
++pub const HALL: Uuid = Uuid::from_u128(0xc003);
++pub const CONTACT: Uuid = Uuid::from_u128(0xc004);
++pub const HALL_NAME: Uuid = Uuid::from_u128(0xc005);
++pub const PLAN_NAME: Uuid = Uuid::from_u128(0xc006);
++
++pub const NAME_COLUMN: ColumnId = ColumnId::from_uuid(Uuid::from_u128(0xb001));
++pub const STATUS_COLUMN: ColumnId = ColumnId::from_uuid(Uuid::from_u128(0xb002));
++pub const HALL_COLUMN: ColumnId = ColumnId::from_uuid(Uuid::from_u128(0xb003));
++pub const CONTACT_COLUMN: ColumnId = ColumnId::from_uuid(Uuid::from_u128(0xb004));
++pub const HALL_NAME_COLUMN: ColumnId = ColumnId::from_uuid(Uuid::from_u128(0xb005));
++pub const PLAN_NAME_COLUMN: ColumnId = ColumnId::from_uuid(Uuid::from_u128(0xb006));
++
++pub const GOING: OptionId = OptionId::from_uuid(Uuid::from_u128(0xa001));
++pub const MAYBE: OptionId = OptionId::from_uuid(Uuid::from_u128(0xa002));
++
++pub const MARIA: RowId = RowId::from_uuid(Uuid::from_u128(0xe001));
++pub const SAM: RowId = RowId::from_uuid(Uuid::from_u128(0xe002));
++pub const BALLROOM: RowId = RowId::from_uuid(Uuid::from_u128(0xe003));
++pub const LAUNCH: RowId = RowId::from_uuid(Uuid::from_u128(0xe004));
++
++/// `Offsite.Guests` (relating to `Venues.Halls`) and `Venues` are the
++/// owner's; the viewer can read `Offsite`; `Secret.Plans` is the
++/// stranger's alone.
++pub fn world() -> Shared {
++    let reference = |id: &str| {
++        PropertyValue::EntityRef(vec![EntityReference {
++            entity_id: id.to_string(),
++            entity_type: PropertyEntityType::User,
++            specific_message_id: None,
++        }])
++    };
++    Arc::new(Mutex::new(World {
++        databases: vec![
++            DatabaseDetail {
++                database: Database {
++                    id: OFFSITE,
++                    name: "Offsite".into(),
++                    owner_id: OWNER.to_string(),
++                    created_at: Utc::now(),
++                    trashed_at: None,
++                    appearance: None,
++                    project_id: None,
++                },
++                grant: AccessLevel::Owner,
++                tables: vec![TableDetail {
++                    table: Table {
++                        id: GUESTS,
++                        database_id: OFFSITE,
++                        name: "Guests".into(),
++                        position: "80".parse::<Position>().unwrap(),
++                        version: TableVersion(1),
++                    },
++                    sql_name: "\"Guests\"".into(),
++                    columns: vec![
++                        ColumnDetail {
++                            column: Column {
++                                protections: vec![],
++                                nullable: true,
++                                id: NAME_COLUMN,
++                                table_id: GUESTS,
++                                property_definition_id: NAME,
++                                position: "80".parse::<Position>().unwrap(),
++                                config: None,
++                                display_name: None,
++                                infer_type: false,
++                            },
++                            sql_name: "\"Name\"".into(),
++                            definition: PropertyDefinitionWithOptions {
++                                definition: PropertyDefinition {
++                                    id: NAME,
++                                    owner: PropertyOwner::System,
++                                    display_name: "Name".into(),
++                                    data_type: DataType::String,
++                                    is_multi_select: false,
++                                    specific_entity_type: None,
++                                    created_at: Utc::now(),
++                                    updated_at: Utc::now(),
++                                    is_system: false,
++                                    is_metadata: false,
++                                },
++                                property_options: Vec::new(),
++                            },
++                            writable: true,
++                            shared_outside_database: true,
++                        },
++                        ColumnDetail {
++                            column: Column {
++                                protections: vec![],
++                                nullable: true,
++                                id: STATUS_COLUMN,
++                                table_id: GUESTS,
++                                property_definition_id: STATUS,
++                                position: "8180".parse::<Position>().unwrap(),
++                                config: None,
++                                display_name: None,
++                                infer_type: false,
++                            },
++                            sql_name: "\"Status\"".into(),
++                            definition: PropertyDefinitionWithOptions {
++                                definition: PropertyDefinition {
++                                    id: STATUS,
++                                    owner: PropertyOwner::System,
++                                    display_name: "Status".into(),
++                                    data_type: DataType::SelectString,
++                                    is_multi_select: false,
++                                    specific_entity_type: None,
++                                    created_at: Utc::now(),
++                                    updated_at: Utc::now(),
++                                    is_system: false,
++                                    is_metadata: false,
++                                },
++                                property_options: vec![
++                                    PropertyOption {
++                                        id: GOING.into_uuid(),
++                                        property_definition_id: STATUS,
++                                        display_order: 0,
++                                        value: PropertyOptionValue::String("Going".into()),
++                                        color: None,
++                                        created_at: Utc::now(),
++                                        updated_at: Utc::now(),
++                                    },
++                                    PropertyOption {
++                                        id: MAYBE.into_uuid(),
++                                        property_definition_id: STATUS,
++                                        display_order: 1,
++                                        value: PropertyOptionValue::String("Maybe".into()),
++                                        color: None,
++                                        created_at: Utc::now(),
++                                        updated_at: Utc::now(),
++                                    },
++                                ],
++                            },
++                            writable: true,
++                            shared_outside_database: true,
++                        },
++                        ColumnDetail {
++                            column: Column {
++                                protections: vec![],
++                                nullable: true,
++                                id: HALL_COLUMN,
++                                table_id: GUESTS,
++                                property_definition_id: HALL,
++                                position: "8280".parse::<Position>().unwrap(),
++                                config: Some(ColumnConfig::Link {
++                                    database_id: VENUES,
++                                    table_id: HALLS,
++                                }),
++                                display_name: None,
++                                infer_type: false,
++                            },
++                            sql_name: "\"Hall\"".into(),
++                            definition: PropertyDefinitionWithOptions {
++                                definition: PropertyDefinition {
++                                    id: HALL,
++                                    owner: PropertyOwner::System,
++                                    display_name: "Hall".into(),
++                                    data_type: DataType::Entity,
++                                    is_multi_select: true,
++                                    specific_entity_type: None,
++                                    created_at: Utc::now(),
++                                    updated_at: Utc::now(),
++                                    is_system: false,
++                                    is_metadata: false,
++                                },
++                                property_options: Vec::new(),
++                            },
++                            writable: true,
++                            shared_outside_database: true,
++                        },
++                        ColumnDetail {
++                            column: Column {
++                                protections: vec![],
++                                nullable: true,
++                                id: CONTACT_COLUMN,
++                                table_id: GUESTS,
++                                property_definition_id: CONTACT,
++                                position: "8380".parse::<Position>().unwrap(),
++                                config: None,
++                                display_name: None,
++                                infer_type: false,
++                            },
++                            sql_name: "\"Contact\"".into(),
++                            definition: PropertyDefinitionWithOptions {
++                                definition: PropertyDefinition {
++                                    id: CONTACT,
++                                    owner: PropertyOwner::System,
++                                    display_name: "Contact".into(),
++                                    data_type: DataType::Entity,
++                                    is_multi_select: false,
++                                    specific_entity_type: Some(properties_types::EntityType::User),
++                                    created_at: Utc::now(),
++                                    updated_at: Utc::now(),
++                                    is_system: false,
++                                    is_metadata: false,
++                                },
++                                property_options: Vec::new(),
++                            },
++                            writable: true,
++                            shared_outside_database: true,
++                        },
++                    ],
++                    views: Vec::new(),
++                }],
++            },
++            DatabaseDetail {
++                database: Database {
++                    id: VENUES,
++                    name: "Venues".into(),
++                    owner_id: OWNER.to_string(),
++                    created_at: Utc::now(),
++                    trashed_at: None,
++                    appearance: None,
++                    project_id: None,
++                },
++                grant: AccessLevel::Owner,
++                tables: vec![TableDetail {
++                    table: Table {
++                        id: HALLS,
++                        database_id: VENUES,
++                        name: "Halls".into(),
++                        position: "80".parse::<Position>().unwrap(),
++                        version: TableVersion(1),
++                    },
++                    sql_name: "\"Halls\"".into(),
++                    columns: vec![ColumnDetail {
++                        column: Column {
++                            protections: vec![],
++                            nullable: true,
++                            id: HALL_NAME_COLUMN,
++                            table_id: HALLS,
++                            property_definition_id: HALL_NAME,
++                            position: "80".parse::<Position>().unwrap(),
++                            config: None,
++                            display_name: None,
++                            infer_type: false,
++                        },
++                        sql_name: "\"Name\"".into(),
++                        definition: PropertyDefinitionWithOptions {
++                            definition: PropertyDefinition {
++                                id: HALL_NAME,
++                                owner: PropertyOwner::System,
++                                display_name: "Name".into(),
++                                data_type: DataType::String,
++                                is_multi_select: false,
++                                specific_entity_type: None,
++                                created_at: Utc::now(),
++                                updated_at: Utc::now(),
++                                is_system: false,
++                                is_metadata: false,
++                            },
++                            property_options: Vec::new(),
++                        },
++                        writable: true,
++                        shared_outside_database: true,
++                    }],
++                    views: Vec::new(),
++                }],
++            },
++            DatabaseDetail {
++                database: Database {
++                    id: SECRET,
++                    name: "Secret".into(),
++                    owner_id: OWNER.to_string(),
++                    created_at: Utc::now(),
++                    trashed_at: None,
++                    appearance: None,
++                    project_id: None,
++                },
++                grant: AccessLevel::Owner,
++                tables: vec![TableDetail {
++                    table: Table {
++                        id: PLANS,
++                        database_id: SECRET,
++                        name: "Plans".into(),
++                        position: "80".parse::<Position>().unwrap(),
++                        version: TableVersion(1),
++                    },
++                    sql_name: "\"Plans\"".into(),
++                    columns: vec![ColumnDetail {
++                        column: Column {
++                            protections: vec![],
++                            nullable: true,
++                            id: PLAN_NAME_COLUMN,
++                            table_id: PLANS,
++                            property_definition_id: PLAN_NAME,
++                            position: "80".parse::<Position>().unwrap(),
++                            config: None,
++                            display_name: None,
++                            infer_type: false,
++                        },
++                        sql_name: "\"Name\"".into(),
++                        definition: PropertyDefinitionWithOptions {
++                            definition: PropertyDefinition {
++                                id: PLAN_NAME,
++                                owner: PropertyOwner::System,
++                                display_name: "Name".into(),
++                                data_type: DataType::String,
++                                is_multi_select: false,
++                                specific_entity_type: None,
++                                created_at: Utc::now(),
++                                updated_at: Utc::now(),
++                                is_system: false,
++                                is_metadata: false,
++                            },
++                            property_options: Vec::new(),
++                        },
++                        writable: true,
++                        shared_outside_database: true,
++                    }],
++                    views: Vec::new(),
++                }],
++            },
++        ],
++        grants: vec![
++            (OWNER, OFFSITE, AccessLevel::Owner),
++            (OWNER, VENUES, AccessLevel::Owner),
++            (VIEWER, OFFSITE, AccessLevel::View),
++            (STRANGER, SECRET, AccessLevel::Owner),
++        ],
++        rows: vec![
++            StoredRow {
++                id: MARIA.into_uuid(),
++                table_id: GUESTS,
++                database_id: OFFSITE,
++                position: "80".to_string(),
++                created_at: Utc.with_ymd_and_hms(2026, 9, 1, 9, 1, 0).unwrap(),
++                cells: vec![
++                    (NAME, PropertyValue::Str("Maria".into())),
++                    (STATUS, PropertyValue::SelectOption(vec![GOING.into_uuid()])),
++                    (
++                        HALL,
++                        PropertyValue::EntityRef(vec![EntityReference {
++                            entity_id: BALLROOM.to_string(),
++                            entity_type: PropertyEntityType::DatabaseRow,
++                            specific_message_id: None,
++                        }]),
++                    ),
++                    (CONTACT, reference("macro|maria@macro.com")),
++                ],
++            },
++            StoredRow {
++                id: SAM.into_uuid(),
++                table_id: GUESTS,
++                database_id: OFFSITE,
++                position: "8180".to_string(),
++                created_at: Utc.with_ymd_and_hms(2026, 9, 1, 9, 2, 0).unwrap(),
++                cells: vec![
++                    (NAME, PropertyValue::Str("Sam".into())),
++                    (STATUS, PropertyValue::SelectOption(vec![MAYBE.into_uuid()])),
++                ],
++            },
++            StoredRow {
++                id: BALLROOM.into_uuid(),
++                table_id: HALLS,
++                database_id: VENUES,
++                position: "8280".to_string(),
++                created_at: Utc.with_ymd_and_hms(2026, 9, 1, 9, 3, 0).unwrap(),
++                cells: vec![(HALL_NAME, PropertyValue::Str("Ballroom".into()))],
++            },
++            StoredRow {
++                id: LAUNCH.into_uuid(),
++                table_id: PLANS,
++                database_id: SECRET,
++                position: "8380".to_string(),
++                created_at: Utc.with_ymd_and_hms(2026, 9, 1, 9, 4, 0).unwrap(),
++                cells: vec![(PLAN_NAME, PropertyValue::Str("Launch".into()))],
++            },
++        ],
++        contacts: vec!["macro|maria@macro.com", "macro|sam@macro.com"],
++        ..World::default()
++    }))
++}
+diff --git a/crates/databases/database_sql_runner/core/src/view_only.rs b/crates/databases/database_sql_runner/core/src/view_only.rs
+index 970019fef1d..428408ef97f 100644
+--- a/crates/databases/database_sql_runner/core/src/view_only.rs
++++ b/crates/databases/database_sql_runner/core/src/view_only.rs
+@@ -7,11 +7,11 @@
+ mod test;
+ 
+ use bot_id::BotId;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessError, AccessLevel, BotAccessScope, CallChannelInfo, EntityAccessReceipt,
+     EntityPermission, EntityType, RequiredPermission, TeamRole, UserTeamInfo,
+ };
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use macro_user_id::lowercased::Lowercase;
+ use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
+ use uuid::Uuid;
+diff --git a/crates/databases/database_sql_runner/core/src/view_only/test.rs b/crates/databases/database_sql_runner/core/src/view_only/test.rs
+index e04a43a553c..c59839109bf 100644
+--- a/crates/databases/database_sql_runner/core/src/view_only/test.rs
++++ b/crates/databases/database_sql_runner/core/src/view_only/test.rs
+@@ -1,11 +1,11 @@
+ use std::sync::{Arc, Mutex};
+ 
+ use databases_types::DatabaseId;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessError, AccessLevel, BotAccessScope, EditAccessLevel, EntityPermission, EntityType,
+     ViewAccessLevel,
+ };
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use uuid::Uuid;
+ 
+ use super::ViewOnlyAccess;
+diff --git a/crates/databases/database_sql_runner/core/src/view_rows.rs b/crates/databases/database_sql_runner/core/src/view_rows.rs
+index 1a6ecaff1fe..69b6abee5b5 100644
+--- a/crates/databases/database_sql_runner/core/src/view_rows.rs
++++ b/crates/databases/database_sql_runner/core/src/view_rows.rs
+@@ -7,13 +7,13 @@ mod test;
+ use std::{future::Future, sync::Arc};
+ 
+ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+-use databases::domain::{
++use databases_core::{
+     models::{DatabaseError, RowId, TableId, TableVersion},
+     ports::DatabasesService,
+     view_rows::{ViewRowsError, ViewRowsRepository},
+ };
+ use databases_types::views::{ViewProblem, ViewQuery};
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use serde::{Deserialize, Serialize};
+ use sha2::{Digest, Sha256};
+ 
+diff --git a/crates/databases/database_sql_runner/core/src/view_rows/test.rs b/crates/databases/database_sql_runner/core/src/view_rows/test.rs
+index fe802d8b760..44571da5c3f 100644
+--- a/crates/databases/database_sql_runner/core/src/view_rows/test.rs
++++ b/crates/databases/database_sql_runner/core/src/view_rows/test.rs
+@@ -1,7 +1,7 @@
+ use std::sync::Mutex;
+ 
+ use database_sql_engine::{catalog::Table, resolve::SelectQuery};
+-use databases::domain::{models::Viewer, receipt::database_receipt};
++use databases_core::{models::Viewer, receipt::database_receipt};
+ use databases_types::DatabaseId;
+ use uuid::Uuid;
+ 
+@@ -58,7 +58,7 @@ fn request(table_id: TableId, cursor: Option<String>) -> ViewRowsRequest {
+ 
+ #[tokio::test]
+ async fn pages_continue_after_the_last_returned_row_and_stop_at_the_end() {
+-    let world = crate::service::test::world();
++    let world = crate::test_support::world::world();
+     let detail = world.lock().unwrap().databases[0].clone();
+     let rows = Rows::default();
+     let service = DatabaseViewRows::new(Arc::new(FakeDatabases(world.clone())), rows.clone());
+@@ -86,7 +86,7 @@ async fn pages_continue_after_the_last_returned_row_and_stop_at_the_end() {
+ 
+ #[tokio::test]
+ async fn a_database_receipt_cannot_read_a_table_in_another_database() {
+-    let world = crate::service::test::world();
++    let world = crate::test_support::world::world();
+     let details = world.lock().unwrap().databases.clone();
+     let rows = Rows::default();
+     let service = DatabaseViewRows::new(Arc::new(FakeDatabases(world.clone())), rows.clone());
+@@ -105,7 +105,7 @@ async fn a_database_receipt_cannot_read_a_table_in_another_database() {
+ 
+ #[tokio::test]
+ async fn a_cursor_rejects_a_changed_query_or_table_version() {
+-    let world = crate::service::test::world();
++    let world = crate::test_support::world::world();
+     let detail = world.lock().unwrap().databases[0].clone();
+     let table_id = detail.tables[0].table.id;
+     let rows = Rows::default();
+@@ -144,7 +144,7 @@ async fn a_cursor_rejects_a_changed_query_or_table_version() {
+ 
+ #[tokio::test]
+ async fn cursor_restarts_when_shared_column_metadata_changes_without_a_version_bump() {
+-    let world = crate::service::test::world();
++    let world = crate::test_support::world::world();
+     let detail = world.lock().unwrap().databases[0].clone();
+     let rows = Rows::default();
+     let service = DatabaseViewRows::new(Arc::new(FakeDatabases(world.clone())), rows.clone());
+diff --git a/crates/databases/database_sql_runner/inbound/Cargo.toml b/crates/databases/database_sql_runner/inbound/Cargo.toml
+index 44090138da4..19f11b2c67c 100644
+--- a/crates/databases/database_sql_runner/inbound/Cargo.toml
++++ b/crates/databases/database_sql_runner/inbound/Cargo.toml
+@@ -5,7 +5,14 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-inbound = ["database_sql_engine/openapi", "database_sql_runner_core/inbound"]
++inbound = [
++  "dep:axum",
++  "dep:macro_authorization",
++  "dep:model_error_response",
++  "dep:utoipa",
++  "database_sql_engine/openapi",
++  "database_sql_runner_core/inbound",
++]
+ ai_tools = [
+   "dep:ai_toolset",
+   "dep:anyhow",
+@@ -19,27 +26,33 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ ai_toolset = { workspace = true, optional = true }
+ anyhow = { workspace = true, optional = true }
+ async-trait = { workspace = true, optional = true }
+-axum = { workspace = true }
++axum = { workspace = true, optional = true }
+ bot_id = { workspace = true }
+ contacts_core = { workspace = true }
+-database_sql_engine = { workspace = true, features = ["schema", "openapi"] }
+-database_sql_runner_core = { workspace = true, default-features = false, features = ["inbound"] }
++database_sql_engine = { workspace = true, features = ["schema"] }
++database_sql_runner_core = { workspace = true, default-features = false }
+ databases = { workspace = true, features = ["ports", "view_rows"] }
+ databases_types = { workspace = true }
+ entity_access = { workspace = true, features = ["ports"] }
+-macro_authorization = { workspace = true, features = ["axum"] }
++macro_authorization = { workspace = true, features = ["axum"], optional = true }
+ macro_user_id = { workspace = true }
+-model_error_response = { workspace = true }
++model_error_response = { workspace = true, optional = true }
+ schemars = { workspace = true, optional = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+ soup = { workspace = true, features = ["ports"] }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+-utoipa = { workspace = true }
++utoipa = { workspace = true, optional = true }
+ 
+ [dev-dependencies]
++axum = { workspace = true }
+ chrono = { workspace = true }
++database_sql_runner_core = { workspace = true, features = ["test-utils"] }
++macro_authorization = { workspace = true, features = ["axum"] }
+ properties_types = { workspace = true }
++rootcause = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
++tower = { workspace = true, features = ["util"] }
++utoipa = { workspace = true }
+ uuid = { workspace = true }
+diff --git a/crates/databases/database_sql_runner/inbound/src/axum_router.rs b/crates/databases/database_sql_runner/inbound/src/axum_router.rs
+index a357febb875..0a4c1edbb91 100644
+--- a/crates/databases/database_sql_runner/inbound/src/axum_router.rs
++++ b/crates/databases/database_sql_runner/inbound/src/axum_router.rs
+@@ -21,11 +21,11 @@ use model_error_response::ErrorResponse;
+ use serde::Deserialize;
+ use soup::domain::ports::SoupService;
+ 
+-use database_sql_runner_core::outcome::SqlOutcome;
+-use database_sql_runner_core::service::ChartColumns;
+-use database_sql_runner_core::service::DatabasesSql;
+-use database_sql_runner_core::service::SqlError;
+-use database_sql_runner_core::service::SqlRequest;
++use database_sql_runner_core::ChartColumns;
++use database_sql_runner_core::DatabasesSql;
++use database_sql_runner_core::SqlError;
++use database_sql_runner_core::SqlOutcome;
++use database_sql_runner_core::SqlRequest;
+ 
+ /// SQL service and the same principal authentication used by database routes.
+ pub struct SqlRouterState<Databases, Access, Soup, Contacts, Authorization> {
+@@ -269,3 +269,6 @@ where
+         .route("/queries", post(save_query_handler::<D, A, S, C, Auth>))
+         .with_state(state)
+ }
++
++#[cfg(test)]
++mod test;
+diff --git a/crates/databases/database_sql_runner/core/src/service/test/http.rs b/crates/databases/database_sql_runner/inbound/src/axum_router/test.rs
+similarity index 95%
+rename from crates/databases/database_sql_runner/core/src/service/test/http.rs
+rename to crates/databases/database_sql_runner/inbound/src/axum_router/test.rs
+index 0048edf72ee..b3ca484f04f 100644
+--- a/crates/databases/database_sql_runner/core/src/service/test/http.rs
++++ b/crates/databases/database_sql_runner/inbound/src/axum_router/test.rs
+@@ -1,10 +1,16 @@
+-use super::*;
++use std::sync::Arc;
++
++use database_sql_runner_core::test_support::world::{GUESTS, OFFSITE, SECRET, world};
++use database_sql_runner_core::test_support::{OWNER, Shared, VIEWER, sql};
++use databases::domain::models::TableVersion;
++use databases_types::{OpResult, RowsResult};
++
++use super::{SqlRouterState, sql_router};
+ use axum::{
+     Router,
+     body::{Body, to_bytes},
+     http::{Request, StatusCode},
+ };
+-use database_sql_runner_inbound::axum_router::{SqlRouterState, sql_router};
+ use macro_authorization::{
+     InternalAuthConfig, JwtValidator, MacroAuthorizationError, MacroAuthorizationServiceImpl,
+     MacroAuthorizationState, NoBotAuthorizer, NoUserApiKeyAuthorizer, ValidatedIdentity,
+@@ -153,9 +159,10 @@ async fn sql_http_applies_an_authorized_write_once() {
+ #[test]
+ fn sql_openapi_statement_fields_match_the_actual_camel_case_response() {
+     // A schema mismatch here generates clients that read undefined write targets.
+-    let schema =
+-        serde_json::to_value(<crate::outcome::SqlStatement as utoipa::PartialSchema>::schema())
+-            .unwrap();
++    let schema = serde_json::to_value(
++        <database_sql_runner_core::SqlStatement as utoipa::PartialSchema>::schema(),
++    )
++    .unwrap();
+     let schema = schema.to_string();
+     for field in [
+         "databaseId",
+diff --git a/crates/databases/database_sql_runner/inbound/src/lib.rs b/crates/databases/database_sql_runner/inbound/src/lib.rs
+index 9b34b30de6c..99157477de7 100644
+--- a/crates/databases/database_sql_runner/inbound/src/lib.rs
++++ b/crates/databases/database_sql_runner/inbound/src/lib.rs
+@@ -3,6 +3,7 @@
+ //!
+ //! HTTP adapters for SQL over the authenticated viewer's databases.
+ 
++#[cfg(feature = "inbound")]
+ pub mod axum_router;
+ 
+ #[cfg(feature = "ai_tools")]
+diff --git a/crates/databases/database_sql_runner/inbound/src/toolset.rs b/crates/databases/database_sql_runner/inbound/src/toolset.rs
+index 4801fe91e17..13eb4518381 100644
+--- a/crates/databases/database_sql_runner/inbound/src/toolset.rs
++++ b/crates/databases/database_sql_runner/inbound/src/toolset.rs
+@@ -21,8 +21,8 @@ use soup::domain::ports::SoupService;
+ 
+ use database_sql_engine::run::RunError;
+ 
+-use database_sql_runner_core::service::{DatabasesSql, SqlError};
+-use database_sql_runner_core::view_only::ViewOnlyAccess;
++use database_sql_runner_core::ViewOnlyAccess;
++use database_sql_runner_core::{DatabasesSql, SqlError};
+ 
+ pub use query_database::{
+     QueryDatabase, QueryDatabaseDisplay, QueryDatabaseResponse, ToolTableVersion,
+diff --git a/crates/databases/database_sql_runner/inbound/src/toolset/query_database.rs b/crates/databases/database_sql_runner/inbound/src/toolset/query_database.rs
+index afc6dacdb02..56a80f7d0e5 100644
+--- a/crates/databases/database_sql_runner/inbound/src/toolset/query_database.rs
++++ b/crates/databases/database_sql_runner/inbound/src/toolset/query_database.rs
+@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
+ use soup::domain::ports::SoupService;
+ 
+ use super::{DatabasesSqlToolContext, sql_error};
+-use database_sql_runner_core::outcome::{ResultSet, SqlOutcome, SqlStatement};
+-use database_sql_runner_core::service::SqlRequest;
++use database_sql_runner_core::SqlRequest;
++use database_sql_runner_core::{ResultSet, SqlOutcome, SqlStatement};
+ 
+ /// Run SQL against the user's databases.
+ #[derive(Debug, Deserialize, JsonSchema, Clone)]
+diff --git a/crates/databases/database_sql_runner/inbound/src/toolset/save_database_query.rs b/crates/databases/database_sql_runner/inbound/src/toolset/save_database_query.rs
+index 10d82cac256..085e6c33818 100644
+--- a/crates/databases/database_sql_runner/inbound/src/toolset/save_database_query.rs
++++ b/crates/databases/database_sql_runner/inbound/src/toolset/save_database_query.rs
+@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
+ use soup::domain::ports::SoupService;
+ 
+ use super::{DatabasesSqlToolContext, QueryDatabaseDisplay, sql_error};
+-use database_sql_runner_core::service::ChartColumns;
++use database_sql_runner_core::ChartColumns;
+ 
+ /// Most series one chart plots, matching what the document node accepts.
+ const MAX_CHART_SERIES: usize = 5;
+diff --git a/crates/databases/database_sql_runner/src/lib.rs b/crates/databases/database_sql_runner/src/lib.rs
+index 55bf6b8953a..0921a9612f2 100644
+--- a/crates/databases/database_sql_runner/src/lib.rs
++++ b/crates/databases/database_sql_runner/src/lib.rs
+@@ -5,20 +5,15 @@
+ //! - `database_sql_runner_core`: the domain: models, ports and services. No I/O.
+ //! - `database_sql_runner_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+ 
+-use database_sql_runner_core::outcome;
+-use database_sql_runner_core::service;
+ /// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`database_sql_runner_inbound`).
+ #[cfg(feature = "inbound")]
+ pub use database_sql_runner_inbound as inbound;
+-#[cfg(all(feature = "ai_tools", any(feature = "inbound")))]
++#[cfg(feature = "ai_tools")]
+ pub use database_sql_runner_inbound::toolset;
+ 
+-use database_sql_runner_core::view_only;
+-
+ pub use database_sql_runner_core::view_rows;
+ 
+-pub use outcome::{ResultColumn, ResultSet, SqlOutcome, SqlStatement};
+-
+-pub use service::{ChartColumns, DatabasesSql, SqlError, SqlRequest};
+-
+-pub use view_only::ViewOnlyAccess;
++pub use database_sql_runner_core::{
++    ChartColumns, DatabasesSql, ResultColumn, ResultSet, SqlError, SqlOutcome, SqlRequest,
++    SqlStatement, ViewOnlyAccess,
++};

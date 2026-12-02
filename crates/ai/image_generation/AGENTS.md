@@ -11,15 +11,15 @@ feature `axum`) that the SDK's `macro.images.generate()` calls.
 
 - `README.md`: the request flow (reference resolution → provider → store) and
   usage-attribution rules — read this first, it's accurate and current.
-- `src/domain/service.rs`: `ImageGenerationService` — validates the prompt,
+- `core/src/service.rs`: `ImageGenerationService` — validates the prompt,
   resolves up to three reference images, calls the provider, saves the result.
-- `src/domain/ports.rs`: `ImageGenerator`, `ImageReferenceReader`, `ImageStore`
+- `core/src/ports.rs`: `ImageGenerator`, `ImageReferenceReader`, `ImageStore`
   — the three seams a host composes.
-- `src/outbound/gemini.rs`: the Gemini provider adapter (records
+- `outbound/src/gemini.rs`: the Gemini provider adapter (records
   `usageMetadata` before decode/save so cost survives failures).
-- `src/outbound/static_files.rs`: `StaticFileImageStore`.
-- `src/inbound/toolset/generate_image.rs`: the AI toolset entry point.
-- `src/inbound/axum_router.rs`: the HTTP adapter; hosts wrap the service in
+- `outbound/src/static_files.rs`: `StaticFileImageStore`.
+- `inbound/src/toolset/generate_image.rs`: the AI toolset entry point.
+- `inbound/src/axum_router.rs`: the HTTP adapter; hosts wrap the service in
   `AdmittedImageGenerationService` so each request is admitted against the
   acting user's AI allowance (agent turns are admitted upstream, so the tool
   path is not).
@@ -42,8 +42,8 @@ feature `axum`) that the SDK's `macro.images.generate()` calls.
 ## Recipes
 
 - Add a reference source: implement `ImageReferenceReader` →
-  `src/outbound/references.rs` → wire it in the composing host (`agent_tools`).
-- Add a new provider: implement `ImageGenerator` → `src/outbound/<provider>.rs`
+  `outbound/src/references.rs` → wire it in the composing host (`agent_tools`).
+- Add a new provider: implement `ImageGenerator` → `outbound/src/<provider>.rs`
   → wire it in `agent_tools`.
 
 ## Checks

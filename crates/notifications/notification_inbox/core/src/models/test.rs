@@ -1,4 +1,4 @@
-use attention_feed::test_support::uuid;
+use attention_feed_core::test_support::uuid;
 use entity_kind::EntityType;
 
 use super::*;

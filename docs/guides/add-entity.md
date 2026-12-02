@@ -254,7 +254,7 @@ an own write reads every mounted GraphQL list again.
   `<Kind>Filters` in `lib.rs`. Make the kind **opt-in**: an empty filter excludes
   it. Set the new field in every `EntityFilterAst { .. }` literal the compiler
   reports.
-- **Postgres legs** in `crates/search/soup/src/outbound/pg_soup_repo/`: `<kind>.rs` with
+- **Postgres legs** in `crates/search/soup/outbound/src/pg_soup_repo/`: `<kind>.rs` with
   `<kind>/by_ids.sql` (hydration, registered in both by-ids paths of
   `pg_soup_repo.rs`); `expanded/dynamic/<kind>.rs` with detail and grouped SQL;
   an `include_<kind>` gate in both builders of `expanded/dynamic.rs`; and a
@@ -264,10 +264,10 @@ an own write reads every mounted GraphQL list again.
 - **Feeds** (if it belongs in Recent, inbox, or the Home work feed):
   `candidate_gates.rs`, `touched.rs` (Recent, which reads activity, so section 7
   is a prerequisite), `notified.rs` with `notified/query.sql`, `attention/`, and
-  the routing arms in `crates/search/soup/src/domain/service.rs` and
+  the routing arms in `crates/search/soup/core/src/service.rs` and
   `domain/service/favorites.rs`. Keep new gates index-only; these queries have
   been cancelled on the replica in production for scanning too much.
-- **Prefer a listing port** owned by your crate (`crates/search/soup/src/domain/models/contact_listing.rs`
+- **Prefer a listing port** owned by your crate (`crates/search/soup/core/src/models/contact_listing.rs`
   is the pattern) over SQL inside `crates/search/soup` when the kind's data lives in its
   own crate.
 - **Projection:** `crates/soup_filter_projection/src/lib.rs` returns `Ok(None)` and

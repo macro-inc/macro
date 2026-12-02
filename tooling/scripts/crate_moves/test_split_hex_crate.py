@@ -263,6 +263,52 @@ class MissingAdapters(unittest.TestCase):
                     self.assertIn('d?/required', inbound['features']['weak'])
 
 
+class LayerRootPaths(unittest.TestCase):
+    def test_layer_root_file_keeps_its_relative_resource_paths(self):
+        files = {
+            'Cargo.toml': '[workspace]\nresolver = "3"\nmembers = [\n "crates/fixture/demo",\n]\n[workspace.dependencies]\ndemo = { path = "crates/fixture/demo" }\n',
+            'crates/fixture/demo/Cargo.toml': '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2024"\n',
+            'crates/fixture/demo/src/lib.rs': 'pub mod domain;\npub mod outbound;\n',
+            'crates/fixture/demo/src/domain.rs': 'pub mod search;\npub const PROMPT: &str = include_str!("../prompts/a.txt");\n',
+            'crates/fixture/demo/src/domain/search.rs': 'pub const QUERY: &str = include_str!("../../prompts/b.txt");\n',
+            'crates/fixture/demo/src/outbound.rs': 'pub mod client;\npub const PROMPT: &str = include_str!("../prompts/a.txt");\n',
+            'crates/fixture/demo/src/outbound/client.rs': 'pub fn client() -> &\'static str { crate::domain::PROMPT }\n',
+            'crates/fixture/demo/prompts/a.txt': 'a\n',
+            'crates/fixture/demo/prompts/b.txt': 'b\n',
+            'tooling/scripts/crate_moves/hex_splits/demo.toml': '[place]\nprompts = "core"\n',
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, text in files.items():
+                target = root / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(text)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            subprocess.run(['git', '-c', 'user.name=Agent', '-c', 'user.email=agent@example.com', 'commit', '-qm', 'fixture'], cwd=root, check=True)
+            original_run = split.run
+            def run(*args, **kwargs):
+                if args[0] == 'rustfmt':
+                    return None
+                return original_run(*args, **kwargs)
+            import os
+            previous = os.getcwd()
+            try:
+                os.chdir(root)
+                with patch.object(split, 'ROOT', str(root)), patch.object(split, 'run', side_effect=run), patch.object(
+                    split, 'SPLITS', str(root / 'tooling/scripts/crate_moves/hex_splits')
+                ), patch.object(sys, 'argv', ['split_hex_crate.py', '--no-fixup', 'crates/fixture/demo']), contextlib.redirect_stdout(io.StringIO()):
+                    split.main()
+            finally:
+                os.chdir(previous)
+            family = root / 'crates/fixture/demo'
+            self.assertTrue((family / 'core/prompts/a.txt').is_file())
+            self.assertIn('include_str!("../prompts/a.txt")', (family / 'core/src/lib.rs').read_text())
+            self.assertIn('include_str!("../prompts/b.txt")', (family / 'core/src/search.rs').read_text())
+            self.assertIn('include_str!("../../core/prompts/a.txt")', (family / 'outbound/src/lib.rs').read_text())
+            self.assertFalse((family / 'src/domain').exists())
+
+
 class Normalize(unittest.TestCase):
     def test_existing_adapters_move_inward_and_keep_direct_caller_defaults(self):
         for defaults, adapter_defaults in ((a, b) for a in (False, True) for b in (False, True, None)):

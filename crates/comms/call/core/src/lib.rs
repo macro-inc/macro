@@ -14,6 +14,9 @@ pub mod notification_events;
 /// Domain models for calls.
 pub mod models;
 
+/// Conversion into the Soup wire model.
+pub mod soup;
+
 /// Unified entity-mutation capability impls.
 #[cfg(feature = "ports")]
 pub mod entity_mutation;

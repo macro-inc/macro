@@ -88,8 +88,10 @@ Short names (`agent`, `model`, `chat`, `prompt`, `cal`, `initiative`,
 
 ## Splitting a hexagonal crate
 
-A crate with `src/domain` plus `src/inbound` and/or `src/outbound` splits
-into one crate per layer, nested in its folder:
+A crate with `src/domain` splits into one crate per layer, nested in its
+folder. `src/inbound`, `src/outbound` and modules placed with `[place]`
+become the adapter crates; a crate with none of them gets only `core/`, and
+the missing sides are recorded as `no_inbound`/`no_outbound`:
 
 ```
 crates/<group>/<name>/            facade: `pub use <name>_core as domain;`, gated

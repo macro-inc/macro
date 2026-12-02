@@ -47,7 +47,7 @@ in-call chat.
   `entity_access_core`, `messages_core`, `notification_core`, and
   `macro_event_broker_core` contracts, with defaults disabled. The facade retains
   the original feature activation outside core; no constructor or type shim is added.
-- Soup conversion lives in inbound and keeps its unconditional `call::soup` alias.
+- Soup conversion (`core/src/soup.rs`) is pure mapping, so it lives in the core; the facade keeps the unconditional `call::soup` alias.
 - HTTP routes return a local `CallHttpError` wrapping the unchanged domain error;
   status, JSON, redaction, refusal helpers, and policy remain unchanged.
 - `test-utils` is a default-off core feature for generated mocks and an adapter-test

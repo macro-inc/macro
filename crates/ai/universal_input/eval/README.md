@@ -15,7 +15,7 @@ body topics, multiword channel recipients, weekday order/abbreviations, and
 supported versus unsupported search filters, described document searches,
 first-person people and keyword runs. This is a development regression
 suite, not an untouched holdout; validate final rules on fresh phrases as well.
-Follow the [prompt evaluation guidance](../prompts/README.md) and
+Follow the [prompt evaluation guidance](../core/prompts/README.md) and
 do not change expectations to accommodate predictions. Run the command below,
 adding `--suite crates/ai/universal_input/eval/generalization.json`; save a separate
 before/after report because each suite has its own fixture hash. Intent-only

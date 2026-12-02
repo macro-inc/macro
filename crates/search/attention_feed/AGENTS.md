@@ -18,10 +18,10 @@ whose `DoneReceipt` is the undo token. Subscriptions run `FeedTriggers` through
 
 ## Start here
 
-- `src/domain/models.rs`: keys, revisions, cursors, receipts, candidates.
-- `src/domain/reader.rs`: paging with refill, recompute by key.
-- `src/domain/keying.rs`: which candidate a notification belongs to.
-- `src/outbound/soup.rs`: the candidate source over Soup's attention query,
+- `core/src/models.rs`: keys, revisions, cursors, receipts, candidates.
+- `core/src/reader.rs`: paging with refill, recompute by key.
+- `core/src/keying.rs`: which candidate a notification belongs to.
+- `outbound/src/soup.rs`: the candidate source over Soup's attention query,
   and the keys that may hold something unread (`unread_keys`), which a feed
   reads through `FeedReader::current` before trusting one.
 
@@ -44,8 +44,8 @@ whose `DoneReceipt` is the undo token. Subscriptions run `FeedTriggers` through
 
 ## Recipes
 
-- Change how notifications key to candidates: `src/domain/keying.rs` and the
-  matching `thread_keyed` SQL in `crates/search/soup/src/outbound/pg_soup_repo/attention.rs`,
+- Change how notifications key to candidates: `core/src/keying.rs` and the
+  matching `thread_keyed` SQL in `crates/search/soup/outbound/src/pg_soup_repo/attention.rs`,
   with tests on both sides.
 
 ## Checks

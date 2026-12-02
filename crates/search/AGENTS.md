@@ -16,6 +16,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`activity/inbound`](activity/inbound/AGENTS.md) (package `activity_inbound`) | Part of `activity`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`activity/outbound`](activity/outbound/AGENTS.md) (package `activity_outbound`) | Part of `activity`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`attention_feed`](attention_feed/AGENTS.md) | The shared layer under Macro's attention feeds: Home's work feed (`crates/search/work_feed`) and the notifications inbox (`crates/notifications/notification_inbox`). |
+| [`attention_feed/core`](attention_feed/core/AGENTS.md) (package `attention_feed_core`) | Part of `attention_feed`: the domain: models, ports and services. No I/O. |
+| [`attention_feed/inbound`](attention_feed/inbound/AGENTS.md) (package `attention_feed_inbound`) | Part of `attention_feed`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`attention_feed/outbound`](attention_feed/outbound/AGENTS.md) (package `attention_feed_outbound`) | Part of `attention_feed`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`item_filters`](item_filters/AGENTS.md) | Belongs to Search (Soup): typed filter DTOs for every entity type searchable in soup/search, plus the AST layer that expands them into a strict, logically-combinable … |
 | [`name_search`](name_search/AGENTS.md) | Part of the Search feature. |
 | [`search_service`](search_service/AGENTS.md) | Part of the Search feature. |
@@ -24,12 +27,16 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`search_service/outbound`](search_service/outbound/AGENTS.md) (package `search_service_outbound`) | Part of `search_service`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`search_types`](search_types/AGENTS.md) | Part of the Search feature. |
 | [`soup`](soup/AGENTS.md) | Backs the Home, Recent, Signal/work-feed, and GraphQL Soup query surfaces. |
+| [`soup/core`](soup/core/AGENTS.md) (package `soup_core`) | Part of `soup`: the domain: models, ports and services. No I/O. |
+| [`soup/inbound`](soup/inbound/AGENTS.md) (package `soup_inbound`) | Part of `soup`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`soup/outbound`](soup/outbound/AGENTS.md) (package `soup_outbound`) | Part of `soup`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`soup_realtime_core`](soup_realtime_core/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal). |
 | [`soup_realtime_inbound`](soup_realtime_inbound/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal): the Kafka consumer that maps document/project/chat/email/channel/property/call/pull-request events to … |
 | [`soup_realtime_outbound`](soup_realtime_outbound/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal): the adapters behind `soup_realtime_core`'s ports. |
 | [`soup_types`](soup_types/AGENTS.md) | Part of the Soup feed (Home/Recent, the unified activity feed). |
 | [`source_items`](source_items/AGENTS.md) | Backfill, audit and tests for the `source_items` listing projection: one row per (source, document/chat/project) that soup reads newest first. |
 | [`work_feed`](work_feed/AGENTS.md) | Part of Home — the combined work feed: one paginated, stacked, live-updating list of things that need the viewer's attention plus work they recently did. |
+| [`work_feed/core`](work_feed/core/AGENTS.md) (package `work_feed_core`) | Part of `work_feed`: the domain: models, ports and services. No I/O. |
 
 ## Recipes
 

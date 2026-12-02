@@ -106,15 +106,35 @@ members = [
   "crates/agents/team_agents",
   "crates/ai/agent_loop",
   "crates/ai/cognition",
+  "crates/ai/cognition/core",
+  "crates/ai/cognition/inbound",
+  "crates/ai/cognition/outbound",
   "crates/ai/dictation",
+  "crates/ai/dictation/core",
+  "crates/ai/dictation/inbound",
+  "crates/ai/dictation/outbound",
   "crates/ai/embedding",
   "crates/ai/image_generation",
+  "crates/ai/image_generation/core",
+  "crates/ai/image_generation/inbound",
+  "crates/ai/image_generation/outbound",
   "crates/ai/jev_classifier",
+  "crates/ai/jev_classifier/core",
+  "crates/ai/jev_classifier/outbound",
   "crates/ai/mcp_toolset",
   "crates/ai/memory",
+  "crates/ai/memory/core",
+  "crates/ai/memory/inbound",
+  "crates/ai/memory/outbound",
   "crates/ai/shown_text",
   "crates/ai/universal_input",
+  "crates/ai/universal_input/core",
+  "crates/ai/universal_input/inbound",
+  "crates/ai/universal_input/outbound",
   "crates/ai/web_search",
+  "crates/ai/web_search/core",
+  "crates/ai/web_search/inbound",
+  "crates/ai/web_search/outbound",
   "crates/billing/ai_admission",
   "crates/billing/ai_billing",
   "crates/billing/ai_billing/core",
@@ -179,6 +199,8 @@ members = [
   "crates/databases/crm/outbound",
   "crates/databases/database_sql_engine",
   "crates/databases/database_sql_runner",
+  "crates/databases/database_sql_runner/core",
+  "crates/databases/database_sql_runner/inbound",
   "crates/databases/database_sql_wasm",
   "crates/databases/database_syncs",
   "crates/databases/database_webhooks",
@@ -198,6 +220,9 @@ members = [
   "crates/databases/properties/inbound",
   "crates/databases/properties/outbound",
   "crates/databases/properties_service",
+  "crates/databases/saved_views",
+  "crates/databases/saved_views/core",
+  "crates/databases/saved_views/outbound",
   "crates/databases/system_properties",
   "crates/databases/system_properties/core",
   "crates/databases/system_properties/outbound",
@@ -431,15 +456,23 @@ members = [
   "crates/search/activity/inbound",
   "crates/search/activity/outbound",
   "crates/search/attention_feed",
+  "crates/search/attention_feed/core",
+  "crates/search/attention_feed/inbound",
+  "crates/search/attention_feed/outbound",
   "crates/search/search_service",
   "crates/search/search_service/core",
   "crates/search/search_service/inbound",
   "crates/search/search_service/outbound",
+  "crates/search/soup",
+  "crates/search/soup/core",
+  "crates/search/soup/inbound",
+  "crates/search/soup/outbound",
   "crates/search/soup_realtime_core",
   "crates/search/soup_realtime_inbound",
   "crates/search/soup_realtime_outbound",
   "crates/search/source_items",
   "crates/search/work_feed",
+  "crates/search/work_feed/core",
   "crates/soup_filter_cache_adapter",
   "crates/soup_filter_projection",
   "crates/testing/agent_mailbox_fake_vendor",
@@ -994,6 +1027,9 @@ api_gateway_url = { path = "crates/platform/service_urls/api_gateway_url" }
 app_service_url = { path = "crates/platform/service_urls/app_service_url" }
 attachment = { path = "crates/ai/attachment" }
 attention_feed = { path = "crates/search/attention_feed" }
+attention_feed_core = { path = "crates/search/attention_feed/core", default-features = false }
+attention_feed_inbound = { path = "crates/search/attention_feed/inbound", default-features = false }
+attention_feed_outbound = { path = "crates/search/attention_feed/outbound", default-features = false }
 auth_service_url = { path = "crates/platform/service_urls/auth_service_url" }
 authentication_service_client = { path = "crates/clients/authentication_service_client" }
 bearer_token = { path = "crates/types/bearer_token" }
@@ -1037,6 +1073,9 @@ codex_cloud_agents = { path = "crates/agents/codex_cloud_agents" }
 codex_connection = { path = "crates/agents/codex_connection" }
 codex_fold = { path = "crates/agents/codex_fold" }
 cognition = { path = "crates/ai/cognition" }
+cognition_core = { path = "crates/ai/cognition/core", default-features = false }
+cognition_inbound = { path = "crates/ai/cognition/inbound", default-features = false }
+cognition_outbound = { path = "crates/ai/cognition/outbound", default-features = false }
 cognition_public_url = { path = "crates/platform/service_urls/cognition_public_url" }
 collab_surface = { path = "crates/documents/collab_surface" }
 collab_surface_core = { path = "crates/documents/collab_surface/core", default-features = false }
@@ -1077,6 +1116,8 @@ cursor_cloud_agents = { path = "crates/agents/cursor_cloud_agents" }
 database_id = { path = "crates/types/database_id" }
 database_sql_engine = { path = "crates/databases/database_sql_engine" }
 database_sql_runner = { path = "crates/databases/database_sql_runner" }
+database_sql_runner_core = { path = "crates/databases/database_sql_runner/core", default-features = false }
+database_sql_runner_inbound = { path = "crates/databases/database_sql_runner/inbound", default-features = false }
 database_syncs = { path = "crates/databases/database_syncs" }
 database_webhooks = { path = "crates/databases/database_webhooks" }
 database_webhooks_core = { path = "crates/databases/database_webhooks/core", default-features = false }
@@ -1092,6 +1133,9 @@ dcs_types = { path = "crates/types/dcs_types" }
 dead_simple_api_url = { path = "crates/platform/service_urls/dead_simple_api_url" }
 decode_jwt = { path = "crates/platform/decode_jwt" }
 dictation = { path = "crates/ai/dictation" }
+dictation_core = { path = "crates/ai/dictation/core", default-features = false }
+dictation_inbound = { path = "crates/ai/dictation/inbound", default-features = false }
+dictation_outbound = { path = "crates/ai/dictation/outbound", default-features = false }
 document_cognition_service_url = { path = "crates/platform/service_urls/document_cognition_service_url" }
 document_id = { path = "crates/types/document_id" }
 document_permission_types = { path = "crates/types/document_permission_types", default-features = false }
@@ -1235,6 +1279,9 @@ hosted_runtimes = { path = "crates/agents/hosted_runtimes", default-features = f
 id_newtype = { path = "crates/types/id_newtype" }
 illustrator_engine = { path = "crates/engines/illustrator_engine" }
 image_generation = { path = "crates/ai/image_generation" }
+image_generation_core = { path = "crates/ai/image_generation/core", default-features = false }
+image_generation_inbound = { path = "crates/ai/image_generation/inbound", default-features = false }
+image_generation_outbound = { path = "crates/ai/image_generation/outbound", default-features = false }
 image_proxy_service_url = { path = "crates/platform/service_urls/image_proxy_service_url" }
 import = { path = "crates/integrations/import" }
 import_asana = { path = "crates/integrations/import_asana" }
@@ -1254,6 +1301,8 @@ ip_extractor = { path = "crates/platform/ip_extractor" }
 item-filter-index = { path = "crates/item_filter_index" }
 item_filters = { path = "crates/search/item_filters", default-features = false }
 jev_classifier = { path = "crates/ai/jev_classifier" }
+jev_classifier_core = { path = "crates/ai/jev_classifier/core", default-features = false }
+jev_classifier_outbound = { path = "crates/ai/jev_classifier/outbound", default-features = false }
 kafka_util = { path = "crates/platform/kafka_util" }
 lambda_client = { path = "crates/aws/lambda_client" }
 last_online_tracker = { path = "crates/accounts/last_online_tracker" }
@@ -1301,6 +1350,9 @@ mcp_public_url = { path = "crates/platform/service_urls/mcp_public_url" }
 mcp_service_url = { path = "crates/platform/service_urls/mcp_service_url" }
 mcp_toolset = { path = "crates/ai/mcp_toolset" }
 memory = { path = "crates/ai/memory" }
+memory_core = { path = "crates/ai/memory/core", default-features = false }
+memory_inbound = { path = "crates/ai/memory/inbound", default-features = false }
+memory_outbound = { path = "crates/ai/memory/outbound", default-features = false }
 mention_utils = { path = "crates/comms/mention_utils" }
 message_id = { path = "crates/types/message_id" }
 message_parent = { path = "crates/types/message_parent" }
@@ -1387,6 +1439,8 @@ routines = { path = "crates/agents/routines" }
 s3_client = { path = "crates/aws/s3_client" }
 s3_key = { path = "crates/types/s3_key" }
 saved_views = { path = "crates/databases/saved_views" }
+saved_views_core = { path = "crates/databases/saved_views/core", default-features = false }
+saved_views_outbound = { path = "crates/databases/saved_views/outbound", default-features = false }
 scheduled_action = { path = "crates/agents/scheduled_action" }
 scheduled_action_service_url = { path = "crates/platform/service_urls/scheduled_action_service_url" }
 search_cursor_types = { path = "crates/types/search_cursor_types" }
@@ -1413,6 +1467,9 @@ sns_client = { path = "crates/aws/sns_client" }
 soup = { path = "crates/search/soup" }
 soup-filter-cache-adapter = { path = "crates/soup_filter_cache_adapter" }
 soup-filter-projection = { path = "crates/soup_filter_projection", default-features = false }
+soup_core = { path = "crates/search/soup/core", default-features = false }
+soup_inbound = { path = "crates/search/soup/inbound", default-features = false }
+soup_outbound = { path = "crates/search/soup/outbound", default-features = false }
 soup_property = { path = "crates/types/soup_property" }
 soup_realtime_core = { path = "crates/search/soup_realtime_core" }
 soup_realtime_inbound = { path = "crates/search/soup_realtime_inbound" }
@@ -1473,6 +1530,9 @@ unfurl = { path = "crates/integrations/unfurl" }
 unfurl_service = { path = "services/unfurl_service" }
 unfurl_service_url = { path = "crates/platform/service_urls/unfurl_service_url" }
 universal_input = { path = "crates/ai/universal_input" }
+universal_input_core = { path = "crates/ai/universal_input/core", default-features = false }
+universal_input_inbound = { path = "crates/ai/universal_input/inbound", default-features = false }
+universal_input_outbound = { path = "crates/ai/universal_input/outbound", default-features = false }
 upstream_error = { path = "crates/platform/upstream_error", default-features = false }
 user_api_key = { path = "crates/accounts/user_api_key" }
 user_api_key_core = { path = "crates/accounts/user_api_key/core", default-features = false }
@@ -1485,6 +1545,9 @@ user_language_inbound = { path = "crates/accounts/user_language/inbound", defaul
 user_language_outbound = { path = "crates/accounts/user_language/outbound", default-features = false }
 user_quota = { path = "crates/types/user_quota" }
 web_search = { path = "crates/ai/web_search" }
+web_search_core = { path = "crates/ai/web_search/core", default-features = false }
+web_search_inbound = { path = "crates/ai/web_search/inbound", default-features = false }
+web_search_outbound = { path = "crates/ai/web_search/outbound", default-features = false }
 webhook = { path = "crates/integrations/webhook", default-features = false }
 webhook_core = { path = "crates/integrations/webhook/core", default-features = false }
 webhook_inbound = { path = "crates/integrations/webhook/inbound", default-features = false }
@@ -1501,6 +1564,7 @@ whatsmeow = { path = "crates/whatsapp/whatsmeow" }
 whatsmeow_proto = { path = "crates/whatsapp/whatsmeow_proto" }
 whatsmeow_signal = { path = "crates/whatsapp/whatsmeow_signal" }
 work_feed = { path = "crates/search/work_feed" }
+work_feed_core = { path = "crates/search/work_feed/core", default-features = false }
 worker_rs_otel = { path = "crates/platform/worker_rs_otel" }
 xtask_graph = { path = "tooling/xtask/crates/xtask_graph" }
 xtask_local_telemetry = { path = "tooling/xtask/crates/xtask_local_telemetry" }

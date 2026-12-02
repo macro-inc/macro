@@ -18,4 +18,4 @@ pub use call_inbound as inbound;
 pub use call_outbound as outbound;
 
 /// Conversion into the Soup wire model.
-pub use call_inbound::soup;
+pub use call_core::soup;

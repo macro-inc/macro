@@ -61,10 +61,18 @@ index 08d48494f2a..715c9f69015 100644
  ## Boundaries
  
 diff --git a/crates/notifications/notification_inbox/core/Cargo.toml b/crates/notifications/notification_inbox/core/Cargo.toml
-index 0da9a3d4fdd..163477b8894 100644
+index 0da9a3d4fdd..cc76cd18440 100644
 --- a/crates/notifications/notification_inbox/core/Cargo.toml
 +++ b/crates/notifications/notification_inbox/core/Cargo.toml
-@@ -13,7 +13,7 @@ filter_ast = { workspace = true }
+@@ -6,14 +6,14 @@ version = "0.1.0"
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-attention_feed = { workspace = true }
++attention_feed_core = { workspace = true }
+ chrono = { workspace = true }
+ entity_kind = { workspace = true }
+ filter_ast = { workspace = true }
  item_filters = { workspace = true, default-features = true }
  macro_user_id = { workspace = true }
  model_notifications = { workspace = true }
@@ -73,11 +81,25 @@ index 0da9a3d4fdd..163477b8894 100644
  rootcause = { workspace = true }
  serde = { workspace = true }
  serde_json = { workspace = true }
+@@ -24,5 +24,5 @@ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-attention_feed = { workspace = true, features = ["test-utils"] }
++attention_feed_core = { workspace = true, features = ["test-utils"] }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 diff --git a/crates/notifications/notification_inbox/core/src/models.rs b/crates/notifications/notification_inbox/core/src/models.rs
-index 9f9b453cc83..59f53dcc7b8 100644
+index d623c388a03..534e0d5a24a 100644
 --- a/crates/notifications/notification_inbox/core/src/models.rs
 +++ b/crates/notifications/notification_inbox/core/src/models.rs
-@@ -7,7 +7,7 @@ use attention_feed::domain::models::{
+@@ -1,13 +1,13 @@
+ //! Notification inbox domain models: rows, entries and scopes. Keys, tokens,
+ //! viewers and errors are the shared feed layer's (`attention_feed`).
+ 
+-use attention_feed::domain::models::{
++use attention_feed_core::models::{
+     DoneReceipt, FeedKey, FeedNotification, FeedPosition, FeedRevision,
+ };
  use chrono::{DateTime, Utc};
  use entity_kind::EntityType;
  use macro_user_id::user_id::MacroUserIdStr;
@@ -86,7 +108,7 @@ index 9f9b453cc83..59f53dcc7b8 100644
  use serde::{Deserialize, Serialize};
  use std::collections::{HashMap, HashSet};
  use uuid::Uuid;
-@@ -388,7 +388,7 @@ pub struct InboxClearRequest {
+@@ -393,7 +393,7 @@ pub struct InboxClearRequest {
  }
  
  /// Where a clear is in its life.
@@ -108,11 +130,12 @@ index be8aa167404..dd5daee335c 100644
  use std::future::Future;
  
 diff --git a/crates/notifications/notification_inbox/core/src/rows/test.rs b/crates/notifications/notification_inbox/core/src/rows/test.rs
-index d4b1ea350c3..78dbf5748f6 100644
+index 2a590947acf..56e98cccbbe 100644
 --- a/crates/notifications/notification_inbox/core/src/rows/test.rs
 +++ b/crates/notifications/notification_inbox/core/src/rows/test.rs
 @@ -1,6 +1,6 @@
- use attention_feed::test_support::*;
+-use attention_feed::test_support::*;
++use attention_feed_core::test_support::*;
  use entity_kind::Entity;
 -use notification::domain::models::NotificationState;
 +use notification_core::models::NotificationState;
@@ -120,9 +143,18 @@ index d4b1ea350c3..78dbf5748f6 100644
  
  use super::*;
 diff --git a/crates/notifications/notification_inbox/core/src/service.rs b/crates/notifications/notification_inbox/core/src/service.rs
-index c0b66f4012f..5adee234d1f 100644
+index c0b66f4012f..cf5ce676bac 100644
 --- a/crates/notifications/notification_inbox/core/src/service.rs
 +++ b/crates/notifications/notification_inbox/core/src/service.rs
+@@ -5,7 +5,7 @@
+ 
+ use std::collections::{HashMap, HashSet};
+ 
+-use attention_feed::domain::{
++use attention_feed_core::{
+     acknowledge::Acknowledger,
+     models::{
+         Acknowledgment, CandidateKeying, CandidateRead, CandidateRequest, DoneReceipt, FeedError,
 @@ -16,7 +16,7 @@ use attention_feed::domain::{
  };
  use chrono::{DateTime, Utc};
@@ -133,10 +165,18 @@ index c0b66f4012f..5adee234d1f 100644
      ChunkOutcome, CreatedBulkAction, NewBulkAction, UndoRequested,
  };
 diff --git a/crates/notifications/notification_inbox/core/src/service/test.rs b/crates/notifications/notification_inbox/core/src/service/test.rs
-index 6faa0c53162..6fb852abf91 100644
+index 6faa0c53162..8bf93474764 100644
 --- a/crates/notifications/notification_inbox/core/src/service/test.rs
 +++ b/crates/notifications/notification_inbox/core/src/service/test.rs
-@@ -6,7 +6,7 @@ use attention_feed::{
+@@ -1,12 +1,10 @@
+-use attention_feed::{
+-    domain::{
+-        models::{Candidate, FeedNotification, FeedPosition, FeedRevision},
+-        ports::NotificationTransition,
+-    },
++use attention_feed_core::{
++    models::{Candidate, FeedNotification, FeedPosition, FeedRevision},
++    ports::NotificationTransition,
      test_support::*,
  };
  use entity_kind::Entity;
@@ -146,11 +186,15 @@ index 6faa0c53162..6fb852abf91 100644
  
  use std::sync::{Arc, Mutex};
 diff --git a/crates/notifications/notification_inbox/core/src/service/test/fake_clears.rs b/crates/notifications/notification_inbox/core/src/service/test/fake_clears.rs
-index 88e58d0432c..0b2bdda8f4a 100644
+index 88e58d0432c..e6369ee45c8 100644
 --- a/crates/notifications/notification_inbox/core/src/service/test/fake_clears.rs
 +++ b/crates/notifications/notification_inbox/core/src/service/test/fake_clears.rs
-@@ -10,7 +10,7 @@ use std::{
- use attention_feed::test_support::{FakeNotifications, at, with_state};
+@@ -7,10 +7,10 @@ use std::{
+     sync::{Arc, Mutex},
+ };
+ 
+-use attention_feed::test_support::{FakeNotifications, at, with_state};
++use attention_feed_core::test_support::{FakeNotifications, at, with_state};
  use chrono::{DateTime, Utc};
  use macro_user_id::user_id::MacroUserIdStr;
 -use notification::domain::{
@@ -175,3 +219,26 @@ index 27f574d63e6..083396b4962 100644
  pub use notification_inbox_core as domain;
  
  /// The outbound adapters behind the core's ports: storage, queues and external clients (`notification_inbox_outbound`).
+diff --git a/crates/notifications/notification_inbox/core/src/models/test.rs b/crates/notifications/notification_inbox/core/src/models/test.rs
+index 6984caea2c1..a16f7e2aaf7 100644
+--- a/crates/notifications/notification_inbox/core/src/models/test.rs
++++ b/crates/notifications/notification_inbox/core/src/models/test.rs
+@@ -1,4 +1,4 @@
+-use attention_feed::test_support::uuid;
++use attention_feed_core::test_support::uuid;
+ use entity_kind::EntityType;
+ 
+ use super::*;
+diff --git a/crates/notifications/notification_inbox/core/src/rows.rs b/crates/notifications/notification_inbox/core/src/rows.rs
+index 280eceee5f2..6529f178b91 100644
+--- a/crates/notifications/notification_inbox/core/src/rows.rs
++++ b/crates/notifications/notification_inbox/core/src/rows.rs
+@@ -34,7 +34,7 @@
+ 
+ use std::collections::{HashMap, HashSet};
+ 
+-use attention_feed::domain::models::{
++use attention_feed_core::models::{
+     FeedKey, FeedNotification, MailFacts, counts_as_unseen, sort_newest_first,
+ };
+ use chrono::{DateTime, Days, Utc};

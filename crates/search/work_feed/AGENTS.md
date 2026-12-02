@@ -8,10 +8,10 @@ Built on the shared feed layer, `crates/search/attention_feed`.
 
 ## Start here
 
-- `src/domain/service.rs`: page, recompute, done/undo use cases; builds Home's
+- `core/src/service.rs`: page, recompute, done/undo use cases; builds Home's
   items from the shared reader's loaded candidates.
-- `src/domain/policy.rs`: item membership policy — what belongs in the feed.
-- `src/domain/stacking.rs`: how related notifications collapse into one entry.
+- `core/src/policy.rs`: item membership policy — what belongs in the feed.
+- `core/src/stacking.rs`: how related notifications collapse into one entry.
 
 ## Scope
 
@@ -30,7 +30,7 @@ Built on the shared feed layer, `crates/search/attention_feed`.
 
 ## Recipes
 
-- Change what Home lists: `src/domain/policy.rs` (filter and candidate types);
+- Change what Home lists: `core/src/policy.rs` (filter and candidate types);
   a new candidate kind also needs Soup's `attention.rs` gates and hydration.
 
 ## Checks

@@ -8,12 +8,12 @@ and returns text — nothing is stored.
 
 ## Start here
 
-- `src/domain/service.rs`: the transcription use case (`DictationServiceImpl`).
-- `src/domain/models.rs`: `Recording`/`Transcript` value objects and limits
+- `core/src/service.rs`: the transcription use case (`DictationServiceImpl`).
+- `core/src/models.rs`: `Recording`/`Transcript` value objects and limits
   (`MAX_AUDIO_BYTES`, `MAX_AUDIO_DURATION`).
-- `src/domain/ports.rs`: `TranscriptionProvider` / `RecordingInspector` traits.
-- `src/outbound/whisper.rs`: the OpenAI Whisper adapter.
-- `src/inbound/axum_router.rs`: the authenticated, rate-limited HTTP endpoint.
+- `core/src/ports.rs`: `TranscriptionProvider` / `RecordingInspector` traits.
+- `outbound/src/whisper.rs`: the OpenAI Whisper adapter.
+- `inbound/src/axum_router.rs`: the authenticated, rate-limited HTTP endpoint.
 
 ## Scope
 
@@ -30,9 +30,9 @@ and returns text — nothing is stored.
 
 ## Recipes
 
-- Swap or tune the transcription provider: `src/outbound/whisper.rs` →
-  `src/domain/ports.rs` (if the port signature changes) → its `test.rs`.
-- Change validation limits: `src/domain/models.rs` → `src/domain/service.rs`.
+- Swap or tune the transcription provider: `outbound/src/whisper.rs` →
+  `core/src/ports.rs` (if the port signature changes) → its `test.rs`.
+- Change validation limits: `core/src/models.rs` → `core/src/service.rs`.
 
 ## Checks
 

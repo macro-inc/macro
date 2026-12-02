@@ -97,11 +97,11 @@ access to the document, message, channel, or other source that mentions it.
 Key entry points:
 
 - `crates/search/item_filters/src/ast.rs` and the affected literal modules.
-- `crates/search/soup/src/domain/models.rs`, `domain/service.rs`, and domain ports.
-- `crates/search/soup/src/outbound/pg_soup_repo/expanded/dynamic.rs`, grouped/unexpanded
+- `crates/search/soup/core/src/models.rs`, `core/src/service.rs`, and domain ports.
+- `crates/search/soup/outbound/src/pg_soup_repo/expanded/dynamic.rs`, grouped/unexpanded
   equivalents where the new selector is supported, and delegated source queries.
 - CRM directory/access ports and the owning reference read adapter.
-- `crates/search/soup/src/inbound/axum_router.rs` and
+- `crates/search/soup/inbound/src/axum_router.rs` and
   `crates/graphql/graphql_soup_filter_input/src/lib.rs`.
 
 ### 3. Record CRM references correctly

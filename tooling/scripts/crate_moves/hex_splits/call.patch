@@ -25,7 +25,7 @@ index 30c9cb84cdd..c842bf7616a 100644
  | [`call/outbound`](call/outbound/AGENTS.md) (package `call_outbound`) | Part of `call`: the outbound adapters behind the core's ports: storage, queues and external clients. |
  | [`channel_bots`](channel_bots/AGENTS.md) | Part of Chat and Documents: built-in agents for document comments and channel messages. |
 diff --git a/crates/comms/call/AGENTS.md b/crates/comms/call/AGENTS.md
-index e26a5d994b5..5dbdb9644ca 100644
+index 5cf02e06579..13db94ca0f1 100644
 --- a/crates/comms/call/AGENTS.md
 +++ b/crates/comms/call/AGENTS.md
 @@ -43,6 +43,16 @@ in-call chat.
@@ -36,7 +36,7 @@ index e26a5d994b5..5dbdb9644ca 100644
 +  `entity_access_core`, `messages_core`, `notification_core`, and
 +  `macro_event_broker_core` contracts, with defaults disabled. The facade retains
 +  the original feature activation outside core; no constructor or type shim is added.
-+- Soup conversion lives in inbound and keeps its unconditional `call::soup` alias.
++- Soup conversion (`core/src/soup.rs`) is pure mapping, so it lives in the core; the facade keeps the unconditional `call::soup` alias.
 +- HTTP routes return a local `CallHttpError` wrapping the unchanged domain error;
 +  status, JSON, redaction, refusal helpers, and policy remain unchanged.
 +- `test-utils` is a default-off core feature for generated mocks and an adapter-test
@@ -132,10 +132,10 @@ index 29f84ee9dc1..eaa03bf550a 100644
  - Used by: the facade and the other layers of the family; crates that need only the models and ports.
  
 diff --git a/crates/comms/call/core/Cargo.toml b/crates/comms/call/core/Cargo.toml
-index 846d6d35a86..1ce9fdf503a 100644
+index 846d6d35a86..ac5eddcaea7 100644
 --- a/crates/comms/call/core/Cargo.toml
 +++ b/crates/comms/call/core/Cargo.toml
-@@ -14,40 +14,42 @@ default = [
+@@ -14,45 +14,48 @@ default = [
  ]
  inbound = [
    "dep:utoipa",
@@ -187,7 +187,13 @@ index 846d6d35a86..1ce9fdf503a 100644
  pagination_types = { workspace = true }
  permissions_types = { workspace = true }
  rootcause = { workspace = true }
-@@ -62,10 +64,6 @@ utoipa = { workspace = true, optional = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
++soup_types = { workspace = true }
+ strum = { workspace = true }
+ subtle = { workspace = true }
+ thiserror = { workspace = true }
+@@ -62,10 +65,6 @@ utoipa = { workspace = true, optional = true }
  uuid = { workspace = true }
  
  [dev-dependencies]
@@ -199,7 +205,7 @@ index 846d6d35a86..1ce9fdf503a 100644
 -sqlx = { workspace = true }
  tokio = { workspace = true }
 diff --git a/crates/comms/call/core/src/activity.rs b/crates/comms/call/core/src/activity.rs
-index 64093a76a81..038a264a538 100644
+index 68455add4a4..d5b0201f99b 100644
 --- a/crates/comms/call/core/src/activity.rs
 +++ b/crates/comms/call/core/src/activity.rs
 @@ -9,7 +9,7 @@
@@ -342,7 +348,7 @@ index caceaed0da8..5c49c5d99b2 100644
      S: RecordingStorage,
      Sm: CallSummarizer,
 diff --git a/crates/comms/call/core/src/events.rs b/crates/comms/call/core/src/events.rs
-index 1317319f8ce..08c2d415b9b 100644
+index 20a78b60cee..3a293c50981 100644
 --- a/crates/comms/call/core/src/events.rs
 +++ b/crates/comms/call/core/src/events.rs
 @@ -8,7 +8,7 @@
@@ -355,7 +361,7 @@ index 1317319f8ce..08c2d415b9b 100644
  use macro_user_id::user_id::MacroUserIdStr;
  use serde::{Deserialize, Serialize};
 diff --git a/crates/comms/call/core/src/events/test.rs b/crates/comms/call/core/src/events/test.rs
-index c89e9f580ca..41c211c283b 100644
+index cb7c818735e..96ac1e80d97 100644
 --- a/crates/comms/call/core/src/events/test.rs
 +++ b/crates/comms/call/core/src/events/test.rs
 @@ -1,5 +1,5 @@
@@ -366,7 +372,7 @@ index c89e9f580ca..41c211c283b 100644
  use macro_user_id::user_id::MacroUserIdStr;
  use serde_json::{Value, json};
 diff --git a/crates/comms/call/core/src/imports.rs b/crates/comms/call/core/src/imports.rs
-index 02f3933f356..dc20af323b9 100644
+index a7a4348a5ad..a7123d33ca4 100644
 --- a/crates/comms/call/core/src/imports.rs
 +++ b/crates/comms/call/core/src/imports.rs
 @@ -10,7 +10,7 @@ use super::records::{
@@ -391,6 +397,20 @@ index a25bc751f33..b72502fdece 100644
  use std::sync::{Arc, Mutex};
  
  const CALL_ID: Uuid = Uuid::from_u128(0x0198a1b2_c3d4_7e5f_8061_728394a5b6c7);
+diff --git a/crates/comms/call/core/src/lib.rs b/crates/comms/call/core/src/lib.rs
+index 5dd254b03e3..9caf0729d7a 100644
+--- a/crates/comms/call/core/src/lib.rs
++++ b/crates/comms/call/core/src/lib.rs
+@@ -14,6 +14,9 @@ pub mod notification_events;
+ /// Domain models for calls.
+ pub mod models;
+ 
++/// Conversion into the Soup wire model.
++pub mod soup;
++
+ /// Unified entity-mutation capability impls.
+ #[cfg(feature = "ports")]
+ pub mod entity_mutation;
 diff --git a/crates/comms/call/core/src/models.rs b/crates/comms/call/core/src/models.rs
 index c6c35d7dabf..79ce61a8469 100644
 --- a/crates/comms/call/core/src/models.rs
@@ -465,7 +485,7 @@ index 0846f917690..6035ecd99e9 100644
      /// Whether explicit programmatic call routes are enabled for this caller.
      fn programmatic_calls_enabled<'a>(
 diff --git a/crates/comms/call/core/src/service.rs b/crates/comms/call/core/src/service.rs
-index d8f44fd0294..bfb610066d0 100644
+index 80b23e55b7e..696ffe3c88f 100644
 --- a/crates/comms/call/core/src/service.rs
 +++ b/crates/comms/call/core/src/service.rs
 @@ -10,24 +10,24 @@ mod meetings;
@@ -502,7 +522,7 @@ index d8f44fd0294..bfb610066d0 100644
  use permissions_types::share_permission::access_level::AccessLevel;
  use permissions_types::share_permission::team_share::{
      AuthorizedTeamShareCommand, TeamShareLevel, TeamShareRequest, authorize_team_share,
-@@ -2955,3 +2955,21 @@ impl<R: CallRepository> CallRecordReader for CallRecordQueryServiceImpl<R> {
+@@ -3013,3 +3013,21 @@ impl<R: CallRepository> CallRecordReader for CallRecordQueryServiceImpl<R> {
          authorized_call_record(&self.repo, &receipt).await
      }
  }
@@ -538,7 +558,7 @@ index ce4aa2e0f00..57657a06b42 100644
      service::guest_chat::{GuestCallAccess, GuestCallAuthorizer},
  };
 diff --git a/crates/comms/call/core/src/service/test.rs b/crates/comms/call/core/src/service/test.rs
-index 3aae03a1082..18991e890b4 100644
+index 67b02adc2a8..40275e71755 100644
 --- a/crates/comms/call/core/src/service/test.rs
 +++ b/crates/comms/call/core/src/service/test.rs
 @@ -4,18 +4,18 @@ use std::sync::{Arc, Mutex, OnceLock};
@@ -628,7 +648,7 @@ index 3aae03a1082..18991e890b4 100644
  
  fn build_get_or_create_service<B: MacroEventBroker + Clone, Cn: ConnectionService>(
      mut repo: MockCallRepository,
-@@ -1249,7 +1247,7 @@ fn build_webhook_service(
+@@ -1283,7 +1281,7 @@ fn build_webhook_service(
      repo: MockCallRepository,
      rtc_client: MockCallRtcClient,
      event_broker: RecordingEventBroker,
@@ -637,7 +657,7 @@ index 3aae03a1082..18991e890b4 100644
      build_webhook_service_with_connection(repo, rtc_client, StubConnectionService, event_broker)
  }
  
-@@ -1258,7 +1256,7 @@ fn build_webhook_service_with_connection<Cn: ConnectionService>(
+@@ -1292,7 +1290,7 @@ fn build_webhook_service_with_connection<Cn: ConnectionService>(
      rtc_client: MockCallRtcClient,
      connection_service: Cn,
      event_broker: RecordingEventBroker,
@@ -646,7 +666,7 @@ index 3aae03a1082..18991e890b4 100644
      repo.expect_archive_call_if_program_only()
          .returning(|_| Box::pin(async { Ok(None) }));
      let service: BaseWebhookCallService<Cn> = CallServiceImpl::new(
-@@ -3256,71 +3254,6 @@ async fn summarized_event_reports_ai_name_persistence() {
+@@ -3290,71 +3288,6 @@ async fn summarized_event_reports_ai_name_persistence() {
      }
  }
  
@@ -718,7 +738,7 @@ index 3aae03a1082..18991e890b4 100644
  #[test]
  fn extract_key_from_full_s3_url() {
      let url = "https://macro-call-recording-prod.s3.amazonaws.com/calls/0195cea6-fc16-72f2-93b6-144df711f270/2026-04-10T210832.mp4";
-@@ -3893,81 +3826,6 @@ async fn get_ring_status_reports_declined_for_the_token_identity() {
+@@ -3927,81 +3860,6 @@ async fn get_ring_status_reports_declined_for_the_token_identity() {
      assert_eq!(response.status, RingStatus::Declined);
  }
  
@@ -800,7 +820,7 @@ index 3aae03a1082..18991e890b4 100644
  fn invitation_for_test() -> crate::meetings::Meeting {
      crate::meetings::Meeting {
          id: Uuid::now_v7(),
-@@ -3988,14 +3846,14 @@ struct CallInviteIngress(Arc<AtomicUsize>);
+@@ -4022,14 +3880,14 @@ struct CallInviteIngress(Arc<AtomicUsize>);
  impl NotificationIngress for CallInviteIngress {
      async fn send_notification<
          'a,
@@ -819,7 +839,7 @@ index 3aae03a1082..18991e890b4 100644
      > {
          assert_eq!(T::TYPE_NAME, "call_invite");
          let request = serde_json::to_value(request).unwrap();
-@@ -4642,7 +4500,7 @@ async fn call_record_reader_reports_a_deleted_record_as_not_found() {
+@@ -4676,7 +4534,7 @@ async fn call_record_reader_reports_a_deleted_record_as_not_found() {
  
  #[test]
  fn native_call_fallback_persists_only_users_with_unhandled_platforms() {
@@ -889,6 +909,25 @@ index ba593165e60..aa76ab8f0bd 100644
  
  #[tokio::test]
  async fn guest_chat_rejects_invalid_credentials_before_reading_calls() {
+diff --git a/crates/comms/call/inbound/src/soup.rs b/crates/comms/call/core/src/soup.rs
+similarity index 96%
+rename from crates/comms/call/inbound/src/soup.rs
+rename to crates/comms/call/core/src/soup.rs
+index 32cb5e45cdf..d59ff1af7c6 100644
+--- a/crates/comms/call/inbound/src/soup.rs
++++ b/crates/comms/call/core/src/soup.rs
+@@ -1,6 +1,6 @@
+ //! Conversion from call records into their Soup wire shape.
+ 
+-use call_core::models::{CallRecord, CallRecordParticipant};
++use crate::models::{CallRecord, CallRecordParticipant};
+ use item_filters::CallStatus;
+ use soup_types::call_record::{SoupCallRecord, SoupCallRecordGuest, SoupCallRecordParticipant};
+ 
+diff --git a/crates/comms/call/inbound/src/soup/test.rs b/crates/comms/call/core/src/soup/test.rs
+similarity index 100%
+rename from crates/comms/call/inbound/src/soup/test.rs
+rename to crates/comms/call/core/src/soup/test.rs
 diff --git a/crates/comms/call/inbound/AGENTS.md b/crates/comms/call/inbound/AGENTS.md
 index 3cf8853b360..4b4dcf50b7f 100644
 --- a/crates/comms/call/inbound/AGENTS.md
@@ -905,10 +944,17 @@ index 3cf8853b360..4b4dcf50b7f 100644
  
  ## Checks
 diff --git a/crates/comms/call/inbound/Cargo.toml b/crates/comms/call/inbound/Cargo.toml
-index 0b20874453b..f214aad0da2 100644
+index 0b20874453b..4b5937ee838 100644
 --- a/crates/comms/call/inbound/Cargo.toml
 +++ b/crates/comms/call/inbound/Cargo.toml
-@@ -59,6 +59,7 @@ utoipa = { workspace = true, optional = true }
+@@ -52,17 +52,16 @@ rate_limit = { workspace = true, features = ["axum"], optional = true }
+ schemars = { workspace = true, optional = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+-soup_types = { workspace = true }
+ tokio = { workspace = true, features = ["macros"] }
+ tracing = { workspace = true }
+ utoipa = { workspace = true, optional = true }
  uuid = { workspace = true }
  
  [dev-dependencies]
@@ -916,6 +962,10 @@ index 0b20874453b..f214aad0da2 100644
  bot_id = { workspace = true }
  macro_user_id = { workspace = true }
  model_user = { workspace = true }
+-pagination_types = { workspace = true }
+ rate_limit = { workspace = true, features = ["axum", "testing"] }
+ rootcause = { workspace = true }
+ tokio = { workspace = true }
 diff --git a/crates/comms/call/inbound/src/axum_router.rs b/crates/comms/call/inbound/src/axum_router.rs
 index a908ff63f92..b675d4b8f33 100644
 --- a/crates/comms/call/inbound/src/axum_router.rs
@@ -1386,6 +1436,17 @@ index 39fc6e9baff..4650426514f 100644
      }
  }
  
+diff --git a/crates/comms/call/inbound/src/lib.rs b/crates/comms/call/inbound/src/lib.rs
+index 65fd15bda95..164db7458e6 100644
+--- a/crates/comms/call/inbound/src/lib.rs
++++ b/crates/comms/call/inbound/src/lib.rs
+@@ -12,6 +12,3 @@ pub mod stale_call_sweeper;
+ /// AI toolset exposing call records to agents.
+ #[cfg(feature = "ai_tools")]
+ pub mod toolset;
+-
+-/// Conversion into the Soup wire model.
+-pub mod soup;
 diff --git a/crates/comms/call/outbound/AGENTS.md b/crates/comms/call/outbound/AGENTS.md
 index fd6e18e7426..7b38c9b11a9 100644
 --- a/crates/comms/call/outbound/AGENTS.md
@@ -2216,7 +2277,7 @@ index a72d43ee0d4..5c6eb12d658 100644
              .transpose()
      }
 diff --git a/crates/comms/call/src/lib.rs b/crates/comms/call/src/lib.rs
-index 043d768bf79..f9d5a8145ca 100644
+index 043d768bf79..566ba5918f0 100644
 --- a/crates/comms/call/src/lib.rs
 +++ b/crates/comms/call/src/lib.rs
 @@ -2,7 +2,7 @@
@@ -2233,4 +2294,5 @@ index 043d768bf79..f9d5a8145ca 100644
  
  /// Conversion into the Soup wire model.
 -#[cfg(any(feature = "inbound", feature = "ai_tools"))]
- pub use call_inbound::soup;
+-pub use call_inbound::soup;
++pub use call_core::soup;

@@ -1,15 +1,8 @@
 #![deny(missing_docs)]
-//! The work feed: Home's combined list of things that need the viewer's
-//! attention and work they recently did, served as one paginated, stacked,
-//! live-updating feed.
-//!
-//! # Architecture
-//!
-//! - **domain**: Home's items, membership policy, notification stacking,
-//!   seen/done state, and the page, recompute, done and undo use cases.
-//!
-//! Paging, notification loading, acknowledgment and the adapters over the
-//! services that own the data are the shared feed layer's
-//! (`crates/search/attention_feed`).
+//! Facade over the split `work_feed` crates, kept so imports such as
+//! `work_feed::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `work_feed_core`: the domain: models, ports and services. No I/O.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`work_feed_core`).
+pub use work_feed_core as domain;

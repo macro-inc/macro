@@ -3,25 +3,25 @@
 Read-only intent classification and editable field extraction for Command K, and
 the due date read from an email thread for Focus.
 
-- `src/domain.rs` owns admission, draft bounds, verbatim note preservation,
+- `core/src/lib.rs` owns admission, draft bounds, verbatim note preservation,
   and event timestamp validation/defaults. `domain/temporal` resolves typed, source-backed
   temporal expressions against the request clock and timezone. Providers interpret natural language;
   domain validation must not re-parse it with regexes. `domain/fallback.rs` owns provider failover policy.
   `domain/search.rs` selects search type before extracting its supported facets.
   Extraction schemas and field names derive from the typed search response models;
   every model field requires guidance, enforced by tests. Providers share the
-  per-type query prompts (`prompts/extract_search_query_prompt.txt`, the
+  per-type query prompts (`core/prompts/extract_search_query_prompt.txt`, the
   unfiltered one, and the document one) so filter-only searches have no query.
   Person fields return first-person words as the draft writes them (me, my, I),
   because the Clairic extractor only returns words the draft contains; the web
   reads them as the viewer.
-- `prompts/` holds classification questions and all extraction instructions, including typed field guidance
-  and temporal task/output instructions; see `prompts/README.md` for the file map.
-- `src/outbound.rs` implements the field-extraction port through the shared
+- `core/prompts/` holds classification questions and all extraction instructions, including typed field guidance
+  and temporal task/output instructions; see `core/prompts/README.md` for the file map.
+- `outbound/src/lib.rs` implements the field-extraction port through the shared
   model router; `outbound/clairic.rs` implements Cloudflare typed content extraction,
   rejects search field claims that reuse source occurrences, and
   `outbound/temporal.rs` extracts temporal facts with Nemotron.
-- `src/inbound/axum_router.rs` owns authenticated HTTP routes. The harness root
+- `inbound/src/axum_router.rs` owns authenticated HTTP routes. The harness root
   composes providers and mounts the router under `/universal_input`.
 - `domain/temporal/thread_due_date.rs` and `outbound/thread_due_date.rs` read a
   thread's due date, and the day of the meeting it is about (`event_on`), for
@@ -71,7 +71,7 @@ the due date read from an email thread for Focus.
 
 ## Observability
 
-`src/telemetry.rs` defines bounded failure categories. Provider spans record model,
+`core/src/telemetry.rs` defines bounded failure categories. Provider spans record model,
 token usage, fallback path/reason and build-generated prompt/recipe fingerprints.
 Never add draft text, extracted values, provider bodies or caller-supplied labels
 to traces. Admission and failover remain domain policy; telemetry does not change

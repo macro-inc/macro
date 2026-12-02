@@ -8,17 +8,17 @@ summary. Legacy `memory` rows remain private and are not copied into shared prof
 
 ## Start here
 
-- `src/domain/service.rs`: composition, explicit edits, current-team access, daily
+- `core/src/service.rs`: composition, explicit edits, current-team access, daily
   generation and sequential catch-up. `models.rs` owns line edits and UTC periods.
-- `src/domain/ports.rs`: storage, generation and current membership contracts.
-- `src/outbound/pg_composed_memory.rs`: component storage and generation leases.
-- `src/outbound/generator.rs`: generic agent research and summaries on Sonnet 5.5 at
+- `core/src/ports.rs`: storage, generation and current membership contracts.
+- `outbound/src/pg_composed_memory.rs`: component storage and generation leases.
+- `outbound/src/generator.rs`: generic agent research and summaries on Sonnet 5.5 at
   medium effort.
-- `src/outbound/jev_judge.rs`: the privacy judge. One Jev call per piece asks one
+- `outbound/src/jev_judge.rs`: the privacy judge. One Jev call per piece asks one
   yes/no question per privacy rule (`Rule`); each rule has its own threshold.
   Explicit memory is held only to the sensitive-information rules.
-- `src/inbound/toolset.rs`: ReadMemory, UpdateMemory, GetUserActivity.
-- `src/inbound/axum_router.rs`: `GET /memory` (composed), `GET`/`PATCH
+- `inbound/src/toolset.rs`: ReadMemory, UpdateMemory, GetUserActivity.
+- `inbound/src/axum_router.rs`: `GET /memory` (composed), `GET`/`PATCH
   /memory/explicit` and `GET /memory/activity`, the SDK's equivalents of the tools.
 - `services/agent_harness_service/src/cognition/memory_schedule.rs`: tracked
   internal cron closure hosted by cognition in nonlocal environments; retries due
