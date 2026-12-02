@@ -22,7 +22,6 @@ import { getBotDisplayName } from '@queries/messages/message-sender';
 import { Button, cn, Tooltip } from '@ui';
 import { type JSX, Match, type ParentProps, Show, Switch } from 'solid-js';
 import { CallWaveform } from '../../../channel/Call/components/CallWaveform';
-import { useChannelsView } from '../../channels-view-context';
 import { formatDetailedTimestamp, isDirectMessage } from '../../utils';
 import { ChannelMentionCount } from './ChannelCountPill';
 import {
@@ -70,7 +69,6 @@ export function ChannelRailItemContextMenu(
   }>
 ) {
   const rail = useChannelsRail();
-  const { focusRailRow } = useChannelsView();
   const actionList = toEntityActionListState({
     controller: rail.list,
     getEntity: (row) => {
@@ -80,9 +78,7 @@ export function ChannelRailItemContextMenu(
       }
       return undefined;
     },
-    restoreFocus: () => {
-      focusRailRow(props.channel.id);
-    },
+    restoreFocus: rail.focusList,
   });
 
   return (

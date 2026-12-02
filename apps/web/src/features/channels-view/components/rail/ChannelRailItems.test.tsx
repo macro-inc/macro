@@ -3,7 +3,8 @@ import { cleanup, render } from '@solidjs/testing-library';
 import { afterEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  focusRailRow: vi.fn(() => true),
+  focusList: vi.fn(),
+  focusSet: vi.fn(),
   menuList: undefined as
     | undefined
     | { restoreFocus?: (entityId?: string) => unknown },
@@ -21,21 +22,25 @@ vi.mock('@app/features/soup/SoupEntityContextMenu', () => ({
   },
 }));
 vi.mock('./ChannelsRailContext', () => ({
-  useChannelsRail: () => ({ list: {}, channelById: () => undefined }),
-}));
-vi.mock('../../channels-view-context', () => ({
-  useChannelsView: () => ({ focusRailRow: mocks.focusRailRow }),
+  useChannelsRail: () => ({
+    list: { focus: { set: mocks.focusSet } },
+    focusList: mocks.focusList,
+    channelById: () => undefined,
+  }),
 }));
 
 import { ChannelRailItemContextMenu } from './ChannelRailItems';
 
 afterEach(cleanup);
 
-it('gives the rail the keyboard back on the channel after a dialog from its menu', () => {
+// Delete moves the rail's focus to the next row before it restores; the
+// restore must not send it back to the deleted channel.
+it('gives the rail the keyboard back on its focused row after a dialog from its menu', () => {
   const channel = { type: 'channel', id: 'spruce' } as ChannelEntity;
   render(() => <ChannelRailItemContextMenu channel={channel} />);
 
-  mocks.menuList?.restoreFocus?.('spruce');
+  mocks.menuList?.restoreFocus?.('channel:birch');
 
-  expect(mocks.focusRailRow).toHaveBeenCalledExactlyOnceWith('spruce');
+  expect(mocks.focusList).toHaveBeenCalledOnce();
+  expect(mocks.focusSet).not.toHaveBeenCalled();
 });

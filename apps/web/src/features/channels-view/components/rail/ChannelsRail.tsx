@@ -1661,6 +1661,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
   const rail: ChannelsRailContext = {
     railId: listDomId,
     list,
+    focusList: () => listRoot()?.focus({ preventScroll: true }),
     sectionsEnabled,
     tab,
     selectTab,

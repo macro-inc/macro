@@ -78,3 +78,17 @@ it('gives the row its menu came from the keyboard back after a dialog closes', (
     screen.getByRole('button', { name: 'Birch notes' })
   );
 });
+
+it('falls back to the first row when the row the menu came from is gone', () => {
+  renderArchived([
+    { type: 'chat', id: 'spruce', name: 'Spruce plan', ownerId: 'me' },
+    { type: 'chat', id: 'birch', name: 'Birch notes', ownerId: 'me' },
+  ]);
+  const [first] = screen
+    .getAllByRole('button')
+    .filter((button) => button.closest('[data-agent-session-row]'));
+
+  menuLists.at(-1)?.restoreFocus?.('deleted');
+
+  expect(document.activeElement).toBe(first);
+});
