@@ -813,6 +813,14 @@ async fn run_server() -> anyhow::Result<()> {
             environment: config.environment,
         },
     ));
+    let team_agent_oversight = Arc::new(team_agents::domain::oversight::AgentOversight::new(
+        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+        feature_flags.clone(),
+        agent_mailboxes.clone(),
+        crate::outbound::agent_model_costs::BillingAgentModelCosts(
+            ai_billing::outbound::PgUsageReader::new(db.clone()),
+        ),
+    ));
     let domain_notice_service =
         Arc::new(teams::domain::domain_notice::DomainNoticeServiceImpl::new(
             // The notice goes to the admin's email correspondents, read from
@@ -1064,6 +1072,7 @@ async fn run_server() -> anyhow::Result<()> {
             stripe_inbox,
             computer_service,
             team_agents_service,
+            team_agent_oversight,
             domain_notice_service,
             channel_service: Arc::new(channel_service),
             channel_messages,

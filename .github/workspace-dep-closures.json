@@ -2538,6 +2538,7 @@
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
+      "crates/agent_mailbox",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
       "crates/agent_wake",

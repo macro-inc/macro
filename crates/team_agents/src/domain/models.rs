@@ -390,6 +390,18 @@ pub enum TeamAgentError {
     /// voice request.
     #[error("voices are unavailable right now")]
     VoiceUnavailable(rootcause::Report),
+    /// The month is not `YYYY-MM`.
+    #[error("the month must be YYYY-MM")]
+    InvalidMonth,
+    /// The mail page's limit or cursor was refused.
+    #[error("the limit must be 1 to 50, with a cursor from the previous page")]
+    InvalidMailPage,
+    /// The message is not in the agent's mailbox, or it has none.
+    #[error("no such message in the agent's mailbox")]
+    MessageNotFound,
+    /// The agent's mailbox could not be read.
+    #[error("the agent's mail is unavailable right now")]
+    MailUnavailable(rootcause::Report),
     /// Anything else.
     #[error("internal error: {0}")]
     Internal(rootcause::Report),

@@ -18,6 +18,7 @@ replace it later.
 flowchart LR
   A[agent: SDK, MCP code mode, starter-agent mailbox capability] -- agent's own credential --> R[/email/agent-mailbox/]
   T[authentication_service: agent removed or account deleted] -- internal key --> I[/internal/agent-mailboxes/user/agent/]
+  O[authentication_service team_agents: team admin reads, after its admin check] -- internal key, GET only --> I
   R --> S[AgentMailboxService]
   I --> S
   S --> P[(agent_mailboxes, agent_mailbox_sends)]
@@ -31,6 +32,7 @@ flowchart LR
 | Routes and wire bodies | `crates/agent_mailbox/src/inbound`, `src/wire.rs` |
 | Host | `services/email_service` (`composition/agent_mailboxes.rs`) |
 | Release callers | `services/authentication_service` (`outbound/agent_mailboxes.rs`): `team_agents` removal and account deletion |
+| Read-only callers | the same adapter, for `team_agents`' `/team_agents/{agent}/mailbox` routes (admins of the agent's team); never makes a mailbox |
 | Fake provider | `crates/agent_mailbox_fake_vendor`, run by `xtask_local` on keyless stacks |
 
 ## Decisions

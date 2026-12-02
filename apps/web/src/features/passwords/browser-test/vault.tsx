@@ -170,6 +170,9 @@ const agentRequests: AgentRequestSource = {
       return err('failed');
     return ok(itemId === AGENT_ITEM ? [agentState] : []);
   },
+  async forAgent() {
+    return ok([agentState]);
+  },
   async resolve(itemId, requestId, decision) {
     if (concurrentReview) {
       concurrentReview = false;

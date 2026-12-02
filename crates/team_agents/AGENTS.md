@@ -96,6 +96,23 @@ on macrod connect for an agent's computer unless the agent already counts as
 online (one invited before reports, backfilled; its workspace never reports). Not tied to the starter agent: any
 agent runtime reports the same way.
 
+`domain::oversight::AgentOversight` is what a team admin sees of an agent
+beside its DM, all read only, behind the same flag, for admins and owners of
+the agent's team (anyone else's agent is a 404):
+`GET /team_agents/{agent_user_id}/mailbox`, `/mailbox/messages`
+(`cursor`, `limit`), `/mailbox/messages/{message_id}` read the agent's own
+mailbox through email_service's internal routes (the `AgentMailboxReader`
+port, implemented next to `AgentMailboxes` in authentication_service's
+`outbound/agent_mailboxes.rs`); reading never makes a mailbox, so `address`
+is `null` until the agent first uses email. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
+(current UTC month by default) gives every UTC day's model cost in cost
+cents, from ai_billing's `DailyUsageCostReader` (the `AgentModelCosts` port),
+priced as billing prices usage: the days and total are everything the agent
+spent (every priced `ai_usage` row; agent session usage is recorded
+uncounted), and `countedCostCents` is the part counted against the AI
+allowance (`count_usage = TRUE`). The computer's cost is not shown until its
+awake time is metered.
+
 An agent's live status line (`domain/activity.rs`) is one
 `team_agent_activity` row per agent (cascading with its `team_agents` row),
 written only when its line or kind changed, each write `pg_notify`ing
@@ -120,6 +137,8 @@ the report's trace.
 - `src/domain/service/removal.rs`: removing an agent and finishing a removal.
 - `src/domain/ports.rs`: what the service needs from other crates.
 - `src/domain/admission.rs`: agent admission for the vault.
+- `src/domain/oversight.rs` + `src/inbound/oversight_router.rs`: team
+  admins' read-only mail and costs.
 
 ## Scope
 
