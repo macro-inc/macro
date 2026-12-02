@@ -412,7 +412,7 @@ async fn main() -> anyhow::Result<()> {
     worker_tracker.spawn({
         let gateway = connection_gateway_client.clone();
         let stop = worker_cancellation_token.clone();
-        let db_url = config.macro_db_url.clone();
+        let db_url = config.macro_db_url;
         async move {
             email_service::outbound::pending_send_changes::run(&db_url, gateway, stop).await;
         }
