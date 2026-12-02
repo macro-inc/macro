@@ -1830,8 +1830,8 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Keep predicate failure recovery generic: bound stale reads, retain same-scope rows, hydrate only missing identities, and preserve revision/generation fences; projection selection must not change recovery policy.
   Call baselines sort by `startedAt` for creation and `endedAt` for recency,
   falling back to `startedAt` when the server returns a null `endedAt`.
-- Keep Reviews list/card updates on GraphQL Soup's shared projection and generation fences; observe cached gateway metadata by PR ID within each row's lifetime, retaining `updatedAt` fencing without a global projection revision or retired TanStack list owners. Preserve unknown review collections as `undefined`, not empty arrays. Revalidate only matching PR detail and mergeability queries, and read conflicts for the visible list window through the shared batched query, not per row.
-  Compare PR push freshness per foreign-entity ID so a newer personal copy cannot suppress a valid team-copy update sharing its GitHub key.
+- Keep Reviews list/card metadata on the shared GraphQL Soup subscription and generation fences; record gateway PR notifications with `recordExternalWrite` for `GraphqlSoupForeignEntity` so older in-flight pages cannot overwrite them, declaring the foreign-entity dependency on flat/grouped queries even when a page is empty. Keep TanStack updates limited to mention/chip caches and matching detail/mergeability revalidation; never overlay their metadata onto Soup rows or add per-row cache subscriptions. Preserve unknown review collections as `undefined`, not empty arrays, and read conflicts for the visible list window through the shared batched query, not per row.
+  Compare mention/chip freshness per foreign-entity ID so a newer personal copy cannot suppress a valid team-copy update sharing its GitHub key.
 - Cancel matching PR reads through TanStack before active-query invalidation, including initial and inactive pending reads; debounce push bursts instead of queueing in-flight reads.
 - Reconcile cached Mail pages with same-query server membership; missing local
   previews are unknown, not proof that a fetched email left the inbox. Keep
@@ -2557,7 +2557,6 @@ of posting, multi-paragraph anchors, saved ranges, and cancellation during posti
   dynamic object spread); a spread makes a selection change revisit every
   unrelated layout input. Profile with the
   [entity collection fixture](src/features/entity/browser-test/README.md).
-- Keep PR Soup metadata subscriptions passive in `lib/queries/soup/graphql/pr-update.ts`; disabled TanStack observers pin shared queries, alter inactive refetch eligibility, and retain removed data. Measure callback dispatch as well as projection counts in `lib/queries/storage/pr-mention-sync.test.ts`.
 
 ### Passwords
 

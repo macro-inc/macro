@@ -436,7 +436,7 @@ describe('createGraphqlSoupItemsQuery', () => {
     }
   });
 
-  it('retains CRM dependency scope on opaque continuation pages', async () => {
+  it('retains CRM and PR dependencies on opaque continuation pages', async () => {
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
     const { query, dispose } = createRoot((dispose) => ({
@@ -455,6 +455,7 @@ describe('createGraphqlSoupItemsQuery', () => {
       await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
       expect(fake.executions[0].context.externalCacheWriteTypes).toEqual([
         'GraphqlSoupCrmContact',
+        'GraphqlSoupForeignEntity',
       ]);
       fake.executions[0].next(
         graphqlSoupPage({ items: [], next_cursor: 'page-2' })
@@ -466,6 +467,7 @@ describe('createGraphqlSoupItemsQuery', () => {
       });
       expect(fake.executions[1].context.externalCacheWriteTypes).toEqual([
         'GraphqlSoupCrmContact',
+        'GraphqlSoupForeignEntity',
       ]);
       fake.executions[1].next(
         graphqlSoupPage({ items: [], next_cursor: null })
