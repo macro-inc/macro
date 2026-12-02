@@ -3,13 +3,18 @@ import { t } from '@app/lib/i18n';
 import { usePreference } from '@app/lib/preferences/use-preference';
 import { Resize } from '@core/component/Resize';
 import SidebarIcon from '@icon/system/regular/sidebar-simple.svg';
-import type { TeamAgent } from '@service-auth/team-agents';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
 import { Show, Suspense } from 'solid-js';
-import { useTeammateSidebarOrThrow } from '../context/teammate-sidebar';
+import {
+  type TeammateSubject,
+  useTeammateSidebarOrThrow,
+} from '../context/teammate-sidebar';
 import { TEAMMATE_SIDEBAR_LAYOUT, teammateSidebarWidth } from '../core/layout';
 import { PaneLoading } from './panes/pane-states';
-import { TeammateSidebarBody } from './shared/teammate-sidebar-body';
+import {
+  subjectName,
+  TeammateSidebarBody,
+} from './shared/teammate-sidebar-body';
 
 /**
  * The sidebar on desktop, built like the left sidebar: docked as a
@@ -18,7 +23,7 @@ import { TeammateSidebarBody } from './shared/teammate-sidebar-body';
  * overlay is.
  */
 export function DesktopTeammateSidebar(props: {
-  agent: TeamAgent;
+  subject: TeammateSubject;
   /** The frame's `Resize.Zone` id, which the docked panel's id extends. */
   zoneId: string;
   docked: boolean;
@@ -64,7 +69,7 @@ export function DesktopTeammateSidebar(props: {
             >
               {/* Keep text at its resting width while the frame reveals it. */}
               <div class="h-full" style={{ width: `${overlayWidth()}px` }}>
-                <TeammateSidebarAside agent={props.agent} docked={false} />
+                <TeammateSidebarAside subject={props.subject} docked={false} />
               </div>
             </div>
           </div>
@@ -80,18 +85,23 @@ export function DesktopTeammateSidebar(props: {
         collapsed={() => !sidebar.isOpen()}
         onSizeChangeEnd={setChosenWidth}
       >
-        <TeammateSidebarAside agent={props.agent} docked />
+        <TeammateSidebarAside subject={props.subject} docked />
       </Resize.Panel>
     </Show>
   );
 }
 
-function TeammateSidebarAside(props: { agent: TeamAgent; docked: boolean }) {
+function TeammateSidebarAside(props: {
+  subject: TeammateSubject;
+  docked: boolean;
+}) {
   const sidebar = useTeammateSidebarOrThrow();
 
   return (
     <ViewSidebar.Root
-      aria-label={t('teammateSidebar.label', { name: props.agent.name })}
+      aria-label={t('teammateSidebar.label', {
+        name: subjectName(props.subject),
+      })}
       data-teammate-sidebar
       data-docked={props.docked ? '' : undefined}
       inert={!sidebar.isOpen()}
@@ -113,7 +123,7 @@ function TeammateSidebarAside(props: { agent: TeamAgent; docked: boolean }) {
       </ViewSidebar.Header>
       <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <Suspense fallback={<PaneLoading />}>
-          <TeammateSidebarBody agent={props.agent} />
+          <TeammateSidebarBody subject={props.subject} />
         </Suspense>
       </div>
     </ViewSidebar.Root>

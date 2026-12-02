@@ -3,10 +3,8 @@ import {
   useRegisterPriorityCollapseItem,
 } from '@app/components/priority-collapse/createPriorityCollapser';
 import { t } from '@app/lib/i18n';
-import { useChannelParticipants } from '@channel/use-channel-participants';
 import { toast } from '@core/component/Toast/Toast';
-import { useUserId } from '@core/context/user';
-import { isAgentAccount, isDeactivatedAccount, tryMacroId } from '@core/user';
+import { isDeactivatedAccount, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { useComputersQuery } from '@queries/computers/computers';

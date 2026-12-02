@@ -102,7 +102,7 @@ export function CreatorForm(props: {
 
   return (
     <form
-      class="flex h-full min-h-0 flex-col"
+      class="flex min-h-0 flex-col"
       aria-label={t('agentCreator.title')}
       noValidate
       onSubmit={(event) => {

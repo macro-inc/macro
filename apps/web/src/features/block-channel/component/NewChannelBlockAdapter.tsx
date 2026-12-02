@@ -1,3 +1,8 @@
+import { AgentCreatorView } from '@app/features/agent-creator/agent-creator-view';
+import {
+  agentDraft,
+  isAgentDraftId,
+} from '@app/features/agent-creator/primitives/agent-drafts';
 import {
   DmScreenButton,
   useDmScreenHarnessId,
@@ -415,8 +420,41 @@ function PendingDirectMessageBlock(props: { pendingId: string }) {
   );
 }
 
+/** An agent being invited, opened as a block: the agent creator as its DM. */
+function AgentDraftBlock(props: { draftId: string }) {
+  const panel = useSplitPanelOrThrow();
+  // A temporary id this tab didn't open (a reload, a restored layout) has no
+  // creator behind it.
+  if (!agentDraft(props.draftId)) {
+    onMount(() => panel.handle.close());
+    return null;
+  }
+
+  return (
+    <AgentCreatorView
+      draftId={props.draftId}
+      host={(parts) => (
+        <>
+          <SplitHeaderLeft>
+            <HeaderIsland class="shrink">{parts.title}</HeaderIsland>
+          </SplitHeaderLeft>
+          <Show when={parts.actions}>
+            <SplitHeaderRight>
+              <HeaderIsland class="px-1">{parts.actions}</HeaderIsland>
+            </SplitHeaderRight>
+          </Show>
+          {parts.body}
+        </>
+      )}
+    />
+  );
+}
+
 export function NewChannelBlockAdapter(props: BlockChannelProps) {
   const blockId = useBlockId();
+  if (isAgentDraftId(blockId)) {
+    return <AgentDraftBlock draftId={blockId} />;
+  }
   if (isPendingDirectMessageId(blockId)) {
     return <PendingDirectMessageBlock pendingId={blockId} />;
   }

@@ -4,6 +4,7 @@ import {
   ViewSidebar,
 } from '@app/components/view-shell';
 import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
+import { isAgentDraftId } from '@app/features/agent-creator/primitives/agent-drafts';
 import { SearchState } from '@app/features/command/mobile/mobileSearchState';
 import {
   type ChannelPreviewSelection,
@@ -51,6 +52,7 @@ import {
   useContext,
 } from 'solid-js';
 import { ChannelsViewProvider, useChannelsView } from './channels-view-context';
+import { AgentDraftDetail } from './components/AgentDraftDetail';
 import { ChannelDetailView } from './components/ChannelDetailView';
 import { MAX_PINNED_CHANNELS } from './components/ChannelPins';
 import { ChannelsMobileView } from './components/ChannelsMobileView';
@@ -568,14 +570,31 @@ export function ChannelDetailRouteView() {
     const id = selectedChannel()?.id;
     return isPendingDirectMessageId(id) ? id : undefined;
   };
+  // Nor does an agent still being invited.
+  const draftId = () => {
+    const id = selectedChannel()?.id;
+    return isAgentDraftId(id) ? id : undefined;
+  };
 
   return (
     <DebugSuspense
       name="ChannelsView.detail-route"
       fallback={<ChannelLoading />}
     >
-      <Show when={pendingId()} keyed fallback={<ChannelDetailRouteContent />}>
-        {(id) => <PendingDirectMessageDetail pendingId={id} />}
+      <Show
+        when={draftId()}
+        keyed
+        fallback={
+          <Show
+            when={pendingId()}
+            keyed
+            fallback={<ChannelDetailRouteContent />}
+          >
+            {(id) => <PendingDirectMessageDetail pendingId={id} />}
+          </Show>
+        }
+      >
+        {(id) => <AgentDraftDetail draftId={id} />}
       </Show>
     </DebugSuspense>
   );

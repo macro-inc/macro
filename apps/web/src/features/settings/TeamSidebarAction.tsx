@@ -1,5 +1,5 @@
 import { ViewSidebar } from '@app/components/view-shell';
-import { AGENT_CREATOR_CONTENT } from '@app/features/agent-creator/agent-creator-content';
+import { agentCreatorContent } from '@app/features/agent-creator/agent-creator-content';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useUserId } from '@core/context/user';
@@ -86,7 +86,7 @@ function InviteToTeamAction(props: { teamId: string }) {
           icon={RobotIcon}
           label={t('settingsNav.inviteAgents')}
           gradient
-          onPress={() => layout.replaceOrInsertSplit(AGENT_CREATOR_CONTENT)}
+          onPress={() => layout.replaceOrInsertSplit(agentCreatorContent())}
         />
       </Show>
       <InviteToTeamDialog

@@ -26,7 +26,9 @@ import {
   Suspense,
 } from 'solid-js';
 import {
+  type TeammateDraft,
   TeammateSidebarStateProvider,
+  teammateSubject,
   useTeammateSidebar,
 } from '../context/teammate-sidebar';
 import { currentCostMonth } from '../core/costs';
@@ -58,6 +60,8 @@ export function TeammateSidebarProvider(
     channelId: string;
     /** The DM's agent teammate (`useDmTeammate`); undefined elsewhere. */
     teammate: TeamAgent | undefined;
+    /** The teammate the agent creator is inviting, before it exists. */
+    draft?: TeammateDraft;
   }>
 ) {
   const harnessId = useAgentScreenHarnessId(() => props.teammate?.userId);
@@ -87,6 +91,7 @@ export function TeammateSidebarProvider(
     <TeammateSidebarStateProvider
       value={{
         teammate: () => props.teammate,
+        draft: () => props.draft,
         harnessId,
         channelId: () => props.channelId,
         isOpen: () => (isTouchDevice() ? sheetOpen() : wideOpen()),
@@ -106,7 +111,7 @@ export function TeammateSidebarToggle(props: { grouped?: boolean }) {
   const sidebar = useTeammateSidebar();
 
   return (
-    <Show when={sidebar?.teammate()}>
+    <Show when={teammateSubject(sidebar)}>
       <HeaderActionButton
         grouped={props.grouped}
         size={props.grouped ? 'icon-sm' : 'icon-md'}
@@ -164,11 +169,11 @@ export function TeammateSidebarFrame(props: { children: JSX.Element }) {
             {props.children}
           </div>
         </Resize.Panel>
-        <Show when={sidebar?.teammate()}>
-          {(agent) => (
+        <Show when={teammateSubject(sidebar)}>
+          {(subject) => (
             <Suspense>
               <TeammateSidebarPanel
-                agent={agent()}
+                subject={subject()}
                 zoneId={zoneId}
                 docked={docked()}
                 paneWidth={size.width ?? 0}

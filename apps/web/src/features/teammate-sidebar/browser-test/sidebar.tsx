@@ -118,7 +118,6 @@ const computer = {
   id: COMPUTER_ID,
   name: 'Atlas’s computer',
   status: 'ready',
-  size: 'standard',
   vcpus: 4,
   memoryGib: 8,
   diskGib: 100,

@@ -1,10 +1,10 @@
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
+import { openAgentDraftId } from './primitives/agent-drafts';
 
-/** The agent creator's split content id. */
-export const AGENT_CREATOR_ID = 'agent-creator';
-
-/** Split content that opens the agent creator for the viewer's team. */
-export const AGENT_CREATOR_CONTENT: SplitContent = {
-  type: 'component',
-  id: AGENT_CREATOR_ID,
-};
+/**
+ * Split content that opens the agent creator: a conversation with the agent
+ * being invited, under its temporary channel id.
+ */
+export function agentCreatorContent(): SplitContent {
+  return { type: 'channel', id: openAgentDraftId() };
+}

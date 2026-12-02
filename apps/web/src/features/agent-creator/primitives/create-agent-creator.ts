@@ -15,6 +15,13 @@ export type AgentCreatorCapabilities = {
   computerOnSale: () => boolean;
   /** Whether the computer offer has loaded (`computerOnSale` is then final). */
   computerKnown: () => boolean;
+  /** What a reopened creator starts from; empty otherwise. */
+  initial?: {
+    name: string;
+    face: AgentFace;
+    role: string;
+    personality: string;
+  };
   /** The address of a preset face, for the agent's picture. */
   faceUrl: (preset: AgentFacePreset) => string;
   /** Adds the agent; rejects with the server's refusal. */
@@ -43,11 +50,11 @@ type CreatorState = {
 export function createAgentCreator(capabilities: AgentCreatorCapabilities) {
   const [state, setState] = createStore<CreatorState>({
     step: 'name',
-    name: '',
+    name: capabilities.initial?.name ?? '',
     nameAsked: false,
-    face: { kind: 'initial' },
-    role: '',
-    personality: '',
+    face: capabilities.initial?.face ?? { kind: 'initial' },
+    role: capabilities.initial?.role ?? '',
+    personality: capabilities.initial?.personality ?? '',
     add: { kind: 'editing' },
   });
   const [purchaseKey, setPurchaseKey] = createSignal(crypto.randomUUID());

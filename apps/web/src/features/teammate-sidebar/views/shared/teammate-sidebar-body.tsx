@@ -4,19 +4,23 @@ import { UserIcon } from '@core/component/UserIcon';
 import { isMobile } from '@core/mobile/isMobile';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Tabs } from '@ui';
-import { Match, Suspense, Switch } from 'solid-js';
+import { Match, Show, Suspense, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   TeammateIdentity,
   type TeammateTone,
 } from '../../components/teammate-identity';
-import { useTeammateSidebarOrThrow } from '../../context/teammate-sidebar';
+import {
+  type TeammateDraft,
+  type TeammateSubject,
+  useTeammateSidebarOrThrow,
+} from '../../context/teammate-sidebar';
 import { TEAMMATE_PANES, type TeammatePane } from '../../core/panes';
 import { AccessPane } from '../panes/access-pane';
 import { ComputerPane } from '../panes/computer-pane';
 import { CostsPane } from '../panes/costs-pane';
 import { MailPane } from '../panes/mail-pane';
-import { PaneLoading } from '../panes/pane-states';
+import { PaneLoading, PaneMessage } from '../panes/pane-states';
 import { TasksPane } from '../panes/tasks-pane';
 
 function paneLabel(pane: TeammatePane): string {
@@ -55,11 +59,61 @@ function statusOf(agent: TeamAgent): { text: string; tone: TeammateTone } {
     .exhaustive();
 }
 
+/** The name the sidebar is labelled with. */
+export function subjectName(subject: TeammateSubject): string {
+  return match(subject)
+    .with({ kind: 'agent' }, ({ agent }) => agent.name)
+    .with({ kind: 'draft' }, ({ draft }) => draft.name)
+    .exhaustive();
+}
+
 /**
  * Everything inside the sidebar, the same on desktop and in the phone sheet:
- * the teammate's face and status, then one pane at a time.
+ * the teammate's face and status, then one pane at a time. A teammate still
+ * being invited has its face and role, and no panes yet.
  */
-export function TeammateSidebarBody(props: { agent: TeamAgent }) {
+export function TeammateSidebarBody(props: { subject: TeammateSubject }) {
+  return (
+    <Show
+      when={props.subject.kind === 'agent' ? props.subject.agent : undefined}
+      fallback={
+        <Show
+          when={
+            props.subject.kind === 'draft' ? props.subject.draft : undefined
+          }
+        >
+          {(draft) => <DraftTeammateBody draft={draft()} />}
+        </Show>
+      }
+    >
+      {(agent) => <AgentTeammateBody agent={agent()} />}
+    </Show>
+  );
+}
+
+function DraftTeammateBody(props: { draft: TeammateDraft }) {
+  return (
+    <div
+      data-teammate-sidebar-body="draft"
+      class="flex min-h-0 min-w-0 flex-1 flex-col"
+    >
+      <TeammateIdentity
+        compact={isMobile()}
+        name={props.draft.name}
+        role={props.draft.role}
+        status={t('teammateSidebar.statusNotAdded')}
+        tone="idle"
+        face={props.draft.face}
+      />
+      <PaneMessage
+        title={t('teammateSidebar.draftTitle')}
+        description={t('teammateSidebar.draftDescription')}
+      />
+    </div>
+  );
+}
+
+function AgentTeammateBody(props: { agent: TeamAgent }) {
   const sidebar = useTeammateSidebarOrThrow();
   const status = () => statusOf(props.agent);
   const options = () =>
