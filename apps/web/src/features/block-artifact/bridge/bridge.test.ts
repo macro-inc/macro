@@ -169,6 +169,49 @@ describe('createBridge', () => {
     expect(refusal(refused)).toMatchObject({ code: 'sign_in_required' });
   });
 
+  it('sends a preview’s shared reads through the person’s session and refuses the rest', async () => {
+    const previewShared = vi.fn(
+      async () =>
+        new Response('{"result":{}}', {
+          headers: { 'content-type': 'application/json' },
+        })
+    );
+    const { bridge, sent } = setup({ level: () => undefined, previewShared });
+
+    const answer = await bridge.handle(
+      { type: 'macro:shared', id: 3, name: 'quotas' },
+      false
+    );
+    expect(answer).toMatchObject({ shared: { result: {} } });
+    const viaSdk = await bridge.handle(
+      request('GET', `/artifacts/${ARTIFACT}/shared/quotas`),
+      false
+    );
+    expect(viaSdk).toMatchObject({ status: 200 });
+    expect(previewShared.mock.calls).toEqual([['quotas'], ['quotas']]);
+    // Nothing goes out with a credential or to the public route.
+    expect(sent).toHaveLength(0);
+
+    const refused = await bridge.handle(request('GET', '/documents'), false);
+    expect(refusal(refused)).toMatchObject({ code: 'sign_in_required' });
+    expect(sent).toHaveLength(0);
+  });
+
+  it('types a preview’s refused shared read as the page’s refusal', async () => {
+    const previewShared = vi.fn(
+      async () =>
+        new Response('{"code":"waiting_for_approval"}', { status: 409 })
+    );
+    const { bridge } = setup({ level: () => undefined, previewShared });
+    const answer = await bridge.handle(
+      { type: 'macro:shared', id: 3, name: 'quotas' },
+      false
+    );
+    expect(answer).toMatchObject({
+      refusal: { code: 'waiting_for_approval' },
+    });
+  });
+
   it('sends a "Can use" own-database batch to the artifact as the page wrote it', async () => {
     const database = '0190f5a0-0000-7000-8000-0000000000db';
     const { bridge, sent } = setup({ ownDatabaseId: () => database });

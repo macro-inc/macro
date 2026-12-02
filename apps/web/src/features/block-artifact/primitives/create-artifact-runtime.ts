@@ -16,6 +16,7 @@ import { type ArtifactSession, artifactSession } from '../bridge/session';
 import type { PageMessage } from '../core/frame-message';
 import {
   fetchArtifactCredential,
+  fetchPreviewSharedRead,
   grantArtifactConsent,
 } from '../queries/runtime';
 
@@ -35,13 +36,17 @@ export function sessionFor(documentId: string): ArtifactSession {
 
 /**
  * Runtime 2 for one surface: the page's requests through the bridge, and
- * the viewer, props and presenting sent to the page whenever they change. A visitor on
- * a public link gets no credential and only shared reads.
+ * the viewer, props and presenting sent to the page whenever they change. A
+ * visitor on a public link gets no credential and only shared reads, and so
+ * does a preview (a card on the Artifacts page), which reads them through the
+ * person's session and shows the page as a visitor would see it.
  */
 export function createArtifactRuntime(options: {
   documentId: Accessor<string>;
   host: Accessor<'page' | 'embed'>;
   visitor: Accessor<boolean>;
+  /** A card's preview: no credential, shared reads only, never consent. */
+  preview: Accessor<boolean>;
   props: Accessor<Record<string, unknown>>;
   /** Whether the person is presenting the page full screen. */
   presenting: Accessor<boolean>;
@@ -54,20 +59,25 @@ export function createArtifactRuntime(options: {
   onContentHeight?: (height: number) => void;
 }) {
   const session = () => sessionFor(options.documentId());
+  /** Whether the page gets no credential and so nothing but shared reads. */
+  const holdsNothing = () => options.visitor() || options.preview();
 
   const bridge = () => {
     const current = session();
     const documentId = options.documentId();
     return createBridge({
       documentId,
-      // A visitor, or a person whom only the link lets in, lends the page
-      // nothing: shared reads only.
+      // A visitor, a preview, or a person whom only the link lets in, lends
+      // the page nothing: shared reads only.
       level: () =>
-        options.visitor() || current.linkOnly() ? undefined : current.level(),
+        holdsNothing() || current.linkOnly() ? undefined : current.level(),
       ownDatabaseId: options.ownDatabaseId,
       hosts,
       credential: async () => (await current.credential()).token,
       visitorToken: options.token,
+      previewShared: options.preview()
+        ? async (name) => await fetchPreviewSharedRead(documentId, name)
+        : undefined,
       renewCredential: async () => (await current.renew()).token,
       consent: async () => await current.ensureConsent(options.host()),
       admit: (write) =>
@@ -82,20 +92,21 @@ export function createArtifactRuntime(options: {
 
   let active: ReturnType<typeof bridge> | undefined;
   createEffect(
-    on([options.documentId, options.visitor], () => {
+    on([options.documentId, options.visitor, options.preview], () => {
       active = bridge();
     })
   );
 
   const sendInit = () => {
     if (options.runtime() !== BRIDGED_RUNTIME) return;
-    const visitor = options.visitor();
-    const lendsNothing = visitor || session().linkOnly();
+    // A preview shows the page as a visitor sees it, signed out.
+    const signedOut = holdsNothing();
+    const lendsNothing = signedOut || session().linkOnly();
     const level = lendsNothing ? undefined : session().level();
     options.relay({
       type: 'macro:init',
       viewer: {
-        signedIn: !visitor,
+        signedIn: !signedOut,
         level: level ?? 'view',
         canChange: level !== undefined && level !== 'view',
         consented: !lendsNothing && session().consent() === 'granted',
@@ -109,10 +120,10 @@ export function createArtifactRuntime(options: {
   // signed-in viewer's level comes from their credential.
   createEffect(
     on(
-      [options.runtime, options.visitor, options.documentId],
-      ([runtime, visitor]) => {
+      [options.runtime, holdsNothing, options.documentId],
+      ([runtime, signedOut]) => {
         if (runtime !== BRIDGED_RUNTIME) return;
-        if (visitor) {
+        if (signedOut) {
           sendInit();
           return;
         }

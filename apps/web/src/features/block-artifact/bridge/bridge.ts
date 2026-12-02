@@ -96,6 +96,12 @@ export type BridgeDeps = {
    * for shared reads checks; `undefined` until the frame has one.
    */
   visitorToken: () => string | undefined;
+  /**
+   * A preview's shared read (a card on the Artifacts page): the stored
+   * answer through the person's own session, with no credential. Set only
+   * for a preview; a visitor's goes to the public route with their token.
+   */
+  previewShared?: (name: string) => Promise<Response>;
   /** A new credential, after a 401. */
   renewCredential: () => Promise<string>;
   /** Whether the viewer lets the page act as them; asks when they have not. */
@@ -274,6 +280,15 @@ export function createBridge(deps: BridgeDeps) {
     );
   };
 
+  /**
+   * A shared read for a surface that holds no credential: a preview's
+   * through the person's session, a visitor's through the public route.
+   */
+  const sharedWithoutCredential = async (name: string): Promise<Response> =>
+    deps.previewShared
+      ? await deps.previewShared(name)
+      : await visitorShared(name);
+
   const request = async (
     message: PageRequestMessage,
     gesture: boolean,
@@ -309,14 +324,15 @@ export function createBridge(deps: BridgeDeps) {
         : undefined;
     let response: Response;
     try {
-      // A visitor's shared read goes to the visitor route with their token.
+      // A shared read without a credential (a visitor's or a preview's)
+      // goes to its own route.
       const sharedName =
         route.kind === 'shared' && context.level === undefined
           ? decodeURIComponent(route.path.split('/').pop() ?? '')
           : undefined;
       response =
         sharedName !== undefined
-          ? await visitorShared(sharedName)
+          ? await sharedWithoutCredential(sharedName)
           : await send(
               route.url,
               {
@@ -373,7 +389,7 @@ export function createBridge(deps: BridgeDeps) {
     try {
       response =
         deps.level() === undefined
-          ? await visitorShared(message.name)
+          ? await sharedWithoutCredential(message.name)
           : await send(
               `${host}${sharedPath(deps.documentId, message.name)}`,
               { method: 'GET', headers: [['accept', 'application/json']] },
