@@ -10,7 +10,7 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use crate::domain::models::{AgentRepo, PersonaSeed, TeamAgentError, VoiceModel};
+use crate::domain::models::{AgentRepo, PersonaSeed, RepoToken, TeamAgentError, VoiceModel};
 use crate::domain::ports::AgentRepos;
 
 #[cfg(test)]
@@ -110,6 +110,31 @@ impl AgentRepos for AgentGitRepos {
             url,
             token: created.token,
         })
+    }
+
+    #[tracing::instrument(name = "team_agents.repo.seed", skip_all, err)]
+    async fn seed(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        seed: &PersonaSeed,
+    ) -> Result<(), TeamAgentError> {
+        // agent_git's recovery path: it inserts a missing repo under this
+        // token and never replaces an existing one's. The token is thrown
+        // away; enrollment's create issues the one the agent uses. A repo
+        // that already exists refuses it as a token mismatch.
+        self.client
+            .ensure_repo(
+                agent.clone().into_owned(),
+                team_id,
+                repo_seed(seed),
+                &RepoToken::generate(),
+            )
+            .await
+            .map_err(|error| {
+                TeamAgentError::RepoUnavailable(rootcause::Report::new(error).into_dynamic())
+            })?;
+        Ok(())
     }
 
     #[tracing::instrument(name = "team_agents.repo.delete", skip_all, err)]

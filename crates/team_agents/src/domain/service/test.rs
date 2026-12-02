@@ -252,6 +252,21 @@ impl AgentRepos for FakeRepos {
         })
     }
 
+    async fn seed(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Uuid,
+        seed: &PersonaSeed,
+    ) -> Result<(), TeamAgentError> {
+        self.0.record(format!("repo.seed {}", seed.name));
+        if seed.name == LOST_REPO_ANSWER {
+            return Err(TeamAgentError::RepoUnavailable(
+                rootcause::Report::new(std::io::Error::other("answer lost")).into_dynamic(),
+            ));
+        }
+        Ok(())
+    }
+
     async fn delete(&self, _: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
         self.0.record("repo.delete");
         Ok(())
@@ -553,16 +568,15 @@ async fn inviting_an_agent_creates_its_account_then_its_repo_beside_its_seat_and
     let entries = journal.entries();
     assert_eq!(entries.len(), 4);
     assert!(entries[0].starts_with("account.create sam-rivera-"));
-    // The repo is made while the agent joins the team and its computer is
-    // bought, which stay in that order.
-    assert_eq!(
-        entries[1..],
-        [
-            "repo.create Sam Rivera".to_owned(),
-            "team.add".to_owned(),
-            "computer.purchase Sam Rivera by macro|admin@example.com".to_owned(),
-        ]
+    // The repo is seeded beside the join and the purchase, which stay in
+    // that order.
+    let position = |entry: &str| entries.iter().position(|made| made == entry);
+    assert!(position("repo.seed Sam Rivera").is_some(), "{entries:?}");
+    assert!(
+        position("team.add") < position("computer.purchase Sam Rivera by macro|admin@example.com"),
+        "{entries:?}"
     );
+    assert!(position("team.add").is_some(), "{entries:?}");
 }
 
 #[tokio::test]
@@ -589,7 +603,7 @@ async fn a_retried_invite_returns_the_first_agent_without_a_second_account() {
     };
     assert_eq!(made("account.create"), 1);
     assert_eq!(made("team.add"), 1);
-    assert_eq!(made("repo.create"), 1);
+    assert_eq!(made("repo.seed"), 1);
     assert_eq!(made("computer.purchase"), 1);
 }
 
@@ -689,7 +703,7 @@ async fn an_invite_whose_repo_create_fails_still_buys_the_computer() {
     assert_eq!(
         entries[1..],
         [
-            format!("repo.create {LOST_REPO_ANSWER}"),
+            format!("repo.seed {LOST_REPO_ANSWER}"),
             "team.add".to_owned(),
             format!("computer.purchase {LOST_REPO_ANSWER} by macro|admin@example.com"),
         ]
