@@ -68,7 +68,7 @@ impl Forwarder for ReqwestForwarder {
         let response = self.client.execute(request).await.map_err(|error| {
             EgressError::Upstream(rootcause::report!(
                 "upstream did not answer: {}",
-                with_causes(&error)
+                with_causes(&error.without_url())
             ))
         })?;
         tracing::Span::current().record("status", response.status().as_u16());
@@ -87,7 +87,9 @@ impl Forwarder for ReqwestForwarder {
 
 /// `error` and every cause under it. reqwest's own `Display` stops at "error
 /// sending request" and leaves out why (refused, reset, TLS, DNS), which is the
-/// part anyone debugging a failed upstream needs.
+/// part anyone debugging a failed upstream needs. Callers drop the URL first:
+/// a custom server's URL is whatever its owner typed, query credentials
+/// included, and the span already names its host.
 fn with_causes(error: &reqwest::Error) -> String {
     let mut text = error.to_string();
     let mut cause = std::error::Error::source(error);

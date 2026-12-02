@@ -78,7 +78,8 @@ async fn redirects_go_back_to_the_caller() {
 }
 
 /// An upstream that does not answer says why, not only that sending failed:
-/// reqwest's own message stops at "error sending request".
+/// reqwest's own message stops at "error sending request". The URL, which
+/// its owner typed, is left out.
 #[tokio::test]
 async fn an_unanswered_upstream_names_its_cause() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -87,7 +88,9 @@ async fn an_unanswered_upstream_names_its_cause() {
     let forwarder = ReqwestForwarder::new(AddressPolicy::AnyAddress).unwrap();
 
     let error = forwarder
-        .forward(get_request(&format!("http://127.0.0.1:{port}/")))
+        .forward(get_request(&format!(
+            "http://127.0.0.1:{port}/owner-path?key=owner-secret"
+        )))
         .await
         .unwrap_err();
 
@@ -95,4 +98,12 @@ async fn an_unanswered_upstream_names_its_cause() {
     let message = error.to_string();
     assert!(message.contains("error sending request"), "{message}");
     assert!(message.to_lowercase().contains("refused"), "{message}");
+    assert!(
+        !message.contains("owner-path"),
+        "the URL is left out: {message}"
+    );
+    assert!(
+        !message.contains("owner-secret"),
+        "the URL is left out: {message}"
+    );
 }

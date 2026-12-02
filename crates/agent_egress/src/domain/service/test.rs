@@ -966,7 +966,11 @@ async fn addresses_the_request_at_the_resolved_upstream_and_passes_the_status_ba
 /// lives.
 #[tokio::test]
 async fn an_event_stream_answered_with_a_page_is_refused_as_not_offered() {
-    for content_type in [Some("text/html; charset=utf-8"), None] {
+    for content_type in [
+        Some("text/html; charset=utf-8"),
+        Some("text/event-streaming"),
+        None,
+    ] {
         let headers: Vec<(&str, &str)> = content_type
             .map(|value| vec![("content-type", value)])
             .unwrap_or_default();
@@ -992,6 +996,11 @@ async fn an_event_stream_answered_with_a_page_is_refused_as_not_offered() {
             StatusCode::METHOD_NOT_ALLOWED,
             "{content_type:?}"
         );
+        assert_eq!(
+            response.headers().get(http::header::ALLOW),
+            Some(&http::HeaderValue::from_static("POST, DELETE")),
+            "{content_type:?}"
+        );
         let body = response.into_body().collect().await.expect("body");
         assert!(body.to_bytes().is_empty(), "{content_type:?}");
     }
@@ -1004,6 +1013,7 @@ async fn a_real_event_stream_and_other_requests_pass_through() {
     for (method, content_type) in [
         (Method::GET, "text/event-stream"),
         (Method::GET, "text/event-stream; charset=utf-8"),
+        (Method::GET, "Text/Event-Stream; charset=utf-8"),
         (Method::POST, "text/html; charset=utf-8"),
         (Method::DELETE, "text/html; charset=utf-8"),
     ] {

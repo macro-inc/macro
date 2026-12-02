@@ -520,6 +520,12 @@ where
             );
             let mut refused = ProxyResponse::new(full_body(bytes::Bytes::new()));
             *refused.status_mut() = http::StatusCode::METHOD_NOT_ALLOWED;
+            // A 405 names what the endpoint does take: the transport's other
+            // two methods (`ensure_method_allowed`).
+            refused.headers_mut().insert(
+                http::header::ALLOW,
+                http::HeaderValue::from_static("POST, DELETE"),
+            );
             return Ok(refused);
         }
 

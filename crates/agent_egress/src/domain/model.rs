@@ -1195,7 +1195,9 @@ pub(crate) fn content_type(headers: &HeaderMap) -> Option<&str> {
 }
 
 /// Whether a response is an event stream: `text/event-stream`, with or
-/// without parameters.
+/// without parameters, in any case (a media type is case-insensitive).
 pub(crate) fn is_event_stream(headers: &HeaderMap) -> bool {
-    content_type(headers).is_some_and(|value| value.starts_with("text/event-stream"))
+    content_type(headers)
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|media| media.trim().eq_ignore_ascii_case("text/event-stream"))
 }
