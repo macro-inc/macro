@@ -156,7 +156,11 @@ function taskSoupSort(options: BuildTaskQueryOptions): TaskSoupSort {
       : requestedSort;
   const propertySort = taskPropertySort(featureSort);
   let sortDirection = SORT_DIRECTIONS[taskSortDirection(featureSort)];
-  if (primarySort?.reversed && !isTaskDateSort(featureSort)) {
+  if (
+    primarySort?.reversed &&
+    featureSort === requestedSort &&
+    !isTaskDateSort(featureSort)
+  ) {
     sortDirection = sortDirection === 'ASC' ? 'DESC' : 'ASC';
   }
   const sortMethod = match(featureSort)
