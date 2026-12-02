@@ -12,7 +12,8 @@ fail() {
   || fail "command must be status, backfill or audit, not '$COMMAND'"
 [[ $DATABASE == primary || $DATABASE == replica ]] || fail "database must be primary or replica, not '$DATABASE'"
 [[ $COMMAND != backfill || $DATABASE == primary ]] || fail "the backfill writes, so it runs only on the primary"
-# Production runs only reviewed code.
-[[ $ENVIRONMENT != prod || $GITHUB_REF == refs/heads/main ]] || fail "prod runs only from main, not $GITHUB_REF"
+# The runner can read every environment's database URL, so whatever it runs is
+# reviewed code: dev too.
+[[ $GITHUB_REF == refs/heads/main ]] || fail "runs only from main, not $GITHUB_REF"
 
 echo "$COMMAND on the $ENVIRONMENT $DATABASE"

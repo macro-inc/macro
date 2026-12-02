@@ -2,8 +2,9 @@
 //! (`crates/source_items`) against the dev or prod MacroDB, by hand
 //! (`workflow_dispatch`), for steps 3 and 4 of `docs/runbooks/source-items.md`.
 //!
-//! 1. `validate`: the inputs. The backfill runs only on the primary, and prod
-//!    only from `main`.
+//! 1. `validate`: the inputs. The backfill runs only on the primary, and
+//!    every run only from `main`: the runner can read both environments'
+//!    database URLs.
 //! 2. `build`: a static `source_items` binary from the workflow's commit, and
 //!    its checksum, on Namespace: the migrator runner compiles nothing.
 //! 3. `run`: on the in-VPC migrator runner, the only one that reaches the
@@ -51,6 +52,12 @@ const CLI_PATH: xtask_paths::RuntimePath<'static> =
 /// Build the workflow.
 pub fn source_items() -> Workflow {
     Workflow::new("source_items backfill and audit")
+        .run_name(format!(
+            "source_items {} on the {} {}",
+            input::<Str>("command"),
+            input::<Str>("environment"),
+            input::<Str>("database")
+        ))
         .permissions(Permissions {
             contents: Some(Level::Read),
             ..Default::default()
@@ -60,7 +67,7 @@ pub fn source_items() -> Workflow {
                 .add_input(
                     "environment",
                     WorkflowInput::choice(["dev", "prod"])
-                        .description("Which MacroDB; prod runs only from main")
+                        .description("Which MacroDB")
                         .required(true),
                 )
                 .add_input(
@@ -80,12 +87,12 @@ pub fn source_items() -> Workflow {
                         .default("primary"),
                 ),
         ))
-        // One run per environment at a time: an audit beside a backfill
-        // reports the backfill's progress, not drift.
-        .concurrency(
-            Concurrency::new(format!("source-items-{}", input::<Str>("environment")))
-                .cancel_in_progress(false),
-        )
+        // One run at a time, across environments: an audit beside a backfill
+        // reports the backfill's progress, not drift, and a dev and a prod run
+        // together would hold both migrator slots, so a deploy's migration
+        // would wait for them. GitHub keeps one pending run per group: a
+        // second dispatch while one waits cancels the waiting one.
+        .concurrency(Concurrency::new("source-items").cancel_in_progress(false))
         .add_job(VALIDATE, validate())
         .add_job(BUILD, build())
         .add_job("run", run())

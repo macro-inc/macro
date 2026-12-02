@@ -51,25 +51,40 @@ printf '%s\n' "$STUB_URL""#,
         r#"printf 'url=%s\nargs=%s\n' "$DATABASE_URL" "$*""#,
     );
     let digest = sha256(&cli.join("source_items"));
-    Command::new("bash")
-        .args([
-            "-c",
-            "export PATH=\"$STUB_BIN:$PATH\"\nexec bash \"$STUB_SCRIPT\"",
-        ])
-        .env("STUB_BIN", &bin)
-        .env(
-            "STUB_SCRIPT",
-            Path::new(env!("CARGO_MANIFEST_DIR")).join(SCRIPT),
-        )
-        .env("STUB_SECRET", format!("macro-db-{environment}"))
-        .env("STUB_URL", url)
-        .env("CLI_DIR", &cli)
-        .env("CLI_SHA256", digest)
-        .env("ENVIRONMENT", environment)
-        .env("COMMAND", "audit")
-        .env("DATABASE", database)
-        .output()
-        .expect("run the script")
+    retry_busy(|| {
+        Command::new("bash")
+            .args([
+                "-c",
+                "export PATH=\"$STUB_BIN:$PATH\"\nexec bash \"$STUB_SCRIPT\"",
+            ])
+            .env("STUB_BIN", &bin)
+            .env(
+                "STUB_SCRIPT",
+                Path::new(env!("CARGO_MANIFEST_DIR")).join(SCRIPT),
+            )
+            .env("STUB_SECRET", format!("macro-db-{environment}"))
+            .env("STUB_URL", url)
+            .env("CLI_DIR", &cli)
+            .env("CLI_SHA256", &digest)
+            .env("ENVIRONMENT", environment)
+            .env("COMMAND", "audit")
+            .env("DATABASE", database)
+            .output()
+            .expect("run the script")
+    })
+}
+
+/// Runs `command` again while executing a stub fails with ETXTBSY: a child another test forks
+/// can hold a stub's write descriptor open, just after it was written, until that child execs.
+fn retry_busy(command: impl Fn() -> Output) -> Output {
+    let mut output = command();
+    for _ in 0..5 {
+        if !String::from_utf8_lossy(&output.stderr).contains("Text file busy") {
+            break;
+        }
+        output = command();
+    }
+    output
 }
 
 #[test]
@@ -102,23 +117,87 @@ fn the_replica_gets_the_replica_endpoint_with_the_same_credentials() {
     assert!(stdout.contains("args=--on replica audit\n"), "{stdout}");
 }
 
+/// The run failed with `error` before the CLI started.
+fn refused(output: &Output, error: &str) {
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(stdout.contains(error), "{stdout}");
+    assert!(!stdout.contains("url="), "the CLI must not run: {stdout}");
+}
+
 #[test]
-fn a_host_that_is_not_the_environments_instance_stops_a_replica_run() {
-    for host in [
-        // Another environment's instance.
-        "macro-db-dev.abc123.us-east-1.rds.amazonaws.com",
-        // A proxy or alias in front of the primary.
-        "macro-db-prod-proxy.proxy-abc123.us-east-1.rds.amazonaws.com",
-    ] {
-        let output = run("prod", "replica", &url(CREDENTIALS, host, "/macrodb"));
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(!output.status.success(), "{output:?}");
-        assert!(
-            stdout.contains("so the replica's can't be derived"),
-            "{stdout}"
-        );
-        assert!(!stdout.contains("url="), "the CLI must not run: {stdout}");
+fn a_host_that_is_not_the_environments_instance_stops_the_run() {
+    for database in ["primary", "replica"] {
+        for host in [
+            // Another environment's instance.
+            "macro-db-dev.abc123.us-east-1.rds.amazonaws.com",
+            // A proxy or alias in front of the primary.
+            "macro-db-prod-proxy.proxy-abc123.us-east-1.rds.amazonaws.com",
+        ] {
+            refused(
+                &run("prod", database, &url(CREDENTIALS, host, "/macrodb")),
+                "host is not macro-db-prod.<id>.<region>.rds.amazonaws.com",
+            );
+        }
     }
+}
+
+#[test]
+fn another_database_stops_the_run() {
+    refused(
+        &run("prod", "primary", &url(CREDENTIALS, PROD_HOST, "/postgres")),
+        "database is not macrodb",
+    );
+}
+
+#[test]
+fn a_parameter_that_could_redirect_or_log_the_connection_stops_the_run() {
+    for param in [
+        "host=elsewhere",
+        "port=6432",
+        "dbname=postgres",
+        "sslpassword=x",
+    ] {
+        refused(
+            &run(
+                "prod",
+                "primary",
+                &url(CREDENTIALS, PROD_HOST, &format!("/macrodb?{param}")),
+            ),
+            "a parameter this run does not accept",
+        );
+    }
+}
+
+#[test]
+fn tls_is_required_even_when_the_secret_turns_it_off() {
+    let output = run(
+        "prod",
+        "primary",
+        &url(CREDENTIALS, PROD_HOST, "/macrodb?sslmode=disable"),
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        stdout.contains(&format!(
+            "url={}\n",
+            url(CREDENTIALS, PROD_HOST, "/macrodb?sslmode=require")
+        )),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn the_mask_survives_workflow_command_decoding() {
+    let output = run("prod", "primary", &prod());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{output:?}");
+    // The runner decodes %25 back to %, so the registered mask is the URL as the log shows it.
+    assert!(
+        stdout.contains("::add-mask::postgres://macrouser:p%2540ss@"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("::add-mask::p%2540ss\n"), "{stdout}");
 }
 
 #[test]
