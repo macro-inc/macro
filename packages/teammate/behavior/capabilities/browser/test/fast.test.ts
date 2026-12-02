@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { passthrough } from '../../../agent/trace.ts';
+import { StepSchema } from '../bridge.ts';
 import type { Step, Stepped } from '../browse.ts';
 import {
   controlsOf,
@@ -64,10 +65,10 @@ test('keeps visible enabled controls, each with the operations it allows', () =>
     controls.map((control) => [control.ref, control.operations])
   );
   expect(byRef).toEqual({
-    e3: ['TYPE_TEXT'],
-    e4: ['TYPE_TEXT'],
+    e3: ['TYPE_TEXT', 'PRESS'],
+    e4: ['TYPE_TEXT', 'PRESS'],
     e5: ['SELECT'],
-    e8: ['CLICK', 'TYPE_TEXT'],
+    e8: ['CLICK', 'TYPE_TEXT', 'PRESS'],
     e9: ['CLICK'],
     e10: ['CLICK'],
     e15: ['CLICK'],
@@ -111,6 +112,7 @@ test('one cycle asks one question per allowed operation and per target', () => {
     'CLICK',
     'TYPE_TEXT',
     'SELECT',
+    'PRESS',
     'SCROLL_UP',
     'SCROLL_DOWN',
     'WAIT',
@@ -118,7 +120,8 @@ test('one cycle asks one question per allowed operation and per target', () => {
     'BLOCKED',
   ]);
   const questions = questionsOf(heads, controls);
-  expect(Object.keys(questions)).toHaveLength(8 + 4 + 3 + 2);
+  // Operations, then CLICK, TYPE_TEXT, SELECT and PRESS targets, then PRESS's keys.
+  expect(Object.keys(questions)).toHaveLength(9 + 4 + 3 + 2 + 3 + 5);
   expect(questions['CLICK:e10']).toContain('[e10] button "Continue"');
   expect(questions['SELECT:e5:0']).toContain('"France"');
   for (const question of Object.values(questions))
@@ -126,7 +129,7 @@ test('one cycle asks one question per allowed operation and per target', () => {
 });
 
 test('an operation without targets is not offered', () => {
-  const heads = { CLICK: [], TYPE_TEXT: [], SELECT: [] };
+  const heads = { CLICK: [], TYPE_TEXT: [], SELECT: [], PRESS: [] };
   expect(allowedOperations(heads)).toEqual([
     'SCROLL_UP',
     'SCROLL_DOWN',
@@ -144,6 +147,7 @@ test('reads only the chosen operation’s head, and an unanswered head decides n
     ],
     TYPE_TEXT: [{ key: 'e3', ref: 'e3' }],
     SELECT: [],
+    PRESS: [],
   };
   const operationsAnswered = {
     'op:CLICK': 0.8,
@@ -180,7 +184,7 @@ test('reads only the chosen operation’s head, and an unanswered head decides n
 });
 
 test('a close call between operations is not sure', () => {
-  const heads = { CLICK: [], TYPE_TEXT: [], SELECT: [] };
+  const heads = { CLICK: [], TYPE_TEXT: [], SELECT: [], PRESS: [] };
   const decision = decide(heads, {
     'op:SCROLL_UP': 0,
     'op:SCROLL_DOWN': 0,
@@ -371,6 +375,91 @@ test('a value the goal does not give hands back', async () => {
     texts: [{ text: null }],
   });
   expect((await runSubgoal(ports, { goal: 'Save it' })).reason).toBe('no_text');
+});
+
+test('a search box with no button is submitted with PRESS Enter', async () => {
+  const search = page(`- searchbox "Search" [ref=e1] [box=0,0,100,20]`);
+  const typed = page(`- searchbox "Search" [ref=e1] [box=0,0,100,20]: llamas`);
+  const results = page(
+    `- heading "Results for llamas" [ref=e2] [box=0,0,100,20]`
+  );
+  const { ports, steps } = scripted({
+    pages: [search, typed, results],
+    answers: [
+      { 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 },
+      {
+        'op:PRESS': 0.9,
+        'op:TYPE_TEXT': 0.1,
+        'PRESS:e1': 0.9,
+        'key:Enter': 0.9,
+        'key:Tab': 0.1,
+      },
+      { 'op:DONE': 0.9 },
+    ],
+    texts: [{ text: 'llamas' }],
+  });
+  const outcome = await runSubgoal(ports, { goal: 'Search for llamas' });
+  expect(outcome.reason).toBe('done');
+  expect(outcome.steps.map((each) => [each.operation, each.key])).toEqual([
+    ['TYPE_TEXT', undefined],
+    ['PRESS', 'Enter'],
+  ]);
+  expect(steps[2]).toEqual({
+    kind: 'act',
+    act: {
+      operation: 'PRESS',
+      ref: 'e1',
+      key: 'Enter',
+      expect: { url: 'https://x.test/', role: 'searchbox', name: 'Search' },
+    },
+  });
+});
+
+test('PRESS decides nothing while a key question is unanswered, and an unsure key hands back', async () => {
+  const heads = {
+    CLICK: [],
+    TYPE_TEXT: [{ key: 'e1', ref: 'e1' }],
+    SELECT: [],
+    PRESS: [{ key: 'e1', ref: 'e1' }],
+  };
+  const pressing = {
+    'op:TYPE_TEXT': 0,
+    'op:PRESS': 0.9,
+    'op:SCROLL_UP': 0,
+    'op:SCROLL_DOWN': 0,
+    'op:WAIT': 0,
+    'op:DONE': 0,
+    'op:BLOCKED': 0,
+    'PRESS:e1': 0.9,
+  };
+  expect(decide(heads, { ...pressing, 'key:Enter': 0.9 })).toEqual({
+    kind: 'unanswered',
+    why: '4 of 5 key questions went unanswered',
+  });
+  const search = page(`- searchbox "Search" [ref=e1] [box=0,0,100,20]`);
+  const { ports, steps } = scripted({
+    pages: [search],
+    answers: [
+      { 'op:PRESS': 0.9, 'PRESS:e1': 0.9, 'key:Enter': 0.4, 'key:Tab': 0.38 },
+    ],
+  });
+  const outcome = await runSubgoal(ports, { goal: 'Search' });
+  expect(outcome.reason).toBe('unsure');
+  expect(outcome.detail).toContain('Enter at 0.40');
+  expect(steps.some((each) => each.kind === 'act')).toBe(false);
+});
+
+test('a fast-loop step presses only the named keys PRESS offers, never a printable one', () => {
+  const pressing = (key: string) =>
+    StepSchema.safeParse({
+      kind: 'act',
+      act: { operation: 'PRESS', ref: 'e1', key },
+    }).success;
+  expect(pressing('Enter')).toBe(true);
+  expect(pressing('ArrowDown')).toBe(true);
+  expect(pressing('a')).toBe(false);
+  expect(pressing('Shift+A')).toBe(false);
+  expect(pressing('Control+v')).toBe(false);
 });
 
 test('actions that change nothing hand back as no progress', async () => {

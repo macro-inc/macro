@@ -664,6 +664,10 @@ export const browserSession = ({
             { timeout: fastActionMs }
           );
           return;
+        case 'PRESS':
+          return target().press(given(act.key, 'a key'), {
+            timeout: fastActionMs,
+          });
         case 'SCROLL_UP':
         case 'SCROLL_DOWN': {
           // The agent's own browser has no fixed viewport: ask the page.

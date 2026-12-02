@@ -31,6 +31,7 @@ const pages: Readonly<Record<string, string>> = {
     <label>Country <select id="country"><option value="fr">France</option><option value="no">Norway</option></select></label>
     <button>Save</button></form>
     <div style="height: 3000px"></div><button>Far below</button>`,
+  '/search': `<h1>Search</h1><input aria-label="Search" onkeydown="if (event.key === 'Enter') document.body.innerHTML = '<p>Results for ' + this.value + '</p>'">`,
   '/login': `<h1>Sign in</h1><label>Email <input id="email" autocomplete="username"></label>
     <label>Password <input id="password" type="password"></label><button>Sign in</button>`,
 };
@@ -252,5 +253,59 @@ test.skipIf(executable === null)(
         },
       })
     ).rejects.toThrow(/^stale:/);
+  }
+);
+
+test.skipIf(executable === null)(
+  'submits a search box that has no button with PRESS Enter',
+  async () => {
+    await run({ kind: 'open', url: at('/search') });
+    const outcome = await runSubgoal(
+      {
+        step: run,
+        mail: async () => ({
+          address: async () => 'agent@agents.example.com',
+          code: async () => undefined,
+        }),
+        solve: async () => ({ outcome: 'noChallenge' }),
+        decide: async ({ input, questions }) => {
+          const search = refOf(input, 'textbox "Search"');
+          const searchLine =
+            input.controls.find((line) => line.includes('textbox "Search"')) ??
+            '';
+          if (input.page.text.includes('Results for llamas'))
+            return everyAnswered(questions, {
+              probabilities: { 'op:DONE': 0.95 },
+              unanswered: [],
+            });
+          if (!searchLine.includes('='))
+            return everyAnswered(questions, {
+              probabilities: {
+                'op:TYPE_TEXT': 0.9,
+                [`TYPE_TEXT:${search}`]: 0.9,
+              },
+              unanswered: [],
+            });
+          return everyAnswered(questions, {
+            probabilities: {
+              'op:PRESS': 0.9,
+              [`PRESS:${search}`]: 0.9,
+              'key:Enter': 0.9,
+            },
+            unanswered: [],
+          });
+        },
+        write: async () => ({ text: 'llamas' }),
+        trace: passthrough,
+        now: () => performance.now(),
+      },
+      { goal: 'Search for llamas' }
+    );
+    expect(outcome.reason).toBe('done');
+    expect(outcome.steps.map((each) => each.operation)).toEqual([
+      'TYPE_TEXT',
+      'PRESS',
+    ]);
+    expect(outcome.page.snapshot).toContain('Results for llamas');
   }
 );

@@ -10,6 +10,7 @@ export const operations = [
   'CLICK',
   'TYPE_TEXT',
   'SELECT',
+  'PRESS',
   'SCROLL_UP',
   'SCROLL_DOWN',
   'WAIT',
@@ -20,19 +21,34 @@ export const operations = [
 export type Operation = (typeof operations)[number];
 
 /** Operations that act on an element. */
-export type Targeted = Extract<Operation, 'CLICK' | 'TYPE_TEXT' | 'SELECT'>;
+export type Targeted = Extract<
+  Operation,
+  'CLICK' | 'TYPE_TEXT' | 'SELECT' | 'PRESS'
+>;
 
 export const targeted = [
   'CLICK',
   'TYPE_TEXT',
   'SELECT',
+  'PRESS',
 ] as const satisfies readonly Targeted[];
+
+/**
+ * The keys PRESS may press, in a field: Enter submits a form with no button
+ * (a search box), ArrowDown and ArrowUp move through suggestions, Escape
+ * closes them, Tab moves on. Named keys only, never a printable one, so a
+ * press can't type a password or a code.
+ */
+export const keys = ['Enter', 'Tab', 'Escape', 'ArrowDown', 'ArrowUp'] as const;
+
+export type Key = (typeof keys)[number];
 
 /** Operations the browser executes; DONE and BLOCKED end the loop instead. */
 export const executed = [
   'CLICK',
   'TYPE_TEXT',
   'SELECT',
+  'PRESS',
   'SCROLL_UP',
   'SCROLL_DOWN',
   'WAIT',
@@ -209,7 +225,7 @@ export const inView = (box: Box | undefined, viewport: Viewport): boolean =>
 /**
  * The visible, enabled controls, each with the operations it allows. A
  * native select (a combobox whose options are in the snapshot) is SELECT,
- * not TYPE_TEXT; an element shown only by its pointer cursor needs a name.
+ * not TYPE_TEXT or PRESS; an element shown only by its pointer cursor needs a name.
  */
 export const controlsOf = (
   nodes: readonly SnapshotNode[],
@@ -238,7 +254,8 @@ export const controlsOf = (
         (!pointerOnly.has(node.role) || (pointer && node.name !== ''))
       )
         allowed.push('CLICK');
-      if (editable.has(node.role)) allowed.push('TYPE_TEXT');
+      // A key is pressed in a field: where Enter submits and arrows pick.
+      if (editable.has(node.role)) allowed.push('TYPE_TEXT', 'PRESS');
     }
     // An option of a native select is chosen through SELECT on the select.
     if (node.role === 'option' && node.parentRef !== undefined) {
@@ -268,6 +285,7 @@ export const mostTargets: Readonly<Record<Targeted, number>> = {
   CLICK: 48,
   TYPE_TEXT: 16,
   SELECT: 24,
+  PRESS: 16,
 };
 
 /** Each targeted operation's candidates, in page order, capped. */
@@ -278,6 +296,7 @@ export const headsOf = (
     CLICK: [],
     TYPE_TEXT: [],
     SELECT: [],
+    PRESS: [],
   };
   for (const control of controls)
     for (const operation of control.operations) {

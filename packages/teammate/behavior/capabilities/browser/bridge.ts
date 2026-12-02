@@ -8,7 +8,7 @@
  */
 import { z } from 'zod';
 import type { AriaRole, Step, Stepped } from './browse.ts';
-import { executed, targeted } from './fast/candidates.ts';
+import { executed, keys, targeted } from './fast/candidates.ts';
 import type { Observed } from './fast/observe.ts';
 
 /** The name the agent's process serves its browser under (`/local/browser`). */
@@ -96,6 +96,7 @@ export const StepSchema: z.ZodType<Step> = z.discriminatedUnion('kind', [
         text: z.string().max(2_000).optional(),
         keys: z.boolean().optional(),
         option: z.string().optional(),
+        key: z.enum(keys).optional(),
         expect: z
           .object({ url: z.string(), role: z.string(), name: z.string() })
           .optional(),
