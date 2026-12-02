@@ -89,7 +89,7 @@ pub struct TeamAgents {
 /// Input for inviting an agent teammate and buying its computer.
 #[derive(Debug, Clone, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateTeamAgent {
     /// One key per Invite dialog, reused when the invite is retried, so a
     /// retry never buys a second computer.

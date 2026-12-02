@@ -1465,10 +1465,10 @@ async fn a_computer_harness_belongs_to_its_team_not_its_buyer(pool: PgPool) {
     sqlx::query!(
         r#"
         INSERT INTO hosted_runtime (
-            id, team_id, name, size, vcpus, memory_gib, disk_gib, catalog_entry,
+            id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry,
             purchase_key, host_id, state, harness_id, created_by
         )
-        VALUES ($1, $2, 'Computer', 'standard', 2, 8, 40, 'standard-v1', 'buy-1', $3, '{}', $4, $5)
+        VALUES ($1, $2, 'Computer', 2, 8, 40, 'standard-v1', 'buy-1', $3, '{}', $4, $5)
         "#,
         computer_id.as_uuid(),
         team_id,
