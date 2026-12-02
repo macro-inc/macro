@@ -60,15 +60,30 @@ test('typing after a category is clicked goes on in the field', async ({
 }) => {
   await page.goto('/?command-menu&eligible&no-universal&cache-search');
   const { dialog, input } = await openCommandK(page);
-  await input.pressSequentially('sal');
+  const checked = dialog.getByRole('radio', { checked: true });
+  // The category already picked: the click changes nothing but still lands.
+  await dialog.getByText('All', { exact: true }).click();
+  await expect(checked).toHaveAccessibleName('All');
+  await expect(input).toBeFocused();
+  await page.keyboard.type('sal');
   await dialog.getByText('Channels', { exact: true }).click();
-  await expect(
-    dialog.getByRole('radio', { checked: true })
-  ).toHaveAccessibleName(/^Channels/);
+  await expect(checked).toHaveAccessibleName(/^Channels/);
   await expect(input).toBeFocused();
   await page.keyboard.type('es');
   await expect(input).toHaveValue('sales');
   await expect(dialog.getByRole('option', { name: 'sales' })).toBeVisible();
+});
+
+test('arrow keys on a focused category move between categories and keep focus there', async ({
+  page,
+}) => {
+  await page.goto('/?command-menu&eligible&no-universal');
+  const { dialog } = await openCommandK(page);
+  const checked = dialog.getByRole('radio', { checked: true });
+  await dialog.getByRole('radio', { name: /^Channels/ }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(checked).toHaveAccessibleName(/^Projects/);
+  await expect(dialog.getByRole('radio', { name: /^Projects/ })).toBeFocused();
 });
 
 test('never adds a line to the field, with or without rows', async ({
