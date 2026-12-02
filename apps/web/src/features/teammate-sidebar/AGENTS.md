@@ -24,7 +24,9 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   `TasksViewProvider`), the screen session (`features/agent-screen`,
   `AgentScreenScope` + `ScreenControls`), password review requests
   (`features/passwords/queries/agent-requests.ts`, `forAgent`), the teammate
-  mailbox and costs reads (`lib/queries/team-agents`).
+  mailbox and costs reads (`lib/queries/team-agents`), and the work log
+  (`lib/queries/team-agents/work-log.ts`, the harness's
+  `GET /teammates/{agent}/work-log`; Revert posts its `…/revert`).
 
 ## Gotchas
 
@@ -34,6 +36,13 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   the sidebar replaces it.
 - Mail and Costs are owner/admin reads through `/team_agents/{agent}/…`;
   agents still only reach their own mailbox (`crates/agent_mailbox/AGENTS.md`).
+
+- Activity's kinds are a closed list (`core/activity.ts`); a kind this build
+  doesn't know is left out and recorded on the `teammate.activity` span as
+  `teammate.activity.skipped_kind`, never dropped silently; a known row whose
+  detail doesn't parse shows its summary alone and is recorded as
+  `teammate.activity.unread_detail`. A failed read, a 404
+  included, shows the error with Retry, never an empty journal.
 
 ## Checks
 

@@ -27,6 +27,7 @@ async function open(page: Page, query: string) {
 
 const PANE_LABELS: Record<string, string> = {
   tasks: 'Tasks',
+  activity: 'Activity',
   computer: 'Computer',
   mail: 'Mail',
   access: 'Access',
@@ -78,6 +79,21 @@ test('switching panes keeps one pane at a time', async ({ page }) => {
   await choose(sidebar, 'costs');
   await expect(sidebar.locator('[data-teammate-costs]')).toBeVisible();
   await expect(sidebar.locator('[data-teammate-tasks]')).toHaveCount(0);
+});
+
+test('Activity groups work by task and lets the owner revert a self change', async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=activity');
+  await expect(sidebar.getByText('41 passed, 1 failed')).toBeVisible();
+  await expect(sidebar.getByText('exports the NAT report')).toBeVisible();
+  await expect(
+    sidebar.getByText('Changed PRINCIPLES.md', { exact: false })
+  ).toBeVisible();
+  await expect(sidebar.locator('[data-activity-card="task"]')).toHaveCount(1);
+  await expect(sidebar.getByRole('button', { name: 'Revert' })).toBeVisible();
+  await shot(page, 'activity');
+  expect(errors).toEqual([]);
 });
 
 test('Computer shows the live screen and takes over', async ({ page }) => {

@@ -13,6 +13,7 @@ import {
 import { useTeammateSidebarOrThrow } from '../../context/teammate-sidebar';
 import { TEAMMATE_PANES, type TeammatePane } from '../../core/panes';
 import { AccessPane } from '../panes/access-pane';
+import { ActivityPane } from '../panes/activity-pane';
 import { ComputerPane } from '../panes/computer-pane';
 import { CostsPane } from '../panes/costs-pane';
 import { MailPane } from '../panes/mail-pane';
@@ -22,6 +23,7 @@ import { TasksPane } from '../panes/tasks-pane';
 function paneLabel(pane: TeammatePane): string {
   return match(pane)
     .with('tasks', () => t('teammateSidebar.tasks'))
+    .with('activity', () => t('teammateSidebar.activity'))
     .with('computer', () => t('teammateSidebar.computer'))
     .with('mail', () => t('teammateSidebar.mail'))
     .with('access', () => t('teammateSidebar.access'))
@@ -94,6 +96,7 @@ export function TeammateSidebarBody(props: { agent: TeamAgent }) {
           aria-label={t('teammateSidebar.panes')}
           variant="choices"
           size="sm"
+          wrap
           options={options()}
           value={sidebar.pane()}
           onChange={sidebar.setPane}
@@ -108,6 +111,9 @@ export function TeammateSidebarBody(props: { agent: TeamAgent }) {
           <Switch>
             <Match when={sidebar.pane() === 'tasks'}>
               <TasksPane agent={props.agent} />
+            </Match>
+            <Match when={sidebar.pane() === 'activity'}>
+              <ActivityPane agent={props.agent} />
             </Match>
             <Match when={sidebar.pane() === 'computer'}>
               <ComputerPane agent={props.agent} />

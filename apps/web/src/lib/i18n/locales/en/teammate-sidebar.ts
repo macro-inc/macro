@@ -10,6 +10,7 @@ export default {
   adminsOnly: 'Only team owners and admins can see this.',
 
   tasks: 'Tasks',
+  activity: 'Activity',
   computer: 'Computer',
   mail: 'Mail',
   access: 'Access',
@@ -18,6 +19,17 @@ export default {
   tasksFailed: 'Tasks couldn’t be loaded.',
   tasksEmpty: 'No tasks yet',
   tasksEmptyDescription: 'Tasks assigned to {{name}} show here.',
+
+  activityFailed: 'Activity couldn’t be loaded.',
+  activityEmpty: 'Nothing yet',
+  activityEmptyDescription:
+    'What {{name}} works on, and its own changes, show here.',
+  activityMore: 'Show older activity',
+  activityMoreFailed: 'Older activity couldn’t be loaded.',
+  activityMoreNotes: { other: 'and {{count}} more' },
+  revert: 'Revert',
+  revertAsked: 'Revert asked',
+  revertFailed: 'Couldn’t ask for the revert. Try again.',
 
   computerSize: 'Machine',
   /** A teammate's computer comes in one size: no size name. */

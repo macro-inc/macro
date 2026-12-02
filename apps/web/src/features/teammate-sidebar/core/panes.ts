@@ -3,6 +3,7 @@ import { z } from 'zod';
 /** The sidebar's panes, in the order the switcher lists them. */
 export const TEAMMATE_PANES = [
   'tasks',
+  'activity',
   'computer',
   'costs',
   'mail',

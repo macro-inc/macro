@@ -23,6 +23,7 @@ const STUBBED_FILES: Record<string, string> = {
     stub('agent-requests.ts'),
   [`${src}features/passwords/queries/source.ts`]: stub('password-source.ts'),
   [`${src}features/agent-screen/route-views.tsx`]: stub('route-views.tsx'),
+  [`${src}lib/queries/preview/preview.ts`]: stub('preview.ts'),
   [`${src}features/agent-screen/screen-user-action.ts`]: stub(
     'screen-user-action.ts'
   ),

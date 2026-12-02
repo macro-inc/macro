@@ -164,11 +164,11 @@ teammates in [settings.md](settings.md#agent-teammates)).
 A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
 teammate's sidebar, toggled from the header's sidebar button (an island on
 touch): its face, role and status, then one pane at a time picked from
-**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. On a wide desktop
+**Tasks**, **Activity**, **Computer**, **Costs**, **Mail** and **Access**. On a wide desktop
 pane it docks at the right; in a narrow pane it covers the conversation; on
 touch it is a bottom sheet. Desktop remembers whether it is open and which pane
 was last picked. Tasks lists the tasks assigned to the teammate and opens one
-in a split; Computer shows its screen live with Take over and Hand back (the
+in a split; Activity is the teammate's journal from its work log, one card per task (outcome first: test results, job runs, links to what it touched) and the rest by day (take-overs, CAPTCHAs, sign-ins, its own changes, which its owner can Revert); Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
 lists its mailbox read-only; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, and the channels it is in; Costs shows this
