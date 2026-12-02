@@ -454,18 +454,23 @@ describe('reload holds for unsaved work', () => {
     expect(hasAutomaticReloadHolds()).toBe(false);
   });
 
-  it('tells listeners when the last hold is released, once per release', () => {
+  it('tells listeners when the last hold is released, once per release', async () => {
     const released = vi.fn();
     const stop = onAutomaticReloadHoldsReleased(released);
     const first = holdAutomaticReload();
     const second = holdAutomaticReload();
     first();
+    await Promise.resolve();
     expect(released).not.toHaveBeenCalled();
     second();
     second();
+    // Later, outside the code that released it.
+    expect(released).not.toHaveBeenCalled();
+    await Promise.resolve();
     expect(released).toHaveBeenCalledOnce();
     stop();
     holdAutomaticReload()();
+    await Promise.resolve();
     expect(released).toHaveBeenCalledOnce();
   });
 });

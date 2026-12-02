@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BUNDLE_APPLY_IDLE_MS,
+  BUNDLE_APPLY_PREPARE_TIMEOUT_MS,
   consumeBundleAutoApplied,
   createBundleAutoApply,
 } from './bundle-auto-apply';
@@ -16,6 +17,7 @@ function setup(initial?: {
   blocked?: boolean;
   paused?: boolean;
   background?: boolean;
+  awaitingFocus?: boolean;
   idleMs?: number;
 }) {
   const state = {
@@ -24,6 +26,7 @@ function setup(initial?: {
     paused: initial?.paused ?? false,
     // By default the window is in the background, where a bundle applies.
     background: initial?.background ?? true,
+    awaitingFocus: initial?.awaitingFocus ?? false,
     idleMs: initial?.idleMs ?? 0,
   };
   const scheduled: { ms: number; callback: () => void }[] = [];
@@ -34,6 +37,7 @@ function setup(initial?: {
     paused: () => state.paused,
     blocked: () => state.blocked,
     background: () => state.background,
+    awaitingFocus: () => state.awaitingFocus,
     idleMs: () => state.idleMs,
     schedule: vi.fn((ms: number, callback: () => void) => {
       scheduled.push({ ms, callback });
@@ -113,12 +117,56 @@ describe('createBundleAutoApply', () => {
     expect(s.deps.apply).toHaveBeenCalledOnce();
   });
 
-  it('gives up when the person comes back while it saves', async () => {
+  it('gives up when the person comes back while it saves, then waits for idle', async () => {
     const s = setup();
     s.autoApply.attempt();
     s.state.background = false;
     await s.prepared();
     expect(s.deps.apply).not.toHaveBeenCalled();
+    // The save's timeout, then the wait for an idle minute.
+    const idleWait = s.scheduled.at(-1);
+    expect(idleWait?.ms).toBe(BUNDLE_APPLY_IDLE_MS);
+    s.state.idleMs = BUNDLE_APPLY_IDLE_MS;
+    idleWait?.callback();
+    await s.prepared();
+    expect(s.deps.apply).toHaveBeenCalledOnce();
+  });
+
+  it('waits for focus after a press opened something of its own', async () => {
+    const s = setup({
+      background: false,
+      awaitingFocus: true,
+      idleMs: 2 * BUNDLE_APPLY_IDLE_MS,
+    });
+    s.autoApply.attempt();
+    expect(s.deps.prepare).not.toHaveBeenCalled();
+    expect(s.scheduled).toHaveLength(0);
+    // Focus came back, and the person has been idle.
+    s.state.awaitingFocus = false;
+    s.autoApply.attempt();
+    await s.prepared();
+    expect(s.deps.apply).toHaveBeenCalledOnce();
+  });
+
+  it('gives up when saving takes too long, and tries again later', async () => {
+    const s = setup();
+    s.autoApply.attempt();
+    const timeout = s.scheduled.find(
+      (entry) => entry.ms === BUNDLE_APPLY_PREPARE_TIMEOUT_MS
+    );
+    timeout?.callback();
+    await vi.waitFor(() => expect(s.deps.clearApplying).toHaveBeenCalled());
+    expect(s.deps.apply).not.toHaveBeenCalled();
+    s.autoApply.attempt();
+    await s.prepared();
+    expect(s.deps.apply).toHaveBeenCalledOnce();
+  });
+
+  it('reverts a withdrawn bundle without announcing it', async () => {
+    const s = setup({ status: 'ClearRequired' });
+    s.autoApply.attempt();
+    await s.prepared();
+    expect(s.events).toEqual(['prepare', 'apply']);
   });
 
   it('holds still apply in the background', () => {

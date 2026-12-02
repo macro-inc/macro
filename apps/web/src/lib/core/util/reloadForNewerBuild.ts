@@ -126,7 +126,9 @@ export function holdAutomaticReload(): () => void {
     if (!holds.delete(hold)) return;
     fireAndForget(syncNativeReloadHold(), 'bundle-update');
     if (holds.size > 0) return;
-    for (const listener of [...releaseListeners]) listener();
+    // Later, outside whatever effect or cleanup released the hold, so the
+    // listener's work neither joins its tracking nor runs under its owner.
+    for (const listener of [...releaseListeners]) queueMicrotask(listener);
   };
 }
 

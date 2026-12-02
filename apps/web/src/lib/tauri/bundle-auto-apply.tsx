@@ -21,6 +21,14 @@ const APPLIED_KEY = 'macro-bundle-auto-applied';
 
 /** How long without input before a bundle applies in a window in front. */
 export const BUNDLE_APPLY_IDLE_MS = 60_000;
+/**
+ * A window that loses focus this soon after a click or key press in it most
+ * likely opened something of its own (a file chooser, a save panel), so it
+ * doesn't count as being in the background until focus comes back.
+ */
+export const BUNDLE_APPLY_PRESS_BLUR_MS = 1_500;
+/** How long the saves before a reload may take, as for Restart to update. */
+export const BUNDLE_APPLY_PREPARE_TIMEOUT_MS = 15_000;
 
 export type BundleAutoApplyDeps = {
   status: () => BundleUpdateStatus;
@@ -28,8 +36,16 @@ export type BundleAutoApplyDeps = {
   paused: () => boolean;
   /** Something a reload would cut off or lose is in progress. */
   blocked: () => boolean;
-  /** The window is hidden or not focused. */
+  /**
+   * The window is hidden, or lost focus to another app: not right after a
+   * press in it, which may have opened a dialog of its own.
+   */
   background: () => boolean;
+  /**
+   * The window lost focus right after a press in it, maybe to a dialog it
+   * opened; nothing applies until focus comes back or the window is hidden.
+   */
+  awaitingFocus: () => boolean;
   /** How long since the person's last input. */
   idleMs: () => number;
   /** Runs `callback` once after `ms`. */
@@ -57,13 +73,12 @@ export function createBundleAutoApply(deps: BundleAutoApplyDeps) {
   let idleWaitScheduled = false;
 
   function safe(): boolean {
-    return (
-      deps.status().status === 'Completed' && !deps.paused() && !deps.blocked()
-    );
+    return pending(deps.status()) && !deps.paused() && !deps.blocked();
   }
 
   function unnoticed(): boolean {
-    return deps.background() || deps.idleMs() >= BUNDLE_APPLY_IDLE_MS;
+    if (deps.background()) return true;
+    return !deps.awaitingFocus() && deps.idleMs() >= BUNDLE_APPLY_IDLE_MS;
   }
 
   function ready(): boolean {
@@ -80,29 +95,62 @@ export function createBundleAutoApply(deps: BundleAutoApplyDeps) {
     });
   }
 
+  function prepareInTime(): Promise<void> {
+    return Promise.race([
+      deps.prepare(),
+      new Promise<never>((_, reject) =>
+        deps.schedule(BUNDLE_APPLY_PREPARE_TIMEOUT_MS, () =>
+          reject(new Error('Saving before a bundle update timed out'))
+        )
+      ),
+    ]);
+  }
+
   async function run() {
     applying = true;
+    let cameBack = false;
     try {
-      await deps.prepare();
-      // Saving takes a moment, in which work a reload would lose can start.
-      if (!ready()) return;
-      deps.markApplying();
+      await prepareInTime();
+      // Saving takes a moment, in which the person can come back or start
+      // work a reload would lose.
+      if (!ready()) {
+        cameBack = safe();
+        return;
+      }
+      // A withdrawn bundle reverts to the embedded one; that reload isn't
+      // an update to announce.
+      if (deps.status().status === 'Completed') deps.markApplying();
       if (!(await deps.apply())) deps.clearApplying();
     } catch (error) {
       deps.clearApplying();
-      Telemetry.error(error, { surface: 'bundle-update' });
+      // Work that started while saving refuses the save, as intended.
+      if (!deps.blocked()) Telemetry.error(error, { surface: 'bundle-update' });
     } finally {
       applying = false;
+      // Wait for the next quiet moment instead of the next event.
+      if (cameBack) attempt();
     }
   }
 
   function attempt() {
     if (applying || !safe()) return;
-    if (!unnoticed()) return waitForIdle();
+    if (!unnoticed()) {
+      // A dialog of its own may be open: focus coming back tries again.
+      if (!deps.awaitingFocus()) waitForIdle();
+      return;
+    }
     fireAndForget(run(), 'bundle-update');
   }
 
   return { attempt };
+}
+
+/**
+ * A downloaded bundle, or a withdrawn one the updater must revert to the
+ * embedded bundle (`apply_update` does both).
+ */
+function pending(status: BundleUpdateStatus): boolean {
+  return status.status === 'Completed' || status.status === 'ClearRequired';
 }
 
 function blocked(): boolean {
@@ -166,11 +214,16 @@ export function useDesktopBundleAutoApply(options: {
   prepare: () => Promise<void>;
 }): (status: BundleUpdateStatus) => void {
   let lastInputAt = Date.now();
+  let lastPressAt = 0;
+  // The window lost focus right after a press in it.
+  let blurredByPress = false;
   const timers = new Set<ReturnType<typeof setTimeout>>();
+  const unfocused = () => !document.hasFocus();
   const autoApply = createBundleAutoApply({
     ...options,
     blocked,
-    background: () => document.hidden || !document.hasFocus(),
+    background: () => document.hidden || (unfocused() && !blurredByPress),
+    awaitingFocus: () => !document.hidden && unfocused() && blurredByPress,
     idleMs: () => Date.now() - lastInputAt,
     schedule: (ms, callback) => {
       const timer = setTimeout(() => {
@@ -183,18 +236,29 @@ export function useDesktopBundleAutoApply(options: {
     clearApplying,
     apply: () => invoke<boolean>('perform_update'),
   });
-  const input = () => {
+  const input = (event: Event) => {
     lastInputAt = Date.now();
+    if (event.type === 'pointerdown' || event.type === 'keydown')
+      lastPressAt = lastInputAt;
   };
   // After the event, so focus has moved to wherever it is going.
   const later = () => setTimeout(autoApply.attempt, 0);
+  const blur = () => {
+    blurredByPress = Date.now() - lastPressAt < BUNDLE_APPLY_PRESS_BLUR_MS;
+    later();
+  };
+  const focus = () => {
+    blurredByPress = false;
+    later();
+  };
   const stopHolds = onAutomaticReloadHoldsReleased(autoApply.attempt);
   const inputEvents = ['pointerdown', 'pointermove', 'keydown', 'wheel'];
   for (const type of inputEvents)
     window.addEventListener(type, input, { capture: true, passive: true });
   document.addEventListener('focusout', later);
   document.addEventListener('visibilitychange', later);
-  window.addEventListener('blur', later);
+  window.addEventListener('blur', blur);
+  window.addEventListener('focus', focus);
   onCleanup(() => {
     stopHolds();
     for (const timer of timers) clearTimeout(timer);
@@ -202,9 +266,10 @@ export function useDesktopBundleAutoApply(options: {
       window.removeEventListener(type, input, { capture: true });
     document.removeEventListener('focusout', later);
     document.removeEventListener('visibilitychange', later);
-    window.removeEventListener('blur', later);
+    window.removeEventListener('blur', blur);
+    window.removeEventListener('focus', focus);
   });
   return (status) => {
-    if (status.status === 'Completed') autoApply.attempt();
+    if (pending(status)) autoApply.attempt();
   };
 }
