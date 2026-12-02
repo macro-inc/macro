@@ -391,6 +391,29 @@ test('a short Command K keeps every Search for suggestion it highlights in view'
     });
 });
 
+test('Search for offers no sender the search already names', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search all my documents about Scope');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' from:me OR from:john@example.com OR from:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(
+    rows.getByRole('option', { name: /^from:julia@/ })
+  ).toBeVisible();
+  for (const named of [/^from:me\b/, /^from:john@example\.com\b/]) {
+    await expect(rows.getByRole('option', { name: named })).toHaveCount(0);
+  }
+});
+
 test('the shared global Search input keeps mention nodes when the host acknowledges the plain query', async ({
   page,
 }) => {
