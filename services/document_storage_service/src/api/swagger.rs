@@ -67,7 +67,7 @@ use account_manager::domain::models::{
     AccountManagerDecision, AccountManagerGrant, AccountManagerGrantStatus, AccountManagerRole,
 };
 use account_manager::inbound::axum_router::{
-    AccountManagersList, ClaimedAccountManagerToken, RequestAccountManagerBody,
+    AccountManagerPair, AccountManagersList, ClaimedAccountManagerToken, RequestAccountManagerBody,
     RespondToAccountManagerRequestBody,
 };
 use channel_labels::domain::models::{
@@ -594,6 +594,7 @@ use email_policy::EmailPolicySchemas;
         account_manager::inbound::axum_router::request_account_manager_handler,
         account_manager::inbound::axum_router::list_account_managers_handler,
         account_manager::inbound::axum_router::get_account_manager_grant_handler,
+        account_manager::inbound::axum_router::get_account_manager_pair_handler,
         account_manager::inbound::axum_router::respond_to_account_manager_request_handler,
         account_manager::inbound::axum_router::claim_account_manager_token_handler,
         account_manager::inbound::axum_router::revoke_account_manager_grant_handler,
@@ -951,6 +952,7 @@ use email_policy::EmailPolicySchemas;
             AccountManagerGrant,
             AccountManagerGrantStatus,
             AccountManagerRole,
+            AccountManagerPair,
             AccountManagersList,
             ClaimedAccountManagerToken,
             RequestAccountManagerBody,
