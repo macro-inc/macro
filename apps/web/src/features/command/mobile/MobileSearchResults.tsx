@@ -50,6 +50,7 @@ import {
   Show,
   Suspense,
   Switch,
+  untrack,
 } from 'solid-js';
 import { type VirtualizerHandle, VList } from 'virtua/solid';
 import { useUniversalInputEnabled } from '../../universal-input/use-universal-input';
@@ -77,6 +78,9 @@ import {
 import type { MobileSearchSession } from './mobileSearchState';
 import { useTypedSearch } from './use-typed-search';
 
+/** What the name results search for: the words and the category. */
+type NameSearch = { query: string; category: EntitySearchCategory };
+
 /**
  * The name results a query's operators leave: `type:` alone narrows them to
  * its category, words or not; any other operator, Mail's among them, narrows
@@ -84,9 +88,7 @@ import { useTypedSearch } from './use-typed-search';
  * text instead, as the Search view hides its name matches. Operators still
  * being typed stay out of the name search.
  */
-export function nameSearch(
-  parts: SearchQueryParts
-): { query: string; category: EntitySearchCategory } | undefined {
+export function nameSearch(parts: SearchQueryParts): NameSearch | undefined {
   if (parts.read.groups.some((group) => group.name !== 'type'))
     return undefined;
   // The words leave no name to match when Mail's operators took them.
@@ -105,10 +107,7 @@ export function nameSearch(
 
 /** `#name` searches Channels for the name from All or Channels, as Command-K
  * does. */
-export function channelNameSearch(search: {
-  query: string;
-  category: EntitySearchCategory;
-}): { query: string; category: EntitySearchCategory } {
+export function channelNameSearch(search: NameSearch): NameSearch {
   if (search.category !== 'all' && search.category !== 'channels')
     return search;
   const name = channelNameQuery(search.query);
@@ -583,14 +582,24 @@ export function MobileSearchResults() {
               >
                 <Switch>
                   <Match when={session.mode() !== 'full-text' && names()}>
-                    {(search) => (
-                      <MobileNameResults
-                        session={session}
-                        accountId={id}
-                        query={() => search().query}
-                        category={() => search().category}
-                      />
-                    )}
+                    {(search) => {
+                      // The name results read their search in computations
+                      // that can run in the update that ends this match,
+                      // where reading the match throws: they read it here,
+                      // kept at its last value once it ends.
+                      const current = createMemo(
+                        (last: NameSearch) => names() || last,
+                        untrack(search)
+                      );
+                      return (
+                        <MobileNameResults
+                          session={session}
+                          accountId={id}
+                          query={() => current().query}
+                          category={() => current().category}
+                        />
+                      );
+                    }}
                   </Match>
                   <Match when={typedSearch()}>
                     <MobileFullTextResults

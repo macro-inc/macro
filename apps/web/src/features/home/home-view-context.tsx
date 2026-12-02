@@ -14,7 +14,10 @@ import {
   homePreviewRoute,
   homeSplitRoute,
 } from '@app/routes/routes';
-import { createPreviewSelectionGuard } from '@components/app/createPreviewSelectionGuard';
+import {
+  createPreviewSelectionGuard,
+  type PreviewYieldOptions,
+} from '@components/app/createPreviewSelectionGuard';
 import {
   type PreviewBlockTarget,
   type PreviewSelection,
@@ -230,7 +233,13 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
         ? { channelId: target.blockId, id: ++lastComposerFocusRequestId }
         : undefined
     );
-    return openPreviewTarget(target);
+    // Anything but a click or Enter follows the keyboard (a cursor move, or
+    // moving on from a done), so the list keeps its keys when another split
+    // already shows the item.
+    return openPreviewTarget(
+      target,
+      options?.activate === true ? undefined : { keepActive: true }
+    );
   };
   const [listFocus, setListFocus] = createSignal<() => boolean>();
   const registerListFocus = (focus: () => boolean) => {
@@ -239,8 +248,11 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
       setListFocus((current) => (current === focus ? undefined : current))
     );
   };
-  const openPreviewTarget = (target: PreviewBlockTarget) => {
-    if (!selectPreview.canSelect(target)) return false;
+  const openPreviewTarget = (
+    target: PreviewBlockTarget,
+    yieldOptions?: PreviewYieldOptions
+  ) => {
+    if (!selectPreview.canSelect(target, undefined, yieldOptions)) return false;
     const current = previewTarget();
     if (
       current &&
@@ -258,7 +270,8 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
 
   createEffect(
     on(previewTarget, (target, previous) => {
-      if (selectPreview(target)) return;
+      // Back and Forward leave focus in the list, as a keyboard move does.
+      if (selectPreview(target, undefined, { keepActive: true })) return;
       if (previous) navigateTarget(previous, true);
       else
         fireAndForget(

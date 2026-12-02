@@ -291,3 +291,116 @@ describe('searchOperatorFix', () => {
     ).toEqual({ label: '$$', text: 'tag:$$' });
   });
 });
+
+describe('in: without #, which names a channel or a mail label', () => {
+  const withLabels: SearchOperatorLookup = {
+    ...LOOKUP,
+    labels: (name) => (name.toLowerCase() === 'receipts' ? ['l1'] : []),
+  };
+
+  it('names a value that reaches no channel and no label', () => {
+    expect(unmatchedSearchOperator('budget in:launchpd', withLabels)).toEqual({
+      kind: 'channel-or-label',
+      name: 'launchpd',
+      start: 7,
+      end: 18,
+    });
+  });
+
+  it('names nothing that reaches a channel, a label or a Mail view', () => {
+    for (const text of [
+      'budget in:launchpad',
+      'budget in:Receipts',
+      'budget in:sent',
+      // A tag reaches the mail that carries it, as a label does.
+      'budget in:finance',
+    ]) {
+      expect(unmatchedSearchOperator(text, withLabels), text).toBeUndefined();
+    }
+  });
+
+  it('names nothing while the labels or channels are unknown', () => {
+    // No labels in the lookup: they haven't loaded.
+    expect(
+      unmatchedSearchOperator('budget in:launchpd', {
+        ...LOOKUP,
+        labels: () => undefined,
+      })
+    ).toBeUndefined();
+    expect(
+      unmatchedSearchOperator('budget in:launchpd', LOOKUP)
+    ).toBeUndefined();
+    expect(
+      unmatchedSearchOperator('budget in:launchpd', {
+        ...withLabels,
+        pending: (kind) => kind === 'channel',
+      })
+    ).toBeUndefined();
+    expect(
+      unmatchedSearchOperator('budget in:launchpd', {
+        ...withLabels,
+        pending: (kind) => kind === 'tag',
+      })
+    ).toBeUndefined();
+  });
+
+  it('offers the closest channel or label', () => {
+    const fixFor = (text: string) => {
+      const unmatched = unmatchedSearchOperator(text, withLabels);
+      return (
+        unmatched &&
+        searchOperatorFix(text, unmatched, {
+          ...VALUES,
+          channels: [{ id: 'c1', name: 'launchpad' }],
+          labels: ['Receipts'],
+        })
+      );
+    };
+    expect(fixFor('budget in:launchpd')).toEqual({
+      label: '#launchpad',
+      text: 'budget in:#launchpad',
+    });
+    expect(fixFor('budget in:reciepts')).toEqual({
+      label: 'Receipts',
+      text: 'budget in:Receipts',
+    });
+    expect(fixFor('budget in:financ'), 'a tag').toEqual({
+      label: 'Finance',
+      text: 'budget in:Finance',
+    });
+  });
+
+  it('offers only what the search reaches', () => {
+    const fixFor = (text: string) => {
+      const unmatched = unmatchedSearchOperator(text, withLabels);
+      return (
+        unmatched &&
+        searchOperatorFix(text, unmatched, {
+          ...VALUES,
+          channels: [{ id: 'c1', name: 'launchpad' }],
+          labels: ['Receipts'],
+        })
+      );
+    };
+    // With mail alone, `in:` names a label: a channel finds nothing there.
+    expect(fixFor('type:email in:launchpd')).toBeUndefined();
+    // With channels alone, a tag or label reaches none of them.
+    expect(fixFor('type:channel in:financ')).toBeUndefined();
+    expect(fixFor('type:channel in:launchpd')).toEqual({
+      label: '#launchpad',
+      text: 'type:channel in:#launchpad',
+    });
+  });
+
+  it('keeps the label when a channel shares its name', () => {
+    const unmatched = unmatchedSearchOperator('budget in:reciepts', withLabels);
+    expect(
+      unmatched &&
+        searchOperatorFix('budget in:reciepts', unmatched, {
+          ...VALUES,
+          channels: [{ id: 'c3', name: 'receipts' }],
+          labels: ['Receipts'],
+        })
+    ).toEqual({ label: 'Receipts', text: 'budget in:Receipts' });
+  });
+});

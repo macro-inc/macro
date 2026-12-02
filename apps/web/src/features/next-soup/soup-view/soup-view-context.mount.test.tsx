@@ -32,12 +32,23 @@ const mocks = vi.hoisted(() => {
     typedSearch: true,
     typedSearchAccessor: undefined as (() => boolean) | undefined,
     serviceRows: undefined as unknown[] | undefined,
+    // What the view lists itself by name, as the local entity pool.
+    localPool: [] as { data: unknown }[],
+    // The service query's state: showing the last search's rows as a
+    // placeholder, and fetching.
+    setServiceState: undefined as
+      | ((state: { placeholder: boolean; fetching: boolean }) => void)
+      | undefined,
     serviceError: null as unknown,
     // Pages the view's own list or the service hands out: the first at
     // once, then one per next-page read.
     feedPages: undefined as unknown[][] | undefined,
     servicePages: undefined as unknown[][] | undefined,
     pageReads: 0,
+    // Pages by the query text sent, as the service answers each search.
+    pagesByQuery: undefined as Record<string, unknown[][]> | undefined,
+    // Drops rows from what the service lists, as a deletion does.
+    setDropped: undefined as ((ids: string[]) => void) | undefined,
     // The next-page read, counted from 1, that fails once.
     failRead: undefined as number | undefined,
   };
@@ -112,12 +123,66 @@ vi.mock('@queries/soup/grouped/create-grouped-soup-queries', () => ({
 
 vi.mock('@queries/soup/search', async () => {
   const { createSignal } = await import('solid-js');
+  const [state, setState] = createSignal({
+    placeholder: false,
+    fetching: false,
+  });
+  mocks.setServiceState = setState;
   return {
     validateSearchServiceText: () =>
-      mocks.serviceRows !== undefined || mocks.servicePages !== undefined,
+      mocks.serviceRows !== undefined ||
+      mocks.servicePages !== undefined ||
+      mocks.pagesByQuery !== undefined,
     useSearchSoupQuery: (input: () => unknown, options?: () => unknown) => {
       input();
       mocks.searchOptionsEvaluated(options?.());
+      const byQuery = mocks.pagesByQuery;
+      if (byQuery) {
+        const [loaded, setLoaded] = createSignal<Record<string, number>>({});
+        const [fetchingNext, setFetchingNext] = createSignal(false);
+        const [dropped, setDropped] = createSignal<string[]>([]);
+        mocks.setDropped = setDropped;
+        const query = () =>
+          (input() as { body?: { query?: string } }).body?.query ?? '';
+        const pagesOf = () => byQuery[query()] ?? [[]];
+        return {
+          get data() {
+            return pagesOf()
+              .slice(0, loaded()[query()] ?? 1)
+              .flat()
+              .filter((row) => !dropped().includes((row as { id: string }).id));
+          },
+          isSuccess: true,
+          isError: false,
+          isFetchNextPageError: false,
+          get isPlaceholderData() {
+            return state().placeholder;
+          },
+          error: null,
+          isLoading: false,
+          get isFetching() {
+            return state().fetching;
+          },
+          get isFetchingNextPage() {
+            return fetchingNext();
+          },
+          isEnabled: true,
+          get hasNextPage() {
+            return (loaded()[query()] ?? 1) < pagesOf().length;
+          },
+          fetchNextPage: async () => {
+            mocks.pageReads++;
+            const key = query();
+            setFetchingNext(true);
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            setLoaded((counts) => ({
+              ...counts,
+              [key]: (counts[key] ?? 1) + 1,
+            }));
+            setFetchingNext(false);
+          },
+        };
+      }
       const pages = mocks.servicePages;
       if (pages) {
         const [loaded, setLoaded] = createSignal(1);
@@ -159,12 +224,16 @@ vi.mock('@queries/soup/search', async () => {
         get isSuccess() {
           return mocks.serviceRows !== undefined;
         },
-        isPlaceholderData: false,
+        get isPlaceholderData() {
+          return state().placeholder;
+        },
         get error() {
           return mocks.serviceError;
         },
         isLoading: false,
-        isFetching: false,
+        get isFetching() {
+          return state().fetching;
+        },
         isFetchingNextPage: false,
         hasNextPage: false,
         fetchNextPage: vi.fn(),
@@ -175,7 +244,7 @@ vi.mock('@queries/soup/search', async () => {
 vi.mock('@app/features/soup/search', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useSearchContext: () => ({
-    entityPool: () => () => [],
+    entityPool: () => () => mocks.localPool,
     routinePool: () => [],
   }),
   useOptionalSearchContext: () => ({
@@ -227,10 +296,14 @@ afterEach(() => {
   mocks.typedSearch = true;
   mocks.typedSearchAccessor = undefined;
   mocks.serviceRows = undefined;
+  mocks.localPool = [];
+  mocks.setServiceState?.({ placeholder: false, fetching: false });
   mocks.serviceError = null;
   mocks.feedPages = undefined;
   mocks.servicePages = undefined;
   mocks.pageReads = 0;
+  mocks.pagesByQuery = undefined;
+  mocks.setDropped = undefined;
   mocks.failRead = undefined;
   vi.useRealTimers();
 });
@@ -573,6 +646,184 @@ describe('Operators alone while their names load', () => {
     setLoaded(true);
     expect(view.source.isFetching()).toBe(false);
     expect(view.source.isLoading()).toBe(false);
+  });
+});
+
+describe('Search keeping the last results through a new type:', () => {
+  const task = {
+    type: 'document',
+    id: 'task-1',
+    name: 'birds',
+    subType: { type: 'task' },
+    fileType: 'md',
+    ownerId: '',
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  const doc = {
+    type: 'document',
+    id: 'doc-1',
+    name: 'birds',
+    fileType: 'md',
+    ownerId: '',
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  const ids = (view: ReturnType<typeof useSoupView>) =>
+    view.rows().map((row) => row.original.id);
+
+  it('keeps the last rows, filtered as they were found, until the new rows arrive', () => {
+    vi.useFakeTimers();
+    mocks.serviceRows = [task];
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+    view.setSearchText('type:task birds');
+    vi.advanceTimersByTime(400);
+    expect(ids(view)).toEqual(['task-1']);
+
+    view.setSearchText('type:doc birds');
+    expect(ids(view), 'kept while the next search loads').toEqual(['task-1']);
+
+    mocks.serviceRows = [doc];
+    vi.advanceTimersByTime(400);
+    expect(ids(view)).toEqual(['doc-1']);
+  });
+
+  it('keeps them while the new request is out', () => {
+    vi.useFakeTimers();
+    mocks.serviceRows = [task];
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+    view.setSearchText('type:task birds');
+    vi.advanceTimersByTime(400);
+
+    mocks.setServiceState?.({ placeholder: true, fetching: true });
+    view.setSearchText('type:doc birds');
+    vi.advanceTimersByTime(400);
+    expect(ids(view), 'while the request is out').toEqual(['task-1']);
+
+    mocks.serviceRows = [doc];
+    mocks.setServiceState?.({ placeholder: false, fetching: false });
+    expect(ids(view)).toEqual(['doc-1']);
+  });
+
+  it('shows a cached search’s rows at once while it refreshes', () => {
+    vi.useFakeTimers();
+    mocks.serviceRows = [doc];
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+    view.setSearchText('type:doc birds');
+    vi.advanceTimersByTime(400);
+
+    // The last search refetches in the background as the next is typed.
+    mocks.setServiceState?.({ placeholder: false, fetching: true });
+    view.setSearchText('type:task birds');
+    expect(ids(view), 'kept while the debounce runs').toEqual(['doc-1']);
+    // The cached rows of the search typed, refetching in the background.
+    mocks.serviceRows = [task];
+    vi.advanceTimersByTime(400);
+    expect(ids(view)).toEqual(['task-1']);
+  });
+
+  it('marks the last search’s rows as kept only while the next one loads', () => {
+    vi.useFakeTimers();
+    mocks.serviceRows = [task];
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+    view.setSearchText('type:task birds');
+    vi.advanceTimersByTime(400);
+    expect(view.isKeptSearchRow('task-1')).toBe(false);
+
+    mocks.setServiceState?.({ placeholder: true, fetching: true });
+    view.setSearchText('type:doc birds');
+    vi.advanceTimersByTime(400);
+    expect(view.isKeptSearchRow('task-1')).toBe(true);
+
+    mocks.serviceRows = [doc];
+    mocks.setServiceState?.({ placeholder: false, fetching: false });
+    expect(view.isKeptSearchRow('task-1')).toBe(false);
+    expect(view.isKeptSearchRow('doc-1')).toBe(false);
+  });
+
+  it('counts the new text’s own name matches as the new search’s, not kept', () => {
+    vi.useFakeTimers();
+    const plan = { ...task, id: 'task-plan', name: 'birds plan' };
+    mocks.serviceRows = [plan, task];
+    mocks.localPool = [{ data: plan }];
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+    view.setSearchText('birds');
+    vi.advanceTimersByTime(400);
+
+    mocks.setServiceState?.({ placeholder: true, fetching: true });
+    view.setSearchText('birds plan');
+    vi.advanceTimersByTime(100);
+    expect(view.isKeptSearchRow('task-plan'), 'a name match').toBe(false);
+    expect(view.isKeptSearchRow('task-1'), 'the last search’s').toBe(true);
+  });
+
+  it.each([
+    ['operators on', true],
+    ['operators off', false],
+  ])(
+    'keeps them under Searching… while a new search reads on through empty pages (%s)',
+    async (_, operators) => {
+      vi.useFakeTimers();
+      mocks.typedSearch = operators;
+      mocks.pagesByQuery = { birds: [[task]], kites: [[], [], [doc]] };
+      const view = mountSearchView();
+      view.initialize();
+      view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+      view.setSearchText('birds');
+      vi.advanceTimersByTime(400);
+      expect(ids(view)).toEqual(['task-1']);
+
+      view.setSearchText('kites');
+      vi.advanceTimersByTime(400);
+      // Its first page held nothing; it reads on.
+      expect(ids(view), 'kept while it reads on').toEqual(['task-1']);
+      expect(view.isSearchServiceLoading(), 'shown as searching').toBe(true);
+      expect(view.isKeptSearchRow('task-1'), 'Enter leaves it').toBe(true);
+      expect(view.source.isFetchingNextPage(), 'not more of a list').toBe(
+        false
+      );
+
+      await vi.waitFor(() => expect(ids(view)).toEqual(['doc-1']));
+      expect(view.isKeptSearchRow('doc-1')).toBe(false);
+      expect(view.isSearchServiceLoading()).toBe(false);
+    }
+  );
+
+  it('keeps nothing when the same search reads on again', async () => {
+    vi.useFakeTimers();
+    mocks.pagesByQuery = { birds: [[task], [], []] };
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+    view.setSearchText('birds');
+    vi.advanceTimersByTime(400);
+    expect(ids(view)).toEqual(['task-1']);
+
+    // Its one row is deleted; pages remain, so it reads on again.
+    mocks.setDropped?.(['task-1']);
+    expect(ids(view)).toEqual([]);
+    expect(view.isKeptSearchRow('task-1')).toBe(false);
+  });
+
+  it('lists only what the typed type allows once a search has settled', () => {
+    vi.useFakeTimers();
+    mocks.serviceRows = [task, doc];
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+    view.setSearchText('type:doc birds');
+    vi.advanceTimersByTime(400);
+    expect(ids(view)).toEqual(['doc-1']);
   });
 });
 

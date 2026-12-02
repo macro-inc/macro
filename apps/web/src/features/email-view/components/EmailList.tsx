@@ -358,7 +358,7 @@ export function EmailList(props: EmailListProps) {
       props.pane.focusReader(undefined);
       openThread(
         { id: entity.id, fallbackName: entity.name },
-        { replace: true }
+        { replace: true, keepActive: true }
       );
     },
   });

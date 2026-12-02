@@ -18,6 +18,10 @@ import {
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  /** The preview guard: claims a selection after the route changes. */
+  selectPreview: vi.fn((..._args: unknown[]) => true),
+  /** The preview guard's check before navigating. */
+  canSelectPreview: vi.fn((..._args: unknown[]) => true),
   useRouteParams: vi.fn(),
   useEmailLinksQuery: vi.fn(),
   /** Whether the remote flag with this PostHog key is on. */
@@ -93,7 +97,9 @@ vi.mock('@service-connection/websocket', () => ({
 }));
 vi.mock('@components/app/createPreviewSelectionGuard', () => ({
   createPreviewSelectionGuard: () =>
-    Object.assign(() => true, { canSelect: () => true }),
+    Object.assign(mocks.selectPreview, {
+      canSelect: mocks.canSelectPreview,
+    }),
 }));
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanelOrThrow: () => ({ handle: { id: 'mail-panel' } }),
@@ -165,7 +171,7 @@ function mount() {
       <ReadContext />
     </EmailViewProvider>
   ));
-  return { view, setLinksQuery, unmount };
+  return { view, setLinksQuery, setParams, unmount };
 }
 
 describe('email view inbox reconciliation', () => {
@@ -698,5 +704,35 @@ describe('tab filters', () => {
 
     expect(view.state.facets).toEqual({});
     expect(view.state.conditions?.starred).toBe(true);
+  });
+});
+
+describe('a thread another split already shows', () => {
+  it('keeps this split active for a step that follows the keyboard', () => {
+    const { view } = mount();
+    view.openThread({ id: 'next-thread' }, { replace: true, keepActive: true });
+    expect(mocks.canSelectPreview).toHaveBeenLastCalledWith(
+      { type: 'email', id: 'next-thread' },
+      undefined,
+      { keepActive: true }
+    );
+  });
+
+  it('still brings the other split forward for a click or Enter', () => {
+    const { view } = mount();
+    view.openThread({ id: 'next-thread' });
+    const [selection, , options] = mocks.canSelectPreview.mock.lastCall ?? [];
+    expect(selection).toEqual({ type: 'email', id: 'next-thread' });
+    expect(options).not.toMatchObject({ keepActive: true });
+  });
+
+  it('keeps this split active when Back reaches it', () => {
+    const { setParams } = mount();
+    setParams('threadId', 'older-thread');
+    expect(mocks.selectPreview).toHaveBeenLastCalledWith(
+      { type: 'email', id: 'older-thread' },
+      undefined,
+      { keepActive: true }
+    );
   });
 });

@@ -97,9 +97,15 @@ describe('thread navigation after the open thread leaves the list', () => {
     expect(navigation.canNext()).toBe(true);
     expect(navigation.canPrevious()).toBe(true);
     await navigation.navigate(1);
-    expect(mocks.open).toHaveBeenLastCalledWith({ id: 'c', fallbackName: 'c' });
+    expect(mocks.open).toHaveBeenLastCalledWith(
+      { id: 'c', fallbackName: 'c' },
+      { keepActive: true }
+    );
     await navigation.navigate(-1);
-    expect(mocks.open).toHaveBeenLastCalledWith({ id: 'a', fallbackName: 'a' });
+    expect(mocks.open).toHaveBeenLastCalledWith(
+      { id: 'a', fallbackName: 'a' },
+      { keepActive: true }
+    );
   });
   it('steps into a load-more row that followed the removed thread', async () => {
     const { navigation, setRows } = setup(['a', 'b', 'more', 'c']);
@@ -107,16 +113,25 @@ describe('thread navigation after the open thread leaves the list', () => {
     mocks.loadMore.mockImplementation(async () => setRows(['a', 'x', 'c']));
     await navigation.navigate(1);
     expect(mocks.loadMore).toHaveBeenCalledOnce();
-    expect(mocks.open).toHaveBeenLastCalledWith({ id: 'x', fallbackName: 'x' });
+    expect(mocks.open).toHaveBeenLastCalledWith(
+      { id: 'x', fallbackName: 'x' },
+      { keepActive: true }
+    );
   });
   it('steps from where the thread was opened after it moves', async () => {
     const { navigation, setRows } = setup(['a', 'b', 'c', 'd']);
     // A reply draft lifts the open thread to the top of Signal.
     setRows(['b', 'a', 'c', 'd']);
     await navigation.navigate(1);
-    expect(mocks.open).toHaveBeenLastCalledWith({ id: 'c', fallbackName: 'c' });
+    expect(mocks.open).toHaveBeenLastCalledWith(
+      { id: 'c', fallbackName: 'c' },
+      { keepActive: true }
+    );
     await navigation.navigate(-1);
-    expect(mocks.open).toHaveBeenLastCalledWith({ id: 'a', fallbackName: 'a' });
+    expect(mocks.open).toHaveBeenLastCalledWith(
+      { id: 'a', fallbackName: 'a' },
+      { keepActive: true }
+    );
   });
   it('has no previous when the removed thread was first', () => {
     const { navigation, setRows } = setup(['a', 'b', 'c'], 'a');
@@ -130,19 +145,28 @@ describe('email reminder navigation', () => {
     const { navigation, setRows } = setup(['a', 'b', 'c']);
     setRows(['a', 'c']);
     await navigation.afterReminderSaved?.();
-    expect(mocks.open).toHaveBeenCalledWith({ id: 'c', fallbackName: 'c' });
+    expect(mocks.open).toHaveBeenCalledWith(
+      { id: 'c', fallbackName: 'c' },
+      { keepActive: true }
+    );
   });
   it('skips neighbors that no longer belong to the live filtered list', async () => {
     const { navigation, setRows } = setup(['a', 'b', 'c', 'd']);
     setRows(['a', 'd']);
     await navigation.afterReminderSaved?.();
-    expect(mocks.open).toHaveBeenCalledWith({ id: 'd', fallbackName: 'd' });
+    expect(mocks.open).toHaveBeenCalledWith(
+      { id: 'd', fallbackName: 'd' },
+      { keepActive: true }
+    );
   });
   it('falls back to a surviving previous email', async () => {
     const { navigation, setRows } = setup(['a', 'b', 'c']);
     setRows(['a']);
     await navigation.afterReminderSaved?.();
-    expect(mocks.open).toHaveBeenCalledWith({ id: 'a', fallbackName: 'a' });
+    expect(mocks.open).toHaveBeenCalledWith(
+      { id: 'a', fallbackName: 'a' },
+      { keepActive: true }
+    );
   });
   it('loads the next page before falling back when the removed email was last', async () => {
     const { navigation, setRows, setHasMore } = setup(['a', 'b']);
@@ -154,7 +178,10 @@ describe('email reminder navigation', () => {
     });
     await navigation.afterReminderSaved?.();
     expect(mocks.loadMore).toHaveBeenCalledOnce();
-    expect(mocks.open).toHaveBeenCalledWith({ id: 'c', fallbackName: 'c' });
+    expect(mocks.open).toHaveBeenCalledWith(
+      { id: 'c', fallbackName: 'c' },
+      { keepActive: true }
+    );
   });
   it('does not navigate after the detail changes during pagination', async () => {
     const { navigation, setRows, setHasMore, setThreadId } = setup(['a', 'b']);
@@ -177,7 +204,10 @@ describe('email reminder navigation', () => {
   it('keeps the normal navigation path when the saved row remains in the source', async () => {
     const { navigation } = setup(['a', 'b', 'c']);
     await navigation.afterReminderSaved?.();
-    expect(mocks.open).toHaveBeenCalledWith({ id: 'c', fallbackName: 'c' });
+    expect(mocks.open).toHaveBeenCalledWith(
+      { id: 'c', fallbackName: 'c' },
+      { keepActive: true }
+    );
   });
 });
 
@@ -222,12 +252,23 @@ describe('thread navigation in the reading pane', () => {
     await vi.waitFor(() =>
       expect(mocks.open).toHaveBeenLastCalledWith(
         { id: 'c', fallbackName: 'c' },
-        { replace: true }
+        { replace: true, keepActive: true }
       )
     );
     expect(mocks.focus).toHaveBeenLastCalledWith('row:c', {
       reason: 'programmatic',
     });
+  });
+
+  it('steps with keepActive, so its split keeps its keys if another split shows the thread', async () => {
+    const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
+    navigation.previous();
+    await vi.waitFor(() =>
+      expect(mocks.open).toHaveBeenLastCalledWith(
+        { id: 'a', fallbackName: 'a' },
+        expect.objectContaining({ keepActive: true })
+      )
+    );
   });
 
   it('returns the pane and the cursor to the thread an Undo of its done restores', async () => {

@@ -26,6 +26,8 @@ const state = vi.hoisted(() => ({
   navigate: vi.fn(() => Promise.resolve()),
   canTakeBookings: true,
   connectCalendar: vi.fn(() => Promise.resolve()),
+  date: new Date(2026, 9, 20),
+  showWeekends: true,
 }));
 vi.mock('@app/lib/split-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@app/lib/split-router')>()),
@@ -95,7 +97,7 @@ vi.mock('@core/mobile/isTouchDevice', () => ({
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => state.touch }));
 vi.mock('@app/features/calendar/context/calendar-navigation-context', () => ({
   useCalendarNavigation: () => ({
-    navigationDate: () => new Date(2026, 9, 20),
+    navigationDate: () => state.date,
     previousPeriod: state.previous,
     nextPeriod: state.next,
     navigateToToday: state.today,
@@ -105,7 +107,15 @@ vi.mock('@app/features/calendar/context/calendar-navigation-context', () => ({
   }),
 }));
 vi.mock('@app/features/calendar/components/CalendarViewContext', () => ({
-  useCalendarView: () => ({ displaySettings: { periodView: 'timeGridWeek' } }),
+  useCalendarView: () => ({
+    displaySettings: {
+      periodView: 'timeGridWeek',
+      weekStartsOn: 0,
+      get showWeekends() {
+        return state.showWeekends;
+      },
+    },
+  }),
 }));
 vi.mock('@app/features/calendar/hooks/use-calendar-hotkeys', () => ({
   useCalendarHotkeys: () => {},
@@ -122,7 +132,9 @@ vi.mock('@core/signal/create-label-collapse', () => ({
   createLabelCollapse: () => () => false,
 }));
 vi.mock('../views/mobile/month-drawer', () => ({
-  MonthDrawer: () => <button>Choose month</button>,
+  MonthDrawer: (props: { month: Date }) => (
+    <button data-month={props.month.toDateString()}>Choose month</button>
+  ),
 }));
 vi.mock('@app/features/calendar/components/PeriodSelector', () => ({
   PeriodSelector: () => <button>Choose calendar view</button>,
@@ -177,6 +189,8 @@ afterEach(() => {
   state.searchEnabled = true;
   state.canTakeBookings = true;
   state.width = () => 1200;
+  state.date = new Date(2026, 9, 20);
+  state.showWeekends = true;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   document.documentElement.removeAttribute('data-touch-device');
@@ -344,6 +358,33 @@ describe('calendar headers', () => {
 
     fireEvent.blur(search);
     expect(search.getAttribute('data-expanded')).toBe('false');
+  });
+
+  it('titles a week by the days it shows when its hidden Sunday is in the month before', () => {
+    vi.stubGlobal('scrollTo', vi.fn());
+    state.date = new Date(2025, 10, 30);
+    state.showWeekends = false;
+    render(() => <Header presentation="workspace" />);
+    expect(screen.getByRole('heading', { name: 'December 2025' })).toBeTruthy();
+
+    cleanup();
+    state.touch = true;
+    render(() => <Header presentation="workspace" />);
+    expect(
+      screen
+        .getByRole('button', { name: 'Choose month' })
+        .getAttribute('data-month')
+    ).toBe(new Date(2025, 11, 1).toDateString());
+  });
+
+  it('lands a chosen month whose 1st is a hidden Saturday on a week that shows it', async () => {
+    vi.stubGlobal('scrollTo', vi.fn());
+    state.date = new Date(2026, 6, 1);
+    state.showWeekends = false;
+    render(() => <Header presentation="workspace" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose month' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'August 2026' }));
+    expect(state.navigateToDate).toHaveBeenCalledWith(new Date(2026, 7, 3));
   });
 
   it('renders the touch month island with navigation and search', () => {

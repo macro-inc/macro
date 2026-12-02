@@ -17,7 +17,14 @@ import {
 } from '@solidjs/testing-library';
 import { CombinedError } from '@urql/core';
 import { okAsync } from 'neverthrow';
-import { type Accessor, createSignal, onMount, Show } from 'solid-js';
+import {
+  type Accessor,
+  createComputed,
+  createRoot,
+  createSignal,
+  onMount,
+  Show,
+} from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mergeCommandPeople } from '../contact-items';
 import { MobileSearchInput } from './MobileSearchInput';
@@ -52,6 +59,8 @@ const mocks = vi.hoisted(() => ({
   loadingEntities: (() => false) as Accessor<boolean>,
   refreshError: (() => false) as Accessor<boolean>,
   fullTextError: (() => undefined) as Accessor<Error | undefined>,
+  // The name results' query, as their own computations read it.
+  entitySearchQuery: undefined as Accessor<string> | undefined,
   fullTextWaits: (() => undefined) as Accessor<SearchWait | undefined>,
   active: (() => true) as Accessor<boolean>,
   setActive: (_active: boolean) => {},
@@ -194,24 +203,27 @@ vi.mock(
   })
 );
 vi.mock('../queries/entity-search', () => ({
-  useEntitySearch: (query: () => string, category: () => string) => ({
-    items: () => {
-      mocks.entitySearch.push({ query: query(), category: category() });
-      return mocks.items();
-    },
-    rankItems: (items: QuickAccessItem[]) => items,
-    isLoadingEntities: () => mocks.loadingEntities(),
-    isSearchingEntities: () => false,
-    isSettling: () => mocks.loadingEntities(),
-    hasError: () => mocks.refreshError(),
-    hasAuthoritativeError: () => false,
-    pagination: {
-      windowKey: () => undefined,
-      hasMore: () => mocks.hasMore,
-      isLoadingMore: () => mocks.loadingMore,
-      loadMore: mocks.loadMore,
-    },
-  }),
+  useEntitySearch: (query: () => string, category: () => string) => {
+    mocks.entitySearchQuery = query;
+    return {
+      items: () => {
+        mocks.entitySearch.push({ query: query(), category: category() });
+        return mocks.items();
+      },
+      rankItems: (items: QuickAccessItem[]) => items,
+      isLoadingEntities: () => mocks.loadingEntities(),
+      isSearchingEntities: () => false,
+      isSettling: () => mocks.loadingEntities(),
+      hasError: () => mocks.refreshError(),
+      hasAuthoritativeError: () => false,
+      pagination: {
+        windowKey: () => undefined,
+        hasMore: () => mocks.hasMore,
+        isLoadingMore: () => mocks.loadingMore,
+        loadMore: mocks.loadMore,
+      },
+    };
+  },
 }));
 vi.mock('../queries/mobile-full-text-search', () => {
   const results = () => ({
@@ -1474,4 +1486,24 @@ it('says a search waits for a word in place of no results, as the Search view do
   expect(
     screen.getByText('Finish the filter, or add a word to search for.')
   ).toBeTruthy();
+});
+
+it("keeps the name results' query readable in the update that ends them", () => {
+  render(() => <MobileSearchResults />);
+  SearchState.setQuery('teo');
+  const query = mocks.entitySearchQuery;
+  expect(query?.()).toBe('teo');
+  // Operators beside a word list as full text, which ends the name results;
+  // their computations can still read the query in that update.
+  let read: unknown;
+  const stop = createRoot((dispose) => {
+    createComputed(() => {
+      if (SearchState.query() === 'assignee:me teo') read = query?.();
+    });
+    return dispose;
+  });
+  expect(() => SearchState.setQuery('assignee:me teo')).not.toThrow();
+  stop();
+  expect(mocks.fullText).toHaveBeenCalled();
+  expect(read).toBe('teo');
 });
