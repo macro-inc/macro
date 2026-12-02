@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, team_id, host_id, size AS \"size: ComputerSize\", vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, name,\n                   purchase_key, created_by, extra_items, provision_traceparent, expires_at, created_at, agent_user_id\n            FROM computer_reservation WHERE created_at <= $1 ORDER BY created_at LIMIT $2\n            ",
+  "query": "\n            SELECT id, team_id, host_id, vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, name,\n                   purchase_key, created_by, extra_items, provision_traceparent, expires_at, created_at, agent_user_id\n            FROM computer_reservation\n            WHERE purchase_key = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -20,99 +20,81 @@
       },
       {
         "ordinal": 3,
-        "name": "size: ComputerSize",
-        "type_info": {
-          "Custom": {
-            "name": "computer_size",
-            "kind": {
-              "Enum": [
-                "standard",
-                "large",
-                "xl"
-              ]
-            }
-          }
-        }
-      },
-      {
-        "ordinal": 4,
         "name": "vcpus",
         "type_info": "Int4"
       },
       {
-        "ordinal": 5,
+        "ordinal": 4,
         "name": "memory_gib",
         "type_info": "Int4"
       },
       {
-        "ordinal": 6,
+        "ordinal": 5,
         "name": "disk_gib",
         "type_info": "Int4"
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "catalog_entry",
         "type_info": "Text"
       },
       {
-        "ordinal": 8,
+        "ordinal": 7,
         "name": "price_id",
         "type_info": "Text"
       },
       {
-        "ordinal": 9,
+        "ordinal": 8,
         "name": "comp_reason",
         "type_info": "Text"
       },
       {
-        "ordinal": 10,
+        "ordinal": 9,
         "name": "name",
         "type_info": "Text"
       },
       {
-        "ordinal": 11,
+        "ordinal": 10,
         "name": "purchase_key",
         "type_info": "Text"
       },
       {
-        "ordinal": 12,
+        "ordinal": 11,
         "name": "created_by",
         "type_info": "Text"
       },
       {
-        "ordinal": 13,
+        "ordinal": 12,
         "name": "extra_items",
         "type_info": "Jsonb"
       },
       {
-        "ordinal": 14,
+        "ordinal": 13,
         "name": "provision_traceparent",
         "type_info": "Text"
       },
       {
-        "ordinal": 15,
+        "ordinal": 14,
         "name": "expires_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 16,
+        "ordinal": 15,
         "name": "created_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 17,
+        "ordinal": 16,
         "name": "agent_user_id",
         "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
-        "Timestamptz",
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
-      false,
       false,
       false,
       false,
@@ -132,5 +114,5 @@
       true
     ]
   },
-  "hash": "013135609e97e530f5bfa0730db45353b5695f6946c5bf0751aed52556d53f58"
+  "hash": "b1a9e7c547dfa70a90437a9ace54764f5b762bd78b3b3fe231a705fbd8c39505"
 }

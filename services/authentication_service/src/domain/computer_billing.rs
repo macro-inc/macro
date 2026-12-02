@@ -1,57 +1,29 @@
 //! Macro computers billed as items on the team subscription: their prices,
 //! and the port that keeps purchased computers in step with what Stripe bills.
 
-use hosted_runtimes::domain::{models::BillingInterval, size::ComputerSize};
+use hosted_runtimes::domain::models::BillingInterval;
 
-/// One size's price per billing interval; `None` when not sold at it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IntervalPrices {
-    pub monthly: Option<stripe::PriceId>,
-    pub yearly: Option<stripe::PriceId>,
-}
-
-impl IntervalPrices {
-    fn price_id(&self, interval: BillingInterval) -> Option<&stripe::PriceId> {
-        match interval {
-            BillingInterval::Month => self.monthly.as_ref(),
-            BillingInterval::Year => self.yearly.as_ref(),
-        }
-    }
-}
-
-/// The Stripe prices computers are billed at. Not seat plans: seat
-/// accounting ignores these prices.
+/// The Stripe prices a computer is billed at, one per billing interval;
+/// `None` when not sold at it. Not seat plans: seat accounting ignores these
+/// prices. Computers bought at an earlier size keep the price saved on them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComputerPrices {
-    pub standard: IntervalPrices,
-    pub large: IntervalPrices,
-    pub xl: IntervalPrices,
+    pub monthly: Option<stripe::PriceId>,
+    pub yearly: Option<stripe::PriceId>,
 }
 
 impl ComputerPrices {
     /// Whether this deployment has no computer billing prices configured.
     pub fn is_empty(&self) -> bool {
-        ComputerSize::ALL.into_iter().all(|size| {
-            let prices = self.of(size);
-            prices.monthly.is_none() && prices.yearly.is_none()
-        })
+        self.monthly.is_none() && self.yearly.is_none()
     }
 
-    fn of(&self, size: ComputerSize) -> &IntervalPrices {
-        match size {
-            ComputerSize::Standard => &self.standard,
-            ComputerSize::Large => &self.large,
-            ComputerSize::Xl => &self.xl,
+    /// The price a computer bills at on an `interval` subscription.
+    pub fn price_id(&self, interval: BillingInterval) -> Option<&stripe::PriceId> {
+        match interval {
+            BillingInterval::Month => self.monthly.as_ref(),
+            BillingInterval::Year => self.yearly.as_ref(),
         }
-    }
-
-    /// The price one `size` computer bills at on an `interval` subscription.
-    pub fn price_id(
-        &self,
-        size: ComputerSize,
-        interval: BillingInterval,
-    ) -> Option<&stripe::PriceId> {
-        self.of(size).price_id(interval)
     }
 }
 

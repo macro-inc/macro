@@ -353,7 +353,8 @@ where
         self.record_usage(host, &memory.guests, memory.report.reported_at)
             .await;
 
-        let limits = capacity.agent_limits(crate::domain::image::sold_home_disk_gib());
+        let held_disk_gib = self.repo.held_disk_gib().await.map_err(internal)?;
+        let limits = capacity.agent_limits(crate::domain::image::sold_home_disk_gib(held_disk_gib));
         if let HostLimitsState::Enforced(current) = &memory.limits
             && current.as_ref() != Some(&limits)
         {

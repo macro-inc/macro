@@ -1,31 +1,14 @@
-//! The explicit computer size catalog. Hosts count capacity in units.
+//! The one computer every purchase buys. Hosts count capacity in units.
 
 use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
 
-/// A size a team can buy.
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    strum::AsRefStr,
-    strum::EnumString,
-    strum::EnumIter,
-)]
+/// Deprecated: the sizes sold before there was one computer. Only the team
+/// agents API still names one; it goes when that does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
-#[cfg_attr(
-    feature = "outbound",
-    sqlx(type_name = "computer_size", rename_all = "snake_case")
-)]
 #[serde(rename_all = "snake_case")]
-#[strum(serialize_all = "snake_case")]
 pub enum ComputerSize {
     /// Standard resource tier.
     Standard,
@@ -79,22 +62,18 @@ impl ComputerResources {
 pub struct CatalogEntry {
     /// Stable resource identity.
     pub id: CatalogEntryId,
-    /// Purchased catalog size.
-    pub size: ComputerSize,
     /// Resource limits saved at purchase.
     pub resources: ComputerResources,
 }
 
-/// One tier as sold, every quantity written out rather than derived. The
+/// The computer as sold, every quantity written out rather than derived. The
 /// root and `/home` disks and the capacity units must agree with what the
 /// fleet derives from a recorded purchase ([`ComputerResources::units`],
-/// [`crate::domain::image::data_disk_gib`]); the size tests check that.
+/// [`crate::domain::image::data_disk_gib`]); the spec tests check that.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SizeSpec {
+pub struct ComputerSpec {
     /// Versioned catalog identity recorded at purchase.
     pub id: CatalogEntryId,
-    /// The tier.
-    pub size: ComputerSize,
     /// Virtual CPU count.
     pub vcpus: Vcpus,
     /// Memory in GiB.
@@ -103,42 +82,22 @@ pub struct SizeSpec {
     pub root_disk_gib: DiskGib,
     /// `/home` data disk in GiB: survives image updates.
     pub home_disk_gib: DiskGib,
-    /// Host capacity units one computer of this tier holds.
+    /// Host capacity units one computer holds.
     pub units: u32,
 }
 
-/// The tiers offered for new purchases; existing rows retain their snapshot.
-pub const SIZE_SPECS: [SizeSpec; 3] = [
-    SizeSpec {
-        id: CatalogEntryId::from_static("standard@2026-11"),
-        size: ComputerSize::Standard,
-        vcpus: Vcpus::new(4),
-        memory_gib: MemoryGib::new(8),
-        root_disk_gib: DiskGib::new(32),
-        home_disk_gib: DiskGib::new(68),
-        units: 1,
-    },
-    SizeSpec {
-        id: CatalogEntryId::from_static("large@2026-11"),
-        size: ComputerSize::Large,
-        vcpus: Vcpus::new(8),
-        memory_gib: MemoryGib::new(16),
-        root_disk_gib: DiskGib::new(32),
-        home_disk_gib: DiskGib::new(168),
-        units: 2,
-    },
-    SizeSpec {
-        id: CatalogEntryId::from_static("xl@2026-11"),
-        size: ComputerSize::Xl,
-        vcpus: Vcpus::new(16),
-        memory_gib: MemoryGib::new(32),
-        root_disk_gib: DiskGib::new(32),
-        home_disk_gib: DiskGib::new(368),
-        units: 4,
-    },
-];
+/// The computer every new purchase buys. Computers bought before keep the
+/// resources and catalog entry saved on their row.
+pub const COMPUTER_SPEC: ComputerSpec = ComputerSpec {
+    id: CatalogEntryId::from_static("standard@2026-11"),
+    vcpus: Vcpus::new(4),
+    memory_gib: MemoryGib::new(8),
+    root_disk_gib: DiskGib::new(32),
+    home_disk_gib: DiskGib::new(68),
+    units: 1,
+};
 
-impl SizeSpec {
+impl ComputerSpec {
     /// The resources a purchase records: the disk quota is root plus `/home`.
     pub const fn resources(&self) -> ComputerResources {
         ComputerResources {
@@ -148,24 +107,13 @@ impl SizeSpec {
         }
     }
 
-    /// The purchase offer for this tier.
+    /// The purchase offer for this computer.
     pub fn catalog_entry(&self) -> CatalogEntry {
         CatalogEntry {
             id: self.id.clone(),
-            size: self.size,
             resources: self.resources(),
         }
     }
-}
-
-/// The catalog offered for new purchases, from [`SIZE_SPECS`].
-pub fn current_catalog() -> Vec<CatalogEntry> {
-    SIZE_SPECS.iter().map(SizeSpec::catalog_entry).collect()
-}
-
-impl ComputerSize {
-    /// All supported computer sizes in catalog order.
-    pub const ALL: [ComputerSize; 3] = [Self::Standard, Self::Large, Self::Xl];
 }
 
 #[cfg(test)]

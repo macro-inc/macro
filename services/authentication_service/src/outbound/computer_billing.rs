@@ -11,7 +11,6 @@ use hosted_runtimes::domain::{
     },
     ports::{Billing, BillingError, ChargeStatus, ComputerRepo, ItemCharge},
     service::{Clock, ComputerService, SubscriptionObserved},
-    size::ComputerSize,
 };
 use teams::domain::{
     model::{
@@ -28,7 +27,7 @@ use crate::domain::computer_billing::{ComputerBillingObserver, ComputerPrices};
 mod test;
 
 /// [`Billing`] on the team subscription: one item per computer, at a price
-/// of its own copied from the size's price at the subscription's interval.
+/// of its own copied from the computer price at the subscription's interval.
 #[derive(Clone)]
 pub struct TeamComputerBilling<Teams> {
     teams: Teams,
@@ -57,16 +56,15 @@ impl<Teams: TeamSubscriptionItems> TeamComputerBilling<Teams> {
         }
     }
 
-    /// The size's price at the subscription's interval.
+    /// The computer price at the subscription's interval.
     fn computer_price(
         &self,
-        size: ComputerSize,
         terms: &SubscriptionTerms,
     ) -> Result<(stripe::PriceId, BillingInterval), BillingError> {
         let interval = Self::interval(terms)?;
         let price_id = self
             .prices
-            .price_id(size, interval)
+            .price_id(interval)
             .ok_or(BillingError::IntervalNotSold(interval))?;
         Ok((price_id.clone(), interval))
     }
@@ -78,14 +76,13 @@ impl<Teams: TeamSubscriptionItems> Billing for TeamComputerBilling<Teams> {
     }
 
     #[tracing::instrument(skip(self), err)]
-    async fn quote(&self, team_id: Uuid, size: ComputerSize) -> Result<Quote, BillingError> {
+    async fn quote(&self, team_id: Uuid) -> Result<Quote, BillingError> {
         if self.prices.is_empty() {
             return Err(BillingError::NotAvailable);
         }
-        let (price_id, interval) = self.computer_price(size, &self.terms(team_id).await?)?;
+        let (price_id, interval) = self.computer_price(&self.terms(team_id).await?)?;
         let price = self.teams.price(&price_id).await.map_err(billing_error)?;
         Ok(Quote {
-            size,
             price_id,
             amount: price.amount,
             currency: price.currency,
@@ -93,11 +90,10 @@ impl<Teams: TeamSubscriptionItems> Billing for TeamComputerBilling<Teams> {
         })
     }
 
-    #[tracing::instrument(skip(self, billing), fields(sizes = sizes.len()), err)]
+    #[tracing::instrument(skip(self, billing), err)]
     async fn purchase_terms(
         &self,
         team_id: Uuid,
-        sizes: &[ComputerSize],
         billing: &PurchaseBilling,
     ) -> Result<PurchaseTerms, BillingError> {
         if self.prices.is_empty() {
@@ -113,53 +109,41 @@ impl<Teams: TeamSubscriptionItems> Billing for TeamComputerBilling<Teams> {
         {
             return Err(BillingError::TeamOnTrial);
         }
-        let mut quotes = Vec::with_capacity(sizes.len());
-        for &size in sizes {
-            let (price_id, interval) = self.computer_price(size, &payment.terms)?;
-            let price = self.teams.price(&price_id).await.map_err(billing_error)?;
-            quotes.push(Quote {
-                size,
-                price_id,
-                amount: price.amount,
-                currency: price.currency,
-                interval,
-            });
-        }
+        let (price_id, interval) = self.computer_price(&payment.terms)?;
+        let price = self.teams.price(&price_id).await.map_err(billing_error)?;
+        let quote = Quote {
+            price_id,
+            amount: price.amount,
+            currency: price.currency,
+            interval,
+        };
         let due_today = match billing {
             PurchaseBilling::Stripe => {
-                let prices: Vec<stripe::PriceId> =
-                    quotes.iter().map(|quote| quote.price_id.clone()).collect();
                 let charges = self
                     .teams
-                    .preview_item_prorations(&team_id, &prices)
+                    .preview_item_prorations(&team_id, std::slice::from_ref(&quote.price_id))
                     .await
                     .map_err(billing_error)?;
-                if charges.len() != prices.len()
-                    || charges
-                        .iter()
-                        .zip(&prices)
-                        .any(|(charge, price_id)| &charge.price_id != price_id)
-                {
+                let [charge] = charges.as_slice() else {
                     return Err(BillingError::Provider(rootcause::report!(
-                        "the invoice preview answered other prices than asked"
+                        "the invoice preview answered {} prices for one",
+                        charges.len()
+                    )));
+                };
+                if charge.price_id != quote.price_id {
+                    return Err(BillingError::Provider(rootcause::report!(
+                        "the invoice preview answered another price than asked"
                     )));
                 }
-                // Each purchase alone: the credit is applied to its invoice
-                // before the card is charged.
-                charges
-                    .into_iter()
-                    .map(|charge| (charge.amount - payment.credit).max(0))
-                    .collect()
+                // The credit is applied to the purchase's invoice before the
+                // card is charged.
+                (charge.amount - payment.credit).max(0)
             }
             // Nothing is invoiced for a computer the team doesn't pay for.
-            PurchaseBilling::Comped { .. } => vec![0; quotes.len()],
+            PurchaseBilling::Comped { .. } => 0,
         };
         Ok(PurchaseTerms {
-            quotes: quotes
-                .into_iter()
-                .zip(due_today)
-                .map(|(quote, due_today)| PurchaseQuote { quote, due_today })
-                .collect(),
+            quote: PurchaseQuote { quote, due_today },
             renews_at: payment.terms.current_period_end,
             card: match billing {
                 PurchaseBilling::Stripe => payment.card.map(|card| PaymentCard {
@@ -173,11 +157,7 @@ impl<Teams: TeamSubscriptionItems> Billing for TeamComputerBilling<Teams> {
     }
 
     #[tracing::instrument(skip(self), err)]
-    async fn purchase_price(
-        &self,
-        team_id: Uuid,
-        size: ComputerSize,
-    ) -> Result<stripe::PriceId, BillingError> {
+    async fn purchase_price(&self, team_id: Uuid) -> Result<stripe::PriceId, BillingError> {
         if self.prices.is_empty() {
             return Err(BillingError::NotAvailable);
         }
@@ -185,7 +165,7 @@ impl<Teams: TeamSubscriptionItems> Billing for TeamComputerBilling<Teams> {
         if terms.trialing {
             return Err(BillingError::TeamOnTrial);
         }
-        Ok(self.computer_price(size, &terms)?.0)
+        Ok(self.computer_price(&terms)?.0)
     }
 
     #[tracing::instrument(skip(self, extra_items), fields(extra_items = extra_items.len()), err)]

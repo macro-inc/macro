@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, team_id, host_id, size AS \"size: ComputerSize\", vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, name,\n                   purchase_key, created_by, extra_items, provision_traceparent, expires_at, created_at, agent_user_id\n            FROM computer_reservation\n            WHERE purchase_key = $1\n            ",
+  "query": "\n            SELECT id, team_id, host_id, name, vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, state, harness_id, created_by,\n                   created_at, enrolled_at, enrollment_generation, setup_completed_at, default_agent_id, image, hibernated_at\n            FROM hosted_runtime\n            WHERE id = $1\n            FOR UPDATE\n            ",
   "describe": {
     "columns": [
       {
@@ -20,19 +20,8 @@
       },
       {
         "ordinal": 3,
-        "name": "size: ComputerSize",
-        "type_info": {
-          "Custom": {
-            "name": "computer_size",
-            "kind": {
-              "Enum": [
-                "standard",
-                "large",
-                "xl"
-              ]
-            }
-          }
-        }
+        "name": "name",
+        "type_info": "Text"
       },
       {
         "ordinal": 4,
@@ -66,13 +55,13 @@
       },
       {
         "ordinal": 10,
-        "name": "name",
-        "type_info": "Text"
+        "name": "state",
+        "type_info": "Jsonb"
       },
       {
         "ordinal": 11,
-        "name": "purchase_key",
-        "type_info": "Text"
+        "name": "harness_id",
+        "type_info": "Uuid"
       },
       {
         "ordinal": 12,
@@ -81,33 +70,43 @@
       },
       {
         "ordinal": 13,
-        "name": "extra_items",
-        "type_info": "Jsonb"
-      },
-      {
-        "ordinal": 14,
-        "name": "provision_traceparent",
-        "type_info": "Text"
-      },
-      {
-        "ordinal": 15,
-        "name": "expires_at",
-        "type_info": "Timestamptz"
-      },
-      {
-        "ordinal": 16,
         "name": "created_at",
         "type_info": "Timestamptz"
       },
       {
+        "ordinal": 14,
+        "name": "enrolled_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 15,
+        "name": "enrollment_generation",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 16,
+        "name": "setup_completed_at",
+        "type_info": "Timestamptz"
+      },
+      {
         "ordinal": 17,
-        "name": "agent_user_id",
+        "name": "default_agent_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 18,
+        "name": "image",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 19,
+        "name": "hibernated_at",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -122,14 +121,16 @@
       true,
       true,
       false,
-      false,
+      true,
       false,
       false,
       true,
       false,
-      false,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "e6de8995b9dda707c6d2c2fa5f538257783db13209413000a3e9000688950581"
+  "hash": "013dd12bff1ad3700b10a8149c353b585d748e4328cca5e211d9756729cf7aef"
 }

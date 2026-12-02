@@ -733,12 +733,12 @@ or queued effects. The operator refreshes its heartbeat at startup and every
 60-second reconcile pass. PostHog `enable-macro-computers` is the product
 rollout gate. Absent attachment is not a feature switch.
 
-Configure all six
-`STRIPE_COMPUTER_{STANDARD,LARGE,XL}_{MONTHLY,YEARLY}_PRICE_ID` values or none;
-partial groups and malformed IDs fail startup and Doppler validation even without
-a fleet. Preserve configured prices when detaching a fleet: billing cleanup and
+Configure both `STRIPE_COMPUTER_{MONTHLY,YEARLY}_PRICE_ID` values or neither
+(each falls back to its deprecated `STRIPE_COMPUTER_STANDARD_*` name for one
+release); a lone price and malformed IDs fail startup and Doppler validation
+even without a fleet. Preserve configured prices when detaching a fleet: billing cleanup and
 reconciliation still need them. Pure catalog/spec access does not require prices
-or attachment. No size or interval receives a fallback price. Local Doppler supplies test-mode prices.
+or attachment. No interval receives a fallback price. Local Doppler supplies test-mode prices.
 `--no-doppler` supplies explicit
 placeholder price IDs for startup only; replace them with real test prices
 before buying a computer.

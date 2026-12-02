@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::models::{CardBrand, PaymentCard, PurchaseOffers, PurchaseSizeOffer};
+use crate::domain::models::{CardBrand, PaymentCard, PurchaseOffer};
 
 struct TeamCompPolicy;
 
@@ -23,7 +23,7 @@ fn visa() -> PaymentCard {
 }
 
 #[tokio::test]
-async fn purchase_offers_say_what_each_size_charges_today_from_one_billing_read() {
+async fn the_purchase_offer_says_what_the_computer_charges_today_from_one_billing_read() {
     let service = ComputerService::new(
         FakeRepo {
             sold_units: 12,
@@ -39,32 +39,26 @@ async fn purchase_offers_say_what_each_size_charges_today_from_one_billing_read(
     )
     .with_rollout(rollout::enabled_rollout());
 
-    let purchase_offers = service.purchase_offers(TEAM, admin()).await.unwrap();
+    let purchase_offer = service.purchase_offer(TEAM, admin()).await.unwrap();
 
     assert_eq!(
         *service.billing.calls.lock().unwrap(),
         vec!["purchase_terms"]
     );
-    let offers = service.offers(TEAM, admin()).await.unwrap();
+    let offer = service.offer_for(TEAM, admin()).await.unwrap();
     assert_eq!(
-        purchase_offers,
-        PurchaseOffers {
-            sizes: offers
-                .into_iter()
-                .map(|offer| PurchaseSizeOffer {
-                    due_today: offer.quote.amount / 3,
-                    offer,
-                })
-                .collect(),
+        purchase_offer,
+        PurchaseOffer {
+            due_today: offer.quote.amount / 3,
+            offer,
             renews_at: DateTime::from_timestamp(1_802_678_400, 0).unwrap(),
             card: Some(visa()),
         }
     );
-    assert_eq!(purchase_offers.sizes.len(), 3);
 }
 
 #[tokio::test]
-async fn comped_purchase_offers_charge_nothing_today_or_later() {
+async fn a_comped_purchase_offer_charges_nothing_today_or_later() {
     let service = ComputerService::new(
         FakeRepo {
             sold_units: 9,
@@ -81,17 +75,14 @@ async fn comped_purchase_offers_charge_nothing_today_or_later() {
     .with_comp_policy(TeamCompPolicy)
     .with_rollout(rollout::enabled_rollout());
 
-    let offers = service.purchase_offers(TEAM, admin()).await.unwrap();
+    let offer = service.purchase_offer(TEAM, admin()).await.unwrap();
 
-    assert!(!offers.sizes.is_empty());
-    for size in &offers.sizes {
-        assert_eq!((size.offer.quote.amount, size.due_today), (0, 0));
-    }
-    assert_eq!(offers.card, None);
+    assert_eq!((offer.offer.quote.amount, offer.due_today), (0, 0));
+    assert_eq!(offer.card, None);
 }
 
 #[tokio::test]
-async fn purchase_offers_keep_the_offers_fields_and_add_their_own() {
+async fn the_purchase_offer_keeps_the_offers_fields_and_adds_its_own() {
     let service = ComputerService::new(
         FakeRepo {
             sold_units: 9,
@@ -107,23 +98,18 @@ async fn purchase_offers_keep_the_offers_fields_and_add_their_own() {
     )
     .with_rollout(rollout::enabled_rollout());
 
-    let offers = service.offers(TEAM, admin()).await.unwrap();
-    let purchase_offers = service.purchase_offers(TEAM, admin()).await.unwrap();
+    let offer = service.offer_for(TEAM, admin()).await.unwrap();
+    let purchase_offer = service.purchase_offer(TEAM, admin()).await.unwrap();
 
-    let mut size = serde_json::to_value(&offers[0]).unwrap();
-    size["dueToday"] = serde_json::json!(666);
-    assert_eq!(
-        serde_json::to_value(&purchase_offers).unwrap(),
-        serde_json::json!({
-            "sizes": [size],
-            "renewsAt": "2027-02-15T08:00:00Z",
-            "card": { "brand": "visa", "last4": "4242" },
-        })
-    );
+    let mut expected = serde_json::to_value(&offer).unwrap();
+    expected["dueToday"] = serde_json::json!(666);
+    expected["renewsAt"] = serde_json::json!("2027-02-15T08:00:00Z");
+    expected["card"] = serde_json::json!({ "brand": "visa", "last4": "4242" });
+    assert_eq!(serde_json::to_value(&purchase_offer).unwrap(), expected);
 }
 
 #[tokio::test]
-async fn purchase_offers_refuse_what_offers_refuse() {
+async fn the_purchase_offer_refuses_what_the_offer_refuses() {
     let service = ComputerService::new(
         FakeRepo {
             sold_units: 9,
@@ -139,7 +125,7 @@ async fn purchase_offers_refuse_what_offers_refuse() {
     .with_rollout(rollout::enabled_rollout());
 
     assert!(matches!(
-        service.purchase_offers(TEAM, admin()).await,
+        service.purchase_offer(TEAM, admin()).await,
         Err(ComputerError::Billing(BillingError::NoSubscription))
     ));
 }
