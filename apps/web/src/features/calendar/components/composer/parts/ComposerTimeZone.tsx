@@ -5,6 +5,7 @@ import { createMemo, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { useCalendarTimeZoneSettingFlag } from '../../../hooks/use-calendar-ui-flag';
 import { composerTimeZoneLabel } from '../../../primitives/composer-time-zone';
+import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 
 export function ComposerTimeZone(
   props: { ghost?: boolean; size?: 'sm' | 'md' } = {}
@@ -33,6 +34,7 @@ export function ComposerTimeZone(
         }}
         size={props.size}
         portalScope="local"
+        onPointerDownOutside={closeMenuWithoutCreatingEvent}
       />
     </Show>
   );
