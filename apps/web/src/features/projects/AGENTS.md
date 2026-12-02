@@ -45,6 +45,8 @@ Task projects are initiatives, not legacy Drive folders. `projects.tsx` composes
 - Use PickerSheet for touch Add existing tasks, with search and actions pinned around a filling list; use accent InlineCheckbox rows, eligible-selection counts, stable selection order, 16px group gaps, and no dividers.
 - Capture read-only property-cell clicks as project navigation before inert property triggers swallow the event; leave editable cells to their property editors.
 
+- Project detail and references follow their own Initiative Soup patches and reread their extra edges. ProjectSoup also follows Initiative updates so newly visible projects can enter the list. A client without the Soup stream uses activity to keep these reads current.
+
 ## Checks
 
 Run from `apps/web`:

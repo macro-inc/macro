@@ -94,6 +94,15 @@ pub trait SoupRealtimePublisher: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), Report>> + Send;
 }
 
+/// Resolves the initiative a task's progress currently contributes to.
+pub trait TaskInitiativeLookup: Send + Sync {
+    /// The task's initiative, if any.
+    fn initiative_of(
+        &self,
+        task_id: &str,
+    ) -> impl Future<Output = Result<Option<String>, Report>> + Send;
+}
+
 /// Finds session entities whose displayed PR metadata depends on a pull request.
 pub trait PullRequestSessions: Send + Sync + 'static {
     /// Return linked sessions; recipients must still be resolved using each session's access.

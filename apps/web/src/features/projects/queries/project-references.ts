@@ -81,7 +81,9 @@ export function createProjectReferencesQuery(
   registerProjectRevalidation(
     currentClient,
     () => Boolean(projectId()),
-    () => query.refetch({ requestPolicy: 'network-only' })
+    () => query.refetch({ requestPolicy: 'network-only' }),
+    ({ updated, deleted }) =>
+      updated.has(projectId()) || deleted.has(projectId())
   );
   return {
     // Cached rows stay on screen through a failed refresh.

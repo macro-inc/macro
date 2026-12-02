@@ -253,6 +253,35 @@ pub struct JournalEntry {
     pub columns: Vec<ColumnTouch>,
 }
 
+/// Find the projects named on either side of a changed cell. Only cells
+/// the journal names as touched are compared; the before image also holds
+/// untouched values used to build undo operations.
+pub(crate) fn changed_project_references(entries: &[JournalEntry]) -> Vec<uuid::Uuid> {
+    fn initiatives(value: Option<&CellValue>) -> BTreeSet<uuid::Uuid> {
+        let Some(CellValue::Entities(refs)) = value else {
+            return BTreeSet::new();
+        };
+        refs.iter()
+            .filter(|reference| reference.entity_type == models_databases::EntityKind::Initiative)
+            .filter_map(|reference| reference.entity_id.parse().ok())
+            .collect()
+    }
+
+    let mut projects = BTreeSet::new();
+    for entry in entries {
+        for row in &entry.rows {
+            let before = entry.inverse.before.row(row.row);
+            let after = entry.inverse.after.row(row.row);
+            for column in &row.columns {
+                let before = initiatives(before.and_then(|cells| cells.get(column)));
+                let after = initiatives(after.and_then(|cells| cells.get(column)));
+                projects.extend(before.symmetric_difference(&after).copied());
+            }
+        }
+    }
+    projects.into_iter().collect()
+}
+
 /// Who made a batch, as the journal records it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct JournalActor {

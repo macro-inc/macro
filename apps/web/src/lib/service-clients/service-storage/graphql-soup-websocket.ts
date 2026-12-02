@@ -12,6 +12,7 @@ import {
   disposeChannelNotificationRefresh,
 } from '../../queries/channel/notification-refresh';
 import { revalidateCallListsForSoupUpdates } from '../../queries/soup/graphql/call-list-revalidation';
+import { refreshInitiativePatchReaders } from '../../queries/soup/graphql/initiative-patch-revalidation';
 import {
   revalidateMailAttachmentListsForSoupUpdates,
   revalidateMailListsAfterMissedUpdates,
@@ -589,6 +590,10 @@ export function createGraphqlSoupSubscriptionsLifecycle(
                 .soupUpdates;
               const metadata = normalizedCacheResultMetadata(result);
               fireAndForget(
+                refreshInitiativePatchReaders(client, patches),
+                'graphql-soup-subscriptions'
+              );
+              fireAndForget(
                 revalidateCallListsForSoupUpdates(patches),
                 'graphql-soup-subscriptions'
               );
@@ -649,11 +654,23 @@ export function createGraphqlSoupSubscriptionsLifecycle(
         return () => subscription.unsubscribe();
       });
       markLive();
-      if (resubscribed && soupUpdatesActive) channelHandler.reconnect();
+      if (resubscribed && soupUpdatesActive) {
+        channelHandler.reconnect();
+        fireAndForget(
+          refreshInitiativePatchReaders(client, null),
+          'graphql-soup-subscriptions'
+        );
+      }
     },
     connected: () => {
       signaledFailure = false;
       activity?.reconnect();
+      if (currentClient && soupUpdatesActive) {
+        fireAndForget(
+          refreshInitiativePatchReaders(currentClient, null),
+          'graphql-soup-subscriptions'
+        );
+      }
       channels?.reconnect();
       markLive();
     },

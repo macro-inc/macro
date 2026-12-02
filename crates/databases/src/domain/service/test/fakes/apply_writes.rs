@@ -707,6 +707,7 @@ pub(super) fn apply_in_world(
         table_versions.insert(table_id, table.version);
     }
     let entries = crate::domain::journal::entries(writes, &before, &inserted, &table_versions);
+    let project_reference_changes = crate::domain::journal::changed_project_references(&entries);
     let mut changes = Vec::new();
     for entry in entries {
         let id = ChangeId(i64::try_from(world.journal.len()).unwrap() + 1);
@@ -725,6 +726,7 @@ pub(super) fn apply_in_world(
         inserted,
         table_versions,
         changes,
+        project_reference_changes,
     })
 }
 

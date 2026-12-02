@@ -85,7 +85,8 @@ impl ActivitySource for DatabaseTopicEvent {
                 metadata.database_id,
             ),
             // Appearance history commits with the owning entity write.
-            DatabaseTopicEvent::AppearanceChanged { .. } => Ingest::Ignore,
+            DatabaseTopicEvent::AppearanceChanged { .. }
+            | DatabaseTopicEvent::ProjectReferencesChanged { .. } => Ingest::Ignore,
             DatabaseTopicEvent::Purged(metadata) => Ingest::Purge(vec![(
                 EntityType::Database,
                 metadata.database_id.to_string(),

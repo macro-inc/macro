@@ -207,3 +207,92 @@ async fn no_op_lifecycle_calls_publish_nothing() {
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["event_type"], "database.restored");
 }
+
+#[tokio::test]
+async fn database_and_pipeline_cell_writes_publish_old_and_new_projects() {
+    use crate::domain::storage::DatabaseStorageService;
+    use models_databases::{EntityKind, EntityRef};
+
+    let first = Uuid::from_u128(41);
+    let second = Uuid::from_u128(42);
+    for pipeline_storage in [false, true] {
+        let seeded = seeded().await;
+        let column = ColumnId::new();
+        let setup = DatabaseOp::Column {
+            table: seeded.table_id,
+            column,
+            change: ColumnChange::Create {
+                definition: NewColumn::New {
+                    name: "Projects".into(),
+                    kind: ColumnKind::Entity {
+                        target: EntityKind::Initiative,
+                        multi: false,
+                    },
+                    options: vec![],
+                    infer_type: false,
+                },
+                after: None,
+            },
+        };
+        for (value, expected) in [
+            (Some(first), vec![first]),
+            (Some(second), vec![first, second]),
+            (Some(second), vec![]),
+            (None, vec![second]),
+        ] {
+            let cells = DatabaseOp::Rows {
+                table: seeded.table_id,
+                change: RowsChange::Update {
+                    changes: RowChanges::Uniform {
+                        rows: vec![seeded.row_id],
+                        cells: vec![CellWrite {
+                            column,
+                            value: value.map_or(CellValue::Clear, |id| {
+                                CellValue::Entities(vec![EntityRef {
+                                    entity_type: EntityKind::Initiative,
+                                    entity_id: id.to_string(),
+                                }])
+                            }),
+                        }],
+                    },
+                },
+            };
+            let ops = if value == Some(first) {
+                vec![setup.clone(), cells]
+            } else {
+                vec![cells]
+            };
+            seeded.world.lock().unwrap().broker_events.clear();
+            if pipeline_storage {
+                seeded
+                    .service
+                    .apply_storage_ops(seeded.database_id, viewer(OWNER), OpBatch::from(ops))
+                    .await
+                    .unwrap();
+            } else {
+                seeded
+                    .service
+                    .apply_ops(
+                        receipt::<EditAccessLevel>(seeded.database_id, OWNER, AccessLevel::Owner),
+                        viewer(OWNER),
+                        OpBatch::from(ops),
+                    )
+                    .await
+                    .unwrap();
+            }
+
+            let world = seeded.world.lock().unwrap();
+            let changed: Vec<_> = world
+                .broker_events
+                .iter()
+                .filter(|event| event["event_type"] == "database.project_references_changed")
+                .map(|event| event["metadata"]["initiative_ids"].clone())
+                .collect();
+            if expected.is_empty() {
+                assert!(changed.is_empty());
+            } else {
+                assert_eq!(changed, [serde_json::json!(expected)]);
+            }
+        }
+    }
+}

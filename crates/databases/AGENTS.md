@@ -34,7 +34,9 @@ service with Axum, agent-tool and Postgres adapters.
   It starts from the references (`pg_databases_repo/references.rs`, through
   `idx_ep_database_row_references_gin`) and checks a grant only on the
   databases that hold a match; CRM pipelines have no `database_entities` row
-  and are read by `crm` instead.
+  and are read by `crm` instead. App and pipeline cell writes compare the
+  committed journal's touched cells and publish `database.project_references_changed`
+  for projects whose references changed.
 
 ## Scope
 

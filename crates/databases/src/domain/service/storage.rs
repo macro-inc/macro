@@ -381,6 +381,7 @@ where
             if matches!(outcome, WritesOutcome::SchemaMoved(_)) {
                 continue;
             }
+            self.publish_project_reference_changes(id, &outcome);
             return planner.finish(&entries, &batch, &writes, outcome);
         }
         Err(DatabaseError::VersionConflict)

@@ -2434,6 +2434,10 @@ async fn run_server() -> anyhow::Result<()> {
         let entity_access_service = entity_access_service.as_ref().clone();
         let macro_event_broker = macro_event_broker.clone();
         let cancellation_token = consumer_cancellation_token.clone();
+        let task_projects =
+            soup_realtime::outbound::task_initiatives::SystemPropertyTaskInitiativeLookup(
+                system_properties_service.as_ref().clone(),
+            );
         async move {
             let mut consecutive_failures = 0_u32;
             loop {
@@ -2452,6 +2456,7 @@ async fn run_server() -> anyhow::Result<()> {
                         &soup_realtime::outbound::agent_sessions::AgentSessionPullRequestLookup(
                             session_repo.clone(),
                         ),
+                        &task_projects,
                         cancellation_token.cancelled(),
                     )
                     .await;

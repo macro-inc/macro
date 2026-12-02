@@ -484,6 +484,7 @@ where
             inserted,
             table_versions,
             changes,
+            project_reference_changes: crate::domain::journal::changed_project_references(&entries),
         })
     }
 

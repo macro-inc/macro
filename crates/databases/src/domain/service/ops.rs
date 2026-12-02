@@ -134,6 +134,7 @@ where
         if let WritesOutcome::SchemaMoved(_) = outcome {
             return Ok(None);
         }
+        self.publish_project_reference_changes(database_id, &outcome);
         let committed = applied(outcome, ops, &planner.related)?;
 
         let mut changes: Vec<(DatabaseId, TableId, TableVersion)> = committed
@@ -566,6 +567,7 @@ fn applied(
             inserted,
             table_versions,
             changes,
+            ..
         } => Ok(Committed {
             inserted,
             table_versions,

@@ -794,6 +794,8 @@ pub enum WritesOutcome {
         table_versions: HashMap<TableId, TableVersion>,
         /// The journal's change for each table version the batch produced.
         changes: Vec<CommittedChange>,
+        /// Initiatives whose referencing cells changed in this write.
+        project_reference_changes: Vec<Uuid>,
     },
     /// A table whose schema the batch changes moved after the batch was
     /// planned: planned again, it is planned against what is there now.
