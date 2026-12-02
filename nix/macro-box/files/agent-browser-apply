@@ -1,9 +1,11 @@
-# `agent-browser-apply <agent.env> <switch> <network.json> <failed>`: run as
+# `agent-browser-apply <agent.env> <switch> <network.json> <failed> <fallback>`: run as
 # root when agent.env changes or the lease asks for a switch (<switch>):
 # reads the browser network again and restarts the browser with it (the
 # pending mark, the read, the browser and the lease). Without an agent the
-# setting, a recorded failure and the forwarder's config go first, so the
-# browser runs as plain Chromium.
+# setting, a recorded failure, the fallback marker and the forwarder's
+# config go first, so the browser runs as plain Chromium. With one, a
+# fallback marker stays: the lease removes it when it tries residential
+# again.
 #
 # The lease's request is claimed before the restart and removed only once
 # the restart succeeded; a restart that fails puts it back after
@@ -15,6 +17,7 @@ credentials=$1
 switch=$2
 network=$3
 failed=$4
+fallback=$5
 runtime=$(dirname "$network")
 
 : "${SWITCH_RETRY_SECONDS:?}"
@@ -27,7 +30,7 @@ if [[ -e $switch || -L $switch ]]; then
 fi
 
 if [[ ! -e $credentials ]]; then
-  rm -f "$network" "$failed" "$runtime/browser-forwarder.json" "$runtime/browser-forwarder-ready"
+  rm -f "$network" "$failed" "$fallback" "$runtime/browser-forwarder.json" "$runtime/browser-forwarder-ready"
 fi
 
 if systemctl restart macro-agent-browser-pending.service macro-agent-browser-network.service \

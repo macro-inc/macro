@@ -1,40 +1,36 @@
 # `agent-browser-check <agent.env> <network.json> <verdict>`: run as root,
 # outside the sandbox, before the agent's browser starts
-# (`ExecStartPre=+`). With an agent (<agent.env> exists), the browser starts
-# only on a setting `agent-browser-network` wrote: <network.json> must be a
-# regular file, not a link, owned by macro, with a known `mode`; otherwise
-# the start fails, never falls back to direct. Without an agent there is
-# nothing to apply. The answer goes to <verdict> (`agent` or `none`, root's,
-# where the sandbox can't write) for `agent-browser`, which never decides on
-# its own that there is no agent.
+# (`ExecStartPre=+`). Without an agent (<agent.env> absent) there is
+# nothing to apply: `none`. With one, `agent` only for a setting
+# `agent-browser-network` wrote: <network.json> a regular file, not a link,
+# owned by macro, `residential` or `direct`; anything else (missing,
+# linked, someone else's, pending, invalid) is `unreachable`, which the
+# launcher browses directly on without reading the file. It never refuses:
+# the browser always starts. The answer goes to <verdict> (root's, where
+# the sandbox can't write) for `agent-browser`, which never decides on its
+# own that there is no agent.
 credentials=$1
 network=$2
 verdict=$3
 
 rm -f "$verdict"
 
-refuse() {
-  echo "the agent's browser network setting is $1; not starting the browser" >&2
-  exit 1
-}
-
-if [[ ! -e $credentials ]]; then
-  decision=none
-else
-  if [[ -L $network || ! -f $network ]]; then
-    refuse "missing or not a regular file"
+decision=none
+if [[ -e $credentials ]]; then
+  decision=unreachable
+  if [[ -f $network && ! -L $network && $(stat -c %U "$network") == macro ]]; then
+    # Read once, with a bound and never through a link (dd's nofollow):
+    # whatever the agent swapped in meanwhile, root only learns its mode,
+    # and never prints it.
+    mode=$(timeout 5 dd if="$network" iflag=nofollow bs=65536 count=1 status=none 2>/dev/null |
+      timeout 5 jq -r '.mode' 2>/dev/null) || mode=
+    case $mode in
+      residential | direct) decision=agent ;;
+    esac
   fi
-  if [[ $(stat -c %U "$network") != macro ]]; then
-    refuse "not macro's"
+  if [[ $decision == unreachable ]]; then
+    echo "the agent's browser network setting is missing, pending or invalid; it browses directly" >&2
   fi
-  # Read once, with a bound: whatever the agent swapped in meanwhile, root
-  # only learns its mode, and never prints it.
-  mode=$(timeout 5 jq -r '.mode' <"$network" 2>/dev/null) || mode=
-  case $mode in
-    pending | residential | direct) ;;
-    *) refuse "invalid" ;;
-  esac
-  decision=agent
 fi
 
 # Readable by the launcher (macro): the unit's UMask (0077) applies here too.

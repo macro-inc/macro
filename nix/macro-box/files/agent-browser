@@ -1,33 +1,42 @@
-# `agent-browser <verdict> <network.json> <failed> <forwarder port> <direct page> <chromium> <args...>`:
+# `agent-browser <verdict> <network.json> <failed> <fallback> <forwarder port> <direct pages> <chromium> <args...>`:
 # the agent's Chromium, started as its browser network says
 # (`agent-browser-network` writes the file; `agent-browser-check`, as root,
-# writes <verdict> just before).
+# writes <verdict> just before). It always starts: whenever residential
+# isn't working, it browses directly.
 #
 # - Verdict `none`: no agent on this computer, so nothing to apply; Chromium
-#   as given. Any other verdict but `agent`, or none at all: refuse.
-# - With an agent, a missing, linked or unreadable setting refuses, as does
-#   `pending` (not known yet); systemd retries.
-# - `direct`: Macro has no residential IP free for the agent: Chromium with
-#   no proxy, in `en-US` and the computer's own time zone, its first tab
-#   <direct page>, which says so on the agent's screen.
+#   as given.
+# - Verdict `unreachable` (root found no setting it could use), or none at
+#   all, or a setting that is pending or invalid here: direct, Macro
+#   unreachable.
+# - `direct`: Macro's `noResidentialIp`, or `unreachable` when the read
+#   couldn't get an answer.
+# - `residential` on a lease <fallback> names: direct, for the marker's
+#   reason, until the lease removes it.
 # - `residential`: gost on 127.0.0.1:<port>, chained to the leased proxy
 #   with its credentials (in a 0600 config file, never argv, removed when
 #   it stops); a probe through it to Macro's gateway must pass before
 #   Chromium starts, with the proxy, Macro's hosts bypassed, no QUIC, no
 #   WebRTC UDP outside the proxy, and the country's time zone and locale. A
-#   probe that fails, or a forwarder that dies, records the proxy and its
-#   lease generation in <failed> for `agent-browser-lease` to report, and
-#   fails the unit: a dead forwarder is an error, never direct browsing.
+#   probe that fails records the lease in <failed> (for the lease to report
+#   to Macro) and <fallback>, and browses directly. A forwarder that dies
+#   under Chromium records the same and ends the unit; systemd starts it
+#   again, direct.
 #
-# The journal gets fixed failure categories (files/agent-browser-curl),
-# never curl's or gost's words, which name hosts. Bash for `probe`
-# (files/agent-browser-probe).
+# Direct is Chromium with no proxy, in `en-US` and the computer's own time
+# zone, its first tab <direct pages>/<reason>.html, which says why on the
+# agent's screen. Each fallback is one journal line, `browser network:
+# direct fallback reason=<reason> failure=<category>`, with fixed words
+# only, never curl's or gost's (they name hosts). Bash for `probe`
+# (files/agent-browser-probe) and the marker (files/agent-browser-fallback).
 verdict_file=$1
 network=$2
 failed=$3
-port=$4
-direct_page=$5
-shift 5
+fallback=$4
+port=$5
+pages=$6
+shift 6
+chromium=("$@")
 
 runtime=$(dirname "$network")
 config=$runtime/browser-forwarder.json
@@ -36,14 +45,22 @@ config=$runtime/browser-forwarder.json
 ready=$runtime/browser-forwarder-ready
 rm -f "$config" "$ready"
 
+# `direct <reason> <failure>`: Chromium with no proxy, its first tab saying
+# why. Never returns.
+direct() {
+  if [[ $1 == noResidentialIp ]]; then
+    echo "browser network: direct (no residential IP)"
+  else
+    echo "browser network: direct fallback reason=$1 failure=$(known_failure "$2")"
+  fi
+  exec "${chromium[@]}" --lang=en-US --accept-lang=en-US,en "file://$pages/$1.html"
+}
+
 verdict=$(cat "$verdict_file" 2>/dev/null) || verdict=
 case $verdict in
-  none) exec "$@" ;;
+  none) exec "${chromium[@]}" ;;
   agent) ;;
-  *)
-    echo "the browser network check left no verdict; not starting the browser" >&2
-    exit 1
-    ;;
+  *) direct unreachable setting ;;
 esac
 
 setting=
@@ -53,24 +70,34 @@ fi
 mode=$(jq -r '.mode' <<<"$setting" 2>/dev/null) || mode=
 case $mode in
   direct)
-    echo "browser network: direct (no residential IP)"
-    exec "$@" --lang=en-US --accept-lang=en-US,en "file://$direct_page"
+    if [[ $(jq -r '.reason' <<<"$setting") == unreachable ]]; then
+      direct unreachable "$(jq -r '.failure' <<<"$setting")"
+    fi
+    direct noResidentialIp
     ;;
   residential) ;;
-  pending)
-    echo "the agent's browser network isn't known yet (Macro unreachable?); not starting the browser" >&2
-    exit 1
-    ;;
-  *)
-    echo "the agent's browser network setting is missing or invalid; not starting the browser" >&2
-    exit 1
-    ;;
+  *) direct unreachable setting ;;
 esac
 
-# `record_failure`: the proxy this browser runs on, for the lease to report.
-record_failure() {
-  (umask 077 && jq -c '{proxyId, generation}' <<<"$setting" >"$failed.partial")
-  mv -f "$failed.partial" "$failed"
+lease=$(jq -c 'select((.proxyId | type) == "string" and (.generation | type) == "number")
+  | {proxyId, generation}' <<<"$setting" 2>/dev/null) || lease=
+if [[ -z $lease ]]; then
+  direct unreachable setting
+fi
+if [[ $(lease_in "$fallback") == "$lease" ]]; then
+  reason=$(marked_reason "$fallback")
+  direct "${reason:-unreachable}" "$(jq -r '.failure' "$fallback" 2>/dev/null)"
+fi
+
+# `fall_back <reason> <failure>`: marks this lease direct for <reason>, and
+# records it for the lease to report unless the forwarder never listened
+# (that says nothing about the proxy).
+fall_back() {
+  if [[ $2 != forwarder ]]; then
+    write_json "$failed" "$(jq -c --arg reason "$1" '{proxyId, generation, reason: $reason}' <<<"$setting")"
+  fi
+  write_json "$fallback" "$(jq -c --arg reason "$1" --arg failure "$2" \
+    '{proxyId, generation, reason: $reason, failure: $failure}' <<<"$setting")"
 }
 
 country=$(jq -r '.country' <<<"$setting")
@@ -112,12 +139,16 @@ trap 'kill "$forwarder" ${browser:+"$browser"} 2>/dev/null || true; rm -f "$conf
 # https page would be. Any answer from the gateway passes; no tunnel fails.
 if ! probe "$port" "$(jq -r '.probeUrl' <<<"$setting")" 20 \
   --retry 5 --retry-delay 1 --retry-connrefused --retry-all-errors; then
-  echo "browser network: residential ($country) can't reach the proxy pool: $probe_failure" >&2
-  # A forwarder that never listened says nothing about the proxy.
-  if [[ $probe_failure != forwarder ]]; then
-    record_failure
+  reason=probeFailed
+  if [[ $probe_failure == forwarder ]]; then
+    reason=forwarderExited
   fi
-  exit 1
+  fall_back "$reason" "$probe_failure"
+  trap - EXIT
+  kill "$forwarder" 2>/dev/null || true
+  wait "$forwarder" 2>/dev/null || true
+  rm -f "$config"
+  direct "$reason" "$probe_failure"
 fi
 echo "browser network: residential ($country), pool reachable"
 : >"$ready"
@@ -125,7 +156,7 @@ echo "browser network: residential ($country), pool reachable"
 time_zone=$(jq -r '.timeZone' <<<"$setting")
 locale=$(jq -r '.locale' <<<"$setting")
 bypass=$(jq -r '.bypass | join(";")' <<<"$setting")
-TZ=$time_zone LANGUAGE=${locale//-/_} "$@" \
+TZ=$time_zone LANGUAGE=${locale//-/_} "${chromium[@]}" \
   "--proxy-server=http://127.0.0.1:$port" \
   "--proxy-bypass-list=$bypass" \
   --disable-quic \
@@ -137,12 +168,13 @@ browser=$!
 status=0
 exited=
 wait -n -p exited "$forwarder" "$browser" || status=$?
+# 0 and 143 are a stop (systemd's SIGTERM), not a failure.
+if [[ $exited == "$forwarder" ]] && ((status != 0 && status != 143)); then
+  echo "browser network: the proxy forwarder exited; restarting the browser directly" >&2
+  fall_back forwarderExited exited
+  exit 1
+fi
 if [[ $exited == "$forwarder" ]]; then
-  echo "browser network: the proxy forwarder exited ($status); stopping the browser" >&2
-  # 0 and 143 are a stop (systemd's SIGTERM), not a failure.
-  if ((status != 0 && status != 143)); then
-    record_failure
-  fi
   exit 1
 fi
 exit "$status"

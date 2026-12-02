@@ -116,10 +116,13 @@ let
   };
   # How the agent's browser reaches the web (files/agent-browser-network):
   # read from Macro into browserNetwork before the browser starts, and again
-  # whenever agent.env changes.
+  # whenever agent.env changes or the lease asks for a switch.
   browserNetwork = "${desktopRuntime}/browser-network.json";
   # A residential probe that failed, for the lease to report (files/agent-browser).
   browserNetworkFailed = "${desktopRuntime}/browser-network-failed";
+  # The lease the browser runs direct on for a local reason, until the lease
+  # tries residential again (files/agent-browser-fallback).
+  browserNetworkFallback = "${desktopRuntime}/browser-network-fallback";
   # Where the agent's browser capability marks the browser busy
   # (packages/teammate, browser/busy.ts): the lease switches it from direct
   # to residential only when quiet.
@@ -133,23 +136,53 @@ let
   browserForwarderConfig = "${desktopRuntime}/browser-forwarder.json";
   # Present while the forwarder has passed its probe (files/agent-browser).
   browserForwarderReady = "${desktopRuntime}/browser-forwarder-ready";
-  # Root's check of the setting before the browser starts: `agent` or `none`
-  # (files/agent-browser-check), in /run, which the sandbox can't write.
+  # Root's check of the setting before the browser starts: `agent`,
+  # `unreachable` or `none` (files/agent-browser-check), in /run, which the
+  # sandbox can't write.
   browserNetworkVerdict = "/run/macro-agent-browser-verdict";
-  # The first tab of a direct browser, on the agent's screen.
-  browsingDirectlyPage = pkgs.writeText "browsing-directly.html" ''
-    <!doctype html>
-    <meta charset="utf-8">
-    <title>Browsing directly: no residential IP free</title>
-    <body style="font: 20px sans-serif; margin: 3em">
-    <h1>Browsing directly</h1>
-    <p>No residential IP is free for this agent, so its browser reaches the
-    web from this computer's own address. It moves to a residential IP when
-    one is free.</p>
-    </body>
-  '';
+  # The first tab of a direct browser, on the agent's screen, one per
+  # reason (files/agent-browser).
+  browsingDirectlyPages = pkgs.linkFarm "browsing-directly" (
+    lib.mapAttrsToList
+      (reason: page: {
+        name = "${reason}.html";
+        path = pkgs.writeText "browsing-directly-${reason}.html" ''
+          <!doctype html>
+          <meta charset="utf-8">
+          <title>Browsing directly: ${page.why}</title>
+          <body style="font: 20px sans-serif; margin: 3em">
+          <h1>Browsing directly</h1>
+          <p>${page.text} So this agent's browser reaches the web from this
+          computer's own address. ${page.next}</p>
+          </body>
+        '';
+      })
+      {
+        noResidentialIp = {
+          why = "no residential IP free";
+          text = "No residential IP is free for this agent.";
+          next = "It moves to a residential IP when one is free.";
+        };
+        unreachable = {
+          why = "Macro unreachable";
+          text = "This computer couldn't reach Macro to learn the browser's network.";
+          next = "It moves to a residential IP once Macro answers.";
+        };
+        probeFailed = {
+          why = "the residential proxy failed";
+          text = "The agent's residential proxy didn't answer.";
+          next = "It tries a residential IP again shortly.";
+        };
+        forwarderExited = {
+          why = "the proxy forwarder stopped";
+          text = "The local forwarder to the agent's residential proxy stopped.";
+          next = "It tries a residential IP again shortly.";
+        };
+      }
+  );
   browserCurl = builtins.readFile ./files/agent-browser-curl;
   browserProbe = browserCurl + builtins.readFile ./files/agent-browser-probe;
+  browserFallback = builtins.readFile ./files/agent-browser-fallback;
   checkBrowserNetwork = pkgs.writeShellApplication {
     name = "agent-browser-check";
     runtimeInputs = [
@@ -177,6 +210,7 @@ let
     text =
       builtins.readFile ./files/agent-env-setting
       + browserCurl
+      + browserFallback
       + builtins.readFile ./files/agent-browser-network;
   };
   startBrowser = pkgs.writeShellApplication {
@@ -187,7 +221,7 @@ let
       pkgs.gost
       pkgs.jq
     ];
-    text = browserProbe + builtins.readFile ./files/agent-browser;
+    text = browserProbe + browserFallback + builtins.readFile ./files/agent-browser;
   };
   keepBrowserLease = pkgs.writeShellApplication {
     name = "agent-browser-lease";
@@ -201,6 +235,7 @@ let
     text =
       builtins.readFile ./files/agent-env-setting
       + browserProbe
+      + browserFallback
       + builtins.readFile ./files/agent-browser-lease;
   };
   agentStopped = pkgs.writeShellApplication {
@@ -754,7 +789,7 @@ in
           ExecStartPre = [
             waitForDisplay
             # As root, outside the sandbox: with an agent, only a setting
-            # the read wrote starts the browser.
+            # the read wrote is used; anything else browses directly.
             "+${lib.getExe checkBrowserNetwork} ${agentEnvironment} ${browserNetwork} ${browserNetworkVerdict}"
           ];
           ExecStart = lib.concatStringsSep " " [
@@ -762,8 +797,9 @@ in
             browserNetworkVerdict
             browserNetwork
             browserNetworkFailed
+            browserNetworkFallback
             (toString browserForwarderPort)
-            browsingDirectlyPage
+            browsingDirectlyPages
             (lib.getExe pkgs.chromium)
             "--user-data-dir=${browserProfile}"
             "--remote-debugging-address=127.0.0.1"
@@ -780,9 +816,8 @@ in
         }
         {
           bindsTo = [ "macro-agent-display.service" ];
-          # Skipped without an agent, which satisfies it; failed, the browser
-          # doesn't start.
-          requires = [ "macro-agent-browser-pending.service" ];
+          # Wanted, not required: the browser always starts, directly when
+          # the setting isn't usable.
           after = [
             "macro-agent-display.service"
             "macro-agent-openbox.service"
@@ -794,20 +829,23 @@ in
           wants = [
             "macro-agent-bus.service"
             "macro-agent-sound.service"
+            "macro-agent-browser-pending.service"
             "macro-agent-browser-network.service"
             "macro-agent-browser-lease.service"
           ];
         };
     # The browser network, read with the agent's key before the browser
     # starts. Without agent.env there is no agent, so nothing to read (the
-    # condition skips it and the browser runs plain). A failed read leaves
-    # it `pending` and retries; the browser refuses to start meanwhile.
+    # condition skips it and the browser runs plain). A failed read writes
+    # `direct` (Macro unreachable) and succeeds: the browser starts
+    # directly, and the lease reads again once Macro answers.
     # Before any read, without the agent's credential (so it can't fail on
     # it), as the agent's user in its sandbox (so nothing it plants in
-    # /run/macro-agent can redirect the write): with an agent the setting is
-    # `pending` until a read replaces it, so a failed read keeps the browser
-    # down; root's check refuses a missing or linked file (files/
-    # agent-browser-check). The browser requires it.
+    # /run/macro-agent can redirect the write; a link where it stages the
+    # file is removed first): with an agent the setting is `pending` until a
+    # read replaces it, so a read that can't even start (its credential
+    # fails) leaves no earlier setting behind, and the browser browses
+    # directly (files/agent-browser-check).
     systemd.services.macro-agent-browser-pending = {
       description = "Mark the agent teammate's browser network unknown until read";
       wantedBy = [ "multi-user.target" ];
@@ -824,6 +862,7 @@ in
         Restart = "no";
         ExecStart = pkgs.writeShellScript "macro-agent-browser-pending" ''
           set -eu
+          ${lib.getExe' pkgs.coreutils "rm"} -f ${browserNetwork}.partial
           printf '{"mode":"pending"}\n' > ${browserNetwork}.partial
           exec ${lib.getExe' pkgs.coreutils "mv"} -f ${browserNetwork}.partial ${browserNetwork}
         '';
@@ -847,14 +886,9 @@ in
         Type = "oneshot";
         RemainAfterExit = true;
         LoadCredential = "agent.env:${agentEnvironment}";
-        # A failed read leaves `pending` in place (never removed here).
         ExecStart = "${lib.getExe readBrowserNetwork} %d/agent.env ${browserNetwork}";
-        Restart = "on-failure";
-        # 78: agent.env lacks what the read needs; only a new one helps.
-        RestartPreventExitStatus = 78;
-        RestartSec = 5;
-        RestartSteps = 5;
-        RestartMaxDelaySec = 60;
+        # Not retried here: the lease reads again once Macro answers.
+        Restart = "no";
       };
     };
     # The lease on the agent's residential proxy, renewed with its key while
@@ -879,7 +913,9 @@ in
         DIRECT_SECONDS = "60";
         # Macro releases an unrenewed lease after 15 minutes.
         LEASE_EXPIRY_SECONDS = "600";
-        UNKNOWN_SECONDS = "180";
+        # How long the browser stays direct after its proxy failed before
+        # it tries residential again, at a quiet point.
+        RESIDENTIAL_RETRY_SECONDS = "600";
         BUSY_POLL_SECONDS = "10";
         BUSY_STALE_SECONDS = "120";
         BUSY_LIMIT_SECONDS = "1800";
@@ -895,6 +931,7 @@ in
           "%d/agent.env"
           browserNetwork
           browserNetworkFailed
+          browserNetworkFallback
           browserBusy
           browserNetworkSwitch
           (toString browserForwarderPort)
@@ -937,6 +974,7 @@ in
           browserNetworkSwitch
           browserNetwork
           browserNetworkFailed
+          browserNetworkFallback
         ];
       };
     };
