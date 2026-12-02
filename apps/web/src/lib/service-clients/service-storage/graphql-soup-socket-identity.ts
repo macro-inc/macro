@@ -39,6 +39,11 @@ type Checking = {
   account: string | undefined;
   /** Whether the check's timeout runs: not while a login hides the account. */
   timed: boolean;
+  /**
+   * The socket could not answer while a login hid the account: asked again
+   * once the account is reported, instead of releasing what it held.
+   */
+  unanswered?: boolean;
   held: HeldDelivery[];
   abort: AbortController;
   span: Span;
@@ -93,6 +98,7 @@ export function createGraphqlSoupSocketIdentityGate({
   queryViewer,
   terminate,
   reportedAccount: initialAccount,
+  replacing: initiallyReplacing = false,
   hashAccount,
   timeoutMs = SOCKET_IDENTITY_TIMEOUT_MS,
 }: {
@@ -107,6 +113,8 @@ export function createGraphqlSoupSocketIdentityGate({
   terminate: () => void;
   /** The signed-in account the session already reported, if any. */
   reportedAccount?: string;
+  /** Whether a login is already replacing the session. */
+  replacing?: boolean;
   /**
    * An opaque stand-in for the signed-in account, recorded on the check's
    * span: the Macro user id can contain an email address.
@@ -124,7 +132,7 @@ export function createGraphqlSoupSocketIdentityGate({
    * the open socket may still be the previous account's, and its check waits
    * for the new account however long the login takes.
    */
-  let replacing = false;
+  let replacing = initiallyReplacing;
 
   const run = (deliver: HeldDelivery, release?: DeliverySpan) => {
     try {
@@ -212,6 +220,12 @@ export function createGraphqlSoupSocketIdentityGate({
         signedInUserId(check.abort.signal),
       ]);
     } catch {
+      // During a login, a failure would release what a socket that may be
+      // the previous account's held: wait for the account and ask again.
+      if (state === check && !check.timed) {
+        check.unanswered = true;
+        return;
+      }
       finish(check, 'failed');
       return;
     }
@@ -292,14 +306,21 @@ export function createGraphqlSoupSocketIdentityGate({
         // A check that started before the account was known is waiting for
         // it and compares with this one: let it finish rather than ask the
         // socket again.
-        if (state.account === undefined && account !== undefined) {
+        if (
+          state.account === undefined &&
+          account !== undefined &&
+          !state.unanswered
+        ) {
           state.account = account;
           if (!state.timed) startTimer(state);
           return;
         }
         // The same socket is checked again, so what it already held waits
         // for the new verdict instead of being released.
-        state.span.setAttr('websocket.identity.outcome', 'account_changed');
+        state.span.setAttr(
+          'websocket.identity.outcome',
+          state.unanswered ? 'unanswered' : 'account_changed'
+        );
         state.span.setAttr('websocket.identity.held', state.held.length);
         state.abort.abort();
         endSpan(state);

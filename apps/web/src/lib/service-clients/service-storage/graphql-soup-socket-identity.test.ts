@@ -420,6 +420,49 @@ describe('GraphQL websocket identity gate', () => {
     expect(terminate).toHaveBeenCalledTimes(1);
   });
 
+  it('asks again once the new account is known when the socket fails to answer during a login', async () => {
+    const { gate, answers, shown, notify, terminate, report } =
+      createSessionHarness();
+    report('macro|old@example.com');
+    gate.connected();
+    answers[0]?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+
+    report(undefined);
+    notify('during-login');
+    answers[1]?.reject(new Error('server error'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown).toEqual([]);
+    expect(notify('still-during-login')).toBe('held');
+
+    report('macro|new@example.com');
+    expect(answers).toHaveLength(3);
+    answers[2]?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(shown).toEqual([]);
+    expect(terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds without a timeout on a gate created while a login replaces the session', async () => {
+    const answers: ViewerAnswer[] = [];
+    const shown: string[] = [];
+    const gate = createGraphqlSoupSocketIdentityGate({
+      signedInUserId: () => new Promise(() => {}),
+      queryViewer: (signal) =>
+        new Promise((resolve, reject) => {
+          answers.push({ resolve, reject, signal });
+        }),
+      terminate: vi.fn(),
+      replacing: true,
+    });
+    gate.connected();
+    gate.deliver(() => shown.push('n1'));
+    answers[0]?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(SOCKET_IDENTITY_TIMEOUT_MS * 3);
+    expect(shown).toEqual([]);
+  });
+
   it('verifies a socket reopened for the new account before the session reads it', async () => {
     const { gate, answers, shown, notify, terminate, report } =
       createSessionHarness();

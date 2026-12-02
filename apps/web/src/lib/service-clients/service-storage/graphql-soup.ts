@@ -376,6 +376,7 @@ function createGraphqlSoupWebSocketClient(
     queryViewer: (signal) => querySocketViewer(client, signal),
     terminate: () => client.terminate(),
     reportedAccount: sessionAccount,
+    replacing: sessionAccountReplacing,
     hashAccount: (account) => contentHash(new TextEncoder().encode(account)),
   });
   accountGates.add(notificationGate);
@@ -610,6 +611,8 @@ export function graphqlSoupSessionActive(): boolean {
 let sessionAccount: string | undefined;
 // Identity checks waiting for the app to read who signed in.
 const sessionAccountWaiters = new Set<(accountId: string) => void>();
+// A login is replacing the session: the account was taken away, not unread.
+let sessionAccountReplacing = false;
 // The identity gates of this tab's live websockets, told when it changes.
 const accountGates = new Set<SocketIdentityGate>();
 
@@ -623,6 +626,9 @@ export function setGraphqlSoupSessionAccount(
   accountId: string | undefined
 ): void {
   // Set first: a check started here reads the new account at once.
+  if (accountId === undefined && sessionAccount !== undefined)
+    sessionAccountReplacing = true;
+  if (accountId !== undefined) sessionAccountReplacing = false;
   sessionAccount = accountId;
   if (accountId) {
     for (const wake of [...sessionAccountWaiters]) wake(accountId);
@@ -659,6 +665,7 @@ export function setGraphqlSoupSessionActive(active: boolean): void {
     // Flip first, or a reactive reader woken by the teardown rebuilds the client.
     setSessionActive(false);
     sessionAccount = undefined;
+    sessionAccountReplacing = false;
     disposeSessionClients();
     return;
   }
