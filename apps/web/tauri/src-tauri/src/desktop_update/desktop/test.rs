@@ -122,7 +122,13 @@ async fn check_again(
         .build(context)
         .unwrap();
     let store = Store::new(directory.to_path_buf(), pubkey.into());
-    let result = check(app.handle(), coordinator, &store, &Timing::start(CheckTrigger::Launch)).await;
+    let result = check(
+        app.handle(),
+        coordinator,
+        &store,
+        &Timing::start(CheckTrigger::Launch),
+    )
+    .await;
     let status = coordinator.state.lock().unwrap().status.clone();
     let reports = coordinator.reports.lock().unwrap().take();
     assert!(
@@ -551,15 +557,17 @@ fn a_launch_on_the_installed_update_offers_nothing_to_retry() {
 /// A wall clock that follows Tokio's paused clock, plus `asleep` once Tokio's
 /// clock passes `falls_asleep_after`: the time a computer spent asleep, which
 /// the monotonic clock never sees.
-fn wall_clock(
-    falls_asleep_after: Duration,
-    asleep: Duration,
-) -> impl Fn() -> SystemTime {
+fn wall_clock(falls_asleep_after: Duration, asleep: Duration) -> impl Fn() -> SystemTime {
     let start = tokio::time::Instant::now();
     let base = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
     move || {
         let awake = start.elapsed();
-        base + awake + if awake >= falls_asleep_after { asleep } else { Duration::ZERO }
+        base + awake
+            + if awake >= falls_asleep_after {
+                asleep
+            } else {
+                Duration::ZERO
+            }
     }
 }
 
@@ -580,7 +588,10 @@ async fn the_timer_checks_after_six_hours_awake() {
 async fn a_check_that_came_due_during_sleep_runs_within_a_minute_of_waking() {
     let coordinator = Coordinator::new(true, "1.0.0".into());
     // Ten minutes after the last check, the computer sleeps for seven hours.
-    let wall = wall_clock(Duration::from_secs(10 * 60), Duration::from_secs(7 * 60 * 60));
+    let wall = wall_clock(
+        Duration::from_secs(10 * 60),
+        Duration::from_secs(7 * 60 * 60),
+    );
     let due = wall() + CHECK_INTERVAL;
     let started = tokio::time::Instant::now();
     let trigger = wait_for_check(&coordinator, due, CheckTrigger::Timer, wall).await;
@@ -599,7 +610,10 @@ async fn a_short_sleep_leaves_the_check_on_its_timer() {
     // The time asleep counted, so the check ran an hour earlier in awake
     // time, but on its timer: it didn't come due during the sleep.
     assert_eq!(trigger, CheckTrigger::Timer);
-    assert_eq!(started.elapsed(), CHECK_INTERVAL - Duration::from_secs(60 * 60));
+    assert_eq!(
+        started.elapsed(),
+        CHECK_INTERVAL - Duration::from_secs(60 * 60)
+    );
 }
 
 #[tokio::test(start_paused = true)]
