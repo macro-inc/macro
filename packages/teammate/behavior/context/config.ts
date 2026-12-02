@@ -1,4 +1,5 @@
 import { type Caps, capsOf } from '../agent/budget.ts';
+import type { ModelChoice, Thinking } from '../agent/pi/models.ts';
 import type { Settings } from './settings.ts';
 
 /**
@@ -24,8 +25,10 @@ export type Config = {
   readonly settings: string;
   /** The home directory of the user the agent runs as. */
   readonly home: string;
-  /** The model every run of the agent is pinned to. */
-  readonly model: string;
+  /** The model every wake runs on. */
+  readonly model: ModelChoice;
+  /** How hard that model reasons on a wake. */
+  readonly thinking: Thinking;
   /** What one run, and one day of the owner's, may spend. */
   readonly budget: Caps;
   /** Who the agent is in Macro, and who its owner is: the one `agent.json` names while they are on the team, else the team's owner (`agent/authority.ts`). Only the owner's id gives orders. */
@@ -35,11 +38,16 @@ export type Config = {
   readonly identity: { readonly name: string; readonly email: string };
   /** The zone a wall-clock time means: the owner's day, not the machine's. */
   readonly timeZone: string;
-  /** Retention: days a per-run log is kept, and lines kept in a JSONL log or a channel's history. */
+  /**
+   * Retention: days a per-run log is kept, lines kept in a JSONL log or a
+   * channel's history, and days of detail (failures, wakes) kept before it
+   * is folded into the daily rollup.
+   */
   readonly keep: {
     readonly logDays: number;
     readonly logLines: number;
     readonly historyLines: number;
+    readonly detailDays: number;
   };
 };
 
@@ -79,6 +87,7 @@ export const config = ({
   settings: join(root, settingsFile),
   home,
   model: settings.model,
+  thinking: settings.thinking,
   budget: capsOf(settings),
   me: settings.me,
   get owner() {
@@ -86,5 +95,5 @@ export const config = ({
   },
   identity: { name: settings.name, email: settings.email },
   timeZone: settings.timeZone,
-  keep: { logDays: 30, logLines: 5000, historyLines: 1000 },
+  keep: { logDays: 30, logLines: 5000, historyLines: 1000, detailDays: 14 },
 });

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { textInstructions } from '../../capabilities/browser/fast/text.ts';
 import { weighPrompt } from '../../capabilities/calls/asks.ts';
 import {
   firstMessage,
@@ -10,6 +11,7 @@ import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
 import {
   lateLine,
   lateRequest,
+  stuckRequest,
   tickRequest,
 } from '../../capabilities/heartbeat/prompt.ts';
 import { starterPrinciples } from '../../capabilities/identity/principles.ts';
@@ -19,6 +21,7 @@ import {
   unknown,
 } from '../../capabilities/identity/prompt.ts';
 import { request } from '../../capabilities/later/index.ts';
+import { availablePrompt } from '../../capabilities/migrations/prompt.ts';
 import {
   appraisePrompt,
   reflectPrompt,
@@ -29,6 +32,8 @@ import {
   statusFacts,
   statusSystem,
 } from '../../capabilities/status/compose.ts';
+import { diagnosisRequest } from '../../capabilities/telemetry/diagnosis.ts';
+import { ourMessage } from '../../capabilities/telemetry/failures.ts';
 import { charter } from '../charter.ts';
 import { fill } from '../fill.ts';
 
@@ -109,6 +114,9 @@ test('wake requests', () => {
     'late line to the owner'
   );
   expect(
+    stuckRequest({ notes: 'state/memory/shared/notes.md' })
+  ).toMatchSnapshot('heartbeat stuck check');
+  expect(
     request(
       { task: 'Summarize the launch doc.', label: 'launch summary' },
       'later-1'
@@ -147,6 +155,64 @@ test('wake requests', () => {
   ];
   expect(decidedWake(resolved)).toMatchSnapshot('secrets decided, wake');
   expect(decidedNote(resolved)).toMatchSnapshot('secrets decided, note');
+  const migration = {
+    number: 2,
+    title: 'config/screen.json: rename "size" to "resolution"',
+    why: 'The runtime reads "resolution" from 0.3 on and ignores "size".',
+    ownerMessage:
+      'My runtime now calls my screen size "resolution".\nShall I rename the key? Nothing else changes.',
+    touches: ['config/screen.json'],
+    reversible: true,
+    path: '/runtime/.migrations/02',
+  };
+  expect(
+    availablePrompt({
+      pending: [
+        { ...migration, askOwner: true, askOwnerNow: true },
+        {
+          ...migration,
+          number: 3,
+          title: 'AGENT.md: reword "Calls"',
+          path: '/runtime/.migrations/03',
+          askOwner: true,
+          askedOwnerAt: '2026-11-30T10:00:00Z',
+          askOwnerNow: false,
+        },
+        {
+          ...migration,
+          number: 4,
+          title: 'state: move the call log',
+          reversible: false,
+          path: '/runtime/.migrations/04',
+          askOwner: false,
+          askOwnerNow: false,
+        },
+      ],
+    })
+  ).toMatchSnapshot('migrations available');
+  expect(
+    diagnosisRequest({
+      kind: 'script',
+      name: 'RunCapabilityScript',
+      version: 'own',
+      step: 'threw',
+      errorClass: 'threw',
+      ourMessage: ourMessage('script', 'threw'),
+      traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+      at: '2026-12-01T14:03:22Z',
+    })
+  ).toMatchSnapshot('diagnosis of a failed script');
+  expect(
+    diagnosisRequest({
+      kind: 'wake',
+      name: 'schedules',
+      version: '0.2.0',
+      step: 'wake',
+      errorClass: 'timed_out',
+      ourMessage: ourMessage('wake', 'timed_out'),
+      at: '2026-12-01T14:03:22Z',
+    })
+  ).toMatchSnapshot('diagnosis of a failure with no trace');
 });
 
 test('people card', () => {
@@ -264,6 +330,7 @@ test('side models', () => {
       'Ada'
     )
   ).toMatchSnapshot('reflect');
+  expect(textInstructions).toMatchSnapshot('browser field text');
 });
 
 /** A new teammate's `AGENT.md`: no standing instructions yet. */

@@ -6,10 +6,12 @@ use std::process::Output;
 use std::sync::Arc;
 
 use agent_git::client::AgentGitClient;
+use agent_git::domain::migrations::service::BrainMigrationService;
 use agent_git::domain::models::{GitProcessLimits, RepoLimits};
 use agent_git::domain::ports::{PushRateLimiter, RepoRepository};
 use agent_git::domain::service::{AgentGitAdapters, AgentGitServiceImpl};
 use agent_git::domain::template::WORKSPACE_TEMPLATE;
+use agent_git::inbound::http::migrations::IndexAfterPush;
 use agent_git::inbound::http::{AgentGitRouterState, agent_git_router, clone_token_router};
 use agent_git::outbound::bare_repo_store::BareRepoStore;
 use agent_git::outbound::git_http_backend::{GIT_REQUEST_DEADLINE, GitHttpBackend};
@@ -102,7 +104,7 @@ async fn start_server(pool: PgPool, storage_root: &Path, max_repo_size_bytes: u6
             )),
             limiter: PgPushRateLimiter::new(pool.clone(), 30),
             backend: GitHttpBackend::new(
-                directories,
+                directories.clone(),
                 tokio_util::task::TaskTracker::new(),
                 GIT_REQUEST_DEADLINE,
             ),
@@ -122,12 +124,21 @@ async fn start_server(pool: PgPool, storage_root: &Path, max_repo_size_bytes: u6
             default_user_id: None,
         },
         NoBotAuthorizer,
-        PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(pool)),
+        PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(pool.clone())),
     )));
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}", listener.local_addr().unwrap());
-    let state = AgentGitRouterState::new(Arc::new(service), authorization, base_url.clone());
+    let migrations = Arc::new(BrainMigrationService::new(
+        PgRepoRepository::new(pool.clone()),
+        BareRepoStore::new(directories),
+    ));
+    let state = AgentGitRouterState::new(
+        Arc::new(service),
+        authorization,
+        base_url.clone(),
+        Arc::new(IndexAfterPush(migrations)),
+    );
     let app: axum::Router = agent_git_router(state.clone()).merge(clone_token_router(state));
     tokio::spawn(async move { axum::serve(listener, app).await });
 
@@ -731,28 +742,18 @@ async fn indexed_status(pool: &PgPool, job_id: &str) -> Option<String> {
     None
 }
 
-fn job_digest(id: &str, status: &str) -> String {
-    serde_json::json!({
-        "version": 1,
-        "id": id,
-        "label": "sign up for Slack",
-        "request": "do it",
-        "status": status,
-        "queuedAt": "2026-12-01T12:00:00Z",
-        "updatedAt": "2026-12-01T12:01:00Z",
-        "attempts": 1,
-        "answers": [],
-        "reports": [{
-            "kind": "blocker", "text": "What email?", "at": "2026-12-01T12:01:00Z",
-            "delivery": { "status": "posted", "messageId": "m1" }
-        }],
-        "blocker": { "text": "What email?", "at": "2026-12-01T12:01:00Z" }
-    })
-    .to_string()
+fn job_file(id: &str, status: &str) -> String {
+    format!(
+        "---\nversion: 2\nid: {id}\nlabel: sign up for Slack\nstatus: {status}\n\
+         queued_at: 2026-12-01T12:00:00Z\nupdated_at: 2026-12-01T12:01:00Z\nattempts: 1\n\
+         blocker:\n  text: What email?\n  at: 2026-12-01T12:01:00Z\nanswers: []\nreports:\n\
+         \x20 - kind: blocker\n    at: 2026-12-01T12:01:00Z\n    delivery:\n      status: posted\n\
+         \x20     message_id: m1\n---\ndo it\n\n## Blocker · 2026-12-01T12:01:00Z\n\nWhat email?\n"
+    )
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_pushed_job_digest_is_indexed_for_the_dashboard(pool: PgPool) {
+async fn a_pushed_job_file_is_indexed_for_the_dashboard(pool: PgPool) {
     insert_fixtures(&pool).await;
     let storage = tempfile::tempdir().unwrap();
     let work = tempfile::tempdir().unwrap();
@@ -764,10 +765,10 @@ async fn a_pushed_job_digest_is_indexed_for_the_dashboard(pool: PgPool) {
     let cloned = git(work.path(), &["clone", &clone_url, "agent"]).await;
     assert!(cloned.status.success(), "{cloned:?}");
     let checkout = work.path().join("agent");
-    let jobs = checkout.join("state/jobs");
+    let jobs = checkout.join(".jobs");
     std::fs::create_dir_all(&jobs).unwrap();
 
-    std::fs::write(jobs.join("job-1.json"), job_digest("job-1", "blocked")).unwrap();
+    std::fs::write(jobs.join("job-1.md"), job_file("job-1", "blocked")).unwrap();
     assert!(git(&checkout, &["add", "-A"]).await.status.success());
     assert!(
         git(&checkout, &["commit", "-m", "job"])
@@ -788,9 +789,9 @@ async fn a_pushed_job_digest_is_indexed_for_the_dashboard(pool: PgPool) {
             .unwrap();
     assert_eq!(blocker.as_deref(), Some("What email?"));
 
-    // The job ends and its digest goes: the row follows on the next push.
-    std::fs::remove_file(jobs.join("job-1.json")).unwrap();
-    std::fs::write(jobs.join("job-2.json"), job_digest("job-2", "queued")).unwrap();
+    // The job ends and its file goes: the row follows on the next push.
+    std::fs::remove_file(jobs.join("job-1.md")).unwrap();
+    std::fs::write(jobs.join("job-2.md"), job_file("job-2", "queued")).unwrap();
     assert!(git(&checkout, &["add", "-A"]).await.status.success());
     assert!(
         git(&checkout, &["commit", "-m", "jobs"])

@@ -9,8 +9,9 @@ import type {
   Options,
   SDKMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import { agentClaude, capabilityServer } from '../claude.ts';
+import { agentClaude } from '../claude.ts';
 import { packagedPlugin } from '../skills.ts';
+import { capabilityServer } from '../wake.ts';
 
 const wakeId = '0190e3b0-0000-7000-8000-0000000000aa';
 

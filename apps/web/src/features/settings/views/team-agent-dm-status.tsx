@@ -5,7 +5,7 @@ import {
 import { t } from '@app/lib/i18n';
 import { useChannelParticipants } from '@channel/use-channel-participants';
 import { useUserId } from '@core/context/user';
-import { isAgentAccount, tryMacroId } from '@core/user';
+import { isAgentAccount, isDeactivatedAccount, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { useIsTeamAdmin } from '@queries/team/teams';
@@ -57,34 +57,46 @@ export function useDmCloneBrainAgent(
 
 export type NotRunning = Exclude<TeamAgentRunState, 'running'>;
 
-function notRunning(
-  state: TeamAgentRunState | undefined
-): NotRunning | undefined {
-  return state === 'running' ? undefined : state;
+/** What a DM says about its agent: not running, or removed from the team. */
+export type DmAgentState = NotRunning | 'removed';
+
+/**
+ * The state worth showing for the agent account `userId`, which `status`
+ * reads, if any: removed when its account is deactivated.
+ */
+function dmAgentState(
+  userId: string | undefined,
+  status: ReturnType<typeof useTeamAgentStatus>
+): DmAgentState | undefined {
+  if (userId && isDeactivatedAccount(tryMacroId(userId))) return 'removed';
+  const state = status.state();
+  return state === undefined || state === 'running' ? undefined : state;
 }
 
-function bannerText(state: NotRunning, name: string): string {
+function bannerText(state: DmAgentState, name: string): string {
   return match(state)
     .with('setting_up', () => t('teamAgents.dmSettingUp', { name }))
     .with('setup_failed', () => t('teamAgents.dmSetupFailed', { name }))
     .with('offline', () => t('teamAgents.dmOffline', { name }))
     .with('not_running', () => t('teamAgents.dmNotRunning', { name }))
+    .with('removed', () => t('teamAgents.dmRemoved'))
     .exhaustive();
 }
 
-function chipText(state: NotRunning): string {
+function chipText(state: DmAgentState): string {
   return match(state)
     .with('setting_up', () => t('teamAgents.statusProvisioning'))
     .with('setup_failed', () => t('teamAgents.statusSetupFailed'))
     .with('offline', () => t('teamAgents.statusOffline'))
     .with('not_running', () => t('teamAgents.statusNotRunning'))
+    .with('removed', () => t('teamAgents.statusRemoved'))
     .exhaustive();
 }
 
 /**
- * Above the composer in a DM with an agent teammate that isn't running:
- * what to expect from a message sent now. Messages still send; owners and
- * admins can retry a failed setup from here.
+ * Above the composer in a DM with an agent teammate that isn't running, or
+ * was removed from the team: what to expect from a message sent now.
+ * Messages still send; owners and admins can retry a failed setup from here.
  */
 export function TeamAgentDmBanner(props: { channelId: string }) {
   const agentUserId = useDmAgentAccount(() => props.channelId);
@@ -96,10 +108,10 @@ export function TeamAgentStatusBanner(props: { userId: string | undefined }) {
   const status = useTeamAgentStatus(() => props.userId);
   const isAdmin = useIsTeamAdmin();
   const retry = useRetryTeamAgentSetup();
-  const state = () => notRunning(status.state());
+  const state = () => dmAgentState(props.userId, status);
 
   return (
-    <Show when={status.agent() && state()}>
+    <Show when={state()}>
       {(current) => (
         <div class="mb-2 flex w-full justify-center touch:px-(--mobile-chrome-gutter) touch:pointer-events-auto">
           <div
@@ -143,7 +155,6 @@ export function TeamAgentStatusBanner(props: { userId: string | undefined }) {
   );
 }
 
-/** In a DM's header: a short word for an agent teammate that isn't running. */
 /**
  * The chip in the DM's header. Given the header's `collapser`, it gives up
  * its label for a dot before the agent's name would be truncated.
@@ -164,10 +175,10 @@ export function TeamAgentStatusChip(props: {
   collapser?: PriorityCollapser;
 }) {
   const status = useTeamAgentStatus(() => props.userId);
-  const state = () => notRunning(status.state());
+  const state = () => dmAgentState(props.userId, status);
 
   return (
-    <Show when={status.agent() && state()}>
+    <Show when={state()}>
       {(current) => (
         <TeamAgentRunStateChip state={current()} collapser={props.collapser} />
       )}
@@ -177,7 +188,7 @@ export function TeamAgentStatusChip(props: {
 
 /** The chip itself, for a state that is not `running`. */
 export function TeamAgentRunStateChip(props: {
-  state: NotRunning;
+  state: DmAgentState;
   collapser: PriorityCollapser | undefined;
 }) {
   // Registered only while the chip shows, so an empty slot never collapses.

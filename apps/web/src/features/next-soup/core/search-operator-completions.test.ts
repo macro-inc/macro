@@ -57,6 +57,72 @@ describe('searchOperatorCompletions', () => {
     expect(searchOperatorTypedWhole('type:meet', VALUES)).toBe(false);
   });
 
+  it('leaves out the kinds and file types the search already names', () => {
+    expect(inserts('type:task OR type:meeting type:')).toEqual([
+      'type:doc',
+      'type:email',
+      'type:channel',
+      'type:call',
+      'type:folder',
+      'type:agent',
+      'type:markdown',
+      'type:canvas',
+    ]);
+    expect(
+      inserts('type:meeting type:ca'),
+      'the calendar, named as meetings'
+    ).toEqual(['type:call', 'type:canvas']);
+    expect(inserts('type:Events budget type:mee')).toEqual([]);
+    expect(inserts('type:pdf type:p')).toEqual([]);
+    expect(inserts('type:pdf type:')).toContain('type:doc');
+    expect(
+      searchOperatorTypedWhole('type:task type:task', VALUES),
+      'a repeat typed whole is still whole'
+    ).toBe(true);
+  });
+
+  it('leaves out the people and tags the search already names', () => {
+    expect(inserts('from:me OR from:')).toEqual(['from:ana@example.com']);
+    expect(inserts('budget from:ana@example.com from:')).toEqual(['from:me']);
+    expect(inserts('assignee:me assignee:')).toEqual([
+      'assignee:ana@example.com',
+    ]);
+    expect(
+      inserts('author:"Ana@Example.com" author:'),
+      'quoted, in any case'
+    ).toEqual(['author:me']);
+    expect(
+      inserts('from:ana@example.com Ana'),
+      'a name offers only the operator that lacks them'
+    ).toEqual(['assignee:ana@example.com']);
+    expect(inserts('tag:Finance OR tag:')).toEqual([
+      'tag:"Team offsite"',
+      'tag:Travel',
+    ]);
+    expect(inserts('tag:"team offsite" tag:T')).toEqual(['tag:Travel']);
+    expect(
+      searchOperatorTypedWhole('tag:Finance tag:Finance', VALUES),
+      'a repeat typed whole is still whole'
+    ).toBe(true);
+  });
+
+  it('counts me and the person’s own inboxes as one sender', () => {
+    const own: SearchOperatorValues = {
+      ...VALUES,
+      people: [{ email: 'me@example.com', name: 'Me' }, ...VALUES.people],
+    };
+    const offered = (text: string) =>
+      searchOperatorCompletions(text, own).map((row) => row.insert);
+    expect(offered('from:me OR from:')).toEqual(['from:ana@example.com']);
+    expect(offered('from:ME@example.com OR from:')).toEqual([
+      'from:ana@example.com',
+    ]);
+    expect(offered('assignee:me assignee:'), 'senders only').toEqual([
+      'assignee:me@example.com',
+      'assignee:ana@example.com',
+    ]);
+  });
+
   it('offers me, then people, for the operators that name someone', () => {
     expect(inserts('assignee:')).toEqual([
       'assignee:me',

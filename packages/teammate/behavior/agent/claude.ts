@@ -25,36 +25,22 @@ import type { Guard } from './guard.ts';
 import { packagedPlugin } from './skills.ts';
 import { passthrough, type Trace, type TraceSpan } from './trace.ts';
 import {
+  capabilityServer,
   capabilityTools,
   endedEntry,
   mainLoopHeader,
   type Profile,
-  scriptTool,
   spannedWakes,
   startedEntry,
+  timedOutPrefix,
   toolGate,
   toolMaskedAttribute,
+  type WakeStatus,
   type WakeTool,
   wakePrompt,
 } from './wake.ts';
 
-/** The name of the agent's own MCP server, which no server it is given may take. */
-export const capabilityServer = 'agent';
 const server = capabilityServer;
-/** The tool that runs a capability script, as a session names it. */
-export const scriptToolName = `mcp__${capabilityServer}__${scriptTool}`;
-
-/**
- * What a wake tells the agent's status line (`capabilities/status`): that
- * it started, each tool call the guards let through, and that it ended.
- * Each is quick and never throws.
- */
-export type WakeStatus = {
-  readonly started: (id: string, event: EventContext, request: string) => void;
-  readonly tool: (id: string, tool: string, input: unknown) => void;
-  readonly ended: (id: string) => void;
-};
-
 /**
  * Tools whose output is a file's content, which the model may write back
  * or copy into an edit: masked, a token in a file the agent edits would be
@@ -188,7 +174,7 @@ export const agentClaude = ({
       tools: [sdkTool(runScript), sdkTool(describe)],
     });
 
-    const { budgetUsd, timeoutMs, cwd, directories } = profile(event);
+    const { budgetUsd, timeoutMs, maxTurns, cwd, directories } = profile(event);
     const env = mainLoop(
       Object.fromEntries(
         Object.entries(await environment()).flatMap(([name, value]) =>
@@ -222,6 +208,7 @@ export const agentClaude = ({
           cwd,
           additionalDirectories: [...directories],
           maxBudgetUsd: budgetUsd,
+          ...(maxTurns === undefined ? {} : { maxTurns }),
           abortController: abort,
           env,
           pathToClaudeCodeExecutable: claude(),
@@ -347,7 +334,7 @@ export const agentClaude = ({
           ms: timeoutMs,
         })
       );
-      return { kind: 'failed', error: `timed out after ${timeoutMs}ms` };
+      return { kind: 'failed', error: `${timedOutPrefix}${timeoutMs}ms` };
     } finally {
       cancel();
       await gate.settle();

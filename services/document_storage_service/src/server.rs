@@ -1232,6 +1232,9 @@ async fn run_server() -> anyhow::Result<()> {
         entity_access_service.clone(),
         webhook_repository.clone(),
         crate::outbound::stream_contacts::ContactsStreamChecker::new(contact_reads.clone()),
+        crate::outbound::stream_team_agents::TeamAgentStreamChecker::new(
+            team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+        ),
     );
     let sse_stream_state = webhook::inbound::stream_router::WebhookStreamRouterState::new(
         sse_stream_service,

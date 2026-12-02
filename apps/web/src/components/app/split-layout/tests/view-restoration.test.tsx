@@ -35,7 +35,11 @@ import { createSignal, For, type Setter, Show } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SplitLayoutContext } from '../context';
 import { useEntryState } from '../entry-state';
-import { createSplitLayout, type SplitManager } from '../layoutManager';
+import {
+  createSplitLayout,
+  SplitEvent,
+  type SplitManager,
+} from '../layoutManager';
 import { createAppPanePolicy } from '../split-router/app-pane-policy';
 import {
   resolveContentLocation,
@@ -295,6 +299,64 @@ describe('opt-in view restoration', () => {
       'view-channels'
     );
     expect(activate).not.toHaveBeenCalled();
+    unregister();
+  });
+
+  it('finds the pane holding a hosted detail and brings it up with the keyboard when the list opens it again', async () => {
+    const { router, manager } = setup('/home/~/channels/channel-one');
+    const [, holderPane] = router.panes();
+    const [list, holder] = manager.splits();
+    const unregister = router.claims.register(() => [
+      {
+        owner: holderPane!,
+        pane: holderPane!,
+        claim: 'block:channel:channel-one',
+        activate: () => manager.activateSplit(holder!.id),
+      },
+    ]);
+    // The channel as Channels hosts it, as a hosted detail opens.
+    const channel = {
+      type: 'component',
+      id: 'channels',
+      entryMetadata: {
+        route: paneRoute(
+          { id: channelsSplitRoute.id, params: {} },
+          { id: channelDetailRoute.id, params: { channelId: 'channel-one' } }
+        ),
+      },
+    } as const;
+    expect(manager.paneShowing(channel, list!.id)?.id).toBe(holder!.id);
+    expect(manager.paneShowing(channel, holder!.id)).toBeUndefined();
+    manager.activateSplit(list!.id);
+
+    // An open that doesn't ask for the keyboard brings the split up only.
+    manager.openWithSplit(channel, {
+      activate: true,
+      handle: manager.getSplit(list!.id),
+      allowDuplicate: false,
+      search: {},
+    });
+    await router.settled();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(manager.activeSplitId()).toBe(holder!.id);
+    expect(manager.events()?.type).not.toBe(SplitEvent.ReturnFocus);
+
+    // A Shift open from the list: no duplicate, so the claim yields, and the
+    // split it brings up takes the keyboard.
+    manager.activateSplit(list!.id);
+    manager.openWithSplit(channel, {
+      activate: true,
+      handle: manager.getSplit(list!.id),
+      allowDuplicate: false,
+      focusShownPane: true,
+      search: {},
+    });
+    await router.settled();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(router.panes()).toHaveLength(2);
+    expect(manager.activeSplitId()).toBe(holder!.id);
+    expect(manager.events()?.type).toBe(SplitEvent.ReturnFocus);
     unregister();
   });
 

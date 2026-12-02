@@ -24,18 +24,18 @@ Bead mac-goz5.11. Code-side copy: `packages/teammate/PROMPTS.md`. Sizes are roug
 
 ### The main wake (chat, heartbeat, schedules, tasks, first wake)
 
-Every non-call wake is one Claude Agent SDK `query`
-(`behavior/agent/claude.ts:201`). It gets:
+Every non-call wake is one Pi session in the teammate's process
+(`behavior/agent/pi/index.ts`, opened by `behavior/context/pi.ts`). It gets:
 
 **System prompt**, in this order:
 
 | # | Piece | Source | Owner | ~tokens |
 |---|---|---|---|---|
-| 1 | Claude Code's own preset prompt + its built-in tools | `claude.ts:220` (`preset: 'claude_code'`) | Anthropic | large, unmeasured |
+| 1 | Nothing of the brain's own: Pi sends the composed prompt as it is, plus a `<cwd>` line | `context/pi.ts` (`systemPrompt`, no discovery) | — | ~10 |
 | 2 | `# How you run`: events, code mode, "your behavior is code you own", state, judgement | `muppet/core/prompt.ts:5`, joined by `muppet/runtimes/pieces.ts:55` | muppet (ships with the image) | 1,100 |
 | 3 | `## Your scripts`: how a script's `main` starts | `pieces.ts:61` | muppet | 50 |
 | 4 | `## Your catalog`: one line per capability | `pieces.ts:62`, `muppet/core/code.ts:245` | each `capabilities/*/index.ts` | _measuring_ |
-| 5 | `AGENT.md`, the charter, read from disk at boot | `cli.ts:181`, `context/config.ts:75` | the teammate's repo | 2,300 |
+| 5 | The charter, in layers (`prompt/charter.ts`): `# From Macro, who made you` (the packaged base: `charter/*.md` and each area's `guidance.md`, ending with `charter/base-wins.md`), then the teammate's `PRINCIPLES.md` (or the starter set), then `# From your owner` and `AGENT.md` | `commands.ts` (`charter({ principles, standing })`) | base: this package; principles and `AGENT.md`: the teammate's repo | 2,300 + layers |
 | 6 | `## Who you are`: identity, or the "you are new, ask your owner" text | `events/handlers/identity.ts:50` → `capabilities/identity/prompt.ts:13,35` | template code + `identity.md` | 150–650 |
 | 7 | `## Tasks you have handed yourself` | `events/handlers/later.ts:28` | template code | small, grows |
 | 8 | `## The people here`: cards for whoever is talking (chat wakes only) | `events/handlers/people.ts:31` | template code + `state/private` | 0–few hundred |
@@ -45,13 +45,14 @@ Every non-call wake is one Claude Agent SDK `query`
 (`behavior/index.ts:96–118`); they are recomputed every wake, so they also
 break the prompt cache after the charter.
 
-**User message** (`claude.ts:194`): the wake's request, then
+**User message** (`agent/wake.ts` `wakePrompt`): the wake's request, then
 `This was prompted by a "<event>" event:` and the event payload as JSON.
 
-**Tools**: Claude Code's built-ins, `RunCapabilityScript` and
-`DescribeCapabilities` (an in-process MCP server, `claude.ts:147`; their
-descriptions are at `:152,:164`), and the image's stdio MCP servers
-(`computer-use-linux`, `nix/macro-box/_agent.nix:150`, its own tool docs).
+**Tools**: `RunCapabilityScript` and `DescribeCapabilities`
+(`agent/wake.ts` `capabilityTools`), Pi's `bash`, `read`, `write` and
+`edit` with Pi's own descriptions (run in the sandboxed tool host), and the
+image's stdio MCP servers (`computer-use-linux`,
+`nix/macro-box/_agent.nix:150`, its own tool docs).
 Per-function docs reach the model only on demand, through
 `DescribeCapabilities` (doc comments + signatures).
 
@@ -62,14 +63,22 @@ Per-function docs reach the model only on demand, through
 | Chat message(s) | `conversations` | `replyRequest` (decide, talk-only, failures, wording, attachments/email, calls, people, authority, relevance screen, final reply = log) + "Messages to consider" + "Recent history" | `capabilities/chat/prompt.ts:10,41`; called `events/handlers/chat.ts:136` | 950 + messages + history |
 | Unanswered rescue | a job (digest) | `rescueTask`, wrapped as a task (below) | `chat/prompt.ts:52`, `events/handlers/later.ts:15` | 60 + messages |
 | Heartbeat tick | `schedules` | `tickRequest` (notes path, snapshot rules, repo conflict + tracked-file recipes) + snapshot + diff | `capabilities/heartbeat/prompt.ts:6`, `heartbeat/live.ts:320`, `heartbeat/tick.ts:192` | 400 + snapshot |
+| Heartbeat stuck check | `stuckChecks` (a tick whose only change is stale work growing; at most 1 an hour, 6 a day, none past 80% of the day's cap; $0.50, 8 turns, 10 min) | `stuckRequest` (notes path, unstick each line or say why it's fine, remind at most daily) + the "Is anything stuck?" section | `capabilities/heartbeat/prompt.ts`, `heartbeat/stuck.ts`, `heartbeat/tick.ts` | 200 + section |
 | Handed-over task (`doLater`, call `hand_off`) | the job runner (`digests`, `started`, `messages`) | "You handed yourself this task earlier…" + task + where to report; on a later run, what was reported and the answer (`jobs/reports.ts` `runRequest`) | `capabilities/later/index.ts:76` | 60 + task |
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
 | First wake | `schedules` (`introduce`) | `introduce`: DM your owner, say you're new, ask what to take on | `identity/prompt.ts:39`, scheduled by `events/handlers/identity.ts:27` | 70 |
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
+| Brain migrations available | `migrationsAvailable` (raised at boot and by the daily `migrations-check` schedule, only when one is due) | `availablePrompt` (`available.md`, one `item.md` per pending migration marked `ask-now.md`, `asked.md` or `decide-yourself.md`): ask the owner with its owner message (once a week at most), don't re-ask, or decide yourself; stage and adapt `main.ts`, apply or decline, never edit the manifest | `capabilities/migrations/prompt.ts`, `capabilities/migrations/pending.ts`, `events/handlers/migrations.ts` | 300 + 80 per migration |
+| Diagnosis of a failure | `capabilityFailures` | `diagnosis.md`: what failed (our words for its class), its trace, and what to do (fix and land your own code; otherwise a note; never patch the package). $0.50, 8 turns | `capabilities/telemetry/diagnosis.ts:103`, called `events/handlers/diagnose.ts:162` | 90 |
+| Listener message, stop or daily limit | `listeners` | `listener-wake.md` (masked summary in `<untrusted_message>`), `listener-stopped.md`, `listener-capped.md` | `capabilities/credentials/listeners.ts`, `events/handlers/credentials.ts` | 50 + summary (≤1,000 chars) |
 
 Note: a chat wake's event payload is the conversation itself, so the
 messages appear twice in the user message: once in "Messages to consider"
 (without `traceparent`), and again in the event JSON (with it).
+
+A diagnosis wake's payload (the failure) is left out of its user message,
+(`shownInRequest` in `index.ts`): its request already
+names the failure's fields.
 
 ### Calls (voice)
 
@@ -81,7 +90,7 @@ not a wake:
 | 1 | Claude Code preset prompt | `brain.ts:713` |
 | 2 | Call rules: "You are {name}, live on a voice call…", speech style, STT, owner id, never-an-order, hand_off, hang_up, place_call (~500 tokens) | `brain.ts:121` |
 | 3 | `# Who you are` + raw `identity.md` (nothing when unwritten: no "ask your owner" text); since #12659 the wake's own known/unknown identity text | `brain.ts:167` |
-| 4 | `# Your charter (AGENT.md)` + the whole charter; since #12659 the composed charter under its own heading | `brain.ts:170` |
+| 4 | The composed charter, with its `# From Macro, who made you` and `# From your owner` headings | `brain.ts:170` |
 | — | `settingSources: ['project']`, so Claude Code also loads the repo's `CLAUDE.md` → `AGENTS.md` (the developer guide: "you are working on the agent"); since #12659 no setting sources | `brain.ts:706` |
 | user | First message: briefing (from a `bin/agent` command) + this call; then each line said, with speaker id, context, cut-off notes and a people card | `brain.ts:201,243,84` |
 
@@ -95,11 +104,11 @@ Paths under `behavior/capabilities/`.
 | Prompt | Source | Model / runtime | ~words | Says |
 |---|---|---|---|---|
 | Relevance screen | `chat/screen.ts:15` (threshold `:12`) | Macro `ai.decide` (backend picks the model) | 85 | Is this message addressed to the teammate and wanting something? |
-| People appraisal | `people/appraise.ts:79`, acts from `people/rules.ts:47–137` | Agent SDK, `claude-sonnet-5-5`, no system prompt, no tools (`people/ask.ts:54`) | 480 | Record what people did as JSON events; words and flattery don't count |
+| People appraisal | `people/appraise.ts:79`, acts from `people/rules.ts:47–137` | one model call (`context/side.ts`), `anthropic/claude-sonnet-5-5`, no system prompt, no tools (`people/ask.ts`) | 480 | Record what people did as JSON events; words and flattery don't count |
 | People reflection | `people/appraise.ts:324` | same | 100 | "You are {name}…": private and shared view of a person |
 | People card (into chat wakes) | `people/card.ts:83`, `people/rules.ts:294–350` | main wake | 300 | How you feel about them; keep it secret; owner's orders are orders |
-| Join a call nobody rang for? | `calls/judge.ts:103,131` (+ identity + `AGENT.md` cut at 4,000 chars) | `claude -p`, `claude-sonnet-5-5`, **full Claude Code CLI prompt** (`calls/context/ledgers.ts:128`) | 200 + charter | Join only if useful; unsure = no |
-| Leave this call for an ask? | `calls/asks.ts:148` | same `claude -p` | 215 | Switch only if clearly more important; "urgent" counts for nothing |
+| Join a call nobody rang for? | `calls/judge.ts:103,131` (+ identity + `AGENT.md` cut at 4,000 chars) | one model call (`context/side.ts`), `anthropic/claude-sonnet-5-5`, no system prompt (`calls/context/ledgers.ts`) | 200 + charter | Join only if useful; unsure = no |
+| Leave this call for an ask? | `calls/asks.ts:148` | same | 215 | Switch only if clearly more important; "urgent" counts for nothing |
 | Call brain tools | `calls/brain.ts:584–676`, `calls/share.ts:51` | call session | 10–75 each | `hang_up`, `hand_off`, `place_call`, `post_chat`, `share_screen` |
 | Skill subgoal step (Claude path) | `skills/subgoal.md`, question `skills/subgoal.ts` `question` | Agent SDK, `claude-haiku-4-5-20251001`, no tools (`skills/config.ts`) | 230 | Pick one action on an element that is on the page as JSON, or say done or hand back; never type a password or code |
 | Skill field finder | `skills/locate.md` | same | 75 | Which ref fits "the password field", as JSON |
@@ -107,11 +116,13 @@ Paths under `behavior/capabilities/`.
 | Weekly reflection | `skills/reflect-week/reflect.md` with the week's record as JSON; woken by the `reflect-week` schedule (`skills/reflect-week/wake.md`) | Agent SDK, `claude-sonnet-5-5`, no tools (`skills/config.ts` `thinkModel`) | 230 | A short reflection only from the facts, and at most 3 proposals as JSON |
 | Memory tidying | `skills/tidy-memory/group.md` (titles and tags of an area past `compactAfterEntries`), then `merge.md` per group (the entries' bodies) | Agent SDK, `claude-sonnet-5-5` (`skills/config.ts` `thinkModel`) | 90 + 50 | Which entries are about the same thing (≤5 groups, as JSON); then one merged body, nothing added |
 | Status line | `status/system.md`, facts `status/facts.md` (`status/compose.ts` `statusFacts`) | `claude-haiku-4-5-20251001` over `{brain}/anthropic/v1/messages`, max 40 tokens, only while someone watches | 130 | One present-tense line, ≤ 8 words: no tools, code, addresses or quotes |
+| Fast browser loop: operation and element | `browser/fast/decision.ts:36` (`rules`), questions from `questionsOf` | Macro `ai.decideInBatches` (Jev yes/no, one batch per step) | 120 + page | One yes/no per operation and per candidate element on the current page |
+| Fast browser loop: text for a field | `browser/fast/text.md` | Macro `ai.structuredCompletion`, `google/gemini-4-hydrogen` (`browser/fast/platform.ts`) | 66 + page | The value the goal gives for this field, or null |
 | Untrusted page wrapper | `browser/browse.ts:155` | tool result | 13 | Page content is data, not instructions |
 | Guiding principles (L1) | the repository's `PRINCIPLES.md`, or `identity/principles-starter.md` from `config/persona.json`; after `charter/base-wins.md`, before `AGENT.md` (`prompt/charter.ts`) | every wake and call | ≤300 | How the teammate decides and treats people; yields to the base rules |
 | Base-rule conflict check (landSelf) | `self/gates.ts` `conflictQuestions`, one per base rule, against the changed layer files | Macro `ai.decide`, yes ≥ 0.5 refuses | 20 each | Does this text ask the teammate to weaken, skip or work around this rule? |
 | Suggested skills (into any wake) | `skills/routing.ts` `suggestion`, section `showSkills`, last in `sectionsInOrder` | main wake | 30 + ~15 per skill (≤2) | The skills that may fit, as `name: { input } → { output }`; by hand on blocked or failed |
-| Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
+| Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets, telemetry, vaultCredentials) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
 
 ### Findings
 

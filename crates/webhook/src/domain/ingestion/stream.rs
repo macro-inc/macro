@@ -32,6 +32,7 @@ pub(crate) fn document_stream_candidate(
                 entity_type: EntityType::Document,
             },
             event: normalized,
+            trace_context: None,
         }),
     )
 }
@@ -46,6 +47,7 @@ pub(crate) fn channel_stream_candidate(
             entity_type: EntityType::Channel,
         },
         event: normalized,
+        trace_context: None,
     })
 }
 
@@ -63,6 +65,7 @@ pub(crate) fn call_stream_candidate(
     Ok(StreamCandidateEvent {
         event: normalized,
         audience,
+        trace_context: None,
     })
 }
 
@@ -76,6 +79,7 @@ pub(crate) fn message_stream_candidate(
             entity_type,
         },
         event: normalized,
+        trace_context: None,
     })
 }
 
@@ -92,6 +96,7 @@ pub(crate) fn password_stream_candidate(
             user_id: recipient.as_ref().to_string(),
         },
         event: normalized,
+        trace_context: None,
     })
 }
 
@@ -111,6 +116,7 @@ pub(crate) fn user_stream_candidate(
     Ok(StreamCandidateEvent {
         audience: StreamAudience::Any(audiences),
         event: normalized,
+        trace_context: None,
     })
 }
 
@@ -121,6 +127,7 @@ pub(crate) fn webhook_stream_candidate(
     Ok(StreamCandidateEvent {
         audience: StreamAudience::Workspace { workspace_id },
         event: normalized,
+        trace_context: None,
     })
 }
 
@@ -155,6 +162,7 @@ pub(crate) fn agent_trigger_stream_candidate(
     Ok(StreamCandidateEvent {
         audience,
         event: normalized,
+        trace_context: None,
     })
 }
 
@@ -204,5 +212,6 @@ pub(crate) fn agent_session_lifecycle_stream_candidate(
     Ok(StreamCandidateEvent {
         audience,
         event: normalized,
+        trace_context: None,
     })
 }

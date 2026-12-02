@@ -5,7 +5,7 @@ shown under its screen in Macro and in the header of a 1:1 DM with it. The harne
 it out (`POST /brain/status`); this area decides what it says.
 
 ```
-wake start/end, tool calls (agent/claude.ts WakeStatus) ─┐
+wake start/end, tool calls (agent/wake.ts WakeStatus) ───┐
 job label (events/handlers/later.ts runJob)              ├─ board (signals.ts) ─ publisher (publisher.ts)
 captcha start/end: context.status.signal ────────────────┘     │ POST {brain}/status {line|null, kind}
    in a script's process: relay POST /local/status/signal      │ POST {brain}/anthropic/v1/messages (Haiku 4.5)

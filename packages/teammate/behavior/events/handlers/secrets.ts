@@ -9,6 +9,7 @@ import {
 } from '../../capabilities/secrets/access.ts';
 import { logStream, pollSchedule } from '../../capabilities/secrets/config.ts';
 import type { Needs } from '../../capabilities/secrets/index.ts';
+import { errorClass } from '../../context/log.ts';
 import type { Hook } from './prompt.ts';
 
 /** Asks about pending requests, logging (never throwing) when the vault can't be asked. */
@@ -17,7 +18,7 @@ const checked = (context: Needs) =>
     await context.log.event(logStream, {
       op: 'access',
       outcome: 'check failed',
-      error: error instanceof Error ? error.name : 'unknown',
+      error: errorClass(error),
     });
     return [];
   });
