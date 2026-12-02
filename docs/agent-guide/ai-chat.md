@@ -665,7 +665,8 @@ the shimmer.
   starts the user's most recently used coding agent (else the first that can start) with its default model and
   **Auto-detect** for the repository, not the saved default; Chat sends to Macro on the
   Auto model. If no coding agent can start, the prompt goes to Chat
-  without asking; any failure, or no answer within 3s, also falls back to Chat. An agent, model,
+  without asking; any failure, or no answer within 3s, also falls back to Chat, and so does a
+  Code answer that arrives once no coding agent can start. An agent, model,
   or mode picked while the choice is pending wins over it; when that pick cannot take the
   send yet (an unavailable agent, repositories still loading), the prompt returns to the
   input, ahead of anything typed since. The session opens
