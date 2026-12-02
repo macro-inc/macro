@@ -403,7 +403,10 @@ impl From<Purchase> for Purchased {
         (status = 200, body = Purchased),
         (status = 202, body = Purchased),
         (status = 402, body = ErrorResponse),
-        (status = 422, body = ErrorResponse, description = "The team's subscription can't bill a computer; a body naming a field the route doesn't take, such as a size, gets a plain-text 422"),
+        (status = 422, description = "The team's subscription can't bill a computer (JSON), or the body names a field the route doesn't take, such as a size (plain text)", content(
+            (ErrorResponse = "application/json"),
+            (String = "text/plain"),
+        )),
         (status = 409, body = ErrorResponse),
         (status = 503, body = ErrorResponse),
     ),
