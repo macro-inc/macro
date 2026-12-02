@@ -20,7 +20,7 @@ const FOLDERS_UP: &str = include_str!(concat!(
 ));
 const CLAIMS_DOWN: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../macro_db_client/migrations/20261201213000_database_sync_claims.down.sql"
+    "/../macro_db_client/migrations/20261202120000_database_sync_claims.down.sql"
 ));
 const SYNCS_DOWN: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
