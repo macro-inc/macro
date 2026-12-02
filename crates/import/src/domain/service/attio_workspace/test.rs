@@ -467,17 +467,23 @@ fn an_archived_stage_a_foreign_owner_and_an_unsupported_currency_are_losses() {
 
 #[test]
 fn a_deal_in_an_archived_won_or_lost_stage_keeps_its_outcome() {
-    let mut inventory = inventory();
-    inventory.stages[3].title = "Won".into();
-    let rows = rows(&inventory);
-    let deal = meta(&rows[6]);
-    let CrmObject::Deal(plan) = &deal.object else {
-        panic!("not a deal");
-    };
+    for (title, outcome) in [("Won", DealOutcome::Won), ("Lost", DealOutcome::Lost)] {
+        let mut inventory = inventory();
+        inventory.stages[3].title = title.into();
+        let rows = rows(&inventory);
+        let deal = meta(&rows[6]);
+        let CrmObject::Deal(plan) = &deal.object else {
+            panic!("not a deal");
+        };
 
-    assert_eq!(plan.stage, None);
-    assert_eq!(plan.outcome, DealOutcome::Won);
-    assert!(deal.losses.contains(&CrmLoss::ArchivedStage));
+        assert_eq!(plan.stage, None, "archived {title}");
+        assert_eq!(plan.outcome, outcome, "archived {title}");
+        assert!(
+            deal.losses.contains(&CrmLoss::ArchivedStage),
+            "archived {title}: {:?}",
+            deal.losses
+        );
+    }
 }
 
 #[test]
