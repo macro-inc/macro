@@ -1,8 +1,12 @@
 import type { TeammateWorkLogEntry } from '@service-agent-harness/teammate-work-log';
 import { format } from 'date-fns';
+import { match } from 'ts-pattern';
 import { z } from 'zod';
 
-/** The work-log kinds the Activity pane shows. Updates are never shown. */
+/**
+ * The work-log kinds the Activity pane reads (`WorkLogKind` in
+ * crates/teammate_work_log, plus `job`, which the job runner writes).
+ */
 export const ACTIVITY_KINDS = [
   'note',
   'takeOver',
@@ -13,7 +17,6 @@ export const ACTIVITY_KINDS = [
   'revertRequested',
   'tests',
   'job',
-  'budgetReached',
 ] as const;
 
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
@@ -21,28 +24,26 @@ export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 const kindSchema = z.enum(ACTIVITY_KINDS);
 
 const selfChangeDetail = z.object({
-  cause: z.string().optional(),
-  files: z
-    .array(
-      z.object({
-        path: z.string(),
-        before: z.string().nullable().optional(),
-        after: z.string().nullable().optional(),
-      })
-    )
-    .default([]),
+  cause: z.string(),
+  files: z.array(
+    z.object({
+      path: z.string(),
+      before: z.string().nullable().optional(),
+      after: z.string().nullable().optional(),
+    })
+  ),
 });
 
 const revertRequestedDetail = z.object({ selfChange: z.string() });
 
 const testsDetail = z.object({
-  outcome: z.enum(['passed', 'failed', 'untested']).optional(),
-  failing: z.array(z.string()).default([]),
+  outcome: z.enum(['passed', 'failed', 'untested']),
+  failing: z.array(z.string()),
   reason: z.string().optional(),
 });
 
 const jobDetail = z.object({
-  event: z.enum(['started', 'finished', 'failed', 'blocked']).optional(),
+  event: z.enum(['started', 'finished', 'failed', 'blocked']),
 });
 
 /** How a line reads at a glance: good, bad, waiting on a person, or neutral. */
@@ -65,49 +66,78 @@ export type ActivityLine = {
   revertAsked: boolean;
 };
 
-/** What the reader made of a page: the lines, and the kinds it left out. */
+/** A row of a known kind whose detail this build couldn't read. */
+export type UnreadDetail = { id: string; kind: ActivityKind };
+
+/** What the reader made of a page: the lines, and what it couldn't read. */
 export type ParsedActivity = {
   lines: ActivityLine[];
   /** Kinds this build doesn't know (a newer harness); never silently dropped. */
   skippedKinds: string[];
+  /** Rows shown from their summary alone because their detail didn't parse. */
+  unreadDetails: UnreadDetail[];
 };
 
-function toneOf(kind: ActivityKind, detail: unknown): ActivityTone {
-  if (kind === 'captcha' || kind === 'budgetReached') return 'waiting';
-  if (kind === 'tests') {
-    const parsed = testsDetail.safeParse(detail);
-    if (!parsed.success) return 'neutral';
-    if (parsed.data.outcome === 'passed') return 'done';
-    if (parsed.data.outcome === 'failed') return 'failed';
-    return 'waiting';
-  }
-  if (kind === 'job') {
-    const parsed = jobDetail.safeParse(detail);
-    if (!parsed.success) return 'neutral';
-    if (parsed.data.event === 'finished') return 'done';
-    if (parsed.data.event === 'failed') return 'failed';
-    if (parsed.data.event === 'blocked') return 'waiting';
-  }
-  return 'neutral';
+/** What a row's detail adds to its line, or `undefined` if it didn't parse. */
+type DetailFacts = Pick<ActivityLine, 'tone' | 'files' | 'notes'>;
+
+const PLAIN: DetailFacts = { tone: 'neutral', files: [], notes: [] };
+
+function detailFacts(
+  kind: Exclude<ActivityKind, 'revertRequested'>,
+  detail: unknown
+): DetailFacts | undefined {
+  return match(kind)
+    .with('note', 'takeOver', 'handBack', 'signIn', () => PLAIN)
+    .with('captcha', (): DetailFacts => ({ ...PLAIN, tone: 'waiting' }))
+    .with('selfChange', () => {
+      const parsed = selfChangeDetail.safeParse(detail);
+      if (!parsed.success) return undefined;
+      return { ...PLAIN, files: parsed.data.files.map((file) => file.path) };
+    })
+    .with('tests', () => {
+      const parsed = testsDetail.safeParse(detail);
+      if (!parsed.success) return undefined;
+      const { outcome, failing, reason } = parsed.data;
+      return {
+        ...PLAIN,
+        tone: match(outcome)
+          .with('passed', (): ActivityTone => 'done')
+          .with('failed', (): ActivityTone => 'failed')
+          .with('untested', (): ActivityTone => 'waiting')
+          .exhaustive(),
+        notes: reason ? [reason] : failing,
+      };
+    })
+    .with('job', () => {
+      const parsed = jobDetail.safeParse(detail);
+      if (!parsed.success) return undefined;
+      return {
+        ...PLAIN,
+        tone: match(parsed.data.event)
+          .with('started', (): ActivityTone => 'neutral')
+          .with('finished', (): ActivityTone => 'done')
+          .with('failed', (): ActivityTone => 'failed')
+          .with('blocked', (): ActivityTone => 'waiting')
+          .exhaustive(),
+      };
+    })
+    .exhaustive();
 }
 
 /**
  * The pane's lines from work-log rows, newest first as the log reads. A
  * revert request isn't a line of its own: it marks the self change it asks
  * about. Kinds this build doesn't know are left out and named in
- * `skippedKinds`, for the caller to record.
+ * `skippedKinds`; a known row whose detail doesn't parse is shown from its
+ * summary and named in `unreadDetails`, for the caller to record.
  */
 export function parseActivity(
   entries: readonly TeammateWorkLogEntry[]
 ): ParsedActivity {
   const skippedKinds: string[] = [];
+  const unreadDetails: UnreadDetail[] = [];
   const revertAsked = new Set<string>();
-  for (const entry of entries) {
-    if (entry.kind !== 'revertRequested') continue;
-    const parsed = revertRequestedDetail.safeParse(entry.detail);
-    if (parsed.success) revertAsked.add(parsed.data.selfChange);
-  }
-
   const lines: ActivityLine[] = [];
   for (const entry of entries) {
     const kind = kindSchema.safeParse(entry.kind);
@@ -115,31 +145,32 @@ export function parseActivity(
       if (!skippedKinds.includes(entry.kind)) skippedKinds.push(entry.kind);
       continue;
     }
-    if (kind.data === 'revertRequested') continue;
-    const self =
-      kind.data === 'selfChange'
-        ? selfChangeDetail.safeParse(entry.detail)
-        : undefined;
-    const tests =
-      kind.data === 'tests' ? testsDetail.safeParse(entry.detail) : undefined;
+    if (kind.data === 'revertRequested') {
+      const parsed = revertRequestedDetail.safeParse(entry.detail);
+      if (parsed.success) revertAsked.add(parsed.data.selfChange);
+      else unreadDetails.push({ id: entry.id, kind: kind.data });
+      continue;
+    }
+    const facts = detailFacts(kind.data, entry.detail);
+    if (!facts) unreadDetails.push({ id: entry.id, kind: kind.data });
     lines.push({
       id: entry.id,
       kind: kind.data,
       at: entry.occurredAt,
       taskId: entry.taskId ?? undefined,
       summary: entry.summary,
-      tone: toneOf(kind.data, entry.detail),
       links: entry.links,
-      files: self?.success ? self.data.files.map((file) => file.path) : [],
-      notes: tests?.success
-        ? tests.data.reason
-          ? [tests.data.reason]
-          : tests.data.failing
-        : [],
-      revertAsked: revertAsked.has(entry.id),
+      ...(facts ?? PLAIN),
+      revertAsked: false,
     });
   }
-  return { lines, skippedKinds };
+  return {
+    lines: lines.map((line) =>
+      revertAsked.has(line.id) ? { ...line, revertAsked: true } : line
+    ),
+    skippedKinds,
+    unreadDetails,
+  };
 }
 
 /** One card: a task's lines, or the teammate's own lines on one day. */

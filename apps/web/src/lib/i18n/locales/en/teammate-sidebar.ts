@@ -25,6 +25,8 @@ export default {
   activityEmptyDescription:
     'What {{name}} works on, and its own changes, show here.',
   activityMore: 'Show older activity',
+  activityMoreFailed: 'Older activity couldn’t be loaded.',
+  activityMoreNotes: { other: 'and {{count}} more' },
   revert: 'Revert',
   revertAsked: 'Revert asked',
   revertFailed: 'Couldn’t ask for the revert. Try again.',

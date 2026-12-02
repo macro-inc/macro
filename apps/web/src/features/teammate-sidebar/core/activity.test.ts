@@ -58,6 +58,18 @@ describe('parseActivity', () => {
     expect(lines[0]?.notes).toEqual(['signs up', 'logs in']);
   });
 
+  it('shows a row whose detail it can’t read from its summary, and names it', () => {
+    const { lines, unreadDetails } = parseActivity([
+      entry({ id: 'odd', kind: 'tests', detail: { outcome: 'sideways' } }),
+      entry({ id: 'ask', kind: 'revertRequested', detail: {} }),
+    ]);
+    expect(lines).toMatchObject([{ id: 'odd', tone: 'neutral', notes: [] }]);
+    expect(unreadDetails).toEqual([
+      { id: 'odd', kind: 'tests' },
+      { id: 'ask', kind: 'revertRequested' },
+    ]);
+  });
+
   it('names the kinds it can’t show instead of dropping them silently', () => {
     const { lines, skippedKinds } = parseActivity([
       entry({ id: 'a', kind: 'somethingNew' }),

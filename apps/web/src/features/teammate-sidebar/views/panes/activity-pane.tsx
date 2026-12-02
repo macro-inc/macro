@@ -32,6 +32,9 @@ import {
 } from '../../core/activity';
 import { PaneError, PaneLoading, PaneMessage } from './pane-states';
 
+/** Failing tests listed under a tests line before the rest are counted. */
+const NOTES_SHOWN = 5;
+
 /** Entity kinds a link can open as a Macro mention. */
 function mentionBlock(entityType: string): string | undefined {
   return match(entityType.toLowerCase())
@@ -130,6 +133,22 @@ function ActivityList(props: { agent: TeamAgent }) {
       }
     )
   );
+  // A known row whose detail doesn't parse shows its summary alone: say so.
+  createEffect(
+    on(
+      () =>
+        parsed()
+          .unreadDetails.map((row) => row.id)
+          .join(','),
+      () => {
+        for (const row of parsed().unreadDetails)
+          flow.span.event('teammate.activity.unread_detail', {
+            kind: row.kind,
+            'work_log.id': row.id,
+          });
+      }
+    )
+  );
   const isOwner = () => (props.agent.createdBy ?? undefined) === viewerId();
 
   return (
@@ -171,7 +190,7 @@ function ActivityList(props: { agent: TeamAgent }) {
               </For>
             </ol>
             <Show when={log.hasNextPage}>
-              <div class="px-4 pb-4">
+              <div class="flex items-center gap-3 px-4 pb-4">
                 <Button
                   size="sm"
                   variant="ghost"
@@ -182,6 +201,11 @@ function ActivityList(props: { agent: TeamAgent }) {
                 >
                   {t('teammateSidebar.activityMore')}
                 </Button>
+                <Show when={log.isFetchNextPageError}>
+                  <span role="alert" class="text-xs text-failure-ink">
+                    {t('teammateSidebar.activityMoreFailed')}
+                  </span>
+                </Show>
               </div>
             </Show>
           </StaticMarkdownContext>
@@ -226,7 +250,19 @@ function ActivityRow(props: {
   agent: TeamAgent;
   canRevert: boolean;
 }) {
+  const flow = useFlow();
   const revert = useRequestRevertMutation();
+  const askRevert = () =>
+    fireAndForget(
+      flow.task('teammate.activity.revert', (span) => {
+        span.setAttr('work_log.id', props.line.id);
+        return revert.mutateAsync({
+          agentUserId: props.agent.userId,
+          selfChangeId: props.line.id,
+        });
+      }),
+      'teammate.activity.revert'
+    );
   const links = () =>
     props.line.links.flatMap((link) => {
       const block = mentionBlock(link.entityType);
@@ -255,9 +291,16 @@ function ActivityRow(props: {
           </Show>
           <Show when={props.line.notes.length > 0}>
             <ul class="flex flex-col text-xs text-ink-muted">
-              <For each={props.line.notes.slice(0, 5)}>
+              <For each={props.line.notes.slice(0, NOTES_SHOWN)}>
                 {(note) => <li class="truncate">{note}</li>}
               </For>
+              <Show when={props.line.notes.length > NOTES_SHOWN}>
+                <li>
+                  {t('teammateSidebar.activityMoreNotes', {
+                    count: props.line.notes.length - NOTES_SHOWN,
+                  })}
+                </li>
+              </Show>
             </ul>
           </Show>
           <Show when={links().length > 0}>
@@ -280,12 +323,7 @@ function ActivityRow(props: {
                     size="xs"
                     variant="secondary"
                     loading={revert.isPending}
-                    onClick={() =>
-                      revert.mutate({
-                        agentUserId: props.agent.userId,
-                        selfChangeId: props.line.id,
-                      })
-                    }
+                    onClick={askRevert}
                   >
                     {t('teammateSidebar.revert')}
                   </Button>

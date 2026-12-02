@@ -39,7 +39,9 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 
 - Activity's kinds are a closed list (`core/activity.ts`); a kind this build
   doesn't know is left out and recorded on the `teammate.activity` span as
-  `teammate.activity.skipped_kind`, never dropped silently. A failed read, a 404
+  `teammate.activity.skipped_kind`, never dropped silently; a known row whose
+  detail doesn't parse shows its summary alone and is recorded as
+  `teammate.activity.unread_detail`. A failed read, a 404
   included, shows the error with Retry, never an empty journal.
 
 ## Checks
