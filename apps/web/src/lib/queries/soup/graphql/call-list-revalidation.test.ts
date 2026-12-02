@@ -122,7 +122,7 @@ describe('revalidateCallListsForSoupUpdates', () => {
 });
 
 describe('revalidateCallListsForSoupUpdates once the cache took the patch', () => {
-  const CALL = 'call-shown';
+  const CALL = '00000000-0000-7000-8000-0000000000c1';
   const shown = [`GraphqlSoupCall:${CALL}`];
 
   it('reads nothing for an update to a call every list already shows', async () => {

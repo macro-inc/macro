@@ -308,9 +308,9 @@ export function createProjectDetailQuery(
 }
 
 /** Whether no normalized cache applies Soup patches to this tab's reads. */
-function withoutLiveCache() {
+function withoutLiveCache(): boolean {
   const host = getGraphqlSoupCacheHost();
-  return !host || host.disabled;
+  return !host || host.disabled === true;
 }
 
 /**

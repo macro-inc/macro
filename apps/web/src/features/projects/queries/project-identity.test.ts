@@ -43,7 +43,11 @@ function serverClient() {
       operations,
       mergeMap((operation) => {
         if (operation.kind === 'query') {
-          reads.push(String(operation.variables.initiativeId));
+          reads.push(
+            String(
+              (operation.variables as { initiativeId: string }).initiativeId
+            )
+          );
         }
         return fromValue({
           operation,
@@ -52,7 +56,9 @@ function serverClient() {
               __typename: 'GraphqlUser',
               id: 'viewer',
               visibleInitiative: identity(
-                String(operation.variables.initiativeId)
+                String(
+                  (operation.variables as { initiativeId: string }).initiativeId
+                )
               ),
             },
           },
