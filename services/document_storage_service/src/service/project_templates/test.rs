@@ -129,7 +129,7 @@ fn legacy_starter_dates_preserve_instants_and_time_precision() {
 
 #[test]
 fn tagged_starter_dates_override_and_clear_legacy_defaults() {
-    use task_templates::dates::{TemplateDate, TemplateDates};
+    use entity_templates::dates::{TemplateDate, TemplateDates};
 
     let day = NaiveDate::from_ymd_opt(2026, 3, 9).expect("day");
     for (rule, due) in [

@@ -1,9 +1,7 @@
 //! Compose task templates with primary-backed Teams membership and roles.
+use entity_templates::policy::{Membership, TeamAccess};
 use macro_user_id::user_id::MacroUserIdStr;
-use task_templates::{
-    domain::{Membership, Service, TeamAccess},
-    outbound::PgTaskTemplates,
-};
+use task_templates::{domain::Service, outbound::PgTaskTemplates};
 use teams::{
     domain::{
         model::{TeamError, TeamRole},

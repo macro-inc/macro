@@ -1,7 +1,15 @@
-//! Additive date defaults shared by task and initiative templates.
+//! Additive date defaults and calendar arithmetic for Macro entity templates.
+#[cfg(test)]
+mod test;
+
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+
+/// A date offset cannot fit the calendar range or exceeds the capture interval.
+#[derive(Debug, thiserror::Error)]
+#[error("invalid template date")]
+pub struct InvalidDate;
 
 /// Maximum relative interval accepted by template editors (ten years).
 pub const MAX_DATE_OFFSET_DAYS: i32 = 3660;
@@ -31,6 +39,47 @@ pub struct TemplateDates {
     pub start: Option<TemplateDate>,
     /// Due relative to start, or the apply date when start is unset.
     pub due: Option<TemplateDate>,
+}
+
+/// Resolve a tagged default against a host-selected calendar day.
+///
+/// Hosts select apply day, entity start, or parent start before calling this function.
+pub fn resolve_date(
+    value: Option<&TemplateDate>,
+    base: NaiveDate,
+) -> Result<Option<NaiveDate>, InvalidDate> {
+    match value {
+        None => Ok(None),
+        Some(TemplateDate::Fixed { date }) => Ok(Some(*date)),
+        Some(TemplateDate::Relative { days }) => base
+            .checked_add_signed(chrono::Duration::days(i64::from(*days)))
+            .map(Some)
+            .ok_or(InvalidDate),
+    }
+}
+
+/// Capture calendar dates as bounded offsets from the host-selected anchors.
+pub fn capture_dates(
+    start: Option<NaiveDate>,
+    due: Option<NaiveDate>,
+    start_anchor: NaiveDate,
+    due_anchor: NaiveDate,
+) -> Result<TemplateDates, InvalidDate> {
+    let relative = |date: NaiveDate, base: NaiveDate| -> Result<TemplateDate, InvalidDate> {
+        let days: i32 = date
+            .signed_duration_since(base)
+            .num_days()
+            .try_into()
+            .map_err(|_| InvalidDate)?;
+        if !(-MAX_DATE_OFFSET_DAYS..=MAX_DATE_OFFSET_DAYS).contains(&days) {
+            return Err(InvalidDate);
+        }
+        Ok(TemplateDate::Relative { days })
+    };
+    Ok(TemplateDates {
+        start: start.map(|date| relative(date, start_anchor)).transpose()?,
+        due: due.map(|date| relative(date, due_anchor)).transpose()?,
+    })
 }
 
 impl TemplateDates {

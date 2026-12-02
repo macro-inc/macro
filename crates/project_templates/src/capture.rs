@@ -3,19 +3,15 @@
 #[cfg(test)]
 mod test;
 
-use crate::domain::{
-    Error, ProjectTemplateConfiguration, PropertyDefault, StarterAssignee, StarterTask,
-};
+use crate::domain::{Error, ProjectTemplateConfiguration, StarterAssignee, StarterTask};
 use chrono::{NaiveDate, Utc};
 use chrono_tz::Tz;
 use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+use entity_templates::{configuration::PropertyDefault, dates::capture_dates};
 use models_properties::{api::SetPropertyValue, service::property_value::PropertyValue};
 use std::collections::HashMap;
 use system_properties::{StatusOption, SystemPropertyKey};
-use task_templates::{
-    dates::{MAX_DATE_OFFSET_DAYS, TemplateDate, TemplateDates},
-    domain::{PropertyDefault as TaskDefault, TaskTemplateConfiguration},
-};
+use task_templates::domain::TaskTemplateConfiguration;
 use uuid::Uuid;
 
 /// One attached, viewer-visible property.
@@ -97,20 +93,16 @@ impl<S: Source> Service<S> {
             zone,
         );
         let due = day(&project.properties, SystemPropertyKey::DUE_DATE_UUID, zone);
-        let project_dates = dates(start, due, today, start.unwrap_or(today))?;
+        let project_dates = Some(
+            capture_dates(start, due, today, start.unwrap_or(today)).map_err(|_| Error::Invalid)?,
+        );
         let (property_ids, defaults) = values(&project.properties, true);
         let mut configuration = ProjectTemplateConfiguration {
             title: Some(project.title),
             share_with_team: None,
             dates: project_dates,
             property_ids,
-            defaults: defaults
-                .into_iter()
-                .map(|value| PropertyDefault {
-                    property_id: value.property_id,
-                    value: value.value,
-                })
-                .collect(),
+            defaults,
             description_markdown: project.markdown,
             starter_tasks: Vec::new(),
         };
@@ -148,12 +140,15 @@ impl<S: Source> Service<S> {
                 configuration: TaskTemplateConfiguration {
                     title: Some(task.title),
                     share_with_team: None,
-                    dates: dates(
-                        day(properties, SystemPropertyKey::START_DATE_UUID, zone),
-                        day(properties, SystemPropertyKey::DUE_DATE_UUID, zone),
-                        start.unwrap_or(today),
-                        start.unwrap_or(today),
-                    )?,
+                    dates: Some(
+                        capture_dates(
+                            day(properties, SystemPropertyKey::START_DATE_UUID, zone),
+                            day(properties, SystemPropertyKey::DUE_DATE_UUID, zone),
+                            start.unwrap_or(today),
+                            start.unwrap_or(today),
+                        )
+                        .map_err(|_| Error::Invalid)?,
+                    ),
                     property_ids,
                     defaults,
                     description_markdown: task.markdown,
@@ -176,30 +171,7 @@ fn day(properties: &[CapturedProperty], id: Uuid, zone: Tz) -> Option<NaiveDate>
         })
 }
 
-fn dates(
-    start: Option<NaiveDate>,
-    due: Option<NaiveDate>,
-    anchor: NaiveDate,
-    due_anchor: NaiveDate,
-) -> Result<Option<TemplateDates>, Error> {
-    let relative = |date: NaiveDate, base: NaiveDate| -> Result<TemplateDate, Error> {
-        let days: i32 = date
-            .signed_duration_since(base)
-            .num_days()
-            .try_into()
-            .map_err(|_| Error::Invalid)?;
-        if !(-MAX_DATE_OFFSET_DAYS..=MAX_DATE_OFFSET_DAYS).contains(&days) {
-            return Err(Error::Invalid);
-        }
-        Ok(TemplateDate::Relative { days })
-    };
-    Ok(Some(TemplateDates {
-        start: start.map(|date| relative(date, anchor)).transpose()?,
-        due: due.map(|date| relative(date, due_anchor)).transpose()?,
-    }))
-}
-
-fn values(properties: &[CapturedProperty], project: bool) -> (Vec<Uuid>, Vec<TaskDefault>) {
+fn values(properties: &[CapturedProperty], project: bool) -> (Vec<Uuid>, Vec<PropertyDefault>) {
     let mut ids = Vec::new();
     let mut defaults = Vec::new();
     for property in properties {
@@ -273,7 +245,7 @@ fn values(properties: &[CapturedProperty], project: bool) -> (Vec<Uuid>, Vec<Tas
                     SetPropertyValue::Link { url: url.clone() }
                 }
             };
-            defaults.push(TaskDefault {
+            defaults.push(PropertyDefault {
                 property_id: property.id,
                 value,
             });

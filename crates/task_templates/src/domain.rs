@@ -1,78 +1,16 @@
 //! Task-template content, authorization, and persistence ports.
 
-#[cfg(test)]
-mod test;
-use crate::dates::TemplateDates;
-pub use crate::policy::{Membership, TeamAccess};
-use crate::policy::{Ownership, valid_revision};
 use chrono::{DateTime, Utc};
-use models_properties::api::SetPropertyValue;
+pub use entity_templates::configuration::{
+    EntityTemplateConfiguration as TaskTemplateConfiguration, PropertyDefault,
+};
+pub use entity_templates::policy::{Membership, TeamAccess};
+use entity_templates::policy::{Ownership, valid_revision};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-const MAX_PROPERTIES: usize = 64;
-const MAX_DESCRIPTION_BYTES: usize = 16_384;
-const MAX_CONFIGURATION_BYTES: usize = 32_768;
 const MAX_NAME_CHARACTERS: usize = 120;
-
-/// A reusable default using the task creation property's existing value contract.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PropertyDefault {
-    /// Definition that receives the default.
-    pub property_id: Uuid,
-    /// Default value; absence from the configuration leaves the field blank.
-    pub value: SetPropertyValue,
-}
-
-/// Selected fields, optional task title and sharing defaults, and description Markdown.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TaskTemplateConfiguration {
-    /// Default task title, separate from the template name; absence leaves the task untitled.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    /// Default task sharing, independent of template ownership; absence preserves the current choice.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub share_with_team: Option<bool>,
-    /// Relative calendar-day defaults; omission retains legacy absolute property values.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dates: Option<TemplateDates>,
-    /// Visible definition IDs, including fields without a default value.
-    pub property_ids: Vec<Uuid>,
-    /// Defaults for selected fields only.
-    #[serde(default)]
-    pub defaults: Vec<PropertyDefault>,
-    /// Markdown inserted only when the current description is blank.
-    pub description_markdown: String,
-}
-
-impl TaskTemplateConfiguration {
-    /// Validate bounded property defaults, description, and date configuration.
-    pub fn validate(&mut self) -> Result<(), Error> {
-        if self.property_ids.len() > MAX_PROPERTIES
-            || self.defaults.len() > MAX_PROPERTIES
-            || self.description_markdown.len() > MAX_DESCRIPTION_BYTES
-            || self.dates.as_ref().is_some_and(|dates| !dates.is_valid())
-        {
-            return Err(Error::Invalid);
-        }
-        let mut ids = HashSet::new();
-        self.property_ids.retain(|id| ids.insert(*id));
-        let mut defaults = HashSet::new();
-        if self
-            .defaults
-            .iter()
-            .any(|item| !ids.contains(&item.property_id) || !defaults.insert(item.property_id))
-            || serde_json::to_vec(self).map_err(|_| Error::Invalid)?.len() > MAX_CONFIGURATION_BYTES
-        {
-            return Err(Error::Invalid);
-        }
-        Ok(())
-    }
-}
 
 /// A personal or team-owned template with viewer-specific management capability.
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -213,7 +151,7 @@ impl<R: Repository, M: Membership> Service<R, M> {
         if name.is_empty() || name.chars().count() > MAX_NAME_CHARACTERS {
             return Err(Error::Invalid);
         }
-        configuration.validate()
+        configuration.validate().map_err(|_| Error::Invalid)
     }
 
     /// List personal templates and templates for one currently joined team.

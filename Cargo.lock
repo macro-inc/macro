@@ -7229,6 +7229,7 @@ dependencies = [
  "entity_mutation",
  "entity_registry",
  "entity_registry_db_utils",
+ "entity_templates",
  "external_chat",
  "favorites",
  "feature_flags",
@@ -8581,6 +8582,20 @@ dependencies = [
  "shared_entity_registry",
  "sqlx",
  "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "entity_templates"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "models_properties",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "utoipa",
  "uuid",
  "workspace-hack",
 ]
@@ -17014,6 +17029,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "entity_access",
+ "entity_templates",
  "initiative",
  "macro_env_var",
  "macro_user_id",
@@ -21629,8 +21645,8 @@ name = "task_templates"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "entity_templates",
  "macro_uuid",
- "models_properties",
  "rootcause",
  "serde",
  "serde_json",

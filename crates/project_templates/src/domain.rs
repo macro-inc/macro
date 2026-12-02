@@ -3,12 +3,13 @@
 #[cfg(test)]
 mod test;
 use chrono::{DateTime, Utc};
-use models_properties::api::SetPropertyValue;
+pub use entity_templates::configuration::PropertyDefault;
+use entity_templates::dates::TemplateDates;
+pub use entity_templates::policy::{Membership, TeamAccess};
+use entity_templates::policy::{Ownership, valid_revision};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-pub use task_templates::policy::{Membership, TeamAccess};
-use task_templates::policy::{Ownership, valid_revision};
-use task_templates::{dates::TemplateDates, domain::TaskTemplateConfiguration};
+use task_templates::domain::TaskTemplateConfiguration;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -17,16 +18,6 @@ const MAX_DESCRIPTION_BYTES: usize = 16_384;
 const MAX_CONFIGURATION_BYTES: usize = 262_144;
 const MAX_STARTER_TASKS: usize = 100;
 const MAX_NAME_CHARACTERS: usize = 120;
-
-/// A reusable project property value using the existing property contract.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PropertyDefault {
-    /// Definition that receives the default.
-    pub property_id: Uuid,
-    /// Default value; absence from the configuration leaves the field blank.
-    pub value: SetPropertyValue,
-}
 
 /// Project fields and ordered starter task blueprints.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

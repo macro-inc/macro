@@ -7,7 +7,7 @@ PostgreSQL persistence. Projects are initiatives, not Drive folders.
 
 ## Start here
 
-- `src/domain.rs`: typed configurations, revision guards, and authorization through `task_templates::policy`.
+- `src/domain.rs`: typed configurations, revision guards, and authorization through `entity_templates::policy`.
 - `src/capture.rs`: view-authorized capture, open-task filtering, and calendar offset conversion.
 - `src/application.rs`: immutable plans, stable entity identities, reference fallbacks, assignees, and partial recovery.
 - `src/outbound.rs`: primary-backed template CRUD.
@@ -16,7 +16,7 @@ PostgreSQL persistence. Projects are initiatives, not Drive folders.
 
 ## Boundaries
 
-- Reuse `task_templates::dates` and `task_templates::policy`; keep fixed dates distinct from relative rules.
+- Reuse `entity_templates` for ownership, revisions, date arithmetic, and property defaults; depend on `task_templates` only for starter blueprints.
 - Anchor both starter offsets to project start, or apply day if absent.
 - Keep entity access and capture decisions in domain services; adapters return authorized facts.
 - Admit an immutable application snapshot before entity creation and reuse its IDs on every retry.

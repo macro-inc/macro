@@ -7,6 +7,7 @@ publish = false
 [dependencies]
 activity = { path = "../activity", default-features = false }
 chrono = { workspace = true }
+entity_templates = { path = "../entity_templates" }
 chrono-tz = { workspace = true }
 entity_access = { path = "../entity_access" }
 macro_uuid = { path = "../macro_uuid" }

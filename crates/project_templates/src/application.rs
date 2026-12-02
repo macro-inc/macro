@@ -7,15 +7,13 @@ use crate::domain::{ProjectTemplate, ProjectTemplateConfiguration, StarterAssign
 use activity::Attribution;
 use chrono::{NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;
+use entity_templates::dates::{TemplateDates, resolve_date};
 use initiative::domain::models::CreateInitiativeRequest;
 use models_properties::api::SetPropertyValue;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use system_properties::SystemPropertyKey;
-use task_templates::{
-    dates::{TemplateDate, TemplateDates},
-    domain::TaskTemplateConfiguration,
-};
+use task_templates::domain::TaskTemplateConfiguration;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -421,8 +419,8 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
             let task_anchor = start.unwrap_or(apply_date);
             let (task_start, task_due) = if let Some(dates) = configuration.dates.as_ref() {
                 (
-                    resolve(dates.start.as_ref(), task_anchor)?,
-                    resolve(dates.due.as_ref(), task_anchor)?,
+                    resolve_date(dates.start.as_ref(), task_anchor).map_err(|_| Error::Invalid)?,
+                    resolve_date(dates.due.as_ref(), task_anchor).map_err(|_| Error::Invalid)?,
                 )
             } else {
                 (
@@ -518,12 +516,13 @@ fn project_dates(
         if !explicit.contains(&SystemPropertyKey::START_DATE_UUID)
             && !cleared.contains(&SystemPropertyKey::START_DATE_UUID)
         {
-            start = resolve(rules.start.as_ref(), today)?;
+            start = resolve_date(rules.start.as_ref(), today).map_err(|_| Error::Invalid)?;
         }
         if !explicit.contains(&SystemPropertyKey::DUE_DATE_UUID)
             && !cleared.contains(&SystemPropertyKey::DUE_DATE_UUID)
         {
-            due = resolve(rules.due.as_ref(), start.unwrap_or(today))?;
+            due = resolve_date(rules.due.as_ref(), start.unwrap_or(today))
+                .map_err(|_| Error::Invalid)?;
         }
     }
     for (id, day) in [
@@ -555,17 +554,6 @@ fn project_dates(
         }
     }
     Ok((start, due))
-}
-
-fn resolve(value: Option<&TemplateDate>, base: NaiveDate) -> Result<Option<NaiveDate>, Error> {
-    match value {
-        None => Ok(None),
-        Some(TemplateDate::Fixed { date }) => Ok(Some(*date)),
-        Some(TemplateDate::Relative { days }) => base
-            .checked_add_signed(chrono::Duration::days(i64::from(*days)))
-            .map(Some)
-            .ok_or(Error::Invalid),
-    }
 }
 
 fn port(error: impl std::error::Error + Send + Sync + 'static) -> Error {

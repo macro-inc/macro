@@ -6326,6 +6326,7 @@
       "crates/entity_registry/entity_registry",
       "crates/entity_registry/entity_registry_db_utils",
       "crates/entity_registry/shared_entity_registry",
+      "crates/entity_templates",
       "crates/external_chat",
       "crates/favorites",
       "crates/feature_flags",
@@ -8180,6 +8181,12 @@
       "crates/models_entity_access_management",
       "crates/models_permissions",
       "crates/remote_env_var",
+      "crates/workspace-hack"
+    ],
+    "entity_templates": [
+      "crates/document_sub_type",
+      "crates/entity_templates",
+      "crates/models_properties",
       "crates/workspace-hack"
     ],
     "external_chat": [
@@ -14276,6 +14283,7 @@
       "crates/document_sub_type",
       "crates/entity_access",
       "crates/entity_access_db_utils",
+      "crates/entity_templates",
       "crates/genai_telemetry",
       "crates/harness_id",
       "crates/harness_token",
@@ -17617,6 +17625,7 @@
     ],
     "task_templates": [
       "crates/document_sub_type",
+      "crates/entity_templates",
       "crates/macro_uuid",
       "crates/models_properties",
       "crates/task_templates",
