@@ -44,6 +44,7 @@ vi.mock('@app/features/soup/search', () => ({
     isFetching: () => false,
     featuredIds: () => [],
     error: () => mocks.search.error,
+    usesServiceSearch: () => true,
     searchQuery: {
       get isFetchNextPageError() {
         return mocks.search.isFetchNextPageError;

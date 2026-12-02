@@ -178,6 +178,8 @@ describe('createDriveShareProvenanceSource, traces', () => {
     asking = 'second';
     view.setEntities(databases(2));
     await settle();
+    // The batch runs later, under whatever trace is current then.
+    asking = 'third';
     requests[0]?.resolve({ data: page(['db-0'], []) });
     await settle();
 

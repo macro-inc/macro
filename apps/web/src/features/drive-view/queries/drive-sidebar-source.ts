@@ -69,6 +69,8 @@ function createSidebarDatabases() {
     databasesError: () => Boolean(query.error),
     // A failed later page is asked again; any other failure refreshes.
     retryDatabases: async () => {
+      // One retry at a time: a second press would refresh every page.
+      if (query.isFetching) return;
       if (query.isFetchNextPageError) await query.fetchNextPage();
       else await query.refresh();
     },

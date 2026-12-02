@@ -263,8 +263,12 @@ export function createDriveDataSource(options: {
         // Try again asks every failed read again: a search whose first
         // page failed has no next page to ask for, and the catalog read
         // has none at all.
+        // A paused service search (text still debouncing, or too short)
+        // has nothing to ask again.
         const retrySearch =
-          Boolean(search.error()) && !search.searchQuery.isFetchNextPageError;
+          search.usesServiceSearch() &&
+          Boolean(search.error()) &&
+          !search.searchQuery.isFetchNextPageError;
         const retryCatalog = Boolean(catalog.error);
         const nextPage = !retrySearch && search.hasNextPage();
         if (!retrySearch && !retryCatalog && !nextPage) return;
