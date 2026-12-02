@@ -33,23 +33,32 @@ it('offers the open database first, then every other live database with tables, 
       database: database('sales', 'Sales'),
       grant: 'owner',
       tables: [table('sales', 'deals', 'Deals')],
+      kept_by_artifact: false,
     },
     {
       database: database('wiki', 'Wiki'),
       grant: 'view',
       tables: [table('wiki', 'pages', 'Pages')],
+      kept_by_artifact: false,
     },
     {
       database: database('crm', 'CRM'),
       grant: 'edit',
       tables: [table('crm', 'clients', 'Clients')],
+      kept_by_artifact: false,
     },
     {
       database: database('old', 'Old', '2026-10-01T00:00:00Z'),
       grant: 'owner',
       tables: [table('old', 'rows', 'Rows')],
+      kept_by_artifact: false,
     },
-    { database: database('empty', 'Empty'), grant: 'owner', tables: [] },
+    {
+      database: database('empty', 'Empty'),
+      grant: 'owner',
+      tables: [],
+      kept_by_artifact: false,
+    },
   ];
 
   expect(relationTargets(open, listed)).toEqual({

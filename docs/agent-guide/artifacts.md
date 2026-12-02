@@ -122,7 +122,9 @@ to an artifact the person can no longer open is not shown.
 - A visitor's token names nobody and is always for the current version: when
   a renewal brings a newer version, the public page reloads the frame on it.
 - Shared reads: the share dialog has an Access card (a tab of the drawer on
-  phones): "Uses your access", "Its own data", and "Shared by <owner>" with
+  phones): "Uses your access", "Its own data" (with Open its database when
+  it keeps one; Drive leaves that database out of its lists, so this is
+  where it opens from), and "Shared by <owner>" with
   each read in plain words, when it was updated or that it is frozen, and how
   many people see it. The owner gets Approve (or Review, for a changed read),
   Refresh now and Revoke; everyone else sees "Waiting for <owner>". Approve

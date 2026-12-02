@@ -1,4 +1,5 @@
 import { formatLocale, t } from '@app/lib/i18n';
+import { globalSplitManager } from '@app/signal/splitLayout';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { SharedReadResponse } from '@service-storage/generated/schemas/sharedReadResponse';
 import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
@@ -158,8 +159,15 @@ export function ArtifactAccessTab(props: { documentId: string }) {
   const [failed, setFailed] = createSignal(false);
 
   const data = () => (overview.isSuccess ? overview.data : undefined);
-  const ownDatabase = () =>
-    artifact.isSuccess ? artifact.data.current.declares.database : undefined;
+  // Drive leaves an artifact's database out of its lists, so this is where
+  // its owner and viewers open it.
+  const ownDatabaseId = () =>
+    artifact.isSuccess ? artifact.data.databaseId : null;
+  const openOwnDatabase = (databaseId: string) =>
+    globalSplitManager()?.openWithSplit(
+      { type: 'database', id: databaseId },
+      { preferNewSplit: true, activate: true, referredFrom: null }
+    );
 
   return (
     <div class="flex flex-col gap-4 p-4 text-sm text-ink">
@@ -204,9 +212,23 @@ export function ArtifactAccessTab(props: { documentId: string }) {
       </section>
       <section class="flex flex-col gap-1">
         <h3 class="text-xs text-ink-muted">{t('artifactAccess.ownData')}</h3>
-        <p class="text-ink-muted">
-          {ownDatabase() ? null : t('artifactAccess.ownDataNone')}
-        </p>
+        <Show
+          when={ownDatabaseId()}
+          fallback={
+            <p class="text-ink-muted">{t('artifactAccess.ownDataNone')}</p>
+          }
+        >
+          {(databaseId) => (
+            <Button
+              variant="secondary"
+              size="sm"
+              class="self-start"
+              onClick={() => openOwnDatabase(databaseId())}
+            >
+              {t('artifactAccess.openOwnDatabase')}
+            </Button>
+          )}
+        </Show>
       </section>
       <section
         aria-label={t('artifactAccess.sharedByTeam')}

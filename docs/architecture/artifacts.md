@@ -94,6 +94,12 @@ An artifact that keeps data gets a normal Macro database, owned by the
 artifact's owner, who opens it like any other. `artifacts.database_id` names
 it (UNIQUE: one artifact per database).
 
+- **Out of Drive.** `GET /databases` marks it `kept_by_artifact`, and Drive's
+  lists (My Files, Shared with me, folders) and its sidebar's Databases leave
+  it out, as they do a poll's: Drive lists the artifact, and its share
+  dialog's Access tab opens the database (Open its database). Search, Cmd+K,
+  links and the database pickers outside Drive still find it.
+
 - **Chosen once.** The first saved version that declares a database decides
   (`service/database.rs`): `true` creates one with
   `DatabasesService::create_database` for the owner, and an id attaches a

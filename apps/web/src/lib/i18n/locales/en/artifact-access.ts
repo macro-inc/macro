@@ -9,6 +9,7 @@ export default {
   allowConsent: 'Let it act as me',
   ownData: 'Its own data',
   ownDataNone: 'This artifact keeps no data of its own.',
+  openOwnDatabase: 'Open its database',
   sharedBy: 'Shared by {{name}}',
   sharedByTeam: 'Shared reads',
   noSharedReads: 'This artifact shares no data.',

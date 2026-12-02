@@ -5,7 +5,8 @@ import type { DriveSelection } from '../context/drive-source';
 /**
  * Databases have no view history; list them in file tabs and in the folder
  * they are filed in. `hidden` names databases made for a form kept out of
- * Drive, like a poll's.
+ * Drive, like a poll's. A database an artifact keeps stays out too: Drive
+ * lists the artifact, which opens it.
  */
 export function selectDriveDatabases(
   listed: readonly ListedDatabase[],
@@ -19,8 +20,9 @@ export function selectDriveDatabases(
   if (location.kind === 'folder' && !location.id) return [];
 
   const search = selection.search.trim().toLocaleLowerCase();
-  return listed.flatMap(({ database, grant }) => {
-    if (database.trashed_at || hidden.has(database.id)) return [];
+  return listed.flatMap(({ database, grant, kept_by_artifact }) => {
+    if (database.trashed_at || kept_by_artifact || hidden.has(database.id))
+      return [];
     if (location.kind === 'folder' && database.project_id !== location.id)
       return [];
     if (
@@ -53,14 +55,17 @@ export function selectDriveDatabases(
   });
 }
 
-/** Every database the viewer can open, owned or shared, for the sidebar, alphabetical. */
+/**
+ * Every database the viewer can open, owned or shared, for the sidebar,
+ * alphabetical; without the ones a poll or an artifact keeps.
+ */
 export function selectSidebarDatabases(
   listed: readonly ListedDatabase[],
   hidden: ReadonlySet<string>
 ): DatabaseEntity[] {
   return listed
-    .flatMap(({ database, grant }): DatabaseEntity[] =>
-      database.trashed_at || hidden.has(database.id)
+    .flatMap(({ database, grant, kept_by_artifact }): DatabaseEntity[] =>
+      database.trashed_at || kept_by_artifact || hidden.has(database.id)
         ? []
         : [
             {
