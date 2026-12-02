@@ -149,11 +149,12 @@ export default defineConfig({
     exclude: [...configDefaults.exclude],
     // Projects without their own path fall back to the root's.
     fsModuleCachePath: moduleCachePath(),
-    // Vitest reads this from the root config only. A `vmForks` worker (the
-    // app project) keeps every file's context until it is recycled, and the
-    // limit counts only its JS heap. The default, a share of system memory
-    // per worker, ran 32 GB CI runners out of memory; at 512 MiB a worker
-    // peaks near a forked one's memory and keeps most of the CPU it saves.
+    // Vitest reads this from the root config only, and only VM pools use it.
+    // A `vmForks` worker (the app project) keeps every file's context, so
+    // Vitest replaces it once its JS heap passes this after a file. The
+    // default, a share of system memory per worker, ran 32 GB CI runners out
+    // of memory; at 512 MiB a worker peaks near a forked one's memory and
+    // keeps most of the CPU it saves.
     vmMemoryLimit: '512MiB',
     projects: [
       {
