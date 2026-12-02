@@ -16,7 +16,8 @@ use uuid::Uuid;
 mod test;
 
 const JACOB_EMAIL: &str = "jacob@macro.com";
-const JULIA_EMAIL: &str = "julia@macro.com";
+/// The Macro support member who welcomes new users and teams.
+pub(crate) const JULIA_EMAIL: &str = "julia@macro.com";
 const TEO_EMAIL: &str = "teo@macro.com";
 
 /// The channel operation required to post a new user's welcome messages.
@@ -72,7 +73,8 @@ impl<A: EntityAccessService> SupportChannelMessageGateway for AuthorizedSupportC
     }
 }
 
-fn support_user(email: &str) -> Result<MacroUserIdStr<'static>, Report> {
+/// Parse a Macro support member's user id from their email.
+pub(crate) fn support_user(email: &str) -> Result<MacroUserIdStr<'static>, Report> {
     Ok(MacroUserIdStr::try_from_email(email)
         .context_with(|| format!("invalid Macro support user email: {email}"))?)
 }

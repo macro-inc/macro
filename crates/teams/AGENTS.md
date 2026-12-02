@@ -28,6 +28,9 @@ event contract (schema, sanitization, delivery semantics).
   invite is accepted or someone joins through an invite link (rewarding the
   sender or `team_invite_link.created_by`). Billing implements it in
   `authentication_service`; `teams` cannot depend on `ai_billing`.
+- `src/domain/team_welcome.rs`: the `TeamWelcome` port, called once a team is
+  created; a failure is logged and never undoes the team.
+  `authentication_service` wires the team support channel through it.
 - `src/domain/owned_entity_cleanup.rs` + `open_seat_release.rs`: account/team
   deletion side effects (owned-entity transfer, seat release). Team deletion
   calls `OwnedEntityCleanup::release_computers` after the purge and before
