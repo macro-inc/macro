@@ -306,6 +306,12 @@ pub trait ChannelRepo: Send + Sync + 'static {
         req: CreateConnectedTeamsChannelRequest,
     ) -> impl Future<Output = Result<CreatedChannel, Self::Err>> + Send;
 
+    /// Whether the channel is connected to teams.
+    fn is_connected_teams_channel(
+        &self,
+        channel_id: Uuid,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// Add or reactivate a user, in one transaction, in every auto-join
     /// channel for a team and every channel the team is connected to.
     ///

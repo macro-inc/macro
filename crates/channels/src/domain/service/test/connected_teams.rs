@@ -177,3 +177,30 @@ async fn joining_a_connected_team_records_no_contact_interactions_for_the_connec
         .collect();
     assert_eq!(auto_joined_channels, vec![team_channel_id]);
 }
+
+#[tokio::test]
+async fn a_connected_teams_channel_cannot_become_a_team_channel() {
+    let channel_id = Uuid::now_v7();
+    let repo = owner_on_team(channel_id, Uuid::now_v7());
+    repo.state.lock().unwrap().connected_teams_channel = true;
+    let svc = mutation_service(
+        repo.clone(),
+        FakeEvents::default(),
+        FakeReferenceSharing::default(),
+    );
+
+    let err = svc
+        .patch_channel(
+            patch_receipt("macro|owner@example.com", channel_id, AccessRole::Owner),
+            PatchChannelRequest {
+                channel_name: None,
+                convert_to_team_channel: Some(true),
+                auto_join_team: None,
+            },
+        )
+        .await
+        .unwrap_err();
+
+    assert!(matches!(err, ChannelMutationErr::BadRequest(_)));
+    assert!(repo.state.lock().unwrap().channel_patches.is_empty());
+}

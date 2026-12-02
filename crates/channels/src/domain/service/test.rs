@@ -65,6 +65,8 @@ struct FakeMutationRepoState {
     team_members: Vec<String>,
     /// A channel the joined team is connected to; an auto-join reports it.
     connected_channel_id: Option<Uuid>,
+    /// Whether the channel itself is connected to teams.
+    connected_teams_channel: bool,
     /// Connected teams channels the service asked the repo to create.
     connected_channel_requests: Vec<(String, CreateConnectedTeamsChannelRequest)>,
 }
@@ -113,6 +115,7 @@ impl FakeMutationRepo {
                 channel_patches: vec![],
                 team_members: vec![],
                 connected_channel_id: None,
+                connected_teams_channel: false,
                 connected_channel_requests: vec![],
             })),
         }
@@ -298,6 +301,10 @@ impl ChannelRepo for FakeMutationRepo {
             id: state.channel_id,
             participant_user_ids,
         })
+    }
+
+    async fn is_connected_teams_channel(&self, _channel_id: Uuid) -> Result<bool, Self::Err> {
+        Ok(self.state.lock().unwrap().connected_teams_channel)
     }
 
     async fn auto_join_by_team_id(

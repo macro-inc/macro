@@ -178,8 +178,13 @@ DMs, and the shared message store other domains discuss things on.
   system bot for an owner on one of them; there is no HTTP route to make one.
   Its membership follows each team's roster: `auto_join_by_team_id` and
   `leave_by_team_id` join and leave a team's own auto-join channels and its
-  connected channels in one transaction. Deleting one team drops only its
-  connection; its former members stay in the channel.
+  connected channels in one transaction; a rejoin keeps the member's old
+  role. Creation locks its teams `FOR UPDATE` (conflicting with the key-share
+  lock a `team_user` insert takes) and a leave takes `FOR SHARE` on its team,
+  so a concurrent join or leave cannot miss a new channel. A connected channel
+  is never reused as a group's private conversation and cannot become a team
+  channel. Deleting one team drops only its connection; its former members
+  stay in the channel.
 - DM invitation emails must stay distinguishable from channel invites (#7964) —
   don't collapse the two email templates.
 - Legacy document/CRM/channel message paths were removed (#6732); don't

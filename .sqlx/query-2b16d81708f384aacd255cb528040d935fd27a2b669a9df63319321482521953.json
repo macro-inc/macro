@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO comms_channel_participants (channel_id, user_id, role)\n        SELECT channel_id, $2, 'member'::comms_participant_role\n        FROM comms_channel_connected_teams\n        WHERE team_id = $1\n        ON CONFLICT (channel_id, user_id) DO UPDATE\n        SET joined_at = NOW(),\n            left_at = NULL\n        WHERE comms_channel_participants.left_at IS NOT NULL\n        RETURNING channel_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2b16d81708f384aacd255cb528040d935fd27a2b669a9df63319321482521953"
+}
