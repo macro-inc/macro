@@ -74,7 +74,8 @@ export const JobHeader = z
     not_before: z.string().optional(),
     updated_at: z.string(),
     attempts: z.number().int().nonnegative(),
-    failed_runs: z.number().int().nonnegative(),
+    // Version-2 jobs written before retries have no failure count yet.
+    failed_runs: z.number().int().nonnegative().default(0),
     ack: FileDelivery.optional(),
     /** The latest run. */
     run: z

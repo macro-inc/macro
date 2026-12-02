@@ -16,6 +16,13 @@ describe('a job as a file', () => {
     expect(fromFile(file, 'j1')).toEqual({ kind: 'ok', digest });
   });
 
+  test('a version-2 job written before failed_runs reads with no failed runs', async () => {
+    const { digest, file } = await fixture();
+    const read = fromFile(file.replace('failed_runs: 0\n', ''), 'j1');
+    expect(read).toEqual({ kind: 'ok', digest });
+    if (read.kind === 'ok') expect(toFile(read.digest)).toBe(file);
+  });
+
   test('round-trips a new job, a finished one, and texts that look like headings', () => {
     const fresh = created({
       id: 'j2',
@@ -95,6 +102,9 @@ describe('a job as a file', () => {
       'status'
     );
     expect(why(file.replace('version: 2', 'version: 1'))).toContain('version');
+    expect(why(file.replace('failed_runs: 0', 'failed_runs: -1'))).toContain(
+      'failed_runs'
+    );
     expect(why(file.replace('attempts: 1', 'attempts: 1\nextra: x'))).toContain(
       'extra'
     );
