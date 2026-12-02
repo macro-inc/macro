@@ -52,9 +52,15 @@ export function useEmailDetailListNavigation(
   const returnToThread = (entity: EntityData) => {
     if (entity.type !== 'email') return;
     const thread = { id: entity.id, fallbackName: entity.name };
-    if (!openThread(thread, { replace: inPane })) return;
-    // The done was made in the thread, so the thread takes the keyboard back.
-    pane?.requestFocus(entity.id);
+    // The done was made in the thread, so the thread takes the keyboard back,
+    // even from the notice's Undo button, unless another split has it now.
+    const takeKeyboard = split?.isPanelActive() ?? true;
+    const opened = openThread(thread, {
+      replace: inPane,
+      takeKeyboard,
+      keepActive: !takeKeyboard,
+    });
+    if (!opened) return;
     fireAndForget(
       focusRestoredRow({
         listed: () => rowOf(entity.id),
@@ -98,8 +104,11 @@ export function useEmailDetailListNavigation(
       // The step was taken in the thread, whose view the next one replaces,
       // so the next thread takes the keyboard as a row opened from the list
       // does, unless it went elsewhere while the step waited (a send, a load).
-      const opened = openThread(thread, { replace: true, keepActive: true });
-      if (opened && keepsKeyboard) pane.requestFocus(entity.id);
+      openThread(thread, {
+        replace: true,
+        keepActive: true,
+        takeKeyboard: keepsKeyboard,
+      });
     },
     isHeldElsewhere: (entity) => threadShownElsewhere(entity.id),
     onError: () => toast.failure('Unable to open the next or previous email'),
