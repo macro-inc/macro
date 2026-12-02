@@ -110,8 +110,8 @@ impl<F> FlaggedEventRoutines<F> {
         self
     }
 
-    /// Whether sub-routines are on while PostHog has no such flag: only on
-    /// a local stack, whose replicas all run the same code.
+    /// Whether sub-routines are on while PostHog has no such flag, or can't
+    /// be read: only on a local stack, whose replicas all run the same code.
     pub fn with_sub_routines_without_flag(mut self, enabled: bool) -> Self {
         self.sub_routines_without_flag = enabled;
         self
@@ -144,7 +144,16 @@ impl<F: FeatureFlags + 'static> EventRoutineRollout for FlaggedEventRoutines<F> 
 
     #[tracing::instrument(name = "routine.sub_routines_flag", err, skip_all)]
     async fn sub_routines_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
-        let snapshot = self.flags.load(user).await?;
+        let snapshot = match self.flags.load(user).await {
+            Ok(snapshot) => snapshot,
+            // A local stack often has no working PostHog key; its flag
+            // can't be read there, so it reads as unset.
+            Err(error) if self.sub_routines_without_flag => {
+                tracing::debug!(error = %error, "feature flags unavailable; sub-routines on without their flag");
+                return Ok(true);
+            }
+            Err(error) => return Err(error),
+        };
         Ok(match snapshot.get(SUB_ROUTINES_FLAG) {
             Some(_) => snapshot.is_enabled(SUB_ROUTINES_FLAG),
             None => self.sub_routines_without_flag,

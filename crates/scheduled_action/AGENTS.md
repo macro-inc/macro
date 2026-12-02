@@ -395,7 +395,7 @@ each run.
   holding `sub_routines` or `inputs` (`deny_unknown_fields`), so writing
   either waits for the owner's `enable-routine-sub-routines` flag
   (`SUB_ROUTINES_FLAG`, `check_sub_routines`, 400 `SubRoutinesDisabled`; on
-  without the flag only on a local stack): a save, check or keyed replace
+  without the flag, or when PostHog can't be read, only on a local stack): a save, check or keyed replace
   that brings them to a task without them is refused, an edit of a routine
   whose stored task decodes to a program holding them is not (an unread
   field on a single agent task doesn't count), and `named_steps` drops empty
