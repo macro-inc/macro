@@ -160,9 +160,15 @@ export function createMobileFullTextSearch(
     !readText().trim() && operatorFilters() !== undefined && !needsWord();
   // A name the operators give is still loading: the list waits for it.
   const namesPending = () => operatorFilters()?.namesPending === true;
+  // Operators that match nothing list nothing, as in the Search view, rather
+  // than reading the whole feed to drop every row.
+  const matchesNothing = () => operatorFilters()?.matchesNothing === true;
   const browse = useSoupItemsQuery(
     () => mobileSearchBrowseInput(query(), operatorFilters()),
-    () => ({ enabled: browsing() && !namesPending(), keepPreviousData: false })
+    () => ({
+      enabled: browsing() && !namesPending() && !matchesNothing(),
+      keepPreviousData: false,
+    })
   );
   // The types `type:` and the other operators leave are alternatives. The
   // service resolved every name for its results; the lookup's names narrow
@@ -200,7 +206,7 @@ export function createMobileFullTextSearch(
     isSettling: () =>
       // A refetch keeps the rows already listed; only a first page settles.
       browsing()
-        ? browse.isPending || namesPending()
+        ? (browse.isPending && !matchesNothing()) || namesPending()
         : search.isSettling() ||
           (search.searchQuery.isEnabled && search.searchQuery.isPending),
     error: () =>
@@ -216,7 +222,9 @@ export function createMobileFullTextSearch(
     waits,
     refetch: () => (browsing() ? browse.refetch() : search.refetch()),
     hasNextPage: () =>
-      browsing() ? (browse.hasNextPage ?? false) : search.hasNextPage(),
+      browsing()
+        ? !matchesNothing() && (browse.hasNextPage ?? false)
+        : search.hasNextPage(),
     isFetchingNextPage: () =>
       browsing() ? browse.isFetchingNextPage : search.isFetchingNextPage(),
     fetchNextPage: () =>

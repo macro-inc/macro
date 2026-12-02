@@ -14,6 +14,7 @@ import {
   calendarMacroCallUrl,
   macroCallUrl,
 } from '@app/features/calendar/utils/macro-call-link';
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
@@ -829,6 +830,11 @@ function CalendarSearchControl(props: {
                 dismissSearch();
               }}
               onKeyDown={handleContentKeyDown}
+              onPointerDownOutside={(event) => {
+                // Hidden results stay open while the field has focus; a
+                // press then is meant for the grid.
+                if (popupVisible()) closeMenuWithoutCreatingEvent(event);
+              }}
               onInteractOutside={(event) => {
                 const target = event.detail.originalEvent.target;
                 if (

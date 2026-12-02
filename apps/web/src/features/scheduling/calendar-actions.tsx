@@ -1,5 +1,6 @@
 import { ViewSidebar } from '@app/components/view-shell';
 import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
+import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
 import { bookingLinksRoute } from '@app/routes/routes';
@@ -110,6 +111,7 @@ function Actions(props: {
         </Show>
       </Dropdown.Trigger>
       <Dropdown.Content
+        onPointerDownOutside={closeMenuWithoutCreatingEvent}
         class={
           props.sidebar
             ? 'w-[var(--kb-popper-anchor-width)] max-w-[calc(100vw-1rem)]'

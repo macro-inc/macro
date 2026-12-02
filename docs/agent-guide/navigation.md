@@ -2229,9 +2229,13 @@ Email tabs, and Search, where a marked row stays listed as done. On Home, and
 in Email beside its reading pane, right-click **Mark Done** on the open item
 moves the preview to the next item, like the `e` key. On any other row, a
 swipe of another row, or `e` on a selection without the open item, it leaves
-the preview where it is, returns the highlight to the open item's row, keeps
-the selection unless it marked a selected row, and its Undo doesn't move the
-preview. **Remind me** on another row does the same. List and detail menus
+the preview where it is, returns the highlight and the start of a Shift
+selection to the open item's row, keeps the selection unless it marked a
+selected row, and its Undo doesn't move the preview. **Remind me** on another
+row does the same. Undo of a done that moved on puts the highlight back on the
+restored row once the list shows it again. Home's preview returns to the item
+at once; Email's reading pane returns with the highlight, or at once when the
+done came from the thread itself (its **Mark done** or `e` in the thread). List and detail menus
 share **Mute notifications**, with permanent mute, timed presets, and **Custom…** for the existing snooze picker. Preset deadlines
 align at the right edge. Muted items offer **Unmute notifications** instead;
 there is no separate Snooze notifications menu row. Mobile menus drill into

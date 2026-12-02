@@ -782,6 +782,9 @@ export function SearchbarInput(
             value={markdown()}
             class="min-h-0! overflow-visible!"
             ariaLabel={props.label ?? 'Search'}
+            // Operators aren't words: a field that reads them checks no
+            // spelling, so `type:` and an address aren't marked misspelled.
+            spellcheck={props.operators ? false : undefined}
             onConnect={() => {
               props.onConnect?.(editor.controls);
             }}
