@@ -64,6 +64,7 @@ distribution.
 
 - CRM pipeline lifecycle and row changes write activity in their owning transaction; pipeline events participate in subject ranking. Only records owned by the pipeline's currently shared team receive content-free `edited` summaries; private or narrower-shared pipeline activity stays on the pipeline.
 - Keep `call_linked` source call IDs in the pinned codec; the shared payload policy must authorize each source call before exposing the company/contact event, including after access revocation.
+- Derive client entity-type fields from `ActivityWireRow`; its persisted `entity_type` is a string, and trusted GraphQL entity enums use the same lowercase wire values.
 - `record_merged` is written by the CRM merge inside its own transaction (`insert_activities`), with only the values the team can see; GraphQL serves it as `GraphqlActivityRecordMerged` (the merged records' ids and names, and the dropped values), shown in a company's Activity section.
 
 ## Recipes

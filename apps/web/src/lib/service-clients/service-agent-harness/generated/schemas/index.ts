@@ -261,7 +261,6 @@ export * from './emailSearchSuggestionsQuery';
 export * from './emailSuggestions';
 export * from './emailSuggestionsBody';
 export * from './emailSuggestionsSubject';
-export * from './entityType';
 export * from './errorResponse';
 export * from './executionActivity';
 export * from './executionId';

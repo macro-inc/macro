@@ -41,7 +41,7 @@ export type ActivityWireRow = {
     /**
      * The kind of entity acted on.
      */
-    entity_type: EntityType;
+    entity_type: string;
     /**
      * The stored activity id.
      */
@@ -1921,11 +1921,6 @@ export type EmailSuggestions = {
      */
     subject?: string | null;
 };
-
-/**
- * The type of an entity in Macro
- */
-export type EntityType = 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'harness' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat';
 
 /**
  * A plain old json error response for use with axum.

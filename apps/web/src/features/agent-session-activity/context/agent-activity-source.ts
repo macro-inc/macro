@@ -1,10 +1,10 @@
-import type { EntityType } from '@service-agent-harness/generated/schemas';
+import type { ActivityWireRow } from '@service-agent-harness/generated/schemas';
 import type { Accessor } from 'solid-js';
 import { createContext, useContext } from 'solid-js';
 
 export type AgentActivityRow = {
   id: string;
-  entityType: EntityType;
+  entityType: ActivityWireRow['entity_type'];
   entityId: string;
   action: string;
   verb: string | null;

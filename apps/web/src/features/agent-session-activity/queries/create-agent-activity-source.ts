@@ -6,10 +6,7 @@ import { throwOnErr } from '@core/util/result';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
-import {
-  type AgentActivityPage,
-  EntityType,
-} from '@service-agent-harness/generated/schemas';
+import type { AgentActivityPage } from '@service-agent-harness/generated/schemas';
 import { AgentSessionActivityAppendedDocument } from '@service-storage/graphql/generated/graphql';
 import {
   getGraphqlSoupClient,
@@ -138,10 +135,7 @@ export function createAgentActivitySource(
           const byId = new Map(current.map((row) => [row.id, row]));
           for (const row of rows) {
             if (row.actionTag === 'opened') continue;
-            const entityType = Object.values(EntityType).find(
-              (value) => value === row.entityType.toLowerCase()
-            );
-            if (!entityType) continue;
+            const entityType = row.entityType.toLowerCase();
             byId.set(row.id, {
               id: row.id,
               entityType,
