@@ -23,7 +23,8 @@ export function useEmailDetailListNavigation(
   const { source, openThread, list } = useEmailView();
   // Beside the list, the reader steps like the list cursor: the cursor moves
   // with it and each step replaces history instead of adding an entry.
-  const inPane = useEmailReaderPane() !== undefined;
+  const pane = useEmailReaderPane();
+  const inPane = pane !== undefined;
   const rowOf = (threadId: string) =>
     source
       .items()
@@ -34,11 +35,13 @@ export function useEmailDetailListNavigation(
   const returnToThread = (entity: EntityData) => {
     if (entity.type !== 'email') return;
     const thread = { id: entity.id, fallbackName: entity.name };
-    if (!inPane) {
+    if (!pane) {
       openThread(thread);
       return;
     }
     openThread(thread, { replace: true });
+    // The done was made in the thread, so the thread takes the keyboard back.
+    pane.requestFocus(entity.id);
     fireAndForget(
       focusRestoredRow({
         listed: () => rowOf(entity.id),

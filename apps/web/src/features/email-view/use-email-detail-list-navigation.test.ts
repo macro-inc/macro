@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   failure: vi.fn(),
   loadMore: vi.fn(),
   focus: vi.fn(),
+  requestReaderFocus: vi.fn(),
 }));
 vi.mock('./email-view-context', () => ({ useEmailView: mocks.view }));
 vi.mock('@core/component/Toast/Toast', () => ({
@@ -64,7 +65,7 @@ function setup(
         hotkeyScope: 'email-reader',
         focusList: () => {},
         focusRequest: () => undefined,
-        requestFocus: () => {},
+        requestFocus: mocks.requestReaderFocus,
         clearFocusRequest: () => {},
       },
       get children() {
@@ -216,6 +217,7 @@ describe('thread navigation in the reading pane', () => {
       { id: 'b', fallbackName: 'b' },
       { replace: true }
     );
+    expect(mocks.requestReaderFocus).toHaveBeenCalledWith('b');
     expect(mocks.focus).not.toHaveBeenCalled();
     setRows(['a', 'b', 'c']);
     await vi.waitFor(() =>
