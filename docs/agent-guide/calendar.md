@@ -148,7 +148,11 @@ including meetings in progress, rather than a separate unanswered-invitation lis
 - Phone month/year wheels apply without dismissing. Months loop independently.
   Today navigates and closes. Back, scrim, or downward swipe dismisses.
   The phone month island and its wheels name the desktop title's month: the
-  month of the date the calendar is on, not a week's first day.
+  month of the date the calendar is on, not a week's first day. With weekends
+  hidden, a Day, 3 days or Week page on a weekend takes the nearest day it
+  shows instead. A month chosen on desktop or the wheels whose day is a hidden
+  weekend in a week showing only the next or previous month moves to that
+  month's nearest weekday.
   Week navigation preserves that date's week of the month.
 - The app's Settings shortcut remains available from desktop composer text fields.
 - Pointer and touch focus do not add calendar, composer, or sheet focus rings.

@@ -30,7 +30,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderDrawer(view: CalendarPeriodView, initialDate: Date) {
+function renderDrawer(
+  view: CalendarPeriodView,
+  initialDate: Date,
+  showWeekends = true
+) {
   const [date, setDate] = createSignal(initialDate);
   const weekStart = () => startOfWeek(date());
   const navigation: CalendarNavigationContext = {
@@ -52,10 +56,13 @@ function renderDrawer(view: CalendarPeriodView, initialDate: Date) {
   };
   render(() => (
     <CalendarNavigationProvider value={navigation}>
-      <MonthDrawer month={date()} />
+      <MonthDrawer
+        month={date()}
+        pageOptions={{ weekStartsOn: 0, showWeekends }}
+      />
     </CalendarNavigationProvider>
   ));
-  return { navigation };
+  return { navigation, date };
 }
 
 const trigger = () => screen.getByRole('button', { name: 'Choose month' });
@@ -78,5 +85,14 @@ describe('phone month title', () => {
     fireEvent.click(trigger());
     const month = await screen.findByRole('spinbutton', { name: 'Month' });
     expect(month.getAttribute('aria-valuetext')).toBe('December');
+  });
+
+  it('lands a chosen month whose 1st is a hidden Saturday on its first weekday', async () => {
+    const { date } = renderDrawer('timeGridWeek', new Date(2026, 6, 1), false);
+    fireEvent.click(trigger());
+    const month = await screen.findByRole('spinbutton', { name: 'Month' });
+    fireEvent.keyDown(month, { key: 'ArrowUp' });
+    expect(month.getAttribute('aria-valuetext')).toBe('August');
+    expect(date()).toEqual(new Date(2026, 7, 3));
   });
 });
