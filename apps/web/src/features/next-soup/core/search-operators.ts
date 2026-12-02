@@ -35,8 +35,9 @@ export const SEARCH_OPERATOR_TYPES = [
 
 export type SearchOperatorType = (typeof SEARCH_OPERATOR_TYPES)[number];
 
-/** The kind each name `type:` takes names: its name, its plural, or the
- * Search view's name for it. */
+/** The kind each name `type:` takes names: its name, its plural, the Search
+ * view's name for it, or what people call its items (calendar events and
+ * meetings). */
 const TYPE_NAMES = new Map<string, SearchOperatorType>([
   ['task', 'task'],
   ['tasks', 'task'],
@@ -57,7 +58,25 @@ const TYPE_NAMES = new Map<string, SearchOperatorType>([
   ['agents', 'agent'],
   ['calendar', 'calendar'],
   ['calendars', 'calendar'],
+  ['event', 'calendar'],
+  ['events', 'calendar'],
+  ['meeting', 'calendar'],
+  ['meetings', 'calendar'],
 ]);
+
+/** The kind a name `type:` takes names, in any case. */
+export function searchOperatorTypeNamed(
+  name: string
+): SearchOperatorType | undefined {
+  return TYPE_NAMES.get(name.toLowerCase());
+}
+
+/** The names `type:` takes for `type`, its own first. */
+export function searchOperatorTypeNames(type: SearchOperatorType): string[] {
+  return [...TYPE_NAMES].flatMap(([name, named]) =>
+    named === type ? [name] : []
+  );
+}
 
 /**
  * The file types `type:` names, as Drive's file type filter groups them, in
@@ -158,7 +177,11 @@ export type SearchOperatorScope = {
 };
 
 /** `me`, or the user an address names. */
-export type SearchOperatorPerson = { me: true } | { me: false; userId: string };
+export type SearchOperatorPerson =
+  | { me: true }
+  | { me: false; userId: string }
+  /** A name, lowercased: the people it names in the caller's directory. */
+  | { me: false; name: string };
 
 /** A tag, by the ids of its option and of the tag set holding it. */
 export type SearchOperatorTag = { propertyId: string; optionId: string };
@@ -317,6 +340,18 @@ const KIND_INDEX: Record<SearchOperatorType, SearchIndexId> = {
   calendar: 'calendar',
 };
 
+/**
+ * The `type:` token typed search sends for the Search view's type `index`,
+ * which the search service narrows kinds by, telling tasks apart from the
+ * other documents as the filters' query can't.
+ */
+export function searchTypeToken(index: SearchIndexId): string | undefined {
+  const kind = (Object.keys(KIND_INDEX) as SearchOperatorType[]).find(
+    (candidate) => KIND_INDEX[candidate] === index
+  );
+  return kind ? `type:${kind}` : undefined;
+}
+
 const isOneOf = <T extends string>(
   list: readonly T[],
   value: string
@@ -356,10 +391,66 @@ const ADDRESS = new RegExp(`^${ATOM}(?:\\.${ATOM})*@${LABEL}(?:\\.${LABEL})+$`);
 /** Something, `@`, something: the address `inbox:` takes. */
 const INBOX_ADDRESS = /^[^@\s]+@[^@\s]+$/;
 
+/** A letter or a digit, as the search service tells a name. */
+const LETTER_OR_DIGIT = /[\p{Alphabetic}\p{N}]/u;
+
+/** `me`, an address, or a name (a letter or digit and no `@`). */
 function person(value: string): SearchOperatorPerson | undefined {
   if (value === 'me') return { me: true };
+  if (!value.includes('@'))
+    return LETTER_OR_DIGIT.test(value) ? { me: false, name: value } : undefined;
   if (!ADDRESS.test(value)) return undefined;
   return { me: false, userId: `macro|${value}` };
+}
+
+/**
+ * Most distinct people's names one search resolves, as the search service
+ * caps them (`MAX_PERSON_NAMES`): each reads the person's whole directory.
+ */
+export const MAX_PERSON_NAMES = 5;
+
+/**
+ * The names of people `text` gives after `from:`, `assignee:` or `author:`,
+ * lowercased, each once, at most `MAX_PERSON_NAMES`, for a lookup to resolve:
+ * only for operators alone that list through the client's feed. Beside a
+ * word, or for a sender alone, the search service resolves them itself.
+ * `known` names the tags and
+ * channels read whole when typed across words, as the filters read them.
+ */
+export function searchOperatorPersonNames(
+  text: string,
+  known?: SearchOperatorKnownNames
+): string[] {
+  const { read, serviceText } = searchQueryParts(text, [], undefined, known);
+  return read.terms.length > 0 || serviceText ? [] : personNamesOf(read);
+}
+
+/**
+ * The names of people `read` gives after `from:`, `assignee:` or `author:`,
+ * lowercased, each once, at most `MAX_PERSON_NAMES`.
+ */
+export function personNamesOf(read: SearchOperators): string[] {
+  return distinctPersonNames(read).slice(0, MAX_PERSON_NAMES);
+}
+
+/** The names of people `read` gives after a person operator, each once. */
+export function distinctPersonNames(read: SearchOperators): string[] {
+  const names = read.groups.flatMap((group) =>
+    group.values.flatMap((value) =>
+      value.kind === 'person' && 'name' in value.person
+        ? [value.person.name]
+        : []
+    )
+  );
+  return [...new Set(names)];
+}
+
+/**
+ * Whether `read` names more people by name than the search service resolves
+ * (`MAX_PERSON_NAMES` distinct names), a search it refuses.
+ */
+export function namesTooManyPeople(read: SearchOperators): boolean {
+  return distinctPersonNames(read).length > MAX_PERSON_NAMES;
 }
 
 /** The words people use for task statuses, by the status each names. */
@@ -581,7 +672,7 @@ export function searchOperatorLabel(
  * by its From and one name without a `#` by its label, but neither of two
  * joined by `OR`.
  */
-function reachesEmail(group: SearchOperatorGroup): boolean {
+export function reachesEmail(group: SearchOperatorGroup): boolean {
   if (group.name === 'from') return group.values.length === 1;
   if (group.name === 'in') return searchOperatorLabel(group) !== undefined;
   return false;
@@ -622,7 +713,8 @@ export type SearchOperators = {
  * search can reach channels or calls; `from:` and `in:` name senders and
  * channels only while the other operators leave channels or calls to search
  * too, and are otherwise Mail's. A `scope` narrows the search as a `type:`
- * naming its kinds would.
+ * naming its kinds would, and an operator it can't apply (`status:` in a
+ * channel) stays a word, as Mail's operators do where email isn't searched.
  */
 export function readSearchOperators(
   terms: readonly string[],
@@ -631,8 +723,10 @@ export function readSearchOperators(
   scope?: SearchOperatorScope
 ): SearchOperators {
   const read = entries(terms, bindings);
+  const inScope = (group: SearchOperatorGroup) =>
+    !scope || appliesInScope(group, scope);
   const typeKinds = read.flatMap((entry) =>
-    'group' in entry && entry.group.name === 'type'
+    'group' in entry && entry.group.name === 'type' && inScope(entry.group)
       ? [applies(entry.group)]
       : []
   );
@@ -642,6 +736,7 @@ export function readSearchOperators(
       ? typeKinds.reduce((all, kinds) => all & kinds, scoped ?? ALL_KINDS)
       : undefined;
   const readable = (group: SearchOperatorGroup, readsChannels: boolean) => {
+    if (!inScope(group)) return false;
     if (group.name === 'from' || group.name === 'in') return readsChannels;
     if (group.name === 'status') return callStatuses(group).length <= 1;
     return true;
@@ -761,8 +856,9 @@ export type SearchQueryParts = {
   /**
    * The text the search service is sent: the query without operators still
    * being typed, or empty when only operators are left, which the view lists
-   * itself, unless a sender or an `in:` name alone searches the mail it
-   * reaches. Bound tokens are left out; they go with the request by id.
+   * itself, unless an `in:` name alone searches the mail it reaches or a
+   * sender alone lists what they sent and said, which only the service can
+   * check. Bound tokens are left out; they go with the request by id.
    */
   serviceText: string;
   /**
@@ -823,13 +919,14 @@ const NAME_OPERATOR = /^(tag:|in:#)(.+)$/i;
  * writes it, so the service reads it whole. A name the field doesn't know
  * (yet: its lists may still be loading) keeps today's reading.
  */
-function joinKnownNames(
+export function joinKnownNames(
   text: string,
   tokens: QueryToken[],
   known: SearchOperatorKnownNames | undefined,
-  bound: ReadonlySet<string>
+  bindings: readonly SearchOperatorBinding[]
 ): QueryToken[] {
   if (!known) return tokens;
+  const bound = new Set(boundTerms(bindings).keys());
   const plain = (token: QueryToken | undefined, after: QueryToken) =>
     token !== undefined &&
     token.token === token.term &&
@@ -979,7 +1076,7 @@ function readQuery(
     text,
     finishedTokens(text, bindings),
     known,
-    new Set(boundTerms(bindings).keys())
+    bindings
   );
   const first = read(all);
   if (!first.searchesEmail) return first;
@@ -1068,8 +1165,9 @@ export function searchQueryParts(
     : read.terms;
   const onlyTypes = read.groups.every((group) => group.name === 'type');
   const indexes = searchOperatorIndexes(read);
-  // With no word to look for, a sender or an `in:` name searches the mail
-  // it reaches, as the service does: channels and calls need a word.
+  // With no word to look for, an `in:` name searches the mail it reaches,
+  // as the service does, and a sender also lists what they sent in channels
+  // and said on calls, which only the service can check.
   const reachesMail =
     indexes.includes('email') &&
     read.groups.some(
@@ -1078,6 +1176,11 @@ export function searchQueryParts(
     );
   const mailAlone = read.terms.length === 0 && reachesMail;
   const namesSender = read.groups.some((group) => group.name === 'from');
+  // The service lists a sender's messages and calls with no word, minus
+  // words or not.
+  const listsSender =
+    namesSender && (indexes.includes('channels') || indexes.includes('calls'));
+  const senderAlone = read.terms.length === 0 && listsSender;
   const searchesEmailAlone =
     (searchesEmail && words.length < read.terms.length) ||
     (indexes.length === 1 && indexes[0] === 'email');
@@ -1085,7 +1188,7 @@ export function searchQueryParts(
   return {
     typesConflict,
     serviceText:
-      (read.terms.length > 0 || mailAlone) && !typesConflict
+      (read.terms.length > 0 || mailAlone || senderAlone) && !typesConflict
         ? tokens
             .filter((token) => !boundTokens.has(token))
             .map(({ token }) => token)
@@ -1110,7 +1213,8 @@ export function searchQueryParts(
       words.length > 0 &&
       words.every(leavesOut) &&
       !searchesEmailAlone &&
-      !reachesMail,
+      !reachesMail &&
+      !listsSender,
     read,
     bound: {
       terms: [],
@@ -1126,6 +1230,20 @@ export function searchQueryParts(
 
 /** Where an operator sits in a query, as offsets into its text. */
 export type SearchOperatorSpan = { start: number; end: number };
+
+/** Whether a scoped field applies `group`: one of its operators, or a `type:` keeping one of its kinds. */
+function appliesInScope(
+  group: SearchOperatorGroup,
+  scope: SearchOperatorScope
+): boolean {
+  if (scope.operators.includes(group.name)) return true;
+  return (
+    group.name === 'type' &&
+    group.values.some(
+      (value) => value.kind === 'type' && scope.kinds.includes(value.type)
+    )
+  );
+}
 
 /**
  * Where the query's operators are, to draw them: each whole token the search

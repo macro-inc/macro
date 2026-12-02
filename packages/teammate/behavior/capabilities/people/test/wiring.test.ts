@@ -50,7 +50,7 @@ const history = (recent: readonly Entry[]): History => ({
 });
 
 const wake = (name: string, payload: unknown) => ({
-  wake: { event: { name, payload } },
+  wake: { event: { name, payload }, request: '' },
 });
 
 test('a reply wake gets the cards of whoever is in the conversation', async () => {

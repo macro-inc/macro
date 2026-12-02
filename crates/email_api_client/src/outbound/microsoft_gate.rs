@@ -1,7 +1,9 @@
 //! Shared admission for every Graph request, including nested pagination.
 
 use crate::domain::{
-    models::{EmailApiError, GateLimit, MailboxAccess, RateLimitOrigin},
+    models::{
+        EmailApiError, GateLimit, IMPORT_CONCURRENT_REQUESTS, MailboxAccess, RateLimitOrigin,
+    },
     ports::MailboxRequestGate,
 };
 use redis::aio::MultiplexedConnection;
@@ -16,10 +18,10 @@ mod test;
 // https://learn.microsoft.com/en-us/graph/throttling-limits#outlook-service-limits
 const REQUESTS_PER_WINDOW: u32 = 9_000;
 const CONCURRENT_REQUESTS: u32 = 3;
-// Import work leaves one of those slots, and 1,500 requests of each window, to
-// everything else the mailbox does: new mail, calendar sync and its user's
-// own actions. An import that waits for room fills the rest.
-const IMPORT_CONCURRENT_REQUESTS: u32 = 2;
+// Import work leaves one of those slots (`IMPORT_CONCURRENT_REQUESTS`), and
+// 1,500 requests of each window, to everything else the mailbox does: new
+// mail, calendar sync and its user's own actions. An import that waits for
+// room fills the rest.
 const IMPORT_REQUESTS_PER_WINDOW: u32 = 7_500;
 const WINDOW_MS: u32 = 600_000;
 // Greater than the Graph transport's 60-second total request timeout.

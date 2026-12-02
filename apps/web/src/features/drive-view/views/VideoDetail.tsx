@@ -1,4 +1,9 @@
-import { VideoContent } from '@block-video/component/VideoContent';
+import { MacroVideoReview } from '@block-video/macro-video-review';
+import {
+  getPermissions,
+  hasPermissions,
+  Permissions,
+} from '@core/component/SharePermissions';
 import { createFileDownload } from '@core/util/createFileDownload';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult } from '@core/util/result';
@@ -36,6 +41,8 @@ export function VideoDetailDocument(props: {
         })),
     };
   });
+  const can = (permission: Permissions) =>
+    hasPermissions(getPermissions(props.data.userAccessLevel), permission);
   const operations = [
     downloadFileOperation(() =>
       fireAndForget(download.start(), 'drive-file-download')
@@ -56,10 +63,12 @@ export function VideoDetailDocument(props: {
         operations,
         download,
       })}
-      <VideoContent
+      <MacroVideoReview
+        documentId={props.documentId}
         videoUrl={props.data.videoUrl}
         fileType={props.data.documentMetadata.fileType}
-        notifyUnsupported
+        canComment={can(Permissions.CAN_COMMENT)}
+        canModerate={can(Permissions.OWNER)}
       />
     </FileDetailLayout>
   );

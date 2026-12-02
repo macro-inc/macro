@@ -11,6 +11,9 @@ DMs, and the shared message store other domains discuss things on.
 - `src/domain/message_delivery.rs`, `src/domain/broker_events.rs`: realtime
   fan-out of new messages to connection gateway.
 - `src/domain/dm.rs`, `src/domain/teammate_dms.rs`: direct-message channels.
+- `src/domain/dm.rs` `OneToOneDms` (Postgres in
+  `src/outbound/pg_channels_repo/one_to_one_dms.rs`): the DMs a user is in
+  with exactly one other active member (agent teammates' status line).
 - `src/domain/reference_sharing.rs`: sharing an external item (PDF, doc, CRM
   record) into a channel.
 - `src/domain/access_requests.rs`, `src/domain/service/access_requests.rs`:

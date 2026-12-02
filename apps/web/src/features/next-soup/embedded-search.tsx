@@ -38,7 +38,7 @@ export function EmbeddedSearch(props: {
     text: () => props.query,
     bindings: () => props.bindings,
     enabled: () => props.enabled && !paused(),
-    operatorLookup: createSearchOperatorLookup(tags),
+    operatorLookup: createSearchOperatorLookup(tags, () => props.query),
   });
   const revision = createMemo(() =>
     JSON.stringify([props.query, props.bindings])

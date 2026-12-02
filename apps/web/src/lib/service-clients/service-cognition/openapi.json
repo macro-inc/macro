@@ -2133,6 +2133,101 @@
         }
       }
     },
+    "/decisions/batch": {
+      "post": {
+        "tags": ["decisions"],
+        "summary": "More than 32 named questions about one input: asked as parallel decisions\nof at most 32 under one deadline, each admitted and metered on its own.",
+        "operationId": "decisions_batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Probability of yes for each question answered in time, and the keys of the rest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchDecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or oversized compact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "402": {
+            "description": "AI allowance exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "HTTP body exceeds 384 KiB"
+          },
+          "500": {
+            "description": "Every decision of the batch failed in its task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Every decision of the batch failed: the classifier could not produce a valid result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every decision of the batch failed: decision capacity, provider, or usage validation unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "No decision of the batch answered by the deadline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/email/send-confirmed": {
       "post": {
         "tags": ["confirmed_actions"],
@@ -3930,6 +4025,52 @@
         "type": "string",
         "enum": ["document", "image", "channel", "email", "project", "skill"]
       },
+      "BatchDecisionRequest": {
+        "type": "object",
+        "description": "Up to 256 named yes/no questions about one JSON input, asked as parallel\nrequests of at most 32 under one deadline.",
+        "required": ["input", "questions"],
+        "properties": {
+          "input": {
+            "description": "Data to classify, sent with every request of the batch: the input and\nany 32 of the questions must fit in 64 KiB, and the whole batch in 192 KiB."
+          },
+          "questions": {
+            "type": "object",
+            "description": "One to 256 questions, each at most 500 characters. Keys must be nonblank\nand at most 80 UTF-8 bytes; they are preserved in the response.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BatchDecisionResponse": {
+        "type": "object",
+        "description": "The probability of yes for every question that was answered in time, and\nthe keys of those that were not.",
+        "required": ["probabilities", "unanswered"],
+        "properties": {
+          "probabilities": {
+            "type": "object",
+            "description": "Probabilities between zero and one, inclusive, under their original keys.",
+            "additionalProperties": {
+              "type": "number",
+              "format": "float"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "unanswered": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys whose request failed or missed the deadline."
+          }
+        }
+      },
       "CallToolRequest": {
         "type": "object",
         "description": "Request body for executing a pending tool call.",
@@ -4725,7 +4866,7 @@
       },
       "CrmLoss": {
         "type": "string",
-        "description": "Something a CRM import cannot carry into Macro CRM, counted on the review\ncard and in the final report. The serialized names are stored on ledger\nrows: never rename one.",
+        "description": "Something a CRM import (HubSpot or Attio) cannot carry into Macro CRM,\ncounted on the review card and in the final report. The serialized names\nare stored on ledger rows: never rename one.",
         "enum": [
           "owner_not_member",
           "deal_without_company",
@@ -4737,7 +4878,9 @@
           "company_owner",
           "merged_company",
           "merged_contact",
-          "contact_without_company"
+          "contact_without_company",
+          "deal_people",
+          "archived_stage"
         ]
       },
       "CrmLossCount": {
@@ -4759,7 +4902,7 @@
       },
       "CrmReport": {
         "type": "object",
-        "description": "What a CRM plan holds, for the review card.",
+        "description": "What a CRM plan (HubSpot or Attio) holds, for the review card.",
         "required": [
           "pipelines",
           "companies",
@@ -4787,7 +4930,7 @@
           "contacts": {
             "type": "integer",
             "format": "int32",
-            "description": "Contacts.",
+            "description": "Contacts (Attio's people).",
             "minimum": 0
           },
           "created": {
@@ -4801,7 +4944,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Properties the source defined itself, as `object.name`; their values\nstay in the source."
+            "description": "Properties (HubSpot) or attributes (Attio) the source workspace\ndefined itself, as `object.name`; their values stay in the source."
           },
           "deals": {
             "type": "integer",
@@ -6351,6 +6494,10 @@
           "hubspot_company",
           "hubspot_contact",
           "hubspot_deal",
+          "attio_pipeline",
+          "attio_company",
+          "attio_person",
+          "attio_deal",
           "asana_task",
           "asana_project",
           "clickup_workspace",
@@ -6462,6 +6609,7 @@
           "notion",
           "slack",
           "hubspot",
+          "attio",
           "asana",
           "clickup"
         ]
@@ -6862,6 +7010,17 @@
             "format": "int32",
             "description": "Plan objects a teammate already imported and shared with the team;\nthey link to that copy and are not counted as copies.",
             "minimum": 0
+          },
+          "attio": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CrmReport",
+                "description": "An Attio plan's counts, owners and losses."
+              }
+            ]
           },
           "confirmed": {
             "oneOf": [

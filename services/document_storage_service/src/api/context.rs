@@ -1013,6 +1013,9 @@ pub(crate) type DssSseStreamService = WebhookEventStreamServiceImpl<
     EntityAccessService,
     PgWebhookRepo,
     crate::outbound::stream_contacts::ContactsStreamChecker<DssContactReads>,
+    crate::outbound::stream_team_agents::TeamAgentStreamChecker<
+        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    >,
 >;
 
 /// Type alias for the webhook-event SSE router state.
@@ -1036,6 +1039,9 @@ pub(crate) struct ApiContext {
     pub search_lanes: Arc<search_service::SearchLanes>,
     /// The search allowance each account's user API keys share, in Redis.
     pub api_key_search_buckets: Arc<dyn search_service::SearchTokenBuckets>,
+    /// The people a name typed after a search operator names, by the same
+    /// per-viewer directory reads as `contactsNamedBy`.
+    pub search_people_names: Arc<dyn search_service::SearchPeopleNames>,
     pub passwords_state: passwords::inbound::router::PasswordRouterState<AuthorizationService>,
     pub passwords_agent_state:
         passwords::inbound::agent_router::AgentRouterState<AuthorizationService>,
@@ -1225,6 +1231,7 @@ impl From<&ApiContext> for SearchHandlerState {
             term_matching_rollout: ctx.search_term_matching.clone(),
             search_lanes: ctx.search_lanes.clone(),
             api_key_search_buckets: ctx.api_key_search_buckets.clone(),
+            people_names: ctx.search_people_names.clone(),
         }
     }
 }

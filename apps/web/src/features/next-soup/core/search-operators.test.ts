@@ -13,8 +13,10 @@ import {
   type SearchOperatorType,
   searchBindingsIn,
   searchOperatorIndexes,
+  searchOperatorPersonNames,
   searchOperatorSpans,
   searchQueryParts,
+  searchTypeToken,
   splitSearchTerms,
 } from './search-operators';
 
@@ -118,7 +120,10 @@ describe('readSearchOperators', () => {
       searchOperatorIndexes(read('from:me OR from:bo@example.com launch')),
       'mail meets one sender, not either of two'
     ).toEqual(['channels', 'calls']);
-    expect(read('from:ana launch').terms).toContain('from:ana');
+    expect(
+      read('from:ana launch').terms,
+      'a name names the people it names'
+    ).not.toContain('from:ana');
     expect(read('-from:me launch').terms).toContain('-from:me');
     expect(read('type:email from:me launch').terms).toContain('from:me');
     expect(read('from:me launch', false).terms).toContain('from:me');
@@ -194,7 +199,7 @@ describe('searchQueryParts', () => {
     expect(parts.read.operators).toBe(2);
   });
 
-  it('sends a sender or an in: name alone, which searches the mail it reaches', () => {
+  it('sends a sender or an in: name alone: the mail it reaches, and a sender’s messages and calls', () => {
     expect(searchQueryParts('from:me').serviceText).toBe('from:me');
     expect(searchQueryParts('in:travel').serviceText).toBe('in:travel');
     expect(searchQueryParts('in:travel').channelNamesAlone).toEqual(['travel']);
@@ -202,13 +207,21 @@ describe('searchQueryParts', () => {
       searchQueryParts('from:me in:travel').channelNamesAlone,
       'a sender keeps it to mail'
     ).toEqual([]);
-    expect(searchQueryParts('type:channel from:me').serviceText).toBe('');
-    expect(searchQueryParts('from:me in:#launch').serviceText).toBe('');
+    expect(searchQueryParts('type:channel from:me').serviceText).toBe(
+      'type:channel from:me'
+    );
+    expect(searchQueryParts('from:me in:#launch').serviceText).toBe(
+      'from:me in:#launch'
+    );
     expect(
       searchQueryParts('from:me -draft').waitsForWord,
       'mail is searched by a sender and minus words alone'
     ).toBe(false);
     expect(searchQueryParts('in:#launch -draft').waitsForWord).toBe(true);
+    expect(
+      searchQueryParts('type:channel from:me -draft').waitsForWord,
+      'a sender lists their messages beside minus words too'
+    ).toBe(false);
   });
 
   it('needs a word with a letter or digit, as the service drops the rest', () => {
@@ -444,7 +457,7 @@ describe('isUnfinishedSearchOperator', () => {
     ['type:ta', true],
     ['in:#', true],
     ['assignee:ana@', true],
-    ['author:an', true],
+    ['author:an', false],
     ['inbox:ana@', true],
     ['assignee:me', false],
     ['assignee:ana@example', true],
@@ -544,14 +557,21 @@ describe('a field that searches channel messages only', () => {
     ]);
   });
 
-  it('searches only channels, and nothing once an operator leaves them out', () => {
-    const indexes = (text: string) =>
-      searchOperatorIndexes(searchQueryParts(text, [], CHANNELS).read);
-    expect(indexes('launch')).toEqual(['channels']);
-    expect(indexes('type:channel from:me')).toEqual(['channels']);
-    expect(indexes('status:completed launch')).toEqual([]);
-    expect(indexes('type:doc')).toEqual([]);
-    expect(indexes('tag:finance')).toEqual([]);
+  it('searches only channels, reading an operator it can’t apply as a word', () => {
+    const parts = (text: string) => searchQueryParts(text, [], CHANNELS).read;
+    expect(searchOperatorIndexes(parts('launch'))).toEqual(['channels']);
+    expect(searchOperatorIndexes(parts('type:channel from:me'))).toEqual([
+      'channels',
+    ]);
+    for (const text of ['status:completed launch', 'type:doc', 'tag:finance']) {
+      expect(searchOperatorIndexes(parts(text))).toEqual(['channels']);
+      expect(parts(text).groups).toEqual([]);
+      expect(drawn(text, CHANNELS)).toEqual([]);
+    }
+    expect(drawn('type:channel from:me status:done', CHANNELS)).toEqual([
+      'type:channel',
+      'from:me',
+    ]);
   });
 
   it('draws a person by address and a bare name as the Search view does', () => {
@@ -559,9 +579,11 @@ describe('a field that searches channel messages only', () => {
       'from:ana@example.com',
     ]);
     expect(drawn('"from:me" launch', CHANNELS)).toEqual(['"from:me"']);
-    // A bare name names nobody a channel can match: a word, left plain.
-    expect(drawn('from:ana launch', CHANNELS)).toEqual([]);
-    expect(drawn('type:channel from:ana launch')).toEqual(['type:channel']);
+    expect(drawn('from:ana launch', CHANNELS)).toEqual(['from:ana']);
+    expect(drawn('type:channel from:ana launch')).toEqual([
+      'type:channel',
+      'from:ana',
+    ]);
     expect(drawn('from:ana launch')).toEqual(['from:ana']);
   });
 });
@@ -636,5 +658,65 @@ describe('a tag or channel named across words', () => {
     expect(
       searchQueryParts('in:gab test3', [], undefined, KNOWN).read.terms
     ).toEqual(['test3']);
+  });
+});
+
+describe('searchOperatorPersonNames', () => {
+  it('lists the people operators alone name by name, each once, as many as the service resolves', () => {
+    expect(
+      searchOperatorPersonNames(
+        'assignee:Ana assignee:me author:"Bo Chen" assignee:ana@example.com assignee:ANA'
+      )
+    ).toEqual(['ana', 'bo chen']);
+    expect(
+      searchOperatorPersonNames(
+        'assignee:a OR assignee:b OR assignee:c OR assignee:d OR assignee:e OR assignee:f'
+      )
+    ).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('asks about none for a sender alone, which the service lists', () => {
+    expect(searchOperatorPersonNames('from:ana')).toEqual([]);
+    expect(searchOperatorPersonNames('type:channel from:ana')).toEqual([]);
+  });
+
+  it('asks about none beside a word, which the service resolves itself', () => {
+    expect(searchOperatorPersonNames('assignee:ana budget')).toEqual([]);
+  });
+
+  it('reads a tag named across words whole, as the filters do', () => {
+    const known = (operator: 'tag' | 'in', name: string) =>
+      operator === 'tag' && name.toLowerCase() === 'team offsite';
+    expect(
+      searchOperatorPersonNames('assignee:ana tag:team offsite', known)
+    ).toEqual(['ana']);
+    expect(searchOperatorPersonNames('assignee:ana tag:team offsite')).toEqual(
+      []
+    );
+  });
+});
+
+describe('searchTypeToken', () => {
+  it('names each Search type by the type: token that reads back as it', () => {
+    const types: SearchIndexId[] = [
+      'document-or-file',
+      'task',
+      'email',
+      'channels',
+      'calls',
+      'folders',
+      'agent',
+      'calendar',
+    ];
+    for (const type of types) {
+      const token = searchTypeToken(type);
+      expect(token).toBeDefined();
+      expect(searchOperatorIndexes(read(`${token} launch`))).toEqual([type]);
+    }
+    expect(searchTypeToken('document-or-file')).toBe('type:doc');
+    // Two of them read as alternatives, as typed search reads them.
+    expect(
+      searchOperatorIndexes(read('type:doc type:task launch')).sort()
+    ).toEqual(['document-or-file', 'task']);
   });
 });

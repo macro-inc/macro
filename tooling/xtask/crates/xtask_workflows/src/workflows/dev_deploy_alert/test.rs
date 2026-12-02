@@ -192,8 +192,11 @@ fn deploy_runners() -> std::collections::BTreeSet<String> {
 fn it_runs_apart_from_the_deploys_runners() {
     let deploys = deploy_runners();
     assert!(deploys.contains(runners::DB_MIGRATOR), "{deploys:?}");
+    let small = runners::Runner::Small.to_string();
     assert!(
-        deploys.contains(&runners::Runner::Small.to_string()),
+        deploys
+            .iter()
+            .any(|label| label.split(';').next() == Some(small.as_str())),
         "{deploys:?}"
     );
     let label = alert()["jobs"]["alert"]["runs-on"]

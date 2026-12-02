@@ -1,5 +1,7 @@
+import { goToFirstRow } from '@app/components/view-shell/list-search-keys';
 import {
   type SearchOperatorCompletion,
+  type SearchOperatorPerson,
   searchNameBeingTyped,
   searchOperatorBeingTyped,
   searchOperatorCompletions,
@@ -106,6 +108,36 @@ const variantStyles: Record<SearchbarVariant, string> = {
   inline: 'text-ink',
 };
 
+/** Least room an inline menu keeps, about three rows; past it, what holds
+ * the field scrolls instead. */
+const MIN_MENU_ROOM = 112;
+
+/** The gap between the field and its menu, with a little space to spare. */
+const MENU_GAP = 12;
+
+/**
+ * The room below `field` for its menu: down to the edge of the nearest box
+ * around it that clips what overflows it, inside that box's padding, or to
+ * the bottom of the window.
+ */
+function roomBelow(field: HTMLElement): number {
+  let bottom = window.innerHeight;
+  for (let box = field.parentElement; box; box = box.parentElement) {
+    const style = getComputedStyle(box);
+    if (style.overflowY === 'visible') continue;
+    bottom = Math.min(
+      bottom,
+      box.getBoundingClientRect().bottom -
+        (Number.parseFloat(style.paddingBottom) || 0)
+    );
+    break;
+  }
+  return Math.max(
+    MIN_MENU_ROOM,
+    Math.floor(bottom - field.getBoundingClientRect().bottom - MENU_GAP)
+  );
+}
+
 /**
  * The field's text as typed: its markdown flattened, with the backslashes
  * markdown puts before punctuation taken back out, so `status:in_progress`
@@ -162,16 +194,23 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     setSearchPaused,
     queryFilters,
     provideOperatorLookup,
+    provideSearchFieldFocus,
     tagFilter,
     typedSearch,
   } = useSoupView();
-  const operatorLookup = createSearchOperatorLookup(tagFilter);
+  const operatorLookup = createSearchOperatorLookup(tagFilter, searchText);
   provideOperatorLookup(operatorLookup);
   // Changes as names load, so the field redraws them whole from then.
   const knownNames = createMemo(() =>
     searchOperatorKnownNames(operatorLookup())
   );
   onCleanup(() => provideOperatorLookup(undefined));
+  provideSearchFieldFocus(() => {
+    if (!controls) return;
+    controls.focus();
+    controls.getLexical().update(() => $getRoot().selectEnd());
+  });
+  onCleanup(() => provideSearchFieldFocus(undefined));
   const soup = useSoup();
   const panel = useSplitPanelOrThrow();
   const persisted = panel.handle.currentEntryState()?.['search.text'];
@@ -247,6 +286,12 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       onMarkdownChange={setFieldMarkdown}
       onChange={setSearchText}
       onPauseChange={setSearchPaused}
+      // The first press lands on the first result, as Mail's field does.
+      focusResults={() => {
+        if (!goToFirstRow()) return false;
+        panel.panelRef()?.focus({ preventScroll: true });
+        return true;
+      }}
       shortcut={hotkey.hotkey()}
       onConnect={(value) => {
         controls = value;
@@ -275,6 +320,11 @@ export function SearchbarInput(
     bindings?: readonly SearchOperatorBinding[];
     /** What the field searches, when less than everything. */
     scope?: SearchOperatorScope;
+    /**
+     * The people a scoped field offers for what is typed after its person
+     * operator (a channel's members), in place of the person's contacts.
+     */
+    people?: (typed: string) => readonly SearchOperatorPerson[];
     /** The tag and channel names it reads whole when typed across words. */
     knownNames?: SearchOperatorKnownNames;
     /**
@@ -283,6 +333,11 @@ export function SearchbarInput(
      */
     onBind?: (binding: SearchOperatorBinding) => void;
     keys?: SearchbarKeys;
+    /**
+     * Moves the keyboard to the first result for an ArrowDown past the field;
+     * false when there is none to land on, so the key stays in the field.
+     */
+    focusResults?: () => boolean;
     /** The field's markup as it was last kept, pills included. */
     initialMarkdown?: string;
     /** The field's markup as it changes, for a host that keeps it. */
@@ -329,7 +384,7 @@ export function SearchbarInput(
     if (!props.operators) return undefined;
     // A scoped field offers people only, so it reads nothing else.
     return props.scope
-      ? createSearchPeopleValues(personTyped)
+      ? createSearchPeopleValues(personTyped, props.people)
       : createSearchOperatorValues(personTyped);
   });
   // The text whose rows were closed, and whether by leaving them (an arrow
@@ -503,9 +558,22 @@ export function SearchbarInput(
             if (operatorRows().length === 0) props.keys.arrow('down');
             return true;
           }
-          // Shift or Alt with it extends the selection, as in any field.
-          if (event?.shiftKey || event?.altKey) return false;
-          // Past the last row the keyboard goes on to the results, as Mail's.
+          // A modifier with it is the field's own key (Shift or Alt extend
+          // the selection, Cmd or Ctrl move to the end), as in any field.
+          if (
+            event?.shiftKey ||
+            event?.altKey ||
+            event?.metaKey ||
+            event?.ctrlKey
+          )
+            return false;
+          // Past the last row the keyboard goes on to the results, as Mail's;
+          // with none to land on it stays where it is.
+          if (props.focusResults) {
+            event?.preventDefault();
+            props.focusResults();
+            return true;
+          }
           lex.getRootElement()?.blur();
           return true;
         },
@@ -595,8 +663,13 @@ export function SearchbarInput(
     const active = activeIndex();
     switch (event.key) {
       case 'ArrowDown':
-        if (active >= rows.length - 1) return leaveRows();
-        moveActive(1);
+        if (active < rows.length - 1) {
+          moveActive(1);
+          return true;
+        }
+        if (!props.focusResults) return leaveRows();
+        // The results take it when there are any; with none, the rows stay.
+        if (props.focusResults()) dismissRows(true);
         return true;
       case 'ArrowUp':
         if (active < 0) return leaveRows();
@@ -626,11 +699,16 @@ export function SearchbarInput(
   };
   const hasContent = () => !!markdown().trim();
   const inline = () => props.variant === 'inline';
+  // Inline rows stay inside whatever holds the field. When that clips what
+  // overflows it (Command K's scrolling body), rows past its edge would be
+  // hidden, so the menu takes the room left below the field and scrolls.
+  const [room, setRoom] = createSignal<number>();
   const suggestions = () => (
     <SearchOperatorSuggestions
       rows={operatorRows()}
       active={activeIndex()}
       listId={listId}
+      maxHeight={props.floatingSuggestions ? undefined : room()}
       onPick={(index) => {
         const row = operatorRows()[index];
         if (row) pickOperator(row);
@@ -642,6 +720,15 @@ export function SearchbarInput(
   // the results beneath. They are measured again as the rows change.
   let wrapper: HTMLDivElement | undefined;
   const [anchor, setAnchor] = createSignal<DOMRect>();
+  createEffect(() => {
+    if (props.floatingSuggestions) return;
+    if (operatorRows().length === 0 || !wrapper) return;
+    const field = wrapper;
+    const measure = () => setRoom(roomBelow(field));
+    measure();
+    window.addEventListener('resize', measure);
+    onCleanup(() => window.removeEventListener('resize', measure));
+  });
   createEffect(() => {
     if (!props.floatingSuggestions) return;
     if (operatorRows().length === 0 || !wrapper) return;
@@ -739,6 +826,9 @@ export function SearchbarInput(
             value={markdown()}
             class="min-h-0! overflow-visible!"
             ariaLabel={props.label ?? 'Search'}
+            // Operators aren't words: a field that reads them checks no
+            // spelling, so `type:` and an address aren't marked misspelled.
+            spellcheck={props.operators ? false : undefined}
             onConnect={() => {
               props.onConnect?.(editor.controls);
             }}

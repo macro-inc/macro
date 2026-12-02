@@ -1,7 +1,6 @@
 import { promptActionOf } from '@app/features/block-agent/component/prompt-action';
 import { createRecentAgentSelections } from '@app/features/block-agent/context/recent-agent-selections';
 import { requestRuntimeAccess } from '@app/features/runtime-sharing/core/request-access';
-import { LocalRuntimePrompt } from '@app/features/settings/components/local-runtime-prompt';
 import { t } from '@app/lib/i18n';
 import {
   type InputAttachmentData,
@@ -427,7 +426,7 @@ export function NewChatPage(props: {
       return;
     }
     // Both land on Settings → Runtimes: Cursor to save an API key, macrod to
-    // restart the local runtime (one click on desktop) or re-pair it.
+    // re-pair its runtime.
     if (agent.harness === 'cursor' || agent.harness === 'macrod') {
       openSettings('Harness');
     }
@@ -869,7 +868,6 @@ export function NewChatPage(props: {
               data-agent-new-composer={props.workspaceId}
               class="agents-view-portal agents-scope touch:px-(--mobile-chrome-gutter) pointer-events-auto min-w-0"
             >
-              <LocalRuntimePrompt />
               {composer()}
             </div>
           </FloatRegionOrInline>

@@ -55,7 +55,10 @@ export const makeMoveToProjectAction = (options: MakeMoveToProjectOptions) => {
           soup.focus.set(nextRow.id);
         }
         toastMovedToFolder(entities.length, folder.id);
-        fireAndForget(restoreSoupFocus(nextRow?.id), 'entity-actions');
+        fireAndForget(
+          (soup.restoreFocus ?? restoreSoupFocus)(nextRow?.id),
+          'entity-actions'
+        );
       },
       onError: () => toast.failure(t('entityActions.toastMoveToFolderFailed')),
       onCancel: () => {
@@ -63,7 +66,10 @@ export const makeMoveToProjectAction = (options: MakeMoveToProjectOptions) => {
         if (firstEntity) {
           soup.focus.set(firstEntity.id);
         }
-        fireAndForget(restoreSoupFocus(firstEntity?.id), 'entity-actions');
+        fireAndForget(
+          (soup.restoreFocus ?? restoreSoupFocus)(firstEntity?.id),
+          'entity-actions'
+        );
       },
     });
   };

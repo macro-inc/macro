@@ -78,6 +78,7 @@ async fn metadata_grants_intents_folders_and_deletion_are_team_isolated(pool: Pg
         grants: vec![],
         deleting: false,
         totp_key_id: None,
+        credential_use: None,
         revision: 0,
         metadata: ItemMetadata {
             id: ItemId(Uuid::now_v7()),
@@ -715,6 +716,7 @@ async fn stale_totp_setup_and_removal_cannot_override_a_newer_enrollment_or_remo
                 deleting: false,
                 revision: 0,
                 totp_key_id: None,
+                credential_use: None,
                 metadata: ItemMetadata {
                     id: item,
                     team_id: team,

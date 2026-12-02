@@ -92,6 +92,16 @@ root. Home, Chat, and the full-screen touch conversation normalize this URL in
 the shared channel search schema; an explicit message continues to target its
 reply within that thread.
 
+Back and Forward to a channel return to the message being read when the
+reader left it, at the same height on screen, not to the message the history
+entry was first opened at, and without highlighting it. When the messages
+loaded no longer include it, they load around it again; a channel left at its
+latest message comes back at latest. This holds for a channel opened as a
+split and for a conversation in the Chat view (and Home and Notifications
+previews). Check it on desktop: open a channel from a message mention in
+another pane, or a conversation in Chat, scroll to another message, open a
+link in it in place, then press Back and Forward.
+
 Bare URLs, common bare domains, and email addresses are clickable in opened
 messages, including agent/API messages and older messages. Explicit Markdown
 links still use their label. Inline code, code blocks, and escaped URLs stay
@@ -997,10 +1007,14 @@ switches to Messages first (`useChannelFind`, `ChannelSurface`). On touch the
 menu is the only way in: touch attaches no hotkeys (`useHotKeyRoot`), even
 with a hardware keyboard. Its field is the Search field's editor
 (`ChannelFindField` over `SearchbarInput`, `variant="inline"`), read in a
-channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do in the
-Search view, so `from:me` and `from:<address>` are drawn as operators, and the only rows offered are `from:`, `me` and people, and
-`From <person>` for a word of three letters or more that starts someone's
-name. Enter on an active row writes it; otherwise Enter submits, then steps to
+channel scope (`CHANNEL_FIND_SCOPE`): `from:` reads as it does in the
+Search view, so `from:me`, `from:<address>` and `from:<name>` are drawn as
+operators, and every other operator (`tag:`, `status:`, `type:doc`, `in:#`)
+is a word, drawn and searched as plain text, as Mail's operators are. The
+only rows offered are `from:`, `me` and the channel's other members (`people`
+on `SearchbarInput`, `channelMembersTyped`: a word of each name, or the
+address, starting with what is typed, at most eight), and `From <member>` for
+a word of three letters or more that starts a member's name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
 shown, and Escape hides the rows first and then closes the bar.
 
@@ -1010,10 +1024,13 @@ as its query, so only the words are highlighted; a sender alone (`from:me`,
 or a person picked from the rows) lists their messages in the channel, in the
 find bar's thread order (`ChannelSortTimestamp.thread`: newest thread first,
 a thread's matches together). `OR` joins two people; two `from:` naming
-different people match nothing. A bare name
-(`from:tod`) is a word, as in the Search view. Any other operator
-(`tag:`, `status:`, `type:doc`, `in:#`) matches nothing, with no request:
-one channel can't apply it. Mail's operators stay words.
+different people match nothing. A name (`from:tod`) names the people the
+Search view's rule names (`useNamedPeople`, the contacts named-by read, asked
+on Enter with no debounce) and the members a word of whose name starts with
+each typed word, since the read stops at its first 20 people; the channel
+search keeps their messages in this channel, former members' included. While
+the read answers, the bar shows it is searching and sends nothing; a name
+naming no one matches nothing.
 
 ## Message scrolling and navigation
 
@@ -2223,6 +2240,8 @@ continue to show the other person's user picture.
 Opening the slash menu with `/` lists Normal Text, headings, and the other
 Markdown options before Query and Database. Typing `/query` filters to the Query
 action; `/database` creates a new database and inserts its editable card.
+Typing `/prompt` inserts a prompt block; sent messages show it as a card with
+an agent picker and **Run**. See [Prompt blocks](documents.md#prompt-blocks).
 
 When Databases is enabled, type `/query` in a channel message or thread reply and choose **Query** to insert a live question. Ask with Enter or the Ask button, then accept the answer before sending the message. Enter in the question box belongs to the question and must not send the channel draft. Recipients can read the live answer subject to their database access. Database @ mentions in message composers remain compact; **Expand** turns one into an editable database card.
 
