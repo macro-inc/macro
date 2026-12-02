@@ -76,7 +76,7 @@ pub struct CheckoutSessionV2Response {
         (status = 500, body = ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(ctx, user, optional_team), err, fields(user_id = %user.authorization.user.macro_user_id, seats = tracing::field::Empty))]
+#[tracing::instrument(skip(ctx, user, optional_team), err, fields(seats = tracing::field::Empty))]
 pub async fn create_checkout_session<Eas: EntityAccessService>(
     State(ctx): State<ApiContext>,
     user: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,

@@ -145,7 +145,7 @@ async fn a_personal_plan_that_cannot_end_undoes_the_join() {
     let roles = MockUserRolesAndPermissionsService::default();
     let removals = roles.remove_calls.clone();
     let channels = RecordingChannelService::default();
-    let channel_joins = channels.auto_join_calls.clone();
+    let channel_leaves = channels.leave_calls.clone();
     let service = service(repo, customer, roles, channels);
 
     let error = service.join_team(&invite_id, &joiner()).await.unwrap_err();
@@ -167,7 +167,11 @@ async fn a_personal_plan_that_cannot_end_undoes_the_join() {
         )]
     );
     assert_eq!(*rollbacks.lock().unwrap(), 1);
-    assert!(channel_joins.lock().unwrap().is_empty());
+    // The plan ends last, so the channels joined before it are left again.
+    assert_eq!(
+        *channel_leaves.lock().unwrap(),
+        vec![(team_id, JOINER.to_string())]
+    );
 }
 
 #[tokio::test]
@@ -271,4 +275,51 @@ async fn a_personal_revoke_on_a_free_team_stamps_nothing() {
     service.restore_member_seat_roles(&joiner()).await.unwrap();
 
     assert!(upserts.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_team_that_starts_paying_ends_its_members_personal_plans() {
+    let team_id = uuid::Uuid::from_u128(9108);
+    let mut repo = free_team_upgrading(team_id);
+    repo.stripe_customer_id = Some("cus_member".parse().unwrap());
+    let customer = MockCustomerRepository::billing([(SeatPlan::Premium, 1)]);
+    let ended = customer.ended_personal_calls.clone();
+    let service = build_member_plan_service(
+        repo,
+        customer,
+        MockUserRolesAndPermissionsService::default(),
+    );
+
+    service
+        .restore_permissions_for_team_members(&team_id, Some(activation_start()))
+        .await
+        .unwrap();
+
+    // The two members; never the owner, whose subscription is the team's,
+    // nor the agent teammate, whose seat is included.
+    assert_eq!(
+        *ended.lock().unwrap(),
+        vec!["cus_member".to_string(), "cus_member".to_string()]
+    );
+}
+
+#[tokio::test]
+async fn a_payment_restored_after_the_start_ends_no_plans() {
+    let team_id = uuid::Uuid::from_u128(9109);
+    let mut repo = free_team_upgrading(team_id);
+    repo.stripe_customer_id = Some("cus_member".parse().unwrap());
+    let customer = MockCustomerRepository::billing([(SeatPlan::Premium, 3)]);
+    let ended = customer.ended_personal_calls.clone();
+    let service = build_member_plan_service(
+        repo,
+        customer,
+        MockUserRolesAndPermissionsService::default(),
+    );
+
+    service
+        .restore_permissions_for_team_members(&team_id, None)
+        .await
+        .unwrap();
+
+    assert!(ended.lock().unwrap().is_empty());
 }

@@ -362,9 +362,8 @@ where
             tracing::info!(%team_id, "skipping direct team join: user is already a member");
             return Ok(None);
         };
-        self.admit_member(&mut team_member, Membership::Direct, seat_billing)
+        self.admit_member(&mut team_member, Membership::Direct, seat_billing, billing)
             .await?;
-        drop(billing);
 
         let teammate_ids = self.welcome_member(&team_member).await;
         // NOTE: no TeamJoined analytics event here - that event is tied to
@@ -1277,11 +1276,25 @@ where
         &self,
         team_id: &uuid::Uuid,
     ) -> Result<bool, GetTeamSubscriptionError> {
-        let _billing = self.customer_repository.lock_team_billing(team_id).await?;
-        Ok(self
+        let billing = self.customer_repository.lock_team_billing(team_id).await?;
+        let linked = self
             .link_owner_subscription_locked(team_id, None)
             .await?
-            .is_some())
+            .is_some();
+        drop(billing);
+        if linked {
+            // Everyone on the team is billed now: their own plans end.
+            self.end_members_personal_plans::<GetTeamSubscriptionError>(team_id, None)
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(
+                        error = ?error,
+                        "ending the personal plans of a newly paying team's members failed"
+                    );
+                })
+                .ok();
+        }
+        Ok(linked)
     }
 
     /// Backfills a legacy team created without a team subscription id: the
@@ -1952,7 +1965,7 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn join_team(
         &self,
         team_invite_id: &uuid::Uuid,
@@ -1975,9 +1988,9 @@ where
             &mut team_member,
             Membership::Invite(&accepted_invite),
             SeatBilling::Billed,
+            billing,
         )
         .await?;
-        drop(billing);
 
         let teammate_ids = self.welcome_member(&team_member).await;
         self.reward_inviter(
@@ -2066,13 +2079,22 @@ where
         team_id: &uuid::Uuid,
         started: Option<SubscriptionStart>,
     ) -> Result<(), RestorePermissionsForTeamMembersError> {
-        let _billing = self.customer_repository.lock_team_billing(team_id).await?;
+        let billing = self.customer_repository.lock_team_billing(team_id).await?;
         self.reconcile_team_billing_locked(
             team_id,
             started,
             TeamBillingRoleUpdate::RestorePermissions,
         )
-        .await
+        .await?;
+        drop(billing);
+        // The team now pays for every member: their own plans end. Outside
+        // the guard, since it is a Stripe listing per member; a failure
+        // retries the event, and everything above is idempotent.
+        if started.is_some() {
+            self.end_members_personal_plans::<RestorePermissionsForTeamMembersError>(team_id, None)
+                .await?;
+        }
+        Ok(())
     }
 
     #[tracing::instrument(skip_all, fields(team_id = tracing::field::Empty, restored = tracing::field::Empty), err)]
@@ -2101,15 +2123,9 @@ where
         }
         let member = self
             .team_repository
-            .get_all_team_members(&team_id)
+            .get_team_member(&team_id, user_id)
             .await?
-            .into_iter()
-            .find(|member| member.user_id.as_ref() == user_id.as_ref())
-            .map(TeamMember::into_owned);
-        let Some(member) = member else {
-            span.record("restored", false);
-            return Ok(());
-        };
+            .into_owned();
         self.stamp_seat_roles(&member, &team_member_roles_to_add(member.plan))
             .await?;
         span.record("restored", true);

@@ -12,6 +12,9 @@ const TEAM_ID_KEY: &str = "team_id";
 const REFUND_INVOICES: u64 = 10;
 /// Metadata naming the ended subscription on its refunds.
 const ENDED_SUBSCRIPTION_KEY: &str = "personal_plan_ended";
+/// How much earlier than the cancellation its own invoice may be stamped:
+/// Stripe stamps both in the same request, possibly a second apart.
+const CANCELLATION_SKEW_SECONDS: i64 = 60;
 
 /// How refunding an ended plan's unused time went, recorded on its span.
 #[derive(Debug, Clone, Copy, strum::AsRefStr)]
@@ -132,21 +135,16 @@ impl CustomerRepositoryImpl {
 
     /// Refund the credit the cancellation put on the customer's balance to
     /// the cards that paid the plan, newest charge first, then take the
-    /// refunded amount off the balance so it is not given twice.
+    /// refunded amount off the balance so it is not given twice. The debit
+    /// follows every refund that went through, even when a later one fails.
     async fn refund_unused_time(
         &self,
         ended: &stripe::Subscription,
     ) -> Result<Refund, CustomerError> {
         let id = &ended.id;
-        let Some(final_invoice) = ended.latest_invoice.as_ref() else {
+        let Some(final_invoice) = self.cancellation_invoice(ended).await? else {
             return Ok(Refund::default());
         };
-        let final_invoice = traced(
-            stripe_span!("stripe.invoice.retrieve", invoice_id = %final_invoice.id()),
-            stripe::Invoice::retrieve(&self.client, &final_invoice.id(), &[]),
-        )
-        .await
-        .map_err(storage)?;
         let credit = final_invoice.total.map_or(0, |total| -total);
         let customer_id = ended.customer.id();
         let customer = traced(
@@ -179,6 +177,7 @@ impl CustomerRepositoryImpl {
         .map_err(storage)?;
 
         let mut refunded = 0;
+        let mut refund_failed = None;
         for invoice in invoices.data {
             let Some(stripe::Expandable::Object(charge)) = invoice.charge else {
                 continue;
@@ -196,13 +195,18 @@ impl CustomerRepositoryImpl {
                 id.to_string(),
             )]));
             let client = self.idempotent(format!("personal-plan-refund:{id}:{}", charge.id));
-            traced(
+            match traced(
                 stripe_span!("stripe.refund.create", charge_id = %charge.id),
                 stripe::Refund::create(&client, refund),
             )
             .await
-            .map_err(storage)?;
-            refunded += amount;
+            {
+                Ok(_) => refunded += amount,
+                Err(error) => {
+                    refund_failed = Some(storage(error));
+                    break;
+                }
+            }
             if refunded == owed {
                 break;
             }
@@ -223,12 +227,70 @@ impl CustomerRepositoryImpl {
                 stripe::Customer::create_balance_transaction(&client, &customer_id, debit),
             )
             .await
-            .map_err(storage)?;
+            .map_err(|error| {
+                tracing::error!(
+                    refunded,
+                    "refunded an ended plan's unused time to the card but could not take it off the credit balance"
+                );
+                storage(error)
+            })?;
+        }
+        if let Some(error) = refund_failed {
+            tracing::warn!(refunded, owed, "refunding an ended plan stopped part way");
+            return Err(error);
         }
         Ok(Refund {
             amount: refunded,
             owed: owed - refunded,
         })
+    }
+
+    /// The invoice the cancellation produced, finalized so its credit is on
+    /// the customer's balance. `None` when the cancellation invoiced nothing:
+    /// the subscription's latest invoice is then an older one, whose credit
+    /// is not this plan's unused time.
+    async fn cancellation_invoice(
+        &self,
+        ended: &stripe::Subscription,
+    ) -> Result<Option<stripe::Invoice>, CustomerError> {
+        let id = &ended.id;
+        let Some(latest) = ended.latest_invoice.as_ref() else {
+            return Ok(None);
+        };
+        let invoice = traced(
+            stripe_span!("stripe.invoice.retrieve", invoice_id = %latest.id()),
+            stripe::Invoice::retrieve(&self.client, &latest.id(), &[]),
+        )
+        .await
+        .map_err(storage)?;
+        let of_this_plan = invoice
+            .subscription
+            .as_ref()
+            .is_some_and(|subscription| subscription.id() == *id);
+        let from_the_cancellation = match (invoice.created, ended.canceled_at) {
+            (Some(created), Some(canceled)) => created >= canceled - CANCELLATION_SKEW_SECONDS,
+            _ => false,
+        };
+        if !of_this_plan || !from_the_cancellation {
+            return Ok(None);
+        }
+        if invoice.status != Some(stripe::InvoiceStatus::Draft) {
+            return Ok(Some(invoice));
+        }
+        // A draft only reaches the balance once finalized, about an hour
+        // later on its own: finalize it now.
+        let client = self.idempotent(format!("personal-plan-finalize:{id}"));
+        let finalized = traced(
+            stripe_span!("stripe.invoice.finalize", invoice_id = %invoice.id),
+            stripe::Invoice::finalize(
+                &client,
+                &invoice.id,
+                stripe::FinalizeInvoiceParams::default(),
+            ),
+        )
+        .await
+        .map_err(storage)?;
+        Ok(Some(finalized))
     }
 
     /// The client with Stripe's idempotency key set to `key`.

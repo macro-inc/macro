@@ -59,6 +59,70 @@ fn listing<T>(data: Vec<T>) -> stripe::List<T> {
     }
 }
 
+const CANCELED_AT: i64 = 1_800_000_000;
+
+/// `id` as the cancellation leaves it: cancelled now, its latest invoice the
+/// cancellation's.
+fn cancelled(id: &str) -> stripe::Subscription {
+    stripe::Subscription {
+        latest_invoice: Some(stripe::Expandable::Id("in_final".parse().unwrap())),
+        canceled_at: Some(CANCELED_AT),
+        ..plan(id, stripe::SubscriptionStatus::Canceled, None)
+    }
+}
+
+/// The cancellation's invoice, crediting `credit` cents.
+fn final_invoice(status: stripe::InvoiceStatus, credit: i64) -> stripe::Invoice {
+    stripe::Invoice {
+        id: "in_final".parse().unwrap(),
+        subscription: Some(stripe::Expandable::Id("sub_personal".parse().unwrap())),
+        created: Some(CANCELED_AT),
+        status: Some(status),
+        total: Some(-credit),
+        currency: Some(stripe::Currency::USD),
+        ..Default::default()
+    }
+}
+
+/// A paid invoice of the plan, charged `amount` cents on `charge`.
+fn paid(charge: &str, amount: i64) -> stripe::Invoice {
+    stripe::Invoice {
+        id: format!("in_{charge}").parse().unwrap(),
+        charge: Some(stripe::Expandable::Object(Box::new(stripe::Charge {
+            id: charge.parse().unwrap(),
+            amount,
+            amount_refunded: 0,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+async fn credit_balance(server: &MockServer, credit: i64) {
+    let customer = stripe::Customer {
+        id: "cus_joiner".parse().unwrap(),
+        balance: Some(-credit),
+        ..Default::default()
+    };
+    mount(server, "GET", "/v1/customers/cus_joiner", &customer, 1).await;
+}
+
+async fn balance_debits(server: &MockServer) {
+    let debit = stripe::CustomerBalanceTransaction {
+        id: "cbtxn_refund".parse().unwrap(),
+        customer: stripe::Expandable::Id("cus_joiner".parse().unwrap()),
+        ..Default::default()
+    };
+    mount(
+        server,
+        "POST",
+        "/v1/customers/cus_joiner/balance_transactions",
+        &debit,
+        1,
+    )
+    .await;
+}
+
 /// The joiner's customer has `subscriptions`; each is cancelled as `ended`.
 async fn customer_with(server: &MockServer, subscriptions: Vec<stripe::Subscription>) {
     mount(
@@ -83,63 +147,43 @@ async fn an_active_plan_ends_with_its_unused_time_refunded_to_the_card(pool: sql
         )],
     )
     .await;
-    let ended = stripe::Subscription {
-        latest_invoice: Some(stripe::Expandable::Id("in_final".parse().unwrap())),
-        ..plan("sub_personal", stripe::SubscriptionStatus::Canceled, None)
-    };
     mount(
         &server,
         "DELETE",
         "/v1/subscriptions/sub_personal",
-        &ended,
+        &cancelled("sub_personal"),
         1,
     )
     .await;
-    // Half of the $40 period was unused: Stripe credits $20.
-    let final_invoice = stripe::Invoice {
-        id: "in_final".parse().unwrap(),
-        total: Some(-2000),
-        currency: Some(stripe::Currency::USD),
-        ..Default::default()
-    };
-    mount(&server, "GET", "/v1/invoices/in_final", &final_invoice, 1).await;
-    let customer = stripe::Customer {
-        id: "cus_joiner".parse().unwrap(),
-        balance: Some(-2000),
-        ..Default::default()
-    };
-    mount(&server, "GET", "/v1/customers/cus_joiner", &customer, 1).await;
-    let paid = stripe::Invoice {
-        id: "in_paid".parse().unwrap(),
-        charge: Some(stripe::Expandable::Object(Box::new(stripe::Charge {
-            id: "ch_paid".parse().unwrap(),
-            amount: 4000,
-            amount_refunded: 0,
-            ..Default::default()
-        }))),
-        ..Default::default()
-    };
-    mount(&server, "GET", "/v1/invoices", &listing(vec![paid]), 1).await;
+    // Half of the $40 period was unused: Stripe credits $20 once the
+    // cancellation's draft invoice is finalized.
+    let draft = final_invoice(stripe::InvoiceStatus::Draft, 2000);
+    mount(&server, "GET", "/v1/invoices/in_final", &draft, 1).await;
+    let finalized = final_invoice(stripe::InvoiceStatus::Paid, 2000);
+    mount(
+        &server,
+        "POST",
+        "/v1/invoices/in_final/finalize",
+        &finalized,
+        1,
+    )
+    .await;
+    credit_balance(&server, 2000).await;
+    mount(
+        &server,
+        "GET",
+        "/v1/invoices",
+        &listing(vec![paid("ch_paid", 4000)]),
+        1,
+    )
+    .await;
     let refund = stripe::Refund {
         id: "re_unused".parse().unwrap(),
         amount: 2000,
         ..Default::default()
     };
     mount(&server, "POST", "/v1/refunds", &refund, 1).await;
-    let debit = stripe::CustomerBalanceTransaction {
-        id: "cbtxn_refund".parse().unwrap(),
-        amount: 2000,
-        customer: stripe::Expandable::Id("cus_joiner".parse().unwrap()),
-        ..Default::default()
-    };
-    mount(
-        &server,
-        "POST",
-        "/v1/customers/cus_joiner/balance_transactions",
-        &debit,
-        1,
-    )
-    .await;
+    balance_debits(&server).await;
 
     let ended = repo(&server, pool)
         .end_personal_subscriptions(&"cus_joiner".parse().unwrap())
@@ -155,6 +199,12 @@ async fn an_active_plan_ends_with_its_unused_time_refunded_to_the_card(pool: sql
             &(
                 "DELETE".to_string(),
                 "/v1/subscriptions/sub_personal?invoice_now=true&prorate=true".to_string(),
+                vec![],
+                true,
+            ),
+            &(
+                "POST".to_string(),
+                "/v1/invoices/in_final/finalize".to_string(),
                 vec![],
                 true,
             ),
@@ -230,7 +280,9 @@ async fn a_trial_ends_without_a_refund_and_a_team_subscription_is_left_alone(poo
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_failed_refund_still_ends_the_plan(pool: sqlx::PgPool) {
+async fn a_refund_that_fails_part_way_still_takes_what_was_refunded_off_the_balance(
+    pool: sqlx::PgPool,
+) {
     let server = MockServer::start().await;
     customer_with(
         &server,
@@ -241,24 +293,40 @@ async fn a_failed_refund_still_ends_the_plan(pool: sqlx::PgPool) {
         )],
     )
     .await;
-    let ended = stripe::Subscription {
-        latest_invoice: Some(stripe::Expandable::Id("in_final".parse().unwrap())),
-        ..plan("sub_personal", stripe::SubscriptionStatus::Canceled, None)
-    };
     mount(
         &server,
         "DELETE",
         "/v1/subscriptions/sub_personal",
-        &ended,
+        &cancelled("sub_personal"),
         1,
     )
     .await;
-    // Reading the final invoice fails: the credit stays on the balance.
-    Mock::given(method("GET"))
-        .and(path("/v1/invoices/in_final"))
+    let finalized = final_invoice(stripe::InvoiceStatus::Paid, 3000);
+    mount(&server, "GET", "/v1/invoices/in_final", &finalized, 1).await;
+    credit_balance(&server, 3000).await;
+    // $30 owed over two charges; the second refund fails.
+    mount(
+        &server,
+        "GET",
+        "/v1/invoices",
+        &listing(vec![paid("ch_newer", 2000), paid("ch_older", 4000)]),
+        1,
+    )
+    .await;
+    let refund = stripe::Refund {
+        id: "re_newer".parse().unwrap(),
+        amount: 2000,
+        ..Default::default()
+    };
+    Mock::given(method("POST"))
+        .and(path("/v1/refunds"))
+        .and(wiremock::matchers::body_string_contains("ch_older"))
         .respond_with(ResponseTemplate::new(500))
+        .with_priority(1)
         .mount(&server)
         .await;
+    mount(&server, "POST", "/v1/refunds", &refund, 2).await;
+    balance_debits(&server).await;
 
     let ended = repo(&server, pool)
         .end_personal_subscriptions(&"cus_joiner".parse().unwrap())
@@ -266,4 +334,56 @@ async fn a_failed_refund_still_ends_the_plan(pool: sqlx::PgPool) {
         .unwrap();
 
     assert_eq!(ended, vec!["sub_personal"]);
+    let debits: Vec<Request> = sent(&server)
+        .await
+        .into_iter()
+        .filter(|(_, path, ..)| path.ends_with("/balance_transactions"))
+        .collect();
+    assert_eq!(debits.len(), 1);
+    assert!(
+        debits[0]
+            .2
+            .contains(&("amount".to_string(), "2000".to_string()))
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_older_invoice_is_never_refunded_as_the_unused_time(pool: sqlx::PgPool) {
+    let server = MockServer::start().await;
+    customer_with(
+        &server,
+        vec![plan(
+            "sub_personal",
+            stripe::SubscriptionStatus::Active,
+            None,
+        )],
+    )
+    .await;
+    mount(
+        &server,
+        "DELETE",
+        "/v1/subscriptions/sub_personal",
+        &cancelled("sub_personal"),
+        1,
+    )
+    .await;
+    // The cancellation invoiced nothing: the latest invoice is from before it.
+    let older = stripe::Invoice {
+        created: Some(CANCELED_AT - 86_400),
+        ..final_invoice(stripe::InvoiceStatus::Paid, 2000)
+    };
+    mount(&server, "GET", "/v1/invoices/in_final", &older, 1).await;
+
+    let ended = repo(&server, pool)
+        .end_personal_subscriptions(&"cus_joiner".parse().unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(ended, vec!["sub_personal"]);
+    let writes: Vec<Request> = sent(&server)
+        .await
+        .into_iter()
+        .filter(|(verb, ..)| verb != "GET")
+        .collect();
+    assert_eq!(writes.len(), 1, "only the cancellation: {writes:?}");
 }

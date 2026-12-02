@@ -1,9 +1,12 @@
 //! Admitting a member to a team. Every way of joining (an accepted invite,
-//! domain auto-join, the invite link, an agent teammate) writes the
-//! membership row and then runs [`TeamServiceImpl::admit_member`], both while
-//! holding the team billing guard. So a join and the team starting to pay
+//! domain auto-join, the invite link, an agent teammate) takes the team
+//! billing guard, writes the membership row and runs
+//! [`TeamServiceImpl::admit_member`], which keeps the guard until the seat is
+//! billed and its roles granted. So a join and the team starting to pay
 //! (which bills every member) never both bill the same member, and a member
-//! never joins a paying team unbilled.
+//! never joins a paying team unbilled. The slow steps after that (ending a
+//! personal plan at Stripe, joining channels) run without the guard, so its
+//! small connection pool is held only for the seat itself.
 //!
 //! A team is entirely free or entirely paid, and nobody on a team pays for a
 //! plan of their own: a paying team bills the new member's seat, and the
@@ -23,7 +26,9 @@ use crate::domain::{
     contacts_enqueuer::ContactsEnqueuer,
     crm_enqueuer::CrmEnqueuer,
     customer_repo::CustomerRepository,
-    model::{AcceptedTeamInvite, JoinTeamError, SeatPlan, TeamError, TeamMember},
+    model::{
+        AcceptedTeamInvite, CustomerError, JoinTeamError, SeatPlan, TeamError, TeamMember, TeamRole,
+    },
     open_seat_release::OpenSeatRelease,
     owned_entity_cleanup::OwnedEntityCleanup,
     team_analytics::TeamAnalytics,
@@ -49,8 +54,12 @@ enum JoiningSeat {
     /// An enterprise team, or an included seat on a paying team: paid roles
     /// with no seat billed.
     Covered,
-    /// A seat billed on the team subscription.
-    Billed(stripe::SubscriptionId),
+    /// A seat billed on the team subscription. `linked` when the join linked
+    /// the owner's subscription, so the whole team has just started paying.
+    Billed {
+        subscription: stripe::SubscriptionId,
+        linked: bool,
+    },
 }
 
 /// What an admission has done so far, undone in reverse when a later step
@@ -61,6 +70,8 @@ struct Undo<'a> {
     /// Only the roles the admission added: a role the member already held
     /// (from a personal plan) stays when the join is undone.
     roles: Vec<RoleId>,
+    /// The member was added to the team's channels.
+    channels: bool,
 }
 
 impl<TR, CR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OSR, OEC>
@@ -81,13 +92,14 @@ where
 {
     /// Bills, entitles and seats a member whose membership row was just
     /// written: bills their seat on a paying team, grants a paying or
-    /// enterprise team's roles, ends their personal plan, then adds them to
-    /// the team's channels. If a step fails, everything before it is undone,
+    /// enterprise team's roles, adds them to the team's channels, then ends
+    /// their personal plan. If a step fails, everything before it is undone,
     /// the membership included. Ending the personal plan cannot be undone,
-    /// so it runs after every step that can fail but the channels.
+    /// so it runs last.
     ///
-    /// The caller holds the team billing guard from before writing the
-    /// membership row until this returns.
+    /// `billing` is the team billing guard the caller took before writing
+    /// the membership row. It is released once the seat is billed and its
+    /// roles granted, and taken again to undo a failed join.
     #[tracing::instrument(
         name = "team.admit_member",
         skip_all,
@@ -103,17 +115,33 @@ where
         member: &mut TeamMember<'static>,
         membership: Membership<'_>,
         seat_billing: SeatBilling,
+        billing: CR::TeamBillingGuard,
     ) -> Result<(), JoinTeamError> {
         let mut undo = Undo {
             membership,
             seat: None,
             roles: Vec::new(),
+            channels: false,
         };
+        let mut billing = Some(billing);
         let admitted = self
-            .admit_member_steps(member, seat_billing, &mut undo)
+            .admit_member_steps(member, seat_billing, &mut undo, &mut billing)
             .await;
         if let Err(error) = &admitted {
             tracing::warn!(error = ?error, "admitting a team member failed; undoing the join");
+            // Undo under the guard too, so a team starting to pay never
+            // counts a member whose seat the undo is taking back.
+            let _billing = match billing.take() {
+                Some(guard) => Some(guard),
+                None => self
+                    .customer_repository
+                    .lock_team_billing(&member.team_id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::error!(error = ?error, "undoing a failed team join without the billing guard");
+                    })
+                    .ok(),
+            };
             self.undo_admission(member, undo).await;
         }
         admitted
@@ -124,32 +152,55 @@ where
         member: &mut TeamMember<'static>,
         seat_billing: SeatBilling,
         undo: &mut Undo<'_>,
+        billing: &mut Option<CR::TeamBillingGuard>,
     ) -> Result<(), JoinTeamError> {
         let span = tracing::Span::current();
         let seat = self.joining_seat(member, seat_billing).await?;
         span.record("seat", seat.as_ref());
         span.record("plan", tracing::field::display(member.plan));
 
-        if let JoiningSeat::Billed(subscription_id) = &seat {
+        if let JoiningSeat::Billed { subscription, .. } = &seat {
             self.customer_repository
-                .increment_seat_count(subscription_id, member.plan, 1)
+                .increment_seat_count(subscription, member.plan, 1)
                 .await?;
-            undo.seat = Some((subscription_id.clone(), member.plan));
+            undo.seat = Some((subscription.clone(), member.plan));
         }
 
         if !matches!(seat, JoiningSeat::Free) {
             undo.roles = self.add_seat_roles(member).await?;
         }
-
-        // The personal plan's own cancellation revokes the roles it granted,
-        // and the team seat's roles are stamped again after that revoke
-        // (`TeamService::restore_member_seat_roles`).
-        self.end_personal_plan(&member.user_id).await?;
+        // The seat is billed: the rest needs no guard.
+        drop(billing.take());
 
         self.channel_service
             .auto_join_by_team_id(&member.team_id, &member.user_id)
             .await
             .map_err(|error| JoinTeamError::TeamError(channel_error_to_team_error(error)))?;
+        undo.channels = true;
+
+        // Last, since it cannot be undone. The personal plan's own
+        // cancellation revokes the roles it granted, and the team seat's
+        // roles are stamped again after that revoke
+        // (`TeamService::restore_member_seat_roles`).
+        self.end_personal_plan(&member.user_id).await?;
+
+        // Linking the owner's subscription billed everyone already on the
+        // team: their own plans end too. Failing that is theirs, not this
+        // join's, so it is logged rather than undoing the join.
+        if matches!(seat, JoiningSeat::Billed { linked: true, .. }) {
+            self.end_members_personal_plans::<JoinTeamError>(
+                &member.team_id,
+                Some(&member.user_id),
+            )
+            .await
+            .inspect_err(|error| {
+                tracing::error!(
+                    error = ?error,
+                    "ending the personal plans of a newly paying team's members failed"
+                );
+            })
+            .ok();
+        }
         Ok(())
     }
 
@@ -189,8 +240,8 @@ where
             });
         }
 
-        let subscription = match (paying, subscription) {
-            (true, Some(subscription)) => subscription,
+        let (subscription, linked) = match (paying, subscription) {
+            (true, Some(subscription)) => (subscription, false),
             (true, None) => return Ok(JoiningSeat::Free),
             // A team whose subscription lapsed takes no members until it pays.
             (false, Some(_)) => return Err(TeamError::TeamNotPaying.into()),
@@ -199,14 +250,17 @@ where
                 .await
                 .map_err(|error| error.into_join_team_error())?
             {
-                Some(subscription) => subscription,
+                Some(subscription) => (subscription, true),
                 None => return Ok(JoiningSeat::Free),
             },
         };
         member.plan = self
             .joining_seat_plan(&team_id, &member.user_id, &subscription, member.plan)
             .await?;
-        Ok(JoiningSeat::Billed(subscription))
+        Ok(JoiningSeat::Billed {
+            subscription,
+            linked,
+        })
     }
 
     /// Adds the team seat's roles and returns the ones the member did not
@@ -250,9 +304,52 @@ where
         Ok(())
     }
 
+    /// Ends the personal plans of every billable member of a team that has
+    /// just started paying, except its owner and `except`: the team now pays for their
+    /// seats. Run without the team billing guard; each member is one Stripe
+    /// listing, plus the cancellation of any plan they pay for.
+    pub(super) async fn end_members_personal_plans<E>(
+        &self,
+        team_id: &uuid::Uuid,
+        except: Option<&MacroUserIdStr<'_>>,
+    ) -> Result<(), E>
+    where
+        E: From<TeamError> + From<CustomerError>,
+    {
+        let members = self
+            .team_repository
+            .get_billable_team_members(team_id)
+            .await?;
+        // The owner's subscription is the team's: never theirs to end here.
+        for member in members.iter().filter(|member| {
+            member.role != TeamRole::Owner
+                && except.is_none_or(|user| member.user_id.as_ref() != user.as_ref())
+        }) {
+            if let Some(customer_id) = self
+                .team_repository
+                .get_stripe_customer_id(&member.user_id)
+                .await?
+            {
+                self.customer_repository
+                    .end_personal_subscriptions(&customer_id)
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
     /// Best-effort undo of an admission, in reverse order. Failures are
     /// logged; the join itself has already failed.
     async fn undo_admission(&self, member: &TeamMember<'_>, undo: Undo<'_>) {
+        if undo.channels {
+            self.channel_service
+                .leave_by_team_id(&member.team_id, &member.user_id)
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(error = ?error, "unable to leave the channels of a failed team join");
+                })
+                .ok();
+        }
         if let Ok(roles) = non_empty::NonEmpty::new(undo.roles.as_slice()) {
             self.user_roles_and_permissions_service
                 .dangerous_remove_roles_from_user(&member.user_id, &roles)

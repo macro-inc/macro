@@ -139,21 +139,29 @@ event contract (schema, sanitization, delivery semantics).
   A subscription already split across plans is left alone.
 - Every way of joining (invite, domain auto-join, invite link, agent
   teammate) takes the team billing guard (`lock_team_billing`), writes the
-  membership row, and runs `admit_member` (`team_service/admission.rs`)
-  before releasing it, so a join never races the team starting to pay.
-  `admit_member` bills the seat on a paying team, adds the seat's roles,
-  ends the joiner's personal plan (`end_personal_subscriptions`: nobody on a
-  team pays for a plan of their own), then joins the team channels; a failed
-  step undoes the ones before it, removing only roles the join added. Never
-  take the guard again under it (the legacy link is
-  `link_owner_subscription_locked`): it is not reentrant.
+  membership row, and runs `admit_member` (`team_service/admission.rs`), so
+  a join never races the team starting to pay. `admit_member` bills the seat
+  on a paying team and adds the seat's roles, then releases the guard (its
+  pool holds 4 connections per process: keep Stripe round trips out of it),
+  joins the team channels, and last ends the joiner's personal plan
+  (`end_personal_subscriptions`: nobody on a team pays for a plan of their
+  own), which cannot be undone. A failed step undoes the ones before it
+  under the guard, removing only roles the join added. Never take the guard
+  again while holding it (the legacy link is `link_owner_subscription_locked`):
+  it is not reentrant.
+- When a team starts paying (activation, or the legacy link), every member
+  but the owner has their personal plan ended too, after the guard is
+  released (`end_members_personal_plans`).
 - `end_personal_subscriptions` (`customer_repo/personal_plans.rs`) cancels
   every live subscription without `team_id` metadata. An active one is
   cancelled with `prorate` and `invoice_now`, which credits the unused time
   to the customer's balance; that credit is refunded to the card (newest
   charges first) and debited from the balance, all under idempotency keys
-  naming the subscription. A failed refund is logged and leaves the credit;
-  it never fails the join. The personal plan's cancellation webhook then
+  naming the subscription. Only the cancellation's own invoice counts (this
+  subscription, stamped at the cancellation), finalized first if it is a
+  draft. The balance is debited for whatever was refunded even when a later
+  refund fails. A failed refund is logged and leaves the credit; it never
+  fails the join. The personal plan's cancellation webhook then
   revokes its tier role, so the Stripe consumer calls
   `restore_member_seat_roles` after every personal revoke.
 - A scheduled downgrade records its source and target plan
