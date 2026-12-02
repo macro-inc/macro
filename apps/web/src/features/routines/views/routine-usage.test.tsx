@@ -167,7 +167,9 @@ const RUNS: Record<string, RunUsage> = {
   },
 };
 
-function summary(window: UsageWindow, partial = false): RoutineUsageSummary {
+type Bound = { partial?: boolean; shortened?: boolean };
+
+function summary(window: UsageWindow, bound: Bound = {}): RoutineUsageSummary {
   const start = startOfDay(new Date());
   // The last 7 days spent 1.0%; the last 30, 6.4%.
   const total = window === '7d' ? 200_000 : 1_280_000;
@@ -216,18 +218,18 @@ function summary(window: UsageWindow, partial = false): RoutineUsageSummary {
       { runId: 'run-failed', ...spent(1_000) },
     ],
     runsTruncated: false,
-    shortened: false,
-    partial,
+    shortened: bound.shortened ?? false,
+    partial: bound.partial ?? false,
   };
 }
 
-function fakeUsage(partial = false): RoutineUsage {
+function fakeUsage(bound: Bound = {}): RoutineUsage {
   return {
     unit: () => UNIT,
     periodStart: () => undefined,
     summary: (window) => () => ({
       status: 'ready',
-      value: summary(window(), partial),
+      value: summary(window(), bound),
     }),
     run: (runId) => () => {
       const usage = RUNS[runId()];
@@ -249,7 +251,7 @@ function metadata(id: string): () => HistoryMetadata {
   return () => ({ status: 'ready', entity });
 }
 
-function renderPage(options: { usage?: boolean; partial?: boolean } = {}) {
+function renderPage(options: { usage?: boolean } & Bound = {}) {
   const onOpenRoutine = vi.fn();
   const [usageOn, setUsageOn] = createSignal(options.usage !== false);
   render(() => {
@@ -257,7 +259,7 @@ function renderPage(options: { usage?: boolean; partial?: boolean } = {}) {
       window: '30d' as UsageWindow,
       summaryOpen: false,
     });
-    const parts = createDetailUsage(fakeUsage(options.partial), {
+    const parts = createDetailUsage(fakeUsage(options), {
       routineId: () => 'routine-1',
       routineName: () => 'Vendor inbox autopilot',
       steps: () => STEPS,
@@ -414,6 +416,20 @@ describe('routine usage', () => {
         'At least this much: the routines it created are more than one read covers.'
       )
     ).toBeTruthy();
+    const total = screen.getByText('Total usage').closest('div') as HTMLElement;
+    expect(total.textContent).toContain('≥6.4%');
+  });
+
+  it('marks a total a lower bound when its read starts later than its window', () => {
+    renderPage({ shortened: true });
+    const chip = screen.getByRole('button', {
+      name: /AI usage in the last 30 days: ≥6.4% of allowance/,
+    });
+    expect(chip.textContent).toContain('≥6.4% of allowance · 30d');
+    const pinned = screen.getByRole('button', { name: /Usage summary/ });
+    expect(pinned.textContent).toContain('≥6.4%');
+    fireEvent.click(pinned);
+    expect(screen.getByText(/^Since .*: earlier usage is more than one read covers$/)).toBeTruthy();
     const total = screen.getByText('Total usage').closest('div') as HTMLElement;
     expect(total.textContent).toContain('≥6.4%');
   });

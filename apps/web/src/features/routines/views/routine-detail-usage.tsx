@@ -15,6 +15,7 @@ import type { StepDraft } from '../core/routine-steps';
 import {
   billedTotal,
   hasUsage,
+  lowerBound,
   runBilledTotal,
   type UsageUnit,
   type UsageWindow,
@@ -119,7 +120,7 @@ export function createDetailUsage(
             return current
               ? atLeast(
                   usageShort(billedTotal(current.summary), current.unit),
-                  current.summary.partial
+                  lowerBound(current.summary)
                 )
               : undefined;
           })()}
@@ -171,7 +172,7 @@ export function createDetailUsage(
           const ready = readyWith(month(), usage.unit());
           const total = ready && billedTotal(ready.summary);
           return ready && total && hasUsage(total)
-            ? atLeast(usageLong(total, ready.unit), ready.summary.partial)
+            ? atLeast(usageLong(total, ready.unit), lowerBound(ready.summary))
             : undefined;
         })()}
       >

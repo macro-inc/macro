@@ -596,6 +596,16 @@ export function runModelRows(
   return modelRows(run.parts, unit);
 }
 
+/**
+ * Whether a summary's totals are a lower bound of its window: it read only
+ * part of what the routines it created spent, or it starts later than asked.
+ */
+export function lowerBound(
+  summary: Pick<RoutineUsageSummary, 'partial' | 'shortened'>
+): boolean {
+  return summary.partial || summary.shortened;
+}
+
 /** The runs whose usage the summary leaves out of its total: they used none. */
 export function hasUsage(totals: UsageTotals): boolean {
   return totals.calls > 0;

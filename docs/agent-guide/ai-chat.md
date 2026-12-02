@@ -988,7 +988,8 @@ chat is shown but not counted. Macro's rewrites of a routine's code for a new
 SDK count in no total, share, chart or model row: they show as their own step
 row, in tokens, marked not counted. The Routines list shows each routine's 30
 days.
-A `≥` marks a lower bound, when more calls were made than one read covers.
+A `≥` marks a lower bound: more calls were made than one read covers, or a
+busy window's read starts later than the window does.
 Other people's routines show no usage.
 
 **Draft it** on a new routine writes code and Ask AI steps. The

@@ -36,6 +36,7 @@ import {
   directTotals,
   hasUsage,
   heaviestRuns,
+  lowerBound,
   modelRows,
   NO_USAGE,
   shareOf,
@@ -240,7 +241,7 @@ function SummaryBody(
       <dl class="grid grid-cols-4 border-y border-edge-muted @max-[560px]/usage:grid-cols-2 @max-[560px]/usage:border-t-0">
         <UsageStat
           label={t('routineUsage.totalUsage')}
-          value={atLeast(short(total()), props.summary.partial)}
+          value={atLeast(short(total()), lowerBound(props.summary))}
         >
           <Show when={props.unit.kind === 'allowance'}>
             {t('routineUsage.ofMonthlyAllowance')}
@@ -283,7 +284,7 @@ function SummaryBody(
         >
           <Show when={hasUsage(createdTotal())}>
             {t('routineUsage.countedInTotal', {
-              amount: atLeast(short(createdTotal()), props.summary.partial),
+              amount: atLeast(short(createdTotal()), lowerBound(props.summary)),
             })}
           </Show>
         </UsageStat>
