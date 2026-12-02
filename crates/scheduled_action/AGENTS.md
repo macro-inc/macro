@@ -364,8 +364,9 @@ each run.
   (a sub-routine spawns siblings), checks the inputs (`Spawn`), and creates
   the sub-routine through the same path: its name, description and look are
   the definition's, its trigger the definition's (`definition_trigger`: a
-  `once` at the spawn's `at`, else `after_minutes` from now) unless the spawn
-  gives one, and its task the definition's steps carrying the parent's
+  `once` at the spawn's `at`, else `after_minutes` from now; the same run
+  spawning again under its key keeps the firing it has, `retried_firing`)
+  unless the spawn gives one, and its task the definition's steps carrying the parent's
   `sdk`, which `checked_task` takes as already checked when it is the
   current version, so a spawn never type-checks. It never inherits
   `dangerously_operate_as_user`. Saving checks each definition's code with
@@ -373,7 +374,11 @@ each run.
   its agent and apps (`TargetValidation`), and its schedule and look
   (`check_definitions`, 400 `InvalidSubRoutine`); a code upgrade rewrites a
   definition's failing steps too. A run passes `inputs` and the definition
-  ids to code (`run_context`), and an Ask AI step is told the inputs. Span:
+  ids to code (`run_context`), and an Ask AI step is told the inputs. A
+  spawned task always states `inputs`, so a keyed replacement clears ones
+  its definition dropped; an update that leaves `inputs` out keeps the
+  stored ones (`keep_inputs`), while one that leaves out a parent's
+  `sub_routines` is refused 409 (`ExplicitSubRoutinesRequired`). Span:
   `routine.spawn` (definition id, parent, run, keyed, outcome). Old replicas
   reject a task holding `sub_routines` or `inputs` (`deny_unknown_fields`).
 - `src/domain/code_upgrade.rs`: before a run uses code checked against an

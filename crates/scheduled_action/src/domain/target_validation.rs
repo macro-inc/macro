@@ -33,8 +33,6 @@ pub enum TargetValidationError {
     ExplicitStepsRequired,
     #[error("this routine defines sub-routines; reload or upgrade your client before updating")]
     ExplicitSubRoutinesRequired,
-    #[error("this routine was started with inputs; reload or upgrade your client before updating")]
-    ExplicitInputsRequired,
     /// Entity knobs naming items the owner can't use, one problem each.
     #[error("{}", .0.join("; "))]
     UnusableItems(Vec<String>),
@@ -255,14 +253,24 @@ pub(super) fn require_explicit_selection(previous: &Value, incoming: &Value) -> 
         return Err(TargetValidationError::ExplicitStepsRequired.into());
     }
     // A client that predates sub-routines would delete a routine's
-    // definitions, or the values a spawned one was started with.
+    // definitions.
     if non_empty(previous, "sub_routines") && incoming.get("sub_routines").is_none() {
         return Err(TargetValidationError::ExplicitSubRoutinesRequired.into());
     }
-    if non_empty(previous, "inputs") && incoming.get("inputs").is_none() {
-        return Err(TargetValidationError::ExplicitInputsRequired.into());
-    }
     Ok(())
+}
+
+/// `incoming` with the inputs a spawned routine was started with, when it
+/// leaves them out. They are values its parent's run gave, which no editor
+/// shows, so an update keeps them unless it states its own (`[]` clears).
+pub(super) fn keep_inputs(previous: &Value, mut incoming: Value) -> Value {
+    if non_empty(previous, "inputs")
+        && incoming.get("steps").is_some()
+        && let (Some(fields), Some(inputs)) = (incoming.as_object_mut(), previous.get("inputs"))
+    {
+        fields.entry("inputs").or_insert_with(|| inputs.clone());
+    }
+    incoming
 }
 
 fn non_empty(task: &Value, key: &str) -> bool {

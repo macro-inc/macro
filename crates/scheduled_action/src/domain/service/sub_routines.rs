@@ -96,18 +96,33 @@ where
         let mut spawned = definition
             .spawn(&request.inputs)
             .map_err(ActionPolicyError::Spawn)?;
-        // Timed from the run's start, so a step that spawns again under the
-        // same key (a retry) asks for the same firing, which a sub-routine
-        // that already ran has used up.
         let trigger = match request.trigger {
             Some(trigger) => trigger,
-            None => definition_trigger(definition, request.at, run_started(&run))?,
+            None => {
+                let retried = match (&key, request.at, &definition.trigger) {
+                    (Some(key), None, SubRoutineTrigger::Once { .. }) => {
+                        self.repo.child_by_key(&parent_id, key).await?
+                    }
+                    _ => None,
+                };
+                match retried_firing(retried.as_ref(), &run) {
+                    Some(trigger) => trigger,
+                    None => definition_trigger(definition, request.at, Utc::now())?,
+                }
+            }
         };
         // Its files are checked as they were inside the parent: the parent's
         // recorded check stands for them, and checked_task trusts it only
         // when it is the current version's.
         spawned.sdk = program.sdk.clone();
-        let task = serde_json::to_value(&spawned)?;
+        let mut task = serde_json::to_value(&spawned)?;
+        // Stated even when empty, so a keyed replacement clears the inputs a
+        // definition no longer declares instead of keeping the old ones.
+        if let Some(fields) = task.as_object_mut() {
+            fields
+                .entry("inputs")
+                .or_insert_with(|| Value::Array(Vec::new()));
+        }
         let checked = spawned.sdk.is_some().then(|| task.clone());
         let input = ActionConfiguration {
             name: request.name.unwrap_or_else(|| definition.name.clone()),
@@ -390,14 +405,19 @@ where
 }
 
 /// When `run` started: its id is a UUIDv7 made as it was claimed.
-fn run_started(run: &RunningRun) -> DateTime<Utc> {
-    run.run_id
-        .get_timestamp()
-        .and_then(|stamp| {
-            let (seconds, nanos) = stamp.to_unix();
-            DateTime::from_timestamp(i64::try_from(seconds).ok()?, nanos)
-        })
-        .unwrap_or_else(Utc::now)
+/// The firing a once sub-routine already has when the same run spawns it
+/// again under its key (a retried step), so the retry doesn't push it later.
+/// A later run's spawn is timed afresh.
+fn retried_firing(existing: Option<&ScheduledAction>, run: &RunningRun) -> Option<ActionTrigger> {
+    let existing = existing?;
+    let same_run = existing
+        .sub_routine
+        .as_ref()
+        .is_some_and(|link| link.created_by_run_id == run.run_id);
+    match existing.trigger {
+        ActionTrigger::Once { at } if same_run => Some(ActionTrigger::Once { at }),
+        _ => None,
+    }
 }
 
 /// The trigger a routine spawned from `definition` runs on: once at `at`,

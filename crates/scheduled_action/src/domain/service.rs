@@ -42,7 +42,7 @@ use super::routine_limit::RoutineLimit;
 
 mod sub_routines;
 use super::run_stops::RunStops;
-use super::target_validation::{ModelOnlyTargets, require_explicit_selection};
+use super::target_validation::{ModelOnlyTargets, keep_inputs, require_explicit_selection};
 use sub_routines::check_definitions;
 
 #[cfg(test)]
@@ -864,6 +864,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         Rollout: EventRoutineRollout,
         Plans: RoutinePlans,
     {
+        input.task = keep_inputs(&action.task, std::mem::take(&mut input.task));
         require_explicit_selection(&action.task, &input.task)?;
         let was_active = action.is_active();
         input.task = named_steps(&input.task);

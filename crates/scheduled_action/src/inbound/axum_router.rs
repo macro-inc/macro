@@ -1109,8 +1109,7 @@ impl IntoResponse for ScheduledActionApiError {
                 TargetValidationError::ExplicitAgentRequired
                 | TargetValidationError::ExplicitAppsRequired
                 | TargetValidationError::ExplicitStepsRequired
-                | TargetValidationError::ExplicitSubRoutinesRequired
-                | TargetValidationError::ExplicitInputsRequired => StatusCode::CONFLICT,
+                | TargetValidationError::ExplicitSubRoutinesRequired => StatusCode::CONFLICT,
             };
             return (status, validation.to_string()).into_response();
         }

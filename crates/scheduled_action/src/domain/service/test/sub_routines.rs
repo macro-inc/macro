@@ -3,6 +3,7 @@ use crate::domain::ports::RequestSessions;
 
 const PARENT_RUN: &str = "0199a000-0000-7000-8000-000000000001";
 const CHILD_RUN: &str = "0199a000-0000-7000-8000-000000000002";
+const OTHER_RUN: &str = "0199a000-0000-7000-8000-000000000004";
 const CORRELATION: &str = "0199a000-0000-7000-8000-000000000003";
 
 fn id(text: &str) -> Uuid {
@@ -548,6 +549,16 @@ fn start_run_in(repo: &FakeRepo, routine: &ScheduledAction, run: &str) {
     });
 }
 
+fn stored_in(repo: &FakeRepo, id: Uuid) -> ScheduledAction {
+    repo.actions
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|action| action.id == Some(id))
+        .cloned()
+        .unwrap()
+}
+
 fn check_replies() -> serde_json::Value {
     json!({
         "id": "check_replies",
@@ -597,6 +608,7 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
     assert_eq!(checker.checked.lock().unwrap().len(), 1);
     start_run_in(&repo, &parent, PARENT_RUN);
 
+    let before = chrono::SubsecRound::trunc_subsecs(chrono::Utc::now(), 0);
     let spawned = service
         .spawn_sub_routine(
             &user_principal(),
@@ -605,6 +617,7 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
         )
         .await
         .unwrap();
+    let after = chrono::Utc::now();
     let SavedAction::Created(child) = spawned else {
         panic!("the first spawn creates");
     };
@@ -617,14 +630,12 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
         serde_json::to_value(&child.appearance).unwrap(),
         check_replies()["appearance"]
     );
-    // An hour after the run started: the run's id is a UUIDv7 made as it
-    // was claimed.
-    let (seconds, _) = id(PARENT_RUN).get_timestamp().unwrap().to_unix();
-    let started = chrono::DateTime::from_timestamp(i64::try_from(seconds).unwrap(), 0).unwrap();
-    let in_an_hour = ActionTrigger::Once {
-        at: started + chrono::Duration::minutes(60),
+    // An hour after the spawn, however long the run took to get there.
+    let ActionTrigger::Once { at: first_at } = child.trigger else {
+        panic!("a once definition spawns a once routine");
     };
-    assert_eq!(child.trigger, in_an_hour);
+    let hour = chrono::Duration::minutes(60);
+    assert!(first_at >= before + hour && first_at <= after + hour);
     let task = &child.task;
     assert_eq!(
         task["inputs"],
@@ -647,7 +658,7 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
     let SavedAction::Updated(retried) = retried else {
         panic!("the same key updates");
     };
-    assert_eq!(retried.trigger, in_an_hour);
+    assert_eq!(retried.trigger, ActionTrigger::Once { at: first_at });
 
     // Spawning for the same thread again updates it, at the time given.
     let at = "2026-12-03T09:00:00Z";
@@ -671,6 +682,66 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
         }
     );
     assert_eq!(checker.checked.lock().unwrap().len(), 1);
+
+    // A later run's spawn under the key is timed from that spawn.
+    repo.running.lock().unwrap().clear();
+    start_run_in(&repo, &parent, OTHER_RUN);
+    let later = service
+        .spawn_sub_routine(
+            &user_principal(),
+            spawn_request(json!({ "subRoutine": "check_replies", "inputs": { "threadId": "t1" }, "key": "t1" })),
+            from_code(&parent),
+        )
+        .await
+        .unwrap();
+    let SavedAction::Updated(later) = later else {
+        panic!("the same key updates");
+    };
+    assert_ne!(later.trigger, updated.trigger);
+
+    // An edit that leaves the inputs out (the SDK's update) keeps them.
+    let bound = json!([{ "name": "threadId", "type": "text", "value": "t1" }]);
+    let mut renamed = update(ActionConfiguration {
+        name: "Renamed".into(),
+        task: json!({ "steps": stored_in(&repo, child.id.unwrap()).task["steps"] }),
+        ..configuration(false)
+    });
+    renamed.enabled = None;
+    service
+        .update_action(edit_receipt(child.id.unwrap()), renamed, Requester::Person)
+        .await
+        .unwrap();
+    assert_eq!(stored_in(&repo, child.id.unwrap()).task["inputs"], bound);
+
+    // Once the definition declares no inputs, a keyed spawn clears the old
+    // ones instead of being refused for leaving them out.
+    let mut plain = check_replies();
+    plain["inputs"] = json!([]);
+    plain["steps"][0]["source"] = json!(
+        "export async function main({ knobs }: StepContext) { return { label: knobs.label }; }"
+    );
+    let mut redefined = update(defining(json!([plain])));
+    redefined.enabled = None;
+    service
+        .update_action(
+            edit_receipt(parent.id.unwrap()),
+            redefined,
+            Requester::Person,
+        )
+        .await
+        .unwrap();
+    let cleared = service
+        .spawn_sub_routine(
+            &user_principal(),
+            spawn_request(json!({ "subRoutine": "check_replies", "key": "t1" })),
+            from_code(&parent),
+        )
+        .await
+        .unwrap();
+    let SavedAction::Updated(cleared) = cleared else {
+        panic!("the same key updates");
+    };
+    assert_eq!(cleared.task["inputs"], json!([]));
 }
 
 #[tokio::test]
