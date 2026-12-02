@@ -939,9 +939,13 @@ over the conversation.
   (`agent-cards/primitives/near-viewport.ts`, observed against the
   transcript's scroller), and unmounts beyond it, keeping its height, so a
   long conversation runs a few pages at most. A page scrolled back to loads
-  again.
-- **Touch.** The page takes no input, so the conversation scrolls over it,
-  and a tap opens the artifact.
+  again. The agent transcript is virtualized and unmounts far rows too, so it
+  provides `ArtifactCardMemoryProvider`, which keeps each card's last height
+  and hidden state for the conversation: a remounted row takes its old height
+  instead of jumping.
+- **Touch.** The page takes no input (`inert`, so neither the keyboard nor
+  assistive tech reaches inside), the conversation scrolls over it, and a tap
+  opens the artifact.
 - **States.** While the preview loads, and for a viewer without access or an
   artifact deleted or in the trash (the preview says it does not exist), the
   card is the usual reference tile with its no-access or deleted line. A view
