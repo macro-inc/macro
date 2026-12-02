@@ -24,9 +24,7 @@ export function handleAgentSessionRenamed(
     'agent-session-lists'
   );
   fireAndForget(
-    event.deleted
-      ? retireAgentSessionFromLists(event.agentSessionId)
-      : refreshAgentSessionLists(event.agentSessionId),
+    refreshAgentSessionLists(event.agentSessionId),
     'agent-session-lists'
   );
 }
@@ -59,7 +57,9 @@ export async function handleAgentSessionUpdated(
   await queryClient.cancelQueries(filters);
   await Promise.all([
     queryClient.invalidateQueries(filters),
-    refreshAgentSessionLists(event.agentSessionId),
+    event.deleted
+      ? retireAgentSessionFromLists(event.agentSessionId)
+      : refreshAgentSessionLists(event.agentSessionId),
     refreshActiveGraphqlPreviewQueries(event.agentSessionId),
   ]);
 }

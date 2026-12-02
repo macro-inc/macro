@@ -8,7 +8,7 @@ use entity_access::domain::{
     models::{AccessError, EntityType, ViewAccessLevel},
     ports::EntityAccessService,
 };
-use futures::{StreamExt, TryStreamExt, stream};
+use futures::future::join_all;
 use macro_user_id::user_id::MacroUserIdStr;
 use messages::domain::models::MessageParent;
 use std::collections::HashSet;
@@ -94,29 +94,26 @@ where
     Fut: Future<Output = Result<(), AccessError>>,
 {
     const VIEWER_CHECKS_IN_FLIGHT: usize = 8;
-    stream::iter(
-        candidates
-            .into_iter()
-            .filter_map(|id| MacroUserIdStr::try_from(id).ok()),
-    )
-    .map(|user: MacroUserIdStr<'static>| {
-        let check = authorize(user.clone());
-        async move {
-            match check.await {
-                Ok(()) => Ok(Some(user)),
+    let candidates: Vec<MacroUserIdStr<'static>> = candidates
+        .into_iter()
+        .filter_map(|id| MacroUserIdStr::try_from(id).ok())
+        .collect();
+    let mut viewers = Vec::new();
+    for batch in candidates.chunks(VIEWER_CHECKS_IN_FLIGHT) {
+        let checks: Vec<_> = batch.iter().cloned().map(&authorize).collect();
+        for (user, result) in batch.iter().zip(join_all(checks).await) {
+            match result {
+                Ok(()) => viewers.push(user.clone()),
                 Err(
                     AccessError::Unauthorized
                     | AccessError::NotFound(_)
                     | AccessError::BadRequest(_),
-                ) => Ok(None),
-                Err(error) => Err(rootcause::report!(error).into()),
+                ) => {}
+                Err(error) => return Err(rootcause::report!(error).into()),
             }
         }
-    })
-    .buffer_unordered(VIEWER_CHECKS_IN_FLIGHT)
-    .try_filter_map(|viewer: Option<MacroUserIdStr<'static>>| async move { Ok(viewer) })
-    .try_collect()
-    .await
+    }
+    Ok(viewers)
 }
 
 /// Answers session view access through the entity access service, so a
