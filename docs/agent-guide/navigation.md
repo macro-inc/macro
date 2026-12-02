@@ -435,8 +435,9 @@ cache has not answered a typed Cmd+K search within two seconds, or has failed
 it (a cache that is starting, busy, or changing owner across tabs), Cmd+K and
 phone Search's name list also ask the search service for names matching the
 text (`useCommandServiceSearch`, `search_on: name`), once typing pauses for
-`SERVICE_SEARCH_DEBOUNCE_MS` as Search does, and list them among the rows
-until the query is cleared; a late cache answer still joins them. A picked
+`SERVICE_SEARCH_DEBOUNCE_MS` as Search does, and list them among the rows,
+shown as the cache's rows are (no highlighted name), until the query is
+cleared; a late cache answer still joins them. A picked
 category narrows the request with its `type:` names before the service's page
 limit (All asks for every kind; People and Projects don't ask), and nothing is
 asked with the search service off or for text it doesn't search (quotes alone). Selecting a
