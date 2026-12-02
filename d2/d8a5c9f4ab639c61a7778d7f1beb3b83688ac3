@@ -1,0 +1,21 @@
+docs/agent-guide/channels.md
+  s_9c2af36e890c9b::t_736c03b84e47e5 94-101
+apps/web/AGENTS.md
+  s_9c2af36e890c9b::t_736c03b84e47e5 468-474
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d2d8a5c9f4ab639c61a7778d7f1beb3b83688ac3",
+  "prompts": {},
+  "sessions": {
+    "s_9c2af36e890c9b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5c8892d8-1d46-442f-b03f-784a448dea7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

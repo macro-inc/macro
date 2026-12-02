@@ -1,0 +1,41 @@
+apps/web/src/macrocn/stories/curated/calendar-view/composer-host.story.tsx
+  s_6a41d23d2a4ed1::t_2867588b5785c7 10,21-23,43-47
+apps/web/src/macrocn/stories/curated/calendar-view/events.story.tsx
+  s_f9c595957a51c5::t_03478a4e13e15e 29,77,88-107,210-212
+apps/web/src/macrocn/stories/curated/calendar-view/phone-month.story.tsx
+  s_6a41d23d2a4ed1::t_dac335dcfbfad4 22,41
+apps/web/src/macrocn/stories/curated/calendar/replacement.story.tsx
+  s_4363a1d35ee6a3::t_f9d7e52bebcf92 1-169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "097fba91bff1773db5c45a72e579f239b8e2a404",
+  "prompts": {},
+  "sessions": {
+    "s_4363a1d35ee6a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58b1bd62-279f-4278-93e5-0111c6073660",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6a41d23d2a4ed1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e872feae-566a-42b3-97af-1e00415db399",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f9c595957a51c5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d94fcff5-3f9b-4a19-af21-900a7e14932d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

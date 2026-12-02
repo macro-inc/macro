@@ -1,0 +1,21 @@
+crates/agent/src/model/gemini_replay.rs
+  s_a184c00ef2f312::t_b649ea069a7533 7-10,22-25,330-332,342-346,350-355,505-530
+crates/agent/src/model/gemini_replay/test.rs
+  s_a184c00ef2f312::t_f7e5c54c502edc 410-460
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c8945a1ea69dfab1703f9b3bf0c9beea665957b3",
+  "prompts": {},
+  "sessions": {
+    "s_a184c00ef2f312": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a4c9cac-0b2e-4691-bc2b-f9409c34c8cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

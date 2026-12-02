@@ -1,0 +1,213 @@
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 40,52,94-97,883-904,912-915,1217,1238-1244,1293-1294,1389
+apps/web/src/features/scheduling/views/booking-receipt-view.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 4,6,10-59,63-70,83-89,98,103,119-133,142,145,175-186,189-192,258,260
+apps/web/src/lib/queries/email/draft-sync.scenarios.test.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 527-551
+apps/web/src/lib/core/component/LexicalMarkdown/citationsUtils.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 251-285,288,293-295,349-358
+crates/email_e2e/coverage/functions.toml
+  s_fc80ded84632f6::t_9e060172f78fd7 1248,1252
+apps/web/src/features/document-composer/primitives/create-document-editor.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 35
+crates/email_e2e/tests/journey_organise.rs
+  s_fc80ded84632f6::t_9e060172f78fd7 2-4,357-464
+  s_fc80ded84632f6::t_4c857b49f4feca 465
+apps/web/src/features/email-compose/primitives/reply-composer.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1378-1380
+apps/web/src/features/next-soup/queries/embedded-search.test.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1,8,13,15-16,24-28,97-98,100,103,137-205
+  s_fc80ded84632f6::t_d893c3bfb2f43e 206
+apps/web/src/lib/core/component/LexicalMarkdown/plugins/actions/actions.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 19,53,209-215
+  s_fc80ded84632f6::t_f136b2b0cce326 216-219
+packages/lexical-core/tests/internal-round-trip.test.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1,15,241-255
+  s_fc80ded84632f6::t_dfef8fec8e7f76 256-257
+apps/web/src/features/prompt-block/views/prompt-block-controls-view.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 1-52
+rules/ast-grep/ts-feature-core-pure.yml
+  s_fc80ded84632f6::t_9e060172f78fd7 62
+rules/ast-grep/ts-feature-data-no-ui.yml
+  s_fc80ded84632f6::t_9e060172f78fd7 108
+apps/web/src/features/next-soup/core/search-query.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 36-40,50
+apps/web/src/features/prompt-block/primitives/prompt-runner.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1-72
+apps/web/src/lib/core/messages/configured-message-editor.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 47-48,91
+apps/web/src/features/next-soup/soup-view/first-row-focus.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1-27
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/prompt-blocks.browser.e2e.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1-121
+apps/web/src/lib/core/component/LexicalMarkdown/plugins/code/codePlugin.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 34,161-162,177
+apps/web/src/lib/core/comments/discussion/configured-discussion-markdown-editor.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 55
+apps/web/src/lib/i18n/locales/en.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 36,103
+packages/lexical-core/nodes/CustomCodeNode.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 55,79
+apps/web/src/features/scheduling/queries/public.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 2,11-23,83-84,86-89,93-98,102-129,136,138,210-221,223,255-311,314-317,319-329,335,337-345,347-348
+apps/web/src/features/next-soup/soup-view/filters-bar/searchbar-input-keys.test.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 168-211
+apps/web/src/features/scheduling/public-booking.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 1,85-86
+rules/ast-grep/tsx-feature-layers-use-context.yml
+  s_fc80ded84632f6::t_9e060172f78fd7 220-223
+apps/web/src/features/scheduling/browser-test/fixture.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 27,54-56,413-426,550-553,557,559-568
+apps/web/src/lib/core/component/LexicalMarkdown/builder/MarkdownConfigBuilder.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 12,100-101
+docs/agent-guide/search.md
+  s_fc80ded84632f6::t_9e060172f78fd7 60-67,97-105
+rules/ast-grep/ts-feature-layers-use-context.yml
+  s_fc80ded84632f6::t_9e060172f78fd7 220-223
+apps/web/src/features/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 1,251-256,293-297,518-533,623-629
+apps/web/src/features/next-soup/core/search-query.test.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1-56
+apps/web/src/features/prompt-block/components/run-prompt-warning.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 1-13
+apps/web/src/features/prompt-block/context/prompt-block-context.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 1-46
+apps/web/src/features/next-soup/queries/embedded-search.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 36-41,50-53,56-57,61,109,111,127-128,130
+apps/web/src/lib/core/component/LexicalMarkdown/citationsUtils.test.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1-40
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/prompt-blocks.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 1-115
+apps/web/src/features/next-soup/soup-view/soup-view.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 132,703,717-730,755,765-778,1320-1326
+crates/coding_agent_worker/README.md
+  s_fc80ded84632f6::t_9e060172f78fd7 191-193
+apps/web/src/lib/core/component/LexicalMarkdown/plugins/code/prompt-blocks.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1-31
+apps/web/src/lib/core/component/LexicalMarkdown/editing/registerMarkdownEditing.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 250
+packages/lexical-core/utils/languageSupport.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 28,35-40,155-158
+  s_fc80ded84632f6::t_669ba68931cfcc 159
+apps/web/src/features/command/views/command-results.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 4,93,99-102,106-108,149-167
+apps/web/src/features/universal-input/browser-test/global-search.browser.e2e.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 249-251,264,269
+apps/web/src/features/channel/Input/ChannelInput.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 370
+apps/web/src/components/view-shell/list-search-keys.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 202
+apps/web/src/features/scheduling/core/booking-change.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1-52
+apps/web/src/lib/core/component/LexicalMarkdown/builder/types.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 100-104,186
+apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 135,142-185
+apps/web/src/lib/core/component/LexicalMarkdown/component/menu/ActionsMenu.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 29,181
+docs/agent-guide/documents.md
+  s_fc80ded84632f6::t_9e060172f78fd7 396-422
+crates/coding_agent_worker/AGENTS.md
+  s_fc80ded84632f6::t_9e060172f78fd7 137-138
+apps/docs/product/search.mdx
+  s_fc80ded84632f6::t_9e060172f78fd7 19-20
+apps/web/src/features/email-message/views/email-message-body.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 43,53
+apps/web/src/lib/i18n/locales/en/prompt-block.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1-21
+apps/web/src/lib/core/component/LexicalMarkdown/plugins/actions/available-actions.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 8,19
+apps/web/src/lib/queries/email/tests/draft-sync-world.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 296-297,322,405-407,422,478,500-509,514-515,551,592-607,611,632-634,637-638
+apps/web/src/features/next-soup/core/search-operator-filters.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 13,42,126-130,400,467,484,486,489-495,501-503,543
+apps/web/src/features/email-compose/primitives/durable-send-sync.test.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 189-266
+apps/web/src/lib/core/component/LexicalMarkdown/builder/buildHandleFromConfig.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 312
+docs/agent-guide/calendar.md
+  s_fc80ded84632f6::t_9e060172f78fd7 600-611
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/README.md
+  s_fc80ded84632f6::t_9e060172f78fd7 101-115
+apps/web/AGENTS.md
+  s_fc80ded84632f6::t_9e060172f78fd7 281-284,659-662
+packages/lexical-core/AGENTS.md
+  s_fc80ded84632f6::t_9e060172f78fd7 70-73
+rules/ast-grep/ts-feature-components-presentational.yml
+  s_fc80ded84632f6::t_9e060172f78fd7 63
+crates/coding_agent_worker/src/herdr/cli/hc.rs
+  s_fc80ded84632f6::t_9e060172f78fd7 17,39-43,149-151,188,193,197-202
+apps/web/src/features/prompt-block/primitives/prompt-runner.test.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1-222
+crates/coding_agent_worker/src/herdr/cli/test.rs
+  s_fc80ded84632f6::t_9e060172f78fd7 74,79,87-120
+  s_fc80ded84632f6::t_6a7a1b3ad34f8d 121-122
+apps/web/src/features/prompt-block/components/prompt-run-controls.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 1-100
+docs/agent-guide/channels.md
+  s_fc80ded84632f6::t_9e060172f78fd7 2225-2226
+apps/web/src/features/next-soup/soup-view/first-row-focus.test.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1-63
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/prompt-blocks.html
+  s_fc80ded84632f6::t_9e060172f78fd7 1-5
+apps/web/src/features/scheduling/queries/receipt.test.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1-3,8,70,77-78,138,153-155,163,168,187-188,190-499,501,506
+apps/web/src/lib/core/component/LexicalMarkdown/component/accessory/CodeBoxAccessory.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 5,8,23,30,53,55-57,80,98-99,112-117,122-129,142,169-180,196-198,200-224,228,267-272,286-289,294,296-325,327-331,334-336,339,341-346
+apps/web/src/lib/core/component/LexicalMarkdown/component/accessory/PromptBlockHeader.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 1-26
+apps/web/src/features/prompt-block/prompt-block-controls.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 1-44
+apps/web/src/features/agents-view/views/model-selector/desktop-model-selector.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 73-78
+apps/web/src/lib/core/component/LexicalMarkdown/plugins/actions/available-actions.test.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 44,54,64,71,77-97
+  s_fc80ded84632f6::t_acaf10b93d8042 98
+apps/web/src/features/task-composer/primitives/task-composer.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 963
+apps/web/src/features/prompt-block/core/prompt-agents.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1-35
+apps/web/src/lib/core/agent-session/prompt-telemetry.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 118
+apps/web/src/lib/core/component/LexicalMarkdown/styles.css
+  s_fc80ded84632f6::t_9e060172f78fd7 328-347
+crates/coding_agent_worker/src/herdr/cli.rs
+  s_fc80ded84632f6::t_9e060172f78fd7 281-287,290,299
+rules/ast-grep/tsx-feature-data-no-ui.yml
+  s_fc80ded84632f6::t_9e060172f78fd7 108
+apps/web/src/features/email-compose/primitives/email-composer.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1024-1026,1161-1165,1184
+apps/web/src/features/next-soup/core/search-operator-filters.test.ts
+  s_fc80ded84632f6::t_9e060172f78fd7 1-10,18,21,36,82-100,102-167
+apps/web/src/features/universal-input/browser-test/composer.browser.e2e.ts
+  s_fc80ded84632f6::t_09f64fc1d94ac9 437
+  s_fc80ded84632f6::t_9e060172f78fd7 215,343,345,353,355,391-398,426-433,435-436,440-442,624-631,635-636,639-641,643-644,647-648,650
+  s_fc80ded84632f6::t_0a028b0ab45054 438
+  s_fc80ded84632f6::t_7f826409cc8ed7 649
+crates/email_e2e/coverage/checks.tsv
+  s_fc80ded84632f6::t_9e060172f78fd7 376-383
+rules/ast-grep/tsx-feature-components-presentational.yml
+  s_fc80ded84632f6::t_9e060172f78fd7 63
+rules/ast-grep/tsx-feature-core-pure.yml
+  s_fc80ded84632f6::t_9e060172f78fd7 62
+docs/agent-guide/README.md
+  s_fc80ded84632f6::t_9e060172f78fd7 12
+apps/web/src/features/scheduling/views/booking-receipt-view.test.tsx
+  s_fc80ded84632f6::t_9e060172f78fd7 7,49,127,134,144-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0193a13e9e0ae8b11f4b9708bb7b281407a34cdd",
+  "prompts": {},
+  "sessions": {
+    "s_fc80ded84632f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f8ba4af1-1c6d-48e9-91df-c693fd112f05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

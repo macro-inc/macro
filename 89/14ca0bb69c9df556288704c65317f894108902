@@ -1,0 +1,23 @@
+apps/web/src/features/channel/Call/tests/call-audio-receiver-stats.test.ts
+  s_b2efb15e3e93c2::t_63d8169b366156 1-104
+apps/web/src/features/channel/Call/call-audio-receiver-stats.ts
+  s_b2efb15e3e93c2::t_c7687f4919724a 3,25-44,64
+  s_b2efb15e3e93c2::t_7cd2b7f1e85d25 9-11,17-18,69-70,83-84
+  s_b2efb15e3e93c2::t_7854cf816d17ec 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8914ca0bb69c9df556288704c65317f894108902",
+  "prompts": {},
+  "sessions": {
+    "s_b2efb15e3e93c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d41301be-4e49-40c9-a939-b95476d51557",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

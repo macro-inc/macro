@@ -1,0 +1,21 @@
+packages/macrobot/behavior/context/test/relay.test.ts
+  s_81a84d80138e34::t_89f7bb4ec07242 261
+packages/macrobot/behavior/capabilities/heartbeat/context.ts
+  s_81a84d80138e34::t_d3e3a8c446dad1 70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5b57878ad0cab50e58d0f61cd53ca750b45945ca",
+  "prompts": {},
+  "sessions": {
+    "s_81a84d80138e34": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0fed2560-2947-47e5-9896-88a8b76d936c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
