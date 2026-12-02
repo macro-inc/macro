@@ -7,7 +7,8 @@
 
 use crate::domain::discovery::ConnectorCatalogService;
 use crate::domain::models::{
-    AddedBy, AgentAccount, ConnectingFor, ConnectorKey, ConnectorsError, ServerUrl, is_agent_account,
+    AddedBy, AgentAccount, ConnectingFor, ConnectorKey, ConnectorsError, ServerUrl,
+    is_agent_account,
 };
 use crate::domain::service::ConnectionManagementService;
 use crate::inbound::dto::{
@@ -428,7 +429,10 @@ where
     S: ConnectionManagementService,
 {
     let key = path.key()?;
-    let step = state.connectors.start_connect(user, &key, connecting).await?;
+    let step = state
+        .connectors
+        .start_connect(user, &key, connecting)
+        .await?;
 
     Ok(Json(step.into()))
 }

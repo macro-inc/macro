@@ -6,8 +6,8 @@
 use crate::domain::catalog::{ConnectSupport, Overlays};
 use crate::domain::models::{
     AddedBy, AgentAccount, ApiHandle, ApiRequest, ApiResponse, ClosedConnections, ConnectStep,
-    ConnectingFor, Connector, ConnectorId, ConnectorKey, ConnectorsError, McpConnections, McpHandle, Permitted,
-    Result, ServerUrl, Sought, Status, Surfaces, Upstream, UserMcpTools,
+    ConnectingFor, Connector, ConnectorId, ConnectorKey, ConnectorsError, McpConnections,
+    McpHandle, Permitted, Result, ServerUrl, Sought, Status, Surfaces, Upstream, UserMcpTools,
 };
 use crate::domain::ports::{
     MacroConnectEnabledFlagReader, OverlayCatalog, ServerDirectory, Source, SourceConnection,
