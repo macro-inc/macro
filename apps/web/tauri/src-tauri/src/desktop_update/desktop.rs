@@ -338,27 +338,30 @@ async fn wait_for_check(
     on_due: CheckTrigger,
     wall_clock: impl Fn() -> SystemTime,
 ) -> CheckTrigger {
-    // Whether the computer slept during the last tick.
-    let mut slept = false;
     loop {
         let before = wall_clock();
         let remaining = due.duration_since(before).unwrap_or_default();
-        if remaining.is_zero() {
-            return match on_due {
-                CheckTrigger::Timer if slept => CheckTrigger::Wake,
-                trigger => trigger,
-            };
-        }
         let tick_started = tokio::time::Instant::now();
+        // A request waiting from before the wait (one that came during the
+        // check) names the next check even when it is already due, so it
+        // never starts a second check after it.
         tokio::select! {
-            () = tokio::time::sleep(remaining.min(WALL_CLOCK_TICK)) => {
-                let wall_elapsed = wall_clock().duration_since(before).unwrap_or_default();
-                slept = wall_elapsed > tick_started.elapsed() + SLEEP_THRESHOLD;
-            }
+            biased;
             () = coordinator.check.notified() => {
                 return coordinator.take_request().unwrap_or(on_due);
             }
+            () = tokio::time::sleep(remaining.min(WALL_CLOCK_TICK)) => {}
         }
+        let now = wall_clock();
+        if now < due {
+            continue;
+        }
+        let wall_elapsed = now.duration_since(before).unwrap_or_default();
+        let slept = wall_elapsed > tick_started.elapsed() + SLEEP_THRESHOLD;
+        return match on_due {
+            CheckTrigger::Timer if slept => CheckTrigger::Wake,
+            trigger => trigger,
+        };
     }
 }
 

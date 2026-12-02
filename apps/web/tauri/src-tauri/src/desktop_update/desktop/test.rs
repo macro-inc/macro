@@ -651,3 +651,23 @@ fn focus_checks_only_six_hours_after_the_last_check() {
     // A clock set back puts the last check in the future: check, and start over.
     assert!(coordinator.focus_check_due(last - Duration::from_secs(60)));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_request_during_the_check_names_a_check_already_due() {
+    let coordinator = Coordinator::new(true, "1.0.0".into());
+    let wall = wall_clock(NEVER, Duration::ZERO);
+    // The retry is due by the time the wait starts, and focus asked meanwhile.
+    let due = wall();
+    coordinator.request(CheckTrigger::Focus);
+    let trigger = wait_for_check(&coordinator, due, CheckTrigger::Retry, &wall).await;
+    assert_eq!(trigger, CheckTrigger::Focus);
+    // Nothing is left to start a second check.
+    let next = wait_for_check(
+        &coordinator,
+        wall() + Duration::from_secs(60),
+        CheckTrigger::Retry,
+        &wall,
+    )
+    .await;
+    assert_eq!(next, CheckTrigger::Retry);
+}
