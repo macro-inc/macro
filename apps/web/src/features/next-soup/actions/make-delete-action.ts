@@ -67,6 +67,7 @@ function reportTrashedEmails(
               'email.trash.undo'
             );
           },
+          keepFocus: true,
         },
       ],
       duration: 10_000,

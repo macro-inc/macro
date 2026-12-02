@@ -576,12 +576,13 @@ describe.each(['legacy', 'controller'] as const)(
       ids.map((id) => [id, entity('email', { id, linkId: 'link' })])
     );
     const listed = (...shown: string[]) => shown.map((id) => emails.get(id)!);
-    const clickUndo = () =>
+    const undoAction = () =>
       (
         mocks.success.mock.calls.at(-1)![1] as {
-          actions: { onClick: () => void }[];
+          actions: { onClick: () => void; keepFocus?: boolean }[];
         }
-      ).actions[0].onClick();
+      ).actions[0];
+    const clickUndo = () => undoAction().onClick();
 
     const listFocused = vi.fn();
 
@@ -625,6 +626,11 @@ describe.each(['legacy', 'controller'] as const)(
       await vi.waitFor(() => expect(focused()).toBe('trashed'));
       expect(mocks.restoreFocus).toHaveBeenLastCalledWith('trashed');
       expect(soup.focus.id()).toBeDefined();
+    });
+
+    it('keeps a click on Undo from taking the keyboard out of the list', async () => {
+      await trashed();
+      expect(undoAction().keepFocus).toBe(true);
     });
 
     it('gives the keyboard back when the trashed row was the only one', async () => {
