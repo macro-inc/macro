@@ -1,4 +1,8 @@
 #![deny(missing_docs)]
+// A company merge's commit, spawned by its tests, folds each group's people
+// merge and moves pipeline cells through the databases service: its future
+// is deep.
+#![cfg_attr(test, recursion_limit = "256")]
 //! CRM hexagonal architecture crate.
 //!
 //! Encapsulates CRM-style records (external organizations, their domains and
