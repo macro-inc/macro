@@ -13,7 +13,10 @@ use crate::domain::models::{
     MAX_NAME_CHARS, RepoToken, VoiceModel,
 };
 
+mod finish_removal;
+
 const ADMIN: &str = "macro|admin@example.com";
+
 const TEAM: &str = "0193a1b2-0000-7000-8000-0000000000aa";
 const COMPUTER: Uuid = Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00c1);
 
@@ -290,6 +293,8 @@ struct FakeComputers {
     rollout_off: bool,
     /// (purchase key, computer, agent) links made by purchases.
     links: Arc<Mutex<Vec<(PurchaseKey, ComputerId, MacroUserIdStr<'static>)>>>,
+    /// Released: its state answers released from then on.
+    released: Arc<AtomicBool>,
 }
 
 impl Computers for FakeComputers {
@@ -356,6 +361,9 @@ impl Computers for FakeComputers {
     }
 
     async fn state(&self, _: Uuid, _: ComputerId) -> Result<ComputerState, TeamAgentError> {
+        if self.released.load(Ordering::SeqCst) {
+            return Ok(ComputerState::Released);
+        }
         Ok(if self.bought_before_online_reports {
             ComputerState::Ready
         } else {
@@ -372,6 +380,7 @@ impl Computers for FakeComputers {
 
     async fn release(&self, _: Uuid, _: ComputerId) -> Result<(), TeamAgentError> {
         self.journal.record("computer.release");
+        self.released.store(true, Ordering::SeqCst);
         Ok(())
     }
 
@@ -427,6 +436,26 @@ struct FakeMailboxes {
     fail: Arc<AtomicBool>,
 }
 
+/// Records each revocation; a failing one answers an error, as an
+/// unreachable connectors service would.
+#[derive(Clone)]
+struct FakeConnections {
+    journal: Journal,
+    fail: Arc<AtomicBool>,
+}
+
+impl AgentConnections for FakeConnections {
+    async fn revoke_all(&self, _: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
+        self.journal.record("connections.revoke_all");
+        if self.fail.load(Ordering::SeqCst) {
+            return Err(TeamAgentError::Internal(rootcause::report!(
+                "connectors unavailable"
+            )));
+        }
+        Ok(())
+    }
+}
+
 impl AgentMailboxes for FakeMailboxes {
     async fn release(&self, _: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
         self.journal.record("mailbox.release");
@@ -460,6 +489,7 @@ type Service = TeamAgentServiceImpl<
     Flags,
     FakeNotices,
     FakeMailboxes,
+    FakeConnections,
 >;
 
 fn service(flag: bool, computers: FakeComputers) -> (Service, Journal) {
@@ -484,6 +514,10 @@ fn service_with_flags(flag: bool, computers: FakeComputers) -> (Service, Journal
         Some(flags.clone()),
         FakeNotices::default(),
         FakeMailboxes {
+            journal: journal.clone(),
+            fail: Arc::default(),
+        },
+        FakeConnections {
             journal: journal.clone(),
             fail: Arc::default(),
         },
@@ -925,15 +959,16 @@ async fn removing_an_agent_deactivates_it_and_keeps_its_account() {
 
     // The computer goes first, so nothing keeps running as the agent. The
     // account, and all it owns (docs shared with the team, threads,
-    // routines), stays: only its seat, keys, mailbox, repo token and
-    // membership go.
+    // routines), stays, deactivated: its seat, keys, connections, mailbox,
+    // repository and membership go.
     assert_eq!(
         journal.entries()[4..],
         [
             "computer.release".to_owned(),
             "api_key.revoke_all".to_owned(),
+            "connections.revoke_all".to_owned(),
             "mailbox.release".to_owned(),
-            "repo.create Sam Rivera".to_owned(),
+            "repo.delete".to_owned(),
             "team.remove".to_owned(),
             "seat.remove".to_owned(),
         ]
@@ -964,6 +999,7 @@ async fn an_undone_invite_takes_the_agent_back_and_again_is_a_no_op() {
         journal.entries()[4..],
         [
             "api_key.revoke_all".to_owned(),
+            "connections.revoke_all".to_owned(),
             "mailbox.release".to_owned(),
             "repo.delete".to_owned(),
             format!("team.take_back {team_id} by macro|admin@example.com"),
@@ -976,7 +1012,31 @@ async fn an_undone_invite_takes_the_agent_back_and_again_is_a_no_op() {
         .undo_invite(team_id, &created.user_id)
         .await
         .unwrap();
-    assert_eq!(journal.entries().len(), 9);
+    assert_eq!(journal.entries().len(), 10);
+}
+
+/// A connection that would not go leaves the agent on its team, where its
+/// owner still sees it; removing it again finishes.
+#[tokio::test]
+async fn removing_an_agent_whose_connections_cannot_be_revoked_fails_until_they_are() {
+    let (service, journal) = service(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    service.connections.fail.store(true, Ordering::SeqCst);
+
+    assert!(service.delete(receipt(), &created.user_id).await.is_err());
+
+    let entries = journal.entries();
+    assert_eq!(entries.last().unwrap(), "connections.revoke_all");
+    assert!(!entries.contains(&"team.remove".to_owned()));
+    assert_eq!(service.list(receipt()).await.unwrap().agents.len(), 1);
+
+    service.connections.fail.store(false, Ordering::SeqCst);
+    service
+        .delete(receipt(), &created.user_id)
+        .await
+        .expect("removing it again finishes");
+    assert_eq!(journal.entries().last().unwrap(), "seat.remove");
+    assert!(service.list(receipt()).await.unwrap().agents.is_empty());
 }
 
 #[tokio::test]
