@@ -67,14 +67,14 @@ export function useEmailDetailListNavigation(
       if (entity.type !== 'email') return;
       const thread = { id: entity.id, fallbackName: entity.name };
       if (!inPane) {
-        openThread(thread);
+        openThread(thread, { keepActive: true });
         return;
       }
       const rowId = rowOf(entity.id);
       if (rowId !== undefined) {
         list.focus.set(rowId, { reason: 'programmatic' });
       }
-      openThread(thread, { replace: true });
+      openThread(thread, { replace: true, keepActive: true });
     },
     onError: () => toast.failure('Unable to open the next or previous email'),
   });

@@ -2177,9 +2177,14 @@ activates its workspace, and navigates to any specified location without a toast
 Explicit entity selections from lists or Cmd+K also reuse the existing view, but
 show the duplicate-content toast to explain the move. On desktop, a click or
 Enter on a Notifications row whose item is open in another split leaves that
-split active with keyboard focus, though the press focused the list first; a
-preview following the arrow keys activates it and leaves focus in the list
-(`createPreviewSelectionGuard.focus.test.tsx`).
+split active with keyboard focus, though the press focused the list first. A
+step that reaches such an item shows the toast and leaves its own split active,
+so the view keeps its keys: the arrows and `j`/`k` in the Notifications, Home,
+Chat and Mail lists (Mail with its reading pane), stepping to the next or
+previous thread from a Mail thread or task from the Tasks view (`j`/`k` or the
+header's arrows), and moving on from a done
+(`createPreviewSelectionGuard.focus.test.tsx`). Back and Forward skip such
+entries, as above.
 A list whose detail cannot claim that entity keeps its previous selection and history.
 Opening an entity already in a split focuses that split when activation is
 requested; the sidebar's **Open in new split** also shows a **Content already open** toast.
@@ -2187,7 +2192,8 @@ Selecting an entity owned by another view from a detail view leaves the current
 detail and navigation history unchanged, focuses the owning view, and shows a
 **Content already open** toast. Close or navigate away
 from the owning view before opening it elsewhere. The same rule applies to mouse
-selection, keyboard preview navigation, and detail breadcrumbs. Wide touch panes
+selection and detail breadcrumbs; a step keeps its own split active, as
+above. Wide touch panes
 use the same inline preview and detail routing as desktop, including the
 Notifications feed. At 720px or less,
 a tap opens the entity in the split; duplicate-content handling still applies.
