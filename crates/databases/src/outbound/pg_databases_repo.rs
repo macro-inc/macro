@@ -18,7 +18,7 @@ mod test;
 /// View and card-place statements, shared with the cell store's batches.
 pub(crate) mod views;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use models_databases::position::{Position, PositionError, key_between};
 use uuid::Uuid;
@@ -640,6 +640,24 @@ where
         .await?
         .into_iter()
         .map(Database::from)
+        .collect())
+    }
+
+    #[tracing::instrument(skip(self, ids), fields(databases = ids.len()), err)]
+    async fn databases_kept_by_artifacts(
+        &self,
+        ids: &[DatabaseId],
+    ) -> Result<HashSet<DatabaseId>, Self::Error> {
+        // Read through `artifacts.database_id`'s unique index; the artifacts
+        // crate owns the table and writes it.
+        Ok(sqlx::query_scalar!(
+            r#"SELECT database_id AS "database_id!" FROM artifacts WHERE database_id = ANY($1)"#,
+            &uuids(ids),
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(DatabaseId::from_uuid)
         .collect())
     }
 

@@ -739,6 +739,11 @@ where
             .tables_for_databases(&live_ids)
             .await
             .map_err(repository_error)?;
+        let kept_by_artifacts = self
+            .repository
+            .databases_kept_by_artifacts(&live_ids)
+            .await
+            .map_err(repository_error)?;
         let mut tables_by_database: HashMap<DatabaseId, Vec<Table>> = HashMap::new();
         for table in tables {
             tables_by_database
@@ -755,6 +760,7 @@ where
                 let grant = *grants.get(&database.id)?;
                 let tables = tables_by_database.remove(&database.id).unwrap_or_default();
                 Some(ListedDatabase {
+                    kept_by_artifact: kept_by_artifacts.contains(&database.id),
                     database,
                     grant,
                     tables,

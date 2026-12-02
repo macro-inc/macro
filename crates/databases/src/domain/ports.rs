@@ -1,7 +1,7 @@
 //! Ports between the service and its adapters. `CellStore` is the one place
 //! a batch's writes, schema and data, commit together.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use entity_access::domain::models::{
@@ -132,6 +132,12 @@ pub trait DatabasesRepo: Send + Sync + 'static {
         &self,
         ids: &[DatabaseId],
     ) -> impl Future<Output = Result<Vec<Database>, Self::Error>> + Send;
+
+    /// Those of the given databases an artifact keeps as its own data.
+    fn databases_kept_by_artifacts(
+        &self,
+        ids: &[DatabaseId],
+    ) -> impl Future<Output = Result<HashSet<DatabaseId>, Self::Error>> + Send;
 
     /// Every table of the given databases, ordered by database then position.
     fn tables_for_databases(
