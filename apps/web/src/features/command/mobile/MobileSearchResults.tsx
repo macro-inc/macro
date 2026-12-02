@@ -11,6 +11,7 @@ import {
 } from '@app/features/next-soup/core/search-operators';
 import { createTagOptions } from '@app/features/next-soup/soup-view/filters-bar/tag-filter-state';
 import { createSearchOperatorLookup } from '@app/features/next-soup/soup-view/search-operator-lookup';
+import { searchWaitMessage } from '@app/features/next-soup/soup-view/search-wait-message';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import { projectRouteId } from '@app/features/projects/core/route';
 import { createSoupRowStore } from '@app/features/soup/collection/row-store';
@@ -334,6 +335,11 @@ function MobileFullTextResults(props: {
       )
     : createMobileCategoryFullTextSearch(state.query, state.category);
   usePending('search.full-text', search.isSettling);
+  // A search that waits for a word says so, as the Search view does.
+  const waitMessage = () => {
+    const reason = search.waits();
+    return reason ? searchWaitMessage(reason) : undefined;
+  };
   const hasAuthoritativeError = () =>
     !!search.error() && !isTransientRequestError(search.error());
   const panel = useSplitPanelOrThrow();
@@ -482,7 +488,9 @@ function MobileFullTextResults(props: {
           results.items().length === 0
         }
       >
-        <p class="p-3 text-ink-muted">{t('commandMenu.noResults')}</p>
+        <p class="p-3 text-ink-muted">
+          {waitMessage() ?? t('commandMenu.noResults')}
+        </p>
       </Show>
     </div>
   );

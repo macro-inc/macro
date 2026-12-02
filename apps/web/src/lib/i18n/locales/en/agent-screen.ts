@@ -23,6 +23,9 @@ export default {
 
   takeOver: 'Take over',
   takeOverAgain: 'Take over again',
+  takeControlQuestion: 'Take control?',
+  takeControlDescription: 'This stops {{name}} from using the computer.',
+  takeControl: 'Take control',
   controlLostReconnecting:
     'Connection lost while you were driving. Reconnecting…',
   controlLostReleased: 'Reconnected. You’re no longer driving.',

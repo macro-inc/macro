@@ -62,7 +62,9 @@ nothing there, so the query searched is the text the field shows; find in a chan
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
 move the highlight and leave the cursor where it is, Enter, Tab or a click writes
-the highlighted row, and Escape hides them. With no row highlighted, Enter and
+the highlighted row, and Escape hides them. `type:` offers no kind or file type
+the search already names, by any of its names (beside `type:meeting`, no
+`type:calendar`), on desktop and phone alike. With no row highlighted, Enter and
 Tab write the first row while an operator is still being typed (`assignee:pi`,
 `type:`); a plain word, or an operator typed whole beside a longer one
 (`tag:launch` beside `launch-plan`, quoted or not), is searched as typed, and

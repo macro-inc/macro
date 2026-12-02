@@ -1,14 +1,16 @@
 import { searchBrowseCases } from '@app/features/next-soup/core/search-browse-cases.fixtures';
 import type { SearchOperatorLookup } from '@app/features/next-soup/core/search-operator-filters';
 import type { CreateSearchStateOptions } from '@app/features/soup/search/create-search-state';
+import { ThrownResultError } from '@core/util/result';
 import type { EntityData } from '@entity';
 import {
   firstPageRecord,
   recordedFirstPage,
 } from '@queries/soup/graphql/first-page-golden';
 import { createRoot, createSignal } from 'solid-js';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
+  createMobileCategoryFullTextSearch,
   createMobileFullTextSearch,
   mobileSearchBrowseInput,
   mobileSearchQuery,
@@ -22,6 +24,7 @@ const capture = vi.hoisted(() => ({
   pending: false,
   serviceEnabled: true,
   serviceRows: [] as unknown[],
+  serviceError: undefined as unknown,
   browseState: { isPending: false, isFetching: false },
 }));
 vi.mock('@app/features/soup/search', () => ({
@@ -30,7 +33,11 @@ vi.mock('@app/features/soup/search', () => ({
     return {
       data: () => capture.serviceRows,
       isSettling: () => false,
+      error: () => capture.serviceError,
       searchQuery: {
+        get error() {
+          return capture.serviceError;
+        },
         get isPending() {
           return capture.pending;
         },
@@ -50,6 +57,10 @@ vi.mock('@queries/soup/items', () => ({
     return capture.browseState;
   },
 }));
+
+afterEach(() => {
+  capture.serviceError = undefined;
+});
 
 const LOOKUP: SearchOperatorLookup = {
   userId: 'macro|me@example.com',
@@ -252,6 +263,71 @@ it('waits while the names an operator alone gives are still loading, then lists 
     setLoaded(true);
     expect(capture.browse?.options().enabled).toBe(true);
     expect(JSON.stringify(capture.browse?.request())).toContain('opt-finance');
+    dispose();
+  });
+});
+
+/** The service's refusal of operators or minus-words alone. */
+const WANTS_A_WORD = new ThrownResultError([
+  {
+    code: 'OPERATORS_NEED_A_WORD',
+    message: 'type a word to search for beside the operators',
+  },
+]);
+
+it('holds back words a minus leaves out alone, and says it waits for a word', () => {
+  createRoot((dispose) => {
+    const [query, setQuery] = createSignal('-birds');
+    const search = createMobileFullTextSearch(query, () => LOOKUP);
+    const options = capture.options!;
+    expect(options.enabled?.()).toBe(false);
+    expect(capture.browse?.options().enabled).toBe(false);
+    expect(search.waits()).toBe('left-out');
+
+    setQuery('-birds -roadmap');
+    expect(options.enabled?.()).toBe(false);
+    expect(search.waits()).toBe('left-out');
+
+    // Operators beside them don't list without a word either.
+    setQuery('type:task -birds');
+    expect(options.enabled?.()).toBe(false);
+    expect(capture.browse?.options().enabled).toBe(false);
+    expect(search.waits()).toBe('left-out');
+
+    setQuery('birds -roadmap');
+    expect(options.text()).toBe('birds -roadmap');
+    expect(options.enabled?.()).toBe(true);
+    expect(search.waits()).toBeUndefined();
+
+    setQuery('');
+    expect(search.waits()).toBeUndefined();
+    dispose();
+  });
+});
+
+it('waits rather than failing when the service refuses a search for want of a word', () => {
+  createRoot((dispose) => {
+    const [query] = createSignal('from:ana');
+    const search = createMobileFullTextSearch(query, () => LOOKUP);
+    expect(search.waits()).toBeUndefined();
+    capture.serviceError = WANTS_A_WORD;
+    expect(search.error()).toBeUndefined();
+    expect(search.waits()).toBe('sender');
+    dispose();
+  });
+});
+
+it('reads a refused minus-word search as waiting without typed search', () => {
+  createRoot((dispose) => {
+    const [query] = createSignal('-birds');
+    const search = createMobileCategoryFullTextSearch(query, () => 'all');
+    expect(search.waits()).toBeUndefined();
+    capture.serviceError = WANTS_A_WORD;
+    expect(search.error()).toBeUndefined();
+    expect(search.waits()).toBe('left-out');
+    capture.serviceError = new Error('boom');
+    expect(search.error()).toBe(capture.serviceError);
+    expect(search.waits()).toBeUndefined();
     dispose();
   });
 });

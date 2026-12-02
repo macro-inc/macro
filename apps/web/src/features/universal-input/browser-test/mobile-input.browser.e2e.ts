@@ -340,7 +340,20 @@ test('names both ORed types on the Type starter and keeps them when it is tapped
     name: 'Search operators',
     exact: true,
   });
-  await suggestions.getByRole('option', { name: /^type:channel\b/ }).tap();
+  const channel = suggestions.getByRole('option', { name: /^type:channel\b/ });
+  await expect(channel).toBeVisible();
+  // The types the search names aren't offered again, the calendar by any name.
+  for (const named of [/^type:task\b/, /^type:calendar\b/, /^type:meeting\b/]) {
+    await expect(suggestions.getByRole('option', { name: named })).toHaveCount(
+      0
+    );
+  }
+  const dir = process.env.MOBILE_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/type-suggestions-${test.info().project.name}.png`,
+    });
+  await channel.tap();
   await expect(input).toHaveValue(
     'budget type:task OR type:meeting type:channel '
   );
@@ -350,7 +363,6 @@ test('names both ORed types on the Type starter and keeps them when it is tapped
       exact: true,
     })
   ).toBeVisible();
-  const dir = process.env.MOBILE_SEARCH_SCREENSHOT_DIR;
   if (dir)
     await page.screenshot({
       path: `${dir}/type-starter-${test.info().project.name}.png`,
