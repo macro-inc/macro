@@ -257,9 +257,16 @@ export function createDriveDataSource(options: {
         : query.isFetchingNextPage,
 
     loadMore: async () => {
-      if (isFetching() || !hasMore()) return;
+      if (isFetching()) return;
+      // A failed catalog read is retried with the next page, or alone.
+      const retryCatalog = search.isSearching() && Boolean(catalog.error);
+      if (!hasMore() && !retryCatalog) return;
 
-      if (search.isSearching()) await search.fetchNextPage();
+      if (search.isSearching())
+        await Promise.all([
+          hasMore() ? search.fetchNextPage() : undefined,
+          retryCatalog ? catalog.refresh() : undefined,
+        ]);
       else await query.fetchNextPage();
 
       // Both transports can resolve failed page requests instead of rejecting.

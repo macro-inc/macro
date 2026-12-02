@@ -145,7 +145,8 @@ export function createDriveShareProvenanceSource(options: {
 
   // Read, being read or queued since the list was last refreshed.
   const seen = new Set<string>();
-  const queue: Entry[][] = [];
+  // Each batch keeps the trace that asked for it.
+  const queue: { entries: Entry[]; context: TraceContext }[] = [];
   let generation = 0;
   let running = false;
 
@@ -224,7 +225,7 @@ export function createDriveShareProvenanceSource(options: {
   };
 
   // One batch at a time, abandoned once the tab or the list changes.
-  const drain = async (context: TraceContext) => {
+  const drain = async () => {
     if (running) return;
     running = true;
     const current = generation;
@@ -234,11 +235,11 @@ export function createDriveShareProvenanceSource(options: {
         if (!queued) break;
         // Skip rows the list no longer shows; they are read when they return.
         const shown = new Set(wanted().map((entry) => entry.key));
-        const batch = queued.filter((entry) => shown.has(entry.key));
-        for (const entry of queued)
+        const batch = queued.entries.filter((entry) => shown.has(entry.key));
+        for (const entry of queued.entries)
           if (!shown.has(entry.key)) seen.delete(entry.key);
         try {
-          if (batch.length > 0) await context.run(() => read(batch));
+          if (batch.length > 0) await queued.context.run(() => read(batch));
         } finally {
           if (current === generation)
             setPending((count) => Math.max(0, count - 1));
@@ -246,8 +247,7 @@ export function createDriveShareProvenanceSource(options: {
       }
     } finally {
       running = false;
-      if (queue.length > 0)
-        fireAndForget(drain(context), 'drive-share-provenance');
+      if (queue.length > 0) fireAndForget(drain(), 'drive-share-provenance');
     }
   };
 
@@ -268,17 +268,17 @@ export function createDriveShareProvenanceSource(options: {
 
     const missing = wanted().filter((entry) => !seen.has(entry.key));
     if (missing.length === 0) return;
-    for (let start = 0; start < missing.length; start += BATCH) {
-      const batch = missing.slice(start, start + BATCH);
-      for (const entry of batch) seen.add(entry.key);
-      queue.push(batch);
-      setPending((count) => count + 1);
-    }
     // Under the Drive load while it loads; after, under whatever is active.
     const context = flow
       ? flow.run(() => Telemetry.captureContext())
       : Telemetry.captureContext();
-    fireAndForget(drain(context), 'drive-share-provenance');
+    for (let start = 0; start < missing.length; start += BATCH) {
+      const entries = missing.slice(start, start + BATCH);
+      for (const entry of entries) seen.add(entry.key);
+      queue.push({ entries, context });
+      setPending((count) => count + 1);
+    }
+    fireAndForget(drain(), 'drive-share-provenance');
   });
 
   onCleanup(reset);

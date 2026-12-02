@@ -38,7 +38,7 @@ into the PR description, because the optional steps fail silently when skipped.
 | Capability | Needed when | Section |
 | --- | --- | --- |
 | Soup kind (Home, Recent, inbox, GraphQL Soup lists) | It appears in unified lists | 8 |
-| Own catalog instead of Soup | It only appears in Drive or its own view (forms, databases) | 8 |
+| Opt-in Soup kind | It appears only in lists that ask for it, such as Drive (forms, databases) | 8 |
 | Properties | It has status, assignees, dates, or tags | 6 |
 | Discussions and notifications | People comment on it | 10 |
 | Channel sharing by mention | Posting it in a channel should grant access | 11 |

@@ -25,6 +25,9 @@ export type DriveSidebarSource = {
   folders: Accessor<DriveFolderMetadata[]>;
   favorites: Accessor<Favorite[]>;
   databases: Accessor<DatabaseEntity[]>;
+  /** A later page of databases failed: the list above it is incomplete. */
+  databasesError: Accessor<boolean>;
+  retryDatabases: () => Promise<void>;
   foldersLoading: Accessor<boolean>;
   foldersError: Accessor<boolean>;
   retryFolders: () => Promise<void>;

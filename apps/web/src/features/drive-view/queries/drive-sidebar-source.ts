@@ -21,7 +21,7 @@ export function createDriveSidebarSource(): DriveSidebarSource {
       await folders.refetch({ requestPolicy: 'network-only' });
     },
     favorites: createSidebarFavorites(),
-    databases: createSidebarDatabases(),
+    ...createSidebarDatabases(),
   };
 }
 
@@ -57,11 +57,20 @@ function createSidebarDatabases() {
     )
       fireAndForget(query.fetchNextPage(), 'drive-sidebar-databases');
   });
-  return createMemo(() =>
+  const databases = createMemo(() =>
     query.isPending || query.isPlaceholderData
       ? []
       : (query.data?.entities ?? []).filter(
           (entity): entity is DatabaseEntity => entity.type === 'database'
         )
   );
+  return {
+    databases,
+    databasesError: () => Boolean(query.error) && !query.isFetching,
+    // A failed first page refreshes; a failed later page is asked again.
+    retryDatabases: async () => {
+      if (query.hasNextPage) await query.fetchNextPage();
+      else await query.refresh();
+    },
+  };
 }

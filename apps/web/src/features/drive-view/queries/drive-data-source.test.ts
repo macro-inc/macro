@@ -121,6 +121,14 @@ describe('Drive databases and forms from Soup', () => {
     expect(source.items()).toHaveLength(0);
   });
 
+  it("retries a failed search catalog read from the list's Try again", async () => {
+    const { source, setSelection, selection } = setup();
+    setSelection({ ...selection(), search: 'organizer' });
+    mocks.soup.error = new Error('catalog unavailable');
+    await expect(source.loadMore()).rejects.toBe(mocks.soup.error);
+    expect(mocks.soup.refresh).toHaveBeenCalledOnce();
+  });
+
   it('refreshes the one Soup list', async () => {
     const { source } = setup();
     await source.refresh();

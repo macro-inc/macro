@@ -68,6 +68,19 @@ function DriveDatabases(props: { onNavigate?: () => void }) {
           )}
         </For>
       </ViewSidebar.Nav>
+      <Show when={sidebar.databasesError()}>
+        <div class="p-3 text-sm text-ink-muted">
+          Some databases couldn’t be loaded.
+          <Button
+            variant="ghost"
+            onClick={() =>
+              fireAndForget(sidebar.retryDatabases(), 'drive-view')
+            }
+          >
+            Try again
+          </Button>
+        </div>
+      </Show>
     </Scroll>
   );
 }
@@ -168,7 +181,7 @@ export function DriveSidebarContent(props: { onNavigate?: () => void }) {
           </CollapsibleSection.Content>
         </CollapsibleSection.Root>
       </Show>
-      <Show when={sidebar.databases().length > 0}>
+      <Show when={sidebar.databases().length > 0 || sidebar.databasesError()}>
         <CollapsibleSection.Root
           sectionId="databases"
           sectionLabel="Databases"
