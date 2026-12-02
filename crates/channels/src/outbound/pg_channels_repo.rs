@@ -3044,6 +3044,10 @@ impl ChannelRepo for PgChannelsRepo {
         self.insert_connected_teams_channel(owner_id, req).await
     }
 
+    async fn is_connected_teams_channel(&self, channel_id: Uuid) -> Result<bool, Self::Err> {
+        self.has_connected_teams(channel_id).await
+    }
+
     async fn auto_join_by_team_id(
         &self,
         team_id: &Uuid,
@@ -3177,6 +3181,13 @@ impl ChannelRepo for PgChannelsRepo {
             SELECT id
             FROM comms_channels
             WHERE channel_type = 'private'::comms_channel_type
+              -- A connected teams channel grows with its teams' rosters, so
+              -- it is never a group's own conversation.
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM comms_channel_connected_teams ct
+                  WHERE ct.channel_id = comms_channels.id
+              )
               AND (
                   (
                       SELECT COUNT(*)

@@ -27,6 +27,23 @@ impl PgChannelsRepo {
         let channel_id = macro_uuid::generate_uuid_v7();
         let mut transaction = self.pool.begin().await?;
 
+        // A join adds its `team_user` row and only later reads the team's
+        // connected channels, so a creation could read the roster before
+        // the join commits while the join reads the links before the
+        // creation commits, and miss the member. Locking the teams FOR
+        // UPDATE conflicts with the key-share lock the `team_user` insert
+        // takes on its team: a join in flight finishes before the roster
+        // read below, and a later one waits until this channel is
+        // committed. `leave_by_team_id` takes a share lock for the same
+        // reason. Ids are locked in order so two creations cannot deadlock.
+        sqlx::query!(
+            "SELECT id FROM team WHERE id = ANY($1) ORDER BY id FOR UPDATE",
+            &team_ids,
+        )
+        .fetch_all(&mut *transaction)
+        .await
+        .context("unable to lock connected teams")?;
+
         sqlx::query!(
             r#"
             INSERT INTO comms_channels (id, name, owner_id, channel_type)
@@ -114,10 +131,27 @@ impl PgChannelsRepo {
             participant_user_ids,
         })
     }
+
+    /// Whether `channel_id` is connected to teams.
+    pub(super) async fn has_connected_teams(&self, channel_id: Uuid) -> anyhow::Result<bool> {
+        let connected = sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM comms_channel_connected_teams WHERE channel_id = $1
+            ) AS "connected!"
+            "#,
+            channel_id,
+        )
+        .fetch_one(&self.pool)
+        .await
+        .context("unable to read the channel's connected teams")?;
+        Ok(connected)
+    }
 }
 
 /// Add or reactivate `user_id` in every channel `team_id` is connected to.
-/// A member who left such a channel comes back, as with team channels.
+/// A member who left such a channel comes back, as with team channels, with
+/// the role they had: the owner leaving their team and rejoining stays owner.
 pub(super) async fn join_connected_channels(
     transaction: &mut Transaction<'_, Postgres>,
     team_id: &Uuid,
@@ -130,8 +164,7 @@ pub(super) async fn join_connected_channels(
         FROM comms_channel_connected_teams
         WHERE team_id = $1
         ON CONFLICT (channel_id, user_id) DO UPDATE
-        SET role = EXCLUDED.role,
-            joined_at = NOW(),
+        SET joined_at = NOW(),
             left_at = NULL
         WHERE comms_channel_participants.left_at IS NOT NULL
         RETURNING channel_id
@@ -150,6 +183,12 @@ pub(super) async fn leave_connected_channels(
     team_id: &Uuid,
     user_id: &MacroUserIdStr<'_>,
 ) -> anyhow::Result<Vec<Uuid>> {
+    // Wait out a connected channel being created for this team: it read the
+    // roster before the leave, so the links below must include it.
+    sqlx::query!("SELECT id FROM team WHERE id = $1 FOR SHARE", team_id)
+        .fetch_optional(&mut **transaction)
+        .await
+        .context("unable to lock the team for its channel leaves")?;
     sqlx::query_scalar!(
         r#"
         UPDATE comms_channel_participants AS cp

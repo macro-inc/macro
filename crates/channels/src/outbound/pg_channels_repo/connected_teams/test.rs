@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
@@ -217,4 +217,51 @@ async fn a_team_join_only_reaches_channels_connected_to_that_team(pool: PgPool) 
     .await
     .unwrap();
     assert!(!in_channel);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_owner_who_leaves_their_team_and_rejoins_stays_owner(pool: PgPool) {
+    seed(&pool).await;
+    let repo = PgChannelsRepo::new(pool.clone());
+    let created = connected_channel(&repo).await;
+
+    repo.leave_by_team_id(&TEAM_A, &user(TEAM_A_MEMBER))
+        .await
+        .unwrap();
+    let joined = repo
+        .auto_join_by_team_id(&TEAM_A, &user(TEAM_A_MEMBER))
+        .await
+        .unwrap();
+
+    assert_eq!(joined.connected_channel_ids, vec![created.id]);
+    let owner = sqlx::query!(
+        r#"
+        SELECT role AS "role: ParticipantRole", left_at::timestamptz
+        FROM comms_channel_participants
+        WHERE channel_id = $1 AND user_id = $2
+        "#,
+        created.id,
+        TEAM_A_MEMBER,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(owner.role, ParticipantRole::Owner);
+    assert_eq!(owner.left_at, None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_connected_channel_is_never_reused_as_a_groups_private_conversation(pool: PgPool) {
+    seed(&pool).await;
+    let repo = PgChannelsRepo::new(pool.clone());
+    let created = connected_channel(&repo).await;
+
+    let reused = repo
+        .maybe_get_private_channel(HashSet::from([user(TEAM_A_MEMBER), user(TEAM_B_MEMBER)]))
+        .await
+        .unwrap();
+
+    assert_eq!(reused, None);
+    assert!(repo.is_connected_teams_channel(created.id).await.unwrap());
+    assert!(!repo.is_connected_teams_channel(TEAM_B_AUTO).await.unwrap());
 }

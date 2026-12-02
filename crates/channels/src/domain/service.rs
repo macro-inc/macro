@@ -421,6 +421,19 @@ where
                 "an agent DM cannot become a team channel".to_string(),
             ));
         }
+        // A connected teams channel's roster comes from its teams; a team
+        // channel's from one team, so it cannot become one.
+        if converting_to_team
+            && self
+                .repo
+                .is_connected_teams_channel(channel_id)
+                .await
+                .map_err(|e| ChannelMutationErr::Repo(e.into()))?
+        {
+            return Err(ChannelMutationErr::BadRequest(
+                "a channel shared by several teams cannot become a team channel".to_string(),
+            ));
+        }
         let converting_to_private =
             req.convert_to_team_channel == Some(false) && info.channel_type == ChannelType::Team;
         let team_id = if converting_to_team {
