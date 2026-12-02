@@ -77,4 +77,34 @@ describe('splitMarkdownSections', () => {
       '- item\n\n  # nested',
     ]);
   });
+  it('never cuts inside a block Lexical reads across lines', () => {
+    const blocks = [
+      '<details><summary>Build output</summary>\n\n```\nerror\n```\n\n</details>',
+      '<details>\n<summary>More</summary>\n\n## Inside\n\ntext\n</details>',
+      '<blockquote>\n\n## H\n\ntext\n</blockquote>',
+      '<system_notification>\n\n# Event\n\ndetail\n</system_notification>',
+      '- item\n\n    ```bash\n    x\n\n```\n\nafter',
+    ];
+    for (const block of blocks) {
+      expect(splitMarkdownSections(`Intro.\n\n${block}\n\n## After`)).toEqual([
+        `Intro.\n\n${block}\n`,
+        '## After',
+      ]);
+    }
+  });
+
+  it('tracks one-line fences as Lexical does', () => {
+    expect(
+      splitMarkdownSections('```npm i```\n\n```py\nx\n\n# c\n```\n\n# H')
+    ).toEqual(['```npm i```\n', '```py\nx\n\n# c\n```\n', '# H']);
+  });
+
+  it('never makes a section of blank lines alone', () => {
+    expect(splitMarkdownSections('\n## Plan\n\nText.')).toEqual([
+      '\n## Plan\n\nText.',
+    ]);
+    expect(splitMarkdownSections('\n\n```ts\nx\n```')).toEqual([
+      '\n\n```ts\nx\n```',
+    ]);
+  });
 });

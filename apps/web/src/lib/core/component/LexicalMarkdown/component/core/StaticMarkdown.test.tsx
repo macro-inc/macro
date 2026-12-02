@@ -484,20 +484,35 @@ describe('sectioned static markdown', () => {
     'The last paragraph.',
   ].join('\n');
 
+  const SAMPLES = [
+    REPLY,
+    'Here is the log:\n\n<details><summary>Build output</summary>\n\n```\nerror ...\n```\n\n</details>\n\n## After',
+    'Intro.\n\n<details>\n<summary>More</summary>\n\n## Inside\n\ntext\n</details>\n\n## After',
+    'Intro.\n\n<blockquote>\n\n## H\n\ntext\n</blockquote>\n\n## After',
+    '- item\n\n    ```bash\n    x\n\n```\n\nafter\n\n## H',
+    '```npm i```\n\n```py\nx\n\n# c\n```\n\n# H',
+    '\n## Plan\n\nText.\n\n```ts\nconst a = 1;\n```',
+    'Math:\n\n$$\nx^2\n\n# y\n$$\n\n# After',
+  ];
+
   it('renders the same DOM as rendering the markdown whole', () => {
-    const whole = render(() => (
-      <StaticMarkdownContext>
-        <StaticMarkdown markdown={REPLY} lazy={false} />
-      </StaticMarkdownContext>
-    ));
-    const sectioned = render(() => (
-      <StaticMarkdownContext>
-        <StaticMarkdown sections markdown={REPLY} lazy={false} />
-      </StaticMarkdownContext>
-    ));
-    expect(sectioned.container.innerHTML).toBe(whole.container.innerHTML);
-    whole.unmount();
-    sectioned.unmount();
+    for (const sample of SAMPLES) {
+      const whole = render(() => (
+        <StaticMarkdownContext>
+          <StaticMarkdown markdown={sample} lazy={false} />
+        </StaticMarkdownContext>
+      ));
+      const sectioned = render(() => (
+        <StaticMarkdownContext>
+          <StaticMarkdown sections markdown={sample} lazy={false} />
+        </StaticMarkdownContext>
+      ));
+      expect(sectioned.container.innerHTML, sample).toBe(
+        whole.container.innerHTML
+      );
+      whole.unmount();
+      sectioned.unmount();
+    }
   });
 
   it('keeps the sections a streamed reply has finished as they were', () => {
