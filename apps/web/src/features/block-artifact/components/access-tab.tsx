@@ -468,7 +468,7 @@ export function ArtifactAccessTab(props: {
       <GallerySection
         documentId={props.documentId}
         overview={data()}
-        hasDatabase={!!ownDatabaseId()}
+        hasDatabase={!!databaseId()}
       />
       <section
         aria-label={t('artifactAccess.sharedDataHeading')}
