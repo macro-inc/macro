@@ -2277,6 +2277,53 @@ async fn run_server() -> anyhow::Result<()> {
             }
         }
     });
+    // Previews: a version saved asks for a render, which the AI editing
+    // worker's headless browser makes of the current page as its owner, held
+    // by the render host to the page's own database and shared reads.
+    let artifact_previews = Arc::new(artifacts::domain::preview::service::PreviewService::new(
+        artifacts::domain::preview::service::PreviewPorts {
+            store: artifacts::outbound::pg_records::PgArtifactRecords::new(db.clone()),
+            images: artifacts::outbound::s3_objects::S3ArtifactObjects::new(
+                macro_aws_config::s3_client().await,
+                config.document_storage_bucket.to_string(),
+            ),
+            renderer: crate::outbound::artifact_previews::WorkerPreviewRenderer::new(
+                &AiEditingWorkerUrl::new()?.to_string(),
+                config.internal_api_key.to_string(),
+            )
+            .context("failed to build the artifact preview renderer's HTTP client")?,
+            subjects: artifacts::domain::preview::ports::DocumentSubjects {
+                documents: artifact_documents.clone(),
+                versions: artifacts::outbound::pg_versions::PgArtifactVersions::new(db.clone()),
+            },
+            credentials: crate::outbound::artifacts::AuthServiceCredentialIssuer::new(Arc::new(
+                authentication_service_client::AuthServiceClient::new(
+                    config
+                        .authentication_service_secret_key
+                        .as_ref()
+                        .to_string(),
+                    macro_service_urls::AuthServiceUrl::new()?.to_string(),
+                ),
+            )),
+        },
+        artifact_content_tokens.clone(),
+        crate::outbound::artifacts::content_origins(config.environment)?,
+    ));
+    // Every process renders one page at a time; claims are leased, so
+    // processes never render one artifact at once.
+    consumer_tracker.spawn({
+        let previews = artifact_previews.clone();
+        let cancellation_token = consumer_cancellation_token.clone();
+        async move {
+            artifacts::inbound::preview_renderer::run_preview_renderer(
+                previews,
+                std::time::Duration::from_secs(15),
+                5,
+                cancellation_token.cancelled(),
+            )
+            .await;
+        }
+    });
     // An artifact's own database is a database like any other, written
     // through the databases service; public links share the public call
     // routes' Redis limiter.
@@ -2305,7 +2352,10 @@ async fn run_server() -> anyhow::Result<()> {
                 artifact_content_tokens.clone(),
                 crate::outbound::artifacts::content_origins(config.environment)?,
             )
-            .with_version_listener((shared_reads_service.clone(), refresh_service.clone())),
+            .with_version_listener((
+                (shared_reads_service.clone(), refresh_service.clone()),
+                artifact_previews.clone(),
+            )),
         ),
         documents: Arc::new(artifact_documents.clone()),
         access_service: entity_access_service.clone(),
@@ -2328,6 +2378,13 @@ async fn run_server() -> anyhow::Result<()> {
         access_service: entity_access_service.clone(),
         authorization_state: authorization_state.clone(),
         limiter: Arc::new(call_public_rate_limiter.clone()),
+        audience: artifacts_state.service.clone(),
+    };
+    let preview_state = artifacts::inbound::preview_router::PreviewRouterState {
+        service: artifact_previews.clone(),
+        documents: Arc::new(artifact_documents.clone()),
+        access_service: entity_access_service.clone(),
+        authorization_state: authorization_state.clone(),
         audience: artifacts_state.service.clone(),
     };
     let gallery_state = artifacts::inbound::gallery_router::GalleryRouterState {
@@ -3180,6 +3237,7 @@ async fn run_server() -> anyhow::Result<()> {
         shared_reads_state,
         refresh_state,
         gallery_state,
+        preview_state,
         database_starter_state: databases::inbound::starter_router::DatabaseStarterRouterState::new(
             Arc::new(databases::domain::starter::DatabaseStarterServiceImpl::new(
                 databases::outbound::pg_starter::PgDatabaseStarterRepo::new(

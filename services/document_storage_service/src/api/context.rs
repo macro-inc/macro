@@ -810,7 +810,32 @@ pub(crate) type ArtifactServiceType = artifacts::domain::service::ArtifactServic
     artifacts::outbound::flagged_rollout::FlaggedArtifacts<PostHogFeatureFlags>,
     artifacts::outbound::pg_records::PgArtifactRecords,
     artifacts::outbound::service_databases::ServiceDatabases<DatabasesServiceType>,
-    (Arc<SharedReadsServiceType>, Arc<RefreshServiceType>),
+    (
+        (Arc<SharedReadsServiceType>, Arc<RefreshServiceType>),
+        Arc<PreviewServiceType>,
+    ),
+>;
+
+/// Artifact previews: the queue and newest version in Postgres, images in
+/// S3, rendered by the AI editing worker's headless browser as the owner,
+/// with a read credential from the authentication service.
+pub(crate) type PreviewServiceType = artifacts::domain::preview::service::PreviewService<
+    artifacts::outbound::pg_records::PgArtifactRecords,
+    artifacts::outbound::s3_objects::S3ArtifactObjects,
+    crate::outbound::artifact_previews::WorkerPreviewRenderer,
+    artifacts::domain::preview::ports::DocumentSubjects<
+        crate::outbound::artifacts::DssArtifactDocuments,
+        artifacts::outbound::pg_versions::PgArtifactVersions,
+    >,
+    crate::outbound::artifacts::AuthServiceCredentialIssuer,
+>;
+
+/// The `/artifacts/{id}/preview` route's state.
+pub(crate) type DssPreviewState = artifacts::inbound::preview_router::PreviewRouterState<
+    PreviewServiceType,
+    crate::outbound::artifacts::DssArtifactDocuments,
+    EntityAccessService,
+    AuthorizationService,
 >;
 
 /// The team gallery: listings in Postgres, team shares through the
@@ -1224,6 +1249,8 @@ pub(crate) struct ApiContext {
     /// The `/artifacts/{id}/refresh` routes.
     pub refresh_state: DssRefreshState,
     pub gallery_state: DssGalleryState,
+    /// The `/artifacts/{id}/preview` route.
+    pub preview_state: DssPreviewState,
     pub database_starter_state: DssDatabaseStarterState,
     pub collab_surface_state: DssCollabSurfaceState,
     pub foreign_entity_state: DssForeignEntityState,
