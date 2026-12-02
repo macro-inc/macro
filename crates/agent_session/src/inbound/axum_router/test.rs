@@ -1992,3 +1992,47 @@ fn an_agents_program_is_not_a_user_principal() {
         ControlPrincipal::Program
     ));
 }
+
+/// A create the owner's allowance refuses is an answer the caller gets (402),
+/// not a fault: logging it leaves the request's span without error status.
+/// A create the billing check could not decide still marks it.
+#[test]
+fn an_allowance_refusal_leaves_the_create_span_without_error_status() {
+    use ai_billing::{AiAdmissionError, DenyReason};
+    use opentelemetry::trace::{Status, TracerProvider as _};
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    for (error, is_error) in [
+        (
+            AiAdmissionError::Denied(DenyReason::AllowanceExhausted),
+            false,
+        ),
+        (AiAdmissionError::Unavailable, true),
+    ] {
+        let exporter = InMemorySpanExporter::default();
+        let provider = SdkTracerProvider::builder()
+            .with_simple_exporter(exporter.clone())
+            .build();
+        let layer = tracing_opentelemetry::layer().with_tracer(provider.tracer("test"));
+        let _guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
+        tracing::callsite::rebuild_interest_cache();
+
+        tracing::info_span!("create").in_scope(|| {
+            log_create_failure(&CreateSessionApiError::Domain(error.into()));
+        });
+
+        provider.force_flush().expect("flush");
+        let spans = exporter.get_finished_spans().expect("finished spans");
+        let span = spans
+            .iter()
+            .find(|span| span.name == "create")
+            .expect("the create span");
+        assert_eq!(
+            matches!(span.status, Status::Error { .. }),
+            is_error,
+            "{error:?}: {:?}",
+            span.status
+        );
+    }
+}
