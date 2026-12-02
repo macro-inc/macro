@@ -24,6 +24,7 @@ use crate::domain::models::{
     HostRecord, HostRegistration, NewReservation, PurchaseBilling, PurchaseTerms, Quote,
     Reservation, Reserved, SubscriptionItem,
 };
+use crate::domain::size::ComputerSize;
 
 mod overcommit;
 pub use overcommit::{
@@ -498,11 +499,15 @@ pub trait Billing: Send + Sync + 'static {
     /// Whether this environment sells computers, before reserving capacity.
     fn sales_available(&self) -> bool;
 
-    /// The price of one computer at the team's billing interval.
-    fn quote(&self, team_id: Uuid) -> impl Future<Output = Result<Quote, BillingError>> + Send;
+    /// The price of one computer of `size` at the team's billing interval.
+    fn quote(
+        &self,
+        team_id: Uuid,
+        size: ComputerSize,
+    ) -> impl Future<Output = Result<Quote, BillingError>> + Send;
 
-    /// What buying one computer would cost the team, for
-    /// the buy dialog: its recurring price and what it would invoice now,
+    /// What buying one computer of each of `sizes` would cost the team, for
+    /// the buy dialog: each recurring price and what it would invoice now,
     /// the renewal date and the card, from ONE subscription read and ONE
     /// invoice preview (none when `billing` is comped: nothing is invoiced,
     /// so `due_today` is 0 and no card is named). `due_today` is net of the
@@ -511,16 +516,18 @@ pub trait Billing: Send + Sync + 'static {
     fn purchase_terms(
         &self,
         team_id: Uuid,
+        sizes: &[ComputerSize],
         billing: &PurchaseBilling,
     ) -> impl Future<Output = Result<PurchaseTerms, BillingError>> + Send;
 
-    /// The price to buy one computer at, from ONE read of the
+    /// The price to buy one computer of `size` at, from ONE read of the
     /// team's subscription: refuses a trialing team with
     /// [`BillingError::TeamOnTrial`] (computers are for paying teams) and
     /// fetches no price details, which a purchase does not need.
     fn purchase_price(
         &self,
         team_id: Uuid,
+        size: ComputerSize,
     ) -> impl Future<Output = Result<stripe::PriceId, BillingError>> + Send;
 
     /// Add the computer's own item at its saved `price_id`, plus

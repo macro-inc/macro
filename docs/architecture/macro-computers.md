@@ -64,7 +64,8 @@ Their isolation and threat model is in
   still holding capacity as well as the new one's (`image::sold_home_disk_gib`
   over `OvercommitRepo::held_disk_gib`).
   The price is Stripe config (`computer_billing`), not derived from
-  resources. `ComputerOffer.memoryGb`/`diskGb` carry GiB despite their wire names.
+  resources; pricing still looks it up by `size::ComputerSize`, always
+  `Standard`, which is in no computer API and leaves with computer charging. `ComputerOffer.memoryGb`/`diskGb` carry GiB despite their wire names.
 - Capacity is in units: `max(ceil(memory_gib / 8), ceil(vcpus / 4))`. Purchase
   reserves sold units on a host; starting checks awake units (`Context::host_has_room`).
 - A powered-on computer stays Running until the team turns it off (Stopped).
