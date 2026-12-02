@@ -16,6 +16,7 @@ import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import type { ScreenCapabilities } from '../context/screen-context';
 import { agentScreenContent } from '../core/route';
+import { createGuestClipboard } from '../primitives/guest-clipboard';
 import { createScreenInput } from '../primitives/screen-input';
 import { createScreenSession } from '../primitives/screen-session';
 import { createTakeOverPrompt } from '../primitives/take-over-prompt';
@@ -30,7 +31,8 @@ import type { AgentScreenModel } from '../views/shared/agent-screen-model';
  * draws a white guest desktop. `?view=desktop|phone|popout`,
  * `?state=watch|drive|other|reconnect|toomany|stopped|asleep` (see
  * `capabilities`),
- * `?width=<px>` for the desktop split, `?theme=dark`,
+ * `?width=<px>` for the desktop split, `?theme=dark`, `?secret` (a driver's copy
+ * brings nothing back, as when a vault secret is on the guest's clipboard),
  * `?activity=working|idle|long` for the agent's status line.
  */
 const params = new URLSearchParams(location.search);
@@ -156,8 +158,18 @@ const capabilities: ScreenCapabilities = {
         if (scenario === 'reconnect')
           setTimeout(() => handlers.onEnded('error'), 300);
       });
+      // Ctrl held in the guest: a C copies there, and (unless a vault secret
+      // is on its clipboard: `?secret`, which the harness drops) the guest's
+      // clipboard comes back.
+      let controlDown = false;
       return {
-        sendInput: () => {},
+        sendInput: (event) => {
+          if (event.kind !== 'key') return;
+          if (event.keysym === 0xffe3) controlDown = event.down;
+          if (event.keysym !== 0x63 || !event.down || !controlDown) return;
+          if (params.has('secret')) return;
+          setTimeout(() => handlers.onClipboard('Invoice #2041'), 150);
+        },
         // As the harness answers a Take over: this viewer drives.
         takeOver: () =>
           setTimeout(() =>
@@ -214,12 +226,14 @@ if (scenario === 'telemetry') {
 }
 
 function Viewer(props: { phone: boolean }) {
+  const guestClipboard = createGuestClipboard();
   const session = createScreenSession({
     harnessId: 'harness-1',
     canDrive: () => true,
     accessKnown: () => true,
     transport: () => 'vnc',
     capabilities: scenario === 'telemetry' ? realVnc : capabilities,
+    onGuestClipboard: (text) => guestClipboard.received(text),
   });
   const takeOverPrompt = createTakeOverPrompt({
     offers: session.offersTakeOver,
@@ -234,6 +248,7 @@ function Viewer(props: { phone: boolean }) {
     send: (event) => session.sendInput(event),
     onHandBackHold: () => session.handBack(null),
     isMac: false,
+    onCopy: () => guestClipboard.copied(),
     offersTakeOver: session.offersTakeOver,
     onWatcherInput: () => takeOverPrompt.request(),
   });

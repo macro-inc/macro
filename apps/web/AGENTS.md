@@ -549,8 +549,8 @@ Discussion link scrolling has a backend-free browser regression:
 Adding an agent teammate from Team → Members (its Invite Agent button,
 behind `enable-agent-teammates`; members see only Invite Human): the dialog waiting until the agent is
 online, the fixed Add agent label and live price beside Cancel with a long
-name, falling back to the row after five seconds, a declined card and a size
-with no room in place, its row's Setting up step and failed Retry, the ready and failed notifications (Message, Connect Claude plan for
+name, falling back to the row after five seconds, a declined card and no room
+in place, its row's Setting up step and failed Retry, the ready and failed notifications (Message, Connect Claude plan for
 admins only, Retry), Connect Claude plan's one-screen sign-in with its
 expired, rejected and unreachable states, its row's Claude sign-in and switch
 back to credits, the DM status banner, and its removal have a backend-free
@@ -1213,7 +1213,10 @@ once, which records the account if the flow made one.
   afterwards and would flash the rows back. A failed write, a thread the
   server refused, Undo and Restore show the rows again at once. Undo also
   predicts each thread back as it was: the Trash reads the fields its answer
-  replaces (`EmailTrashRestoreFields`) from the cache before it is sent
+  replaces (`EmailTrashRestoreFields`) from the cache before it is sent,
+  and predicts them less what the Mail projection reads as a sort cleared (an
+  empty inbox time, a capsule without an outbound time), which would leave the
+  thread's Mail facts unknown so it lists only while a server page does
   (giving up after 250 ms), and the restore sends them as its optimistic
   answer. The restore waits only until the Trash is in the cache's queue
   (`onEnqueued`), never for its answer; without the queue it waits for the
@@ -2330,11 +2333,11 @@ Focused tests: `bun run test src/features/settings/computers`.
 
 Buy (one dialog with no steps: waiting until the computer is up, then its
 agent's Ready and Chat with it;
-a declined card and a size with no room in place) and the guided variant (the
+a declined card and no room in place) and the guided variant (the
 Buy computer → Configure agent → Bring your AI → Create agent dialog, opened
 with `?after=guided` in the fixture) have a backend-free browser regression that mounts the real section
 over the real computers client and answers `/auth/team/computers/*` from
-Playwright, covering the size skeleton, every step, each offers failure (422,
+Playwright, covering the offer skeleton, every step, each offer failure (422,
 403, 502, 503, dropped connection, timeout), and the two endings (Chat with <agent> into
 the agent's DM, Add another agent into the real create form with the computer
 chosen), and the setup notices (close

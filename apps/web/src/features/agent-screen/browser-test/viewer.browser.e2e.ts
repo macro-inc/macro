@@ -125,6 +125,37 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByRole('status')).toHaveText('Live');
     });
 
+    test('driving: Ctrl+C copies out of the computer onto this one', async ({
+      page,
+      context,
+    }) => {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      for (const secret of [false, true]) {
+        await open(
+          page,
+          `state=drive&theme=${theme}${secret ? '&secret' : ''}`
+        );
+        await page.evaluate(() => navigator.clipboard.writeText('before'));
+        const keyboard = page.getByRole('textbox', {
+          name: 'Keyboard for Eve’s desktop',
+        });
+        await keyboard.focus();
+        await page.keyboard.press('Control+c');
+        // The stand-in guest answers in 150 ms; the copy waits up to 2 s.
+        await expect
+          .poll(() => page.evaluate(() => navigator.clipboard.readText()), {
+            timeout: 3000,
+          })
+          .toBe(secret ? 'before' : 'Invoice #2041');
+        if (secret) {
+          await page.waitForTimeout(2200);
+          expect(
+            await page.evaluate(() => navigator.clipboard.readText())
+          ).toBe('before');
+        }
+      }
+    });
+
     test('driving in a narrow split keeps the pill on one line', async ({
       page,
     }) => {

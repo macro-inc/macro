@@ -20,29 +20,26 @@ afterEach(() => {
   Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
 });
 
-it('shows the first letter of the name as the picture, and adds the agent with that name and size', () => {
+it('shows the first letter of the name as the picture, and adds the agent with that name', () => {
   const onSubmit = vi.fn();
   const noop = () => {};
   const view = render(() => (
     <InviteAgentForm
-      offers={[
-        {
-          size: 'standard',
-          vcpus: 4,
-          memoryGb: 8,
-          diskGb: 100,
-          soldOut: false,
-          quote: {
-            size: 'standard',
-            amount: 4000,
-            currency: 'usd',
-            interval: 'month',
-            priceId: 'price_standard',
-          },
+      offer={{
+        vcpus: 4,
+        memoryGb: 8,
+        diskGb: 100,
+        soldOut: false,
+        quote: {
+          amount: 4000,
+          currency: 'usd',
+          interval: 'month',
+          priceId: 'price_computer',
         },
-      ]}
-      offersFailed={false}
-      onRetryOffers={noop}
+      }}
+      offerUpdatedAt={1}
+      offerFailed={false}
+      onRetryOffer={noop}
       state={{ kind: 'editing' }}
       purchaseKey="example"
       onCancel={noop}
@@ -58,6 +55,10 @@ it('shows the first letter of the name as the picture, and adds the agent with t
   // A new invite starts named Macronaught, which the admin can keep or change.
   expect((name as HTMLInputElement).value).toBe('Macronaught');
   expect(picture()).toBe('M');
+  // The one computer, with its specs and price.
+  expect(
+    screen.getByText('4 vCPU · 8 GB · 100 GB · $40.00/month')
+  ).toBeTruthy();
   // What Add charges for is said before anything is bought, in one line.
   expect(
     screen.getByText(
@@ -84,17 +85,13 @@ it('shows the first letter of the name as the picture, and adds the agent with t
   fireEvent.click(
     screen.getByRole('button', { name: 'Add agent · $40.00/month' })
   );
-  expect(onSubmit).toHaveBeenCalledWith(
-    {
-      name: '小明',
-      jobDescription: '',
-      personality: '',
-      size: 'standard',
-      avatarUrl: null,
-      purchaseKey: 'example',
-    },
-    'standard'
-  );
+  expect(onSubmit).toHaveBeenCalledWith({
+    name: '小明',
+    jobDescription: '',
+    personality: '',
+    avatarUrl: null,
+    purchaseKey: 'example',
+  });
 });
 
 it('adds Macronaught when the name is left as it starts', () => {
@@ -102,24 +99,21 @@ it('adds Macronaught when the name is left as it starts', () => {
   const noop = () => {};
   render(() => (
     <InviteAgentForm
-      offers={[
-        {
-          size: 'standard',
-          vcpus: 4,
-          memoryGb: 8,
-          diskGb: 100,
-          soldOut: false,
-          quote: {
-            size: 'standard',
-            amount: 4000,
-            currency: 'usd',
-            interval: 'month',
-            priceId: 'price_standard',
-          },
+      offer={{
+        vcpus: 4,
+        memoryGb: 8,
+        diskGb: 100,
+        soldOut: false,
+        quote: {
+          amount: 4000,
+          currency: 'usd',
+          interval: 'month',
+          priceId: 'price_computer',
         },
-      ]}
-      offersFailed={false}
-      onRetryOffers={noop}
+      }}
+      offerUpdatedAt={1}
+      offerFailed={false}
+      onRetryOffer={noop}
       state={{ kind: 'editing' }}
       purchaseKey="example"
       onCancel={noop}
@@ -132,41 +126,34 @@ it('adds Macronaught when the name is left as it starts', () => {
   fireEvent.click(
     screen.getByRole('button', { name: 'Add agent · $40.00/month' })
   );
-  expect(onSubmit).toHaveBeenCalledWith(
-    {
-      name: 'Macronaught',
-      jobDescription: '',
-      personality: '',
-      size: 'standard',
-      avatarUrl: null,
-      purchaseKey: 'example',
-    },
-    'standard'
-  );
+  expect(onSubmit).toHaveBeenCalledWith({
+    name: 'Macronaught',
+    jobDescription: '',
+    personality: '',
+    avatarUrl: null,
+    purchaseKey: 'example',
+  });
 });
 
 it('starts from the name a retry passes in, such as after Update card', () => {
   const noop = () => {};
   const view = render(() => (
     <InviteAgentForm
-      offers={[
-        {
-          size: 'standard',
-          vcpus: 4,
-          memoryGb: 8,
-          diskGb: 100,
-          soldOut: false,
-          quote: {
-            size: 'standard',
-            amount: 4000,
-            currency: 'usd',
-            interval: 'month',
-            priceId: 'price_standard',
-          },
+      offer={{
+        vcpus: 4,
+        memoryGb: 8,
+        diskGb: 100,
+        soldOut: false,
+        quote: {
+          amount: 4000,
+          currency: 'usd',
+          interval: 'month',
+          priceId: 'price_computer',
         },
-      ]}
-      offersFailed={false}
-      onRetryOffers={noop}
+      }}
+      offerUpdatedAt={1}
+      offerFailed={false}
+      onRetryOffer={noop}
       state={{ kind: 'editing' }}
       purchaseKey="example"
       initialName="Émile Zola"
@@ -190,24 +177,21 @@ it('marks the name instead of adding when it is cleared', () => {
   const noop = () => {};
   render(() => (
     <InviteAgentForm
-      offers={[
-        {
-          size: 'standard',
-          vcpus: 4,
-          memoryGb: 8,
-          diskGb: 100,
-          soldOut: false,
-          quote: {
-            size: 'standard',
-            amount: 4000,
-            currency: 'usd',
-            interval: 'month',
-            priceId: 'price_standard',
-          },
+      offer={{
+        vcpus: 4,
+        memoryGb: 8,
+        diskGb: 100,
+        soldOut: false,
+        quote: {
+          amount: 4000,
+          currency: 'usd',
+          interval: 'month',
+          priceId: 'price_computer',
         },
-      ]}
-      offersFailed={false}
-      onRetryOffers={noop}
+      }}
+      offerUpdatedAt={1}
+      offerFailed={false}
+      onRetryOffer={noop}
       state={{ kind: 'editing' }}
       purchaseKey="example"
       onCancel={noop}
@@ -228,31 +212,28 @@ it('marks the name instead of adding when it is cleared', () => {
   expect(document.activeElement).toBe(name);
 });
 
-it('says every size is sold out when Add is pressed with none for sale', () => {
+it('says computers are sold out when Add is pressed with none for sale', () => {
   const scrolled = vi.fn();
   Element.prototype.scrollIntoView = scrolled;
   const onSubmit = vi.fn();
   const noop = () => {};
   render(() => (
     <InviteAgentForm
-      offers={[
-        {
-          size: 'standard',
-          vcpus: 4,
-          memoryGb: 8,
-          diskGb: 100,
-          soldOut: true,
-          quote: {
-            size: 'standard',
-            amount: 4000,
-            currency: 'usd',
-            interval: 'month',
-            priceId: 'price_standard',
-          },
+      offer={{
+        vcpus: 4,
+        memoryGb: 8,
+        diskGb: 100,
+        soldOut: true,
+        quote: {
+          amount: 4000,
+          currency: 'usd',
+          interval: 'month',
+          priceId: 'price_computer',
         },
-      ]}
-      offersFailed={false}
-      onRetryOffers={noop}
+      }}
+      offerUpdatedAt={1}
+      offerFailed={false}
+      onRetryOffer={noop}
       state={{ kind: 'editing' }}
       purchaseKey="example"
       onCancel={noop}
@@ -266,15 +247,11 @@ it('says every size is sold out when Add is pressed with none for sale', () => {
     target: { value: 'Ada' },
   });
   expect(
-    screen.queryByText(
-      'Every computer size is sold out right now. Try again later.'
-    )
+    screen.queryByText('Computers are sold out right now. Try again later.')
   ).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
   expect(
-    screen.getByText(
-      'Every computer size is sold out right now. Try again later.'
-    )
+    screen.getByText('Computers are sold out right now. Try again later.')
   ).toBeTruthy();
   expect(scrolled).toHaveBeenCalled();
   expect(onSubmit).not.toHaveBeenCalled();
@@ -285,28 +262,25 @@ it('shows the live price alongside the fixed label when a quote is paid', () => 
   const [amount, setAmount] = createSignal<number>();
   render(() => (
     <InviteAgentForm
-      offers={
+      offer={
         amount() === undefined
           ? undefined
-          : [
-              {
-                size: 'standard',
-                vcpus: 4,
-                memoryGb: 8,
-                diskGb: 100,
-                soldOut: false,
-                quote: {
-                  size: 'standard',
-                  amount: amount() ?? 0,
-                  currency: 'usd',
-                  interval: 'month',
-                  priceId: 'price_standard',
-                },
+          : {
+              vcpus: 4,
+              memoryGb: 8,
+              diskGb: 100,
+              soldOut: false,
+              quote: {
+                amount: amount() ?? 0,
+                currency: 'usd',
+                interval: 'month',
+                priceId: 'price_computer',
               },
-            ]
+            }
       }
-      offersFailed={false}
-      onRetryOffers={noop}
+      offerUpdatedAt={1}
+      offerFailed={false}
+      onRetryOffer={noop}
       state={{ kind: 'editing' }}
       purchaseKey="example"
       onCancel={noop}
@@ -331,4 +305,63 @@ it('shows the live price alongside the fixed label when a quote is paid', () => 
   setAmount(0);
   expect(add.textContent).toBe('Add agent');
   expect(name).toHaveProperty('value', longName);
+});
+
+it('reads a computer with no room as sold out until the offer is read again', () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  const noop = () => {};
+  const [state, setState] = createSignal<
+    { kind: 'editing' } | { kind: 'no_room'; at: number }
+  >({ kind: 'editing' });
+  const [offerUpdatedAt, setOfferUpdatedAt] = createSignal(1);
+  render(() => (
+    <InviteAgentForm
+      offer={{
+        vcpus: 4,
+        memoryGb: 8,
+        diskGb: 100,
+        soldOut: false,
+        quote: {
+          amount: 4000,
+          currency: 'usd',
+          interval: 'month',
+          priceId: 'price_computer',
+        },
+      }}
+      offerUpdatedAt={offerUpdatedAt()}
+      offerFailed={false}
+      onRetryOffer={noop}
+      state={state()}
+      purchaseKey="example"
+      onCancel={noop}
+      onSubmit={noop}
+      onRetryStart={noop}
+      onEdit={noop}
+      onBilling={noop}
+    />
+  ));
+
+  setState({ kind: 'no_room', at: 1_000 });
+  expect(screen.getByText('4 vCPU · 8 GB · 100 GB · Sold out')).toBeTruthy();
+  expect(
+    screen.getByText(
+      'No room for a computer right now. Nothing was charged. Try again later.'
+    )
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Add agent' })).toBeTruthy();
+
+  // An offer read that answered before the refusal says nothing new.
+  setOfferUpdatedAt(999);
+  expect(screen.getByText('4 vCPU · 8 GB · 100 GB · Sold out')).toBeTruthy();
+
+  // A read answered from the refusal's own millisecond on started after the
+  // server refused, and it says there is room again.
+  setOfferUpdatedAt(1_000);
+  expect(
+    screen.getByText('4 vCPU · 8 GB · 100 GB · $40.00/month')
+  ).toBeTruthy();
+  expect(screen.queryByText(/No room for a computer/)).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Add agent · $40.00/month' })
+  ).toBeTruthy();
 });

@@ -24,21 +24,6 @@ export const refreshMs = 15_000;
 /** How often the idle line is looked at again: what is next moves on with the clock. */
 export const idleRefreshMs = 60_000;
 
-/** The model and its limits: one short line, no thinking. */
-export const statusModel = 'claude-haiku-4-5-20251001';
-export const maxTokens = 40;
-/** Claude Haiku 4.5's price per million tokens, in USD. */
-const inputUsdPerMillion = 1;
-const outputUsdPerMillion = 5;
-
-export const costUsd = (usage: {
-  readonly inputTokens: number;
-  readonly outputTokens: number;
-}): number =>
-  (usage.inputTokens * inputUsdPerMillion +
-    usage.outputTokens * outputUsdPerMillion) /
-  1_000_000;
-
 /** The model's system prompt. */
 export const statusSystem = fill(systemText);
 
