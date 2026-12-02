@@ -1846,7 +1846,7 @@ supported edits and retry behavior.
 
 Mention `@Macro` in any channel message to open an **agent session** — a
 dedicated transcript at `/app/agent/<uuid>` whose replies also stream back into the thread.
-`@cursor` opens a session. Macro Coding Agent (`@coder`) is unavailable in mention
+`@build` (Grok Build; `@cursor` still works) opens a session. Macro Coding Agent (`@coder`) is unavailable in mention
 suggestions. There is only ever one Macro entry in the mention menu.
 
 ## Agent sessions
