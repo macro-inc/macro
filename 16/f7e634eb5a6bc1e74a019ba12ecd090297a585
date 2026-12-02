@@ -1,0 +1,47 @@
+services/authentication_service/src/api/cursor_api_key/get_cursor_api_key.rs
+  s_541f504a62fbac::t_2ab1cdc9017ad8 7
+crates/agent_harness/src/domain/error.rs
+  s_541f504a62fbac::t_a82f9391e7c028 33
+crates/agent_harness/src/inbound/model_load.rs
+  s_541f504a62fbac::t_807087a406c11d 221
+  s_541f504a62fbac::t_f1c39a62ad5ac0 42
+crates/agent_harness/src/domain/model.rs
+  s_541f504a62fbac::t_3e72b57f01f751 821-822
+services/authentication_service/src/api/cursor_api_key/put_cursor_default_model.rs
+  s_541f504a62fbac::t_2ab1cdc9017ad8 15,24,28,32
+crates/agent_harness/src/outbound/channel_announcer.rs
+  s_541f504a62fbac::t_a82f9391e7c028 247
+crates/cursor_cloud_agents/src/api.rs
+  s_541f504a62fbac::t_accef670001b0f 178
+services/authentication_service/src/api/cursor_api_key.rs
+  s_541f504a62fbac::t_2ab1cdc9017ad8 25,37,51,66,73,75
+crates/agent_session/src/inbound/axum_router.rs
+  s_541f504a62fbac::t_f1c39a62ad5ac0 1906,1927,1957,1960
+services/authentication_service/src/api/cursor_api_key/delete_cursor_api_key.rs
+  s_541f504a62fbac::t_2ab1cdc9017ad8 7,9-10
+services/authentication_service/src/api/cursor_api_key/put_cursor_api_key.rs
+  s_541f504a62fbac::t_2ab1cdc9017ad8 16,20,24
+crates/agent_session/src/inbound/coding_agents.rs
+  s_541f504a62fbac::t_f1c39a62ad5ac0 95,175
+services/authentication_service/src/api/cursor_api_key/list_cursor_models.rs
+  s_541f504a62fbac::t_2ab1cdc9017ad8 14-15,32,36,39-40
+crates/agent_harness/src/inbound/capability_discovery.rs
+  s_541f504a62fbac::t_807087a406c11d 231
+  s_541f504a62fbac::t_f1c39a62ad5ac0 44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "16f7e634eb5a6bc1e74a019ba12ecd090297a585",
+  "prompts": {},
+  "sessions": {
+    "s_541f504a62fbac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aede6b6d-dc18-4fb6-a5cd-276df1098b7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
