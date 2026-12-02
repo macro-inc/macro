@@ -20,7 +20,7 @@ requests (`/{agent_user_id}.git/...`, id percent-encoded) go through
 `AgentGitService::serve_git`, which authorizes, enforces limits, and hands the
 request to `git http-backend` (CGI, both bodies streamed).
 
-`build.rs` recursively embeds every file under the template, watching
+`core/build.rs` recursively embeds every file under the template, watching
 directories so additions and removals rebuild it, and skips what only the
 monorepo checkout has (`node_modules`, `.scripts*`, `.worktrees`, the
 workspace `biome.jsonc`); symlinks (`CLAUDE.md`) are embedded as their
@@ -33,8 +33,8 @@ image places in `node_modules`.
 
 ## Start here
 
-- `src/domain/service.rs`: every access and limit decision.
-- `src/outbound/git_http_backend.rs`: the CGI bridge.
+- `core/src/service.rs`: every access and limit decision.
+- `outbound/src/git_http_backend.rs`: the CGI bridge.
 
 ## Scope
 

@@ -13,11 +13,11 @@ use crate::testing::{
 use agent_fold_core::fold::fold;
 use agent_fold_core::service::FoldedMessageService;
 use agent_fold_core::testing::{TURN, parse_log_as, test_session};
-use agent_runtime_protocol::domain::ports::{
+use agent_runtime_protocol_core::ports::{
     Transport, TransportError, TransportReceiver, TransportSender,
 };
-use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
-use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToServerMessage};
+use agent_runtime_protocol_core::schema::v0::ToRuntimeMessage;
+use agent_runtime_protocol_core::schema::v0::{AcpMessage, ToServerMessage};
 use entity_access_core::models::{EntityAccessReceipt, EntityType, OwnerAccessLevel};
 use macro_uuid::Uuid;
 use std::sync::{Arc, Mutex};
@@ -964,7 +964,7 @@ impl AgentSessionLogRepo for BlockingPromptLogs {
     async fn list_action_history(
         &self,
         agent_session_id: AgentSessionId,
-        action: agent_runtime_protocol::domain::action::AgentActionId,
+        action: agent_runtime_protocol_core::action::AgentActionId,
     ) -> Result<Vec<StoredAgentSessionLog>> {
         self.repo
             .list_action_history(agent_session_id, action)
@@ -1554,7 +1554,7 @@ fn any_event(session: AgentSessionId) -> AgentSessionLog {
         agent_session_id: session,
         user_id: None,
         content: Message::ToServer(ToServerMessage::Event {
-            event: agent_runtime_protocol::domain::schema::v0::SystemEvent::AcpReady,
+            event: agent_runtime_protocol_core::schema::v0::SystemEvent::AcpReady,
         }),
         logged_at: None,
     }
@@ -1658,14 +1658,14 @@ async fn a_recorded_frame_is_stored_and_published_at_once() {
         Arc::new(NoopLifecyclePublisher),
         ReplicaId::mint(),
     );
-    let notice = agent_runtime_protocol::domain::tool_approval::ToolApprovalNotice {
+    let notice = agent_runtime_protocol_core::tool_approval::ToolApprovalNotice {
         approval_id: "a1".to_owned(),
         server_slug: "macro".to_owned(),
         server_name: "Macro".to_owned(),
         tool_name: "WebSearch".to_owned(),
         arguments: serde_json::json!({}),
         requested_by: None,
-        status: agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Pending,
+        status: agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Pending,
         resolved_by: None,
         remembered: false,
     };
@@ -1711,7 +1711,7 @@ async fn an_unprojected_frame_is_stored_and_published_without_a_session_update()
         Arc::new(NoopLifecyclePublisher),
         ReplicaId::mint(),
     );
-    let update = agent_runtime_protocol::domain::review::ReviewUpdatedNotification {
+    let update = agent_runtime_protocol_core::review::ReviewUpdatedNotification {
         review_id: Uuid::from_u128(0xA),
         revision: 4,
     };
@@ -2641,7 +2641,7 @@ mod fold_signals {
     use crate::ports::AgentSessionLogWriter as _;
     use agent_fold_core::model::{StopReason as FoldStop, TurnSignal};
     use agent_fold_core::testing::parse_log_as;
-    use agent_runtime_protocol::domain::schema::v0::SystemEvent;
+    use agent_runtime_protocol_core::schema::v0::SystemEvent;
 
     #[tokio::test]
     async fn appending_a_turn_signals_its_end_once_with_its_last_text() {

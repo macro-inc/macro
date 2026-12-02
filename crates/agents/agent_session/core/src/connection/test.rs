@@ -8,9 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use super::*;
-use agent_runtime_protocol::domain::channel::Channel;
-use agent_runtime_protocol::domain::schema::v0::ModelProbeResult;
-use agent_runtime_protocol::domain::schema::v0::SystemEvent;
+use agent_runtime_protocol_core::channel::Channel;
+use agent_runtime_protocol_core::schema::v0::ModelProbeResult;
+use agent_runtime_protocol_core::schema::v0::SystemEvent;
 
 const OTHER: AgentSessionId = AgentSessionId::TEST_B;
 

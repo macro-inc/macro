@@ -1,6 +1,6 @@
 //! Durable system-event production and leased delivery contracts.
 use super::{error::Result, model::AgentSessionId};
-use agent_runtime_protocol::domain::{
+use agent_runtime_protocol_core::{
     action::AgentActionId,
     notification::{Notification, NotificationEvent},
 };

@@ -2,7 +2,7 @@
 
 use crate::model::{Author, Control, ControlOutcome, FoldedMessage, MessagePart, TurnId};
 use agent_client_protocol::schema::v1::RequestId;
-use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol_core::action::AgentActionId;
 use macro_user_id::user_id::MacroUserIdStr;
 use non_empty::NonEmpty;
 

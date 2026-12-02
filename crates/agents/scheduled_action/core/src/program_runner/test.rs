@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use bots::domain::models::AgentMcpServer;
+use bots_core::models::AgentMcpServer;
 use chrono::{TimeZone, Utc};
 use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use entity_kind::EntityType;

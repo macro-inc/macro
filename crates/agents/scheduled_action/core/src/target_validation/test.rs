@@ -214,7 +214,7 @@ async fn hands_the_routine_apps_to_the_session_check() {
         .unwrap();
     assert_eq!(
         sessions.validations.lock().unwrap()[0].mcp_servers,
-        vec![bots::domain::models::AgentMcpServer {
+        vec![bots_core::models::AgentMcpServer {
             app_slug: "linear".into(),
             server_name: "Linear".into(),
         }]
@@ -363,7 +363,7 @@ async fn a_program_hands_its_apps_to_its_agent_and_an_update_must_restate_them()
         .unwrap();
     assert_eq!(
         sessions.validations.lock().unwrap()[0].mcp_servers,
-        vec![bots::domain::models::AgentMcpServer {
+        vec![bots_core::models::AgentMcpServer {
             app_slug: "linear".into(),
             server_name: "Linear".into(),
         }]

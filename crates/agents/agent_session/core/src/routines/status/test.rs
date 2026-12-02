@@ -123,8 +123,8 @@ fn unrelated_turns_and_connection_state_are_not_completion() {
         RoutineActionStatus::Pending(RoutinePendingReason::Running)
     );
     for event in [
-        agent_runtime_protocol::domain::schema::v0::SystemEvent::AcpReady,
-        agent_runtime_protocol::domain::schema::v0::SystemEvent::Unknown("booted".into()),
+        agent_runtime_protocol_core::schema::v0::SystemEvent::AcpReady,
+        agent_runtime_protocol_core::schema::v0::SystemEvent::Unknown("booted".into()),
     ] {
         assert_eq!(
             action_status(vec![], initial, &SessionStatus::Event(event)),

@@ -18,12 +18,12 @@ stacks. Process isolation belongs to
 ## Start here
 
 - `SKILL.md`: the agent-facing TypeScript contract and examples. Every
-  whole-program example here, in `src/inbound/toolset/guides/` and in SDK
+  whole-program example here, in `inbound/src/toolset/guides/` and in SDK
   `@agent` guides and the compose-routines skill is fenced `typescript` and
   must type-check (`every_documented_example_type_checks`, which CI runs with
   the Deno tests). The suggestions brief's programs are checked by the
   harness's `suggestions_brief_programs_type_check`.
-- `src/domain/service.rs`: execution admission, identity and persistence; tool
+- `core/src/service.rs`: execution admission, identity and persistence; tool
   receipts include observed SDK activity for inline conversation snapshots.
   Session and user runs type-check the program (`check_program`) before
   credentials are issued, so a program with type errors never asks the owner
@@ -34,13 +34,13 @@ stacks. Process isolation belongs to
   into a top-level `modelMedia`, which `agent::tool_media` turns into image
   blocks as it does for `RenderCanvas`. The harness adapter is
   `agent_harness_service/src/code_mode/images.rs`.
-- `src/domain/user.rs`: `UserCodeMode`, runs as an authenticated user with no
+- `core/src/user.rs`: `UserCodeMode`, runs as an authenticated user with no
   session, journal or reviews; shares outcome validation with the session path.
-- `src/domain/reviews.rs`: review revisions, claims and outcomes. Normalize
+- `core/src/reviews.rs`: review revisions, claims and outcomes. Normalize
   pending import dependency defaults before saves and refreshed reads; only
   successfully saved exclusions establish per-dependency review scope. Never
   infer inclusion from an older draft's missing exclusion id.
-  `src/domain/reviews/drafts.rs` holds the typed drafts and results: items
+  `core/src/reviews/drafts.rs` holds the typed drafts and results: items
   keyed by kind, reusing `SendEmail`, `CreateCalendarEvent` and their
   responses, and the import plan selection. Decoding is the only validation
   (`decode`, location-only errors); value constraints are nutype newtypes.
@@ -55,13 +55,13 @@ stacks. Process isolation belongs to
   An import review only starts its write: its `review.decided` is quiet, and
   its `review.settled` comes from the import when the write ends; only an
   import that could not start settles here.
-- `src/domain/reviews/views.rs`: a view is a review with nothing saved.
+- `core/src/reviews/views.rs`: a view is a review with nothing saved.
   `POST /agent-sessions/{id}/views` (`execution.views.present`) shares the
   review's authorization, decodes the view with `dynamic_ui::decode_view`,
   and streams it as a completed `PresentView` call (`view_<id>`) through
   `ReviewActions::present_view`. There is no `PresentView` tool: ExecuteCode's
   description carries the view schema and when to present one.
-- `src/domain/connected_apps.rs`: a running execution's connected apps
+- `core/src/connected_apps.rs`: a running execution's connected apps
   (`macro.connectedApps`). `GET|POST /agent-sessions/{id}/code-executions/{execution}/connected-apps…`
   admits only a running execution of the session's current turn, called by
   the account that execution was approved to act as; the harness adapter
@@ -76,7 +76,7 @@ stacks. Process isolation belongs to
   `CodeModeError::ConnectedAppRateLimited` (HTTP 429 with `Retry-After`) is
   a call egress's budget (`agent_egress::outbound::budgeted_mcp`) could not
   get through; it did not run.
-- `src/domain/ui_commands.rs`: a running execution's `macro.ui.open`.
+- `core/src/ui_commands.rs`: a running execution's `macro.ui.open`.
   `POST /agent-sessions/{id}/ui-commands` admits the same way connected apps
   do, then sends only for a turn a person prompted from an app tab
   (`TurnPrompter.client`); system turns, routines, triggers, channel
@@ -93,7 +93,7 @@ stacks. Process isolation belongs to
   harness adapters (`agent_harness_service/src/code_mode/ui_commands.rs`) send a
   `ui_command` frame to `user/{prompter}` through the connection gateway. No acknowledgement yet: `sent` is the
   gateway receipt.
-- `src/domain/documentation.rs`: the build-time SDK catalog (per entity a
+- `core/src/documentation.rs`: the build-time SDK catalog (per entity a
   `@routing` description, an `@agent` guide and an index; a reference per
   symbol). Jev ranks entities on their descriptions against the latest and
   previous user message (`cognition::domain::RoutingRequest`), in parallel calls of 32
@@ -109,7 +109,7 @@ stacks. Process isolation belongs to
   (`compose_routines::DIRECT`). No byte budget counts the skill, so it never
   takes another entity's place. `mcp_guides` and `entity_guide` (no attached skill) serve
   hosts that carry areas whole. All of it is generated from the SDK; edit the TSDoc.
-- `src/inbound/toolset.rs`: `toolset()` for sessions, `user_toolset()` for the
+- `inbound/src/toolset.rs`: `toolset()` for sessions, `user_toolset()` for the
   public MCP. Tool texts are composed: host-specific parts in `toolset/session/`
   and `toolset/user/`, guidance both share in `toolset/shared/`. Edit shared
   guidance once, there.

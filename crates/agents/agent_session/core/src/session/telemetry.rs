@@ -48,9 +48,9 @@ use agent_client_protocol::schema::v1::{
 use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage, RawJsonRpcParams};
 use agent_fold_core::harness::{ToolFrame, tool_name};
 use agent_fold_core::model::{Harness, ToolName, ToolStatus};
-use agent_runtime_protocol::domain::action::{MODEL_CONFIG_ID, withholds_content};
-use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
-use agent_runtime_protocol::domain::turn::failure_message;
+use agent_runtime_protocol_core::action::{MODEL_CONFIG_ID, withholds_content};
+use agent_runtime_protocol_core::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
+use agent_runtime_protocol_core::turn::failure_message;
 use genai_telemetry::messages::{self, MediaSource};
 use genai_telemetry::{
     ContentPolicy, GenAiSpanExt as _, attr, bound_messages, bound_tool_definitions,

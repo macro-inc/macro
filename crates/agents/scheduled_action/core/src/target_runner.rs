@@ -2,7 +2,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol_core::action::AgentActionId;
 use agent_session_core::{
     model::{AgentSessionId, SessionSource},
     routines::{
@@ -12,7 +12,7 @@ use agent_session_core::{
 };
 use anyhow::{Context, Result};
 use bot_id::BotId;
-use bots::domain::models::AgentMcpServer;
+use bots_core::models::AgentMcpServer;
 use macro_user_id::user_id::MacroUserIdStr;
 use routine_program::AgentStep;
 use trigger_context::{TriggerContext, TriggerOrigin};

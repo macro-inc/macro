@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub use agent_credentials::{AgentApiKey, RepoToken};
-pub use agent_git::domain::voice::VoiceModel;
+pub use agent_git_core::voice::VoiceModel;
 pub use harness_id::HarnessId;
 pub use hosted_runtimes_core::ids::ComputerId;
 pub use hosted_runtimes_core::models::PurchaseKey;

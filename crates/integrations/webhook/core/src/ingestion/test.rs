@@ -1468,9 +1468,8 @@ async fn entity_access_internal_error_is_not_transient() {
     assert!(!error.is_transient());
 }
 
-fn agent_trigger_new_event() -> Event<agent_trigger::domain::broker_events::AgentTriggerTopicEvent>
-{
-    use agent_trigger::domain::broker_events::{
+fn agent_trigger_new_event() -> Event<agent_trigger_core::broker_events::AgentTriggerTopicEvent> {
+    use agent_trigger_core::broker_events::{
         AgentBotMentionedEvent, AgentTriggerTopicEvent, NewAgentSessionEvent,
     };
 
@@ -1495,8 +1494,8 @@ fn agent_trigger_new_event() -> Event<agent_trigger::domain::broker_events::Agen
 }
 
 fn agent_trigger_requested_event()
--> Event<agent_trigger::domain::broker_events::AgentTriggerTopicEvent> {
-    use agent_trigger::domain::broker_events::{
+-> Event<agent_trigger_core::broker_events::AgentTriggerTopicEvent> {
+    use agent_trigger_core::broker_events::{
         AgentSessionRequestedEvent, AgentTriggerTopicEvent, NewAgentSessionEvent,
     };
 
@@ -1515,9 +1514,9 @@ fn agent_trigger_requested_event()
     ))
 }
 
-fn agent_trigger_document_event()
--> Event<agent_trigger::domain::broker_events::AgentTriggerTopicEvent> {
-    use agent_trigger::domain::broker_events::{
+fn agent_trigger_document_event() -> Event<agent_trigger_core::broker_events::AgentTriggerTopicEvent>
+{
+    use agent_trigger_core::broker_events::{
         AgentMentionedEvent, AgentTriggerTopicEvent, NewAgentSessionEvent,
     };
 
@@ -1541,9 +1540,9 @@ fn agent_trigger_document_event()
     ))
 }
 
-fn agent_trigger_existing_event()
--> Event<agent_trigger::domain::broker_events::AgentTriggerTopicEvent> {
-    use agent_trigger::domain::broker_events::{
+fn agent_trigger_existing_event() -> Event<agent_trigger_core::broker_events::AgentTriggerTopicEvent>
+{
+    use agent_trigger_core::broker_events::{
         AgentTriggerTopicEvent, ChannelEventMetadata, ExistingAgentSessionEvent,
     };
 
@@ -1551,7 +1550,7 @@ fn agent_trigger_existing_event()
         ExistingAgentSessionEvent::Channel(ChannelEventMetadata {
             bot_id: bot_id::BotId::new_from_uuid(uuid::Uuid::from_u128(0xB07)),
             session_id: agent_session_core::model::AgentSessionId::TEST_A,
-            kind: agent_trigger::domain::broker_events::ThreadMessageKind::MentionThread,
+            kind: agent_trigger_core::broker_events::ThreadMessageKind::MentionThread,
             message: ChannelMessagePostedMetadata {
                 channel_id: uuid::Uuid::from_u128(1),
                 message_id: uuid::Uuid::from_u128(2),
@@ -1591,7 +1590,7 @@ async fn a_document_trigger_is_gated_by_its_document() {
 }
 
 fn agent_trigger_task_assignment_event() -> Event<AgentTriggerTopicEvent> {
-    use agent_trigger::domain::broker_events::{AgentAssignedToTaskEvent, NewAgentSessionEvent};
+    use agent_trigger_core::broker_events::{AgentAssignedToTaskEvent, NewAgentSessionEvent};
 
     Event::new(AgentTriggerTopicEvent::New(
         NewAgentSessionEvent::AssignedToTask(AgentAssignedToTaskEvent {

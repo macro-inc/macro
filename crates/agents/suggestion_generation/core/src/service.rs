@@ -22,7 +22,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol_core::action::AgentActionId;
 use agent_session_core::model::{AgentSessionId, SessionBilling, SessionSource, SessionVisibility};
 use agent_session_core::routines::{
     PrepareRoutineSession, PromptRoutineSession, RoutineSessionAction, RoutineSessionError,

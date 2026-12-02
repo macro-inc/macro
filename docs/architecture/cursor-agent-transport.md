@@ -21,7 +21,7 @@ The pieces this builds on, so the design can be read against real code.
 
 ### The transport seam
 
-`ContainerManager` (`crates/agents/agent_harness/src/domain/ports.rs:49`) is the port
+`ContainerManager` (`crates/agents/agent_harness/core/src/ports.rs:491`) is the port
 every provider implements:
 
 ```rust
@@ -35,7 +35,7 @@ pub trait ContainerManager: Send + Sync + 'static {
 
 `AgentConnector` is just `Transport<ToRuntimeMessage, ToServerMessage>`
 (`crates/agents/agent_session/core/src/ports.rs`). And `SidecarTransport`
-(`crates/agents/agent_harness/src/outbound/sidecar.rs`) exists purely to wrap a raw ACP
+(`crates/agents/agent_harness/outbound/src/sidecar.rs`) exists purely to wrap a raw ACP
 JSON-RPC websocket into those envelopes — its own doc comment says the sidecar
 "is a byte pipe: it speaks bare ACP JSON-RPC ... and knows nothing about the
 runtime protocol."

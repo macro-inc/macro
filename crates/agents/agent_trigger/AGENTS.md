@@ -9,20 +9,20 @@ session that results.
 
 ## Start here
 
-- `src/domain/service.rs`: orchestration for evaluating one posted message
+- `core/src/service.rs`: orchestration for evaluating one posted message
   — mention detection, admission, and dispatch.
-- `src/domain/sources.rs`: the trigger sources (explicit mention, implicit
+- `core/src/sources.rs`: the trigger sources (explicit mention, implicit
   reply, task/project assignment).
-- `src/domain/broker_events.rs`: the events, and `NewAgentSessionEvent::origin`,
+- `core/src/broker_events.rs`: the events, and `NewAgentSessionEvent::origin`,
   which says what opened the session (`trigger_context::TriggerOrigin`). Only `New`
   events tell it: a runtime already has the sessions it is following up in.
-- `src/domain/context.rs`: structured context assembled for the agent
+- `core/src/context.rs`: structured context assembled for the agent
   prompt (thread history, people, discussion). Message attachments travel on
   each `ContextMessage` so the prompt XML and ACP file links can see files
   that were not on the mentioning message.
-- `src/domain/task_assignment.rs` / `src/domain/project_assignment.rs`:
+- `core/src/task_assignment.rs` / `core/src/project_assignment.rs`:
   non-message trigger paths.
-- `src/outbound/jev_judge.rs`: the Jev implicit-trigger judge — one yes/no
+- `outbound/src/jev_judge.rs`: the Jev implicit-trigger judge — one yes/no
   question per live agent in the thread; the domain routes to the single
   agent at or above the threshold. The transcript names people and labels
   agents `agent N (name)` (`thread_window::render_transcript`); raw sender ids
@@ -44,10 +44,10 @@ session that results.
 
 ## Recipes
 
-- Add a trigger source: `src/domain/sources.rs` → `src/domain/service.rs`
-  (admission + dispatch) → `src/domain/context.rs` if it needs new context.
-- Change implicit-reply detection: `src/outbound/jev_judge.rs` →
-  `src/outbound/lexical_explicit_reply_extractor.rs`.
+- Add a trigger source: `core/src/sources.rs` → `core/src/service.rs`
+  (admission + dispatch) → `core/src/context.rs` if it needs new context.
+- Change implicit-reply detection: `outbound/src/jev_judge.rs` →
+  `outbound/src/lexical_explicit_reply_extractor.rs`.
 
 ## Checks
 

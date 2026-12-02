@@ -30,8 +30,8 @@ use std::borrow::Cow;
 
 use agent_client_protocol::RawJsonRpcMessage;
 use agent_client_protocol::schema::v1::SessionId;
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
-use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
+use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
+use agent_runtime_protocol_core::schema::v0::ToRuntimeMessage;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::fold::FoldMachineImpl;

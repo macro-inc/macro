@@ -405,7 +405,7 @@ fn a_prompt_that_withholds_content_records_none_of_its_turn() {
                 {
                     params.insert(
                         "_meta".to_owned(),
-                        json!({ agent_runtime_protocol::domain::action::WITHHOLD_CONTENT_META: true }),
+                        json!({ agent_runtime_protocol_core::action::WITHHOLD_CONTENT_META: true }),
                     );
                     flagged += 1;
                 }

@@ -19,18 +19,38 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`agent_changes/inbound`](agent_changes/inbound/AGENTS.md) (package `agent_changes_inbound`) | Part of `agent_changes`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`agent_changes/outbound`](agent_changes/outbound/AGENTS.md) (package `agent_changes_outbound`) | Part of `agent_changes`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_code_mode`](agent_code_mode/AGENTS.md) |  |
+| [`agent_code_mode/core`](agent_code_mode/core/AGENTS.md) (package `agent_code_mode_core`) | Part of `agent_code_mode`: the domain: models, ports and services. No I/O. |
+| [`agent_code_mode/inbound`](agent_code_mode/inbound/AGENTS.md) (package `agent_code_mode_inbound`) | Part of `agent_code_mode`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`agent_code_mode/outbound`](agent_code_mode/outbound/AGENTS.md) (package `agent_code_mode_outbound`) | Part of `agent_code_mode`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_credentials`](agent_credentials/AGENTS.md) | Validated bootstrap credentials shared by agent git, team-agent provisioning and the standalone brain gateway, and the agent teammates rollout for agent accounts. |
 | [`agent_egress`](agent_egress/AGENTS.md) | Part of agent sessions: the security boundary for sandboxed coding agents. |
+| [`agent_egress/core`](agent_egress/core/AGENTS.md) (package `agent_egress_core`) | Part of `agent_egress`: the domain: models, ports and services. No I/O. |
+| [`agent_egress/inbound`](agent_egress/inbound/AGENTS.md) (package `agent_egress_inbound`) | Part of `agent_egress`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`agent_egress/outbound`](agent_egress/outbound/AGENTS.md) (package `agent_egress_outbound`) | Part of `agent_egress`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_fold`](agent_fold/AGENTS.md) | Core to the agent sessions feature: collapses an agent session's raw ACP/ARP protocol log into the renderable message vocabulary every caller (harness, web, exports) … |
 | [`agent_fold/core`](agent_fold/core/AGENTS.md) (package `agent_fold_core`) | Part of `agent_fold`: the domain: models, ports and services. No I/O. |
 | [`agent_fold/inbound`](agent_fold/inbound/AGENTS.md) (package `agent_fold_inbound`) | Part of `agent_fold`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`agent_fold_wasm`](agent_fold_wasm/AGENTS.md) | The browser build of `agent_fold` (the agent transcript fold the web app runs in a worker). |
 | [`agent_git`](agent_git/AGENTS.md) | Agent teammates (`docs/design/agent-teammates.md`, "The repo"): exactly one bare git repo per agent user, served over smart HTTP behind Macro auth, plus the internal … |
+| [`agent_git/core`](agent_git/core/AGENTS.md) (package `agent_git_core`) | Part of `agent_git`: the domain: models, ports and services. No I/O. |
+| [`agent_git/inbound`](agent_git/inbound/AGENTS.md) (package `agent_git_inbound`) | Part of `agent_git`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`agent_git/outbound`](agent_git/outbound/AGENTS.md) (package `agent_git_outbound`) | Part of `agent_git`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_harness`](agent_harness/AGENTS.md) | Part of agent sessions: orchestrates sandboxed coding-agent sessions end to end — provisioning containers, speaking to each coding-agent runtime (Cursor, Codex), routing … |
+| [`agent_harness/core`](agent_harness/core/AGENTS.md) (package `agent_harness_core`) | Part of `agent_harness`: the domain: models, ports and services. No I/O. |
+| [`agent_harness/inbound`](agent_harness/inbound/AGENTS.md) (package `agent_harness_inbound`) | Part of `agent_harness`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`agent_harness/outbound`](agent_harness/outbound/AGENTS.md) (package `agent_harness_outbound`) | Part of `agent_harness`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_inmem`](agent_inmem/AGENTS.md) | Part of agent sessions: the lightweight alternative to `agent_harness`'s sandboxed containers — serves the agent side of ACP in-process, running the same agentic loop … |
+| [`agent_inmem/core`](agent_inmem/core/AGENTS.md) (package `agent_inmem_core`) | Part of `agent_inmem`: the domain: models, ports and services. No I/O. |
+| [`agent_inmem/inbound`](agent_inmem/inbound/AGENTS.md) (package `agent_inmem_inbound`) | Part of `agent_inmem`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`agent_inmem/outbound`](agent_inmem/outbound/AGENTS.md) (package `agent_inmem_outbound`) | Part of `agent_inmem`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_preview`](agent_preview/AGENTS.md) | Part of agent sessions: lets an agent session's dev server be viewed live by other people. |
+| [`agent_preview/core`](agent_preview/core/AGENTS.md) (package `agent_preview_core`) | Part of `agent_preview`: the domain: models, ports and services. No I/O. |
+| [`agent_preview/inbound`](agent_preview/inbound/AGENTS.md) (package `agent_preview_inbound`) | Part of `agent_preview`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`agent_preview/outbound`](agent_preview/outbound/AGENTS.md) (package `agent_preview_outbound`) | Part of `agent_preview`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_prompts`](agent_prompts/AGENTS.md) | Part of the agent sessions feature. |
 | [`agent_runtime_protocol`](agent_runtime_protocol/AGENTS.md) | Part of agent sessions: the outer wire protocol every coding-agent transport (sandboxed containers, in-process, and the Cursor/Codex cloud-agent adapters) speaks — … |
+| [`agent_runtime_protocol/core`](agent_runtime_protocol/core/AGENTS.md) (package `agent_runtime_protocol_core`) | Part of `agent_runtime_protocol`: the domain: models, ports and services. No I/O. |
+| [`agent_runtime_protocol/outbound`](agent_runtime_protocol/outbound/AGENTS.md) (package `agent_runtime_protocol_outbound`) | Part of `agent_runtime_protocol`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_session`](agent_session/AGENTS.md) | Part of agent sessions: the coding-agent session entity itself — lifecycle, control, sharing, and the Postgres/HTTP surface every agent-harness consumer talks to. |
 | [`agent_session/core`](agent_session/core/AGENTS.md) (package `agent_session_core`) | Part of `agent_session`: models, ports and services. No direct concrete I/O. |
 | [`agent_session/inbound`](agent_session/inbound/AGENTS.md) (package `agent_session_inbound`) | Part of `agent_session`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
@@ -39,7 +59,12 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`agent_session_realtime/core`](agent_session_realtime/core/AGENTS.md) (package `agent_session_realtime_core`) | Part of `agent_session_realtime`: the domain: models, ports and services. No I/O. |
 | [`agent_session_realtime/outbound`](agent_session_realtime/outbound/AGENTS.md) (package `agent_session_realtime_outbound`) | Part of `agent_session_realtime`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_trigger`](agent_trigger/AGENTS.md) | Part of agent sessions: decides whether a posted channel message, task assignment, or project assignment should start an agent session, and assembles the prompt context … |
+| [`agent_trigger/core`](agent_trigger/core/AGENTS.md) (package `agent_trigger_core`) | Part of `agent_trigger`: the domain: models, ports and services. No I/O. |
+| [`agent_trigger/outbound`](agent_trigger/outbound/AGENTS.md) (package `agent_trigger_outbound`) | Part of `agent_trigger`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`bots`](bots/AGENTS.md) | Part of agent sessions: owns the bot entity itself — models, persistence, ownership (user or team), and HTTP/AI-tool adapters, plus lifecycle events for bot mutations … |
+| [`bots/core`](bots/core/AGENTS.md) (package `bots_core`) | Part of `bots`: the domain: models, ports and services. No I/O. |
+| [`bots/inbound`](bots/inbound/AGENTS.md) (package `bots_inbound`) | Part of `bots`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`bots/outbound`](bots/outbound/AGENTS.md) (package `bots_outbound`) | Part of `bots`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`brain_gateway`](brain_gateway/AGENTS.md) | Part of agent teammates: the harness routes a teammate's brain (Pi, in `@macro-inc/teammate`) calls for providers other than Anthropic, on Macro credits: `/brain/openai/v1/responses` and … |
 | [`computer_screen`](computer_screen/AGENTS.md) | Computer screen frame and live-view storage for agent sessions. |
 | [`computer_screen/core`](computer_screen/core/AGENTS.md) (package `computer_screen_core`) | Part of `computer_screen`: the domain: models, ports and services. No I/O. |
@@ -49,7 +74,12 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`code_execution_outbound`](code_execution_outbound/AGENTS.md) |  |
 | [`code_mode_assets`](code_mode_assets/AGENTS.md) | Agent code mode's generated assets: the public SDK and Handlebars bundled for Deno, the agent SDK documentation catalog, the SDK operation catalog (label, method, path … |
 | [`codex_cloud_agents`](codex_cloud_agents/AGENTS.md) | Part of agent sessions: Codex cloud transport and ACP conversations — OAuth/credentials, the OpenAI cloud-task HTTP client, and the ACP adapter used by both the … |
+| [`codex_cloud_agents/core`](codex_cloud_agents/core/AGENTS.md) (package `codex_cloud_agents_core`) | Part of `codex_cloud_agents`: the domain: models, ports and services. No I/O. |
+| [`codex_cloud_agents/inbound`](codex_cloud_agents/inbound/AGENTS.md) (package `codex_cloud_agents_inbound`) | Part of `codex_cloud_agents`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`codex_cloud_agents/outbound`](codex_cloud_agents/outbound/AGENTS.md) (package `codex_cloud_agents_outbound`) | Part of `codex_cloud_agents`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`codex_connection`](codex_connection/AGENTS.md) | Part of agent sessions: owner-bound Codex OAuth connections — durable device login and encrypted credential storage/rotation for hosted Codex sessions. |
+| [`codex_connection/core`](codex_connection/core/AGENTS.md) (package `codex_connection_core`) | Part of `codex_connection`: the domain: models, ports and services. No I/O. |
+| [`codex_connection/outbound`](codex_connection/outbound/AGENTS.md) (package `codex_connection_outbound`) | Part of `codex_connection`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `codex_fold` |  |
 | [`cursor_api_key`](cursor_api_key/AGENTS.md) | Part of agent sessions: a user's Cursor API key — KMS encryption (`cipher`) and row storage (`store`) for the per-user secret `@cursor` sessions run on. |
 | [`cursor_cloud_agents`](cursor_cloud_agents/AGENTS.md) | Part of agent sessions: an ACP agent backed by Cursor cloud agents — one ACP session is one Cursor *agent*, one `session/prompt` is one Cursor *run*, and the run's SSE … |

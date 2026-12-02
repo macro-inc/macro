@@ -12,7 +12,7 @@ use crate::{
     stream::{StreamAudience, StreamCandidateEvent},
 };
 use agent_session_core::events::AgentSessionLifecycleEvent;
-use agent_trigger::domain::broker_events::AgentTriggerTopicEvent;
+use agent_trigger_core::broker_events::AgentTriggerTopicEvent;
 use call_core::notification_events::CallNotificationEvent;
 use channels_core::broker_events::ChannelTopicEvent;
 use documents_core::events::DocumentTopicEvent;

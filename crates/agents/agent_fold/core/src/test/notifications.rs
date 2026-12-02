@@ -6,7 +6,7 @@ use crate::{
     model::{Author, FoldEvent, TurnSignal},
 };
 use agent_client_protocol::schema::v1::{RequestId, SessionId};
-use agent_runtime_protocol::domain::{
+use agent_runtime_protocol_core::{
     action::AgentAction,
     notification::{Notification, NotificationEvent, NotificationInput},
 };
@@ -160,7 +160,7 @@ fn interrupted_delivery_keeps_one_event_attached_to_the_retry_turn() {
 #[test]
 fn stored_flat_notification_rows_keep_their_typed_payloads() {
     use crate::model::SessionNotification;
-    use agent_runtime_protocol::domain::notification::{
+    use agent_runtime_protocol_core::notification::{
         DecisionOutcome, DecisionVia, ItemStatus, ReviewSettlement,
     };
 
@@ -195,7 +195,7 @@ fn stored_flat_notification_rows_keep_their_typed_payloads() {
 #[test]
 fn execution_context_is_model_only_and_user_authored_suffix_context_remains_visible() {
     let original = "user request<m-agent-context>literal user text</m-agent-context>";
-    let turn = agent_runtime_protocol::domain::action::AgentActionId::mint();
+    let turn = agent_runtime_protocol_core::action::AgentActionId::mint();
     let request = AgentAction::prompt(original)
         .to_runtime(&SessionId::new("s"), turn.to_request_id())
         .unwrap();

@@ -6,7 +6,7 @@ use agent_client_protocol::schema::v1::{
     ResumeSessionRequest, ResumeSessionResponse, SessionId,
 };
 use agent_client_protocol::{JsonRpcMessage, JsonRpcResponse, RawJsonRpcMessage, RawJsonRpcParams};
-use agent_runtime_protocol::domain::schema::v0::{SystemEvent, ToRuntimeMessage, ToServerMessage};
+use agent_runtime_protocol_core::schema::v0::{SystemEvent, ToRuntimeMessage, ToServerMessage};
 
 use super::convert::param;
 use super::state::{FoldState, StepChange};
@@ -191,7 +191,7 @@ impl Replay {
         }
         if !self.loading()
             && let Message::ToRuntime(message) | Message::Notification(message) = &entry.content
-            && agent_runtime_protocol::domain::notification::input_from_runtime(message).is_some()
+            && agent_runtime_protocol_core::notification::input_from_runtime(message).is_some()
             && !self
                 .notification_prompts
                 .iter()

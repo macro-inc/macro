@@ -26,10 +26,10 @@ use agent_client_protocol::schema::v1::{
     SessionId,
 };
 use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage};
-use agent_runtime_protocol::domain::ports::{
+use agent_runtime_protocol_core::ports::{
     Transport, TransportError, TransportReceiver, TransportSender,
 };
-use agent_runtime_protocol::domain::schema::v0::{
+use agent_runtime_protocol_core::schema::v0::{
     AcpMessage, ModelProbeResult, SystemEvent, ToRuntimeMessage, ToServerMessage,
 };
 use dashmap::DashMap;
@@ -396,7 +396,7 @@ where
     /// answers; the agent's own online report confirms it.
     pub async fn apply_agent(
         &self,
-        environment: agent_runtime_protocol::domain::schema::v0::AgentEnvironment,
+        environment: agent_runtime_protocol_core::schema::v0::AgentEnvironment,
         traceparent: Option<String>,
     ) -> Result<(), TransportError> {
         self.outbound

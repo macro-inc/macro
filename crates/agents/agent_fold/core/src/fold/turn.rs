@@ -4,8 +4,8 @@ use crate::error::FoldError;
 use crate::model::{Author, FailureNotice, FoldedMessage, MessagePart, StopReason, TurnId};
 use agent_client_protocol::RawJsonRpcParams;
 use agent_client_protocol::schema::v1::{Error, PromptRequest, RequestId};
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_runtime_protocol::domain::turn::failure_message;
+use agent_runtime_protocol_core::action::AgentActionId;
+use agent_runtime_protocol_core::turn::failure_message;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use non_empty::NonEmpty;
@@ -126,10 +126,10 @@ impl FoldState {
             let value = params.into_value();
             value
                 .get("_meta")?
-                .get(agent_runtime_protocol::domain::notification::NOTIFICATIONS_META)
+                .get(agent_runtime_protocol_core::notification::NOTIFICATIONS_META)
                 .and_then(|value| {
                     serde_json::from_value::<
-                        agent_runtime_protocol::domain::notification::NotificationInput,
+                        agent_runtime_protocol_core::notification::NotificationInput,
                     >(value.clone())
                     .ok()
                 })

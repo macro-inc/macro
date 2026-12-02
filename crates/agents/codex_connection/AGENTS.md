@@ -8,11 +8,11 @@ sessions.
 
 ## Start here
 
-- `src/domain.rs` + `src/domain/service.rs`: connection lifecycle policy
+- `core/src/lib.rs` + `core/src/service.rs`: connection lifecycle policy
   (`ConnectionError`, `ConnectionServiceImpl`) independent of HTTP/Postgres/KMS.
-- `src/outbound/postgres.rs`: owner transaction locking and encrypted state
+- `outbound/src/postgres.rs`: owner transaction locking and encrypted state
   persistence.
-- `src/outbound/cipher.rs`: AWS KMS envelope encryption for OAuth payloads.
+- `outbound/src/cipher.rs`: AWS KMS envelope encryption for OAuth payloads.
 
 ## Scope
 
@@ -30,9 +30,9 @@ sessions.
 ## Recipes
 
 - Add a connection-lifecycle rule (e.g. a new error case or transition):
-  `src/domain.rs` → `src/domain/service.rs` → its `test.rs`.
-- Change persisted connection state: `src/outbound/postgres.rs` →
-  `src/outbound/postgres/test.rs` (uses `macro_db_migrator` as a dev-dependency).
+  `core/src/lib.rs` → `core/src/service.rs` → its `test.rs`.
+- Change persisted connection state: `outbound/src/postgres.rs` →
+  `outbound/src/postgres/test.rs` (uses `macro_db_migrator` as a dev-dependency).
 
 ## Checks
 

@@ -1,0 +1,4 @@
+[place]
+api = "core"
+client = "outbound"
+"build.rs" = "core"

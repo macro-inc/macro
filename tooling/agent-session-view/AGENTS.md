@@ -86,7 +86,7 @@ calls, gaps and failures, for finding out why a session was slow or wrong.
 - No span names the eager tools, only their count and bytes
   (`macro.genai.prompt.tools.eager.*`). Names come from `EAGER_TOOLS`
   (`crates/ai/agent_tools/src/lib.rs`) and `EAGER_INTERNAL_MCP_TOOLS`
-  (`crates/agents/agent_inmem/src/rig_engine.rs`) as checked out, kept where the
+  (`crates/agents/agent_inmem/inbound/src/rig_engine.rs`) as checked out, kept where the
   session shows the tool. Fewer names than the span count is normal (code
   mode's own tools are not in those lists); a list that can't be read is the
   `eager-names-unknown` flag, and more names than the count is

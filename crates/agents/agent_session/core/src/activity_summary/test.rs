@@ -210,9 +210,9 @@ async fn the_kill_switch_stops_summaries_before_any_model_call() {
     let mut flags = feature_flags::outbound::fake::FakeFeatureFlags::default();
     flags.set(
         session.owner_user().unwrap().clone(),
-        Ok(feature_flags::FlagSnapshot::new([(
+        Ok(feature_flags_core::FlagSnapshot::new([(
             "disable-agent-activity-summary".into(),
-            feature_flags::FlagValue::Boolean(true),
+            feature_flags_core::FlagValue::Boolean(true),
         )])),
     );
     let repo = crate::testing::InMemoryAgentSessionRepo::new();
@@ -268,9 +268,9 @@ async fn summaries_run_while_the_kill_switch_is_off() {
     let mut flags = feature_flags::outbound::fake::FakeFeatureFlags::default();
     flags.set(
         session.owner_user().unwrap().clone(),
-        Ok(feature_flags::FlagSnapshot::new([(
+        Ok(feature_flags_core::FlagSnapshot::new([(
             "disable-agent-activity-summary".into(),
-            feature_flags::FlagValue::Boolean(false),
+            feature_flags_core::FlagValue::Boolean(false),
         )])),
     );
     let repo = crate::testing::InMemoryAgentSessionRepo::new();

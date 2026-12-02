@@ -16,7 +16,7 @@ use crate::{
     ports::{WebhookEventEnqueuer, WebhookRepo, WebhookWorkspaceResolver},
 };
 use agent_session_core::events::{AgentSessionLifecycleEvent, AgentSessionLifecycleEventName};
-use agent_trigger::domain::broker_events::AgentTriggerTopicEvent;
+use agent_trigger_core::broker_events::AgentTriggerTopicEvent;
 use call_core::notification_events::CallNotificationEvent;
 use channels_core::broker_events::ChannelTopicEvent;
 use chrono::Utc;
@@ -606,11 +606,11 @@ impl TriggerAudience {
 pub(crate) fn normalized_agent_trigger_event(
     event: &Event<AgentTriggerTopicEvent>,
 ) -> Result<(NormalizedWebhookEvent, TriggerAudience), WebhookEventIngestionError> {
-    use agent_trigger::domain::broker_events::AgentTriggerEventName;
+    use agent_trigger_core::broker_events::AgentTriggerEventName;
 
     let (bot_id, audience) = match &event.event {
         AgentTriggerTopicEvent::New(
-            agent_trigger::domain::broker_events::NewAgentSessionEvent::AssignedToTask(assigned),
+            agent_trigger_core::broker_events::NewAgentSessionEvent::AssignedToTask(assigned),
         ) => Some((assigned.bot_id, TriggerAudience::parent(&assigned.parent))),
         AgentTriggerTopicEvent::New(new) => match (new.mention(), new.requested()) {
             (Some(mention), _) => Some((

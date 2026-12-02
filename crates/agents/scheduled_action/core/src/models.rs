@@ -13,7 +13,7 @@ use std::str::FromStr;
 use utoipa::ToSchema;
 
 use agent_session_core::model::SessionVisibility;
-use bots::domain::models::AgentMcpServer;
+use bots_core::models::AgentMcpServer;
 use routine_program::{AgentStep, StepRecord};
 
 use super::event_runs::ConfigurationRevision;

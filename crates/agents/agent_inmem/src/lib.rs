@@ -1,30 +1,21 @@
-//! The in-memory agent runtime: an ACP agent served in-process.
-//!
-//! The sandboxed harness provisions a container per session and speaks ACP to
-//! it over a WebSocket; this crate is the other runtime flavor. It serves the
-//! agent side of ACP on an in-process channel, so a session starts in
-//! milliseconds and its transport never leaves the process. The agentic loop
-//! is the same one the rest of the product uses ([`agent_loop::AgentLoop`] over the
-//! Macro toolset), adapted to ACP: prompts run turns, stream parts become
-//! `session/update` notifications, and the existing session log, fold, and UI
-//! consume them unchanged.
-//!
-//! The seams:
-//!
-//! - [`domain::engine::TurnEngine`] runs one conversational turn and streams
-//!   [`agent_loop::StreamPart`]s back; [`rig_engine::RigTurnEngine`] is the
-//!   production composition root.
-//! - [`outbound::manager::InMemAgentManager`] provisions per-session agent
-//!   tasks and hands the harness the [`agent_runtime_protocol`] transport it
-//!   expects from any container manager.
 // The skill service's listing future, laid out inside a turn, needs more than
 // the default query depth with production adapters.
 #![recursion_limit = "256"]
 #![deny(missing_docs)]
+//! Facade over the split `agent_inmem` crates, kept so imports such as
+//! `agent_inmem::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `agent_inmem_core`: the domain: models, ports and services. No I/O.
+//! - `agent_inmem_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `agent_inmem_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
-pub mod inbound;
-pub mod outbound;
-pub mod rig_engine;
-#[cfg(test)]
-pub(crate) mod testing;
+/// The domain: models, ports and services. No I/O (`agent_inmem_core`).
+pub use agent_inmem_core as domain;
+
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`agent_inmem_inbound`).
+pub use agent_inmem_inbound as inbound;
+
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`agent_inmem_outbound`).
+pub use agent_inmem_outbound as outbound;
+
+pub use agent_inmem_inbound::rig_engine;

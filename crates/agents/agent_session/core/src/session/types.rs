@@ -1,8 +1,8 @@
 //! The machine's vocabulary: phases, inputs, and effects.
 
 use agent_client_protocol::schema::v1::{McpServer, PermissionOptionId, RequestId, SessionId};
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
+use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
+use agent_runtime_protocol_core::schema::v0::{ToRuntimeMessage, ToServerMessage};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use crate::error::Result;

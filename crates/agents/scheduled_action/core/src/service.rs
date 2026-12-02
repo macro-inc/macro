@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use ai_billing_core::PlanTier;
 use anyhow::{Result, bail};
-use bots::domain::models::AgentMcpServer;
+use bots_core::models::AgentMcpServer;
 use chrono::{DateTime, Utc};
 use entity_access_core::{
     models::{

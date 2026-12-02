@@ -1,5 +1,5 @@
 use super::*;
-use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol_core::action::AgentActionId;
 
 /// `turn_prompter_kind` reads back what was written; an unknown value
 /// reads as a system turn's, never a person's or a program's.

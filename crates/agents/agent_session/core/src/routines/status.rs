@@ -2,8 +2,8 @@
 
 use agent_fold_core::lifecycle::LifecycleFold;
 use agent_fold_core::model::{Author, PendingInteraction, StopReason, TurnSignal};
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_runtime_protocol::domain::schema::v0::SystemEvent;
+use agent_runtime_protocol_core::action::AgentActionId;
+use agent_runtime_protocol_core::schema::v0::SystemEvent;
 
 use super::models::{RoutineActionStatus, RoutineFailureReason, RoutinePendingReason};
 use crate::model::{SessionStatus, StoredAgentSessionLog};

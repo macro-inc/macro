@@ -2,7 +2,7 @@
 
 use crate::model::{CursorAgentId, RepoUrl, RunStatus};
 use agent_client_protocol::schema::v1::SessionId;
-pub use agent_runtime_protocol::domain::turn::{FailureLink, FailureNotice, FailureNoticeKind};
+pub use agent_runtime_protocol_core::turn::{FailureLink, FailureNotice, FailureNoticeKind};
 use thiserror::Error;
 
 /// Why a session operation failed.

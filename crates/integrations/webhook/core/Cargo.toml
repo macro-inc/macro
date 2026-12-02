@@ -8,7 +8,7 @@ version = "0.1.0"
 default = ["ports"]
 ports = ["dep:serde_json", "dep:url"]
 ingestion = [
-  "dep:agent_session_core", "dep:agent_trigger", "dep:channels_core",
+  "dep:agent_session_core", "dep:agent_trigger_core", "dep:channels_core",
   "dep:call_core", "dep:documents_core", "dep:entity_access_core", "dep:futures",
   "dep:user_events", "dep:password_events", "dep:uuid", "ports",
 ]
@@ -23,7 +23,7 @@ schema = [
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_session_core = { workspace = true, default-features = false, optional = true }
-agent_trigger = { workspace = true, optional = true }
+agent_trigger_core = { workspace = true, optional = true }
 anyhow = { workspace = true }
 call_core = { workspace = true, default-features = false, optional = true }
 channels_core = { workspace = true, default-features = false, optional = true }

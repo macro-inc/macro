@@ -357,7 +357,7 @@ pub trait SessionNotifier {
     fn turn_complete(
         &self,
         session: &SessionId,
-        outcome: agent_runtime_protocol::domain::turn::TurnOutcome,
+        outcome: agent_runtime_protocol_core::turn::TurnOutcome,
     ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
     /// Emit a non-rendering marker after every update for `run` was delivered.
     /// Durable hosts use it to atomically checkpoint the run with their log.

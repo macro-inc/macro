@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use agent_runtime_protocol::domain::schema::v0::{SystemEvent, ToServerMessage};
+use agent_runtime_protocol_core::schema::v0::{SystemEvent, ToServerMessage};
 use agent_session_core::events::{LogAppendedEntry, LogAppendedMetadata};
 use agent_session_core::model::{AgentSessionId, Message};
 use macro_uuid::Uuid;

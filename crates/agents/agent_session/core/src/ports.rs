@@ -7,10 +7,10 @@ use super::session::StopReason;
 use crate::events::AgentSessionLifecycleEvent;
 use agent_client_protocol::schema::v1::{McpServer, SessionId};
 use agent_fold_core::model::TurnSignal;
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId, PromptAttachment};
-use agent_runtime_protocol::domain::ports::Transport;
-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
-use bots::domain::models::BotId;
+use agent_runtime_protocol_core::action::{AgentAction, AgentActionId, PromptAttachment};
+use agent_runtime_protocol_core::ports::Transport;
+use agent_runtime_protocol_core::schema::v0::{ToRuntimeMessage, ToServerMessage};
+use bots_core::models::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_owner::{Owner, OwnerType};
@@ -442,7 +442,7 @@ pub trait ActiveSessionTurn: Send + Sync + 'static {
     fn active_turn(
         &self,
         id: AgentSessionId,
-    ) -> impl Future<Output = Result<Option<agent_runtime_protocol::domain::action::AgentActionId>>> + Send;
+    ) -> impl Future<Output = Result<Option<agent_runtime_protocol_core::action::AgentActionId>>> + Send;
 }
 
 /// `Send + Sync + 'static` with `Send` futures because callers drive sessions
@@ -899,7 +899,7 @@ pub trait AgentSessionLogRepo: Send + Sync + 'static {
     fn list_action_history(
         &self,
         agent_session_id: AgentSessionId,
-        action: agent_runtime_protocol::domain::action::AgentActionId,
+        action: agent_runtime_protocol_core::action::AgentActionId,
     ) -> impl Future<Output = Result<Vec<StoredAgentSessionLog>>> + Send;
 
     /// Every user the log has attributed a frame to: whoever prompted,

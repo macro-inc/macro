@@ -291,7 +291,7 @@ fn searchable_text_leaves_out_what_cards_and_lines_keep_behind_a_disclosure() {
         Control, ControlOutcome, ElicitationOutcome, ElicitationRequest, ElicitationRequestId,
         ElicitationSchema,
     };
-    use agent_runtime_protocol::domain::{
+    use agent_runtime_protocol_core::{
         tool_approval::ToolApprovalStatus,
         turn::{FailureNotice, FailureNoticeKind},
     };

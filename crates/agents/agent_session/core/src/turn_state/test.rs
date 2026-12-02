@@ -24,8 +24,8 @@ async fn backfill_is_bounded_and_uses_the_authoritative_fold() {
         let prompted = matches!(
             &frame.content,
             crate::model::Message::ToRuntime(
-                agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage::Acp(
-                    agent_runtime_protocol::domain::schema::v0::AcpMessage(
+                agent_runtime_protocol_core::schema::v0::ToRuntimeMessage::Acp(
+                    agent_runtime_protocol_core::schema::v0::AcpMessage(
                         agent_client_protocol::RawJsonRpcMessage::Request(request)
                     )
                 )

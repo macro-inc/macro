@@ -24,7 +24,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol_core::action::AgentActionId;
 use agent_session_core::model::{AgentSessionId, SessionSource, SessionVisibility};
 use agent_session_core::routines::{
     PrepareRoutineSession, PromptRoutineSession, RoutineActionStatus, RoutineSessionAction,
@@ -32,7 +32,7 @@ use agent_session_core::routines::{
 };
 use anyhow::Result;
 use bot_id::BotId;
-use bots::domain::models::AgentMcpServer;
+use bots_core::models::AgentMcpServer;
 use chrono::{SecondsFormat, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use routine_program::{CATALOG, CODE_STEPS, RoutineProgram, STEP_CONTEXT, Step};

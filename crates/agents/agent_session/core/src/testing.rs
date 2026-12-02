@@ -20,8 +20,8 @@ use crate::ports::{
     REPLICA_STALE_AFTER, SessionOwnership,
 };
 use agent_client_protocol::schema::v1::SessionId;
-use agent_runtime_protocol::domain::schema::v0::ToServerMessage;
-use bots::domain::models::BotId;
+use agent_runtime_protocol_core::schema::v0::ToServerMessage;
+use bots_core::models::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use std::collections::HashMap;
@@ -137,7 +137,7 @@ fn is_disconnect(log: &AgentSessionLog) -> bool {
     matches!(
         log.content,
         Message::ToServer(ToServerMessage::Event {
-            event: agent_runtime_protocol::domain::schema::v0::SystemEvent::Disconnected,
+            event: agent_runtime_protocol_core::schema::v0::SystemEvent::Disconnected,
         })
     )
 }
@@ -932,7 +932,7 @@ impl InMemoryAgentSessionRepo {
     fn create_log(&self, log: AgentSessionLog) -> Result<StoredAgentSessionLog> {
         let model_change = match &log.content {
             crate::model::Message::ToRuntime(message) => {
-                agent_runtime_protocol::domain::action::AgentSetModelAction::from_runtime(message)
+                agent_runtime_protocol_core::action::AgentSetModelAction::from_runtime(message)
             }
             _ => None,
         };
@@ -1023,7 +1023,7 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
     async fn list_action_history(
         &self,
         agent_session_id: AgentSessionId,
-        action: agent_runtime_protocol::domain::action::AgentActionId,
+        action: agent_runtime_protocol_core::action::AgentActionId,
     ) -> Result<Vec<StoredAgentSessionLog>> {
         let _transaction = self.log_transaction.lock().unwrap();
         let mut rows = self
@@ -1210,7 +1210,7 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
             .unwrap_or(0);
         let has_notifications = rows.iter().any(|row| match &row.entry.content {
             Message::ToRuntime(message) | Message::Notification(message) => {
-                agent_runtime_protocol::domain::notification::input_from_runtime(message).is_some()
+                agent_runtime_protocol_core::notification::input_from_runtime(message).is_some()
             }
             _ => false,
         });

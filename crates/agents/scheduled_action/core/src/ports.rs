@@ -11,7 +11,7 @@ use super::routine_limit::RoutineLimit;
 use super::templates::{RoutineTemplate, ShareRoutineTemplate, TemplateSnapshot};
 use ai_billing_core::PlanTier;
 use anyhow::Result;
-use bots::domain::models::AgentMcpServer;
+use bots_core::models::AgentMcpServer;
 use chrono::{DateTime, Utc};
 use entity_access_core::models::{
     EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,

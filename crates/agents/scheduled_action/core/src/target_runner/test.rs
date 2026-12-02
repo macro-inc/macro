@@ -917,7 +917,7 @@ async fn invalid_targets_and_non_user_owners_never_reach_sessions() {
 
 #[tokio::test]
 async fn preparation_carries_the_routine_apps_and_fails_when_one_is_disconnected() {
-    let apps = [bots::domain::models::AgentMcpServer {
+    let apps = [bots_core::models::AgentMcpServer {
         app_slug: "linear".into(),
         server_name: "Linear".into(),
     }];
@@ -1000,7 +1000,7 @@ async fn a_program_hands_its_apps_to_the_agent_it_opens_up_front() {
         sessions.preparations.lock().unwrap()[0]
             .selection
             .mcp_servers,
-        vec![bots::domain::models::AgentMcpServer {
+        vec![bots_core::models::AgentMcpServer {
             app_slug: "linear".into(),
             server_name: "Linear".into(),
         }]

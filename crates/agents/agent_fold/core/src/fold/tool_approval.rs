@@ -6,7 +6,7 @@
 //! settles both.
 
 use agent_client_protocol::RawJsonRpcParams;
-use agent_runtime_protocol::domain::tool_approval::ToolApprovalNotice;
+use agent_runtime_protocol_core::tool_approval::ToolApprovalNotice;
 
 use crate::model::{MessagePart, PendingInteraction, PendingToolApproval};
 

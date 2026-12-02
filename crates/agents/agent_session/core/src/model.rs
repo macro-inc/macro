@@ -1,6 +1,6 @@
 use agent_client_protocol::schema::v1::SessionId;
-use agent_runtime_protocol::domain::schema::v0::{AcpMessage, SystemEvent, ToServerMessage};
-use bots::domain::models::BotId;
+use agent_runtime_protocol_core::schema::v0::{AcpMessage, SystemEvent, ToServerMessage};
+use bots_core::models::BotId;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -173,7 +173,7 @@ pub enum SessionStatus {
 /// it resolves to are re-listed before each prompt, so an app the owner
 /// connects mid-session reaches a live agent that can `session/resume`;
 /// editing the agent's selection applies to its next session.
-pub use bots::domain::models::{AgentMcpServer, AgentMcpServers};
+pub use bots_core::models::{AgentMcpServer, AgentMcpServers};
 
 /// Why a session is created, which decides where it is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -701,7 +701,7 @@ pub struct TurnPrompter {
     /// Source of the turn's authority.
     pub kind: PrompterKind,
     /// The action that opened the turn.
-    pub action_id: agent_runtime_protocol::domain::action::AgentActionId,
+    pub action_id: agent_runtime_protocol_core::action::AgentActionId,
     /// The user who prompted it, absent when a bot acted on nobody's behalf.
     pub user: Option<MacroUserIdStr<'static>>,
     /// The app tab the person typed the prompt in, when they typed it in one.
@@ -759,9 +759,9 @@ impl TurnPrompter {
 #[serde(rename_all = "camelCase")]
 pub struct StoredQueuedAction {
     /// The id the action was accepted under.
-    pub action_id: agent_runtime_protocol::domain::action::AgentActionId,
+    pub action_id: agent_runtime_protocol_core::action::AgentActionId,
     /// What will be delivered - a prompt's text is the raw user text.
-    pub action: agent_runtime_protocol::domain::action::AgentAction,
+    pub action: agent_runtime_protocol_core::action::AgentAction,
     /// The user who queued it, absent when a bot acted on nobody's behalf.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actor: Option<MacroUserIdStr<'static>>,
@@ -806,7 +806,7 @@ impl From<&StoredQueuedAction> for super::ports::QueuedControl {
 #[serde(rename_all = "camelCase")]
 pub struct QueuedActionDto {
     /// The id the action was accepted under.
-    pub action_id: agent_runtime_protocol::domain::action::AgentActionId,
+    pub action_id: agent_runtime_protocol_core::action::AgentActionId,
     /// What kind of action waits - `prompt` or `compact`; only
     /// turn-occupying actions are ever queued.
     pub kind: String,
@@ -817,7 +817,7 @@ pub struct QueuedActionDto {
     /// Files the prompt refers to, for prompts only. Kept through an edit,
     /// which replaces the text alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub attachments: Vec<agent_runtime_protocol::domain::action::PromptAttachment>,
+    pub attachments: Vec<agent_runtime_protocol_core::action::PromptAttachment>,
     /// The user who queued it, absent when a bot acted on nobody's behalf.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actor_user_id: Option<String>,
@@ -827,7 +827,7 @@ pub struct QueuedActionDto {
 
 impl From<super::ports::QueuedControl> for QueuedActionDto {
     fn from(queued: super::ports::QueuedControl) -> Self {
-        use agent_runtime_protocol::domain::action::AgentAction;
+        use agent_runtime_protocol_core::action::AgentAction;
         let (prompt, attachments) = match &queued.action {
             AgentAction::Prompt(action) => {
                 (Some(action.prompt.clone()), action.attachments.clone())

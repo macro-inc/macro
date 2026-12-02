@@ -9,15 +9,15 @@ on stock OpenSSH reverse forwarding.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/ports.rs`: lease/authorization
+- `core/src/service.rs` + `core/src/ports.rs`: lease/authorization
   policy, independent of HTTP and SSH.
-- `src/domain/storage.rs` + `src/outbound/postgres.rs`: shared metadata,
+- `core/src/storage.rs` + `outbound/src/postgres.rs`: shared metadata,
   credential hashes and fenced SSH ownership; live transports stay local.
-- `src/inbound/peer.rs`: one-hop streaming HTTP/WebSocket forwarding.
-- `src/inbound/ssh.rs`: accepts the sandbox's reverse SSH tunnel.
-- `src/inbound/http.rs`: serves the proxied preview to viewers.
-- `src/outbound/ssh_tunnel.rs`: the SSH transport implementation.
-- `src/inbound/toolset.rs`: the AI tool surface (`SharePreview`).
+- `inbound/src/peer.rs`: one-hop streaming HTTP/WebSocket forwarding.
+- `inbound/src/ssh.rs`: accepts the sandbox's reverse SSH tunnel.
+- `inbound/src/http.rs`: serves the proxied preview to viewers.
+- `outbound/src/ssh_tunnel.rs`: the SSH transport implementation.
+- `inbound/src/toolset.rs`: the AI tool surface (`SharePreview`).
 
 ## Scope
 
@@ -32,8 +32,8 @@ on stock OpenSSH reverse forwarding.
 
 ## Recipes
 
-- Add a preview policy: `src/domain/service.rs` → `src/domain/ids.rs` if a
-  new id shape is needed → `src/inbound/control.rs` for the control API.
+- Add a preview policy: `core/src/service.rs` → `core/src/ids.rs` if a
+  new id shape is needed → `inbound/src/control.rs` for the control API.
 
 ## Checks
 
@@ -46,7 +46,7 @@ on stock OpenSSH reverse forwarding.
 - Public peers must be mutually reachable; destinations come only from the
   shared replica registry. A hop marker only prevents loops and never grants auth.
 - Queue owner-side per-preview HTTP streams for Vite module fan-out (see
-  `src/inbound/http.rs`); replica-wide unauthenticated forwarding admission
+  `inbound/src/http.rs`); replica-wide unauthenticated forwarding admission
   rejects overload before dialing to bound waiting requests and sockets.
 
 ## Related

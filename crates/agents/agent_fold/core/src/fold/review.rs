@@ -4,7 +4,7 @@
 //! revision, so a reader knows when to fetch the record again.
 
 use agent_client_protocol::RawJsonRpcParams;
-use agent_runtime_protocol::domain::review::ReviewUpdatedNotification;
+use agent_runtime_protocol_core::review::ReviewUpdatedNotification;
 
 use super::convert::deserialize_params;
 use super::state::FoldState;

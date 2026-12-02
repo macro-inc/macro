@@ -16,7 +16,7 @@ use crate::workflows::{runners, steps, vars};
 
 const SANDBOX_SIZES_JSON: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../../../crates/agents/agent_harness/sandbox_sizes.json"
+    "/../../../../crates/agents/agent_harness/core/sandbox_sizes.json"
 ));
 
 fn snapshot_quota() -> (String, String, String) {

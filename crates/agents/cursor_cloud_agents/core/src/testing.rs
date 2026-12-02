@@ -914,7 +914,7 @@ impl SessionNotifier for RecordingNotifier {
     async fn turn_complete(
         &self,
         _session: &SessionId,
-        _outcome: agent_runtime_protocol::domain::turn::TurnOutcome,
+        _outcome: agent_runtime_protocol_core::turn::TurnOutcome,
     ) -> Result<(), rootcause::Report> {
         Ok(())
     }

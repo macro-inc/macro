@@ -9,23 +9,23 @@ between the sandbox and the rest of the product.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/ports.rs`: the harness service and
+- `core/src/service.rs` + `core/src/ports.rs`: the harness service and
   the ports every runtime/container provider implements.
-- `src/domain/model/coding_preferences/`: workflows injected into coding
+- `core/src/model/coding_preferences/`: workflows injected into coding
   sessions (create-tasks, open-pull-requests). Task mentions use the lexical
   `<m-document-mention>` chip.
-- `src/domain/codex.rs`: per-runtime session setup.
-- `src/outbound/sidecar.rs` + `sidecar_pump.rs`: the container sidecar
+- `core/src/codex.rs`: per-runtime session setup.
+- `outbound/src/sidecar.rs` + `sidecar_pump.rs`: the container sidecar
   transport that speaks `agent_runtime_protocol`.
-- `src/outbound/containers.rs` / `managed_containers.rs`: container
+- `outbound/src/containers.rs` / `managed_containers.rs`: container
   provisioning.
-- `src/outbound/cursor/manager.rs`: compose Cursor sessions, including public
+- `outbound/src/cursor/manager.rs`: compose Cursor sessions, including public
   prompt-image fetching through the `cursor_cloud_agents` image-fetcher port.
-- `src/domain/trigger_router.rs`: routes an incoming trigger to a session.
-- `src/domain/runtime_closed.rs`: the turn observer that hands a runtime's
+- `core/src/trigger_router.rs`: routes an incoming trigger to a session.
+- `core/src/runtime_closed.rs`: the turn observer that hands a runtime's
   `_session/closed` (a deliberate close, never a disconnect) to auto-archive.
-- `src/inbound/kafka.rs`: trigger ingestion.
-- `src/domain/mode_choice.rs` + `src/inbound/mode_choice.rs`: the agent
+- `inbound/src/kafka.rs`: trigger ingestion.
+- `core/src/mode_choice.rs` + `inbound/src/mode_choice.rs`: the agent
   composer's Auto mode, `POST /agent-mode-choice`, which asks Clef Flash
   (`jev_classifier`) whether a prompt goes to a chat or a coding agent.
 
@@ -45,11 +45,11 @@ between the sandbox and the rest of the product.
 
 ## Recipes
 
-- Add a new runtime: `src/domain/<runtime>.rs` (session setup) →
-  `src/outbound/<runtime>.rs` (adapter) → `src/domain/service.rs` (dispatch)
-  → `src/inbound/capability_discovery.rs` if it needs discovery.
+- Add a new runtime: `core/src/<runtime>.rs` (session setup) →
+  `outbound/src/<runtime>.rs` (adapter) → `core/src/service.rs` (dispatch)
+  → `inbound/src/capability_discovery.rs` if it needs discovery.
 - Add a trigger source: `crates/agents/agent_trigger` (context) →
-  `src/domain/trigger_router.rs` → `src/inbound/kafka.rs`.
+  `core/src/trigger_router.rs` → `inbound/src/kafka.rs`.
 
 External runtimes receive the session's configured MCP selection when binding.
 `outbound/egress.rs` lists it from `connectors::McpConnectionsService`

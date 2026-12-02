@@ -3438,8 +3438,8 @@ fn project_entry(
     Ok(updates)
 }
 
-fn turn_outcome(status: RunStatus) -> agent_runtime_protocol::domain::turn::TurnOutcome {
-    use agent_runtime_protocol::domain::turn::TurnOutcome;
+fn turn_outcome(status: RunStatus) -> agent_runtime_protocol_core::turn::TurnOutcome {
+    use agent_runtime_protocol_core::turn::TurnOutcome;
     match status {
         RunStatus::Finished => TurnOutcome::Finished,
         RunStatus::Cancelled => TurnOutcome::Cancelled,
@@ -3451,7 +3451,7 @@ fn turn_outcome(status: RunStatus) -> agent_runtime_protocol::domain::turn::Turn
 
 type HistoryUpdates = Vec<(
     Vec<SessionUpdate>,
-    Option<agent_runtime_protocol::domain::turn::TurnOutcome>,
+    Option<agent_runtime_protocol_core::turn::TurnOutcome>,
 )>;
 
 /// Runs the journal holds frames for but no opening prompt.
@@ -3561,7 +3561,7 @@ fn history_projection(
     let mut updates = Vec::new();
     // Turn outcomes held back past their run's terminal frame, keyed by run;
     // see the artifact case below.
-    let mut deferred: HashMap<CursorRunId, agent_runtime_protocol::domain::turn::TurnOutcome> =
+    let mut deferred: HashMap<CursorRunId, agent_runtime_protocol_core::turn::TurnOutcome> =
         HashMap::new();
     for entry in entries {
         let before = entry
@@ -3574,7 +3574,7 @@ fn history_projection(
             .as_ref()
             .and_then(|run| machine.terminal_status(run));
         let outcome = if matches!(entry.input, JournalInput::PromptAborted(_)) {
-            Some(agent_runtime_protocol::domain::turn::TurnOutcome::Cancelled)
+            Some(agent_runtime_protocol_core::turn::TurnOutcome::Cancelled)
         } else if before.is_none() {
             terminal.map(turn_outcome)
         } else {
