@@ -49,8 +49,8 @@ fn agent_vault(flags: &FlagSnapshot) -> bool {
 impl<F: FeatureFlags> AgentAvailability for PasswordAvailability<F> {
     #[tracing::instrument(skip_all, name = "passwords.agent.admission.flags")]
     async fn agent_vault_enabled(&self, user: &macro_user_id::user_id::MacroUserIdStr<'_>) -> bool {
-        // Each user's own snapshot: an agent never inherits its responsible
-        // human's rollout. Off, missing or failed evaluation is disabled.
+        // Only `user`'s snapshot: on agent routes the agent's responsible
+        // human. Off, missing or failed evaluation is disabled.
         self.flags
             .load(user)
             .await

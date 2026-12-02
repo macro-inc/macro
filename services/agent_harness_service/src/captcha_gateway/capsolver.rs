@@ -5,8 +5,11 @@
 
 use std::time::Duration;
 
+use std::future::Future;
+
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
+use tracing::{Instrument, Span, field::Empty};
 
 use super::recognitions::{ReadAnswer, Recognition, RecognitionAnswer, RecognitionTask};
 use super::solves::{
@@ -55,10 +58,13 @@ impl Capsolver {
         })
     }
 
+    /// One call, recorded on `span`: its HTTP status and CapSolver's error
+    /// id and code. Never its body, which carries the key and the page.
     async fn call<Body: Serialize>(
         &self,
         method: &'static str,
         body: &Body,
+        span: &Span,
     ) -> Result<WireResponse, SolverError> {
         // No traceparent: our trace ids don't go to a vendor.
         let response = self
@@ -73,6 +79,7 @@ impl Capsolver {
         // Vendor errors come back as 400/401 with the same body shape, so an
         // error body decides; any other body on a failed status is an error.
         let status = response.status();
+        span.record("http.response.status_code", status.as_u16());
         let bytes = read_limited(response).await?;
         let wire: WireResponse = serde_json::from_slice(&bytes).map_err(|_| {
             tracing::warn!(
@@ -83,8 +90,10 @@ impl Capsolver {
             SolverError::Vendor(VendorErrorKind::Unavailable)
         })?;
 
+        span.record("capsolver.error_id", wire.error_id);
         if wire.error_id != 0 {
             let code = wire.error_code.as_deref().unwrap_or_default();
+            span.record("capsolver.error_code", known_error_code(code));
             // The code is CapSolver's fixed vocabulary; its description is
             // free text and stays out of logs.
             tracing::warn!(method, error_code = code, "capsolver refused a call");
@@ -117,54 +126,102 @@ async fn read_limited(response: reqwest::Response) -> Result<Vec<u8>, SolverErro
     Ok(body)
 }
 
+/// A child span for one vendor call, so a slow solve shows whether the time
+/// went to CapSolver's queue (the waits between polls) or to the calls.
+/// Only the task id, CapSolver's status and error code, and the HTTP status
+/// are recorded: never the key, the token, the image or the page.
+macro_rules! vendor_call_span {
+    ($name:literal) => {
+        tracing::info_span!(
+            $name,
+            otel.kind = "client",
+            captcha.task_id = Empty,
+            capsolver.status = Empty,
+            capsolver.error_id = Empty,
+            capsolver.error_code = Empty,
+            http.response.status_code = Empty,
+            otel.status_code = Empty,
+        )
+    };
+}
+
+/// Runs one vendor call in `span`, marking the span failed when the call or
+/// its answer is.
+async fn in_span<Answer>(
+    span: Span,
+    call: impl Future<Output = Result<Answer, SolverError>>,
+) -> Result<Answer, SolverError> {
+    call.instrument(span.clone()).await.inspect_err(|_| {
+        span.record("otel.status_code", "ERROR");
+    })
+}
+
 impl CaptchaSolver for Capsolver {
     async fn create_task(&self, task: &CaptchaTask) -> Result<Created, SolverError> {
+        let span = vendor_call_span!("capsolver.create_task");
         let body = CreateTask {
             client_key: &self.key.0,
             task: WireTask::from(task),
         };
-        let wire = self.call("createTask", &body).await?;
-        let task_id = wire
-            .task_id
-            .map(TaskId::new)
-            .ok_or(SolverError::Vendor(VendorErrorKind::Unavailable))?;
-        match wire.status.as_deref() {
-            Some("ready") => Ok(Created::Ready(task_id, solution(wire.solution)?)),
-            _ => Ok(Created::Pending(task_id)),
-        }
+        in_span(span.clone(), async {
+            let wire = self.call("createTask", &body, &span).await?;
+            span.record("capsolver.status", status_name(wire.status.as_deref()));
+            let task_id = wire
+                .task_id
+                .map(TaskId::new)
+                .ok_or(SolverError::Vendor(VendorErrorKind::Unavailable))?;
+            span.record("captcha.task_id", task_id.as_str());
+            match wire.status.as_deref() {
+                Some("ready") => Ok(Created::Ready(task_id, solution(wire.solution)?)),
+                _ => Ok(Created::Pending(task_id)),
+            }
+        })
+        .await
     }
 
     async fn task_result(&self, task_id: &TaskId) -> Result<Polled, SolverError> {
+        let span = vendor_call_span!("capsolver.get_task_result");
+        span.record("captcha.task_id", task_id.as_str());
         let body = GetTaskResult {
             client_key: &self.key.0,
             task_id: task_id.as_str(),
         };
-        let wire = self.call("getTaskResult", &body).await?;
-        match wire.status.as_deref() {
-            Some("ready") => Ok(Polled::Ready(solution(wire.solution)?)),
-            Some("failed") => Err(SolverError::Unsolvable),
-            _ => Ok(Polled::Pending),
-        }
+        in_span(span.clone(), async {
+            let wire = self.call("getTaskResult", &body, &span).await?;
+            span.record("capsolver.status", status_name(wire.status.as_deref()));
+            match wire.status.as_deref() {
+                Some("ready") => Ok(Polled::Ready(solution(wire.solution)?)),
+                Some("failed") => Err(SolverError::Unsolvable),
+                _ => Ok(Polled::Pending),
+            }
+        })
+        .await
     }
 
     async fn create_recognition(
         &self,
         task: &RecognitionTask,
     ) -> Result<Created<ReadAnswer>, SolverError> {
+        let span = vendor_call_span!("capsolver.create_task");
         let body = CreateTask {
             client_key: &self.key.0,
             task: WireRecognition::from(task),
         };
-        let wire = self.call("createTask", &body).await?;
-        let task_id = wire
-            .task_id
-            .map(TaskId::new)
-            .ok_or(SolverError::Vendor(VendorErrorKind::Unavailable))?;
-        match wire.status.as_deref() {
-            Some("ready") => Ok(Created::Ready(task_id, answer(task, wire.solution))),
-            Some("failed") => Err(SolverError::Unsolvable),
-            _ => Ok(Created::Pending(task_id)),
-        }
+        in_span(span.clone(), async {
+            let wire = self.call("createTask", &body, &span).await?;
+            span.record("capsolver.status", status_name(wire.status.as_deref()));
+            let task_id = wire
+                .task_id
+                .map(TaskId::new)
+                .ok_or(SolverError::Vendor(VendorErrorKind::Unavailable))?;
+            span.record("captcha.task_id", task_id.as_str());
+            match wire.status.as_deref() {
+                Some("ready") => Ok(Created::Ready(task_id, answer(task, wire.solution))),
+                Some("failed") => Err(SolverError::Unsolvable),
+                _ => Ok(Created::Pending(task_id)),
+            }
+        })
+        .await
     }
 
     async fn recognition_result(
@@ -172,16 +229,56 @@ impl CaptchaSolver for Capsolver {
         task: &RecognitionTask,
         task_id: &TaskId,
     ) -> Result<Polled<ReadAnswer>, SolverError> {
+        let span = vendor_call_span!("capsolver.get_task_result");
+        span.record("captcha.task_id", task_id.as_str());
         let body = GetTaskResult {
             client_key: &self.key.0,
             task_id: task_id.as_str(),
         };
-        let wire = self.call("getTaskResult", &body).await?;
-        match wire.status.as_deref() {
-            Some("ready") => Ok(Polled::Ready(answer(task, wire.solution))),
-            Some("failed") => Err(SolverError::Unsolvable),
-            _ => Ok(Polled::Pending),
-        }
+        in_span(span.clone(), async {
+            let wire = self.call("getTaskResult", &body, &span).await?;
+            span.record("capsolver.status", status_name(wire.status.as_deref()));
+            match wire.status.as_deref() {
+                Some("ready") => Ok(Polled::Ready(answer(task, wire.solution))),
+                Some("failed") => Err(SolverError::Unsolvable),
+                _ => Ok(Polled::Pending),
+            }
+        })
+        .await
+    }
+}
+
+/// CapSolver's task status as one of its documented values; anything else
+/// is `other`, so the span never carries free text from the vendor.
+fn status_name(status: Option<&str>) -> &'static str {
+    match status {
+        Some("idle") => "idle",
+        Some("processing") => "processing",
+        Some("ready") => "ready",
+        Some("failed") => "failed",
+        None => "none",
+        Some(_) => "other",
+    }
+}
+
+/// A CapSolver error code as one of its documented values; anything else is
+/// `other`, so the span never carries free text from the vendor.
+fn known_error_code(code: &str) -> &'static str {
+    match code {
+        "ERROR_CAPTCHA_UNSOLVABLE" => "ERROR_CAPTCHA_UNSOLVABLE",
+        "ERROR_TASK_TIMEOUT" => "ERROR_TASK_TIMEOUT",
+        "ERROR_RATE_LIMIT" => "ERROR_RATE_LIMIT",
+        "ERROR_ZERO_BALANCE" => "ERROR_ZERO_BALANCE",
+        "ERROR_SETTLEMENT_FAILED" => "ERROR_SETTLEMENT_FAILED",
+        "ERROR_KEY_DENIED_ACCESS" => "ERROR_KEY_DENIED_ACCESS",
+        "ERROR_KEY_TEMP_BLOCKED" => "ERROR_KEY_TEMP_BLOCKED",
+        "ERROR_IP_BANNED" => "ERROR_IP_BANNED",
+        "ERROR_INVALID_TASK_DATA" => "ERROR_INVALID_TASK_DATA",
+        "ERROR_BAD_REQUEST" => "ERROR_BAD_REQUEST",
+        "ERROR_TASKID_INVALID" => "ERROR_TASKID_INVALID",
+        "ERROR_TASK_NOT_SUPPORTED" => "ERROR_TASK_NOT_SUPPORTED",
+        "ERROR_SERVICE_UNAVALIABLE" => "ERROR_SERVICE_UNAVALIABLE",
+        _ => "other",
     }
 }
 

@@ -104,6 +104,49 @@ fn an_error_body_is_a_failure_without_usage() {
 }
 
 #[test]
+fn a_terminal_event_longer_than_the_event_bound_still_reports_its_usage() {
+    // The answer's text, escapes, multi-byte characters and a surrogate pair
+    // repeated well past the 1 MiB event bound.
+    let text = "long answer \\\"quoted\\\" \\n é 漢 \\ud83d\\ude00 ".repeat(200_000);
+    let event = format!(
+        "event: response.completed\r\n\
+data: {{\"type\":\"response.completed\",\"response\":{{\"id\":\"resp_3\",\"status\":\"completed\",\"output\":[{{\"type\":\"message\",\"content\":[{{\"type\":\"output_text\",\"text\":\"{text}\"}}]}}],\"usage\":{{\"input_tokens\":10,\"output_tokens\":2000000,\"total_tokens\":2000010}}}}}}\r\n\
+\r\n"
+    );
+    assert!(event.len() > 4 * 1024 * 1024);
+    for piece in [1, 4093, 65_536] {
+        let mut usage = PassthroughUsage::new(WireProtocol::Responses, None);
+        for chunk in event.as_bytes().chunks(piece) {
+            usage.observe_chunk(chunk);
+        }
+        assert!(usage.finished(), "split into {piece}-byte chunks");
+        assert_eq!(
+            usage.evidence(),
+            UsageEvidence::Reported(TrustedTokenUsage::from_disjoint(10, 2_000_000, 0, 0, 0))
+        );
+        assert_eq!(
+            usage.request_id().map(ProviderRequestId::as_str),
+            Some("resp_3")
+        );
+    }
+}
+
+#[test]
+fn a_long_string_cut_after_a_high_surrogate_waits_for_its_low_half() {
+    // The cut point lands right after a high surrogate's escape.
+    let padding = "a".repeat(1018);
+    let event = format!(
+        "data: {{\"type\":\"response.completed\",\"response\":{{\"id\":\"resp_4\",\"status\":\"completed\",\"instructions\":\"{padding}\\ud83d\\ude00tail\",\"usage\":{{\"input_tokens\":1,\"output_tokens\":1,\"total_tokens\":2}}}}}}\n\n"
+    );
+    let mut usage = PassthroughUsage::new(WireProtocol::Responses, None);
+    usage.observe_chunk(event.as_bytes());
+    assert_eq!(
+        usage.evidence(),
+        UsageEvidence::Reported(TrustedTokenUsage::from_disjoint(1, 1, 0, 0, 0))
+    );
+}
+
+#[test]
 fn a_gemini_answer_that_wrote_nothing_still_bills_its_prompt_and_thoughts() {
     let mut usage = PassthroughUsage::new(WireProtocol::Gemini, None);
     usage.observe_chunk(

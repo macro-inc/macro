@@ -3358,13 +3358,6 @@ impl LocalPreviewCloudStoragePulumi {
         self.with("use-docker", value)
     }
 
-    /// Whether to checkout LFS content
-    ///
-    /// Default: `false`.
-    pub fn use_lfs(self, value: impl ToString) -> Self {
-        self.with("use-lfs", value)
-    }
-
     /// Environment to preview
     ///
     /// Default: `dev`.
