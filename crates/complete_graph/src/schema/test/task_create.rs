@@ -142,6 +142,17 @@ async fn a_created_task_the_primary_cannot_read_back_is_not_found() {
 }
 
 #[tokio::test]
+async fn a_create_still_running_asks_for_a_retry_and_reads_nothing() {
+    let harness = harness();
+    let creation = Arc::new(RecordingTaskCreation::default());
+    *creation.refusal.lock().unwrap() = Some(TaskCreationError::StillRunning);
+
+    let response = create(&harness, &creation, &Uuid::now_v7().to_string()).await;
+
+    assert_eq!(error_code(&response).as_deref(), Some("CREATE_IN_PROGRESS"));
+}
+
+#[tokio::test]
 async fn an_internal_failure_hides_its_cause() {
     let harness = harness();
     let creation = Arc::new(RecordingTaskCreation::default());

@@ -194,12 +194,11 @@ pub enum TaskCreateOnce {
     Created,
     /// An earlier call with the same id created it, for the same owner.
     Replayed,
+    /// An earlier call with the same id is still creating it. Nothing was
+    /// written; sending the create again later answers `Replayed`, or a
+    /// conflict if that earlier create fails.
+    StillRunning,
 }
-
-/// How long a replay waits for the create it repeats to finish, and how often
-/// it looks.
-const REPLAY_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
-const REPLAY_POLL: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// Create a task under a client-chosen UUIDv7, at most once. Sending the same
 /// create again (a retry whose first answer was lost) finds the task the first
@@ -208,11 +207,9 @@ const REPLAY_POLL: std::time::Duration = std::time::Duration::from_millis(200);
 ///
 /// A retry can arrive while the first create is still running: its row exists
 /// but its markdown is not ready, and it may yet fail and be removed. The
-/// retry waits for it, up to [`REPLAY_WAIT`]: success once its content is
-/// ready (the property writes after that never fail it), a conflict when it is
-/// gone, and an internal error, which leaves the id usable, when it is still
-/// running.
-#[tracing::instrument(skip_all, fields(document_id = %id, replay_polls = tracing::field::Empty), err)]
+/// retry looks once and answers [`TaskCreateOnce::StillRunning`] rather than
+/// waiting, so the caller's own backoff paces any further attempts.
+#[tracing::instrument(skip_all, fields(document_id = %id, outcome = tracing::field::Empty), err)]
 pub async fn create_task_once<T, Svc, Auth>(
     state: &DocumentRouterState<T, Svc, Auth>,
     principal: &CreationPrincipal,
@@ -228,44 +225,59 @@ where
     if id.get_version() != Some(uuid::Version::SortRand) {
         return Err(DocumentError::BadRequest("task id must be a UUIDv7".into()));
     }
-    let conflict = match create_task(state, principal, team, Some(id), request).await {
-        Ok(_) => return Ok(TaskCreateOnce::Created),
-        Err(DocumentError::Conflict(conflict)) => conflict,
+    let outcome = match create_task(state, principal, team, Some(id), request).await {
+        Ok(_) => TaskCreateOnce::Created,
+        Err(DocumentError::Conflict(conflict)) => {
+            match earlier_create(state, principal, id).await? {
+                Some(outcome) => outcome,
+                None => return Err(DocumentError::Conflict(conflict)),
+            }
+        }
         Err(error) => return Err(error),
     };
-    let deadline = tokio::time::Instant::now() + REPLAY_WAIT;
-    let mut polls = 0u32;
-    let outcome = loop {
-        let existing = match state
-            .service
-            .internal_get_basic_document(&id.to_string())
-            .await
-        {
-            Ok(existing) => existing,
-            // A session without a document: an earlier create that failed and
-            // was cleaned up. The id can't be reused.
-            Err(DocumentError::NotFound(_)) => break Err(DocumentError::Conflict(conflict)),
-            Err(error) => break Err(error),
-        };
-        let replayable = existing.owner == principal.owner()
-            && existing.sub_type == Some(DocumentSubType::Task)
-            && existing.deleted_at.is_none();
-        if !replayable {
-            break Err(DocumentError::Conflict(conflict));
-        }
-        let content = state.service.get_document_content(&existing).await?;
-        if content.state != DocumentContentState::Pending {
-            tracing::info!("task create replayed");
-            break Ok(TaskCreateOnce::Replayed);
-        }
-        if tokio::time::Instant::now() >= deadline {
-            break Err(DocumentError::Internal(anyhow::anyhow!(
-                "an earlier create of this task is still running"
-            )));
-        }
-        polls += 1;
-        tokio::time::sleep(REPLAY_POLL).await;
+    tracing::Span::current().record("outcome", tracing::field::debug(outcome));
+    Ok(outcome)
+}
+
+/// What became of the earlier create of this caller's task under `id`, or
+/// `None` when the id names anything else: another owner's document, one that
+/// isn't a task, or a failed create that was cleaned up (its id stays spent).
+async fn earlier_create<T, Svc, Auth>(
+    state: &DocumentRouterState<T, Svc, Auth>,
+    principal: &CreationPrincipal,
+    id: Uuid,
+) -> Result<Option<TaskCreateOnce>, DocumentError>
+where
+    T: DocumentService + DocumentCreationService,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    let id = id.to_string();
+    let existing = match state.service.internal_get_basic_document(&id).await {
+        Ok(existing) => existing,
+        Err(DocumentError::NotFound(_)) => return Ok(None),
+        Err(error) => return Err(error),
     };
-    tracing::Span::current().record("replay_polls", polls);
-    outcome
+    let replayable = existing.owner == principal.owner()
+        && existing.sub_type == Some(DocumentSubType::Task)
+        && existing.deleted_at.is_none();
+    if !replayable {
+        return Ok(None);
+    }
+    let content = match state.service.get_document_content(&existing).await {
+        Ok(content) => content,
+        // The earlier create can fail and be cleaned up between the two
+        // reads; then the content lookup finds no row.
+        Err(error) => {
+            return match state.service.internal_get_basic_document(&id).await {
+                Err(DocumentError::NotFound(_)) => Ok(None),
+                _ => Err(error),
+            };
+        }
+    };
+    Ok(Some(if content.state == DocumentContentState::Pending {
+        TaskCreateOnce::StillRunning
+    } else {
+        TaskCreateOnce::Replayed
+    }))
 }
