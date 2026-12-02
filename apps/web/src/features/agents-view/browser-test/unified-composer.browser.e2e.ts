@@ -82,6 +82,10 @@ test('Auto sends to Macro when the choice gets no answer', async ({ page }) => {
   // Never answered: the app gives the request up after 3s and sends as Chat.
   await page.route('**/agent-mode-choice', () => {});
   await page.goto('/');
+  // Auto is selected, so the send below asks for the choice.
+  await expect(
+    page.getByRole('button', { name: 'Choose an agent or model' })
+  ).toHaveText('Auto');
   await page.getByRole('textbox').first().click();
   await page.keyboard.type('fix the flaky build', { delay: 30 });
   await page.getByRole('button', { name: 'Send' }).click();
