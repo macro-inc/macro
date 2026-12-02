@@ -65,7 +65,7 @@ impl EmailReminderCursor {
 #[derive(Debug, Clone, Default)]
 pub struct EmailReminderQuery {
     /// Email filters evaluated by the owning read service.
-    pub filters: email::domain::followup::ReminderThreadFilter,
+    pub filters: email_core::followup::ReminderThreadFilter,
     /// Opaque cursor also binds the request to its filter scope.
     pub cursor: Option<String>,
     /// Domain clamps this to the supported page size.

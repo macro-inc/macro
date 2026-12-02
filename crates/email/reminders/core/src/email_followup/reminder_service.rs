@@ -4,14 +4,13 @@ use crate::{
     models::*,
     ports::{Clock, RemindersService},
 };
-use email::domain::followup::EmailFollowupMailbox;
+use email_core::followup::EmailFollowupMailbox;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 /// Application-facing service for email snoozes.
 #[derive(Clone)]
-pub struct EmailRemindersService<R, E, C, A = entity_access::domain::ports::NoOpEntityAccessService>
-{
+pub struct EmailRemindersService<R, E, C, A = entity_access_core::ports::NoOpEntityAccessService> {
     email: EmailFollowupService<R, E, C>,
     access: A,
 }
@@ -20,7 +19,7 @@ impl<R, E, C> EmailRemindersService<R, E, C> {
     pub fn new(email: EmailFollowupService<R, E, C>) -> Self {
         Self {
             email,
-            access: entity_access::domain::ports::NoOpEntityAccessService,
+            access: entity_access_core::ports::NoOpEntityAccessService,
         }
     }
 }
@@ -37,7 +36,7 @@ impl<
     R: EmailFollowupRepo,
     E: EmailFollowupMailbox,
     C: Clock,
-    A: entity_access::domain::ports::EntityAccessService,
+    A: entity_access_core::ports::EntityAccessService,
 > RemindersService for EmailRemindersService<R, E, C, A>
 {
     async fn list_email_reminders(

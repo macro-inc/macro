@@ -1,8 +1,8 @@
 //! Scan private reminder candidates and authorize before producing public pages.
 use std::collections::HashSet;
 
-use email::domain::followup::{EmailFollowupMailbox, ReminderThreadFilter};
-use entity_access::domain::{models::AccessError, ports::EntityAccessService};
+use email_core::followup::{EmailFollowupMailbox, ReminderThreadFilter};
+use entity_access_core::{models::AccessError, ports::EntityAccessService};
 use uuid::Uuid;
 
 use super::*;

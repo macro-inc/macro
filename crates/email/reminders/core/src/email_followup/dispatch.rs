@@ -4,7 +4,7 @@ use crate::{
     models::{DeliveryOutcome, DueFiring, ReminderError, SweepSummary},
     ports::{Clock, ReminderDispatch, ReminderDispatchRepo},
 };
-use email::domain::followup::EmailFollowupMailbox;
+use email_core::followup::EmailFollowupMailbox;
 
 /// Wraps notification delivery with email reconciliation and inbox return.
 pub struct EmailReminderDispatch<D, R, E, C> {

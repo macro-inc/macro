@@ -5,19 +5,22 @@ publish = false
 version = "0.1.0"
 
 [features]
+# Exposes service internals to the outbound crate's tests.
+test-utils = []
 dispatch = ["ports"]
 dispatch-sqs = ["dispatch", "outbound"]
-inbound = ["dep:utoipa", "entity_access/inbound", "ports"]
+inbound = ["dep:utoipa", "entity_access_core/inbound", "ports"]
 notify = ["outbound"]
 outbound = ["ports"]
-ports = ["dep:entity_access", "dep:tracing", "dep:email"]
+ports = ["dep:entity_access_core", "dep:tracing", "dep:email_core"]
 postgres = ["outbound"]
 
 [dependencies]
+test_visibility = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 chrono = { workspace = true, features = ["serde"] }
-email = { workspace = true, optional = true, features = ["ports"] }
-entity_access = { workspace = true, optional = true, features = ["ports"] }
+email_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
 macro_user_id = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
@@ -27,6 +30,6 @@ utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
-email = { workspace = true, features = ["outbound"] }
+email_core = { workspace = true, default-features = false, features = ["outbound"] }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

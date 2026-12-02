@@ -7,7 +7,7 @@
 
 use super::{models::ReminderError, ports::RemindersRepo};
 use chrono::{DateTime, Utc};
-use email::domain::followup::ReplyBaseline;
+use email_core::followup::ReplyBaseline;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

@@ -3,6 +3,11 @@
 //!
 //! Domain layer for reminders.
 
+// Not every feature set uses `test_visible!`.
+#[allow(unused_imports)]
+#[macro_use]
+extern crate test_visibility;
+
 #[cfg(feature = "ports")]
 pub mod email_collection;
 pub mod models;

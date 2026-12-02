@@ -60,7 +60,7 @@ pub async fn list_email_reminders_handler<
     State(state): State<RemindersRouterState<S, Eas, Auth>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Query(params): Query<EmailReminderParams>,
-) -> Result<Json<EmailReminderPage>, ReminderError> {
+) -> Result<Json<EmailReminderPage>, ReminderApiError> {
     let tags = params
         .tags
         .unwrap_or_default()

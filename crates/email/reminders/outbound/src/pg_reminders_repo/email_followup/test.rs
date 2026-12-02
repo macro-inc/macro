@@ -140,24 +140,26 @@ async fn setup(pool: PgPool) -> EmailFollowupService<PgRemindersRepo, Mailbox, F
     .execute(&pool)
     .await
     .unwrap();
-    EmailFollowupService {
-        repo: PgRemindersRepo::new(pool),
-        clock: FixedClock(Utc::now()),
-        mailbox: Mailbox(Arc::new(Mutex::new(Mail {
-            facts: Some(FollowupThread {
-                link_id: LINK,
-                subject: "Waiting for a reply".into(),
-                inbox_visible: true,
-                returned_at: None,
-                unavailable: false,
-                messages: vec![],
-            }),
-            archive_fails: false,
-            return_fails: false,
-            writes: 0,
-            reply_on_archive: None,
-        }))),
-    }
+    EmailFollowupService::from(
+        reminders_core::email_followup::service::EmailFollowupParts {
+            repo: PgRemindersRepo::new(pool),
+            clock: FixedClock(Utc::now()),
+            mailbox: Mailbox(Arc::new(Mutex::new(Mail {
+                facts: Some(FollowupThread {
+                    link_id: LINK,
+                    subject: "Waiting for a reply".into(),
+                    inbox_visible: true,
+                    returned_at: None,
+                    unavailable: false,
+                    messages: vec![],
+                }),
+                archive_fails: false,
+                return_fails: false,
+                writes: 0,
+                reply_on_archive: None,
+            }))),
+        },
+    )
 }
 fn set(at: DateTime<Utc>, condition: EmailReminderCondition) -> EmailFollowupCommand {
     EmailFollowupCommand::Set {
@@ -172,7 +174,7 @@ fn set(at: DateTime<Utc>, condition: EmailReminderCondition) -> EmailFollowupCom
 async fn retry_concurrency_and_stale_undo_do_not_duplicate_or_resurrect(pool: PgPool) {
     let service = setup(pool).await;
     let command = set(
-        service.clock.now() + Duration::hours(1),
+        service.clock().now() + Duration::hours(1),
         EmailReminderCondition::IfNoReply,
     );
     let (first, retry) = tokio::join!(
@@ -181,9 +183,9 @@ async fn retry_concurrency_and_stale_undo_do_not_duplicate_or_resurrect(pool: Pg
     );
     let first = first.unwrap();
     assert_eq!(first, retry.unwrap());
-    assert_eq!(service.mailbox.0.lock().unwrap().writes, 1);
+    assert_eq!(service.mailbox().0.lock().unwrap().writes, 1);
     let mut edit = set(
-        service.clock.now() + Duration::hours(2),
+        service.clock().now() + Duration::hours(2),
         EmailReminderCondition::Regardless,
     );
     if let EmailFollowupCommand::Set {
@@ -222,7 +224,7 @@ async fn retry_concurrency_and_stale_undo_do_not_duplicate_or_resurrect(pool: Pg
     );
     assert!(
         service
-            .mailbox
+            .mailbox()
             .0
             .lock()
             .unwrap()
@@ -235,7 +237,7 @@ async fn retry_concurrency_and_stale_undo_do_not_duplicate_or_resurrect(pool: Pg
         "SELECT enabled, completed_at FROM reminder WHERE id = $1",
         first.reminder_id
     )
-    .fetch_one(&service.repo.pool)
+    .fetch_one(&service.repo().pool)
     .await
     .unwrap();
     assert!(!reminder.enabled);
@@ -250,14 +252,14 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
             user(),
             THREAD,
             set(
-                service.clock.now() + Duration::hours(1),
+                service.clock().now() + Duration::hours(1),
                 EmailReminderCondition::IfNoReply,
             ),
         )
         .await
         .unwrap();
     service
-        .mailbox
+        .mailbox()
         .0
         .lock()
         .unwrap()
@@ -267,13 +269,13 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
         .messages
         .push(FollowupMessage {
             id: Uuid::now_v7(),
-            received_at: Some(service.clock.now() + Duration::seconds(1)),
+            received_at: Some(service.clock().now() + Duration::seconds(1)),
             outgoing: false,
             from_self: false,
         });
     service.reconcile().await.unwrap();
     let mut record = service
-        .repo
+        .repo()
         .reminder_followup(&user(), first.reminder_id)
         .await
         .unwrap()
@@ -287,7 +289,7 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
     );
     // A sent-only conversation has no inbound message requirement on this port.
     service
-        .mailbox
+        .mailbox()
         .0
         .lock()
         .unwrap()
@@ -301,14 +303,14 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
             user(),
             THREAD,
             set(
-                service.clock.now() + Duration::hours(2),
+                service.clock().now() + Duration::hours(2),
                 EmailReminderCondition::Regardless,
             ),
         )
         .await
         .unwrap();
     service
-        .mailbox
+        .mailbox()
         .0
         .lock()
         .unwrap()
@@ -318,17 +320,17 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
         .messages
         .push(FollowupMessage {
             id: Uuid::now_v7(),
-            received_at: Some(service.clock.now() + Duration::seconds(2)),
+            received_at: Some(service.clock().now() + Duration::seconds(2)),
             outgoing: false,
             from_self: false,
         });
     let mut record = service
-        .repo
+        .repo()
         .reminder_followup(&user(), second.reminder_id)
         .await
         .unwrap()
         .unwrap();
-    service.mailbox.0.lock().unwrap().return_fails = true;
+    service.mailbox().0.lock().unwrap().return_fails = true;
     assert!(
         service
             .return_due_locked(&mut record, second.remind_at)
@@ -336,24 +338,24 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
             .is_err()
     );
     assert_eq!(record.followup.state, FollowupState::Pending);
-    service.mailbox.0.lock().unwrap().return_fails = false;
+    service.mailbox().0.lock().unwrap().return_fails = false;
     assert!(
         service
             .return_due_locked(&mut record, second.remind_at)
             .await
             .unwrap()
     );
-    let writes = service.mailbox.0.lock().unwrap().writes;
+    let writes = service.mailbox().0.lock().unwrap().writes;
     assert!(
         service
             .return_due_locked(&mut record, second.remind_at)
             .await
             .unwrap()
     );
-    assert_eq!(service.mailbox.0.lock().unwrap().writes, writes);
+    assert_eq!(service.mailbox().0.lock().unwrap().writes, writes);
     assert!(
         service
-            .mailbox
+            .mailbox()
             .0
             .lock()
             .unwrap()
@@ -367,25 +369,25 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPool) {
     let service = setup(pool).await;
-    service.mailbox.0.lock().unwrap().archive_fails = true;
+    service.mailbox().0.lock().unwrap().archive_fails = true;
     assert!(
         service
             .execute(
                 user(),
                 THREAD,
                 set(
-                    service.clock.now() + Duration::hours(1),
+                    service.clock().now() + Duration::hours(1),
                     EmailReminderCondition::IfNoReply
                 )
             )
             .await
             .is_err()
     );
-    service.mailbox.0.lock().unwrap().archive_fails = false;
+    service.mailbox().0.lock().unwrap().archive_fails = false;
     service.reconcile().await.unwrap();
     assert!(
         service
-            .mailbox
+            .mailbox()
             .0
             .lock()
             .unwrap()
@@ -399,14 +401,14 @@ async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPo
             user(),
             THREAD,
             set(
-                service.clock.now() + Duration::hours(1),
+                service.clock().now() + Duration::hours(1),
                 EmailReminderCondition::Regardless,
             ),
         )
         .await
         .unwrap();
     let mut record = service
-        .repo
+        .repo()
         .reminder_followup(&user(), first.reminder_id)
         .await
         .unwrap()
@@ -418,7 +420,7 @@ async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPo
             .unwrap()
     );
     service
-        .mailbox
+        .mailbox()
         .0
         .lock()
         .unwrap()
@@ -433,19 +435,19 @@ async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPo
             .unwrap()
     );
     sqlx::query!("DELETE FROM email_threads WHERE id = $1", THREAD)
-        .execute(&service.repo.pool)
+        .execute(&service.repo().pool)
         .await
         .unwrap();
     assert!(
         service
-            .repo
+            .repo()
             .reminder_followup(&user(), first.reminder_id)
             .await
             .unwrap()
             .is_some(),
         "deletion keeps the specialization tombstone"
     );
-    service.mailbox.0.lock().unwrap().facts = None;
+    service.mailbox().0.lock().unwrap().facts = None;
     assert!(service.get(user(), THREAD).await.is_err());
     assert!(
         service
@@ -453,7 +455,7 @@ async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPo
                 user(),
                 Uuid::now_v7(),
                 set(
-                    service.clock.now() + Duration::hours(1),
+                    service.clock().now() + Duration::hours(1),
                     EmailReminderCondition::Regardless
                 )
             )
@@ -467,7 +469,7 @@ async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPo
                 other,
                 THREAD,
                 set(
-                    service.clock.now() + Duration::hours(1),
+                    service.clock().now() + Duration::hours(1),
                     EmailReminderCondition::Regardless
                 )
             )
@@ -479,30 +481,30 @@ async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPo
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn reply_racing_archive_is_durably_restored(pool: PgPool) {
     let service = setup(pool).await;
-    service.mailbox.0.lock().unwrap().reply_on_archive =
-        Some(service.clock.now() + Duration::seconds(1));
+    service.mailbox().0.lock().unwrap().reply_on_archive =
+        Some(service.clock().now() + Duration::seconds(1));
     let created = service
         .execute(
             user(),
             THREAD,
             set(
-                service.clock.now() + Duration::hours(1),
+                service.clock().now() + Duration::hours(1),
                 EmailReminderCondition::IfNoReply,
             ),
         )
         .await
         .unwrap();
-    service.mailbox.0.lock().unwrap().return_fails = true;
+    service.mailbox().0.lock().unwrap().return_fails = true;
     service.reconcile().await.unwrap();
     let restoring = service
-        .repo
+        .repo()
         .reminder_followup(&user(), created.reminder_id)
         .await
         .unwrap()
         .unwrap();
     assert_eq!(restoring.followup.state, FollowupState::Returning);
     assert!(restoring.cancel_on_restore);
-    service.mailbox.0.lock().unwrap().return_fails = false;
+    service.mailbox().0.lock().unwrap().return_fails = false;
     service.reconcile().await.unwrap();
     assert_eq!(
         service.get(user(), THREAD).await.unwrap().unwrap().state,
@@ -510,7 +512,7 @@ async fn reply_racing_archive_is_durably_restored(pool: PgPool) {
     );
     assert!(
         service
-            .mailbox
+            .mailbox()
             .0
             .lock()
             .unwrap()
@@ -525,7 +527,7 @@ async fn reply_racing_archive_is_durably_restored(pool: PgPool) {
 async fn exact_seconds_and_removal_without_source_access(pool: PgPool) {
     let service = setup(pool).await;
     let requested = DateTime::from_timestamp_micros(
-        (service.clock.now() + Duration::seconds(10)).timestamp_micros(),
+        (service.clock().now() + Duration::seconds(10)).timestamp_micros(),
     )
     .unwrap();
     let first = service
@@ -551,7 +553,7 @@ async fn exact_seconds_and_removal_without_source_access(pool: PgPool) {
         .await
         .unwrap();
     let mut record = service
-        .repo
+        .repo()
         .reminder_followup(&user(), first.reminder_id)
         .await
         .unwrap()
@@ -562,8 +564,8 @@ async fn exact_seconds_and_removal_without_source_access(pool: PgPool) {
             .await
             .unwrap()
     );
-    service.mailbox.0.lock().unwrap().facts = None;
-    let writes = service.mailbox.0.lock().unwrap().writes;
+    service.mailbox().0.lock().unwrap().facts = None;
+    let writes = service.mailbox().0.lock().unwrap().writes;
     let command = EmailFollowupCommand::Remove {
         operation_id: Uuid::now_v7(),
         expected_revision: edited.revision,
@@ -578,7 +580,7 @@ async fn exact_seconds_and_removal_without_source_access(pool: PgPool) {
         service.execute(user(), THREAD, command).await.unwrap(),
         removed
     );
-    assert_eq!(service.mailbox.0.lock().unwrap().writes, writes);
+    assert_eq!(service.mailbox().0.lock().unwrap().writes, writes);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -589,7 +591,7 @@ async fn removal_waits_for_delivery_after_inbox_return(pool: PgPool) {
             user(),
             THREAD,
             set(
-                service.clock.now() + Duration::hours(1),
+                service.clock().now() + Duration::hours(1),
                 EmailReminderCondition::Regardless,
             ),
         )
@@ -616,7 +618,7 @@ async fn removal_waits_for_delivery_after_inbox_return(pool: PgPool) {
         .await
         .unwrap();
     let returned = service
-        .repo
+        .repo()
         .reminder_followup(&user(), created.reminder_id)
         .await
         .unwrap()
@@ -647,7 +649,7 @@ async fn removal_waits_for_delivery_after_inbox_return(pool: PgPool) {
     assert_eq!(completed.state, FollowupState::Removed);
     assert_eq!(
         service
-            .repo
+            .repo()
             .reminder_followup(&user(), created.reminder_id)
             .await
             .unwrap()
@@ -666,7 +668,7 @@ async fn corrupt_email_reconciliation_does_not_suppress_delivery_sweep(pool: PgP
             user(),
             THREAD,
             set(
-                service.clock.now() + Duration::hours(1),
+                service.clock().now() + Duration::hours(1),
                 EmailReminderCondition::Regardless,
             ),
         )
@@ -676,7 +678,7 @@ async fn corrupt_email_reconciliation_does_not_suppress_delivery_sweep(pool: PgP
         "UPDATE reminder_email_followup SET payload = '{}'::jsonb WHERE reminder_id = $1",
         created.reminder_id,
     )
-    .execute(&service.repo.pool)
+    .execute(&service.repo().pool)
     .await
     .unwrap();
     assert!(
@@ -806,9 +808,9 @@ async fn guard_survives_configured_idle_transaction_timeout(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
     let service = setup(pool).await;
-    for original in [None, Some(service.clock.now() - Duration::days(1))] {
+    for original in [None, Some(service.clock().now() - Duration::days(1))] {
         service
-            .mailbox
+            .mailbox()
             .0
             .lock()
             .unwrap()
@@ -821,7 +823,7 @@ async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
                 user(),
                 THREAD,
                 set(
-                    service.clock.now() + Duration::hours(1),
+                    service.clock().now() + Duration::hours(1),
                     EmailReminderCondition::Regardless,
                 ),
             )
@@ -829,7 +831,7 @@ async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
             .unwrap();
         assert_eq!(
             service
-                .mailbox
+                .mailbox()
                 .0
                 .lock()
                 .unwrap()
@@ -853,7 +855,7 @@ async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
             .unwrap();
         assert_eq!(
             service
-                .mailbox
+                .mailbox()
                 .0
                 .lock()
                 .unwrap()
@@ -863,14 +865,14 @@ async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
                 .returned_at,
             original
         );
-        service.mailbox.0.lock().unwrap().archive_fails = true;
+        service.mailbox().0.lock().unwrap().archive_fails = true;
         assert!(
             service
                 .execute(
                     user(),
                     THREAD,
                     set(
-                        service.clock.now() + Duration::hours(1),
+                        service.clock().now() + Duration::hours(1),
                         EmailReminderCondition::Regardless
                     )
                 )
@@ -879,7 +881,7 @@ async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
         );
         assert_eq!(
             service
-                .mailbox
+                .mailbox()
                 .0
                 .lock()
                 .unwrap()
@@ -889,7 +891,7 @@ async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
                 .returned_at,
             original
         );
-        service.mailbox.0.lock().unwrap().archive_fails = false;
+        service.mailbox().0.lock().unwrap().archive_fails = false;
     }
 }
 

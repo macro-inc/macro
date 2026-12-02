@@ -92,18 +92,35 @@ where
         .with_state(state)
 }
 
-impl IntoResponse for ReminderError {
+/// A reminders domain error on its way out of an HTTP handler.
+#[derive(Debug)]
+pub struct ReminderApiError(pub ReminderError);
+
+impl std::fmt::Display for ReminderApiError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+impl From<ReminderError> for ReminderApiError {
+    fn from(error: ReminderError) -> Self {
+        Self(error)
+    }
+}
+
+impl IntoResponse for ReminderApiError {
     fn into_response(self) -> axum::response::Response {
-        let status_code = match &self {
+        let ReminderApiError(error) = self;
+        let status_code = match &error {
             ReminderError::NotFound | ReminderError::EntityNotFound => StatusCode::NOT_FOUND,
             ReminderError::BadRequest(_) => StatusCode::BAD_REQUEST,
             ReminderError::EntityAccessDenied => StatusCode::FORBIDDEN,
             ReminderError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 
-        let message = match &self {
+        let message = match &error {
             ReminderError::Internal(_) => {
-                tracing::error!(error=?self, "reminders internal server error");
+                tracing::error!(error=?error, "reminders internal server error");
                 "internal server error".to_string()
             }
             error => error.to_string(),
@@ -128,7 +145,7 @@ pub async fn get_email_followup_handler<S, Eas, Auth>(
     State(state): State<RemindersRouterState<S, Eas, Auth>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(thread_id): Path<Uuid>,
-) -> Result<Json<reminders_core::email_followup::EmailFollowupResponse>, ReminderError>
+) -> Result<Json<reminders_core::email_followup::EmailFollowupResponse>, ReminderApiError>
 where
     S: RemindersService,
     Eas: EntityAccessService,
@@ -156,7 +173,7 @@ pub async fn set_email_followup_handler<S, Eas, Auth>(
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(thread_id): Path<Uuid>,
     Json(command): Json<reminders_core::email_followup::EmailFollowupCommand>,
-) -> Result<Json<reminders_core::email_followup::EmailFollowup>, ReminderError>
+) -> Result<Json<reminders_core::email_followup::EmailFollowup>, ReminderApiError>
 where
     S: RemindersService,
     Eas: EntityAccessService,

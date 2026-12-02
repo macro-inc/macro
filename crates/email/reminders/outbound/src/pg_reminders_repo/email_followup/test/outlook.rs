@@ -51,23 +51,25 @@ async fn outlook(pool: PgPool) -> EmailFollowupService<PgRemindersRepo, Email, F
     .execute(&pool)
     .await
     .unwrap();
-    EmailFollowupService {
-        repo: PgRemindersRepo::new(pool.clone()),
-        mailbox: EmailServiceImpl::new(
-            EmailPgRepo::new(
-                pool.clone(),
-                std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+    EmailFollowupService::from(
+        reminders_core::email_followup::service::EmailFollowupParts {
+            repo: PgRemindersRepo::new(pool.clone()),
+            mailbox: EmailServiceImpl::new(
+                EmailPgRepo::new(
                     pool.clone(),
-                )),
+                    std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+                        pool.clone(),
+                    )),
+                ),
+                FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(pool.clone())),
+                NoOpEnqueuer,
+                NoOpCrmService,
+                EntityAccessManagementServiceImpl::new(PgRepository::new(pool)),
+                0,
             ),
-            FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(pool.clone())),
-            NoOpEnqueuer,
-            NoOpCrmService,
-            EntityAccessManagementServiceImpl::new(PgRepository::new(pool)),
-            0,
-        ),
-        clock: FixedClock(Utc::now()),
-    }
+            clock: FixedClock(Utc::now()),
+        },
+    )
 }
 
 async fn inbox_visible(pool: &PgPool) -> bool {
@@ -98,7 +100,7 @@ async fn outlook_reminder_archives_then_returns_the_thread_when_due(pool: PgPool
             user(),
             THREAD,
             set(
-                service.clock.now() + Duration::hours(1),
+                service.clock().now() + Duration::hours(1),
                 EmailReminderCondition::Regardless,
             ),
         )
@@ -145,7 +147,7 @@ async fn stuck_outlook_returning_reminder_reconciles_on_get(pool: PgPool) {
                 user(),
                 THREAD,
                 set(
-                    service.clock.now() + Duration::hours(1),
+                    service.clock().now() + Duration::hours(1),
                     EmailReminderCondition::Regardless,
                 ),
             )
@@ -153,7 +155,7 @@ async fn stuck_outlook_returning_reminder_reconciles_on_get(pool: PgPool) {
             .is_err()
     );
     let stuck = service
-        .repo
+        .repo()
         .thread_followup(&user(), THREAD)
         .await
         .unwrap()

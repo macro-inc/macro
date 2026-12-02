@@ -3,7 +3,7 @@
 use super::*;
 use crate::ports::{Clock, SystemClock};
 use chrono::{DateTime, Utc};
-use email::domain::followup::EmailFollowupMailbox;
+use email_core::followup::EmailFollowupMailbox;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
@@ -15,6 +15,47 @@ pub struct EmailFollowupService<R, E, C = SystemClock> {
     /// Email-owned authorization and inbox operations.
     pub(crate) mailbox: E,
     pub(crate) clock: C,
+}
+
+/// Every part of an [`EmailFollowupService`], so the outbound crate's tests
+/// can assemble one with their own clock.
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub struct EmailFollowupParts<R, E, C> {
+    pub repo: R,
+    pub mailbox: E,
+    pub clock: C,
+}
+
+#[cfg(any(test, feature = "test-utils"))]
+impl<R, E, C> From<EmailFollowupParts<R, E, C>> for EmailFollowupService<R, E, C> {
+    fn from(parts: EmailFollowupParts<R, E, C>) -> Self {
+        Self {
+            repo: parts.repo,
+            mailbox: parts.mailbox,
+            clock: parts.clock,
+        }
+    }
+}
+
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+impl<R, E, C> EmailFollowupService<R, E, C> {
+    /// The reminder repository, for the outbound crate's tests.
+    pub fn repo(&self) -> &R {
+        &self.repo
+    }
+
+    /// The email mailbox port, for the outbound crate's tests.
+    pub fn mailbox(&self) -> &E {
+        &self.mailbox
+    }
+
+    /// The clock, for the outbound crate's tests.
+    pub fn clock(&self) -> &C {
+        &self.clock
+    }
 }
 
 impl<R, E> EmailFollowupService<R, E> {
@@ -311,6 +352,7 @@ impl<R: EmailFollowupRepo, E: EmailFollowupMailbox, C: Clock> EmailFollowupServi
         }
     }
 
+    test_visible! {
     /// Return an eligible conversation before the existing persistent alert is sent.
     /// Must run under the user/thread lock, retained through notification delivery.
     pub(crate) async fn return_due_locked(
@@ -343,5 +385,6 @@ impl<R: EmailFollowupRepo, E: EmailFollowupMailbox, C: Clock> EmailFollowupServi
         record.followup.state = FollowupState::Returned;
         self.repo.save_followup(record, None, None).await?;
         Ok(true)
+    }
     }
 }

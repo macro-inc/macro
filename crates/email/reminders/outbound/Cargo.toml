@@ -47,6 +47,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+reminders_core = { workspace = true, default-features = false, features = ["test-utils"] }
 crm = { workspace = true, features = ["ports"] }
 email = { workspace = true, features = ["outbound"] }
 entity_access = { workspace = true, features = ["ports"] }
