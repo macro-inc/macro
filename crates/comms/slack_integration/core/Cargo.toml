@@ -5,10 +5,10 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["dep:utoipa", "entity_access/inbound", "ports"]
+inbound = ["dep:utoipa", "entity_access_core/inbound", "ports"]
 outbound = ["ports"]
 ports = [
-  "dep:entity_access",
+  "dep:entity_access_core",
   "dep:futures",
   "dep:rootcause",
   "dep:tracing",
@@ -24,7 +24,7 @@ worker = ["ports"]
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 chrono = { workspace = true }
-entity_access = { workspace = true, optional = true }
+entity_access_core = { workspace = true, default-features = false, optional = true }
 futures = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
 mention_utils = { workspace = true }

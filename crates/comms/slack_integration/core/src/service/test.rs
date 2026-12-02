@@ -1,6 +1,6 @@
 use super::*;
 use chrono::Utc;
-use entity_access::domain::models::{
+use entity_access_core::models::{
     BotIdStr, BotReceiptScope, Entity, EntityAccessAuth, EntityPermission, TeamRole,
 };
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};

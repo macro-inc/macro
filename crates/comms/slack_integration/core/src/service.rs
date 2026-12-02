@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt, EntityType};
+use entity_access_core::models::{AdminTeamRole, EntityAccessReceipt, EntityType};
 
 use super::{models::*, ports::*};
 
