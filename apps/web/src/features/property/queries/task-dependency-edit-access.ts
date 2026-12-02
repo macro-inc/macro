@@ -4,7 +4,7 @@ import { Telemetry } from '@macro-inc/observability';
 import { buildGraphqlEntitiesSoupInput } from '@queries/soup/graphql/entity-input';
 import { TaskDependencyAccessDocument } from '@service-storage/graphql/generated/graphql';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
-import { type Accessor, createSignal, onCleanup } from 'solid-js';
+import { type Accessor, createMemo, createSignal, onCleanup } from 'solid-js';
 
 const ACCESS_BATCH_SIZE = 32;
 
@@ -16,10 +16,16 @@ export function createTaskDependencyEditAccess(
   const stopBaseline = cacheSessionGeneration.onBaseline(() =>
     setBaseline((value) => value + 1)
   );
-  const scope = () => {
+  let revision = 0;
+  const scope = createMemo(() => {
     baseline();
-    return JSON.stringify([account(), cacheSessionGeneration.state().epoch]);
-  };
+    revision += 1;
+    return JSON.stringify([
+      account(),
+      cacheSessionGeneration.state().epoch,
+      revision,
+    ]);
+  });
   const [answer, setAnswer] = createSignal({
     scope: '',
     permissions: {} as Record<string, boolean>,
@@ -39,6 +45,10 @@ export function createTaskDependencyEditAccess(
   const check = async (ids: readonly string[]) => {
     const requestedScope = scope();
     const generation = cacheSessionGeneration.capture();
+    const isCurrent = () =>
+      !disposed &&
+      scope() === requestedScope &&
+      cacheSessionGeneration.isCurrent(generation);
     if (!account() || !cacheSessionGeneration.isCurrent(generation)) return;
     if (pendingScope !== requestedScope) {
       pendingScope = requestedScope;
@@ -61,7 +71,7 @@ export function createTaskDependencyEditAccess(
     });
     const trace = Telemetry.captureContext();
 
-    // Serialize all windows in one account, not just batches within one check.
+    // Serialize overlapping windows in this picker and account snapshot.
     // A new account gets a separate queue instead of waiting for stale reads.
     try {
       await previous;
@@ -70,58 +80,53 @@ export function createTaskDependencyEditAccess(
         offset < missing.length;
         offset += ACCESS_BATCH_SIZE
       ) {
-        if (
-          disposed ||
-          scope() !== requestedScope ||
-          !cacheSessionGeneration.isCurrent(generation)
-        )
-          return;
+        if (!isCurrent()) return;
         const batch = missing.slice(offset, offset + ACCESS_BATCH_SIZE);
         const input = buildGraphqlEntitiesSoupInput(
           batch.map((entityId) => ({ entityType: 'DOCUMENT', entityId }))
         );
         if (!input) continue;
-        const result = await catchToResult(() =>
-          trace.run(() =>
-            getGraphqlSoupClient()
-              .query(
-                TaskDependencyAccessDocument,
-                { input },
-                { requestPolicy: 'network-only' }
-              )
-              .toPromise()
-          )
-        );
-        if (
-          disposed ||
-          scope() !== requestedScope ||
-          !cacheSessionGeneration.isCurrent(generation)
-        )
-          return;
-        if (result.isErr() || result.value.error || !result.value.data?.user)
-          continue;
-
-        const permissions: Record<string, boolean> = {};
-        for (const id of batch) permissions[id] = false;
-        for (const item of result.value.data.user.soup.items) {
-          if (
-            item.__typename !== 'GraphqlSoupDocument' ||
-            !Object.hasOwn(permissions, item.id)
-          )
+        // Retry once so a transient read failure does not leave editable choices hidden.
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          if (!isCurrent()) return;
+          const result = await catchToResult(() =>
+            trace.run(() =>
+              getGraphqlSoupClient()
+                .query(
+                  TaskDependencyAccessDocument,
+                  { input },
+                  { requestPolicy: 'network-only' }
+                )
+                .toPromise()
+            )
+          );
+          if (!isCurrent()) return;
+          if (result.isErr() || result.value.error || !result.value.data?.user)
             continue;
-          permissions[item.id] =
-            item.viewerPermission?.__typename ===
-              'GraphqlAccessLevelPermission' &&
-            (item.viewerPermission.accessLevel === 'EDIT' ||
-              item.viewerPermission.accessLevel === 'OWNER');
+
+          const permissions: Record<string, boolean> = {};
+          for (const id of batch) permissions[id] = false;
+          for (const item of result.value.data.user.soup.items) {
+            if (
+              item.__typename !== 'GraphqlSoupDocument' ||
+              !Object.hasOwn(permissions, item.id)
+            )
+              continue;
+            permissions[item.id] =
+              item.viewerPermission?.__typename ===
+                'GraphqlAccessLevelPermission' &&
+              (item.viewerPermission.accessLevel === 'EDIT' ||
+                item.viewerPermission.accessLevel === 'OWNER');
+          }
+          setAnswer((answer) => ({
+            scope: requestedScope,
+            permissions: {
+              ...(answer.scope === requestedScope ? answer.permissions : {}),
+              ...permissions,
+            },
+          }));
+          break;
         }
-        setAnswer((answer) => ({
-          scope: requestedScope,
-          permissions: {
-            ...(answer.scope === requestedScope ? answer.permissions : {}),
-            ...permissions,
-          },
-        }));
       }
     } finally {
       if (pendingScope === requestedScope) {

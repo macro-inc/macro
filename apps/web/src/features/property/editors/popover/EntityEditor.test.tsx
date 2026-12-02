@@ -7,7 +7,13 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import { Dropdown } from '@ui';
-import { createSignal, type JSX, type ParentProps, Show } from 'solid-js';
+import {
+  createRoot,
+  createSignal,
+  type JSX,
+  type ParentProps,
+  Show,
+} from 'solid-js';
 import {
   afterEach,
   beforeAll,
@@ -23,6 +29,7 @@ import {
   PropertyRootContext,
   type PropertyRootContextValue,
 } from '../../core/context';
+import { createTaskDependencyEditAccess } from '../../queries/task-dependency-edit-access';
 import type { EntityProperty } from '../../types';
 import type { CreatedEntity } from '../selectors/types';
 import { EntityEditor, EntitySheetEditor } from './EntityEditor';
@@ -1029,6 +1036,90 @@ describe('task dependency eligibility', () => {
       },
     });
     expect(await screen.findByText('Editable')).toBeTruthy();
+  });
+
+  it('rejects the first account answer after an A to B to A switch', async () => {
+    const [account, setAccount] = createSignal('account-one');
+    const answers: ((value: unknown) => void)[] = [];
+    taskAccess.query.mockImplementation(() => ({
+      toPromise: () => new Promise((resolve) => answers.push(resolve)),
+    }));
+    const state = createRoot((dispose) => ({
+      access: createTaskDependencyEditAccess(account),
+      dispose,
+    }));
+    try {
+      const first = state.access.check(['task-edit']);
+      await waitFor(() => expect(taskAccess.query).toHaveBeenCalledOnce());
+      setAccount('account-two');
+      const second = state.access.check(['task-edit']);
+      await waitFor(() => expect(taskAccess.query).toHaveBeenCalledTimes(2));
+      setAccount('account-one');
+      const third = state.access.check(['task-edit']);
+      await waitFor(() => expect(taskAccess.query).toHaveBeenCalledTimes(3));
+      const allowed = {
+        data: {
+          user: {
+            soup: {
+              items: [
+                {
+                  __typename: 'GraphqlSoupDocument',
+                  id: 'task-edit',
+                  viewerPermission: {
+                    __typename: 'GraphqlAccessLevelPermission',
+                    accessLevel: 'EDIT',
+                  },
+                },
+              ],
+            },
+          },
+        },
+      };
+      answers[0](allowed);
+      await first;
+      expect(state.access.isEligible('task-edit')).toBe(false);
+      answers[1](allowed);
+      await second;
+      expect(state.access.isEligible('task-edit')).toBe(false);
+      answers[2](allowed);
+      await third;
+      expect(state.access.isEligible('task-edit')).toBe(true);
+    } finally {
+      state.dispose();
+    }
+  });
+
+  it('retries one transient eligibility failure without changing the picker window', async () => {
+    taskAccess.tasks = [{ id: 'task-edit', name: 'Editable' }];
+    taskAccess.query
+      .mockReturnValueOnce({
+        toPromise: async () => {
+          throw new Error('offline');
+        },
+      })
+      .mockReturnValue({
+        toPromise: async () => ({
+          data: {
+            user: {
+              soup: {
+                items: [
+                  {
+                    __typename: 'GraphqlSoupDocument',
+                    id: 'task-edit',
+                    viewerPermission: {
+                      __typename: 'GraphqlAccessLevelPermission',
+                      accessLevel: 'EDIT',
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        }),
+      });
+    setup({ entityType: 'TASK', blockId: 'task-self' }, blocking);
+    expect(await screen.findByText('Editable')).toBeTruthy();
+    expect(taskAccess.query).toHaveBeenCalledTimes(2);
   });
 
   it('serializes bounded exact-ID batches and discards a previous generation', async () => {
