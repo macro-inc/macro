@@ -30,6 +30,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`granola_sync/outbound`](granola_sync/outbound/AGENTS.md) (package `granola_sync_outbound`) | Part of `granola_sync`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`import`](import/AGENTS.md) | Belongs to AI chat and Settings: the import pipeline tracking external items (Linear and Jira issues, Notion pages, Slack channels) as they're discovered, accepted, and … |
 | [`import_hubspot`](import_hubspot/AGENTS.md) | HubSpot import source and connection handling. |
+| [`import_hubspot/core`](import_hubspot/core/AGENTS.md) (package `import_hubspot_core`) | Part of `import_hubspot`: the domain: models, ports and services. No I/O. |
+| [`import_hubspot/outbound`](import_hubspot/outbound/AGENTS.md) (package `import_hubspot_outbound`) | Part of `import_hubspot`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`import_jira`](import_jira/AGENTS.md) | Read-only Jira Cloud workspace inventory. |
 | [`import_linear`](import_linear/AGENTS.md) | Read-only Linear workspace inventory. |
 | [`import_notion`](import_notion/AGENTS.md) | Part of the Notion import feature. |

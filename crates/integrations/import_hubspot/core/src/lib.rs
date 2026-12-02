@@ -1,3 +1,6 @@
+#![deny(missing_docs)]
+//! Read-only HubSpot CRM inventory for the reviewed importer in `crates/import`.
+//!
 //! A HubSpot portal's CRM objects, read once for a reviewed import.
 
 use async_trait::async_trait;

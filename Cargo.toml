@@ -541,6 +541,8 @@ members = [
   "crates/calendar/calendar_scheduling/core",
   "crates/calendar/calendar_scheduling/inbound",
   "crates/calendar/calendar_scheduling/outbound",
+  "crates/integrations/import_hubspot/core",
+  "crates/integrations/import_hubspot/outbound",
 ]
 
 [workspace.dependencies]
@@ -1234,6 +1236,8 @@ import = { path = "crates/integrations/import" }
 import_asana = { path = "crates/integrations/import_asana" }
 import_clickup = { path = "crates/integrations/import_clickup" }
 import_hubspot = { path = "crates/integrations/import_hubspot" }
+import_hubspot_core = { path = "crates/integrations/import_hubspot/core", default-features = false }
+import_hubspot_outbound = { path = "crates/integrations/import_hubspot/outbound", default-features = false }
 import_jira = { path = "crates/integrations/import_jira" }
 import_linear = { path = "crates/integrations/import_linear" }
 import_notion = { path = "crates/integrations/import_notion" }

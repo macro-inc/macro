@@ -13,7 +13,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
 use tracing::Instrument;
 
-use crate::domain::{
+use import_hubspot_core::{
     Company, CompanyLink, Contact, CustomProperties, Deal, DealPipeline, HubspotConnections,
     HubspotError, Inventory, ObjectType, Owner, PipelineKey, Portal, ReadProgress, RecordId, Scope,
     Stage,
