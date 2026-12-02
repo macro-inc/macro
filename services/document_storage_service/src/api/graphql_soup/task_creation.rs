@@ -59,7 +59,9 @@ impl TaskCreation for DssTaskCreation {
                     ExtractorError::Unauthorized => {
                         TaskCreationError::Forbidden("team access was refused".into())
                     }
-                    error => TaskCreationError::Internal(anyhow::Error::new(error)),
+                    error => {
+                        TaskCreationError::Internal(rootcause::Report::new(error).into_dynamic())
+                    }
                 })?;
             let property_values = (!task.property_values.is_empty()).then(|| {
                 task.property_values
@@ -104,6 +106,6 @@ fn creation_error(error: DocumentError) -> TaskCreationError {
         DocumentError::Unauthorized => {
             TaskCreationError::Forbidden("the task can't be created with these values".into())
         }
-        error => TaskCreationError::Internal(anyhow::Error::new(error)),
+        error => TaskCreationError::Internal(rootcause::Report::new(error).into_dynamic()),
     }
 }

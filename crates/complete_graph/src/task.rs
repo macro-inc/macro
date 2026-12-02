@@ -59,8 +59,8 @@ pub enum TaskCreationError {
     #[error("{0}")]
     Forbidden(String),
     /// The create failed.
-    #[error(transparent)]
-    Internal(anyhow::Error),
+    #[error("task create failed: {0:?}")]
+    Internal(rootcause::Report),
 }
 
 /// Object-safe future for the request's task creation capability.
