@@ -22,11 +22,6 @@ pub const MAX_PAGE: u8 = 100;
 
 /// What kind of row it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
-#[cfg_attr(
-    feature = "outbound",
-    sqlx(type_name = "teammate_work_log_kind", rename_all = "snake_case")
-)]
 #[serde(rename_all = "camelCase")]
 pub enum WorkLogKind {
     /// What the teammate says it did.

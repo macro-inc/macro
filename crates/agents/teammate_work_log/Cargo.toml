@@ -6,7 +6,7 @@ publish = false
 
 [features]
 default = []
-outbound = ["teammate_work_log_core/outbound", "dep:teammate_work_log_outbound"]
+outbound = ["dep:teammate_work_log_outbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }

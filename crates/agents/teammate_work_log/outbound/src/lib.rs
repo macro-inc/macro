@@ -3,4 +3,5 @@
 //!
 //! Outbound adapters.
 
+mod kind;
 pub mod pg_work_log;

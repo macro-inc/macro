@@ -5,7 +5,7 @@ use super::*;
 use teammate_work_log_core::{
     models::{
         ChangedFile, Driver, MAX_DETAIL_BYTES, MAX_LINKS, MAX_PAGE, NoteFacts, RevertRequest,
-        SelfChange, TestsOutcome, TestsRun, WorkLogError,
+        SelfChange, TestsOutcome, TestsRun, WorkLogError, WorkLogKind,
     },
     ports::{EntityVisibility, TeamMembership},
     service::WorkLogService,

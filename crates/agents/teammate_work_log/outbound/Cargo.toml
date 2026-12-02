@@ -11,7 +11,7 @@ entity_kind = { workspace = true }
 macro_user_id = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
-teammate_work_log_core = { workspace = true, default-features = false, features = ["outbound"] }
+teammate_work_log_core = { workspace = true, default-features = false }
 tracing = { workspace = true }
 uuid = { workspace = true, features = ["v5", "v7", "serde"] }
 
