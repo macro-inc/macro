@@ -176,6 +176,42 @@ export type AttachmentMetadata = {
 export type AttachmentType = 'document' | 'image' | 'channel' | 'email' | 'project' | 'skill';
 
 /**
+ * Up to 256 named yes/no questions about one JSON input, asked as parallel
+ * requests of at most 32 under one deadline.
+ */
+export type BatchDecisionRequest = {
+    /**
+     * Data to classify, sent with every request of the batch: the input and
+     * any 32 of the questions must fit in 64 KiB, and the whole batch in 192 KiB.
+     */
+    input: unknown;
+    /**
+     * One to 256 questions, each at most 500 characters. Keys must be nonblank
+     * and at most 80 UTF-8 bytes; they are preserved in the response.
+     */
+    questions: {
+        [key: string]: string;
+    };
+};
+
+/**
+ * The probability of yes for every question that was answered in time, and
+ * the keys of those that were not.
+ */
+export type BatchDecisionResponse = {
+    /**
+     * Probabilities between zero and one, inclusive, under their original keys.
+     */
+    probabilities: {
+        [key: string]: number;
+    };
+    /**
+     * Keys whose request failed or missed the deadline.
+     */
+    unanswered: Array<string>;
+};
+
+/**
  * Request body for executing a pending tool call.
  */
 export type CallToolRequest = {
@@ -4245,6 +4281,51 @@ export type DecisionsResponses = {
 };
 
 export type DecisionsResponse = DecisionsResponses[keyof DecisionsResponses];
+
+export type DecisionsBatchData = {
+    body: BatchDecisionRequest;
+    path?: never;
+    query?: never;
+    url: '/decisions/batch';
+};
+
+export type DecisionsBatchErrors = {
+    /**
+     * Invalid or oversized compact request
+     */
+    400: DecisionErrorBody;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * AI allowance exhausted
+     */
+    402: DecisionErrorBody;
+    /**
+     * HTTP body exceeds 384 KiB
+     */
+    413: unknown;
+    /**
+     * Every decision of the batch failed
+     */
+    500: DecisionErrorBody;
+    /**
+     * No decision of the batch answered by the deadline
+     */
+    504: DecisionErrorBody;
+};
+
+export type DecisionsBatchError = DecisionsBatchErrors[keyof DecisionsBatchErrors];
+
+export type DecisionsBatchResponses = {
+    /**
+     * Probability of yes for each question answered in time, and the keys of the rest
+     */
+    200: BatchDecisionResponse;
+};
+
+export type DecisionsBatchResponse = DecisionsBatchResponses[keyof DecisionsBatchResponses];
 
 export type SendConfirmedEmailData = {
     /**
