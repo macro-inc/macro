@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { DriveSelection } from '../context/drive-source';
 import { driveInputCases } from './drive-input-cases.fixtures';
 import {
+  buildDriveCatalogSearchInput,
   buildDriveSidebarDatabasesInput,
   buildDriveSoupInput,
 } from './drive-query';
@@ -125,6 +126,32 @@ describe('buildDriveSoupInput', () => {
           },
         },
       });
+    });
+
+    it("reads a location's databases and forms A to Z for search", () => {
+      const folder: DriveSelection = {
+        ...selection,
+        search: 'board',
+        location: { kind: 'folder', id: 'folder' },
+      };
+      const input = buildDriveCatalogSearchInput({
+        selection: folder,
+        userId: 'me',
+        facetContext,
+      });
+      const filed = and(INCLUDE, lit({ projectId: 'folder' }));
+      expect(input?.sortMethod).toBe('NAME');
+      expect(input?.limit).toBe(500);
+      expect(input?.filters?.databaseFilter).toEqual(filed);
+      expect(input?.filters?.formFilter).toEqual(filed);
+      expect(input?.filters?.documentFilter).toEqual(lit({ id: NIL_UUID }));
+      expect(
+        buildDriveCatalogSearchInput({
+          selection: { ...selection, location: { kind: 'tab', tab: 'recent' } },
+          userId: 'me',
+          facetContext,
+        })
+      ).toBeUndefined();
     });
 
     it('lists every database A to Z for the sidebar, and nothing else', () => {

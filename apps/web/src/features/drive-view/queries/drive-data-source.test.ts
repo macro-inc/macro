@@ -22,7 +22,8 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@queries/soup/items', () => ({
   useSoupItemsQuery: (_args: unknown, options?: () => unknown) => {
-    mocks.soupOptions = options;
+    // The Drive list registers first; the search catalog after it.
+    mocks.soupOptions ??= options;
     return mocks.soup;
   },
 }));
@@ -50,6 +51,7 @@ import { createDriveDataSource } from './drive-data-source';
 let dispose: (() => void) | undefined;
 afterEach(() => {
   dispose?.();
+  mocks.soupOptions = undefined;
   vi.clearAllMocks();
 });
 function setup() {
@@ -107,7 +109,7 @@ describe('Drive databases and forms from Soup', () => {
     ]);
   });
 
-  it('matches loaded databases by name while searching, and applies type facets', () => {
+  it("matches the location's databases by name while searching, and applies type facets", () => {
     const { source, setSelection, selection } = setup();
     setSelection({
       ...selection(),

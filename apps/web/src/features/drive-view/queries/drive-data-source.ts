@@ -17,7 +17,10 @@ import type { TagSetResponse } from '@service-properties/generated/schemas/tagSe
 import { type Accessor, createMemo } from 'solid-js';
 import type { DriveListSource, DriveSelection } from '../context/drive-source';
 import { DRIVE_FACETS } from '../filters/drive-facets';
-import { buildDriveSoupInput } from './drive-query';
+import {
+  buildDriveCatalogSearchInput,
+  buildDriveSoupInput,
+} from './drive-query';
 import {
   driveEntityMatchesLocation,
   orderDriveEntities,
@@ -139,13 +142,30 @@ export function createDriveDataSource(options: {
       }),
   });
 
-  // Search indexes no databases or forms: while searching, match the ones
-  // this location's pages already loaded by name.
+  // Search indexes no databases or forms: while searching, read this
+  // location's databases and forms A to Z and match them by name.
+  const catalog = useSoupItemsQuery(
+    () =>
+      buildDriveCatalogSearchInput({
+        selection: selection(),
+        userId: userId(),
+        facetContext: facetContext(),
+      }),
+    () => ({
+      enabled:
+        Boolean(userId()) && facetsReady() && !!selection().search.trim(),
+      meta: {
+        itemFilter: (entity) =>
+          entity.type === 'database' || entity.type === 'form',
+      },
+    })
+  );
+
   const catalogMatches = () => {
     const text = selection().search.trim().toLocaleLowerCase();
-    if (!text || query.isPlaceholderData) return [];
+    if (!text || catalog.isPending || catalog.isPlaceholderData) return [];
 
-    return (queryData()?.entities ?? []).filter(
+    return (catalog.data?.entities ?? []).filter(
       (entity) =>
         (entity.type === 'database' || entity.type === 'form') &&
         entity.name.toLocaleLowerCase().includes(text)
@@ -245,7 +265,9 @@ export function createDriveDataSource(options: {
     },
 
     refresh: async () => {
-      await (search.isSearching() ? search.refresh() : query.refresh());
+      if (search.isSearching())
+        await Promise.all([search.refresh(), catalog.refresh()]);
+      else await query.refresh();
     },
 
     featuredIds: search.featuredIds,

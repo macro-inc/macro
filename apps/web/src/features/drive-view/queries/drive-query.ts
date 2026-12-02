@@ -246,13 +246,36 @@ export function buildDriveSoupInput(
 }
 
 /**
+ * The databases and forms a Drive location lists, A to Z, for matching a
+ * search by name: Drive's search index has neither kind, and Soup's catalog
+ * filters take no name literal. Undefined where the location lists neither.
+ */
+export function buildDriveCatalogSearchInput(
+  options: BuildDriveQueryOptions
+): SoupInitialInput | undefined {
+  const catalog = catalogTrees(options.selection, options.userId);
+  if (!catalog.dbf && !catalog.formf) return undefined;
+
+  return {
+    limit: DRIVE_CATALOG_PAGE,
+    expand: true,
+    sortMethod: 'NAME',
+    sortDirection: 'ASC',
+    filters: {
+      ...graphqlFiltersFromFacetTrees(excludedEntityTargetTrees()),
+      ...graphqlTargetFilters(catalog),
+    },
+  };
+}
+
+/**
  * The sidebar's databases: every one the viewer can open, owned or shared,
  * A to Z. Soup leaves out trashed ones and those behind a form kept out of
  * Drive.
  */
 export function buildDriveSidebarDatabasesInput(): SoupInitialInput {
   return {
-    limit: DRIVE_SIDEBAR_DATABASES,
+    limit: DRIVE_CATALOG_PAGE,
     expand: true,
     sortMethod: 'NAME',
     sortDirection: 'ASC',
@@ -264,4 +287,4 @@ export function buildDriveSidebarDatabasesInput(): SoupInitialInput {
 }
 
 /** Soup's page cap for client requests. */
-const DRIVE_SIDEBAR_DATABASES = 500;
+const DRIVE_CATALOG_PAGE = 500;

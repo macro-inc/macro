@@ -1,3 +1,4 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { DatabaseEntity } from '@entity';
 import { useFavoritesData } from '@queries/favorites/favorites';
 import {
@@ -5,7 +6,7 @@ import {
   useSoupItemsQuery,
 } from '@queries/soup/items';
 import { createGraphqlFoldersQuery } from '@queries/storage/graphql-folders';
-import { createMemo } from 'solid-js';
+import { createEffect, createMemo } from 'solid-js';
 import type { DriveSidebarSource } from '../context/drive-source';
 import { buildDriveSidebarDatabasesInput } from './drive-query';
 
@@ -45,6 +46,17 @@ function createSidebarDatabases() {
     ...QUICK_ACCESS_FEED_OPTIONS,
     meta: { itemFilter: (entity) => entity.type === 'database' },
   }));
+  // The sidebar lists every database, as its REST list did: read on past
+  // the first page until the last one.
+  createEffect(() => {
+    if (
+      query.hasNextPage &&
+      !query.isFetching &&
+      !query.isPlaceholderData &&
+      !query.error
+    )
+      fireAndForget(query.fetchNextPage(), 'drive-sidebar-databases');
+  });
   return createMemo(() =>
     query.isPending || query.isPlaceholderData
       ? []
