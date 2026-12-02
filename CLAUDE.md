@@ -79,10 +79,10 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 **Working with the user**
 
 - Do only what was asked. Questions get answers, not code changes.
-- Commit as you go, in small logical commits on a feature branch, without
-  asking. Never commit to `main`. Push or open a PR only when asked.
-  Once authorized, finish in-scope review fixes and follow-up pushes without
-  per-fix confirmation.
+- Commit each completed logical slice on a feature branch before starting the
+  next; do not hold finished work for whole-feature validation. Never commit to
+  `main`. Push or open a PR only when asked. Once authorized, finish in-scope
+  review fixes and follow-up pushes without per-fix confirmation.
 - Keep each feature's development, validation, and local preview on one branch/worktree.
 - Flag real risks; once the user decides, act on it.
 - When the user gives improvement advice that applies beyond the current task, update the agent guidance it belongs in, in the same change (see **Keeping guidance current**).
