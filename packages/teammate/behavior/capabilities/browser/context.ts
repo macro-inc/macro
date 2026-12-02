@@ -20,6 +20,7 @@ import type {
   StoredSecret,
   StoreSecret,
 } from '../../contracts.ts';
+import { screenPorts } from '../screen/context.ts';
 import {
   bridgeClient,
   bridgeHandler,
@@ -125,11 +126,24 @@ export const connectTo = async ({
 
 const makePorts = (base: Base): BrowserPorts => {
   const config = browserConfig(base);
-  const driving = driverPorts({
+  const read = driverPorts({
     advisory: config.screenDriver,
     lease: config.solverLease,
     now: () => base.clock.now().epochMilliseconds,
   });
+  // Every reader refuses its step when the owner drives (a step, attach,
+  // withPage's watch, a call's show): each is recorded, so the hand-back
+  // wakes the agent to carry on.
+  const screen = screenPorts(base);
+  const driving = {
+    ...read,
+    driver: async () => {
+      const current = await read.driver();
+      if (current.kind === 'owner' && current.driveId !== undefined)
+        await screen.interrupt(current.driveId);
+      return current;
+    },
+  };
   const serve = base.serve;
   // The image may still be starting the browser (see desktop-ready.ts).
   const ready = () => waitForBrowser(config.endpoint);

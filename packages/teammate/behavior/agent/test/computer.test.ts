@@ -496,3 +496,29 @@ test('any other tool passes its guard verdict through without a span or a driver
   expect(reads).toBe(0);
   expect(spans).toEqual([]);
 });
+
+test('only a call refused because the owner drives is reported as refused, not one that ran while a take-over began', async () => {
+  const { trace } = recording();
+  let refused = 0;
+  let driver: ScreenDriver = 'agent';
+  const actions = desktopActions({
+    trace,
+    driver: async () => driver,
+    ownerRefused: async () => {
+      refused += 1;
+    },
+    parent: undefined,
+  });
+  expect(await actions.start('toolu_a', desktopTool('click'), undefined)).toBe(
+    undefined
+  );
+  // A take-over begins while the call runs: its end reads the owner.
+  driver = 'owner';
+  actions.finish('toolu_a', 'ok');
+  expect(refused).toBe(0);
+  expect(
+    await actions.start('toolu_b', desktopTool('click'), undefined)
+  ).toBeDefined();
+  await actions.settle();
+  expect(refused).toBe(1);
+});
