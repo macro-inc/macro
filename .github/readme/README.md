@@ -9,8 +9,8 @@ and GitHub’s horizontal divider.
 
 The nine images in `framed/` are made by the Macro video pipeline (`edit-pipeline/v2/projects/readme-shots`). Each
 is a still from a scripted set that runs the real web app with invented data and teammates' first names, composed by
-a Remotion still (`remotion/src/ReadmeShot.tsx`). The header banner (`banner-dark.png`, `banner-light.png`, picked by
-GitHub's theme) is the wordmark and tagline beside a large crop of Home from the same kind of still, on no background
+a Remotion still (`remotion/src/ReadmeShot.tsx`). The header banner (`header-banner-dark.png`, `header-banner-light.png`, picked by
+GitHub's theme) is the wordmark, tagline and the app's own rail icons beside a large crop of Home from the same kind of still, on no background
 (`bin/readme-banner.mjs`). Rename it when it changes: GitHub caches images by path.
 
 - **Stage:** the videos' dark studio background on a 2400×1350 canvas with 40 px corners. Light stays on the
