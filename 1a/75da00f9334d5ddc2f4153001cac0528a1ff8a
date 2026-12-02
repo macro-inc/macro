@@ -12,6 +12,7 @@ apps/web/src/lib/service-clients/service-call/client.ts
   s_820401866605d2::t_732f8be99eb50c 362-364
 apps/web/src/features/channel/Call/discussion/browser-test/call-overlay-state.tsx
   s_820401866605d2::t_49931875706212 4-5,9,355-360
+  s_820401866605d2::t_fff47f8b5d942b 223-258
 apps/web/src/features/channel/Call/CallOverlay.tsx
   s_820401866605d2::t_cbb7b9c3ee6d4d 934-941
   s_95990048167d90::t_f9495e76e2138e 12,50,51,61,99-103,501-509,854-857
@@ -22,10 +23,12 @@ apps/web/src/features/channel/Call/components/CallMoreMenu.tsx
   s_820401866605d2::t_1a8b302e3d3057 9,382-392,400
 apps/web/src/features/channel/Call/primitives/create-call-recording.ts
   s_820401866605d2::t_bb84c3098e82e0 1-65,68-74,76-84,86-172
+  s_820401866605d2::t_fff47f8b5d942b 66-67,75,85
 apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
   s_820401866605d2::t_ef572f98ea6dfd 2,16-37,42-44,46-48,50-56,58-71
   s_820401866605d2::t_1a8b302e3d3057 3
   s_0ad5fc3c66807d::t_b65f7d6c6fb1e5 1,4-5,7-9,13-15
+  s_820401866605d2::t_fff47f8b5d942b 6,10-12,38-41,45,49,57
 apps/web/src/features/channel/Call/livekit-loader.ts
   s_820401866605d2::t_bb84c3098e82e0 84
 apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx
@@ -34,10 +37,12 @@ apps/web/src/features/channel/Call/CallEventSync.tsx
   s_820401866605d2::t_8a60296e891450 26
 apps/web/src/features/channel/Call/CallContext.tsx
   s_820401866605d2::t_cbb7b9c3ee6d4d 18,72,512-513,516-520,1891,1893-1895,1897,1900,2114-2119
+  s_820401866605d2::t_fff47f8b5d942b 1882-1890,1892,1896
 apps/web/src/features/channel/Call/components/StopRecordingDialog.tsx
   s_7b9021effae666::t_67fe55ead6590e 1-24
 apps/web/src/features/channel/Call/tests/create-call-recording.test.ts
   s_0ad5fc3c66807d::t_d8013fdb1d230f 1-13,15-30,33-58,60-71,73-113,115-138,141-146,149-250
+  s_820401866605d2::t_fff47f8b5d942b 14,31-32,59,72,114,139-140,147-148
 apps/web/src/features/channel/Call/tests/recording-indicator.test.tsx
   s_f19f5ffbf39643::t_ced259700e12b8 1-50
 apps/web/AGENTS.md
