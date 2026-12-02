@@ -4,6 +4,7 @@ import {
   type ListView,
 } from '@app/constants/list-views';
 import { SearchState } from '@app/features/command/mobile/mobileSearchState';
+import { advanceEmptyPages } from '@app/features/email-view/queries/advance-empty-pages';
 import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
@@ -109,6 +110,7 @@ import type {
 } from '@queries/soup/grouped/types';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import { soupKeys } from '@queries/soup/keys';
+import { searchWantsAWord } from '@queries/soup/search-refusal';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import { createLazyMemo } from '@solid-primitives/memo';
 import { makePersisted } from '@solid-primitives/storage';
@@ -153,6 +155,14 @@ type DataSource<T> = {
   isPlaceholderData: Accessor<boolean>;
   isFetchingNextPage: Accessor<boolean>;
   hasNextPage: Accessor<boolean>;
+  /** A load read its pages without finding a row, or failed on the way, and
+   * more pages remain. */
+  stoppedShort?: Accessor<boolean>;
+  /** Reading on through pages that held no row. */
+  readingOn?: Accessor<boolean>;
+  /** The request the read-on reads for: its text sent, bound tokens and
+   * filters. */
+  readScope?: Accessor<string>;
   fetchNextPage: () => Promise<void>;
   /**
    * Full refresh (e.g. mobile pull-to-refresh): starts invalidation of every
@@ -931,8 +941,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     return searchOperatorFilters(parts.read, lookup());
   });
   // The feed can't check channel senders or call speakers, the only senders
-  // `from:` names here, so a sender alone waits for a word rather than
-  // listing every channel.
+  // `from:` names here: a sender alone goes to the service, which lists what
+  // they sent, and otherwise waits rather than listing every channel.
   const listsOperators = () => {
     const parts = searchParts();
     return (
@@ -1007,15 +1017,16 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // Search lists nothing until there is something to search for.
   const searchAwaitingInput = () =>
     activeListView() === 'search' &&
-    searchAwaitsInput({
-      // Half-typed operators alone, or words a minus leaves out alone,
-      // search for nothing yet.
-      text: listsOperators() ? searchText() : serviceText(),
-      state: queryFilters.state,
-      activeFilterIds: soup.predicates.activeIds(),
-      assigneeCount: assigneeFilter().length,
-      preset: activePreset(),
-    });
+    (searchWantsAWord(search.searchQuery.error) ||
+      searchAwaitsInput({
+        // Half-typed operators alone, or words a minus leaves out alone,
+        // search for nothing yet.
+        text: listsOperators() ? searchText() : serviceText(),
+        state: queryFilters.state,
+        activeFilterIds: soup.predicates.activeIds(),
+        assigneeCount: assigneeFilter().length,
+        preset: activePreset(),
+      }));
 
   const initialize = (options: SoupViewInitializeOptions = {}) => {
     initializing = true;
@@ -1150,13 +1161,14 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
   // The Soup query facade owns GraphQL eligibility and its error state. Its
   // urql implementation keeps loaded pages subscribed to the normalized cache.
+  const itemsInput = () =>
+    soupViewSoupInput({
+      ...soupFilters(),
+      ...soupSort(),
+      groupBy: serverGroupByField(),
+    });
   const itemsQuery = useSoupItemsQuery(
-    () =>
-      soupViewSoupInput({
-        ...soupFilters(),
-        ...soupSort(),
-        groupBy: serverGroupByField(),
-      }),
+    () => itemsInput(),
     () => {
       const view = activeListView();
       // The clientFilters predicates can't separate signal from noise emails
@@ -1801,14 +1813,80 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     (searchQuery.data !== undefined && !searchQuery.isPlaceholderData) ||
     (!searchQuery.isPlaceholderData && entities().length > 0);
   const searchSourceError = () =>
-    (searchQuery.error as Error | null) ??
-    nativeOfflineLoadError(searchSourceHasData);
+    searchWantsAWord(searchQuery.error)
+      ? null
+      : ((searchQuery.error as Error | null) ??
+        nativeOfflineLoadError(searchSourceHasData));
   const hasLocalRecoveryRows = () => {
     const ids = new Set(localDraftRows().map((entity) => entity.id));
     return entities().some(
       (entity) => entity.type === 'email' && ids.has(entity.id)
     );
   };
+
+  // A page can come back without a row but with a cursor: the service checks
+  // a page of candidates and may keep none (`has:attachment` alone, when
+  // recent mail has no attachment). Search reads on through such pages, a
+  // few a load as Mail does, so it says it found nothing only at the end.
+  // Each request reads on afresh: the text the service gets, the tokens bound
+  // to ids, and the filters both lists go by.
+  const searchPagesScope = createMemo(() => {
+    const bound = boundFilters();
+    let listInput: unknown = null;
+    try {
+      listInput = itemsInput();
+    } catch {
+      // The list reports a filter it can't read, and has no pages to read on.
+    }
+    return JSON.stringify([
+      serviceText().trim(),
+      bound ? searchOperatorQuery(bound) : null,
+      listInput,
+    ]);
+  });
+  const searchPages = advanceEmptyPages({
+    scope: searchPagesScope,
+    enabled: () =>
+      enabled() &&
+      activeListView() === 'search' &&
+      !searchAwaitingInput() &&
+      !operatorNamesPending(),
+    ready: () =>
+      search.isSearching()
+        ? !search.isSearchServiceLoading() &&
+          searchQuery.isSuccess &&
+          !searchQuery.isPlaceholderData &&
+          !searchQuery.isFetching
+        : itemsQueryHasData() && !itemsQuery.isFetching && !itemsQuery.error,
+    // The server's own rows: a page client filters empty is not one the
+    // service cut short.
+    rows: () =>
+      (search.isSearching()
+        ? search.serviceSearchResults()
+        : (itemsQueryData()?.entities ?? [])
+      ).map((entity) => entity.id),
+    hasNextPage: () => searchPagesLeft(),
+    loadMore: () =>
+      search.isSearching()
+        ? searchQuery.fetchNextPage()
+        : itemsQuery.fetchNextPage(),
+  });
+  function searchPagesLeft() {
+    return search.isSearching()
+      ? searchQuery.isEnabled && searchQuery.hasNextPage
+      : itemsQuery.isEnabled && itemsQuery.hasNextPage;
+  }
+  const readsOnEmptyPages = () => enabled() && activeListView() === 'search';
+  // A page that fails on the way leaves pages to read: Search further
+  // retries it rather than the list ending at nothing found.
+  const searchPageFailed = () =>
+    !!searchPages.error() ||
+    (search.isSearching()
+      ? searchQuery.isFetchNextPageError
+      : itemsQuery.isFetchNextPageError);
+  const searchStoppedShort = () =>
+    readsOnEmptyPages() &&
+    (searchPages.stoppedShort() || (searchPageFailed() && searchPagesLeft()));
 
   const context = {
     extensions: props.extensions,
@@ -1836,11 +1914,14 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       isFetching: () =>
         itemsSource().isFetching() ||
         searchQuery.isFetching ||
-        operatorNamesPending(),
+        operatorNamesPending() ||
+        searchPages.isFetching(),
       isPlaceholderData: () =>
         itemsSource().isPlaceholderData() && !search.isSearching(),
       isFetchingNextPage: () =>
-        itemsSource().isFetchingNextPage() || searchQuery.isFetchingNextPage,
+        itemsSource().isFetchingNextPage() ||
+        searchQuery.isFetchingNextPage ||
+        searchPages.isFetching(),
       hasNextPage: () => {
         if (!enabled()) return false;
 
@@ -1849,8 +1930,15 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           (searchQuery.isEnabled && searchQuery.hasNextPage)
         );
       },
+      stoppedShort: searchStoppedShort,
+      readingOn: () => readsOnEmptyPages() && searchPages.isFetching(),
+      readScope: searchPagesScope,
       fetchNextPage: async () => {
         if (!enabled()) return;
+        if (readsOnEmptyPages()) {
+          await searchPages.loadMore();
+          return;
+        }
 
         await Promise.all([
           itemsSource().isEnabled() ? itemsSource().fetchNextPage() : undefined,

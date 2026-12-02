@@ -13,6 +13,11 @@ export const memoryDisk = (
     write: async (path, text) => {
       files.set(path, text);
     },
+    create: async (path, text) => {
+      if (files.has(path)) return false;
+      files.set(path, text);
+      return true;
+    },
     append: async (path, text) => {
       files.set(path, `${files.get(path) ?? ''}${text}`);
     },

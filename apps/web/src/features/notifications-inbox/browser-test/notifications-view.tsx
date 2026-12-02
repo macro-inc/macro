@@ -272,6 +272,9 @@ const NOTIFICATIONS_PANE = 'notifications-pane' as PaneId;
 
 // `?project-held`: another pane shows the fixture's project.
 const PROJECT_HELD = new URLSearchParams(location.search).has('project-held');
+// Bringing that pane forward makes it the active split, as the split manager
+// does, which leaves this one without its keys.
+const [panelActive, setPanelActive] = createSignal(true);
 
 const ROUTER = {
   href: () => '',
@@ -286,7 +289,10 @@ const ROUTER = {
             owner: 'tasks-pane',
             pane: 'tasks-pane',
             claim,
-            activate: () => window.__inboxActivated.push(claim),
+            activate: () => {
+              window.__inboxActivated.push(claim);
+              setPanelActive(false);
+            },
           }
         : undefined,
   },
@@ -319,7 +325,7 @@ function Fixture() {
       isPopover: () => false,
     },
     splitHotkeyScope: scopeId,
-    isPanelActive: () => true,
+    isPanelActive: panelActive,
     contentOffsetTop: () => 0,
     setContentOffsetTop: () => {},
     panelSize: { width: window.innerWidth, height: window.innerHeight },

@@ -98,6 +98,7 @@ impl TeamAgentRepository for FakeRepository {
                 persona_seed: account.persona_seed.clone(),
                 created_at: chrono::DateTime::UNIX_EPOCH,
                 first_online_at: None,
+                activity: None,
             },
             account.purchase_key.clone(),
         ));
@@ -607,6 +608,7 @@ async fn a_repeated_invite_before_the_first_bought_its_computer_is_refused_and_c
             },
             created_at: chrono::DateTime::UNIX_EPOCH,
             first_online_at: None,
+            activity: None,
         },
         PurchaseKey::try_new("invite-1".to_owned()).unwrap(),
     ));
@@ -875,6 +877,21 @@ async fn an_agent_whose_computer_waits_on_nothing_runs_once_the_computer_is_up()
     let listed = service.list(receipt()).await.unwrap();
 
     assert_eq!(listed.agents[0].status, TeamAgentStatus::Running);
+}
+
+#[tokio::test]
+async fn an_agent_whose_creator_lost_the_rollout_is_not_reported_online() {
+    let (service, journal, flags) = service_with_flags(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    flags.set(false);
+
+    let reported = service.agent_online(agent_receipt(&created.user_id)).await;
+
+    assert!(matches!(reported, Err(TeamAgentError::NotEnabled)));
+    assert!(service.notices.0.lock().unwrap().is_empty());
+    let entries = journal.entries();
+    assert!(!entries.contains(&"computer.agent_online".to_owned()));
+    assert!(!entries.contains(&"agent.mark_online".to_owned()));
 }
 
 #[tokio::test]
@@ -1368,6 +1385,7 @@ fn agent_without_a_computer(created_at: chrono::DateTime<chrono::Utc>) -> TeamAg
         },
         created_at,
         first_online_at: None,
+        activity: None,
     }
 }
 

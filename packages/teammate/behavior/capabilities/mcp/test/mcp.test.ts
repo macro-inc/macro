@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { invoke } from '../../../../test/invoke.ts';
-import type { TraceSpan } from '../../../agent/claude.ts';
+import type { TraceSpan } from '../../../agent/trace.ts';
 import { guards } from '../../../agent/guards/index.ts';
 import { keyHeader } from '../../../context/relay.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';

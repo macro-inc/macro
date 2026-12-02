@@ -77,7 +77,8 @@ let
     # For the runtime to run capability scripts and Claude's tools with the
     # credentials directory masked (`bwrap --tmpfs /run/credentials`).
     pkgs.bubblewrap
-    # solveCaptcha's one bounded solver run (Kimi through the harness).
+    # Unused since solveCaptcha became plain code; removed with the harness's
+    # Fireworks route once a fallback solver replaces it.
     pkgs.opencode
   ];
   scriptVariables = ''

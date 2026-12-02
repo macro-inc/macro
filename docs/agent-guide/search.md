@@ -43,13 +43,15 @@ after `from:`, `assignee:` or `author:` (`assignee:ana`, `from:"ana lima"`)
 names the people in the person's contacts and team it names by word starts,
 any of them, by the server's rule: the service resolves it, and the web asks
 the same rule (`contactsNamedBy`, `useNamedPeople`) for operators alone,
-which wait while a name's answer is coming; the universal input no longer
-holds a search for a name. `from:` names who sent it on every kind with a
-sender (channel messages, call segments, and mail from that address, or from
-a sender of that name; `from:me` is mail from any of the person's own
-inboxes), and `in:<name>` without a `#` the channel called that and the Mail
-label, each kind by its own filter; `-from:`, Mail's views and the Mail
-field's own search keep Mail's meaning. Find in a channel reads people by
+which wait while a name's answer is coming. In the universal input a name
+typed into **Search for** searches the same way, while a person the extraction
+names that the directory matches to no one or to several holds the search.
+`from:` names who sent it on every kind with a sender (channel messages, call
+segments, and mail from that address, or from a sender of that name;
+`from:me` is mail from any of the person's own inboxes), and `in:<name>`
+without a `#` the channel called that and the Mail label, each kind by its
+own filter; `-from:`, Mail's views and the Mail field's own search keep
+Mail's meaning. Find in a channel reads people by
 address or `me` only; a name there finds nothing yet. A
 `tag:` or `in:#` value named by an emoji alone (`tag:🔥`) is an operator, and a
 tag or channel name is typed with its own double quotes left out. Pasted
@@ -128,14 +130,15 @@ list doesn't have yet reads every joined channel's name from the server
 (`walkCurrentJoinedChannels` in `queries/channel/joined-names.ts`, span
 `search.channel_names.read`), once per account and login
 (`channelKeys.joinedNames`, which login resets) and per stretch of loading,
-and once that answers a name it lacks is missing. A sender or an
-`in:` name alone goes to the service, which searches the mail it reaches
-(`from:me`, `in:travel`); an `in:` name alone that is one of the person's
+and once that answers a name it lacks is missing. An `in:` name alone
+goes to the service, which searches the mail it reaches (`in:travel`), and
+so does a sender alone, which also lists their channel messages and the
+call segments they spoke, newest first (`from:me`, `type:channel from:me`,
+`in:#launch from:me`, with minus words or not); an `in:` name alone that is one of the person's
 channels lists through the feed as `in:#` alone does, without its Mail label
 (`searchServiceText`). A name that is one of Mail's views is that view first:
 `in:inbox` stays Mail's Inbox beside a channel named Inbox, which `in:#Inbox`
-names, and the suggestions offer. A sender beside `type:channel` or `in:#` with no word
-waits for one. A minus before a word or quoted phrase
+names, and the suggestions offer. A minus before a word or quoted phrase
 (`budget -draft`) leaves out every result holding it, the name matches below
 included; minus words alone wait for a word, as an operator still being typed
 does, unless the search is of email alone. Opening Search on a tag writes
@@ -168,8 +171,27 @@ and loads, the Search view keeps the last search's service results under a
 `Searching…` row at the top of the list (`keepRowsWhileSearching` on the
 shared search state); other views drop them as before.
 
+A page can come back without a row but with a cursor (the service checked a
+page of candidates and kept none, as `has:attachment` alone does when recent
+mail has no attachment). The Search view reads on through such pages as Mail
+does (`advanceEmptyPages` from `email-view/queries`, wired in
+`soup-view-context.tsx` for the service search and for operators the feed lists
+alone): up to five pages a load, after the first page and after each Load More,
+while the view shows loading. A load that ends without a row while more pages
+remain, or whose page fails on the way, shows `No matches in the next pages.
+Search further`, in place of the empty state or at the list's end; pressing it
+reads up to five more. A list too short to scroll reads on by itself while its
+rows fit, since it never reaches the scroll end that loads the next page. `No
+results for "…"` shows only once the last page is read.
+
 A result with content hits folds them behind `Show N matches` under its name
-(`Show N more matches` where a host shows the first). A row click or Enter
+(`Show N more matches` where a host shows the first). A search page ends where
+its result budget runs out, so a result whose hits fall on both sides of that
+point (an email thread's messages, a chat's name and content) comes back on
+the next page too: `useSearchSoupQuery`'s `select` keeps it on its first row
+and adds that page's hits to it, as one page lists an entity's hits, so Search,
+Command K, phone full text and Mail count them all. A page holding only such
+repeats adds no row, so the Search view reads on past it as above. A row click or Enter
 opens it at its first hit (`getRowClickFallbackLocation`), as clicking that
 hit does. A hosted detail (a Drive document on desktop, a call, a review)
 opened at a location goes to the router with `allowDuplicate`, so when a split
@@ -218,7 +240,13 @@ its operator at the end of the field (`from:`, `type:`, `tag:`, `newer_than:`)
 and lists its suggestions in place of the results; Date offers spans and a
 picked date, and Unread toggles `is:unread`. Once the text sets an operator, its
 pill shows the value (You, Tasks, a tag, Last 7 days) and tapping it again edits
-it. Each starter row reads and updates its own Search history entry, including
+it. Types the search joins as alternatives (`type:task OR type:meeting`) are
+each named on the Type pill (Tasks or Calendar), and tapping it keeps them and
+starts another `type:`, as the field keeps every type typed. The From and Tag
+pills name every sender or tag the same way, joined as the search reads them
+(You or ana@…; a and b without an `OR`), and tapping one that names several
+keeps them and writes `OR from:` or `OR tag:` after them at the end, so the
+next one is an alternative. Each starter row reads and updates its own Search history entry, including
 while another entry is in front. Name results follow `type:` alone; any other
 operator, Mail's among them, lists full text, which sends operators beside a
 word to the search service and lists operators alone through the feed. Typed
