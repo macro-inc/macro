@@ -2,7 +2,9 @@
 //! names senders and no words finds every message they sent in the channels
 //! asked for, and none of their messages in other channels. Words beside the
 //! senders still have to match. The unified search lists them the same way
-//! over the caller's channels, each message with its text.
+//! over the caller's channels, each message with its text. The messages share
+//! one time, so paging one message at a time follows the cursor through a tie
+//! and must still bring each back once.
 
 use std::collections::BTreeSet;
 
@@ -167,64 +169,92 @@ async fn seed_and_search(
 
     let mut failures = Vec::new();
     for case in &CASES {
-        let terms: Vec<String> = case.terms.iter().map(|term| term.to_string()).collect();
-        let sender_ids: Vec<String> = case.senders.iter().map(|id| id.to_string()).collect();
-        let hits = match search {
+        for page_size in [1, 50] {
+            let hits = page_through(client, search, case, page_size).await?;
+            if case.terms.is_empty()
+                && let Some(hit) = hits.iter().find(|hit| hit.highlight.content.is_empty())
+            {
+                failures.push(format!(
+                    "senders {:?} with no word, {page_size} a page: {:?} came back without its text",
+                    case.senders,
+                    message_id(hit)
+                ));
+            }
+            let found: Vec<Uuid> = hits.iter().filter_map(message_id).collect();
+            let distinct: BTreeSet<Uuid> = found.iter().copied().collect();
+            let expected: BTreeSet<Uuid> = case.expected.iter().map(|n| message(*n)).collect();
+            if distinct != expected || found.len() != distinct.len() {
+                failures.push(format!(
+                    "senders {:?}, terms {:?}, {page_size} a page: expected {expected:?} once each, found {found:?}",
+                    case.senders, case.terms
+                ));
+            }
+        }
+    }
+    Ok(failures)
+}
+
+/// Every hit of `case` through `search`, following the cursor at `page_size`
+/// hits a page, or an error when the pages never end.
+async fn page_through(
+    client: &OpensearchClient,
+    search: Search,
+    case: &Case,
+    page_size: u32,
+) -> anyhow::Result<Vec<SearchHit>> {
+    let terms: Vec<String> = case.terms.iter().map(|term| term.to_string()).collect();
+    let sender_ids: Vec<String> = case.senders.iter().map(|id| id.to_string()).collect();
+    let mut hits = Vec::new();
+    let mut cursor = SearchCursorOption::default();
+    // Every page but an empty last one holds a hit, so more pages than
+    // messages means a loop.
+    for _ in 0..=MESSAGES.len() {
+        let (page, next) = match search {
             Search::Channel => {
-                client
+                let page = client
                     .search_channel(ChannelSearchArgs {
                         user_id: VIEWER.to_string(),
-                        page_size: 50,
+                        page_size,
                         match_type: "partial".to_string(),
-                        cursor: SearchCursorOption::default(),
-                        terms,
+                        cursor,
+                        terms: terms.clone(),
                         channel_ids: vec![CHANNEL.to_string()],
-                        sender_ids,
+                        sender_ids: sender_ids.clone(),
                         sort_mode: ChannelSortMode::Message,
                         ..Default::default()
                     })
-                    .await?
-                    .hits
+                    .await?;
+                (page.hits, page.next_cursor)
             }
             Search::Unified => {
                 client
                     .search_unified(UnifiedSearchArgs {
                         user_id: VIEWER.to_string(),
-                        page_size: 50,
+                        page_size,
                         match_type: "partial".to_string(),
-                        cursor: SearchCursorOption::default(),
+                        cursor,
                         search_indices: [OpenSearchEntityType::Channels].into_iter().collect(),
                         channel_message_search_args: UnifiedChannelMessageSearchArgs {
-                            terms,
+                            terms: terms.clone(),
                             channel_ids: vec![CHANNEL.to_string()],
-                            sender_ids,
+                            sender_ids: sender_ids.clone(),
                             ..Default::default()
                         },
                         ..Default::default()
                     })
                     .await?
-                    .0
             }
         };
-        if case.terms.is_empty()
-            && let Some(hit) = hits.iter().find(|hit| hit.highlight.content.is_empty())
-        {
-            failures.push(format!(
-                "senders {:?} with no word: {:?} came back without its text",
-                case.senders,
-                message_id(hit)
-            ));
-        }
-        let found: BTreeSet<Uuid> = hits.iter().filter_map(message_id).collect();
-        let expected: BTreeSet<Uuid> = case.expected.iter().map(|n| message(*n)).collect();
-        if found != expected {
-            failures.push(format!(
-                "senders {:?}, terms {:?}: expected {expected:?}, found {found:?}",
-                case.senders, case.terms
-            ));
+        hits.extend(page);
+        match next {
+            SearchCursorOption::Done => return Ok(hits),
+            next => cursor = next,
         }
     }
-    Ok(failures)
+    bail!(
+        "senders {:?}, {page_size} a page: the pages never ended",
+        case.senders
+    )
 }
 
 fn upsert_args(seeded: &Message) -> anyhow::Result<UpsertChannelMessageArgs> {
