@@ -57,6 +57,9 @@ read it before changing behaviour.
   of one run (absent on a run's first reading; memory is on every reading).
   Memory is what only the computer holds (`anon` + swap), not what it shares
   with its image; a host agent that reports no swap gives no reading.
+  The same pass keeps each awake guest's minute (running a process, not
+  hibernated, read or not) in `hosted_runtime_awake_hour` (`record_awake`: a
+  bit per minute, idempotent, never pruned), which teammate billing sums.
 - `src/domain/moves.rs` + `src/domain/operator/moves.rs`: moving a computer to
   another host (seed rounds while it runs, cutover, flip, verify, rollback),
   advanced by the move pass. The agents copy the ZFS dataset between
