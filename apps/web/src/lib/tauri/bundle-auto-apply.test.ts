@@ -19,6 +19,7 @@ function setup(initial?: {
   background?: boolean;
   awaitingFocus?: boolean;
   idleMs?: number;
+  pressIdleMs?: number;
 }) {
   const state = {
     status: { status: initial?.status ?? 'Completed' } as BundleUpdateStatus,
@@ -28,6 +29,7 @@ function setup(initial?: {
     background: initial?.background ?? true,
     awaitingFocus: initial?.awaitingFocus ?? false,
     idleMs: initial?.idleMs ?? 0,
+    pressIdleMs: initial?.pressIdleMs ?? 0,
   };
   const scheduled: { ms: number; callback: () => void }[] = [];
   const events: string[] = [];
@@ -39,6 +41,7 @@ function setup(initial?: {
     background: () => state.background,
     awaitingFocus: () => state.awaitingFocus,
     idleMs: () => state.idleMs,
+    pressIdleMs: () => state.pressIdleMs,
     schedule: vi.fn((ms: number, callback: () => void) => {
       scheduled.push({ ms, callback });
     }),
@@ -133,15 +136,24 @@ describe('createBundleAutoApply', () => {
   });
 
   it('saves again when the person edits while it saves', async () => {
-    const s = setup({ idleMs: 5_000 });
+    const s = setup({ pressIdleMs: 5_000 });
     s.autoApply.attempt();
     // Typed, then went back to the background before saving finished.
-    s.state.idleMs = 1_000;
+    s.state.pressIdleMs = 1_000;
     await s.prepared();
     expect(s.deps.apply).not.toHaveBeenCalled();
     // The next attempt saves the edit before it applies.
     await s.prepared();
     expect(s.deps.prepare).toHaveBeenCalledTimes(2);
+    expect(s.deps.apply).toHaveBeenCalledOnce();
+  });
+
+  it('applies after a pointer only passed over the window while it saved', async () => {
+    const s = setup({ idleMs: 5_000, pressIdleMs: 5_000 });
+    s.autoApply.attempt();
+    s.state.idleMs = 0;
+    await s.prepared();
+    expect(s.deps.prepare).toHaveBeenCalledOnce();
     expect(s.deps.apply).toHaveBeenCalledOnce();
   });
 

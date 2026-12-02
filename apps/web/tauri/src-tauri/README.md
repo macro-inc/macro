@@ -894,8 +894,8 @@ when the last hold is released, when focus leaves a field or the window, when
 text in a field changes, when the window is hidden, and once input has
 stopped for 60 seconds. It first saves registered editors and local query
 persistence, as Restart to update does, giving up after 15 seconds; if the
-person came back meanwhile it waits for the next quiet moment, and after any
-input during the save it saves again before applying. The document the reload opens shows a "Page reloaded to start latest
+person came back meanwhile it waits for the next quiet moment, and after a
+click or key press during the save it saves again before applying. The document the reload opens shows a "Page reloaded to start latest
 version of Macro." toast, once the updater acknowledges it loaded the new
 bundle (`ack_bundle_update_reload`) and the page that applied it left its
 marker in session storage; an update applied at launch shows nothing. The

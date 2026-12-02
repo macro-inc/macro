@@ -48,6 +48,12 @@ export type BundleAutoApplyDeps = {
   awaitingFocus: () => boolean;
   /** How long since the person's last input. */
   idleMs: () => number;
+  /**
+   * How long since the person's last click or key press: what can edit.
+   * A pointer passing over the window can't, and reaches it in the
+   * background too.
+   */
+  pressIdleMs: () => number;
   /** Runs `callback` once after `ms`. */
   schedule: (ms: number, callback: () => void) => void;
   /** Saves open editors and local query persistence; rejects when blocked. */
@@ -109,16 +115,16 @@ export function createBundleAutoApply(deps: BundleAutoApplyDeps) {
   async function run() {
     applying = true;
     let cameBack = false;
-    // Idle time only grows without input, so less of it after saving means
-    // the person did something meanwhile.
-    const idleBefore = deps.idleMs();
+    // Time since a press only grows without one, so less of it after saving
+    // means the person clicked or typed meanwhile.
+    const pressIdleBefore = deps.pressIdleMs();
     try {
       await prepareInTime();
       // Saving takes a moment, in which the person can come back, start
       // work a reload would lose, or edit what was just saved. Edits made
       // since the saves started need saving again, so the next attempt
       // starts over.
-      if (!ready() || deps.idleMs() < idleBefore) {
+      if (!ready() || deps.pressIdleMs() < pressIdleBefore) {
         cameBack = safe();
         return;
       }
@@ -230,6 +236,7 @@ export function useDesktopBundleAutoApply(options: {
     background: () => document.hidden || (unfocused() && !blurredByPress),
     awaitingFocus: () => !document.hidden && unfocused() && blurredByPress,
     idleMs: () => Date.now() - lastInputAt,
+    pressIdleMs: () => Date.now() - lastPressAt,
     schedule: (ms, callback) => {
       const timer = setTimeout(() => {
         timers.delete(timer);
