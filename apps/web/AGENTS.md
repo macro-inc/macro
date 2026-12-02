@@ -484,8 +484,10 @@ and the outside-message popup:
 The same fixture exercises the real call panel and resize hosts with empty/populated
 threads, tab changes, and reopening; check composer geometry in the browser, not jsdom.
 Set `CALL_FULL_HOST=true` for the real CallOverlay host, Work gating against
-`origin/main`, and desktop toggle geometry; only call media and Work transport
-boundaries are substituted. No hosted account data is accessed.
+`origin/main`, and desktop toggle geometry; only call media, the sharing toggle
+and Work transport boundaries are substituted. `?sharing=team|channel|private`
+on its `call-overlay.html` shows the recording pill at the start of the
+desktop control bar, and `&footer` adds a meeting's Copy Meeting Url. No hosted account data is accessed.
 Keep the desktop discussion card attached across docked/overlay changes, and
 verify wrapped-thread reading gaps, drafts, fullscreen navigation, and local-volume
 indicators across call surfaces. Verify call-panel changes in the full call host

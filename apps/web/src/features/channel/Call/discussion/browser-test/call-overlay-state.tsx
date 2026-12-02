@@ -27,6 +27,9 @@ const [screenSharing, setScreenSharing] = createSignal(
   ['local', 'both'].includes(params.get('share') ?? '')
 );
 const [shareAudio, setShareAudio] = createSignal(false);
+const [sharedWithTeam, setSharedWithTeam] = createSignal(
+  params.get('sharing') === 'team'
+);
 const [noiseSuppressed, setNoiseSuppressed] = createSignal(false);
 
 function videoTrack(name: string, portrait = false) {
@@ -276,9 +279,16 @@ const call = {
   setBackgroundEffect: async (effect: BackgroundEffect) => {
     setBackgroundEffect(effect);
   },
-  isSharedWithTeam: () => false,
+  isSharedWithTeam: sharedWithTeam,
+  setSharedWithTeam,
 };
 export const CallProvider = (props: ParentProps) => props.children;
+// The sharing menu flips the fixture's own flag; no request leaves the page.
+export const useActiveCallTeamShare = () => ({
+  canToggle: () => true,
+  isPending: () => false,
+  toggle: async () => setSharedWithTeam(!sharedWithTeam()),
+});
 export const useCallContext = () => {
   permissions ??= createCallMediaPermissions({
     onGranted: (device) => captureMedia(device, true),

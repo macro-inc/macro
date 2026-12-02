@@ -591,7 +591,7 @@ Desktop popover and floating-player controls use 14px glyphs, including their
 reaction and leave actions, without shrinking buttons or carets. Main and phone
 controls retain their existing glyph sizes. In a
 call, one floating-menu surface with a hairline edge, soft shadow, 8px padding
-and 8px gaps contains mic, camera, screen sharing, Team, More and Leave. The chat toggle stays outside this panel. The microphone and camera
+and 8px gaps contains the recording pill, mic, camera, screen sharing, Reactions, More and Leave. The chat toggle stays outside this panel. The microphone and camera
 are split buttons (`ButtonGroup`): the left half
 toggles the device; when muted or off, both segments use the subtle danger
 fill and failure ink. Browser-blocked devices instead stay neutral with a muted
@@ -623,11 +623,20 @@ to screen readers. The compact row aligns its speaker
 icon, title and switch on one line. With it on, the browser picker offers
 tab audio (and system audio where Chromium supports it), and other participants
 hear it alongside microphones, even away from the Call tab. Leave call is a
-separate button. Live channel calls also include **Call sharing** in the toolbar:
-its **After the call ends** menu offers **Share with team** and **Channel only**
-for channel-thread discussions. Legacy call-chat and standalone calls retain
-**Private** rather than promise channel access. The control shows Team, Channel
-or Private with the corresponding icon and a caret; it locks while saving.
+separate button. Live channel calls also show where the recording goes. On
+desktop and tablet that is a recording pill, the control bar's first button,
+before the microphone: a steady red dot (it never pulses), then **Share with
+team**, **Share with channel** or **Keep private**, and a caret. Where the row
+has no room for the name (a stage under 704px, or under 880px beside a meeting's
+**Copy Meeting Url**), it folds into the pill's tooltip and accessible name
+(**Recording: Share with team**), and a compact bar keeps only the dot; touch
+devices show no tooltips, so there the open menu's check shows the choice. Its **After the call ends** menu offers
+**Share with team** and **Share with channel** for channel-thread discussions,
+on meeting pages too. Legacy call-chat and standalone
+calls retain **Keep private** rather than promise channel access. The backend
+records every call, so the menu has no "no recording" choice. Phones keep the control in the
+bottom island, showing Team, Channel or Private with the corresponding icon and a
+caret. It locks while saving.
 Desktop and tablet keep the device settings dropdowns. The phone call's sharing
 control uses the shared bottom drawer; its media buttons are single-tap toggles
 without device carets.
@@ -665,7 +674,7 @@ visibility toggle on its bottom edge, or its right edge in Sidebar. The caret
 flips while hidden. Grid has no edge caret; its equal participant grid remains
 controlled through More. Tracks stay mounted and audio continues.
 
-Desktop **Reactions** beside Team opens a one-row picker with arrow-key navigation.
+Desktop **Reactions** beside screen sharing opens a one-row picker with arrow-key navigation.
 The picker stays open for repeated reactions; in compact call panes it moves into More.
 The live-call popover and floating player offer the same compact reaction picker
 and 8px-spaced media controls; the popover header stays unchanged. The player shows incoming
@@ -726,9 +735,9 @@ Chat is a separate island beside it. Both keep the safe-area gutters and stay
 below the tiles. The phone island has no screen-share button or device carets.
 The desktop control bar is centered beneath the tiles and the chat toggle sits
 at the stage's right edge, including when chat is docked. The toggle uses the
-same floating surface and shadow as the pill. Its desktop button matches More:
+same floating surface and shadow as the bar. Its desktop button matches More:
 40px normally and 32px beside compact controls, with a 20px glyph. When space is tight,
-the pill shifts left to preserve the toggle and at least an 8px gap; there is no
+the bar shifts left to preserve the toggle and at least an 8px gap; there is no
 invisible balance element. The self view stays above the controls row. The
 toggle uses the primary button's inverted colours while open; existing
 discussion/Work updates retain their badge at the edge.
@@ -868,16 +877,20 @@ to retry. If clipboard access fails, a selectable URL appears below the button.
 A channel call's **Share** dialog has a `Team access` control (None or View) for the
 same canonical team share. Saved-call Details keeps an always-visible **Share
 with team** card below metadata.
-While a call is live, the controls bar instead has a **Call sharing** dropdown with
-**Team sharing** and **Private** options. Each option explains the resulting team
-access under its name; choosing the current option does not save again. Controls
+While a call is live, the recording pill at the start of the controls bar (the
+bottom island's sharing control on phones) instead opens **After the call ends** with
+**Share with team** and **Share with channel** options, or **Keep private** for
+calls without a channel thread. Each option explains the resulting access under
+its name; choosing the current option does not save again. Controls
 are disabled while connecting or saving. Team sharing is canonical **view** access
 (the same `Team access` model documents and AI chats use). Calls in DMs and private
-channels start **Private**; calls in team and public channels start with team
-sharing. Any participant with edit access can change it, and other
-participants see it update live. When the call ends, **Team sharing** lets the
+channels start unshared (**Share with channel**, or **Keep private** without a
+channel thread); calls in team and public channels start with **Share with team**.
+Any participant with edit access can change it, and other
+participants see it update live. When the call ends, **Share with team** lets the
 creator's team open the recorded call, read the transcript and AI summary, and find
-it under Calls and in search; **Private** grants no automatic team access.
+it under Calls and in search; **Share with channel** and **Keep private** grant no
+automatic team access.
 Afterwards only the call's **creator** can change it; everyone else sees the
 current sharing state and an explanation naming the starter, without a switch.
 Team sharing is independent of channel access and of link sharing.

@@ -39,7 +39,10 @@ import {
 import { Dynamic } from 'solid-js/web';
 import { useCallContext } from './CallContext';
 import { CallControls } from './CallControls/CallControls';
-import { CallSharingMenu } from './CallControls/CallSharingMenu';
+import {
+  CallRecordingSharingMenu,
+  CallSharingMenu,
+} from './CallControls/CallSharingMenu';
 import { CallParticipantsList } from './CallParticipantsList';
 import { CallChatPanel } from './chat/components/CallChatPanel';
 import { CallMoreMenu } from './components/CallMoreMenu';
@@ -164,6 +167,11 @@ export function CallOverlay(props: {
   const canChat = () => props.showChat !== false && !!callCtx.activeCallId();
   const canShareWithTeam = () =>
     callCtx.activeChannelId() !== null && props.showTeamSharing !== false;
+  // The recording pill widens the bar, so it names its choice only while the
+  // bar still fits between the host's footer action and the chat toggle
+  // (measured in English with margin; the bar compacts below 640px).
+  const recordingLabelFits = () =>
+    stageWidth() >= (props.footerLeading ? 880 : 704);
   const teamShareLocked = () =>
     isConnecting() || !teamShare.canToggle() || teamShare.isPending();
 
@@ -762,8 +770,26 @@ export function CallOverlay(props: {
                         compact={compactControls()}
                         onLeave={props.onLeave}
                         onSettingsOpenChange={setSettingsOpen}
+                        leading={
+                          <Show when={!isMobile() && canShareWithTeam()}>
+                            <CallRecordingSharingMenu
+                              compact={compactControls()}
+                              iconOnly={!recordingLabelFits()}
+                              channelName={props.sharingChannelName}
+                              sharedWithTeam={sharedWithTeam()}
+                              disabled={teamShareLocked()}
+                              onToggle={() =>
+                                fireAndForget(
+                                  teamShare.toggle(),
+                                  'channel-call'
+                                )
+                              }
+                              onOpenChange={setSharingOpen}
+                            />
+                          </Show>
+                        }
                       >
-                        <Show when={canShareWithTeam()}>
+                        <Show when={isMobile() && canShareWithTeam()}>
                           <CallSharingMenu
                             compact={compactControls()}
                             channelName={props.sharingChannelName}

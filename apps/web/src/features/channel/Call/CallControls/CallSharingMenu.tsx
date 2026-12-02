@@ -1,11 +1,13 @@
 import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import RecordingDot from '@icon/system/fill/circle-fill.svg';
 import CaretUp from '@icon/system/regular/caret-up.svg';
 import Hash from '@icon/system/regular/hash.svg';
 import Lock from '@icon/system/regular/lock-simple.svg';
 import Users from '@icon/system/regular/users-three.svg';
-import { Button, Dropdown, SingleSelectCheck } from '@ui';
+import { Button, type ButtonProps, Dropdown, SingleSelectCheck } from '@ui';
 import {
+  type Accessor,
   type Component,
   createSignal,
   createUniqueId,
@@ -14,7 +16,10 @@ import {
   Show,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { match } from 'ts-pattern';
 import { CallSettingsMenu } from './CallSettingsMenu';
+
+type SharingMode = 'team' | 'channel' | 'private';
 
 type SharingOption = {
   value: 'team' | 'private';
@@ -22,6 +27,20 @@ type SharingOption = {
   description: string;
   icon: Component<JSX.SvgSVGAttributes<SVGSVGElement>>;
 };
+
+type SharingMenuProps = {
+  sharedWithTeam: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+  onOpenChange: (open: boolean) => void;
+  /** Present only when the discussion is authorized through this channel. */
+  channelName?: string;
+};
+
+function sharingMode(props: SharingMenuProps): SharingMode {
+  if (props.sharedWithTeam) return 'team';
+  return props.channelName ? 'channel' : 'private';
+}
 
 function SharingOptionContent(props: {
   option: SharingOption;
@@ -47,16 +66,15 @@ function SharingOptionContent(props: {
   );
 }
 
-export function CallSharingMenu(props: {
-  sharedWithTeam: boolean;
-  disabled: boolean;
-  onToggle: () => void;
-  onOpenChange: (open: boolean) => void;
-  /** Present only when the discussion is authorized through this channel. */
-  channelName?: string;
-  compact?: boolean;
-  size?: 'md' | 'lg';
-}) {
+/** The After the call ends menu; each caller draws its own trigger. */
+function SharingMenu(
+  props: SharingMenuProps & {
+    trigger: (
+      triggerProps: ButtonProps,
+      open: Accessor<boolean>
+    ) => JSX.Element;
+  }
+) {
   const [open, setOpen] = createSignal(false);
   const id = createUniqueId();
   const selected = () => (props.sharedWithTeam ? 'team' : 'private');
@@ -69,21 +87,15 @@ export function CallSharingMenu(props: {
     },
     {
       value: 'private',
-      label: props.channelName ? t('calls.channelOnly') : t('calls.private'),
+      label: props.channelName
+        ? t('calls.shareWithChannel')
+        : t('calls.keepPrivate'),
       description: props.channelName
         ? t('calls.channelOnlyDescription', { channel: props.channelName })
         : t('calls.privateDescription'),
       icon: props.channelName ? Hash : Lock,
     },
   ];
-  const label = () => {
-    if (props.sharedWithTeam) return t('calls.team');
-    return props.channelName ? t('calls.channel') : t('calls.private');
-  };
-  const sharingIcon = () => {
-    if (props.sharedWithTeam) return Users;
-    return props.channelName ? Hash : Lock;
-  };
   const setMenuOpen = (open: boolean) => {
     setOpen(open);
     props.onOpenChange(open);
@@ -99,30 +111,7 @@ export function CallSharingMenu(props: {
       title={t('calls.afterCallEnds')}
       open={open()}
       onOpenChange={setMenuOpen}
-      trigger={(triggerProps) => (
-        <Button
-          {...triggerProps}
-          size={props.size ?? (props.compact ? 'md' : 'lg')}
-          variant="secondary"
-          aria-label={t('calls.sharingLabel', { mode: label() })}
-          disabled={props.disabled}
-          tooltip={{
-            content: t('calls.sharingLabel', { mode: label() }),
-            placement: 'top',
-            disabled: open(),
-          }}
-        >
-          <Dynamic component={sharingIcon()} class="size-4" />
-          <Show when={!props.compact}>
-            <span class="not-mobile:@max-[36rem]/call-stage:hidden">
-              {label()}
-            </span>
-          </Show>
-          <Show when={!props.compact}>
-            <CaretUp class="size-3" />
-          </Show>
-        </Button>
-      )}
+      trigger={(triggerProps) => props.trigger(triggerProps, open)}
       mobileContent={
         <MobileDrawer.Section
           role="radiogroup"
@@ -172,5 +161,102 @@ export function CallSharingMenu(props: {
         </Dropdown.RadioGroup>
       </Dropdown.Group>
     </CallSettingsMenu>
+  );
+}
+
+/** Call sharing inside a control bar: the mode's icon, its short name and a caret. */
+export function CallSharingMenu(
+  props: SharingMenuProps & { compact?: boolean; size?: 'md' | 'lg' }
+) {
+  const label = () =>
+    match(sharingMode(props))
+      .with('team', () => t('calls.team'))
+      .with('channel', () => t('calls.channel'))
+      .with('private', () => t('calls.private'))
+      .exhaustive();
+  const sharingIcon = () =>
+    match(sharingMode(props))
+      .with('team', () => Users)
+      .with('channel', () => Hash)
+      .with('private', () => Lock)
+      .exhaustive();
+
+  return (
+    <SharingMenu
+      sharedWithTeam={props.sharedWithTeam}
+      disabled={props.disabled}
+      onToggle={props.onToggle}
+      onOpenChange={props.onOpenChange}
+      channelName={props.channelName}
+      trigger={(triggerProps, open) => (
+        <Button
+          {...triggerProps}
+          size={props.size ?? (props.compact ? 'md' : 'lg')}
+          variant="secondary"
+          aria-label={t('calls.sharingLabel', { mode: label() })}
+          disabled={props.disabled}
+          tooltip={{
+            content: t('calls.sharingLabel', { mode: label() }),
+            placement: 'top',
+            disabled: open(),
+          }}
+        >
+          <Dynamic component={sharingIcon()} class="size-4" />
+          <Show when={!props.compact}>
+            <span>{label()}</span>
+            <CaretUp class="size-3" />
+          </Show>
+        </Button>
+      )}
+    />
+  );
+}
+
+/**
+ * The call's recording at the start of the desktop control bar: a steady red
+ * dot and who gets the recording once the call ends. `iconOnly` leaves the
+ * name to the tooltip and accessible name where the row has no room for it;
+ * a compact bar keeps only the dot, as its other menus drop their carets.
+ */
+export function CallRecordingSharingMenu(
+  props: SharingMenuProps & { compact?: boolean; iconOnly?: boolean }
+) {
+  const label = () =>
+    match(sharingMode(props))
+      .with('team', () => t('calls.shareWithTeam'))
+      .with('channel', () => t('calls.shareWithChannel'))
+      .with('private', () => t('calls.keepPrivate'))
+      .exhaustive();
+  const name = () => t('calls.recordingSharingLabel', { mode: label() });
+
+  return (
+    <SharingMenu
+      sharedWithTeam={props.sharedWithTeam}
+      disabled={props.disabled}
+      onToggle={props.onToggle}
+      onOpenChange={props.onOpenChange}
+      channelName={props.channelName}
+      trigger={(triggerProps, open) => (
+        <Button
+          {...triggerProps}
+          size={props.compact ? 'icon-md' : 'lg'}
+          variant="secondary"
+          aria-label={name()}
+          disabled={props.disabled}
+          tooltip={{ content: name(), placement: 'top', disabled: open() }}
+        >
+          <RecordingDot class="size-3 text-failure" />
+          <Show when={!props.iconOnly}>
+            <span>{label()}</span>
+          </Show>
+          <Show when={!props.compact}>
+            <CaretUp
+              class="size-3 transition-transform duration-200 ease-out motion-reduce:transition-none"
+              classList={{ 'rotate-180': open() }}
+            />
+          </Show>
+        </Button>
+      )}
+    />
   );
 }
