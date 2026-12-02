@@ -32,8 +32,26 @@ export function pendingEmailTrashKeys(): ReadonlySet<string> {
 
 /** Undo and Restore bring the threads back at once. */
 export function releaseEmailTrashHolds(threadIds: readonly ThreadId[]) {
+  releaseFrom([...holds.keys()], threadIds);
+}
+
+/** For a later release of threads from the holds hiding them now: a Trash
+ * of them made in between keeps hiding them. */
+export function emailTrashHoldsOf(
+  threadIds: readonly ThreadId[]
+): (released: readonly ThreadId[]) => void {
+  const keys = new Set(threadIds.map(threadKey));
+  const uuids = [...holds]
+    .filter(([, hold]) => hold.keys.some((key) => keys.has(key)))
+    .map(([uuid]) => uuid);
+  return (released) => releaseFrom(uuids, released);
+}
+
+function releaseFrom(uuids: readonly string[], threadIds: readonly ThreadId[]) {
   const restored = new Set(threadIds.map(threadKey));
-  for (const [uuid, hold] of [...holds]) {
+  for (const uuid of uuids) {
+    const hold = holds.get(uuid);
+    if (!hold) continue;
     const keys = hold.keys.filter((key) => !restored.has(key));
     if (keys.length === hold.keys.length) continue;
     if (keys.length === 0) hold.release();
