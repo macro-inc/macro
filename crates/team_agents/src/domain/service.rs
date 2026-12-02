@@ -820,9 +820,10 @@ where
             })?
             .ok_or(AgentEnrollmentError::NotFound)?;
 
-        // A computer being removed may still redial before the seat goes:
-        // no fresh key or repository for it, or they would outlive the
-        // removal.
+        // A computer being removed may still redial before the seat goes,
+        // and the agent is handed over before its purchase's charge settles,
+        // so one released meanwhile (a declined charge) may too: no fresh key
+        // or repository for it, or they would outlive the release.
         let state = self
             .computers
             .state(record.team_id, computer_id)
@@ -848,11 +849,6 @@ where
             return Ok(None);
         }
 
-        // The agent is handed over before its purchase's charge settles, so
-        // a computer released meanwhile (a declined charge) gets nothing.
-        if self.released(record.team_id, computer_id).await? {
-            return Ok(None);
-        }
         // Each guest creation gets fresh credentials; the previous ones stop
         // working, so a lost earlier guest can no longer act as the agent.
         let api_key = self.api_keys.mint(&agent).await.map_err(|error| {

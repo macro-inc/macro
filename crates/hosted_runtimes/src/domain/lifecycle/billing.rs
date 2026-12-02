@@ -5,8 +5,8 @@ use chrono::{DateTime, Utc};
 
 use super::{
     Billing, BillingPolicy, Charger, ComputerState, Context, DeclineSeen, Effect, Event, Failure,
-    HostId, LandedCharge, Phase, Power, Rejected, SetupOutcome, TimerKind, destroy,
-    gave_up, power_down,
+    HostId, LandedCharge, Phase, Power, Rejected, SetupOutcome, TimerKind, destroy, gave_up,
+    power_down,
 };
 
 /// Apply a billing or charging event to `next`. [`super::transition`] sends
