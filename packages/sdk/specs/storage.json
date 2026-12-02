@@ -58269,7 +58269,7 @@
       "ListedDatabase": {
         "type": "object",
         "description": "A database as listed for a viewer.",
-        "required": ["database", "grant", "tables"],
+        "required": ["database", "grant", "tables", "kept_by_artifact"],
         "properties": {
           "database": {
             "$ref": "#/components/schemas/Database",
@@ -58278,6 +58278,10 @@
           "grant": {
             "$ref": "#/components/schemas/AccessLevel",
             "description": "The viewer's access."
+          },
+          "kept_by_artifact": {
+            "type": "boolean",
+            "description": "Whether an artifact keeps this database as its own data. Drive lists\nthe artifact and leaves its database out, as it does a poll's."
           },
           "tables": {
             "type": "array",

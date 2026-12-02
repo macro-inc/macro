@@ -24182,6 +24182,11 @@ export const listDatabasesResponseItem = zod
     grant: zod
       .enum(['view', 'comment', 'edit', 'owner'])
       .describe('Ordered from least to most access top -> bottom'),
+    kept_by_artifact: zod
+      .boolean()
+      .describe(
+        "Whether an artifact keeps this database as its own data. Drive lists\nthe artifact and leaves its database out, as it does a poll's."
+      ),
     tables: zod
       .array(
         zod
