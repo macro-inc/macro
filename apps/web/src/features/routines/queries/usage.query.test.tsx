@@ -1,11 +1,11 @@
+import { ThrownResultError } from '@core/util/result';
+import { Telemetry } from '@macro-inc/observability';
 import type {
   RoutineUsageSummary,
   UsageTotals,
 } from '@service-scheduled-action/generated/schemas';
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
-import { ThrownResultError } from '@core/util/result';
-import { Telemetry } from '@macro-inc/observability';
 import { err, ok } from 'neverthrow';
 import { type Accessor, createSignal, type Setter } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -26,7 +26,11 @@ const mocks = vi.hoisted(() => ({
 const [billing, setBilling] = createStore({
   isPending: false,
   isSuccess: true,
-  data: { unlimited: false, included_cents: 2000, period_start: PERIOD_START } as
+  data: {
+    unlimited: false,
+    included_cents: 2000,
+    period_start: PERIOD_START,
+  } as
     | { unlimited: boolean; included_cents: number; period_start: string }
     | undefined,
 });
@@ -165,9 +169,10 @@ function readRuns(runIds: string[]): Accessor<UsageRead<unknown>>[] {
 }
 
 function failureOf(id: string) {
-  const query = client.getQueryCache().findAll().find((each) =>
-    JSON.stringify(each.queryKey).includes(id)
-  );
+  const query = client
+    .getQueryCache()
+    .findAll()
+    .find((each) => JSON.stringify(each.queryKey).includes(id));
   return query?.state.error;
 }
 
@@ -236,11 +241,12 @@ describe('a run’s usage read', () => {
   it('settles every run when the answer is not a list', async () => {
     mocks.getRunUsage.mockResolvedValue(ok(undefined));
     const reads = readRuns(['run-a', 'run-b']);
-    await waitFor(() =>
-      expect(reads.map((read) => read().status)).toEqual([
-        'unavailable',
-        'unavailable',
-      ]),
+    await waitFor(
+      () =>
+        expect(reads.map((read) => read().status)).toEqual([
+          'unavailable',
+          'unavailable',
+        ]),
       // A failed read is tried once more.
       { timeout: 4000 }
     );
@@ -249,7 +255,7 @@ describe('a run’s usage read', () => {
 
   it('keeps the service’s error codes on a failed read', async () => {
     mocks.getRunUsage.mockResolvedValue(
-      err([{ name: 'Error', code: 'FORBIDDEN', message: 'Not yours' }])
+      err([{ code: 'FORBIDDEN', message: 'Not yours' }])
     );
     const [read] = readRuns(['run-a']);
     await waitFor(() => expect(read?.().status).toBe('unavailable'), {
@@ -263,11 +269,12 @@ describe('a run’s usage read', () => {
   it('settles every run when the request throws', async () => {
     mocks.getRunUsage.mockRejectedValue(new Error('offline'));
     const reads = readRuns(['run-a', 'run-b']);
-    await waitFor(() =>
-      expect(reads.map((read) => read().status)).toEqual([
-        'unavailable',
-        'unavailable',
-      ]),
+    await waitFor(
+      () =>
+        expect(reads.map((read) => read().status)).toEqual([
+          'unavailable',
+          'unavailable',
+        ]),
       // A failed read is tried once more.
       { timeout: 4000 }
     );
@@ -275,8 +282,9 @@ describe('a run’s usage read', () => {
 });
 
 describe('the routines list’s usage read', () => {
-  const ids = Array.from({ length: 51 }, (_, index) =>
-    `routine-${String(index).padStart(2, '0')}`
+  const ids = Array.from(
+    { length: 51 },
+    (_, index) => `routine-${String(index).padStart(2, '0')}`
   );
 
   it('keeps showing a routine’s amount while a changed list reads again', async () => {
@@ -298,7 +306,9 @@ describe('the routines list’s usage read', () => {
         })()}
       </QueryClientProvider>
     ));
-    await waitFor(() => expect(usage.routine('routine-a').status).toBe('ready'));
+    await waitFor(() =>
+      expect(usage.routine('routine-a').status).toBe('ready')
+    );
 
     setListed(['routine-a', 'routine-b']);
     expect(usage.routine('routine-a').status).toBe('ready');
@@ -308,16 +318,21 @@ describe('the routines list’s usage read', () => {
         routines: [{ routineId: 'routine-b', ...spent(3), partial: false }],
       })
     );
-    await waitFor(() => expect(usage.routine('routine-b').status).toBe('ready'));
+    await waitFor(() =>
+      expect(usage.routine('routine-b').status).toBe('ready')
+    );
     // The new read says routine-a spent nothing now.
-    expect(usage.routine('routine-a')).toEqual({ status: 'ready', value: null });
+    expect(usage.routine('routine-a')).toEqual({
+      status: 'ready',
+      value: null,
+    });
   });
 
   it('keeps one page’s amounts when the other page fails, and retries only it', async () => {
     mocks.listRoutinesUsage.mockImplementation(
       async ({ routineIds }: { routineIds: string[] }) =>
         routineIds.includes('routine-50')
-          ? err([{ name: 'Error', code: 'SERVER_ERROR', message: '500' }])
+          ? err([{ code: 'SERVER_ERROR', message: '500' }])
           : ok({
               routines: routineIds.map((routineId) => ({
                 routineId,

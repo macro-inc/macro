@@ -1,6 +1,6 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { ThrownResultError, throwOnErr } from '@core/util/result';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { useAiBillingSummaryQuery } from '@queries/auth/ai-billing';
 import { scheduledActionClient } from '@service-scheduled-action/client';
 import type {
@@ -34,9 +34,7 @@ type PendingRun = {
 
 /** A read that answered without the run, typed as a service error (FE-37). */
 function unavailable(message: string): ThrownResultError {
-  return new ThrownResultError([
-    { name: 'RunUsageUnavailable', code: 'RUN_USAGE_UNAVAILABLE', message },
-  ]);
+  return new ThrownResultError([{ code: 'RUN_USAGE_UNAVAILABLE', message }]);
 }
 
 function runKey(key: RunKey) {
@@ -91,8 +89,8 @@ class RunUsageLoader {
     // One request serves several readers; it joins the first one's trace.
     const [first] = runIds;
     const trace =
-      (first && this.pending.get(runKey({ scheduleId, runId: first }))?.[0]
-        ?.trace) ||
+      (first &&
+        this.pending.get(runKey({ scheduleId, runId: first }))?.[0]?.trace) ||
       Telemetry.captureContext();
     try {
       const result = await trace.run(() =>
