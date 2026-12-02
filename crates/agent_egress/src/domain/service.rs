@@ -573,6 +573,15 @@ pub(crate) fn log_fault(error: &EgressError) {
     }
 }
 
+/// Marks the current span as failed when `error` is a fault, without logging
+/// it again: for a span whose callee or caller logs it. The span must declare
+/// `otel.status_code = tracing::field::Empty`.
+pub(crate) fn mark_fault(error: &EgressError) {
+    if !error.is_refusal() {
+        tracing::Span::current().record("otel.status_code", "ERROR");
+    }
+}
+
 /// What a tool call is told when the selected account has no connection to
 /// a destination that is not an app.
 const NO_CONNECTION: &str = "The selected account has no connection for this tool.";

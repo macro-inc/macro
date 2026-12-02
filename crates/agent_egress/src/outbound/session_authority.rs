@@ -29,6 +29,7 @@ use crate::domain::model::{
     agent_selection,
 };
 use crate::domain::ports::SessionAuthority;
+use crate::domain::service::mark_fault;
 
 /// Resolves a presented session token to its session by the digest stored
 /// against that session, then checks the session is still open.
@@ -51,27 +52,27 @@ where
     Sessions: AgentSessionRepo,
 {
     // No `err`, at any level: an event carrying the error marks the span as an
-    // error, and a closed or unknown session is a refusal the proxy logs.
-    #[tracing::instrument(skip_all)]
+    // error, and a closed or unknown session is a refusal the proxy logs. A
+    // fault still marks this span (`mark_fault`), for the paths that only warn.
+    #[tracing::instrument(skip_all, fields(otel.status_code = tracing::field::Empty))]
     async fn authorize(&self, token: &SessionToken) -> Result<SessionGrant, EgressError> {
-        let session = authenticate_session(&self.sessions, &token.hash())
-            .await
-            .map_err(authentication_error)?;
-        self.grant(session).await
+        let granted = match authenticate_session(&self.sessions, &token.hash()).await {
+            Ok(session) => self.grant(session).await,
+            Err(error) => Err(authentication_error(error)),
+        };
+        granted.inspect_err(mark_fault)
     }
 
-    #[tracing::instrument(skip_all, fields(%session))]
+    #[tracing::instrument(skip_all, fields(%session, otel.status_code = tracing::field::Empty))]
     async fn authorize_session(
         &self,
         session: AgentSessionId,
     ) -> Result<SessionGrant, EgressError> {
-        let session = self
-            .sessions
-            .get(session)
-            .await
-            .and_then(open_session)
-            .map_err(authentication_error)?;
-        self.grant(session).await
+        let granted = match self.sessions.get(session).await.and_then(open_session) {
+            Ok(session) => self.grant(session).await,
+            Err(error) => Err(authentication_error(error)),
+        };
+        granted.inspect_err(mark_fault)
     }
 }
 

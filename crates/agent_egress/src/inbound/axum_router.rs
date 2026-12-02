@@ -22,7 +22,7 @@ use crate::domain::model::{
     BoxError, CustomMcpServerKey, EgressTarget, GitEndpoint, McpDestination, McpServerSlug,
     ProxyRequest, ProxyResponse, SessionToken,
 };
-use crate::domain::service::{EgressService, log_proxy_error};
+use crate::domain::service::{EgressService, log_proxy_error, mark_fault};
 
 #[cfg(test)]
 mod test;
@@ -87,7 +87,7 @@ async fn health() -> &'static str {
 // refusal (a `HEAD` probe, a closed session's reconnect), not a fault. The
 // service logs what reaches it by kind (`log_proxy_error`), and a refusal made
 // here, before it, is logged the same way. A failure the service returns marks
-// the route's span through `otel.status_code` (`mark_failure`), so the request
+// the route's span through `otel.status_code` (`mark_fault`), so the request
 // still reads as failed at its root.
 #[tracing::instrument(skip_all, fields(%slug, otel.status_code = tracing::field::Empty))]
 async fn mcp_handler<Service>(
@@ -238,18 +238,9 @@ where
         .service
         .proxy(&token, target, into_proxy_request(request))
         .await
-        .inspect_err(mark_failure)?;
+        .inspect_err(mark_fault)?;
 
     Ok(from_proxy_response(response))
-}
-
-/// Marks the route's span (the current one: `dispatch` runs in it) as failed
-/// when the service failed the request rather than refused it. The service
-/// has already logged it, on its own span.
-fn mark_failure(error: &EgressError) {
-    if !error.is_refusal() {
-        tracing::Span::current().record("otel.status_code", "ERROR");
-    }
 }
 
 /// Read the session token off a request.
