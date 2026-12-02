@@ -378,6 +378,22 @@ describe('opening a thread', () => {
     expect(view.openThread({ id: 'later-thread' })).toBe(false);
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
+
+  it('asks the thread it opens to take the keyboard', () => {
+    const { view } = mount();
+    view.openThread({ id: 'next-thread' }, { takeKeyboard: true });
+    expect(view.threadFocusRequest()).toBe('next-thread');
+  });
+
+  it('asks nothing of a thread another split already shows', () => {
+    const { view } = mount();
+    mocks.canSelectPreview.mockReturnValueOnce(false);
+    expect(view.openThread({ id: 'next-thread' }, { takeKeyboard: true })).toBe(
+      true
+    );
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(view.threadFocusRequest()).toBeUndefined();
+  });
 });
 
 describe('tag view title', () => {

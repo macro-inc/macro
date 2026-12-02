@@ -243,6 +243,8 @@ export type EmailViewContext = {
        * the thread, this split stays active so its keys keep working.
        */
       keepActive?: boolean;
+      /** The thread takes the keyboard once it is on screen here. */
+      takeKeyboard?: boolean;
     }
   ) => boolean;
   /**
@@ -253,6 +255,12 @@ export type EmailViewContext = {
   openedFromList: Accessor<{ id: string } | undefined>;
   /** Records a list row opened without `openThread`, in a new split. */
   recordListOpen: (threadId: string) => void;
+  /**
+   * The thread that takes the keyboard once it is on screen, beside the list
+   * or in its place; `undefined` cancels a request.
+   */
+  threadFocusRequest: Accessor<string | undefined>;
+  requestThreadFocus: (threadId: string | undefined) => void;
   closeThread: () => void;
   navigateToList: () => Promise<void>;
   isSidebarSectionOpen: (id: string) => boolean;
@@ -665,11 +673,13 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
   const [openedFromList, setOpenedFromList] = createSignal<{ id: string }>();
   const recordListOpen = (threadId: string) =>
     setOpenedFromList({ id: threadId });
+  const [threadFocusRequest, setThreadFocusRequest] = createSignal<string>();
   const openThread = (
     thread: EmailThreadTarget,
     options?: EntityDetailNavigationOptions & {
       replace?: boolean;
       keepActive?: boolean;
+      takeKeyboard?: boolean;
     }
   ) => {
     // A view that has left its split never navigates it again.
@@ -694,6 +704,7 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
       .find((row) => row.kind === 'entity' && row.entity.id === thread.id);
     if (row?.kind === 'entity')
       markRowNotificationsSeenOnOpen(row.entity, notificationSource);
+    if (options?.takeKeyboard) setThreadFocusRequest(thread.id);
     fireAndForget(
       navigate(
         { route: emailThreadRoute, params: { threadId: thread.id } },
@@ -1082,6 +1093,8 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     openThread,
     openedFromList,
     recordListOpen,
+    threadFocusRequest,
+    requestThreadFocus: (threadId) => setThreadFocusRequest(threadId),
     closeThread,
     navigateToList: () => navigateToList(tabSearch.savedView),
     isSidebarSectionOpen,
