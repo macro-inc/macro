@@ -787,6 +787,9 @@ pub async fn build(
         .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
             Arc::clone(&connections),
         )))
+        .with_attio(Arc::new(import_attio::outbound::client::AttioApi::new(
+            Arc::clone(&connections),
+        )))
         .with_crm_writer(Arc::new(ai_tools::CrmRecordWriter::new(
             &crm_tool_context,
             &pipeline_tool_context,
@@ -1078,6 +1081,7 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
         ("linear", ImportSurface::Api),
         ("jira", ImportSurface::Api),
         ("clickup", ImportSurface::Api),
+        ("attio", ImportSurface::AccountApi),
         ("asana", ImportSurface::Api),
         ("notion", ImportSurface::Api),
         ("slack", ImportSurface::Mcp),

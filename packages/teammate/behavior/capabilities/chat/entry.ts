@@ -62,3 +62,12 @@ export type Conversation = z.infer<typeof Conversation>;
 
 /** The source that carries conversations to the handler that wakes the agent to reply. */
 export const conversationsSource = 'conversations';
+
+/** The channel a reply run answers, or undefined when the wake is about something else. */
+export const conversationChannel = (event: {
+  readonly name: string;
+  readonly payload: unknown;
+}): string | undefined =>
+  event.name === conversationsSource
+    ? Conversation.safeParse(event.payload).data?.channelId
+    : undefined;

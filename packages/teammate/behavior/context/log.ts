@@ -3,6 +3,9 @@ import { isoText } from '@macro-inc/muppet/utilities/time';
 import { maskSecretsInJson } from '../redaction/index.ts';
 import { type Disk, jsonLine } from './disk.ts';
 
+/** The log a failure goes to: a handler's, a wake's, a diagnosis's, the ring's. */
+export const failuresLog = 'failures';
+
 /**
  * Logs you can read back: JSONL with an instant on every line, one file per
  * stream, and one index with a line per run. Secrets in an entry's text are

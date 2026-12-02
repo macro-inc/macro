@@ -511,6 +511,7 @@ where
             created_by: Some(created_by),
             computer_id: Some(computer_id),
             status: TeamAgentStatus::Provisioning,
+            activity: None,
             created_at: chrono::Utc::now(),
         }))
     }
@@ -569,6 +570,7 @@ where
             created_by: record.created_by,
             computer_id,
             status,
+            activity: record.activity,
             created_at: record.created_at,
         })
     }
@@ -749,6 +751,13 @@ where
             .map_err(TeamAgentError::internal)?
             .filter(|record| record.team_id == team_id)
             .ok_or(TeamAgentError::NotFound)?;
+        // With the rollout off for its creator, an agent that still runs is
+        // not reported online: no hand-off to its computer, no ready notice.
+        if !agent_credentials::agent_teammates_enabled(&self.creators, self.flags.as_ref(), &agent)
+            .await
+        {
+            return Err(TeamAgentError::NotEnabled);
+        }
         let first = record.first_online_at.is_none();
         span.record("first", first);
 

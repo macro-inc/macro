@@ -243,8 +243,14 @@ per-entity-type search plus a unified search across them — mounted into
   `type:email`, `-from:`, `-in:`) both stay Mail's, which
   the email operators read. A sender makes channel and call names stop
   matching (a name says nothing of who posted or spoke). Alone, with no
-  word, a sender or an `in:` name searches the mail it reaches and channels
-  and calls drop out (`read_query`), as Mail's operators alone do. People
+  word, an `in:` name searches the mail it reaches and channels and calls
+  drop out (`read_query`), as Mail's operators alone do; a sender
+  (`SearchOperators::names_sender`) also keeps channels and calls, which list
+  what they sent or said with a filter-only query: the channel builder's
+  `lists_senders_alone` and the call builder's speaker-only `has_child`
+  (their segments as inner hits, at most `INNER_HITS_PER_RESULT`), both within
+  the caller's own channels and calls (`ids_only`), newest first, their text
+  from the start of the message or segment (`no_match_size`). People
   are `me`, an address, or a name (`Person::Named`: a letter or digit and
   no `@`), which names any of the people in the caller's directory it names
   by the contacts "named by" rule, up to `MAX_PEOPLE_NAMED` (20) per name:
@@ -321,8 +327,8 @@ per-entity-type search plus a unified search across them — mounted into
   `/search/channel`'s `sender_ids`. With `sender_ids` the endpoint needs no
   query (`channel_search_terms`), and its builder opts in with
   `ChannelMessageQueryBuilder::lists_senders_alone` to a filter-only query
-  over the requested channel ids (`ids_only`). Unified search does not opt
-  in: a sender there still needs a word.
+  over the requested channel ids (`ids_only`). Unified search opts in too,
+  over the caller's channels, so a sender alone lists their messages there.
 - The typed conditions that are not thread states run in OpenSearch: text
   matches, labels and tags (`labels` terms or the nested tag filter, each name
   resolved for the caller in Postgres; a required name naming nothing matches

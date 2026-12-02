@@ -8,6 +8,8 @@
  */
 import { z } from 'zod';
 import type { AriaRole, Step, Stepped } from './browse.ts';
+import { executed, targeted } from './fast/candidates.ts';
+import type { Observed } from './fast/observe.ts';
 
 /** The name the agent's process serves its browser under (`/local/browser`). */
 export const routeName = 'browser';
@@ -84,7 +86,46 @@ export const StepSchema: z.ZodType<Step> = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('fullscreen') }),
   z.object({ kind: z.literal('page') }),
+  z.object({ kind: z.literal('observe') }),
+  z.object({
+    kind: z.literal('act'),
+    act: z
+      .object({
+        operation: z.enum(executed),
+        ref: z.string().optional(),
+        text: z.string().max(2_000).optional(),
+        keys: z.boolean().optional(),
+        option: z.string().optional(),
+        expect: z
+          .object({ url: z.string(), role: z.string(), name: z.string() })
+          .optional(),
+      })
+      .strict(),
+  }),
 ]);
+
+const ControlSchema = z.object({
+  ref: z.string(),
+  role: z.string(),
+  name: z.string(),
+  value: z.string(),
+  states: z.array(z.string()),
+  operations: z.array(z.enum(targeted)),
+  options: z.array(z.string()),
+});
+
+const ObservedSchema: z.ZodType<Observed> = z.object({
+  url: z.string(),
+  title: z.string(),
+  viewport: z.object({ width: z.number(), height: z.number() }),
+  controls: z.array(ControlSchema),
+  text: z.string(),
+  secrets: z.array(z.string()),
+  codes: z.array(z.string()),
+  emails: z.array(z.string()),
+  challenge: z.boolean(),
+  fingerprint: z.string(),
+});
 
 const DialogSchema = z.object({
   type: z.string(),
@@ -112,6 +153,7 @@ const SteppedSchema: z.ZodType<Stepped> = z.object({
     .optional(),
   path: z.string().optional(),
   attach: z.object({ endpoint: z.string(), targetId: z.string() }).optional(),
+  observed: ObservedSchema.optional(),
 });
 
 const AnswerSchema = z.union([

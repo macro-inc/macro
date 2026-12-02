@@ -1,7 +1,7 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { channel } from '@macro-inc/muppet/core/event';
 import { z } from 'zod';
-import type { Trace } from '../../agent/claude.ts';
+import type { Trace } from '../../agent/trace.ts';
 import type { Base } from '../../context/index.ts';
 import { batches } from '../../context/stream.ts';
 import type { Conversation, Queued } from './entry.ts';
@@ -21,6 +21,12 @@ const configDirectory = 'config';
 const screenFile = 'screen.json';
 const queueDirectory = 'queue';
 const receiptsDirectory = 'receipts';
+/** Where every process files and reads its wakes' send receipts. */
+export const receiptsDirectoryOf = (
+  state: Pick<Base['state'], 'run'>,
+  join: Base['join']
+): string => join(state.run(owner), receiptsDirectory);
+
 /** Where a script's process finds the wake it runs in (index.ts sets it). */
 const wakeVariable = 'MUPPET_WAKE_ID';
 const reconnectSpan = 'chat.events.reconnect';
@@ -121,7 +127,7 @@ export const chatContext = (
     receipts: receipts({
       disk,
       join,
-      directory: join(state.run(owner), receiptsDirectory),
+      directory: receiptsDirectoryOf(state, join),
       clock,
       wakeId: process.env[wakeVariable],
       id: () => crypto.randomUUID(),

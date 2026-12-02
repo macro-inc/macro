@@ -85,7 +85,8 @@ let
     # For the runtime to run capability scripts and Claude's tools with the
     # credentials directory masked (`bwrap --tmpfs /run/credentials`).
     pkgs.bubblewrap
-    # solveCaptcha's one bounded solver run (Kimi through the harness).
+    # Unused since solveCaptcha became plain code; removed with the harness's
+    # Fireworks route once a fallback solver replaces it.
     pkgs.opencode
   ];
   scriptVariables = ''
@@ -142,11 +143,25 @@ let
         glib-compile-schemas --strict $out
       '';
 
+  # computer-use-linux reads :1 and AT-SPI on the agent's bus as it starts. A
+  # computer restored for a new agent starts that desktop only once the agent
+  # is healthy (or after 30 s), and a wake can come first: wait for both
+  # sockets, at most 45 s, then start it anyway (it fails as before).
+  computerUseWhenReady = pkgs.writeShellScript "computer-use-when-ready" ''
+    for _ in {1..180}; do
+      if [ -S /tmp/.X11-unix/X${toString displayNumber} ] && [ -S ${desktopRuntime}/bus ]; then
+        break
+      fi
+      ${pkgs.coreutils}/bin/sleep 0.25
+    done
+    exec ${lib.getExe cfg.computerUse.package} "$@"
+  '';
+
   # Stdio MCP servers the runtime adds to its Claude Code query.
   mcpServers = {
     computer-use-linux = {
       type = "stdio";
-      command = lib.getExe cfg.computerUse.package;
+      command = "${computerUseWhenReady}";
       args = [ "mcp" ];
       env = desktopEnvironment // {
         # The agent's desktop is plain X11 under Openbox. Without the session
@@ -245,17 +260,19 @@ let
     RestartSteps = 5;
     RestartMaxDelaySec = 60;
   };
+  # Not ordered after its desktop (macro-agent-desktop.target), which an
+  # agent computer restored from the golden snapshot starts only once the
+  # agent has started. JoinsNamespaceOf is symmetric: whichever of them
+  # starts first makes the /tmp the other joins.
   agentUnit = {
     wants = [
       "network-online.target"
       "macrod-enroll.service"
-    ]
-    ++ desktopUnits;
+    ];
     after = [
       "network-online.target"
       "macrod-enroll.service"
-    ]
-    ++ desktopUnits;
+    ];
     path = runtimePath ++ [
       "/run/wrappers"
       "/run/current-system/sw"
@@ -276,12 +293,12 @@ let
     "macro-agent-sound.service"
     "macro-agent-browser.service"
   ];
-  # A unit of the agent's desktop; all but the display join its /tmp.
+  # A unit of the agent's desktop (macro-agent-desktop.target wants it); all
+  # but the display join its /tmp.
   desktopService =
     description: service: extra:
     {
       inherit description;
-      wantedBy = [ "multi-user.target" ];
       environment = desktopEnvironment // {
         HOME = home;
       };
@@ -404,6 +421,12 @@ in
         default = import ./_computer-use-linux.nix { inherit pkgs; };
         description = "computer-use-linux, built from source at a pinned release.";
       };
+    };
+    lastGood = lib.mkOption {
+      type = lib.types.str;
+      readOnly = true;
+      default = lastGood;
+      description = "Where the runtime writes its HEAD once a boot is healthy (MUPPET_LAST_GOOD_FILE).";
     };
     mcpServers = lib.mkOption {
       type = lib.types.attrsOf json.type;
@@ -597,6 +620,11 @@ in
     # access control of its own (`-ac`): the firewall keeps the port off the
     # network and off the agent's group, and the gate below is the agent's
     # way to it.
+    systemd.targets.macro-agent-desktop = {
+      description = "The agent teammate's desktop";
+      wants = desktopUnits;
+      wantedBy = [ "multi-user.target" ];
+    };
     systemd.services.macro-agent-display = desktopService displayDescription {
       ExecStart = "${pkgs.tigervnc}/bin/Xvnc :${toString xvncDisplayNumber} -geometry 1920x1080 -depth 24 -rfbport ${toString vncPort} -interface 127.0.0.1 -localhost -SecurityTypes None -UseBlacklist 0 -AlwaysShared -SendPrimary=0 -listen tcp -nolisten unix -nolisten local -ac";
     } { };
@@ -607,7 +635,6 @@ in
     # the agent can't stop, trace or bypass it.
     systemd.services.macro-agent-xgate = {
       description = "Gate on the agent teammate's display (${display} to Xvnc :${toString xvncDisplayNumber})";
-      wantedBy = [ "multi-user.target" ];
       bindsTo = [ "macro-agent-display.service" ];
       after = [ "macro-agent-display.service" ];
       unitConfig = {

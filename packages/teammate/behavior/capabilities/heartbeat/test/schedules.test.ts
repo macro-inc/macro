@@ -8,6 +8,7 @@ import { fixedClock } from '../../../context/test/fakes.ts';
 import {
   actionOf,
   ensureSchedules,
+  reflection,
   standing,
   tick,
   watched,
@@ -28,6 +29,11 @@ test('the standing schedules are added when missing, and the tick is every half 
   expect(status?.when).toBe('every hour at minute 1 and 31');
   expect(status?.next).toBe('2026-11-09T15:01:00Z');
   expect(standing[tick]).toMatchObject({ catchUp: true });
+  const weekly = (await clock.list()).find(({ name }) => name === reflection);
+  expect(weekly?.when).toContain('Friday');
+  expect(weekly?.schedule.data).toEqual({
+    wake: expect.stringContaining("runSkill(context, { name: 'reflect-week'"),
+  });
 });
 
 test('a schedule the agent changed, or paused, is left exactly as it is', async () => {
@@ -38,7 +44,7 @@ test('a schedule the agent changed, or paused, is left exactly as it is', async 
   });
   await clock.pause(tick);
   await ensureSchedules(clock);
-  const [status] = await clock.list();
+  const status = (await clock.list()).find(({ name }) => name === tick);
   expect(status?.schedule).toEqual({
     every: '2h',
     why: 'the agent slowed its own heartbeat',

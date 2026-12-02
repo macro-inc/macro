@@ -48,11 +48,15 @@ const read = ['xclip', '-selection', 'clipboard', '-o'];
 export const xClipboard = ({
   shell,
   clock,
+  ready,
 }: {
   readonly shell: Pick<Shell, 'start' | 'run'>;
   readonly clock: Pick<Clock, 'sleep'>;
+  /** Waits for the display, which may still be starting (see desktop-ready.ts). */
+  readonly ready: () => Promise<void>;
 }): Clipboard => ({
   put: async (value, ttlMs) => {
+    await ready();
     // Detached, so it outlives the script's process, which ends at once.
     const server = shell.start(serve(ttlMs), { stdin: value, detached: true });
     const early = await Promise.race([
@@ -65,6 +69,7 @@ export const xClipboard = ({
       );
   },
   take: async () => {
+    await ready();
     const ran = await shell.run(read, { timeoutMs: limits.readTimeoutMs });
     if (ran.code !== 0 || ran.stdout === '')
       throw new Error('the clipboard is empty, or holds no text');

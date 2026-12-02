@@ -279,6 +279,8 @@ export function createSearchState(options: CreateSearchStateOptions) {
     searchQuery,
     isSearchServiceLoading,
     isLocalSearchSettling,
+    /** The service's text has caught up with the typed text. */
+    isServiceDebounceSettled,
     isSettling: () => isLocalSearchSettling() || isSearchServiceLoading(),
     usesServiceSearch: queryEnabled,
     isLoading: () => isSearchServiceLoading() && data().length === 0,
