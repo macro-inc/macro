@@ -1110,7 +1110,10 @@ never treat virtualized overscan or a visible thread parent as seeing its replie
 A surface that shows messages before the reader opened them (a card of the
 Notifications feed) wraps them in `MessageReadVisibilityProvider` with `held`:
 while it is true no message under it counts as seen, however visible, and the
-threads inside share the hold (`mark-message-notifications.test.tsx`).
+threads inside share the hold (`mark-message-notifications.test.tsx`). A
+message thread also tracks its parent (`useMessageSubscription`), which lists
+the reader among the parent's live viewers; such a surface holds that too with
+`UntrackedMessagesProvider` and reads again with `refreshMessageThreads`.
 The backend-free desktop/phone/tablet regression is
 `bunx playwright test --config src/features/notifications/browser-test/playwright.config.ts`.
 
