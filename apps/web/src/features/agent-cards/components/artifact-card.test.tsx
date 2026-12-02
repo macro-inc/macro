@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -64,6 +64,7 @@ vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => mocks.touch,
 }));
 
+import { ArtifactCardMemoryProvider } from '../primitives/artifact-card-memory';
 import { ItemCard } from './item-card';
 
 /** The scroller observations made, so a test can scroll a card. */
@@ -169,6 +170,33 @@ describe('an artifact presented in chat', () => {
 
     scrollNear(true);
     expect(view.getByTestId('page')).toBeTruthy();
+  });
+
+  it('keeps its height and a hidden page when the transcript remounts its row', async () => {
+    setPreview(ARTIFACT);
+    const [rowMounted, setRowMounted] = createSignal(true);
+    const view = render(() => (
+      <ArtifactCardMemoryProvider>
+        <Show when={rowMounted()}>
+          <ItemCard item={{ type: 'document', id: 'art-1' }} />
+        </Show>
+      </ArtifactCardMemoryProvider>
+    ));
+    await view.findByRole('button', { name: 'Hide page' });
+    scrollNear(true);
+    mocks.reportHeight?.(480);
+
+    setRowMounted(false);
+    setRowMounted(true);
+    await view.findByRole('button', { name: 'Hide page' });
+    scrollNear(true);
+    expect(view.getByTestId('page').parentElement?.style.height).toBe('480px');
+
+    fireEvent.click(view.getByRole('button', { name: 'Hide page' }));
+    setRowMounted(false);
+    setRowMounted(true);
+    expect(await view.findByRole('button', { name: 'Show page' })).toBeTruthy();
+    expect(view.queryByTestId('page')).toBeNull();
   });
 
   it('follows the page height, within the chat maximum', async () => {

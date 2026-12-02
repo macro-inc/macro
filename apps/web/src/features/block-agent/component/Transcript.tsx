@@ -1,4 +1,5 @@
 /** Top-aligned agent messages with end-following for overflowing transcripts. */
+import { ArtifactCardMemoryProvider } from '@app/features/agent-cards/primitives/artifact-card-memory';
 import { ScrollToBottomOverlay } from '@channel/Channel/ScrollToBottomOverlay';
 import {
   ThreadList,
@@ -153,72 +154,75 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
 
   return (
     <div class="relative flex-1 min-h-0" ref={setTranscriptEl}>
-      <ThreadList
-        keys={keys}
-        shortListAlign="start"
-        // A reply streams below the tool rows and thoughts the reader opens.
-        holdOnDisclosure
-        initialPosition={
-          initialTarget && initialSessionId
-            ? {
-                type: 'element',
-                id: `${initialSessionId}:${initialTarget.messageTurn}:${initialTarget.author}`,
-              }
-            : { type: 'latest' }
-        }
-        insets={insets()}
-        targetId={highlightedId()}
-        onUserNavigation={() => setHighlightedId(undefined)}
-        onReady={(handle) => {
-          setNavigation(handle);
-          return () => {
-            setNavigation(undefined);
-          };
-        }}
-        onScroll={(state) => setScrollState(state)}
-      >
-        {({ id }) => (
-          <Show
-            when={id !== workingKey()}
-            fallback={
-              <div class="macro-message-width mx-auto px-4 pb-4 min-w-0">
-                <WorkingLine label={workingLabel()} />
-              </div>
-            }
-          >
-            <Show when={id === refusalKey() && runtimeRefusal()}>
-              {(reason) => (
+      {/* Artifact pages keep their height and hidden state across row remounts. */}
+      <ArtifactCardMemoryProvider>
+        <ThreadList
+          keys={keys}
+          shortListAlign="start"
+          // A reply streams below the tool rows and thoughts the reader opens.
+          holdOnDisclosure
+          initialPosition={
+            initialTarget && initialSessionId
+              ? {
+                  type: 'element',
+                  id: `${initialSessionId}:${initialTarget.messageTurn}:${initialTarget.author}`,
+                }
+              : { type: 'latest' }
+          }
+          insets={insets()}
+          targetId={highlightedId()}
+          onUserNavigation={() => setHighlightedId(undefined)}
+          onReady={(handle) => {
+            setNavigation(handle);
+            return () => {
+              setNavigation(undefined);
+            };
+          }}
+          onScroll={(state) => setScrollState(state)}
+        >
+          {({ id }) => (
+            <Show
+              when={id !== workingKey()}
+              fallback={
                 <div class="macro-message-width mx-auto px-4 pb-4 min-w-0">
-                  <RuntimeRefusalRow reason={reason()} />
+                  <WorkingLine label={workingLabel()} />
                 </div>
-              )}
+              }
+            >
+              <Show when={id === refusalKey() && runtimeRefusal()}>
+                {(reason) => (
+                  <div class="macro-message-width mx-auto px-4 pb-4 min-w-0">
+                    <RuntimeRefusalRow reason={reason()} />
+                  </div>
+                )}
+              </Show>
+              <Show when={eventsById().get(id)}>
+                {(event) => (
+                  <div class="macro-message-width mx-auto px-4 pb-2 min-w-0">
+                    <SessionEventRow event={event()} viewerId={userId()} />
+                  </div>
+                )}
+              </Show>
+              <Show when={messageById().get(id)}>
+                {(message) => (
+                  <div
+                    class="macro-message-width mx-auto px-4 pb-4 min-w-0 rounded-lg"
+                    classList={{ 'bg-accent/10': highlightedId() === id }}
+                    data-search-target={
+                      highlightedId() === id ? 'true' : undefined
+                    }
+                  >
+                    <Message
+                      message={message()}
+                      inFlight={isLiveTurn(message(), liveTurn())}
+                    />
+                  </div>
+                )}
+              </Show>
             </Show>
-            <Show when={eventsById().get(id)}>
-              {(event) => (
-                <div class="macro-message-width mx-auto px-4 pb-2 min-w-0">
-                  <SessionEventRow event={event()} viewerId={userId()} />
-                </div>
-              )}
-            </Show>
-            <Show when={messageById().get(id)}>
-              {(message) => (
-                <div
-                  class="macro-message-width mx-auto px-4 pb-4 min-w-0 rounded-lg"
-                  classList={{ 'bg-accent/10': highlightedId() === id }}
-                  data-search-target={
-                    highlightedId() === id ? 'true' : undefined
-                  }
-                >
-                  <Message
-                    message={message()}
-                    inFlight={isLiveTurn(message(), liveTurn())}
-                  />
-                </div>
-              )}
-            </Show>
-          </Show>
-        )}
-      </ThreadList>
+          )}
+        </ThreadList>
+      </ArtifactCardMemoryProvider>
       <ScrollToBottomOverlay
         scrollState={scrollState}
         onScrollToBottom={(behavior) => {

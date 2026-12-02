@@ -14,13 +14,15 @@ import ArrowsOutSimple from '@icon/system/regular/arrows-out-simple.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import { Button, cn } from '@ui';
 import { createSignal, Show } from 'solid-js';
+import { useArtifactCardMemory } from '../primitives/artifact-card-memory';
 import { createNearViewport } from '../primitives/near-viewport';
 import { Card } from './kit/card';
 import { useReferenceItem } from './reference-card';
 
 /**
- * One live mount of the page, as its own trace: from the frame mounting
- * (the card scrolled near, or was shown again) until the page is ready.
+ * One live mount of the page as a flow, from the frame mounting (the card
+ * scrolled near, or was shown again) until the page is ready: a phase of the
+ * conversation's own load when it mounts during it, else a trace of its own.
  * `mount` counts the card's mounts, so a page scrolled back to reads as a
  * remount.
  */
@@ -72,7 +74,8 @@ function FlowPage(props: {
  *
  * Only a card in or near view runs its page: one scrolled far away unmounts
  * its frame and keeps its height, so a long conversation holds a few live
- * pages at most. On touch the page takes no input, so the conversation
+ * pages at most. Inside an `ArtifactCardMemoryProvider` the height and a
+ * hidden page also survive the transcript unmounting the card's row. On touch the page takes no input, so the conversation
  * scrolls over it, and a tap opens the artifact.
  */
 export function ArtifactCard(props: { id: string }) {
@@ -82,21 +85,42 @@ export function ArtifactCard(props: { id: string }) {
   );
   const { openWithSplit } = useSplitLayout();
   const touch = isTouchDevice();
-  const [shown, setShown] = createSignal(true);
-  const [contentHeight, setContentHeight] = createSignal<number>();
+  const memory = useArtifactCardMemory();
+  const remembered = memory?.get(props.id);
+  const [shown, setShownSignal] = createSignal(remembered?.hidden !== true);
+  const [contentHeight, setContentHeightSignal] = createSignal(
+    remembered?.contentHeight
+  );
   const [observe, near] = createNearViewport();
   let mounts = 0;
+
+  const remember = () =>
+    memory?.set(props.id, {
+      contentHeight: contentHeight(),
+      hidden: !shown(),
+    });
+  const setShown = (value: boolean) => {
+    setShownSignal(value);
+    remember();
+  };
+  const setContentHeight = (height: number) => {
+    setContentHeightSignal(height);
+    remember();
+  };
 
   const open = () => {
     const interaction = beginInteraction('artifact.chat.open', {
       attributes: { 'artifact.id': props.id },
     });
-    // A new split on desktop; touch opens it in place, full screen.
-    openWithSplit(
-      { type: 'artifact', id: props.id },
-      { preferNewSplit: true, activate: true }
-    );
-    interaction.end();
+    try {
+      // A new split on desktop; touch opens it in place, full screen.
+      openWithSplit(
+        { type: 'artifact', id: props.id },
+        { preferNewSplit: true, activate: true }
+      );
+    } finally {
+      interaction.end();
+    }
   };
 
   const openOnKey = (event: KeyboardEvent) => {
