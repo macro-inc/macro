@@ -48,6 +48,10 @@ interface ToastAction {
   trailingIcon?: boolean;
   variant?: 'primary' | 'secondary' | 'danger' | 'accent';
   onClick: () => void;
+  /** A mouse press leaves the keyboard where it was, for an action that hands
+   *  it on itself: the button would otherwise close with its notice and drop
+   *  the keyboard on the page. */
+  keepFocus?: boolean;
 }
 
 type ToastActionLayout = 'stacked' | 'inline';
@@ -264,6 +268,9 @@ function ActionButtons(props: {
           <Button
             size="sm"
             onClick={action.onClick}
+            onMouseDown={(event: MouseEvent) => {
+              if (action.keepFocus) event.preventDefault();
+            }}
             variant={action.variant ?? 'primary'}
             class="max-w-full"
           >
