@@ -91,7 +91,10 @@ import type {
   ChannelsRailSection,
   ChannelsTab,
 } from '../../types';
-import { agentDraftChannels } from './agent-draft-rows';
+import {
+  agentDraftChannels,
+  forgetListedAgentDrafts,
+} from './agent-draft-rows';
 import {
   buildChannelRailRows as buildOriginalChannelRailRows,
   buildChannelSectionRows as buildOriginalChannelSectionRows,
@@ -367,6 +370,11 @@ export function ChannelsRail(props: ChannelsRailProps) {
   };
 
   const channelCalls = useChannelCalls();
+
+  // An added agent's draft row goes once the list has its DM.
+  createEffect(() =>
+    forgetListedAgentDrafts(props.sources.direct_messages.items())
+  );
 
   const channels = createMemo(() =>
     deduplicateChannels([

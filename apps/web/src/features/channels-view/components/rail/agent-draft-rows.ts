@@ -16,11 +16,7 @@ export function agentDraftChannels(
 ): ChannelEntity[] {
   const listedIds = new Set(listed.map((channel) => channel.id));
   return agentDrafts().flatMap((draft) => {
-    if (draft.channelId && listedIds.has(draft.channelId)) {
-      // The list has the DM now: the draft has done its job.
-      queueMicrotask(() => forgetAgentDraft(draft.id));
-      return [];
-    }
+    if (draft.channelId && listedIds.has(draft.channelId)) return [];
     return [
       {
         type: 'channel',
@@ -33,4 +29,13 @@ export function agentDraftChannels(
       },
     ];
   });
+}
+
+/** Forgets the added drafts whose DMs `listed` now has. */
+export function forgetListedAgentDrafts(listed: readonly { id: string }[]) {
+  const listedIds = new Set(listed.map((channel) => channel.id));
+  for (const draft of agentDrafts()) {
+    if (draft.channelId && listedIds.has(draft.channelId))
+      forgetAgentDraft(draft.id);
+  }
 }
