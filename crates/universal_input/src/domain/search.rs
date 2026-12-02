@@ -211,9 +211,17 @@ impl DocumentSearchSuggestions {
         if self.author.is_empty() {
             return self;
         }
+        // Longest first, so a name that starts another ("Julia" in "Julia
+        // Smith") cannot take part of it whatever order the authors come in.
+        let mut names: Vec<String> = self
+            .author
+            .iter()
+            .map(|author| author.trim().to_lowercase())
+            .collect();
+        names.sort_by_key(|name| std::cmp::Reverse(name.len()));
         let mut rest = format!(" {} ", query.to_lowercase());
-        for author in &self.author {
-            rest = rest.replace(&format!(" {} ", author.trim().to_lowercase()), " ");
+        for name in &names {
+            rest = rest.replace(&format!(" {name} "), " ");
         }
         if rest
             .split_whitespace()
