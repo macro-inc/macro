@@ -112,12 +112,9 @@ zooms, pans or picks **Fit** in the zoom control.
 
 ## Testing without a computer
 
-The views and the session are tested with fake transports (vitest, jsdom):
-`views/agent-screen.test.tsx` drives both layouts through drops, lapses and
-take-overs; `transports/vnc-frame/novnc-clipboard.test.ts` runs the real
-noVNC against a scripted RFB server. The layouts have a backend-free browser
-regression over a stand-in transport (desktop split at 600 and 380 px, phone,
-light and dark), plus the real agent DM top bar (`ChannelDetailTopBar`) over
+`transports/vnc-frame/novnc-clipboard.test.ts` runs the real noVNC against a
+scripted RFB server. The layouts have a backend-free browser regression over a
+stand-in transport (desktop split at 600 and 380 px, phone, light and dark), plus the real agent DM top bar (`ChannelDetailTopBar`) over
 stubbed channel and team queries, where the Offline chip drops to its dot
 before the agent's name truncates, and an agent's chat reply whose screen
 links read as chips (`chat.html`): `just test-agent-screen-browser` from

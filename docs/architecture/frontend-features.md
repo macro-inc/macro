@@ -598,11 +598,7 @@ that omitted provider setup fails clearly. Use existing import smoke tests where
 available, or inspect and exercise the import boundary when migrating it.
 
 See [my-activity.test.ts](../../apps/web/src/features/activity/primitives/my-activity.test.ts)
-and [my-activity-view.test.tsx](../../apps/web/src/features/activity/views/my-activity-view.test.tsx).
-The current view test still stubs shared layout/Markdown UI and quarantines
-websocket import-time effects with `vi.mock`. Those are integration limitations;
-feature data and capability behavior are supplied through the provider. Do not
-turn those stubs into a pattern for replacing the feature logic under test.
+for feature data and capability behavior exercised through a fake context.
 
 The same fakes make whole-feature browser tests possible without a backend.
 `features/onboarding` and `features/auth` keep an in-memory fake of their context
