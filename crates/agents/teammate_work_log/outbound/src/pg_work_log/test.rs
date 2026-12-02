@@ -2,7 +2,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 
 use super::*;
-use crate::domain::{
+use teammate_work_log_core::{
     models::{
         ChangedFile, Driver, MAX_DETAIL_BYTES, MAX_LINKS, MAX_PAGE, NoteFacts, RevertRequest,
         SelfChange, TestsOutcome, TestsRun, WorkLogError,
@@ -81,7 +81,7 @@ fn note(id: u128, links: Vec<EntityLink>) -> NewWorkLog {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("work_log"))
+    fixtures(path = "../../fixtures", scripts("work_log"))
 )]
 async fn a_teammate_writes_notes_and_its_team_reads_what_they_can_see(pool: PgPool) {
     let service = service(&pool);
@@ -141,7 +141,7 @@ async fn a_teammate_writes_notes_and_its_team_reads_what_they_can_see(pool: PgPo
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("work_log"))
+    fixtures(path = "../../fixtures", scripts("work_log"))
 )]
 async fn the_runtime_cannot_link_what_it_cannot_see_or_claim_a_take_over(pool: PgPool) {
     let service = service(&pool);
@@ -246,7 +246,7 @@ fn a_kinds_detail_must_be_that_kinds() {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("work_log"))
+    fixtures(path = "../../fixtures", scripts("work_log"))
 )]
 async fn a_stored_row_whose_detail_breaks_its_kind_is_an_error_not_hidden(pool: PgPool) {
     sqlx::query!(
@@ -287,7 +287,7 @@ fn self_change(id: u128) -> NewWorkLog {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("work_log"))
+    fixtures(path = "../../fixtures", scripts("work_log"))
 )]
 async fn the_team_asks_once_to_revert_a_self_change_and_the_teammate_reads_the_request(
     pool: PgPool,
@@ -329,7 +329,7 @@ async fn the_team_asks_once_to_revert_a_self_change_and_the_teammate_reads_the_r
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("work_log"))
+    fixtures(path = "../../fixtures", scripts("work_log"))
 )]
 async fn only_people_on_the_team_ask_for_a_revert_of_a_self_change_and_never_the_teammate(
     pool: PgPool,
@@ -365,8 +365,8 @@ async fn only_people_on_the_team_ask_for_a_revert_of_a_self_change_and_never_the
             .is_empty()
     );
     assert_ne!(
-        crate::domain::service::revert_request_id(&user(AGENT), Uuid::from_u128(7)),
-        crate::domain::service::revert_request_id(&user(OWNER), Uuid::from_u128(7)),
+        teammate_work_log_core::service::revert_request_id(&user(AGENT), Uuid::from_u128(7)),
+        teammate_work_log_core::service::revert_request_id(&user(OWNER), Uuid::from_u128(7)),
     );
     let runtime = service
         .write_from_runtime(NewWorkLog {
@@ -381,7 +381,8 @@ async fn only_people_on_the_team_ask_for_a_revert_of_a_self_change_and_never_the
     // The teammate can't hide a request by writing first under its id.
     service
         .write_from_runtime(note(
-            crate::domain::service::revert_request_id(&user(AGENT), Uuid::from_u128(7)).as_u128(),
+            teammate_work_log_core::service::revert_request_id(&user(AGENT), Uuid::from_u128(7))
+                .as_u128(),
             Vec::new(),
         ))
         .await
@@ -394,7 +395,7 @@ async fn only_people_on_the_team_ask_for_a_revert_of_a_self_change_and_never_the
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("work_log"))
+    fixtures(path = "../../fixtures", scripts("work_log"))
 )]
 async fn the_runtime_records_a_landings_tests(pool: PgPool) {
     let service = service(&pool);
@@ -434,7 +435,7 @@ async fn the_runtime_records_a_landings_tests(pool: PgPool) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("work_log"))
+    fixtures(path = "../../fixtures", scripts("work_log"))
 )]
 async fn the_teammate_pages_through_every_revert_request(pool: PgPool) {
     let service = service(&pool);

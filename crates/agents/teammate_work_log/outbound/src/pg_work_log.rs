@@ -11,7 +11,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::{
+use teammate_work_log_core::{
     models::{
         EntityLink, NewWorkLog, WorkLogCursor, WorkLogEntry, WorkLogEvent, WorkLogKind,
         WriteOutcome,

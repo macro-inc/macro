@@ -705,6 +705,8 @@ members = [
   "crates/databases/database_syncs/core",
   "crates/databases/database_syncs/inbound",
   "crates/databases/database_syncs/outbound",
+  "crates/agents/teammate_work_log/core",
+  "crates/agents/teammate_work_log/outbound",
 ]
 
 [workspace.dependencies]
@@ -1743,6 +1745,8 @@ team_id = { path = "crates/types/team_id" }
 team_types = { path = "crates/types/team_types" }
 teammate_billing = { path = "crates/billing/teammate_billing" }
 teammate_work_log = { path = "crates/agents/teammate_work_log" }
+teammate_work_log_core = { path = "crates/agents/teammate_work_log/core", default-features = false }
+teammate_work_log_outbound = { path = "crates/agents/teammate_work_log/outbound", default-features = false }
 teams = { path = "crates/accounts/teams", default-features = false }
 teams_core = { path = "crates/accounts/teams/core", default-features = false }
 teams_inbound = { path = "crates/accounts/teams/inbound", default-features = false }
