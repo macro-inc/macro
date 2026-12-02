@@ -388,14 +388,11 @@ export function HomeList(props: HomeListProps) {
       }
       return showing.size === 1 ? [...showing.values()][0] : undefined;
     },
-    focusEntityRow: (entityId) => {
-      const row = rows().find(
-        (row) => row.kind === 'entity' && row.entity.id === entityId
-      );
-      if (!row) return;
-      list.focus.set(row.id, { reason: 'programmatic', force: true });
-      listRoot()?.focus({ preventScroll: true });
-    },
+    rowIdOf: (entityId) =>
+      rows().find((row) => row.kind === 'entity' && row.entity.id === entityId)
+        ?.id,
+    list,
+    focusList: () => listRoot()?.focus({ preventScroll: true }),
   });
 
   const createActionNavigationHandler = ():

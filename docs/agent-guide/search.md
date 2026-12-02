@@ -57,7 +57,10 @@ address or `me` only; a name there finds nothing yet. A
 tag or channel name is typed with its own double quotes left out. Pasted
 or dropped text goes in as plain words on one line, its formatting dropped and
 its line breaks as spaces, and formatting shortcuts such as Cmd/Ctrl+B do
-nothing there, so the query searched is the text the field shows; find in a channel and Command K's
+nothing there, so the query searched is the text the field shows. A field that
+reads operators checks no spelling (`spellcheck="false"`), so `type:task` or an
+address isn't underlined as misspelled; phone Search checks spelling again
+while it holds a draft. Find in a channel and Command K's
 **Search for** share the field. The field draws every whole operator in the accent colour and offers operator
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
@@ -152,9 +155,22 @@ does, unless the search is of email alone. Opening Search on a tag writes
 `tag:`, a Command K category writes `type:`, the universal input writes its extracted
 filters as operators, and clicking a tag on a Search result adds `tag:`.
 
-A typed search that lists nothing shows `No results for "…"` with what was
-typed, never the empty-field copy (`soup-view/search-empty-state.tsx`). An
-operator that names no tag, channel or inbox, a person's name after `from:`,
+A typed search that lists nothing shows `No results for “…”` with what was
+typed, never the empty-field copy (`soup-view/search-empty-state.tsx`). A
+search that includes mail and whose last `in:` names Trash or Spam (read
+with Mail's `parseEmailSearch`, so a later `in:` wins and `-in:trash`
+changes nothing; `type:task in:trash` reads it as a word, as the service
+does) says `Search doesn’t reach Trash` instead, with `Open Trash` opening
+Mail on that tab (`openWithSplit` with Mail's tab search, as the sidebar's
+Sent item does): a Mail split already open takes the folder, with Shift
+too, and otherwise Shift opens Mail beside Search. An
+operator that names no tag, channel or inbox, an `in:` without `#` that
+names no channel, no tag and none of the inboxes' labels of any type, as
+the service matches it (`No channel or label named`, asked only once the
+labels and tags load; the fix offers labels people made and tags as
+`in:name`, which also reaches a channel of that name, and offers channels
+only when the search lists them and labels and tags only when it searches
+mail), a person's name after `from:`,
 `assignee:` or `author:` that names nobody, or an address still being typed
 after `assignee:` or `author:` (`pine@`, which says it isn't an address), says
 `No <kind> named "…"` and offers the closest known name as `Did you mean …?`:
@@ -187,9 +203,12 @@ alone): up to five pages a load, after the first page and after each Load More,
 while the view shows loading. A load that ends without a row while more pages
 remain, or whose page fails on the way, shows `No matches in the next pages.
 Search further`, in place of the empty state or at the list's end; pressing it
-reads up to five more. A list too short to scroll reads on by itself while its
-rows fit, since it never reaches the scroll end that loads the next page. `No
-results for "…"` shows only once the last page is read.
+(click, or Enter or Space once Tab reaches it) reads up to five more. The button
+carries `data-owns-enter`, so the list's Enter and Shift+Enter hotkeys leave it
+to the button instead of opening the highlighted row. A list too short to
+scroll reads on by itself while its rows fit, since it never reaches the scroll
+end that loads the next page. `No results for "…"` shows only once the last
+page is read.
 
 A result with content hits folds them behind `Show N matches` under its name
 (`Show N more matches` where a host shows the first). A search page ends where

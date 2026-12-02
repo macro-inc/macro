@@ -598,7 +598,9 @@ again to restore the split layout.
 
 On desktop, when navigation replaces a pane's content, keyboard focus moves into the active
 pane. If the destination editor or input focuses itself, it keeps focus. A
-focused search or other input outside the panes remains focused while it is open.
+focused search or other input outside the panes remains focused while it is open,
+unless an open from it lands on a split already showing the item, which then
+takes focus (below).
 
 Image lightboxes, channel media viewers, sharing, and onboarding dialogs use
 the standard glass scrim. Scroll-edge indicators fade smoothly toward content
@@ -613,7 +615,11 @@ continue to navigate in place. When another split already shows the target, even
 as a detail inside another view (a Customers record, a project under Tasks),
 Shift-click brings that split forward instead of opening a second one
 (`createNewSplit` activates the pane the router hands the open to;
-`tests/claimed-replace.test.ts`).
+`tests/claimed-replace.test.ts`); that pane is activated but does not take
+keyboard focus. On desktop, a split the layout itself finds already showing the
+target also takes keyboard focus, once the press that asked for it is over, so
+its keys work and the list that was clicked doesn't keep a focus whose split is
+no longer active (`tests/reuse-focus.test.tsx`). Touch devices only activate it.
 
 A block mounted in an inline detail is reused when opened elsewhere. Mentions
 and notifications activate its host without a toast; explicit list or Cmd+K
@@ -2229,9 +2235,13 @@ Email tabs, and Search, where a marked row stays listed as done. On Home, and
 in Email beside its reading pane, right-click **Mark Done** on the open item
 moves the preview to the next item, like the `e` key. On any other row, a
 swipe of another row, or `e` on a selection without the open item, it leaves
-the preview where it is, returns the highlight to the open item's row, keeps
-the selection unless it marked a selected row, and its Undo doesn't move the
-preview. **Remind me** on another row does the same. List and detail menus
+the preview where it is, returns the highlight and the start of a Shift
+selection to the open item's row, keeps the selection unless it marked a
+selected row, and its Undo doesn't move the preview. **Remind me** on another
+row does the same. Undo of a done that moved on puts the highlight back on the
+restored row once the list shows it again. Home's preview returns to the item
+at once; Email's reading pane returns with the highlight, or at once when the
+done came from the thread itself (its **Mark done** or `e` in the thread). List and detail menus
 share **Mute notifications**, with permanent mute, timed presets, and **Custom…** for the existing snooze picker. Preset deadlines
 align at the right edge. Muted items offer **Unmute notifications** instead;
 there is no separate Snooze notifications menu row. Mobile menus drill into

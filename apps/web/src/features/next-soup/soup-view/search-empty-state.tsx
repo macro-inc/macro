@@ -1,13 +1,25 @@
 import { DOCS_BASE } from '@app/constants/docs-links';
+import { EMAIL_TAB_LABELS } from '@app/features/email-view/constants';
+import { emailTabSearchUpdate } from '@app/features/email-view/email-route';
+import type { EmailUnsearchedFolder } from '@app/features/email-view/search/email-search-operators';
+import { parseEmailSearch } from '@app/features/email-view/search/email-search-scope';
 import { t } from '@app/lib/i18n';
+import { globalSplitManager } from '@app/signal/splitLayout';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useUserId } from '@core/context/user';
 import { debouncedDependent } from '@core/util/debounce';
 import EmptyStateNoSearchMatchGraphic from '@design/empty-state-no-search-match.svg';
 import { namedPeopleQueryOptions } from '@queries/contacts/named-people';
+import { useEmailUserLabelsQuery } from '@queries/email/labels';
+import { ApiLabelType } from '@service-email/generated/schemas';
 import { useQueries } from '@tanstack/solid-query';
-import { EmptyStatePanel } from '@ui';
-import { type Accessor, createMemo } from 'solid-js';
+import { EmptyStatePanel, PillButton } from '@ui';
+import { type Accessor, createMemo, Show } from 'solid-js';
 import { match } from 'ts-pattern';
+import {
+  searchOperatorIndexes,
+  searchQueryParts,
+} from '../core/search-operators';
 import {
   searchOperatorFix,
   searchPersonNames,
@@ -20,6 +32,29 @@ import { useSoupView } from './soup-view-context';
 
 /** How long typing settles before a name is asked, as the lookup waits. */
 const NAMES_DEBOUNCE_MS = 300;
+
+/** An `in:` whose value has no `#`, which names a channel or a mail label. */
+const IN_WITHOUT_HASH = /(^|\s)-?in:[^#\s]/i;
+
+/**
+ * The names of the labels in the caller's inboxes, read while `enabled`:
+ * every label, which `in:` reaches as the search service does, and the ones
+ * people made, which are offered as fixes. Undefined until the read answers,
+ * so no name is called missing before then.
+ */
+function useMailLabelNames(enabled: Accessor<boolean>) {
+  const labels = useEmailUserLabelsQuery(enabled);
+  return () => {
+    if (!labels.isSuccess) return undefined;
+    const all = labels.data.labels;
+    return {
+      all: all.map((label) => label.name),
+      made: all
+        .filter((label) => label.type === ApiLabelType.User)
+        .map((label) => label.name),
+    };
+  };
+}
 
 /**
  * Whom each of `names` names, by the rule the search service resolves names
@@ -71,12 +106,21 @@ export function SearchEmptyState() {
     }
   );
   const namedPeople = useNamesAnswered(useUserId(), personNames);
+  // `in:` without `#` names a channel or a mail label; the labels are read
+  // only for such a search.
+  const labelNames = useMailLabelNames(
+    () => soup.typedSearch() && IN_WITHOUT_HASH.test(soup.searchText())
+  );
+  const labelsNamed = (name: string) =>
+    labelNames()?.all.filter(
+      (label) => label.toLowerCase() === name.toLowerCase()
+    );
   const unmatched = createMemo(() => {
     const lookup = soup.searchOperatorLookup();
     if (!soup.typedSearch() || !lookup) return undefined;
     return unmatchedSearchOperator(
       soup.searchText(),
-      { ...lookup, people: namedPeople },
+      { ...lookup, people: namedPeople, labels: labelsNamed },
       soup.searchBindings()
     );
   });
@@ -88,7 +132,10 @@ export function SearchEmptyState() {
   const fix = createMemo(() => {
     const operator = unmatched();
     if (!operator) return undefined;
-    return searchOperatorFix(soup.searchText(), operator, values());
+    return searchOperatorFix(soup.searchText(), operator, {
+      ...values(),
+      labels: labelNames()?.made ?? [],
+    });
   });
 
   const description = () => {
@@ -99,6 +146,9 @@ export function SearchEmptyState() {
         match(operator.kind)
           .with('tag', () => t('searchResults.noTagNamed', { name }))
           .with('channel', () => t('searchResults.noChannelNamed', { name }))
+          .with('channel-or-label', () =>
+            t('searchResults.noChannelOrLabelNamed', { name })
+          )
           .with('inbox', () => t('searchResults.noInboxNamed', { name }))
           // A person's name names nobody, or an address is still being typed.
           .with('person', () =>
@@ -127,17 +177,73 @@ export function SearchEmptyState() {
     };
   };
 
+  // A folder the search index never holds (`in:trash`), read as Mail reads
+  // it (the last `in:` wins), so finding nothing there isn't taken for no
+  // such mail. A search that leaves mail out (`type:task`) reads `in:trash`
+  // as a word, as the service does.
+  const unsearchedFolder = () => {
+    if (!soup.typedSearch()) return undefined;
+    const text = soup.searchText();
+    const read = searchQueryParts(text, soup.searchBindings()).read;
+    if (!searchOperatorIndexes(read).includes('email')) return undefined;
+    return parseEmailSearch(text).unsearched;
+  };
+  const { openWithSplit } = useSplitLayout();
+  // Opens Mail on that folder, as the sidebar opens it on a tab. A Mail split
+  // already open takes the folder where it is, with Shift too; otherwise
+  // Shift opens Mail beside Search.
+  const openFolder = (folder: EmailUnsearchedFolder, event: MouseEvent) => {
+    const mail = { type: 'component', id: 'mail' } as const;
+    const openMail = globalSplitManager()?.findOpenView(mail)?.topLevelSplit;
+    openWithSplit(mail, {
+      handle: openMail,
+      preferNewSplit: !openMail && event.shiftKey,
+      resume: false,
+      search: emailTabSearchUpdate(folder),
+      mergeHistory: false,
+      allowDuplicate: false,
+    });
+    openMail?.activate();
+  };
+
   return (
-    <EmptyStatePanel
-      centered
-      graphic={EmptyStateNoSearchMatchGraphic}
-      title={t('searchResults.noResultsFor', {
-        query: soup.searchText().trim(),
-      })}
-      description={description()}
-      primaryAction={fixAction()}
-      documentationUrl={`${DOCS_BASE}/product/search`}
-      documentationLabel={t('searchResults.documentation')}
-    />
+    <Show
+      when={unsearchedFolder()}
+      fallback={
+        <EmptyStatePanel
+          centered
+          graphic={EmptyStateNoSearchMatchGraphic}
+          title={t('searchResults.noResultsFor', {
+            query: soup.searchText().trim(),
+          })}
+          description={description()}
+          primaryAction={fixAction()}
+          documentationUrl={`${DOCS_BASE}/product/search`}
+          documentationLabel={t('searchResults.documentation')}
+        />
+      }
+    >
+      {(folder) => (
+        <EmptyStatePanel
+          centered
+          graphic={EmptyStateNoSearchMatchGraphic}
+          title={t('searchResults.unsearchedFolder', {
+            folder: EMAIL_TAB_LABELS[folder()],
+          })}
+          primaryActionContent={
+            <PillButton
+              tone="cta"
+              onClick={(event) => openFolder(folder(), event)}
+            >
+              {t('searchResults.openFolder', {
+                folder: EMAIL_TAB_LABELS[folder()],
+              })}
+            </PillButton>
+          }
+          documentationUrl={`${DOCS_BASE}/product/search`}
+          documentationLabel={t('searchResults.documentation')}
+        />
+      )}
+    </Show>
   );
 }
