@@ -1,5 +1,6 @@
 import { usePending } from '@app/observability/flow';
 import { getDisplayName, tryMacroId } from '@core/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { useUserInfo } from '@queries/auth';
 import { queryReadyGate } from '@queries/gate';
 import {
@@ -15,6 +16,7 @@ import {
   useSearchParams,
 } from '@solidjs/router';
 import { createMemo, Match, Switch } from 'solid-js';
+import { confirmJoiningTeam } from './confirm-join-team';
 import {
   InviteAction,
   InviteFrame,
@@ -87,9 +89,10 @@ export function TeamInviteAcceptance() {
     },
   });
 
-  const handleAccept = () => {
+  const handleAccept = async () => {
     const id = inviteId();
     if (!id) return;
+    if (!(await confirmJoiningTeam(teamName()))) return;
     joinMutation.mutate({ teamInviteId: id });
   };
 
@@ -154,7 +157,7 @@ export function TeamInviteAcceptance() {
             teamName={teamName()}
             role={invite()!.team_role}
             invitedBy={invite()!.invited_by}
-            onAccept={handleAccept}
+            onAccept={() => fireAndForget(handleAccept(), 'team-invite')}
             onDecline={handleDecline}
             isJoining={joinMutation.isPending}
             isDeclining={rejectMutation.isPending}

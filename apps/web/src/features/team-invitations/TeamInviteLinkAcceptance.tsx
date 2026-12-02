@@ -1,5 +1,6 @@
 import { usePending } from '@app/observability/flow';
 import { toast } from '@core/component/Toast/Toast';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import {
   useJoinTeamByInviteLinkMutation,
@@ -8,6 +9,7 @@ import {
 import { useOwnCurrentTeamQuery } from '@queries/team/teams';
 import { useNavigate } from '@solidjs/router';
 import { Match, Show, Switch } from 'solid-js';
+import { confirmJoiningTeam } from './confirm-join-team';
 import { InviteAction, InviteLoading, InviteMessage } from './invite-card';
 
 /**
@@ -46,6 +48,10 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
       navigate('/', { replace: true });
     },
   });
+  const join = async () => {
+    if (!(await confirmJoiningTeam(teamName()))) return;
+    joinMutation.mutate({ token: props.token });
+  };
   const linkGone = () =>
     thrownResultErrorHasCode(teamQuery.error, 'NOT_FOUND') ||
     thrownResultErrorHasCode(joinMutation.error, 'NOT_FOUND');
@@ -106,7 +112,7 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
             label="Join Team"
             pending={joinMutation.isPending}
             disabled={joinMutation.isPending}
-            onClick={() => joinMutation.mutate({ token: props.token })}
+            onClick={() => fireAndForget(join(), 'team-invite')}
           />
           <Show when={joinMutation.isError}>
             <p class="text-sm text-failure-ink" role="alert">

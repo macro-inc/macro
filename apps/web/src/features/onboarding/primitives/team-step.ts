@@ -56,8 +56,9 @@ export function createTeamStep(
     if (joining()) return;
     setJoining(true);
     try {
-      await context.joinTeam(inviteId);
-      context.track('onboarding_v4_team', { action: 'joined_invite' });
+      const joined = await context.joinTeam(inviteId);
+      if (joined)
+        context.track('onboarding_v4_team', { action: 'joined_invite' });
     } catch {
       // The capability reports its own failure; the invite stays offered.
     } finally {

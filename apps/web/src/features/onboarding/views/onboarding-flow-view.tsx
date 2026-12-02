@@ -154,6 +154,12 @@ export function OnboardingFlowView(props: {
   };
   const welcomeAwaitsTeams = () =>
     storyStep() === 'welcome' && teamDirectory.teams().t === 'loading';
+  const onSomeoneElsesTeam = (viewerId: string) => {
+    const teams = teamDirectory.teams();
+    return (
+      teams.t === 'ready' && joinedTeamName(teams.value, viewerId) !== undefined
+    );
+  };
   const licensed = () => {
     const viewer = context.viewer();
     return viewer.t === 'signed-in' && viewer.viewer.licensed;
@@ -185,13 +191,17 @@ export function OnboardingFlowView(props: {
     if (skipsTeam)
       context.track('onboarding_v4_team', { action: 'already_on_team' });
     const viewer = context.viewer();
-    if (
-      (step() === 'team' || skipsTeam) &&
-      viewer.t === 'signed-in' &&
-      viewer.viewer.licensed
-    ) {
-      choosePlan(() => finish.finishPremium());
-      return;
+    if ((step() === 'team' || skipsTeam) && viewer.t === 'signed-in') {
+      if (viewer.viewer.licensed) {
+        choosePlan(() => finish.finishPremium());
+        return;
+      }
+      // Only a team's owner buys a plan, for the whole team: a member of
+      // someone else's free team starts on Free, with no plan to choose.
+      if (onSomeoneElsesTeam(viewer.viewer.id)) {
+        choosePlan(() => finish.finishFree());
+        return;
+      }
     }
     goTo(skipsTeam ? 'plan' : next);
   };

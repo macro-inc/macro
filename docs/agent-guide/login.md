@@ -395,8 +395,10 @@ authorization, and a connection that no longer counts shows Connect.
 A failed connection-status read disables every tile until its explicit retry. Verify unknown
 status never launches a duplicate OAuth flow and continuation remains possible.
 Someone already on a team when they leave the tools step (joined by invite
-link or by domain) never sees the team step: Continue goes to the plan step, or
-finishes for a licensed member, and Back from plan returns to tools. Pending
+link or by domain) never sees the team step: Continue finishes, on the team's
+paid plan for a licensed member or on Free for a member of a free team. Only a
+team's owner buys a plan, so a member of someone else's team never sees the
+plan step; joining a team on the team step finishes the same way. Pending
 email invites still show on the team step for acceptance, and a team created
 there shows the **You're on <team>** confirmation. Team setup retains invite
 acceptance, domain suggestions, and editable invite recipients; submitting the

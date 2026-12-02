@@ -1,9 +1,11 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { confirmJoiningTeam } from '@app/features/team-invitations/confirm-join-team';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { enableAgentTeammates } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
@@ -282,6 +284,10 @@ function TeamInvites() {
   const rejectMutation = useRejectInvitationMutation();
 
   const invites = () => userInvitesQuery.data?.invites ?? [];
+  const accept = async (teamInviteId: string) => {
+    if (!(await confirmJoiningTeam())) return;
+    joinTeamMutation.mutate({ teamInviteId });
+  };
 
   const isAccepting = (inviteId: string) =>
     joinTeamMutation.isPending &&
@@ -302,9 +308,7 @@ function TeamInvites() {
               {(invite) => (
                 <UserInviteRow
                   invite={invite}
-                  onAccept={() =>
-                    joinTeamMutation.mutate({ teamInviteId: invite.id })
-                  }
+                  onAccept={() => fireAndForget(accept(invite.id), 'team')}
                   onDecline={() =>
                     rejectMutation.mutate({ teamInviteId: invite.id })
                   }

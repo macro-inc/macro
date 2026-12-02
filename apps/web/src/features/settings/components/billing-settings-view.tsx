@@ -131,6 +131,17 @@ export function BillingSettingsView(props: {
                   </Match>
                   <Match
                     when={
+                      props.state.teamRole === 'member' &&
+                      props.state.tier === 'free'
+                    }
+                  >
+                    <p class="text-ink-extra-muted text-xs">
+                      Your team is on the free plan. Only the team owner can
+                      upgrade, and the upgrade covers every member.
+                    </p>
+                  </Match>
+                  <Match
+                    when={
                       props.state.hasPaid &&
                       props.state.teamRole === 'owner' &&
                       (props.teamSeatDescription || props.state.teamPlans)

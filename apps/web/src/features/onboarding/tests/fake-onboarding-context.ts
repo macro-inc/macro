@@ -362,6 +362,7 @@ export function createFakeOnboarding(
             { name: `${invite.invitedBy}'s team`, ownerId: FAKE_INVITER_ID },
           ];
       });
+      return true;
     },
     copyTeamInviteLink: async () => {
       call('copyTeamInviteLink');
