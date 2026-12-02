@@ -245,7 +245,7 @@ export const assistant = (
     .use(heartbeatCapabilities)
     .use(gitCapabilities)
     .use(selfCapabilities)
-    .use(heartbeatHandlers(scheduled))
+    .use(heartbeatHandlers(scheduled, heartbeat))
     .use(tools)
     .use(toolsCapabilities)
     .use(calls)

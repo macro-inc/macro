@@ -26,6 +26,7 @@ import type { HeartbeatContext } from '../context.ts';
 import { heartbeatCapabilities } from '../index.ts';
 import { lateRequest } from '../prompt.ts';
 import { tick } from '../schedules.ts';
+import type { StuckCheck } from '../stuck.ts';
 
 const root = '/agent';
 const owner = 'macro|owner@example.com';
@@ -146,10 +147,17 @@ const setup = (trace: Trace = passthrough) => {
     tz: config.timeZone,
   });
   const firings = channel<Fired>();
+  const checks = channel<StuckCheck>('dependent');
   const agentBehavior = behavior()
     .decorate(base)
     .decorate({ agent, schedules, heartbeat })
     .decorate({
+      stuckChecks: { push: checks.push },
+      budgetToday: async () => ({
+        spent: 0,
+        perDayUsd: 10,
+        began: clock.now().subtract({ hours: 1 }),
+      }),
       jobs: { list: async () => ({ digests: [], invalid: [] }) },
       commits: { failingSince: () => undefined },
     })
@@ -162,7 +170,12 @@ const setup = (trace: Trace = passthrough) => {
       },
     })
     .use(heartbeatCapabilities)
-    .use(heartbeatHandlers({ sources: { schedules: firings.source } }))
+    .use(
+      heartbeatHandlers(
+        { sources: { schedules: firings.source } },
+        { sources: { stuckChecks: checks.source } }
+      )
+    )
     .on(
       (sources) => sources.hooks.failed,
       async ({ kind, error }) => {
@@ -218,6 +231,7 @@ const setup = (trace: Trace = passthrough) => {
     commits,
     stop: async () => {
       firings.close();
+      checks.close();
       await running;
     },
   };

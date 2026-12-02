@@ -40,7 +40,13 @@ import {
   scheduleFindings,
   watchFindings,
 } from './stuck.ts';
-import { type Beat, Cursor, mentionedIds, type Stale } from './tick.ts';
+import {
+  type Beat,
+  type Checked,
+  Cursor,
+  mentionedIds,
+  type Stale,
+} from './tick.ts';
 
 /** What the repository's adapters need: the heartbeat's context, the scheduler and Macro (from chat). */
 export type RepositoryNeeds = HeartbeatContext & {
@@ -427,7 +433,7 @@ export const requestOf =
 export const beatOf = (
   context: Needs,
   wake: (prompt: string) => Promise<Woke>,
-  check: (prompt: string, stale: Stale) => Promise<Woke>
+  check: (prompt: string, stale: Stale) => Promise<Checked>
 ): Beat => {
   const { config, heartbeat, disk, clock, log, people } = context;
   const repository = repositoryOf(context);
