@@ -921,6 +921,33 @@ async fn a_claim_whose_slot_another_writer_filled_is_dropped_for_that_sync(pool:
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_claim_whose_table_is_gone_at_its_finish_stores_nothing(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, _) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool.clone());
+    let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
+    let pending = new_sync(
+        database,
+        TableId::from_uuid(Uuid::now_v7()),
+        ALICE,
+        SyncSource::GranolaMeetings,
+    );
+    assert_eq!(
+        repository
+            .claim_source(database, &SyncSource::GranolaMeetings, &alice, pending.id)
+            .await
+            .unwrap(),
+        SourceClaim::Pending(pending.id)
+    );
+
+    // Its table was deleted between the check and the insert.
+    let finished = repository.finish_claim(pending.clone()).await;
+
+    assert!(matches!(finished, Ok(FinishedClaim::Ended)), "{finished:?}");
+    assert_eq!(repository.sync(pending.id).await.unwrap(), None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_rows_recorded_revision_only_moves_forward(pool: PgPool) {
     insert_user(&pool, ALICE).await;
     let (database, table) = insert_database(&pool, ALICE).await;

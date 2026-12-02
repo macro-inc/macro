@@ -1054,3 +1054,176 @@ async fn create_fresh(
         .await
         .unwrap()
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_table_deleted_before_its_claim_is_finished_retires_the_claim(pool: PgPool) {
+    let (syncs, tables, databases, owner, database) = cut_off_syncs(&pool).await;
+    let before = table_count(&databases, database).await;
+    let reached = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    *tables.held.lock().unwrap() = Some((reached.clone(), release.clone()));
+    let first = Uuid::now_v7();
+
+    // The create commits its table, then pauses before storing its sync.
+    let paused = tokio::spawn({
+        let syncs = syncs.clone();
+        let receipt = edits(&owner, database);
+        async move {
+            syncs
+                .create_sync(
+                    receipt,
+                    NewSync {
+                        id: first,
+                        source: SyncSource::GranolaMeetings,
+                    },
+                )
+                .await
+        }
+    });
+    reached.notified().await;
+    // The owner deletes the table before any create stores its sync.
+    databases
+        .apply_ops(
+            edits(&owner, database),
+            databases::domain::models::Viewer {
+                user_id: owner.clone(),
+                acting_bot: None,
+            },
+            databases::domain::models::OpBatch::from(vec![models_databases::DatabaseOp::Table {
+                table: crate::domain::source::table_id(first),
+                change: models_databases::TableChange::Delete,
+            }]),
+        )
+        .await
+        .unwrap();
+
+    release.notify_one();
+    let resumed = paused.await.unwrap();
+
+    assert!(
+        matches!(resumed, Err(DatabaseSyncError::ClaimEnded)),
+        "{resumed:?}"
+    );
+    assert_eq!(table_count(&databases, database).await, before);
+    assert_eq!(claim_rows(&pool).await, 0);
+    // A create under a fresh id makes one new table and one sync.
+    let fresh = create_fresh(&syncs, &owner, database).await;
+    assert_ne!(fresh.id, first);
+    assert_eq!(table_count(&databases, database).await, before + 1);
+    assert_eq!(
+        syncs.list_syncs(edits(&owner, database)).await.unwrap(),
+        vec![fresh]
+    );
+    // The deleted table's id is never claimed again.
+    let reused = syncs
+        .create_sync(
+            edits(&owner, database),
+            NewSync {
+                id: first,
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await;
+    assert!(
+        matches!(reused, Err(DatabaseSyncError::IdTaken)),
+        "{reused:?}"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_stop_waits_for_a_claimed_table_write_already_past_its_fence(pool: PgPool) {
+    let (syncs, _, databases, owner, database) = cut_off_syncs(&pool).await;
+    let before = table_count(&databases, database).await;
+    // Hold every new table's commit at a deferred check until the test lets
+    // go.
+    sqlx::raw_sql(
+        r#"
+        CREATE FUNCTION hold_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            PERFORM pg_advisory_lock_shared(4243);
+            RETURN NULL;
+        END;
+        $$;
+        CREATE CONSTRAINT TRIGGER hold_commit AFTER INSERT ON database_tables
+            DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hold_commit();
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut holder = pool.acquire().await.unwrap();
+    sqlx::raw_sql("SELECT pg_advisory_lock(4243)")
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let proposed = Uuid::now_v7();
+
+    // The create's table write passes its fence and waits at its commit.
+    let creating = tokio::spawn({
+        let syncs = syncs.clone();
+        let receipt = edits(&owner, database);
+        async move {
+            syncs
+                .create_sync(
+                    receipt,
+                    NewSync {
+                        id: proposed,
+                        source: SyncSource::GranolaMeetings,
+                    },
+                )
+                .await
+        }
+    });
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let waiting = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted) AS "waiting!""#
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if waiting {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the write never reached its commit"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    // A stop by the proposed id waits for that write, so it never lands
+    // after the stop.
+    let mut stopping = tokio::spawn({
+        let syncs = syncs.clone();
+        let receipt = edits(&owner, database);
+        async move { syncs.delete_sync(receipt, proposed).await }
+    });
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_secs(2), &mut stopping)
+            .await
+            .is_err(),
+        "the stop waits for the table write"
+    );
+    sqlx::raw_sql("SELECT pg_advisory_unlock(4243)")
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+
+    stopping.await.unwrap().unwrap();
+    let created = creating.await.unwrap();
+    assert!(
+        matches!(created, Err(DatabaseSyncError::ClaimEnded)),
+        "{created:?}"
+    );
+    // A stop keeps the table it made; no sync and no claim remain.
+    assert_eq!(table_count(&databases, database).await, before + 1);
+    assert!(
+        syncs
+            .list_syncs(edits(&owner, database))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(claim_rows(&pool).await, 0);
+}
