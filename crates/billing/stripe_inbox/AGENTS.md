@@ -30,8 +30,8 @@ holds. Design: `docs/architecture/stripe-event-inbox.md`.
 ## Boundaries
 
 - Depends on: `stripe_provider` (the core names Stripe ids through
-  `StripeTypes`), `stripe_sdk_types` and `async-stripe` (adapters and the
-  facade: the SDK's ids, raw reads), `macro_user_id`.
+  `StripeTypes`), `stripe_sdk_types` and `async-stripe` (the adapters: the
+  SDK's ids, raw reads), `macro_user_id`.
 - Used by: `services/authentication_service` (webhook, worker, audit,
   `POST /internal/stripe_inbox/replay`).
 
@@ -54,8 +54,9 @@ holds. Design: `docs/architecture/stripe-event-inbox.md`.
 ## Gotchas
 
 - The core is generic over `P: StripeTypes` wherever it names a Stripe id
-  or status; the facade's `domain` pins every such type to `StripeSdk`, so
-  callers see `stripe::` types and the SDK's parsing, serde and errors.
+  or status; `stripe_inbox_outbound::sdk` pins every such type to
+  `StripeSdk`, so callers that name it there see `stripe::` types and the
+  SDK's parsing, serde and errors.
   Port traits carry the parameter: implement `EventConsumers<StripeSdk>`.
   Never give the core a normal dependency on `async-stripe`: it brings the
   SDK's HTTP runtime.

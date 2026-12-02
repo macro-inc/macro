@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use stripe_inbox::domain::model::EventType;
-use stripe_inbox::domain::translate::{self, Translated};
+use stripe_inbox::outbound::sdk::translate::{self, Translated};
 
 use super::*;
 use teams::outbound::sdk::PlanPrices;

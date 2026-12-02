@@ -9,8 +9,9 @@ use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use roles_and_permissions::domain::model::{ProductTier, SubscriptionStatus as RoleStatus};
 use stripe::{EventId, SubscriptionStatus};
-use stripe_inbox::domain::model::{
-    InvoiceFacts, ItemFacts, PeriodProof, SubscriptionChange, SubscriptionFacts,
+use stripe_inbox::domain::model::PeriodProof;
+use stripe_inbox::outbound::sdk::model::{
+    InvoiceFacts, ItemFacts, SubscriptionChange, SubscriptionFacts,
 };
 use teams::domain::model::SeatPlan;
 use teams::domain::open_seat_release::SubscriptionStart;

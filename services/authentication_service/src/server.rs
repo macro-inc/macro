@@ -894,7 +894,7 @@ async fn run_server() -> anyhow::Result<()> {
     let stripe_consumers = Arc::new(crate::outbound::stripe_consumers::StripeConsumers {
         prices: seat_prices.clone(),
         identity: crate::outbound::stripe_identity::PgStripeIdentity::new(db.clone()),
-        customers: stripe_inbox::domain::customers::StripeCustomers::new(
+        customers: stripe_inbox::outbound::sdk::customers::StripeCustomers::new(
             stripe_inbox_repo.clone(),
             stripe_inbox_reader.clone(),
         ),
@@ -906,13 +906,13 @@ async fn run_server() -> anyhow::Result<()> {
         analytics: analytics_client.clone(),
         stripe: stripe_client.clone(),
     });
-    let stripe_inbox = Arc::new(stripe_inbox::domain::service::InboxService::new(
+    let stripe_inbox = Arc::new(stripe_inbox::outbound::sdk::service::InboxService::new(
         stripe_inbox_repo.clone(),
         stripe_inbox_reader,
         stripe_consumers,
         matches!(config.environment, Environment::Production),
     ));
-    let stripe_audit = Arc::new(stripe_inbox::domain::audit::AuditService::new(
+    let stripe_audit = Arc::new(stripe_inbox::outbound::sdk::audit::AuditService::new(
         stripe_inbox_repo,
         Arc::new(stripe_inbox::outbound::stripe_api::StripeApiReader::new(
             stripe_client.clone(),
