@@ -200,6 +200,8 @@ export function soupEntityKey(entity: {
     )
     .with('calendar_event', 'calendarEvent', () => 'GraphqlSoupCalendarEvent')
     .with('initiative', 'INITIATIVE', () => 'GraphqlSoupInitiative')
+    .with('database', 'DATABASE', () => 'GraphqlSoupDatabase')
+    .with('form', 'FORM', () => 'GraphqlSoupForm')
     .otherwise(() => undefined);
   return typename ? `${typename}:${entity.id}` : undefined;
 }

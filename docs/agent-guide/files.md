@@ -69,16 +69,19 @@ contents for everyone who can open it, inherits the folder's sharing like a
 document, and stays in the file tabs. Verify moving one into a nested folder
 shared with another user, that user opening it from the folder, and moving it
 back to root, by **Remove from folder** or a drop on the sidebar's **Drive**
-row. Each move toasts success once. Its result carries a Soup patch for the
-database or form, which the normalized GraphQL cache stores when it is on, but
-Drive still lists databases and forms from their own endpoints, so the move
-refiles the row in those lists at once and re-reads them. Deleting a folder trashes the
+row. Each move toasts success once. Drive lists databases and forms from the same
+Soup page as files (`databaseFilter` and `formFilter`), so the move's Soup
+patch refiles the row; other views' database and form lists are refiled at
+once and re-read. Deleting a folder trashes the
 documents and chats inside it but returns its databases and forms (and those in
 its subfolders) to the root, without the sharing the folder passed down; they show
 no folder chip, even after a reload, and restoring the folder does not file them
 again. Databases have no view history and do not appear in **Recent** or
-**Email attachments**. Creation time orders them when the selected sort has no
-corresponding database timestamp.
+**Email attachments**; they sort by the page's timestamp like files, and last
+under **Last viewed**. Search matches the databases and forms already loaded
+on the page by name, since search indexes neither. **Shared with me** labels a
+row shared through a channel (`#name`), a team, or a DM; a direct share has no
+label.
 
 An email attachment's Drive copy goes to the Trash within about a minute once
 its email is gone (the message deleted at the provider, a draft sent or

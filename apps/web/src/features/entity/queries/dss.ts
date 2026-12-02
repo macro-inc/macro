@@ -594,8 +594,9 @@ async function moveDssEntities(
 }
 
 /**
- * Databases and forms reach Drive through their own lists, not Soup: refile
- * them there at once, answering how to put them back.
+ * Drive reads databases and forms from Soup, whose patch refiles them; other
+ * views still read their own lists: refile them there at once, answering how
+ * to put them back.
  */
 function refileListedEntities(
   entities: readonly EntityData[],
