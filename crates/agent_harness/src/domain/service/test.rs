@@ -432,12 +432,15 @@ struct TurnSignals {
     published: FollowersAtPublish,
 }
 
+/// A session and who followed it when one of its updates was published.
+type FollowersAtUpdate = (AgentSessionId, Vec<MacroUserIdStr<'static>>);
+
 /// Session realtime that records, for each session update it publishes, who followed the session
 /// at that moment: what a viewer's list re-read of the session would find.
 #[derive(Clone)]
 struct FollowersAtPublish {
     repo: InMemoryAgentSessionRepo,
-    seen: Arc<Mutex<Vec<(AgentSessionId, Vec<MacroUserIdStr<'static>>)>>>,
+    seen: Arc<Mutex<Vec<FollowersAtUpdate>>>,
 }
 
 impl FollowersAtPublish {

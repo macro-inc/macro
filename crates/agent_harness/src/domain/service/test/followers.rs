@@ -135,7 +135,10 @@ async fn a_direct_prompt_follows_the_session_before_its_turn_publishes_an_update
     turns.settled(id).await;
 
     let during_turn = turns.published.followers_at_updates(id).split_off(before);
-    assert!(!during_turn.is_empty(), "the turn publishes session updates");
+    assert!(
+        !during_turn.is_empty(),
+        "the turn publishes session updates"
+    );
     assert_eq!(
         during_turn,
         vec![vec![other_person()]; during_turn.len()],
