@@ -1037,9 +1037,8 @@ Large files upload from disk in Rust, never through the page. In the CEF build,
 drop a video of 100 MB or more into Drive and into a channel composer, and pick
 one with Drive's Upload and the composer's paperclip (on macOS and Windows the
 system picker opens). Each should show its progress bar moving, finish, and leave
-the app's memory flat; removing a composer attachment mid-upload cancels it. The
-traces show `file_upload.stage` and `file_upload.native_put`. Delete the test
-uploads afterwards.
+the app's memory flat. The traces show `file_upload.stage` and
+`file_upload.native_put`. Delete the test uploads afterwards.
 
 Use an actual Finder drag for this check: synthetic browser events bypass
 Tauri's native interception and cannot verify the desktop window configuration.
