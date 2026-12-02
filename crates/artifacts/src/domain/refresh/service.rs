@@ -148,20 +148,30 @@ where
         document_id: &str,
         name: &str,
     ) -> Result<RoutineGrant, ArtifactError> {
-        if let Some(grant) = self.store.live_grant(document_id, name).await? {
-            return Ok(grant);
+        match self.store.live_grant(document_id, name).await? {
+            Some(grant) => Ok(grant),
+            None => Err(self.unserved(document_id, name).await?),
         }
+    }
+
+    /// Why no live grant serves `name`: it waits for its owner while the
+    /// page still declares it, a revoked grant's included.
+    async fn unserved(
+        &self,
+        document_id: &str,
+        name: &str,
+    ) -> Result<ArtifactError, ArtifactError> {
         if self.declares(document_id).await?.refresh.contains_key(name) {
             let owner = match self.document(document_id).await?.owner {
                 Some(owner) => Some(self.people.name(&owner).await?),
                 None => None,
             };
-            return Err(ArtifactError::RefreshWaiting {
+            return Ok(ArtifactError::RefreshWaiting {
                 name: name.to_owned(),
                 owner,
             });
         }
-        Err(ArtifactError::RefreshNotDeclared(name.to_owned()))
+        Ok(ArtifactError::RefreshNotDeclared(name.to_owned()))
     }
 
     /// Whether `grant` may run its routine now. A grant whose approver left
@@ -439,7 +449,7 @@ where
             }
             Runnable::Revoked => {
                 span.record("outcome", "refused");
-                return Err(ArtifactError::RefreshNotDeclared(name.to_owned()));
+                return Err(self.unserved(&grant.document_id, name).await?);
             }
         };
         let last_run_at = routine.last_started_at;
@@ -490,7 +500,7 @@ where
                 name: name.to_owned(),
                 stop,
             }),
-            Runnable::Revoked => Err(ArtifactError::RefreshNotDeclared(name.to_owned())),
+            Runnable::Revoked => Err(self.unserved(&grant.document_id, name).await?),
         }
     }
 }
