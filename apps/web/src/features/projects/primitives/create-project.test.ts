@@ -1,16 +1,44 @@
 import { resolveTemplateDates } from '@app/features/templates/core/dates';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
-import { createRoot } from 'solid-js';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from '@solidjs/testing-library';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import { ok } from 'neverthrow';
+import { createComponent, createRoot, createSignal } from 'solid-js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { validStarterTasks } from '../../project-templates/core/template';
 import { projectTemplateApplyInput } from '../../project-templates/queries/application';
+import { useProjectTemplates } from '../../project-templates/queries/templates';
 import type {
   ProjectCreationInput,
   ProjectsContext,
 } from '../context/projects-context';
 import type { ProjectDetail } from '../core/project';
 import { createProjectComposer, failedProjectDraft } from './create-project';
+
+const templateApi = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn() }));
+vi.mock('@app/lib/analytics/posthog', () => ({
+  useFeatureFlag: () => () => ({ enabled: true }),
+}));
+vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
+vi.mock('@queries/team/teams', () => ({
+  useUserTeamsQuery: () => ({
+    isSuccess: true,
+    isPending: false,
+    data: [{ id: 'team', name: 'Team' }],
+  }),
+}));
+vi.mock('@queries/properties/definitions', () => ({
+  useListPropertiesQuery: () => ({
+    data: [],
+    isPending: false,
+    isError: false,
+  }),
+}));
+vi.mock('@service-storage/project-templates', () => ({
+  listProjectTemplates: templateApi.list,
+  getProjectTemplate: templateApi.get,
+}));
 
 const project: ProjectDetail = {
   id: 'project-id',
@@ -349,4 +377,65 @@ it('retains a transport-captured request in the failed submission draft', async 
     expect(reopened.recovering()).toBe(true);
     dispose();
   });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+it('loads one page on opening, then follows the last ID and resolves a selected template by ID', async () => {
+  const first = Array.from({ length: 100 }, (_, index) => ({
+    id: `template-${index}`,
+    name: `Template ${index}`,
+    revision: 1,
+    teamId: null,
+    canManage: true,
+    configuration: {
+      descriptionMarkdown: '',
+      propertyIds: [],
+      defaults: [],
+    },
+  }));
+  const next = { ...first[0], id: 'later', name: 'Later' };
+  templateApi.list.mockResolvedValueOnce(ok(first));
+  templateApi.list.mockRejectedValueOnce(new Error('Next page unavailable'));
+  templateApi.list.mockResolvedValueOnce(ok([next]));
+  templateApi.get.mockResolvedValue(ok(next));
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const [open, setOpen] = createSignal(false);
+  let source!: ReturnType<ReturnType<typeof useProjectTemplates>['source']>;
+  render(() =>
+    createComponent(QueryClientProvider, {
+      client,
+      get children() {
+        source = useProjectTemplates().source(open);
+        return null;
+      },
+    })
+  );
+
+  expect(templateApi.list).not.toHaveBeenCalled();
+  setOpen(true);
+  await vi.waitFor(() => expect(source.templates()).toHaveLength(100));
+  expect(templateApi.list).toHaveBeenCalledTimes(1);
+  expect(source.hasMore()).toBe(true);
+  expect((await source.findById('later'))?.id).toBe('later');
+  expect(source.templates()).toHaveLength(100);
+  await source.loadMore();
+  await vi.waitFor(() => expect(source.error()).toBe(true));
+  expect(source.templates()).toHaveLength(100);
+  await source.refresh();
+  await vi.waitFor(() => expect(source.templates()).toHaveLength(101));
+  expect(templateApi.list).toHaveBeenLastCalledWith(
+    'team',
+    expect.any(AbortSignal),
+    'template-99'
+  );
+  expect(source.templates().at(-1)?.id).toBe('later');
+  expect(source.hasMore()).toBe(false);
+  expect((await source.findById('later'))?.id).toBe('later');
+  expect(templateApi.get).toHaveBeenCalledWith('later');
 });

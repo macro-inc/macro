@@ -16,6 +16,10 @@ export type ProjectTemplateSource = {
   templates: Accessor<readonly SavedProjectTemplate[]>;
   loading: Accessor<boolean>;
   error: Accessor<boolean>;
+  hasMore: Accessor<boolean>;
+  loadingMore: Accessor<boolean>;
+  loadMore(): Promise<unknown>;
+  findById(id: string): Promise<SavedProjectTemplate | undefined>;
   refresh(): Promise<unknown>;
 };
 
@@ -24,7 +28,7 @@ export type ProjectTemplates = {
   enabled: Accessor<boolean>;
   userId: Accessor<string | undefined>;
   team: Accessor<{ id: string; name: string } | undefined>;
-  source(): ProjectTemplateSource;
+  source(open: Accessor<boolean>): ProjectTemplateSource;
   editorSources(): {
     templates: {
       items: Accessor<readonly TaskTemplateChoice[]>;

@@ -21,7 +21,9 @@ Initiative template selection, isolated authoring sessions, and ordered starter-
 - Gate every entry point and query with `enable-project-templates`.
 - Load the complete writable property catalog only from a template picker, editor, or capture action; project collection and identity mounts must not trigger it.
 - Keep template visibility separate from the created project's sharing choice.
+- Open the picker before fetching its first page; fetch subsequent 100-item pages near the scroll end or through Show more, retaining the backend `after` cursor. Search covers loaded pages only.
 - Preserve the parent project draft when entering or cancelling template editing.
+- Check a selected template missing from loaded pages by ID before detaching it; never treat an incomplete page set as proof of deletion.
 - Retain the creation identity on failed project submissions and retries.
 - Preserve the exact first request, date-rule state, and launch presets in failed drafts; lock recovery fields and retry the admitted input even after rollout or template removal.
 - Keep inline starter fields when a referenced task template disappears.

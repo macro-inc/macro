@@ -89,6 +89,13 @@ delegated-agent attribution come from the authenticated creation principal.
 configuration conversion, and date rules. Task and project composers retain
 separate lifecycle controllers. Project source queries are account/team scoped;
 service calls stay in query adapters rather than views.
+The project picker fetches the first 100-template page when opened and requests
+later pages with the backend `after` cursor as the list scrolls near its end.
+Show more remains available when filtered rows do not fill the list. Failed next
+pages keep loaded choices visible and retry the same cursor.
+Search filters only pages already loaded; it does not search all server templates.
+A selected template absent from loaded pages is checked by ID before detaching
+it, so a selection from a later page survives reopening the picker.
 
 ## Excluded from v1
 

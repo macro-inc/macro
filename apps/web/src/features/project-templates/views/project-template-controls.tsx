@@ -52,9 +52,9 @@ export function ProjectTemplateControls(props: {
   onApplied(): void;
 }) {
   const context = useProjectsContext();
-  const source = props.capabilities.source();
-  const owner = getOwner();
   const [open, setOpen] = createSignal(false);
+  const source = props.capabilities.source(open);
+  const owner = getOwner();
   const [updating, setUpdating] = createSignal(false);
   let active = true;
   onCleanup(() => {
@@ -63,18 +63,44 @@ export function ProjectTemplateControls(props: {
   const busy = () =>
     props.composer.pending() || props.composer.recovering() || updating();
   const selected = () => props.composer.template();
+  let lookupVersion = 0;
   createEffect(
     on(
-      () => [source.loading(), source.error(), source.templates()] as const,
-      ([loading, error, templates]) => {
-        const template = selected();
+      () =>
+        [
+          open(),
+          source.loading(),
+          source.error(),
+          source.templates(),
+          selected()?.id,
+        ] as const,
+      ([isOpen, loading, error, templates, id]) => {
+        const version = ++lookupVersion;
         if (
-          !loading &&
-          !error &&
-          template &&
-          !templates.some((item) => item.id === template.id)
+          !isOpen ||
+          loading ||
+          error ||
+          !id ||
+          templates.some((item) => item.id === id)
         )
-          props.composer.detachTemplate();
+          return;
+        const viewer = props.capabilities.userId();
+        const team = props.capabilities.team()?.id;
+        fireAndForget(
+          (async () => {
+            const template = await source.findById(id);
+            if (
+              !template &&
+              active &&
+              lookupVersion === version &&
+              selected()?.id === id &&
+              props.capabilities.userId() === viewer &&
+              props.capabilities.team()?.id === team
+            )
+              props.composer.detachTemplate();
+          })(),
+          'project-template-lookup'
+        );
       }
     )
   );
@@ -204,6 +230,9 @@ export function ProjectTemplateControls(props: {
     })),
     loading: source.loading(),
     error: source.error(),
+    hasMore: source.hasMore(),
+    loadingMore: source.loadingMore(),
+    loadMore: () => fireAndForget(source.loadMore(), 'project-templates-page'),
     teamName: props.capabilities.team()?.name ?? '',
     dirty: Boolean(selected() && props.composer.templateDirty()),
     pending: busy(),

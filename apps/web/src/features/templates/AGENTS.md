@@ -24,10 +24,11 @@ Reusable task and project template presentation and calendar-date rules. Feature
 - Preserve the apply anchor and active rules separately in task and template-editor draft snapshots; never restart the anchor on resume or mutate saved templates during draft edits.
 - Keep legacy property dates fixed when no tagged date configuration exists.
 - Keep template-kind labels in the feature host; shared picker defaults preserve task-template copy.
+- Keep pagination props optional so task templates remain unchanged; load project pages near the scroll end or through Show more when filtered rows do not overflow.
 
 ## Checks
 
-- From `apps/web`: `bun run test src/features/task-templates src/features/task-composer src/features/block-md/util/taskComposerStorage.test.ts`.
+- From `apps/web`: `bun run test src/features/templates src/features/task-templates src/features/task-composer src/features/project-templates src/features/projects src/features/block-md/util/taskComposerStorage.test.ts`.
 - From `apps/web`: `bun run type-check`.
 - From root: `just check`.
 - Browser checks belong to the user.

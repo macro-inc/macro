@@ -1,7 +1,7 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { enableProjectTemplates } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
-import { throwOnErr } from '@core/util/result';
+import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import { entityPropertyFromApi } from '@property/api/converters';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
@@ -17,8 +17,8 @@ import {
   listProjectTemplates,
   updateProjectTemplate,
 } from '@service-storage/project-templates';
-import { useQuery, useQueryClient } from '@tanstack/solid-query';
-import { createMemo, createSignal } from 'solid-js';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/solid-query';
+import { createEffect, createMemo, createSignal } from 'solid-js';
 import { useTaskTemplatesQuery } from '../../task-templates/queries/templates';
 import {
   templateConfiguration,
@@ -30,24 +30,6 @@ import type {
   SavedProjectTemplate,
 } from '../core/template';
 
-async function projectTemplatePages(
-  teamId: string | undefined,
-  signal: AbortSignal
-) {
-  const templates: ProjectTemplate[] = [];
-  let after: string | undefined;
-  for (;;) {
-    const page = await throwOnErr(() =>
-      listProjectTemplates(teamId, signal, after)
-    );
-    templates.push(...page);
-    if (page.length < 100) return templates;
-    const next = page.at(-1)?.id;
-    if (!next || next === after)
-      throw new Error('Project template cursor did not advance');
-    after = next;
-  }
-}
 function projectTemplatesOptions(
   viewer: string | undefined,
   teamId: string | undefined,
@@ -55,8 +37,24 @@ function projectTemplatesOptions(
 ) {
   return {
     queryKey: ['project-templates', viewer, teamId ?? null],
-    queryFn: ({ signal }: { signal: AbortSignal }) =>
-      projectTemplatePages(teamId, signal),
+    queryFn: ({
+      signal,
+      pageParam,
+    }: {
+      signal: AbortSignal;
+      pageParam: string | undefined;
+    }) => throwOnErr(() => listProjectTemplates(teamId, signal, pageParam)),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page: ProjectTemplate[], pages: ProjectTemplate[][]) => {
+      if (page.length < 100) return undefined;
+      const after = page.at(-1)?.id;
+      if (
+        !after ||
+        pages.slice(0, -1).some((previous) => previous.at(-1)?.id === after)
+      )
+        throw new Error('Project template cursor did not advance');
+      return after;
+    },
     enabled: Boolean(viewer) && enabled,
     staleTime: 0,
   };
@@ -151,20 +149,45 @@ export function useProjectTemplates(): ProjectTemplates {
     enabled,
     userId,
     team,
-    source() {
-      setNeedsDefinitions(true);
-      const query = useQuery(() =>
+    source(open) {
+      createEffect(() => {
+        if (open()) setNeedsDefinitions(true);
+      });
+      const query = useInfiniteQuery(() =>
         projectTemplatesOptions(
           userId(),
           team()?.id,
-          enabled() && !teams.isPending
+          enabled() && open() && !teams.isPending
         )
       );
       return {
-        templates: () => (query.isSuccess ? query.data.map(saved) : []),
+        templates: () => query.data?.pages.flat().map(saved) ?? [],
         loading: () => query.isPending || definitions.isPending,
-        error: () => query.isError || definitions.isError,
-        refresh: () => query.refetch(),
+        error: () =>
+          query.isError || definitions.isError || query.isFetchNextPageError,
+        hasMore: () => Boolean(query.hasNextPage),
+        loadingMore: () => query.isFetchingNextPage,
+        async loadMore() {
+          if (!open() || !enabled() || query.isFetching || !query.hasNextPage)
+            return;
+          await query.fetchNextPage();
+        },
+        async findById(id) {
+          const viewer = userId();
+          const teamId = team()?.id;
+          assertCurrent(viewer, teamId);
+          try {
+            const template = await throwOnErr(() => getProjectTemplate(id));
+            assertCurrent(viewer, teamId);
+            return saved(template);
+          } catch (error) {
+            assertCurrent(viewer, teamId);
+            if (thrownResultErrorHasCode(error, 'NOT_FOUND')) return undefined;
+            throw error;
+          }
+        },
+        refresh: () =>
+          query.isFetchNextPageError ? query.fetchNextPage() : query.refetch(),
       };
     },
     editorSources() {

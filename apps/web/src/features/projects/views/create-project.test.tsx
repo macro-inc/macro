@@ -6,9 +6,12 @@ import type { StartDueEditorProps } from '@property/editors/popover/StartDueEdit
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { type ComponentProps, Show } from 'solid-js';
+import { type ComponentProps, createSignal, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { ProjectTemplates } from '../../project-templates/context/project-templates';
+import type { SavedProjectTemplate } from '../../project-templates/core/template';
+import { TemplatePicker } from '../../templates/components/template-picker';
 import {
   type ProjectsContext,
   ProjectsProvider,
@@ -25,6 +28,8 @@ vi.mock('@ui', async () => ({
   ...(await import('@app/components/ui/components/Checkbox')),
   ...(await import('@app/components/ui/components/EntityComposer')),
   ...(await import('@app/components/ui/components/ToggleSwitch')),
+  ...(await import('@app/components/ui/components/Dialog')),
+  ...(await import('@app/components/ui/components/Dropdown')),
   ...(await import('@app/components/ui/utils/classname')),
 }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
@@ -160,7 +165,11 @@ function setup(
   service = commands(),
   initialDraft?: ProjectComposerDraft,
   popover = false,
-  dates: { properties?: Property[]; startDatesEnabled?: boolean } = {}
+  dates: {
+    properties?: Property[];
+    startDatesEnabled?: boolean;
+    templates?: ProjectTemplates;
+  } = {}
 ) {
   const unused = (): never => {
     throw new Error('Unused capability');
@@ -177,6 +186,7 @@ function setup(
     }),
     createCommands: () => service,
     startDatesEnabled: () => dates.startDatesEnabled ?? false,
+    templates: dates.templates,
   };
   const onSubmit = vi.fn((_submission: ProjectComposerSubmission) => {});
   const onClose = vi.fn();
@@ -524,4 +534,148 @@ it('keeps the record a project starts from through Clear Draft', () => {
   expect(name.value).toBe('');
   expect(screen.getByRole('button', { name: 'Set companies' })).toBeTruthy();
   expect(clearDraft()).toBeNull();
+});
+
+it('loads the next template page on scrolling without changing task picker defaults', () => {
+  const select = vi.fn();
+  const [loading, setLoading] = createSignal(false);
+  const loadMore = vi.fn(() => setLoading(true));
+  const [items, setItems] = createSignal([
+    { key: 'first', label: 'First', shared: false, select: () => {} },
+  ]);
+  render(() => (
+    <TemplatePicker
+      open
+      onOpenChange={() => {}}
+      items={items()}
+      selectedKey="none"
+      selectedLabel="None"
+      teamName="Team"
+      dirty={false}
+      pending={false}
+      loading={false}
+      error={false}
+      hasMore
+      loadingMore={loading()}
+      loadMore={loadMore}
+      onSelectNone={() => {}}
+      onRetry={() => {}}
+    />
+  ));
+  const dialog = screen.getByRole('dialog');
+  const list = dialog.querySelector('.overflow-y-auto');
+  if (!(list instanceof HTMLElement))
+    throw new Error('Missing scroll container');
+  Object.defineProperties(list, {
+    scrollHeight: { value: 400, configurable: true },
+    clientHeight: { value: 100, configurable: true },
+    scrollTop: { value: 100, configurable: true, writable: true },
+  });
+  fireEvent.scroll(list);
+  expect(loadMore).not.toHaveBeenCalled();
+  list.scrollTop = 230;
+  fireEvent.scroll(list);
+  expect(loadMore).toHaveBeenCalledTimes(1);
+  fireEvent.scroll(list);
+  expect(loadMore).toHaveBeenCalledTimes(1);
+  setItems([
+    ...items(),
+    { key: 'later', label: 'Later', shared: false, select },
+  ]);
+  setLoading(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+  expect(select).toHaveBeenCalledTimes(1);
+});
+
+it('keeps pagination reachable when searching only the loaded templates', () => {
+  const loadMore = vi.fn();
+  render(() => (
+    <TemplatePicker
+      open
+      onOpenChange={() => {}}
+      items={[]}
+      selectedKey="none"
+      selectedLabel="None"
+      teamName="Team"
+      dirty={false}
+      pending={false}
+      loading={false}
+      error={false}
+      hasMore
+      loadMore={loadMore}
+      onSelectNone={() => {}}
+      onRetry={() => {}}
+    />
+  ));
+  const input = screen.getByRole('dialog').querySelector('input');
+  if (!(input instanceof HTMLInputElement))
+    throw new Error('Missing search input');
+  fireEvent.input(input, { target: { value: 'later page' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+  expect(loadMore).toHaveBeenCalledOnce();
+});
+
+it('does not detach a selected template that is absent from the loaded pages', async () => {
+  const later: SavedProjectTemplate = {
+    id: 'later',
+    name: 'Later',
+    revision: 1,
+    teamId: null,
+    canManage: false,
+    contents: {
+      propertyIds: [],
+      propertyDefaults: {},
+      descriptionMarkdown: '',
+      starterTasks: [],
+    },
+  };
+  const findById = vi.fn(async () => later);
+  const capabilities: ProjectTemplates = {
+    enabled: () => true,
+    userId: () => 'owner',
+    team: () => undefined,
+    source: () => ({
+      templates: () => [{ ...later, id: 'first', name: 'First' }],
+      loading: () => false,
+      error: () => false,
+      hasMore: () => true,
+      loadingMore: () => false,
+      loadMore: async () => {},
+      findById,
+      refresh: async () => {},
+    }),
+    editorSources: () => {
+      throw new Error('Unused editor');
+    },
+    save: async () => later,
+    remove: async () => {},
+    capture: async () => later.contents,
+  };
+  const { onContinueInSplit } = setup(
+    commands(),
+    {
+      name: 'Launch',
+      description: '',
+      shareWithTeam: true,
+      properties: [],
+      templateApplication: { creationId: 'creation', template: later },
+    },
+    false,
+    { templates: capabilities }
+  );
+  const trigger = screen.getByText('Later').closest('button');
+  if (!trigger) throw new Error('Missing template picker trigger');
+  fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+  await vi.waitFor(() => expect(findById).toHaveBeenCalledWith('later'));
+  fireEvent.keyDown(document.activeElement ?? trigger, { key: 'Escape' });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Continue editing in split' })
+  );
+  expect(onContinueInSplit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      templateApplication: expect.objectContaining({
+        template: expect.objectContaining({ id: 'later' }),
+      }),
+    })
+  );
 });

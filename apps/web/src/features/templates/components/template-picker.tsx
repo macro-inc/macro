@@ -50,6 +50,9 @@ type TemplateChoicesProps = {
   items: readonly TemplatePickerItem[];
   loading: boolean;
   error: boolean;
+  loadMore?: () => void;
+  hasMore?: boolean;
+  loadingMore?: boolean;
   selectedKey: string;
   selectedLabel: string;
   teamName: string;
@@ -201,6 +204,19 @@ function TemplateChoices(
     props.onClose();
     action();
   };
+  const nearEnd: JSX.EventHandler<HTMLDivElement, Event> = (event) => {
+    if (
+      !props.loadMore ||
+      !props.hasMore ||
+      props.loading ||
+      props.loadingMore ||
+      props.error
+    )
+      return;
+    const list = event.currentTarget;
+    if (list.scrollHeight - list.scrollTop - list.clientHeight <= 80)
+      props.loadMore();
+  };
   return (
     <TemplateSurfaceContext.Provider
       value={{
@@ -236,6 +252,7 @@ function TemplateChoices(
         </div>
         <div
           ref={choices}
+          onScroll={nearEnd}
           class="flex max-h-80 min-h-0 flex-col overflow-y-auto overscroll-contain p-1.5"
           onKeyDown={(event) => {
             if (props.menu && event.key === 'ArrowUp') {
@@ -373,6 +390,15 @@ function TemplateChoices(
               </Show>
             )}
           </For>
+          <Show when={props.hasMore && props.loadMore && !props.error}>
+            <TemplateCommand
+              closeOnSelect={false}
+              disabled={props.loading || props.loadingMore}
+              onSelect={() => props.loadMore?.()}
+            >
+              {t('common.showMore')}
+            </TemplateCommand>
+          </Show>
           <Show when={props.onNew}>
             {(create) => (
               <>
@@ -403,6 +429,11 @@ function TemplateChoices(
               >
                 {props.labels?.update ?? t('create.taskTemplateUpdate')}
               </TemplateCommand>
+            </div>
+          </Show>
+          <Show when={props.loadingMore}>
+            <div role="status" class="flex justify-center p-2">
+              <LoadingSpinner class="size-5 p-0" />
             </div>
           </Show>
         </div>
