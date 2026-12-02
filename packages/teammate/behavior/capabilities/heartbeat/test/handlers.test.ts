@@ -10,6 +10,7 @@ import {
 } from '@macro-inc/muppet/utilities/schedules';
 import { spanRing } from '@macro-inc/muppet/utilities/telemetry';
 import { budgeted, fileLedger, recordSpend } from '../../../agent/budget.ts';
+import { roles } from '../../../agent/roles.ts';
 import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { config as makeConfig } from '../../../context/config.ts';
 import { memoryCredentials } from '../../../context/credentials.ts';
@@ -48,9 +49,8 @@ const setup = (trace: Trace = passthrough) => {
       name: 'Agent',
       email: 'agent@example.com',
       timeZone: 'America/New_York',
-      model: { provider: 'anthropic', id: 'claude-opus-5-5' },
-      thinking: 'low',
     },
+    roles: roles(undefined, 'config/models.json'),
   });
   const state = makeState({ root, join });
   const ran: string[] = [];

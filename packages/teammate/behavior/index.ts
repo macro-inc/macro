@@ -13,6 +13,7 @@ import packageJson from '../package.json' with { type: 'json' };
 import { type Wakes, wakes as wakeRegistry } from './agent/wakes.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
+import type { CallSessions } from './capabilities/calls/brain.ts';
 import { callsContext } from './capabilities/calls/context.ts';
 import { callsCapabilities } from './capabilities/calls/index.ts';
 import { captchaContext } from './capabilities/captcha/context.ts';
@@ -110,6 +111,8 @@ export const assistant = (
   agent: Agent,
   /** How areas ask a model one question, outside a wake (`context/side.ts`). */
   side: Side,
+  /** What a call's brain, a Pi session, is opened on. */
+  callSessions: CallSessions,
   /** The agent's own capabilities, from its repository (`context/own.ts`). */
   own: readonly Module[],
   /** Restarts the agent onto code that landed; none outside a supervisor. */
@@ -190,12 +193,13 @@ export const assistant = (
     work: later.decorations.work,
     people: people.decorations.people,
     side,
+    sessions: callSessions,
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   // A value the browser reads in this process (saveToVault) is stored here.
-  const browser = browserContext(base, (input) =>
+  const browser = browserContext(base, side, (input) =>
     storeSecret({ ...base, ...secrets.decorations }, input)
   );
   const captcha = captchaContext(base, browser.decorations.browser);

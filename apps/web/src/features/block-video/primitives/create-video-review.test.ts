@@ -21,6 +21,13 @@ const thread = (
 
 const REGION = { x: 0.1, y: 0.2, width: 0.3, height: 0.4 };
 
+/** The regions on the frame, with each one's opacity read now. */
+const shownRegions = (review: ReturnType<typeof createVideoReview>) =>
+  review.regions().map(({ opacity, ...shown }) => ({
+    ...shown,
+    opacity: opacity(),
+  }));
+
 /** A review over threads and a playhead the test moves by hand. */
 function setup(initial: VideoCommentThread[], canComment = true) {
   const [threads, setThreads] = createSignal(initial);
@@ -157,8 +164,8 @@ describe('createVideoReview', () => {
 
       review.setRegion(REGION);
       expect(review.drawing()).toBe(false);
-      expect(review.regions()).toEqual([
-        { threadId: undefined, region: REGION, open: true },
+      expect(shownRegions(review)).toEqual([
+        { threadId: undefined, region: REGION, open: true, opacity: 1 },
       ]);
 
       // Playback moved on: the comment still sits where the region was drawn.
@@ -188,25 +195,38 @@ describe('createVideoReview', () => {
       expect(paused()).toBe(false);
     }));
 
-  it('shows a region while playback is at its thread or the thread is open', () =>
+  it('fades a region in before its moment and out after it, or holds it while its thread is open', () =>
     inRoot(() => {
       const withRegion = thread('a', 10_000);
       withRegion.anchor = { timeMs: 10_000, region: REGION };
       const { review, setTime } = setup([withRegion]);
       expect(review.regions()).toEqual([]);
 
-      setTime(11);
-      expect(review.regions()).toEqual([
-        { threadId: 'a', region: REGION, open: false },
-      ]);
-
-      setTime(60);
+      setTime(7.9);
       expect(review.regions()).toEqual([]);
 
+      setTime(9);
+      const fadingIn = review.regions();
+      expect(shownRegions(review)).toEqual([
+        { threadId: 'a', region: REGION, open: false, opacity: 0.5 },
+      ]);
+
+      setTime(10);
+      expect(shownRegions(review)[0]?.opacity).toBe(1);
+
+      setTime(11.5);
+      expect(shownRegions(review)[0]?.opacity).toBe(0.25);
+      // The box keeps its element through the fade.
+      expect(review.regions()).toBe(fadingIn);
+
+      setTime(12);
+      expect(review.regions()).toEqual([]);
+
+      setTime(60);
       review.toggleThread(withRegion);
       setTime(60);
-      expect(review.regions()).toEqual([
-        { threadId: 'a', region: REGION, open: true },
+      expect(shownRegions(review)).toEqual([
+        { threadId: 'a', region: REGION, open: true, opacity: 1 },
       ]);
     }));
 

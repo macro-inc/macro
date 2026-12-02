@@ -1,40 +1,47 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { ThrownResultError } from '@core/util/result';
 import type {
-  ComputerSize,
+  ComputerOffer,
   ComputerStatus,
   Quote,
   SetupStep,
-  SizeOffer,
 } from '@service-auth/computers';
 import { match } from 'ts-pattern';
 import { formatBillingAmount } from '../../core/format-billing-amount';
 
-export function sizeLabel(size: ComputerSize): string {
-  return match(size)
-    .with('standard', () => t('computers.standard'))
-    .with('large', () => t('computers.large'))
-    .with('xl', () => t('computers.xl'))
-    .exhaustive();
-}
-
-/** "4 vCPU · 8 GB · 100 GB", for a size shown beside its name. */
-export function offerSpecs(offer: SizeOffer): string {
-  return t('computers.offerSpecs', {
+/** "4 vCPU · 8 GB · 100 GB", for the computer on sale. */
+export function offerSpecs(offer: ComputerOffer): string {
+  return t('computers.specs', {
     cpus: offer.vcpus,
     memory: offer.memoryGb,
     disk: offer.diskGb,
   });
 }
 
-/** "Standard · 4 vCPU · 8 GB · 100 GB", as recorded at purchase. */
+/** "4 vCPU · 8 GB · 100 GB", as recorded at purchase. */
 export function computerSpecs(computer: ComputerStatus): string {
-  return t('computers.computerSpecs', {
-    size: sizeLabel(computer.size),
+  return t('computers.specs', {
     cpus: computer.vcpus,
     memory: computer.memoryGib,
     disk: computer.diskGib,
   });
+}
+
+/**
+ * "4 vCPU · 8 GB · 100 GB · $40/month": the computer on sale in one line,
+ * with its price, Included when comped, or Sold out.
+ */
+export function offerLine(offer: ComputerOffer): string {
+  return t('computers.offerLine', {
+    specs: offerSpecs(offer),
+    price: offerPrice(offer),
+  });
+}
+
+function offerPrice(offer: ComputerOffer): string {
+  if (offer.soldOut) return t('computers.soldOut');
+  if (offer.quote.amount === 0) return t('computers.included');
+  return formatQuote(offer.quote);
 }
 
 /** "$40/month" from a quote in the currency's smallest unit. */
@@ -233,23 +240,23 @@ export function computerFailureMessage(
   );
 }
 
-/** Why the sizes could not load, and what gets the team past it. */
-export type OffersFailure = {
+/** Why the offer could not load, and what gets the team past it. */
+export type OfferFailure = {
   message: string;
   /** Billing for a plan problem, a retry for a transient one, else nothing. */
   remedy: 'billing' | 'retry' | 'none';
 };
 
 /**
- * What to tell a team whose sizes request failed. Plan problems (a trial,
+ * What to tell a team whose offer request failed. Plan problems (a trial,
  * no paid plan) end in Billing; a missing rollout ends nowhere; everything
  * else is worth a retry, named when the cause is known.
  */
-export function offersFailure(error: unknown): OffersFailure {
+export function offerFailure(error: unknown): OfferFailure {
   const code =
     error instanceof ThrownResultError ? error.errors[0]?.code : undefined;
   return match(code)
-    .returnType<OffersFailure>()
+    .returnType<OfferFailure>()
     .with('TEAM_ON_TRIAL', () => ({
       message: t('computers.trialBlocked'),
       remedy: 'billing',
@@ -271,7 +278,7 @@ export function offersFailure(error: unknown): OffersFailure {
       remedy: 'retry',
     }))
     .with('TIMED_OUT', () => ({
-      message: t('computers.offersTimedOut'),
+      message: t('computers.offerTimedOut'),
       remedy: 'retry',
     }))
     .with('NETWORK_ERROR', () => ({
@@ -279,7 +286,7 @@ export function offersFailure(error: unknown): OffersFailure {
       remedy: 'retry',
     }))
     .otherwise(() => ({
-      message: t('computers.offersFailed'),
+      message: t('computers.offerFailed'),
       remedy: 'retry',
     }));
 }

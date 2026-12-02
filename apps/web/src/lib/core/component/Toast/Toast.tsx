@@ -244,6 +244,12 @@ function alert(
   return createToast(message, ToastType.ALERT, options);
 }
 
+/**
+ * Keeps a mouse press on a notice's button from taking the keyboard: the
+ * notice closes under it, and focus would fall to the page.
+ */
+const keepKeyboard = (event: MouseEvent) => event.preventDefault();
+
 function ActionButtons(props: {
   actions: ToastAction[];
   showDismiss: boolean;
@@ -259,6 +265,7 @@ function ActionButtons(props: {
           variant="secondary"
           aria-label={props.dismissLabel}
           onClick={() => props.onDismiss?.()}
+          onMouseDown={keepKeyboard}
         >
           {props.dismissLabel}
         </Toast.CloseButton>
@@ -268,9 +275,7 @@ function ActionButtons(props: {
           <Button
             size="sm"
             onClick={action.onClick}
-            onMouseDown={(event: MouseEvent) => {
-              if (action.keepFocus) event.preventDefault();
-            }}
+            onMouseDown={action.keepFocus ? keepKeyboard : undefined}
             variant={action.variant ?? 'primary'}
             class="max-w-full"
           >
@@ -507,6 +512,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
                 singleRow() ? 'top-1/2 -translate-y-1/2' : 'top-2'
               )}
               onClick={() => props.onUserDismiss?.()}
+              onMouseDown={keepKeyboard}
             >
               <XIcon class="size-4" />
             </Toast.CloseButton>
