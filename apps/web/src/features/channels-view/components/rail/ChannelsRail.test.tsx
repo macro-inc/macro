@@ -1182,6 +1182,11 @@ describe('unread pages', () => {
 
   it('reads later unread pages for a collapsed built-in section only on screen', () => {
     mocks.closedGroups = ['channels'];
+    mocks.sectionPreferences = {
+      direct_messages: { hideInactive: false },
+      team_channels: { hideInactive: false },
+      channels: { hideInactive: false },
+    };
     mount();
     expect(mocks.unreadListsEvery!()).toBe(true);
     mocks.rail!.reportSectionOnScreen('direct_messages', true);
@@ -1196,9 +1201,25 @@ describe('unread pages', () => {
     mocks.collapsedLabels = ['section'];
     mocks.sectionPreferences = {
       'label:section': { unreadWhenCollapsed: false },
+      direct_messages: { hideInactive: false },
+      team_channels: { hideInactive: false },
+      channels: { hideInactive: false },
     };
     mount();
     expect(mocks.unreadListsEvery!()).toBe(false);
+  });
+
+  it('reads later unread pages for an open section hiding inactive conversations while it is on screen', () => {
+    mocks.sectionPreferences = {
+      team_channels: { hideInactive: false },
+      channels: { hideInactive: false },
+    };
+    mount();
+    expect(mocks.unreadListsEvery!()).toBe(true);
+    mocks.rail!.reportSectionOnScreen('channels', true);
+    expect(mocks.unreadReadsMore!()).toBe(false);
+    mocks.rail!.reportSectionOnScreen('direct_messages', true);
+    expect(mocks.unreadReadsMore!()).toBe(true);
   });
 
   it('reads the first unread page while another tab shows', () => {
@@ -1271,9 +1292,14 @@ it.each([false, true])(
 );
 
 it.each(['team_channels', 'channels', 'direct_messages'] as const)(
-  'adds off-page unread rows only to the collapsed %s group',
+  'adds off-page unread rows only to the collapsed %s group while open groups show everything',
   (collapsedGroup) => {
     mocks.closedGroups = [collapsedGroup];
+    mocks.sectionPreferences = {
+      direct_messages: { hideInactive: false },
+      team_channels: { hideInactive: false },
+      channels: { hideInactive: false },
+    };
     mocks.unreadRows = [
       { ...channel, id: 'outside-team_channels', channelType: 'team' },
       { ...channel, id: 'outside-channels', channelType: 'private' },
@@ -1296,6 +1322,32 @@ it.each(['team_channels', 'channels', 'direct_messages'] as const)(
     expect(offPageIds).toEqual([`outside-${collapsedGroup}`]);
   }
 );
+
+it('adds off-page unread rows to an open group hiding inactive conversations', () => {
+  mocks.sectionPreferences = {
+    team_channels: { hideInactive: false },
+    channels: { hideInactive: false },
+  };
+  mocks.unreadRows = [
+    { ...channel, id: 'outside-team_channels', channelType: 'team' },
+    {
+      ...channel,
+      id: 'outside-direct_messages',
+      channelType: 'direct_message',
+    },
+  ];
+
+  mount();
+
+  const offPageIds = mocks
+    .actualRows()
+    .flatMap((row) =>
+      row.kind === 'conversation' && row.channel.id.startsWith('outside-')
+        ? [row.channel.id]
+        : []
+    );
+  expect(offPageIds).toEqual(['outside-direct_messages']);
+});
 
 it('keeps a channel whose only unread is a thread mention in a collapsed section', () => {
   mocks.closedGroups = ['team_channels'];

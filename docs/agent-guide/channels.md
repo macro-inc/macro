@@ -1469,11 +1469,15 @@ conversations by default, as Slack's sidebar does
 (`core/conversation-activity.ts`): a row stays while it is open, mentions the
 viewer, is unread, or had a message in the last 7 days (DMs) or 30 days
 (channels); a channel the viewer muted shows only while open or mentioning
-them. Favorites and custom sections list every member. **Display → Hide
-inactive and muted** turns it off per section, and so does **Show inactive**
-under a section that hid rows. With the default Last updated sort the section
-stops reading pages once the last loaded conversation is inactive; other sorts
-read further pages only on Load more. Search and Cmd+K still find everything.
+them. A snooze hides nothing, and a section whose every conversation is muted
+(muted as a whole) keeps its rows. Favorites and custom sections list every
+member. **Display → Hide inactive and muted** turns it off per section, and so
+does **Show inactive** under a section that hid rows. With the default Last
+updated sort the section stops reading pages, by scrolling or by ArrowDown,
+once the last loaded conversation is inactive; other sorts read further pages
+only on Load more. An open hiding section also lists unread conversations from
+the unread projection, so an older unread one beyond its pages still shows.
+Search and Cmd+K still find everything.
 
 Drag a section heading or its name to reorder sections. There is no drag-handle
 icon. Keyboard focus reveals an icon-free **Reorder** control over the heading

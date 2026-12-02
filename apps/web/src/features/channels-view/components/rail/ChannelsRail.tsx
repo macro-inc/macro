@@ -474,14 +474,19 @@ export function ChannelsRail(props: ChannelsRailProps) {
   };
   const isSectionOnScreen = (section: ChannelSectionKey) =>
     sectionsOnScreen[section] === true;
-  const collapsedBuiltInSections = () =>
+  // Built-in sections that list unread conversations from the unread
+  // projection, beyond their own pages: collapsed ones showing unread rows,
+  // and open ones hiding inactive conversations, whose paging stops before
+  // older unread ones.
+  const unreadListingBuiltInSections = () =>
     (['team_channels', 'channels', 'direct_messages'] as const).filter(
       (section) =>
-        !state.expandedGroups[section] &&
-        state.sectionPreferences[section]?.unreadWhenCollapsed !== false
+        state.expandedGroups[section]
+          ? state.sectionPreferences[section]?.hideInactive !== false
+          : state.sectionPreferences[section]?.unreadWhenCollapsed !== false
     );
-  const builtInSectionCollapsed = () =>
-    sectionsEnabled() && collapsedBuiltInSections().length > 0;
+  const builtInSectionListsUnread = () =>
+    sectionsEnabled() && unreadListingBuiltInSections().length > 0;
   // A favorites or custom section lists every unread member while it is
   // collapsed (unless it hides them) or filtered to Unread only, and the pool
   // carries no unread state.
@@ -491,12 +496,12 @@ export function ChannelsRail(props: ChannelsRailProps) {
       ? preferences?.unreadOnly === true
       : preferences?.unreadWhenCollapsed !== false;
   };
-  // Every section that lists each unread member: a collapsed built-in
-  // section showing its unread rows, and a favorites or custom section
-  // collapsed or filtered to Unread only.
+  // Every section that lists each unread member: a built-in section listing
+  // the unread projection, and a favorites or custom section collapsed or
+  // filtered to Unread only.
   const sectionsListingEveryUnread = createMemo((): ChannelSectionKey[] => {
     if (!sectionsEnabled()) return [];
-    const keys: ChannelSectionKey[] = [...collapsedBuiltInSections()];
+    const keys: ChannelSectionKey[] = [...unreadListingBuiltInSections()];
     if (
       favoriteChannelIds().length > 0 &&
       listsEveryUnreadMember('favorites', state.expandedGroups.favorites)
@@ -521,12 +526,12 @@ export function ChannelsRail(props: ChannelsRailProps) {
   // section counts read. It reads further pages only while one of those
   // sections is on screen. Rows on screen also carry it in their own records.
   const unreadChannels = useCollapsedUnreadChannels(
-    () => builtInSectionCollapsed() || hasReferences(),
+    () => builtInSectionListsUnread() || hasReferences(),
     () => sectionsShown() && sectionsListingEveryUnread().length > 0,
     () => sectionsListingEveryUnread().some(isSectionOnScreen)
   );
   const collapsedUnread = () =>
-    builtInSectionCollapsed() ? unreadChannels() : [];
+    builtInSectionListsUnread() ? unreadChannels() : [];
   const loadedChannelIds = createMemo(
     () =>
       new Set([...channels(), ...unreadChannels()].map((channel) => channel.id))
@@ -821,18 +826,17 @@ export function ChannelsRail(props: ChannelsRailProps) {
     return statuses;
   });
 
-  const unreadForCollapsedGroup = (
+  const unreadBeyondPages = (
     group: 'team_channels' | 'channels' | 'direct_messages'
-  ) => {
-    if (
-      state.expandedGroups[group] ||
-      state.sectionPreferences[group]?.unreadWhenCollapsed === false
-    ) {
-      return [];
-    }
+  ) =>
+    unreadListingBuiltInSections().includes(group) ? collapsedUnread() : [];
 
-    return collapsedUnread();
-  };
+  // A snooze quiets a conversation for a while; only a lasting mute hides it.
+  const lastingMutes = createMemo(() =>
+    notificationSource
+      .mutedEntities()
+      .filter((preference) => !preference.snoozed_until)
+  );
 
   const visibleRows = createMemo(() => {
     if (props.searchOpen) {
@@ -856,13 +860,13 @@ export function ChannelsRail(props: ChannelsRailProps) {
       ),
       team_channels: deduplicateChannels([
         props.sources.team_channels.items(),
-        unreadForCollapsedGroup('team_channels').filter(
+        unreadBeyondPages('team_channels').filter(
           (channel) => channel.channelType === 'team'
         ),
       ]),
       channels: deduplicateChannels([
         props.sources.channels.items(),
-        unreadForCollapsedGroup('channels').filter(
+        unreadBeyondPages('channels').filter(
           (channel) =>
             channel.channelType === 'public' ||
             channel.channelType === 'private'
@@ -870,7 +874,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
       ]),
       direct_messages: deduplicateChannels([
         props.sources.direct_messages.items(),
-        unreadForCollapsedGroup('direct_messages').filter(
+        unreadBeyondPages('direct_messages').filter(
           (channel) => channel.channelType === 'direct_message'
         ),
       ]),
@@ -903,12 +907,14 @@ export function ChannelsRail(props: ChannelsRailProps) {
           unreadChannelIds: channelActivity.unreadOrMentionedChannelIds(),
           isMentioned: (id) => channelActivity.mentionCount(id) > 0,
           isMuted: (id) =>
-            isMutedItem(notificationSource.mutedEntities(), {
-              item_id: id,
-              item_type: 'channel',
-            }),
+            isMutedItem(lastingMutes(), { item_id: id, item_type: 'channel' }),
         },
         sourceSort: state.sortBy,
+        sourceTails: {
+          direct_messages: props.sources.direct_messages.items().at(-1),
+          team_channels: props.sources.team_channels.items().at(-1),
+          channels: props.sources.channels.items().at(-1),
+        },
       }
     );
   });

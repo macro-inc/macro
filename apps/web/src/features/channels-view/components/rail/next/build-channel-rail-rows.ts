@@ -106,24 +106,43 @@ type SectionOptions = {
   activity?: ConversationActivity;
   /** The order each built-in section's source reads its pages in. */
   sourceSort?: Partial<Record<ChannelsGroup, ChannelListSort>>;
+  /**
+   * The last conversation each built-in section's source has loaded. A
+   * section's rows can end with unread conversations from beyond its pages.
+   */
+  sourceTails?: Partial<Record<ChannelsGroup, ChannelEntity | undefined>>;
 };
 
 /** Whether a section reads further pages while it hides inactive rows. */
 function inactivePaging(
   group: ChannelsGroup,
-  entries: readonly ChannelRailRow[],
   activity: ConversationActivity,
-  sourceSort: SectionOptions['sourceSort']
+  options: SectionOptions
 ): InactiveConversationsStatus['more'] {
-  const sort = sourceSort?.[group] ?? 'updated_at';
+  const sort = options.sourceSort?.[group] ?? 'updated_at';
   if (sort !== 'updated_at') return 'manual';
 
   // Pages come newest activity first, so once the last loaded conversation is
   // inactive, every later one is too.
-  const last = entries.findLast((row) => row.kind === 'conversation');
-  if (last?.kind !== 'conversation') return 'auto';
+  const last = options.sourceTails?.[group];
+  if (!last) return 'auto';
 
-  return isRecentConversation(last.channel, activity.now) ? 'auto' : 'none';
+  return isRecentConversation(last, activity.now) ? 'auto' : 'none';
+}
+
+/**
+ * A section whose every conversation is muted was muted as a whole (older
+ * builds mute a section channel by channel), so it keeps its rows.
+ */
+function mutedAsWhole(
+  rows: readonly ChannelRailRow[],
+  activity: ConversationActivity
+): boolean {
+  const conversations = rows.filter((row) => row.kind === 'conversation');
+  return (
+    conversations.length > 1 &&
+    conversations.every((row) => activity.isMuted(row.channel.id))
+  );
 }
 
 /**
@@ -134,13 +153,12 @@ function inactivePaging(
  */
 function hideInactiveConversations(
   section: ChannelSectionKey | undefined,
-  entries: readonly ChannelRailRow[],
   rows: ChannelRailRow[],
   options: SectionOptions
 ): ChannelRailRow[] {
-  const activity = options.activity;
+  const sectionActivity = options.activity;
   if (
-    !activity ||
+    !sectionActivity ||
     (section !== 'direct_messages' &&
       section !== 'team_channels' &&
       section !== 'channels') ||
@@ -149,6 +167,9 @@ function hideInactiveConversations(
     return rows;
   }
 
+  const activity = mutedAsWhole(rows, sectionActivity)
+    ? { ...sectionActivity, isMuted: () => false }
+    : sectionActivity;
   const kept = rows.filter(
     (row) =>
       row.kind !== 'conversation' ||
@@ -162,12 +183,7 @@ function hideInactiveConversations(
           ...row,
           inactive: {
             hidden,
-            more: inactivePaging(
-              row.group,
-              entries,
-              activity,
-              options.sourceSort
-            ),
+            more: inactivePaging(row.group, activity, options),
           },
         }
       : row
@@ -225,12 +241,7 @@ function applySectionPreferences(
         options.unreadChannelIds.has(channel(row)?.id ?? '')
       );
     });
-    const visible = hideInactiveConversations(
-      section,
-      entries,
-      filtered,
-      options
-    );
+    const visible = hideInactiveConversations(section, filtered, options);
 
     if (sort && sort !== 'manual') {
       const channels = visible.flatMap((row) => channel(row) ?? []);
@@ -500,8 +511,27 @@ export function orderChannelRailSections(
   });
 }
 
-/** Page at the rendered section boundary, not a source tail hidden by a label. */
+/**
+ * Page at the rendered section boundary, not a source tail hidden by a label,
+ * and never past a section that stopped at inactive conversations.
+ */
 export function getChannelRailPaginationScope(
+  row: ChannelRailRow,
+  rows: readonly ChannelRailRow[],
+  expanded: Readonly<Record<ChannelsRailSection, boolean>>
+): ChannelsSourceScope | undefined {
+  const scope = sectionBoundaryScope(row, rows, expanded);
+  const status = rows.find(
+    (item) => item.kind === 'status' && item.group === scope
+  );
+  if (status?.kind === 'status' && status.inactive?.more !== undefined) {
+    return status.inactive.more === 'auto' ? scope : undefined;
+  }
+
+  return scope;
+}
+
+function sectionBoundaryScope(
   row: ChannelRailRow,
   rows: readonly ChannelRailRow[],
   expanded: Readonly<Record<ChannelsRailSection, boolean>>
