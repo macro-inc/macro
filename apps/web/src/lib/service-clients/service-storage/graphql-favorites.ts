@@ -160,10 +160,9 @@ function favoriteSoupEffects(
     skill: undefined,
     scheduled_action: undefined,
     initiative: 'GraphqlSoupInitiative',
-    // Databases and forms are favoritable but have no Soup entity.
-    database: undefined,
+    database: 'GraphqlSoupDatabase',
     database_row: undefined,
-    form: undefined,
+    form: 'GraphqlSoupForm',
     // Standalone groups have no Soup entity.
     external_chat: undefined,
     harness: undefined,
