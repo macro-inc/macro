@@ -38,3 +38,10 @@ Boundaries between crates and layers in the Rust backend.
 - **CS-53** Inbound adapters run no database queries — handlers, tools, and
   listeners call a domain service backed by an outbound repository, never sqlx
   directly. Enforced by ast-grep `rust-no-sqlx-in-inbound`, warning.
+- **CS-74** Stateful domain logic with phases, timers, retries, leases or
+  concurrent writers is a pure machine (also called a sync core):
+  `transition(&State, &Input, &Context) -> Result<(State, Vec<Effect>), _>`,
+  driven by a shell that does all the I/O and feeds back what it found. The
+  machine awaits nothing, reads no clock and mints no ids; they arrive in
+  `Context` or `Input`. See the `pattern-pure-machine` skill. Enforced by
+  ast-grep `rust-pure-machine` on the files it lists, error.

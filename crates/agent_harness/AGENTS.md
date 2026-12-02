@@ -9,6 +9,9 @@ between the sandbox and the rest of the product.
 
 ## Start here
 
+- Role model for `pattern-pure-machine` (`src/domain/service/worker.rs`);
+  keep it exemplary, change the skill when you change the shape.
+
 - `src/domain/service.rs` + `src/domain/ports.rs`: the harness service and
   the ports every runtime/container provider implements.
 - `src/domain/model/coding_preferences/`: workflows injected into coding
@@ -134,9 +137,11 @@ their next prompt or delivery reconnects them like any lazy session. Dormancy
 is invisible to users. A per-runtime cap on live sessions counts
 `ListedSessions::live` only.
 
-Each session's commands run one at a time on its command worker
-(`service/queue.rs`). After `WORKER_IDLE_TIMEOUT` with nothing queued, the
-worker tries to release its session (`service/idle.rs`) and exits only when
+Each session's commands run one at a time on its command worker. Its
+lifecycle is a pure machine, `service/worker.rs` (`transition`, tested in
+`worker/test.rs` with no tokio); `run_session_worker` in `service/queue.rs`
+is the shell that carries out its effects. After `WORKER_IDLE_TIMEOUT` with
+nothing queued, the worker tries to release its session (`service/idle.rs`) and exits only when
 nothing is left to free (`IdleRelease::holds_nothing`: released, or another
 runtime's session, such as Cursor, a sandboxed coder or an external (macrod)
 runtime, whose queue copy and `hydrated` mark are forgotten too); a session

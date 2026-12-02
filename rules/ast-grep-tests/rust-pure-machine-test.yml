@@ -1,0 +1,48 @@
+id: rust-pure-machine
+valid:
+  - |
+    use std::time::{Duration, Instant};
+    fn transition(now: Instant, wait: Duration) -> Instant { now + wait }
+  - |
+    use std::collections::BTreeMap;
+    fn count(seen: &BTreeMap<u32, u32>) -> usize { seen.len() }
+  - |
+    fn deadline(context: &Context) -> Instant { context.now + context.idle_timeout }
+  - |
+    use chrono::{DateTime, Utc};
+    fn later(now: DateTime<Utc>) -> DateTime<Utc> { now }
+invalid:
+  - |
+    async fn transition() {}
+  - |
+    fn transition() { let _ = async {}; }
+  - |
+    fn transition(f: F) { f.await; }
+  - |
+    fn transition() -> Instant { std::time::Instant::now() }
+  - |
+    fn transition() -> Instant { Instant::now() }
+  - |
+    fn transition() -> DateTime<Utc> { Utc::now() }
+  - |
+    fn transition() -> DateTime<Utc> { chrono::Utc::now() }
+  - |
+    fn transition() -> Uuid { Uuid::new_v4() }
+  - |
+    fn transition() -> Uuid { uuid::Uuid::now_v7() }
+  - |
+    fn transition() { tokio::time::sleep(WAIT); }
+  - |
+    use tokio::sync::Mutex;
+  - |
+    use std::sync::Mutex;
+  - |
+    fn transition() -> Option<String> { std::env::var("X").ok() }
+  - |
+    fn transition(seen: &HashMap<u32, u32>) {}
+  - |
+    fn transition() -> HashSet<u32> { HashSet::new() }
+  - |
+    extern crate std;
+  - |
+    fn transition() -> u32 { rand::random() }

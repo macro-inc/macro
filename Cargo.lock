@@ -624,6 +624,7 @@ dependencies = [
  "notification",
  "opentelemetry",
  "opentelemetry_sdk",
+ "proptest",
  "rand 0.9.4",
  "redis",
  "reqwest 0.13.4",
