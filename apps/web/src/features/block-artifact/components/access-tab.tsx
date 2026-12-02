@@ -1,5 +1,4 @@
 import { formatLocale, t } from '@app/lib/i18n';
-import { globalSplitManager } from '@app/signal/splitLayout';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import type { RefreshesResponse } from '@service-storage/generated/schemas/refreshesResponse';
@@ -108,6 +107,22 @@ function SharedReadRow(props: {
         </Switch>
       </div>
       <Show when={props.overview.callerIsOwner}>
+        <Show
+          when={
+            props.onOpenRoutine &&
+            (props.refresh.approved ?? props.refresh.declared)?.routineId
+          }
+        >
+          {(routineId) => (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => props.onOpenRoutine?.(routineId())}
+            >
+              {t('artifactAccess.openRoutine')}
+            </Button>
+          )}
+        </Show>
         <Show when={pending()}>
           <Button
             size="sm"
@@ -220,6 +235,7 @@ function RefreshRow(props: {
   refresh: RefreshResponse;
   overview: RefreshesResponse;
   onFailed: () => void;
+  onOpenRoutine?: (routineId: string) => void;
 }) {
   const actions = useRefreshActions(() => props.documentId);
   const revoke = async () => {
@@ -246,6 +262,22 @@ function RefreshRow(props: {
         </Show>
       </div>
       <Show when={props.overview.callerIsOwner}>
+        <Show
+          when={
+            props.onOpenRoutine &&
+            (props.refresh.approved ?? props.refresh.declared)?.routineId
+          }
+        >
+          {(routineId) => (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => props.onOpenRoutine?.(routineId())}
+            >
+              {t('artifactAccess.openRoutine')}
+            </Button>
+          )}
+        </Show>
         <Show when={pending()}>
           <Button
             size="sm"
@@ -359,7 +391,13 @@ function GallerySwitch(props: { documentId: string; sharesData: boolean }) {
  * viewer's own access, its own data, and the reads its owner shares through
  * it. It never lists the calls a page makes; Macro does not know them.
  */
-export function ArtifactAccessTab(props: { documentId: string }) {
+export function ArtifactAccessTab(props: {
+  documentId: string;
+  /** Open the artifact's own database, which stands behind its page. */
+  onOpenDatabase?: (databaseId: string) => void;
+  /** Open a routine the page runs; offered to the owner, whose it is. */
+  onOpenRoutine?: (routineId: string) => void;
+}) {
   const overview = useSharedReads(() => props.documentId);
   const refreshes = useRefreshes(() => props.documentId);
   const refreshData = () => (refreshes.isSuccess ? refreshes.data : undefined);
@@ -368,15 +406,10 @@ export function ArtifactAccessTab(props: { documentId: string }) {
   const [failed, setFailed] = createSignal(false);
 
   const data = () => (overview.isSuccess ? overview.data : undefined);
-  // Drive leaves an artifact's database out of its lists, so this is where
-  // its owner and viewers open it.
-  const ownDatabaseId = () =>
-    artifact.isSuccess ? artifact.data.databaseId : null;
-  const openOwnDatabase = (databaseId: string) =>
-    globalSplitManager()?.openWithSplit(
-      { type: 'database', id: databaseId },
-      { preferNewSplit: true, activate: true, referredFrom: null }
-    );
+  const ownDatabase = () =>
+    artifact.isSuccess ? artifact.data.current.declares.database : undefined;
+  const databaseId = () =>
+    artifact.isSuccess ? (artifact.data.databaseId ?? undefined) : undefined;
 
   return (
     <div class="flex flex-col gap-4 p-4 text-sm text-ink">
@@ -422,20 +455,29 @@ export function ArtifactAccessTab(props: { documentId: string }) {
       <section class="flex flex-col gap-1">
         <h3 class="text-xs text-ink-muted">{t('artifactAccess.ownData')}</h3>
         <Show
-          when={ownDatabaseId()}
+          when={databaseId()}
           fallback={
-            <p class="text-ink-muted">{t('artifactAccess.ownDataNone')}</p>
+            <p class="text-ink-muted">
+              {ownDatabase() ? null : t('artifactAccess.ownDataNone')}
+            </p>
           }
         >
-          {(databaseId) => (
-            <Button
-              variant="secondary"
-              size="sm"
-              class="self-start"
-              onClick={() => openOwnDatabase(databaseId())}
-            >
-              {t('artifactAccess.openOwnDatabase')}
-            </Button>
+          {(id) => (
+            <>
+              <p class="text-ink-muted">{t('artifactAccess.ownDataBody')}</p>
+              <Show when={props.onOpenDatabase}>
+                {(open) => (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    class="self-start"
+                    onClick={() => open()(id())}
+                  >
+                    {t('artifactAccess.openDatabase')}
+                  </Button>
+                )}
+              </Show>
+            </>
           )}
         </Show>
       </section>
@@ -529,6 +571,7 @@ export function ArtifactAccessTab(props: { documentId: string }) {
                     refresh={refresh}
                     overview={current()}
                     onFailed={() => setFailed(true)}
+                    onOpenRoutine={props.onOpenRoutine}
                   />
                 )}
               </Show>

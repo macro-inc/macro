@@ -18,7 +18,10 @@ export default {
     'A team gallery is shared within a team, and you’re not on one. To show this artifact to someone, share it with them.',
   galleryFailed: 'Couldn’t change the gallery listing.',
   ownDataNone: 'This artifact keeps no data of its own.',
-  openOwnDatabase: 'Open its database',
+  ownDataBody:
+    'Its rows live in a database that belongs to this artifact; routines that feed it write there.',
+  openDatabase: 'Open database',
+  openRoutine: 'Open routine',
   sharedDataHeading: 'Data this page shares',
   sharedDataOwnerBody:
     'Everyone who can open this page sees these rows, even if they can’t open the database they come from.',

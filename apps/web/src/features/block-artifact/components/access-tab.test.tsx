@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   team: null as { id: string } | null,
   listed: false,
   setListing: vi.fn(),
+  /** The artifact's own database, when it keeps one. */
+  databaseId: undefined as string | undefined,
 }));
 
 const settled = (data: () => unknown) => ({
@@ -37,7 +39,17 @@ vi.mock('../queries/refresh', () => ({
   }),
 }));
 vi.mock('../queries/artifact', () => ({
-  useArtifact: () => ({ isSuccess: false }),
+  useArtifact: () => ({
+    get isSuccess() {
+      return mocks.databaseId !== undefined;
+    },
+    get data() {
+      return {
+        databaseId: mocks.databaseId,
+        current: { declares: { database: mocks.databaseId } },
+      };
+    },
+  }),
 }));
 vi.mock('../queries/consent', () => ({
   useViewerConsent: () => ({
@@ -96,6 +108,7 @@ describe('ArtifactAccessTab', () => {
     mocks.refreshes = undefined;
     mocks.team = null;
     mocks.listed = false;
+    mocks.databaseId = undefined;
     mocks.setListing.mockClear();
   });
 
@@ -196,5 +209,39 @@ describe('ArtifactAccessTab', () => {
     expect(
       screen.queryByRole('switch', { name: 'List in your team’s gallery' })
     ).toBeNull();
+  });
+
+  it('opens the database the artifact keeps its data in', () => {
+    waiting(false);
+    mocks.databaseId = 'db-1';
+    const onOpenDatabase = vi.fn();
+    render(() => (
+      <ArtifactAccessTab
+        documentId={DOCUMENT}
+        onOpenDatabase={onOpenDatabase}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open database' }));
+
+    expect(onOpenDatabase).toHaveBeenCalledWith('db-1');
+  });
+
+  it('lets the owner, and only the owner, open a routine the page runs', () => {
+    waiting(true);
+    const onOpenRoutine = vi.fn();
+    const { unmount } = render(() => (
+      <ArtifactAccessTab documentId={DOCUMENT} onOpenRoutine={onOpenRoutine} />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open routine' }));
+    expect(onOpenRoutine).toHaveBeenCalledWith('routine-1');
+    unmount();
+
+    waiting(false);
+    render(() => (
+      <ArtifactAccessTab documentId={DOCUMENT} onOpenRoutine={onOpenRoutine} />
+    ));
+    expect(screen.queryByRole('button', { name: 'Open routine' })).toBeNull();
   });
 });
