@@ -37,6 +37,7 @@ use crate::{
     },
 };
 
+/// Coalesce a received batch, preserving hard deletes for agent sessions.
 fn drain_soup_patches(
     buffer: &mut Vec<Patch<Entity<'static>>>,
     count: usize,
