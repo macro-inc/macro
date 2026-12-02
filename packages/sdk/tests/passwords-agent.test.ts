@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { PasswordItem } from '../src/entities/passwords/item';
 import { Macro } from '../src/macro';
-import { MacroApiError, MacroError } from '../src/utils';
+import { MacroApiError } from '../src/utils';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -133,17 +133,19 @@ describe('agent vault credentials', () => {
     });
   });
 
-  test('a run-attributed item refuses wake-only routes without a request', async () => {
-    const { macro, sent } = macroAnswering(200, {});
+  test('a run-attributed item has no wake-only methods', () => {
+    const { macro } = macroAnswering(200, {});
     const team = macro.teams.byId(TEAM);
     const item = PasswordItem.byId(macro._client, team, { runId: RUN }, ITEM);
 
-    const refused = await item
-      .disclose({ kind: 'api', field: 'secret' })
-      .catch((error: unknown) => error);
+    // @ts-expect-error A run id attributes only credential fetches.
+    const refused = () => item.disclose({ kind: 'api', field: 'secret' });
+    const vault = macro.passwords.forAgent(team, { runId: RUN });
+    // @ts-expect-error The run-attributed vault has no search.
+    const search = () => vault.search();
 
-    expect(refused).toBeInstanceOf(MacroError);
-    expect(sent).toHaveLength(0);
+    expect(typeof refused).toBe('function');
+    expect(typeof search).toBe('function');
   });
 
   test('pins a use on create and reads it back from the hit', async () => {

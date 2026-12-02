@@ -13,7 +13,6 @@ import {
   PasswordItem,
   type SecretSelector,
   vaultHeaders,
-  wakeOf,
 } from './item';
 
 /**
@@ -32,13 +31,16 @@ export class PasswordNamespace {
    * attributed to the run id it minted at start: credential fetches only.
    */
   forAgent(team: Team, attribution: AgentRun): AgentRunVault;
-  forAgent(team: Team, attribution: AgentAttribution): AgentVault {
+  forAgent<Attribution extends AgentAttribution>(
+    team: Team,
+    attribution: Attribution,
+  ): AgentVault<Attribution> {
     return new AgentVault(this.client, team, attribution);
   }
 }
 
 /** A team's vault attributed to an agent process rather than a wake: it only fetches credentials. */
-export type AgentRunVault = Pick<AgentVault, 'team' | 'fetchCredential'>;
+export type AgentRunVault = AgentVault<AgentRun>;
 
 /**
  * One team's vault for one agent wake. Every call recomputes the agent's
@@ -46,16 +48,17 @@ export type AgentRunVault = Pick<AgentVault, 'team' | 'fetchCredential'>;
  *
  * @mcp-exclude Agent vault values must reach only the agent's secrets capability, never model context.
  */
-export class AgentVault {
+export class AgentVault<Attribution extends AgentAttribution = AgentWake> {
   constructor(
     private readonly client: MacroClient,
     /** The team that owns the vault. */
     readonly team: Team,
-    private readonly attribution: AgentAttribution,
+    private readonly attribution: Attribution,
   ) {}
 
   /** Items the agent may use or request, newest first, metadata only; `maxItems` caps the total. */
   search(
+    this: AgentVault<AgentWake>,
     query?: string,
     opts?: IterationOptions,
   ): AsyncGenerator<PasswordItem> {
@@ -64,7 +67,7 @@ export class AgentVault {
         const page = unwrap(
           await this.client.storage.passwordsAgentSearch({
             path: { team: this.team.id },
-            headers: { 'X-Macro-Agent-Session-Id': wakeOf(this.attribution) },
+            headers: { 'X-Macro-Agent-Session-Id': this.attribution.wake },
             query: { q: query ?? null, cursor: cursor ?? null },
           }),
         );
@@ -82,18 +85,21 @@ export class AgentVault {
    * Create a login or API item owned by the team and usable by this agent at
    * once. A retry with the same `operationId` returns the same item.
    */
-  async create(opts: {
-    name: string;
-    url?: string;
-    secret: PasswordAgentCreateSecret;
-    /**
-     * Pins where and how the item may be used as a credential, so the
-     * agent's runtime can use it at once. Agents can't change a pin later.
-     */
-    use?: CredentialUse;
-    /** UUIDv7 stable across retries; generated when omitted. */
-    operationId?: string;
-  }): Promise<PasswordItem> {
+  async create(
+    this: AgentVault<AgentWake>,
+    opts: {
+      name: string;
+      url?: string;
+      secret: PasswordAgentCreateSecret;
+      /**
+       * Pins where and how the item may be used as a credential, so the
+       * agent's runtime can use it at once. Agents can't change a pin later.
+       */
+      use?: CredentialUse;
+      /** UUIDv7 stable across retries; generated when omitted. */
+      operationId?: string;
+    },
+  ): Promise<PasswordItem> {
     const result = unwrap(
       await this.client.storage.passwordsAgentCreate({
         path: { team: this.team.id },
@@ -126,7 +132,7 @@ export class AgentVault {
    * `credential_use_required`. Each fetch is audited and rate limited.
    */
   async fetchCredential(
-    item: PasswordItem,
+    item: PasswordItem<AgentAttribution>,
     field: SecretSelector,
     use?: CredentialUse,
   ): Promise<FetchedCredential> {

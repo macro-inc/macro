@@ -2,6 +2,7 @@ import { v7 as uuidv7 } from 'uuid';
 import type {
   PasswordAgentAccessRequestState,
   PasswordAgentCredential,
+  PasswordAgentErrorCode,
   PasswordAgentItemAccess,
   PasswordAgentSearchHit,
   PasswordAgentSecretPatch,
@@ -10,7 +11,7 @@ import type {
   PasswordItemKind,
   PasswordPermission,
 } from '../../../generated/storage/types.gen';
-import { MacroError, unwrap } from '../../utils';
+import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Team } from '../teams/team';
 
@@ -43,6 +44,12 @@ export type AgentAttribution = AgentWake | AgentRun;
  * Pinned once per item; an agent cannot change it.
  */
 export type CredentialUse = PasswordCredentialUse;
+
+/** Why the vault refused an agent call: the error body's `code`. */
+export type VaultRefusalCode = PasswordAgentErrorCode;
+
+/** An item's stored kind; agents use only `login` and `api`. */
+export type VaultItemKind = PasswordItemKind;
 
 /** A credential value for the agent runtime's in-memory cache; never for model context, logs or disk. */
 export type FetchedCredential = PasswordAgentCredential;
@@ -89,21 +96,13 @@ export interface AgentAccessRequest {
   updatedAt?: string;
 }
 
-/** The wake of an attribution, for the routes only a wake can attribute. */
-export function wakeOf(attribution: AgentAttribution): string {
-  if ('wake' in attribution) return attribution.wake;
-  throw new MacroError(
-    'this vault call needs a wake: a run id attributes only credential fetches',
-  );
-}
-
 /** The wire headers of every agent vault call; mutations also carry the CSRF header. */
-export function vaultHeaders(attribution: AgentAttribution): {
+export function vaultHeaders(attribution: AgentWake): {
   'X-Macro-Agent-Session-Id': string;
   'X-Macro-Passwords': string;
 } {
   return {
-    'X-Macro-Agent-Session-Id': wakeOf(attribution),
+    'X-Macro-Agent-Session-Id': attribution.wake,
     'X-Macro-Passwords': '1',
   };
 }
@@ -137,37 +136,38 @@ export function credentialHeaders(attribution: AgentAttribution): {
  *
  * @mcp-exclude Agent vault values must reach only the agent's secrets capability, never model context.
  */
-export class PasswordItem {
+export class PasswordItem<Attribution extends AgentAttribution = AgentWake> {
   private constructor(
     private readonly client: MacroClient,
     /** The team that owns the item. */
     readonly team: Team,
-    private readonly attribution: AgentAttribution,
+    private readonly attribution: Attribution,
     /** The item's id. */
     readonly id: string,
     private hit?: PasswordAgentSearchHit,
   ) {}
 
   /** A handle to an item from a search hit or write result. */
-  static fromHit(
+  static fromHit<Attribution extends AgentAttribution>(
     client: MacroClient,
     team: Team,
-    attribution: AgentAttribution,
+    attribution: Attribution,
     hit: PasswordAgentSearchHit,
-  ): PasswordItem {
+  ): PasswordItem<Attribution> {
     return new PasswordItem(client, team, attribution, hit.id, hit);
   }
 
   /**
    * A handle to an item by id, without metadata until a write returns it. A
-   * handle attributed to a run can only be given to `fetchCredential`.
+   * handle attributed to a run has no wake-only method: it can only be given
+   * to `fetchCredential`.
    */
-  static byId(
+  static byId<Attribution extends AgentAttribution>(
     client: MacroClient,
     team: Team,
-    attribution: AgentAttribution,
+    attribution: Attribution,
     id: string,
-  ): PasswordItem {
+  ): PasswordItem<Attribution> {
     return new PasswordItem(client, team, attribution, id);
   }
 
@@ -212,6 +212,7 @@ export class PasswordItem {
 
   /** Disclose one field for copying. Values never belong in model context. */
   async disclose(
+    this: PasswordItem<AgentWake>,
     selector: SecretSelector,
     opts?: {
       /** Fail with `version_conflict` unless this is the committed version. */
@@ -232,7 +233,9 @@ export class PasswordItem {
   }
 
   /** The current verification code of a login or verification-code item. */
-  async verificationCode(): Promise<VerificationCode> {
+  async verificationCode(
+    this: PasswordItem<AgentWake>,
+  ): Promise<VerificationCode> {
     return unwrap(
       await this.client.storage.passwordsAgentTotpCode({
         path: this.path(),
@@ -247,21 +250,24 @@ export class PasswordItem {
    * Notes and custom fields are kept exactly. A retry with the same
    * `operationId` returns the accepted result.
    */
-  async update(opts: {
-    expectedVersion: number;
-    secret?: PasswordAgentSecretPatch;
-    name?: string;
-    /** `null` clears the URL. */
-    url?: string | null;
-    /**
-     * Pins where and how the item may be used as a credential. Refused with
-     * `forbidden` when the item is pinned to a different use; the same use is
-     * a no-op.
-     */
-    use?: CredentialUse;
-    /** UUIDv7 stable across retries of this update; generated when omitted. */
-    operationId?: string;
-  }): Promise<PasswordItem> {
+  async update(
+    this: PasswordItem<AgentWake>,
+    opts: {
+      expectedVersion: number;
+      secret?: PasswordAgentSecretPatch;
+      name?: string;
+      /** `null` clears the URL. */
+      url?: string | null;
+      /**
+       * Pins where and how the item may be used as a credential. Refused with
+       * `forbidden` when the item is pinned to a different use; the same use is
+       * a no-op.
+       */
+      use?: CredentialUse;
+      /** UUIDv7 stable across retries of this update; generated when omitted. */
+      operationId?: string;
+    },
+  ): Promise<PasswordItem> {
     const metadata =
       opts.name === undefined && opts.url === undefined
         ? null
@@ -284,12 +290,15 @@ export class PasswordItem {
   }
 
   /** Enroll a base32 verification-code seed on a login item this agent created. */
-  async setVerificationSeed(opts: {
-    seed: string;
-    expectedVersion: number;
-    /** UUIDv7 naming this enrollment, stable across retries; generated when omitted. */
-    operationId?: string;
-  }): Promise<void> {
+  async setVerificationSeed(
+    this: PasswordItem<AgentWake>,
+    opts: {
+      seed: string;
+      expectedVersion: number;
+      /** UUIDv7 naming this enrollment, stable across retries; generated when omitted. */
+      operationId?: string;
+    },
+  ): Promise<void> {
     unwrap(
       await this.client.storage.passwordsAgentSetTotp({
         path: this.path(),
@@ -305,6 +314,7 @@ export class PasswordItem {
 
   /** Ask the item's managers for access; deduplicated while pending. */
   async requestAccess(
+    this: PasswordItem<AgentWake>,
     permission: PasswordPermission,
   ): Promise<AgentAccessRequest> {
     return toRequest(
@@ -319,12 +329,14 @@ export class PasswordItem {
   }
 
   /** This agent's own request state for the item. */
-  async accessRequest(): Promise<AgentAccessRequest> {
+  async accessRequest(
+    this: PasswordItem<AgentWake>,
+  ): Promise<AgentAccessRequest> {
     return toRequest(
       unwrap(
         await this.client.storage.passwordsAgentMyRequest({
           path: this.path(),
-          headers: { 'X-Macro-Agent-Session-Id': wakeOf(this.attribution) },
+          headers: { 'X-Macro-Agent-Session-Id': this.attribution.wake },
         }),
       ),
     );

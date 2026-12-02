@@ -656,6 +656,8 @@ export type {
   DisclosedSecret,
   FetchedCredential,
   SecretSelector,
+  VaultItemKind,
+  VaultRefusalCode,
   VerificationCode,
 } from './entities/passwords/item';
 export { PasswordItem } from './entities/passwords/item';
