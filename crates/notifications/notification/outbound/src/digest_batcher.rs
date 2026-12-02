@@ -46,7 +46,7 @@ impl RedisDigestBatcher {
     }
 
     /// Create a new [RedisDigestBatcher] with a key prefix for namespace isolation.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "redis-tests"))]
     pub(crate) fn with_key_prefix(conn: MultiplexedConnection, prefix: impl Into<String>) -> Self {
         Self {
             conn,
