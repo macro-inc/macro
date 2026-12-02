@@ -72,6 +72,10 @@ vi.mock('@entity', () => ({
   MaybeEntityRow: (props: { children: JSX.Element }) => props.children,
 }));
 vi.mock('@entity/utils/filter', () => ({ unreadFilterFn: unreadFilter }));
+// A PR's preview card is fetched only while it is open; no test opens one.
+vi.mock('@queries/storage/pr-mention', () => ({
+  usePullRequestByGithubKeyQuery: () => ({ isSuccess: false }),
+}));
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({ mutedEntities: () => [] }),
 }));
@@ -261,7 +265,7 @@ describe('mixed Agents sidebar', () => {
       await screen.findByRole('button', { name: /Old spike/ })
     ).toBeTruthy();
     const chat = screen.getByRole('button', { name: /Plan launch/ });
-    expect(chat.getAttribute('data-kind')).toBe('chat');
+    expect(chat.closest('[data-kind]')?.getAttribute('data-kind')).toBe('chat');
     expect(chat.getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('button', { name: /Fix build/ })).toBeTruthy();
     fireEvent.click(chat);
@@ -589,9 +593,7 @@ describe('Open PRs sidebar section', () => {
         .map((row) => row.getAttribute('aria-label'))
     ).toEqual(['Add tests', 'Fix build']);
     expect(
-      within(section).getByRole('link', {
-        name: 'Open pull request #42, Open on GitHub',
-      })
+      within(section).getByLabelText('Open pull request #42')
     ).toBeTruthy();
     expect(
       section.querySelectorAll('.session-status-glyph[data-state="working"]')
@@ -716,33 +718,36 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     return { open, view, setEntity };
   }
 
+  const leading = (view: ReturnType<typeof setup>['view']) =>
+    view.container.querySelector(
+      '[data-agent-session-row] [data-view-sidebar-icon]'
+    );
+  // The status glyph while a session is busy, `mark` once it is done.
   const glyph = (view: ReturnType<typeof setup>['view']) =>
-    view.container
-      .querySelector('[data-agent-session-row] [data-view-sidebar-icon]')
-      ?.querySelector('.session-status-glyph')
-      ?.getAttribute('data-state');
+    leading(view)?.querySelector('[data-agent-session-mark]')
+      ? 'mark'
+      : leading(view)
+          ?.querySelector('.session-status-glyph')
+          ?.getAttribute('data-state');
 
   it('keeps a coding session to one line with its PR as a link that does not take over navigation', () => {
     const { open, view, setEntity } = setup();
     const session = screen.getByRole('button', { name: 'Fix build' });
     expect(screen.queryByText('macro-inc/macro · fix/build')).toBeNull();
-    expect(view.container.querySelector('[data-agent-code-link]')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Branch details' })).toBeTruthy();
     expect(screen.queryByRole('link')).toBeNull();
     setEntity({
       ...conversation,
       pullRequestUrl: 'https://github.com/macro-inc/macro/pull/42',
       pullRequestState: 'open',
     });
-    const pr = screen.getByRole('link', {
-      name: 'Open pull request #42, Open on GitHub',
-    });
+    const pr = screen.getByLabelText('Open pull request #42');
     expect(pr.getAttribute('href')).toBe(
       'https://github.com/macro-inc/macro/pull/42'
     );
-    expect(pr.closest('button')).toBeNull();
+    expect(pr.closest('[data-agent-session-row] > button')).toBeNull();
     expect(view.container.querySelector('[data-kind="code"]')).toBeTruthy();
     expect(screen.queryByText('#42')).toBeNull();
-    fireEvent.mouseDown(pr, { button: 0, detail: 1 });
     fireEvent.click(pr);
     expect(open).not.toHaveBeenCalled();
     fireEvent.click(session, { shiftKey: true });
@@ -752,16 +757,6 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
         ? open.mock.calls[0][0].shiftKey
         : open.mock.calls[0][1];
     expect(newSplit).toBe(true);
-    setEntity({
-      ...conversation,
-      pullRequestUrl: 'https://github.com/macro-inc/macro/pull/42',
-      pullRequestState: 'merged',
-    });
-    expect(
-      screen.getByRole('link', {
-        name: 'Open pull request #42, Merged on GitHub',
-      })
-    ).toBeTruthy();
   });
 
   it('keeps non-coding agents free of coding metadata', () => {
@@ -774,7 +769,7 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     fireEvent.click(screen.getByRole('button', { name: 'Fix build' }));
     expect(open).toHaveBeenCalledOnce();
     expect(view.container.querySelector('[data-kind="chat"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-agent-code-link]')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Branch details' })).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
   });
 
@@ -788,9 +783,10 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     expect(glyph(view)).toBe('working');
   });
 
-  it('shows the session status with the leading glyph', () => {
+  it('leads with the status while busy and the agent mark once done, with unread trailing', () => {
     const { view, setEntity } = setup();
-    expect(glyph(view)).toBe('idle');
+    const unreadDot = () => screen.queryByLabelText('Unread');
+    expect(glyph(view)).toBe('mark');
     setEntity({ ...conversation, turnState: 'running' });
     expect(
       screen
@@ -809,21 +805,22 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     expect(glyph(view)).toBe('failed');
     unreadFilter.mockReturnValue(true);
     setEntity({ ...conversation, turnState: 'idle' });
-    expect(glyph(view)).toBe('unread');
+    expect(glyph(view)).toBe('mark');
+    expect(unreadDot()?.closest('[data-view-sidebar-icon]')).toBeNull();
     unreadFilter.mockReturnValue(false);
     setEntity({ ...conversation, turnState: 'idle' });
-    expect(glyph(view)).toBe('idle');
+    expect(glyph(view)).toBe('mark');
+    expect(unreadDot()).toBeNull();
   });
 
   it('does not claim an unsynced PR is open', () => {
-    const { setEntity } = setup();
+    const { view, setEntity } = setup();
     setEntity({
       ...conversation,
       pullRequestUrl: 'https://github.com/macro-inc/macro/pull/42',
     });
-    expect(
-      screen.getByRole('link', { name: 'Open pull request #42 on GitHub' })
-    ).toBeTruthy();
+    expect(screen.getByLabelText('Open pull request #42')).toBeTruthy();
+    expect(view.container.querySelector('.text-success')).toBeNull();
   });
 
   it('shows no code glyph without branch or PR metadata', () => {
@@ -834,7 +831,7 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
       workingBranch: undefined,
     });
     expect(screen.queryByText('main')).toBeNull();
-    expect(view.container.querySelector('[data-agent-code-link]')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Branch details' })).toBeNull();
     expect(view.container.querySelector('[data-kind="code"]')).toBeTruthy();
   });
 
@@ -847,11 +844,7 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
       pullRequestState: 'merged',
     });
     openWithSplit.mockClear();
-    fireEvent.click(
-      screen.getByRole('link', {
-        name: 'Open pull request #42, Merged on GitHub',
-      })
-    );
+    fireEvent.click(screen.getByLabelText('Open pull request #42'));
     expect(open).not.toHaveBeenCalled();
     expect(openExternalUrl).toHaveBeenLastCalledWith(
       'https://github.com/macro-inc/macro/pull/42'

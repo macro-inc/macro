@@ -16,6 +16,7 @@ import { MaybeSoupEntityActionDrawerManager } from '@app/features/soup';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { ModelIcon } from '@core/component/AI/component/ProviderIcon';
 import { enableAgentUpdates } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -51,6 +52,7 @@ import { AGENTS_TOUR } from '../tour';
 import { AgentSessionListItem } from '../views/AgentSessionListItem';
 import { ConversationContextMenu } from '../views/shared/conversation-context-menu/conversation-context-menu';
 import { AgentSessionListSkeleton } from './AgentSessionListSkeleton';
+import { AgentSessionRow } from './AgentSessionRow';
 import {
   ConversationListControls,
   type ConversationListControlsProps,
@@ -110,22 +112,28 @@ function Row(props: {
     <Show
       when={props.conversation.type === 'agent_session' && props.conversation}
       fallback={
-        <ViewSidebar.Item
-          id={props.id}
-          active={props.active}
+        // A legacy chat lines up with the sessions beside it, its model's
+        // logo in the leading slot.
+        <AgentSessionRow
+          id={props.conversation.id}
+          domId={props.id}
           title={title()}
-          data-kind="chat"
-          onClick={props.onOpen}
-          class={cn(
-            'pl-3',
-            props.focused && !props.active && 'not-touch:bg-hover text-ink'
-          )}
-        >
-          <span class="min-w-0 flex-1 truncate">{title()}</span>
-          <span class="shrink-0 text-xs text-ink-extra-muted tabular-nums">
-            {compactAge(conversationTimestamp(props.conversation))}
-          </span>
-        </ViewSidebar.Item>
+          kind="chat"
+          state="dormant"
+          active={props.active}
+          focused={props.focused}
+          leading={
+            <ModelIcon
+              model={
+                props.conversation.type === 'chat'
+                  ? props.conversation.model
+                  : undefined
+              }
+            />
+          }
+          timestamp={compactAge(conversationTimestamp(props.conversation))}
+          onOpen={props.onOpen}
+        />
       }
     >
       {(session) => (

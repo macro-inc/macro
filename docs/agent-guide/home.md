@@ -159,11 +159,14 @@ task/snippet/skill variants, hashes for channels, read/unread envelopes or
 calendar invites for email, status glyphs for agents, folders for folders, the
 project stack for task projects, and alarms for reminders. Pull requests retain open, merged, and closed status glyphs and
 colors; unknown foreign sources use the generic file icon.
-Agent-session rows are one line, like the Agents list's: the left slot is the
-session's status glyph (working dots, the waiting-on-you ring, failed, an unread
-dot, or an idle ring), and a coding session ends with its PR glyph, a link to
-GitHub in the PR's status color, or its branch glyph. The age shows on hover.
-No activity or repository line is added under the title.
+Agent-session rows are one line, like the Agents list's. While a session works,
+waits on you or has failed, the left slot is its status glyph (working dots, the
+waiting-on-you ring, the five-dot ×); once it is done, it is the logo of the
+agent that ran it (Claude, Codex, Cursor, or Macro's own), and unread is the
+trailing accent dot other Home rows use. A coding session ends with its PR glyph,
+a link to GitHub in the PR's status color, or its branch glyph; hovering either
+opens the PR or branch preview card. The age shows on hover. No activity or
+repository line is added under the title.
 A session a person starts is their own work from the moment its row commits,
 before its sandbox boots: Home lists it on every signed-in device within a
 couple of seconds of sending, without waiting for the first reply. Sessions

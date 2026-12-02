@@ -57,7 +57,6 @@ import {
 import { ComposerGreeting } from '@core/component/ComposerGreeting';
 import { enableAgentUpdates } from '@core/constant/featureFlags';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import type { AgentSessionEntity } from '@entity';
@@ -101,6 +100,7 @@ import {
   NewChatPage,
   type StartConversation,
 } from './NewChatPage';
+import { copyBranchName } from './shared/conversation-code-link/copy-branch-name';
 
 type SelectedConversation = {
   conversation: AgentConversationTarget;
@@ -527,12 +527,7 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
       }
     },
     openBranch: openExternalUrl,
-    copyBranch: async (branch) => {
-      const copied = await writeClipboardData({ 'text/plain': branch });
-      if (!copied)
-        toast.failure(t('entityActions.toastCopyFailed', { count: 1 }));
-      return copied;
-    },
+    copyBranch: copyBranchName,
     unarchive: (id) =>
       Telemetry.span('agents.unarchive', async (span) => {
         span.setAttr('session.id', id);

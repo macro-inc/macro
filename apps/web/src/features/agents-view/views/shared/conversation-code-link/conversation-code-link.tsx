@@ -17,7 +17,10 @@ import type { SessionCodeDetails } from '../../../core/session-code-details';
 
 export function ConversationCodeLink(props: {
   details: SessionCodeDetails;
-  actions: ConversationActions;
+  actions: Pick<
+    ConversationActions,
+    'openPullRequest' | 'openBranch' | 'copyBranch'
+  >;
   onPreviewChange?: (open: boolean) => void;
   onOpenRow?: (event: MouseEvent) => void;
 }) {
