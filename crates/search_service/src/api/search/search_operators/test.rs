@@ -176,7 +176,10 @@ fn types_repeated_without_or_are_alternatives() {
 /// joined an earlier group: between two names it joins nothing.
 #[test]
 fn or_reads_its_neighbours_as_typed() {
-    let read = read_search_operators(terms("type:task tag:a type:doc OR tag:b budget"), Kinds::ALL);
+    let read = read_search_operators(
+        terms("type:task tag:a type:doc OR tag:b budget"),
+        Kinds::ALL,
+    );
     let tags: Vec<usize> = read
         .groups
         .iter()
@@ -186,7 +189,10 @@ fn or_reads_its_neighbours_as_typed() {
     assert_eq!(tags, [1, 1]);
     assert_eq!(read.terms, ["budget"]);
 
-    let read = read_search_operators(terms("type:task tag:a type:doc OR type:email budget"), Kinds::ALL);
+    let read = read_search_operators(
+        terms("type:task tag:a type:doc OR type:email budget"),
+        Kinds::ALL,
+    );
     let types: Vec<usize> = read
         .groups
         .iter()

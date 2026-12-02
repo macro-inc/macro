@@ -899,6 +899,31 @@ export type SearchQueryParts = {
   bound: SearchOperators;
 };
 
+/**
+ * Whether the service lists the events an organizer (`from:` or `author:`)
+ * organized with no word: only while nothing else left to search needs one,
+ * mail and a listed sender's messages and calls aside.
+ */
+function listsOrganizerEvents(
+  read: SearchOperators,
+  indexes: readonly SearchIndexId[],
+  listsSender: boolean
+): boolean {
+  const namesOrganizer = read.groups.some(
+    (group) => group.name === 'from' || group.name === 'author'
+  );
+  return (
+    namesOrganizer &&
+    indexes.includes('calendar') &&
+    indexes.every(
+      (index) =>
+        index === 'calendar' ||
+        index === 'email' ||
+        (listsSender && (index === 'channels' || index === 'calls'))
+    )
+  );
+}
+
 /** A token where it sits in the query, with the term it reads as. */
 type QueryToken = { token: string; term: string; start: number; end: number };
 
@@ -1184,21 +1209,9 @@ export function searchQueryParts(
   // words or not.
   const listsSender =
     namesSender && (indexes.includes('channels') || indexes.includes('calls'));
-  // It lists the events an organizer (`from:` or `author:`) organized too,
-  // unless something else left to search needs a word.
-  const namesOrganizer = read.groups.some(
-    (group) => group.name === 'from' || group.name === 'author'
-  );
-  const listsOrganizer =
-    namesOrganizer &&
-    indexes.includes('calendar') &&
-    indexes.every(
-      (index) =>
-        index === 'calendar' ||
-        index === 'email' ||
-        (listsSender && (index === 'channels' || index === 'calls'))
-    );
-  const senderAlone = read.terms.length === 0 && (listsSender || listsOrganizer);
+  const listsOrganizer = listsOrganizerEvents(read, indexes, listsSender);
+  const senderAlone =
+    read.terms.length === 0 && (listsSender || listsOrganizer);
   const searchesEmailAlone =
     (searchesEmail && words.length < read.terms.length) ||
     (indexes.length === 1 && indexes[0] === 'email');
