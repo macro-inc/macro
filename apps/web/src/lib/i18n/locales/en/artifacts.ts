@@ -42,6 +42,10 @@ export default {
   embedLoadMore: 'Show more',
   embedOpen: 'Open {{name}}',
   embedShowLive: 'Show live page',
+  chatExpand: 'Open beside the conversation',
+  chatOpen: 'Open',
+  chatHide: 'Hide page',
+  chatShow: 'Show page',
   properties: 'Properties',
   propertiesTitle: 'Properties of {{name}}',
   propertiesDescription:
