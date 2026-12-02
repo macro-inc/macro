@@ -5,7 +5,9 @@
 use std::time::Duration;
 
 use agent_mailbox::domain::models::MessageList;
-use agent_mailbox::wire::AgentMailboxResponse;
+use agent_mailbox::wire::{
+    AgentMailboxErrorBody, AgentMailboxErrorCode, ExistingAgentMailboxResponse,
+};
 use macro_authorization::INTERNAL_API_KEY_HEADER;
 use macro_service_urls::EmailServiceUrl;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -114,6 +116,20 @@ impl EmailServiceAgentMailboxes {
         Ok(response)
     }
 
+    /// The typed refusal of a failed read, or an error when the answer
+    /// carries none: a bare `404` from a route that isn't deployed is an
+    /// outage, never "no mailbox" or "no such message".
+    async fn refusal(response: reqwest::Response) -> Result<AgentMailboxErrorCode, Report> {
+        let status = response.status();
+        let refused: AgentMailboxErrorBody = response
+            .json()
+            .await
+            .map_err(reqwest::Error::without_url)
+            .context("email_service refused an agent mailbox read without a reason")
+            .attach(format!("status: {status}"))?;
+        Ok(refused.code)
+    }
+
     /// Read a JSON body, keeping the URL out of the error.
     async fn json<Body: serde::de::DeserializeOwned>(
         response: reqwest::Response,
@@ -166,19 +182,13 @@ impl AgentMailboxReader for EmailServiceAgentMailboxes {
             .read(agent, "", &[])
             .await
             .map_err(TeamAgentError::MailUnavailable)?;
-        // 404: the agent hasn't used email yet, and reading never makes a
-        // mailbox.
-        if response.status() == reqwest::StatusCode::NOT_FOUND {
-            return Ok(TeamAgentMailbox {
-                address: None,
-                notice: None,
-            });
-        }
-        let mailbox: AgentMailboxResponse = Self::json(response)
+        // A null address is the agent having no mailbox yet; reading never
+        // makes one.
+        let mailbox: ExistingAgentMailboxResponse = Self::json(response)
             .await
             .map_err(TeamAgentError::MailUnavailable)?;
         Ok(TeamAgentMailbox {
-            address: Some(mailbox.address),
+            address: mailbox.address,
             notice: mailbox.notice,
         })
     }
@@ -205,9 +215,17 @@ impl AgentMailboxReader for EmailServiceAgentMailboxes {
             .read(agent, "/messages", &query)
             .await
             .map_err(TeamAgentError::MailUnavailable)?;
-        // The host refuses a bad limit or cursor with a 400.
-        if response.status() == reqwest::StatusCode::BAD_REQUEST {
-            return Err(TeamAgentError::InvalidMailPage);
+        if !response.status().is_success() {
+            let code = Self::refusal(response)
+                .await
+                .map_err(TeamAgentError::MailUnavailable)?;
+            // The host refuses a bad limit or cursor as `invalid`.
+            return Err(match code {
+                AgentMailboxErrorCode::Invalid => TeamAgentError::InvalidMailPage,
+                other => TeamAgentError::MailUnavailable(rootcause::report!(
+                    "email_service refused an agent mailbox read: {other}"
+                )),
+            });
         }
         let list: MessageList = Self::json(response)
             .await
@@ -234,13 +252,19 @@ impl AgentMailboxReader for EmailServiceAgentMailboxes {
             .read(agent, &path, &[])
             .await
             .map_err(TeamAgentError::MailUnavailable)?;
-        // 404: not in the agent's mailbox, or it has none. 400: not an id
-        // the provider would issue, so in no mailbox either.
-        if matches!(
-            response.status(),
-            reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::BAD_REQUEST
-        ) {
-            return Ok(None);
+        if !response.status().is_success() {
+            let code = Self::refusal(response)
+                .await
+                .map_err(TeamAgentError::MailUnavailable)?;
+            // `not_found`: not in the agent's mailbox, or it has none.
+            // `invalid`: not an id the provider would issue, so in no
+            // mailbox either.
+            return match code {
+                AgentMailboxErrorCode::NotFound | AgentMailboxErrorCode::Invalid => Ok(None),
+                other => Err(TeamAgentError::MailUnavailable(rootcause::report!(
+                    "email_service refused an agent mailbox read: {other}"
+                ))),
+            };
         }
         let message = Self::json(response)
             .await

@@ -355,7 +355,7 @@ async fn the_read_only_views_admit_only_internal_callers() {
 }
 
 #[tokio::test]
-async fn an_agent_without_a_mailbox_reads_as_not_found_and_an_empty_page() {
+async fn an_agent_without_a_mailbox_reads_as_a_null_address_and_an_empty_page() {
     let service = Arc::new(Recording::default());
     let agent = urlencoding::encode(AGENT).into_owned();
     let get = |path: String| {
@@ -378,10 +378,13 @@ async fn an_agent_without_a_mailbox_reads_as_not_found_and_an_empty_page() {
         .await
         .unwrap();
 
-    assert_eq!(mailbox.status(), StatusCode::NOT_FOUND);
+    // "No mailbox yet" is a typed answer, so a missing route can't pass for it.
+    assert_eq!(mailbox.status(), StatusCode::OK);
+    assert_eq!(json_body(mailbox).await["address"], serde_json::Value::Null);
     assert_eq!(messages.status(), StatusCode::OK);
     assert_eq!(json_body(messages).await["messages"], serde_json::json!([]));
     assert_eq!(message.status(), StatusCode::NOT_FOUND);
+    assert_eq!(json_body(message).await["code"], "not_found");
     assert_eq!(
         service.calls(),
         vec![

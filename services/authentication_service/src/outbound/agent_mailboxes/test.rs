@@ -48,12 +48,27 @@ async fn any_other_answer_is_an_error() {
 async fn an_agent_without_a_mailbox_reads_as_no_address_and_no_message() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
+        .and(path(
+            "/internal/agent-mailboxes/user/macro%7Cada-1%40agents.macro.invalid",
+        ))
+        .and(header(INTERNAL_API_KEY_HEADER, "internal-key"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "address": null,
+            "notice": null,
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/internal/agent-mailboxes/user/macro%7Cada-1%40agents.macro.invalid/messages/msg-1",
+        ))
         .and(header(INTERNAL_API_KEY_HEADER, "internal-key"))
         .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!({
             "code": "not_found",
             "message": "not found",
         })))
-        .expect(2)
+        .expect(1)
         .mount(&server)
         .await;
     let mailboxes = mailboxes(&server).await;
@@ -65,6 +80,29 @@ async fn an_agent_without_a_mailbox_reads_as_no_address_and_no_message() {
 
     assert_eq!(mailbox.address, None);
     assert_eq!(message, None);
+}
+
+/// A route that isn't deployed answers a bare 404, which must never read as
+/// "no mailbox" or "no such message".
+#[tokio::test]
+async fn a_bare_404_is_an_outage_not_an_empty_mailbox() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(3)
+        .mount(&server)
+        .await;
+    let mailboxes = mailboxes(&server).await;
+
+    let mailbox = AgentMailboxReader::mailbox(&mailboxes, &ada()).await;
+    let page = mailboxes
+        .messages(&ada(), &MailPageRequest::default())
+        .await;
+    let message = mailboxes.message(&ada(), "msg-1").await;
+
+    assert!(matches!(mailbox, Err(TeamAgentError::MailUnavailable(_))));
+    assert!(matches!(page, Err(TeamAgentError::MailUnavailable(_))));
+    assert!(matches!(message, Err(TeamAgentError::MailUnavailable(_))));
 }
 
 #[tokio::test]

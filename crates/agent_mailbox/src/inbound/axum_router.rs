@@ -33,8 +33,8 @@ use crate::domain::models::{
 };
 use crate::domain::service::AgentMailboxUseCases;
 use crate::wire::{
-    AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse, ReplyAgentMessageRequest,
-    SendAgentMessageRequest,
+    AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse,
+    ExistingAgentMailboxResponse, ReplyAgentMessageRequest, SendAgentMessageRequest,
 };
 
 /// Router state.
@@ -398,8 +398,7 @@ pub async fn release<Service: AgentMailboxUseCases, Auth: MacroAuthorizationServ
     operation_id = "get_existing_agent_mailbox",
     params(("user_id" = String, Path)),
     responses(
-        (status = 200, body = AgentMailboxResponse),
-        (status = 404, body = AgentMailboxErrorBody, description = "The agent has no mailbox yet"),
+        (status = 200, body = ExistingAgentMailboxResponse, description = "`address` is null while the agent has no mailbox"),
     )
 )]
 #[tracing::instrument(err, skip_all)]
@@ -410,13 +409,9 @@ pub async fn get_existing_mailbox<
     _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
     State(state): State<AgentMailboxRouterState<Service, Auth>>,
     Path(user_id): Path<String>,
-) -> Result<Json<AgentMailboxResponse>, AgentMailboxHttpError> {
+) -> Result<Json<ExistingAgentMailboxResponse>, AgentMailboxHttpError> {
     let agent = agent_path(&user_id)?;
-    let address = state
-        .service
-        .existing_address(&agent)
-        .await?
-        .ok_or(AgentMailboxError::NotFound)?;
+    let address = state.service.existing_address(&agent).await?;
     Ok(Json(address.into()))
 }
 
