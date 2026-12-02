@@ -25,6 +25,7 @@ import {
   type NewTaskProperty,
   type TaskPropertyDefinition,
   taskCreateId,
+  withDefaultStatus,
 } from '@queries/task-create';
 import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
 import type { PropertyDefinitionDetailResponse } from '@service-properties/generated/schemas/propertyDefinitionDetailResponse';
@@ -140,7 +141,8 @@ function taskPropertyDefinition(
 
 /**
  * What a create sends for these values, as a string: two sends that would send
- * the same create give the same string, whatever empty values the draft held.
+ * the same create give the same string, whatever empty values the draft held,
+ * whether Not started was chosen or defaulted, and in whatever order.
  */
 export function taskCreatePayload(
   title: string,
@@ -148,9 +150,9 @@ export function taskCreatePayload(
   properties: Array<[string, PropertyApiValues]>,
   definitions: Map<string, TaskDefinition>
 ): string {
-  const sent = newTaskProperties(properties, definitions).map(
-    ({ definitionId, input }) => [definitionId, input]
-  );
+  const sent = withDefaultStatus(newTaskProperties(properties, definitions))
+    .map(({ definitionId, input }) => [definitionId, input] as const)
+    .sort(([a], [b]) => a.localeCompare(b));
   return JSON.stringify([title, content, sent]);
 }
 

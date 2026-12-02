@@ -1,7 +1,8 @@
 import { initialTaskPinDefinitionIds } from '@app/features/task-composer/property-defaults';
 import { captureTaskTemplate } from '@app/features/task-templates/core/template';
-import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { usePropertySelection } from '@property/hooks/usePropertySelection';
+import type { PropertyApiValues } from '@property/types';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { err, ok } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
@@ -15,7 +16,10 @@ const mock = vi.hoisted(() => ({
   listProperties: vi.fn(),
   refetch: vi.fn(),
 }));
-vi.mock('@queries/task-create', () => ({
+vi.mock('@queries/task-create', async (importOriginal) => ({
+  withDefaultStatus: (
+    await importOriginal<typeof import('@queries/task-create')>()
+  ).withDefaultStatus,
   createTask: mock.create,
   taskCreateId: (id?: string) => id ?? 'generated',
 }));
@@ -749,4 +753,21 @@ it('gives a create the same payload whatever empty values its draft holds', () =
       new Map()
     )
   ).not.toBe(empty);
+});
+
+it('gives a create the same payload whether Not started was chosen or defaulted', () => {
+  const status: [string, PropertyApiValues] = [
+    SYSTEM_PROPERTY_IDS.STATUS,
+    {
+      valueType: 'SELECT_STRING',
+      values: [PROPERTY_OPTION_IDS.STATUS.NOT_STARTED],
+    },
+  ];
+  const due: [string, PropertyApiValues] = [
+    SYSTEM_PROPERTY_IDS.DUE_DATE,
+    { valueType: 'DATE', value: new Date('2026-12-03T00:00:00Z') },
+  ];
+  expect(taskCreatePayload('Ship it', '', [status, due], new Map())).toBe(
+    taskCreatePayload('Ship it', '', [due], new Map())
+  );
 });

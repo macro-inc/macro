@@ -157,7 +157,7 @@ export async function taskCreateIdFor(
 }
 
 /** Status starts at Not started unless the create sets it. */
-function withDefaultStatus(
+export function withDefaultStatus(
   properties: readonly NewTaskProperty[]
 ): readonly NewTaskProperty[] {
   if (

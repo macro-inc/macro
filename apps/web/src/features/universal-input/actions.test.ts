@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   taskDefinitions: new Map<string, PropertyDefinition>(),
   definitionsWait: vi.fn<() => Promise<void>>(),
   taskIdWait: vi.fn<() => Promise<void>>(),
+  generatedTaskIds: 0,
   accountCurrent: true,
   referencesUnavailable: false,
   saveEmail: vi.fn(),
@@ -184,7 +185,7 @@ vi.mock('./queries/task-field-source', () => ({
   }),
 }));
 vi.mock('@queries/task-create', () => ({
-  taskCreateId: (id?: string) => id ?? 'task',
+  taskCreateId: (id?: string) => id ?? `task-${++mocks.generatedTaskIds}`,
   taskCreateIdFor: async (submissionId: string, payload: string) => {
     await mocks.taskIdWait();
     return `${submissionId}:${payload}`;
@@ -301,6 +302,7 @@ beforeEach(() => {
   mocks.taskDefinitions = new Map();
   mocks.definitionsWait.mockResolvedValue(undefined);
   mocks.taskIdWait.mockResolvedValue(undefined);
+  mocks.generatedTaskIds = 0;
   mocks.accountCurrent = true;
   mocks.referencesUnavailable = false;
   mocks.session.mockReturnValue('session');
@@ -623,7 +625,25 @@ describe('destination adapters', () => {
     });
     const ids = mocks.task.mock.calls.map(([, , , , , options]) => options?.id);
     expect(ids[0]).toMatch(/^retry-id:/);
-    expect(ids[1]).toBe('task');
+    expect(ids[1]).toBe('task-1');
+  });
+  it('sends a task under another new id when its replacement is refused too', async () => {
+    const spend = async (...args: Parameters<typeof mocks.task>) => {
+      args[5]?.onIdSpent?.();
+      return null;
+    };
+    mocks.task
+      .mockImplementationOnce(spend)
+      .mockImplementationOnce(spend)
+      .mockResolvedValueOnce({ documentId: 'task' });
+    const submission = input('task');
+    await withActions(submission, async (actions) => {
+      await expect(actions.submit(submission)).rejects.toThrow();
+      await expect(actions.submit(submission)).rejects.toThrow();
+      await actions.submit(submission);
+    });
+    const ids = mocks.task.mock.calls.map(([, , , , , options]) => options?.id);
+    expect(ids.slice(1)).toEqual(['task-1', 'task-2']);
   });
   it('retries a failed save under the same draft handle', async () => {
     mocks.saveEmail.mockRejectedValueOnce(new Error('offline'));
