@@ -88,7 +88,9 @@ From a machine that reaches the database, the same CLI runs with
 `DATABASE_URL` set:
 
 ```sh
-cargo run --release -p source_items --features cli --bin source_items -- [--on replica] status|backfill|audit
+cargo run --release -p source_items --features cli --bin source_items -- status
+cargo run --release -p source_items --features cli --bin source_items -- backfill
+cargo run --release -p source_items --features cli --bin source_items -- --on replica audit
 ```
 
 ## Before you start
