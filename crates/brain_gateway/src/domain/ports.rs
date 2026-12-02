@@ -26,6 +26,8 @@ pub enum CallerRefusal {
         /// How long the brain should wait.
         retry_after: Duration,
     },
+    /// A Macro staff stop stands for the agent: nothing until a resume.
+    Stopped,
 }
 
 /// Checks the agent behind a bearer key: the key, the agent teammates

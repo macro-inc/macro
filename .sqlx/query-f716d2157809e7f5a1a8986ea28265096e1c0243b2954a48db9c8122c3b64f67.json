@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT b.kind, count(*) AS \"count!\"\n            FROM teammate_broadcast_delivery d\n            JOIN teammate_broadcast b ON b.id = d.broadcast_id\n            -- Only teammates that are up: a hibernated or deleted one reads\n            -- its broadcasts when it next wakes, if ever.\n            JOIN hosted_runtime r\n                ON r.agent_user_id = d.agent_user_id AND r.hibernated_at IS NULL\n            WHERE d.acked_at IS NULL AND d.created_at < $1\n            GROUP BY b.kind\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "f716d2157809e7f5a1a8986ea28265096e1c0243b2954a48db9c8122c3b64f67"
+}

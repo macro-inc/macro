@@ -50,5 +50,8 @@ in `packages/sdk`:
 - Raise `version` once per release, not per change: it is in the root
   `bun.lock`, so a bump also refreshes `nix-support/node_modules-hashes.json`.
   Raise `muppetApi` only after muppet's `apiLevel`.
+- A stop from Macro staff (`behavior/capabilities/broadcast/`) holds every
+  guard-checked tool call and every wake: a new guard or agent wrapper goes
+  after `broadcast-stop` and inside `halted`.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

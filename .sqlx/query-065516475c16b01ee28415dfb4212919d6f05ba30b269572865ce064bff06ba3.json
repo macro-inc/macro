@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE teammate_broadcast_delivery\n            SET acked_at = $3\n            WHERE agent_user_id = $1 AND broadcast_id = ANY ($2)\n                AND acked_at IS NULL AND delivered_at IS NOT NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "065516475c16b01ee28415dfb4212919d6f05ba30b269572865ce064bff06ba3"
+}

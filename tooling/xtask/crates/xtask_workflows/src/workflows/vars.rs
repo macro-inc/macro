@@ -38,6 +38,9 @@ secret!(POSTHOG_API_KEY);
 secret!(PULUMI_ACCESS_TOKEN);
 secret!(SEGMENT_WRITE_KEY);
 secret!(SEGMENT_WRITE_KEY_PRODUCTION);
+// The agent harness's internal key, set on the `teammate-broadcast-dev` and
+// `teammate-broadcast-prod` environments (`teammate_broadcast.rs`).
+secret!(TEAMMATE_BROADCAST_INTERNAL_KEY);
 
 /// Webhook that posts to the Macro Alerts channel, a repo *variable*; it takes
 /// [`MACRO_BUILD_ALERT_BOT_TOKEN`] in an `x-macro-channel-bot-token` header.

@@ -179,3 +179,23 @@ export const budgeted = ({
     },
   };
 };
+
+/**
+ * `budgeted`, except that a wake for one of the `exempt` events is never
+ * held to the daily cap. Each run is still held to the per-run cap, which
+ * is in the agent's profile (`capped`), and its cost still goes in the ledger.
+ */
+export const budgetedExcept = ({
+  exempt,
+  ...options
+}: Parameters<typeof budgeted>[0] & {
+  readonly exempt: readonly string[];
+}): Agent => {
+  const held = budgeted(options);
+  return {
+    wake: (wake) =>
+      exempt.includes(wake.event.name)
+        ? options.agent.wake(wake)
+        : held.wake(wake),
+  };
+};

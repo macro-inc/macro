@@ -21,6 +21,8 @@ pub enum RejectionKind {
     UnsupportedEndpoint,
     /// A person drives the agent's computer: 503 with `Retry-After`.
     AgentHeld,
+    /// A Macro staff stop stands for the agent: 403 until a resume.
+    TeammateStopped,
     /// A lookup failed: 503.
     Unavailable,
     /// The provider could not be reached, or its answer broke before it
@@ -36,7 +38,7 @@ impl RejectionKind {
     pub fn status(self) -> u16 {
         match self {
             Self::Unauthenticated => 401,
-            Self::Forbidden => 403,
+            Self::Forbidden | Self::TeammateStopped => 403,
             Self::InvalidRequest | Self::ModelNotAllowed => 400,
             Self::UnsupportedEndpoint => 404,
             Self::AgentHeld | Self::Unavailable | Self::UpstreamUnreachable => 503,
@@ -127,6 +129,10 @@ impl From<CallerRefusal> for Rejection {
                 ),
                 retry_after: Some(retry_after),
             },
+            CallerRefusal::Stopped => Self::new(
+                RejectionKind::TeammateStopped,
+                "Macro staff stopped this teammate; do nothing until they resume it",
+            ),
         }
     }
 }

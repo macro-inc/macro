@@ -27,6 +27,7 @@ impl BrainCallers for AccessCallers {
                 BrainRefusal::Forbidden => CallerRefusal::Forbidden,
                 BrainRefusal::Unavailable => CallerRefusal::Unavailable,
                 BrainRefusal::Held { retry_after } => CallerRefusal::Held { retry_after },
+                BrainRefusal::Stopped => CallerRefusal::Stopped,
             })?;
         Ok(BrainCaller {
             telemetry_id: agent_credentials::telemetry_id(brain.user_id.as_ref()),

@@ -38,6 +38,11 @@ import { checkDesktop } from './behavior/agent/desktop-doctor.ts';
 import { refusal } from './behavior/agent/guard.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import {
+  broadcastStateFile,
+  readState as readBroadcastState,
+} from './behavior/capabilities/broadcast/state.ts';
+import { stop } from './behavior/capabilities/broadcast/stop.ts';
+import {
   onlineRoute,
   reportsOnline,
 } from './behavior/capabilities/chat/online.ts';
@@ -310,6 +315,16 @@ switch (command) {
     break;
   }
   case 'guard': {
+    // This process never handled a broadcast: a stop is in the state file.
+    stop.set(
+      (
+        await readBroadcastState({
+          disk: base.disk,
+          file: broadcastStateFile(base),
+          log: base.log,
+        })
+      ).stopped
+    );
     const hook = Hook.safeParse(JSON.parse(await Bun.stdin.text()));
     const reason = hook.success
       ? refusal(guards, {

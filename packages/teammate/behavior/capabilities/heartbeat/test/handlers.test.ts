@@ -88,6 +88,9 @@ const setup = (trace: Trace = passthrough) => {
     relay: async () => {
       throw new Error('no relay');
     },
+    brain: async () => {
+      throw new Error('no brain');
+    },
     relayed: async () => ({}),
     trace,
     sandbox: [],

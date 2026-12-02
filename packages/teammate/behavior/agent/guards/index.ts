@@ -1,6 +1,7 @@
 import { browserModule } from '../../capabilities/browser/index.ts';
 import { captchaModule } from '../../capabilities/captcha/index.ts';
 import type { Guard } from '../guard.ts';
+import { broadcastStop } from './broadcast-stop.ts';
 import { browserDevtools } from './browser.ts';
 import { desktopSetup } from './desktop-setup.ts';
 import { ghIdentityGuard } from './gh-identity.ts';
@@ -10,6 +11,8 @@ import { replyRunGuard } from './reply-run.ts';
 
 /** Every guardrail on the agent's tool calls. Each is one file here, added to this list. */
 export const guards: readonly Guard[] = [
+  // First: while Macro staff have stopped the teammate, its reason is the one that counts.
+  broadcastStop,
   ghIdentityGuard,
   gitIdentityGuard,
   noEmail,

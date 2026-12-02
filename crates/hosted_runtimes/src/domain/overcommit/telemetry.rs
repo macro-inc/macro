@@ -104,6 +104,8 @@ pub enum WakeOutcome {
     Woken,
     /// The host had no room; the guest stays hibernated.
     Refused,
+    /// A staff stop stands for its agent teammate; the guest stays hibernated.
+    Stopped,
     /// The host agent failed the restore; the guest stays hibernated.
     Failed,
 }

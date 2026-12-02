@@ -1,0 +1,22 @@
+[package]
+edition = "2024"
+name = "teammate_broadcast"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+agent_credentials = { path = "../agent_credentials" }
+chrono = { workspace = true, features = ["serde"] }
+opentelemetry = { workspace = true, features = ["metrics"] }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+macro_db_migrator = { path = "../macro_db_migrator" }

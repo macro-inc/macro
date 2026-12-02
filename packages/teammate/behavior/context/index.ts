@@ -86,6 +86,14 @@ export type Base = {
    * script's or a call's process), or the agent's own, started on first use.
    */
   readonly relay: () => Promise<Relayed>;
+  /**
+   * The harness's brain routes and the agent's own key, for what only the
+   * agent's process may call (its broadcasts): a script's process is refused.
+   */
+  readonly brain: () => Promise<{
+    readonly url: string;
+    readonly apiKey: string;
+  }>;
   /** The environment a child needs to call back into this agent: see `Wiring.relayed`. */
   readonly relayed: () => Promise<Readonly<Record<string, string>>>;
   /** Spans around an area's operations. */
@@ -200,12 +208,16 @@ export const shell: Shell = {
             late = true;
             child.kill('SIGKILL');
           }, options.timeoutMs);
+    const kill = () => child.kill('SIGKILL');
+    if (options.signal?.aborted === true) kill();
+    else options.signal?.addEventListener('abort', kill, { once: true });
     const [stdout, stderr, code] = await Promise.all([
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
       child.exited,
     ]);
     clearTimeout(timer);
+    options.signal?.removeEventListener('abort', kill);
     return { code: late ? timedOut : code, stdout, stderr };
   },
   start: (argv, options = {}) => {
@@ -495,6 +507,15 @@ export const base = (
       macro: macroClient,
       environment: () => agentEnvironment({ config, credentials }),
       relay: async () => given ?? (await ownRelay()),
+      brain: async () => {
+        if (given !== undefined)
+          throw new Error("a script's process can't call the brain routes");
+        const [{ brain }, apiKey] = await Promise.all([
+          addresses(),
+          credentials.get(macroKey),
+        ]);
+        return { url: brain, apiKey };
+      },
       relayed,
       trace,
       sandbox: startup.sandbox,

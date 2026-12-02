@@ -12,6 +12,8 @@ export type RunOptions = {
   /** Added to this process's environment. An undefined value removes the variable. */
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly timeoutMs?: number;
+  /** Kills it (SIGKILL) when aborted, e.g. by a stop from Macro staff. */
+  readonly signal?: AbortSignal;
 };
 
 export type Started = {
@@ -26,7 +28,7 @@ export type Shell = {
   /** Starts it and returns at once. Its output goes to `log` if given, otherwise nowhere. */
   readonly start: (
     argv: readonly string[],
-    options?: Omit<RunOptions, 'timeoutMs'> & {
+    options?: Omit<RunOptions, 'timeoutMs' | 'signal'> & {
       readonly log?: string;
       /** Keep running after this process ends. */
       readonly detached?: boolean;

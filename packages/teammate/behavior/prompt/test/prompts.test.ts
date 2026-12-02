@@ -1,4 +1,8 @@
 import { expect, test } from 'bun:test';
+import {
+  noticeRequest,
+  noticeSection,
+} from '../../capabilities/broadcast/broadcast.ts';
 import { weighPrompt } from '../../capabilities/calls/asks.ts';
 import {
   firstMessage,
@@ -241,6 +245,19 @@ test('side models', () => {
 
 /** A new teammate's `AGENT.md`: no standing instructions yet. */
 const standing = '## Standing instructions\n\nNone yet.\n';
+
+test('broadcast notice', () => {
+  expect(noticeRequest()).toMatchSnapshot('notice wake request');
+  expect(
+    noticeSection({
+      id: '0190e3b0-0000-7000-8000-000000000001',
+      seq: 1,
+      text: 'We are rotating every API key today: stop any work that uses one until your owner confirms.',
+      sentAt: '2026-11-30T12:00:00Z',
+      attempts: 0,
+    })
+  ).toMatchSnapshot('system notice section');
+});
 
 test('charter', () => {
   expect(charter(standing)).toMatchSnapshot('new teammate');

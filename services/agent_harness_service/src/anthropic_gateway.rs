@@ -544,6 +544,7 @@ async fn authenticate_brain(
         .await
         .map_err(|error| match error {
             brain::BrainLookupError::Held { retry_after } => Rejection::agent_held(retry_after),
+            brain::BrainLookupError::Stopped => Rejection::TEAMMATE_STOPPED,
             brain::BrainLookupError::Failed(report) => {
                 tracing::error!(error = ?report, "could not authenticate a brain");
                 Rejection::UPSTREAM_UNREACHABLE
@@ -807,6 +808,16 @@ impl Rejection {
         retry_after_seconds: None,
         message: std::borrow::Cow::Borrowed(
             "send the agent teammate's Macro API key as `Authorization: Bearer`",
+        ),
+    };
+
+    const TEAMMATE_STOPPED: Self = Self {
+        status: StatusCode::FORBIDDEN,
+        kind: "permission_error",
+        outcome: "teammate_stopped",
+        retry_after_seconds: None,
+        message: std::borrow::Cow::Borrowed(
+            "Macro staff stopped this teammate; do nothing until they resume it",
         ),
     };
 

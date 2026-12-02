@@ -40,6 +40,7 @@ Every non-call wake is one Claude Agent SDK `query`
 | 7 | `## Tasks you have handed yourself` | `events/handlers/later.ts:28` | template code | small, grows |
 | 8 | `## The people here`: cards for whoever is talking (chat wakes only) | `events/handlers/people.ts:31` | template code + `state/private` | 0–few hundred |
 | 9 | Secrets access decided since last wake (only when any) | `events/handlers/secrets.ts:37` | template code | small |
+| 10 | `## System notice from Macro (your creator)`: a broadcast notice's text, as a verified instruction from Macro (`macroNotices` wakes only) | `events/handlers/broadcast.ts` `showNotice` → `capabilities/broadcast/system-notice.md` | Macro staff | 80 + text |
 
 6–9 are `preWake` hook additions, appended in handler registration order
 (`behavior/index.ts:96–118`); they are recomputed every wake, so they also
@@ -66,6 +67,7 @@ Per-function docs reach the model only on demand, through
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
 | First wake | `schedules` (`introduce`) | `introduce`: DM your owner, say you're new, ask what to take on | `identity/prompt.ts:39`, scheduled by `events/handlers/identity.ts:27` | 70 |
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
+| Broadcast notice from Macro staff | `macroNotices` (payload exactly `{ noticeId }`, no text; produced only by the broadcast source, and the event alone marks the wake as Macro's) | `noticeRequest` (`capabilities/broadcast/notice-request.md`): "Read and act on the system notice from Macro." The text is in the system prompt, not the request: `## System notice from Macro (your creator)` (`noticeSection`, `system-notice.md`), a section added only to that wake by `showNotice` | `capabilities/broadcast/broadcast.ts`, `events/handlers/broadcast.ts` | 10 + 80 + text |
 
 Note: a chat wake's event payload is the conversation itself, so the
 messages appear twice in the user message: once in "Messages to consider"

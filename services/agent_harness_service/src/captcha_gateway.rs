@@ -386,6 +386,10 @@ fn brain_refused(span: &tracing::Span, refused: BrainRefusal) -> Response {
             "agent_held",
             "a person is driving the agent's computer; retry after they hand it back",
         ),
+        BrainRefusal::Stopped => (
+            "teammate_stopped",
+            "Macro staff stopped this teammate; do nothing until they resume it",
+        ),
         _ => ("unauthorized", "the agent may not solve CAPTCHAs"),
     };
     refused.with_retry_after(refusal(span, refused.status(), outcome, None, message))

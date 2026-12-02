@@ -102,6 +102,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   agent's own account; a deleted creator falls back to the team owner; no
   provider, no one to follow or a failed load refuses with
   403). Agent git and agent MCP keys share the same check.
+  While a Macro staff stop stands for the agent (`teammate_broadcast`),
+  `StoppedBrains` (inside `HeldBrains`) refuses every `/brain/*` request with
+  403 `teammate_stopped`.
   While a person drives the agent's computer, `HeldBrains` (around the one
   `BrainAuthenticator` every `/brain/*` route shares) holds each request until
   the hand-back, woken by `computer_screen`'s lease notifications, for at most
@@ -130,6 +133,19 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   take them, and they are not kept in the agent's history: a hint for its
   next turn, not a record. An agent on its owner's own Claude plan never
   reaches this gateway, so it gets no notices.
+- `src/teammate_broadcasts.rs`: emergency broadcasts to teammates (crate
+  `teammate_broadcast`). `POST /internal/teammate-broadcasts` (internal key
+  only) is called by the `teammate-broadcast` workflow for each new file in
+  `teammates/broadcasts/`: idempotent on the file's id and content hash (201
+  sent, 200 resent, 409 same id with different content);
+  `GET /internal/teammate-broadcasts/{id}` is its audit.
+  `POST /brain/broadcasts/pull` (long poll, woken by
+  `NOTIFY teammate_broadcast_sent`, answering the teammate's standing stop or
+  resume too) and `/ack` use the agent's key through the inner authenticator,
+  so a stopped or held teammate still reads its broadcasts.
+  `GET /teammates/{agent_user_id}/broadcasts` is the team owner or admin's
+  read for Activity. A gauge `teammate_broadcast.unacked` counts deliveries to
+  awake teammates unacked for 5 minutes.
 - `src/speech_gateway.rs` + `src/speech_gateway/`: `/brain/inference/stt` and
   `/brain/inference/tts` WebSockets on the egress listener, for agent
   teammates' calls (`MACRO_SPEECH_URL` in the enrollment). Same brain key,

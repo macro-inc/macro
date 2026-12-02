@@ -37,6 +37,10 @@ pub(crate) enum BrainLookupError {
     /// the brain retries after `retry_after`.
     #[error("a person is driving the agent's computer")]
     Held { retry_after: std::time::Duration },
+    /// A Macro staff stop stands for the agent
+    /// ([`crate::teammate_broadcasts`]); nothing until a resume.
+    #[error("Macro staff stopped the agent")]
+    Stopped,
 }
 
 impl From<rootcause::Report> for BrainLookupError {
@@ -106,6 +110,44 @@ impl BrainAuthenticator for HeldBrains {
     }
 }
 
+/// Whether a Macro staff stop stands for an agent.
+pub(crate) trait StandingStops: Send + Sync + 'static {
+    fn stopped<'a>(
+        &'a self,
+        agent: &'a MacroUserIdStr<'static>,
+    ) -> Pin<Box<dyn Future<Output = Result<bool, rootcause::Report>> + Send + 'a>>;
+}
+
+/// Refuses every `/brain/*` request of an agent a Macro staff stop stands
+/// for, so a stopped teammate makes no model call even if it never reads
+/// the stop. Wraps the authenticator under [`HeldBrains`], so a stopped
+/// agent is refused at once instead of held. The broadcast routes use the
+/// inner authenticator: a stopped teammate still reads its broadcasts.
+pub(crate) struct StoppedBrains {
+    inner: Arc<dyn BrainAuthenticator>,
+    stops: Arc<dyn StandingStops>,
+}
+
+impl StoppedBrains {
+    pub(crate) fn new(inner: Arc<dyn BrainAuthenticator>, stops: Arc<dyn StandingStops>) -> Self {
+        Self { inner, stops }
+    }
+}
+
+impl BrainAuthenticator for StoppedBrains {
+    fn authenticate<'a>(&'a self, key: &'a str) -> BrainLookup<'a> {
+        Box::pin(async move {
+            let Some(caller) = self.inner.authenticate(key).await? else {
+                return Ok(None);
+            };
+            if self.stops.stopped(&caller.user_id).await? {
+                return Err(BrainLookupError::Stopped);
+            }
+            Ok(Some(caller))
+        })
+    }
+}
+
 type Evaluate =
     dyn Fn(MacroUserIdStr<'static>) -> Pin<Box<dyn Future<Output = bool> + Send>> + Send + Sync;
 
@@ -141,8 +183,8 @@ impl BrainRollout {
         }
     }
 
-    /// Every agent is enabled: only `brain_bench`, which has no flags.
-    #[cfg(feature = "brain-bench")]
+    /// Every agent is enabled: only `brain_bench`, which has no flags, and tests.
+    #[cfg(any(test, feature = "brain-bench"))]
     pub(crate) fn always_on() -> Self {
         Self {
             evaluate: Some(Arc::new(|_| Box::pin(async { true }))),
@@ -179,13 +221,15 @@ pub(crate) enum BrainRefusal {
     /// A person drives the agent's computer past the hold's bound: 503, to
     /// retry after `retry_after`.
     Held { retry_after: std::time::Duration },
+    /// A Macro staff stop stands for the agent: 403 until a resume.
+    Stopped,
 }
 
 impl BrainRefusal {
     pub(crate) fn status(self) -> StatusCode {
         match self {
             Self::Unauthenticated => StatusCode::UNAUTHORIZED,
-            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::Forbidden | Self::Stopped => StatusCode::FORBIDDEN,
             Self::Unavailable | Self::Held { .. } => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
@@ -220,6 +264,7 @@ impl BrainAccess {
             .await
             .map_err(|error| match error {
                 BrainLookupError::Held { retry_after } => BrainRefusal::Held { retry_after },
+                BrainLookupError::Stopped => BrainRefusal::Stopped,
                 BrainLookupError::Failed(report) => {
                     tracing::error!(error = ?report, "could not authenticate a brain");
                     BrainRefusal::Unavailable

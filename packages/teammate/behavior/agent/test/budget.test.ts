@@ -3,6 +3,7 @@ import type { Agent, WakeContext, Woke } from '@macro-inc/muppet/core/agent';
 import { fixedClock, join, memoryDisk } from '../../context/test/fakes.ts';
 import {
   budgeted,
+  budgetedExcept,
   budgetNotice,
   budgetRefused,
   type Caps,
@@ -176,4 +177,33 @@ test('a ledger line that does not parse is skipped, not counted', async () => {
     'garbage\n{"at":"2026-11-09T15:00:00Z","event":"x","costUsd":2}\n'
   );
   expect(await ledger.spent(Temporal.PlainDate.from('2026-11-09'))).toBe(2);
+});
+
+test("a notice from Macro is never held to the owner's daily cap; every other wake is", async () => {
+  const disk = memoryDisk();
+  const clock = fixedClock('2026-11-09T15:00:00Z');
+  const ledger = fileLedger({ disk, join, directory });
+  const record = recordSpend({ ledger, clock, timeZone });
+  await record({ event: 'conversations', cost_usd: 10 });
+  const woken: string[] = [];
+  const agent = budgetedExcept({
+    exempt: ['macroNotices'],
+    agent: {
+      wake: async ({ event }): Promise<Woke> => {
+        woken.push(event.name);
+        return { kind: 'done', reply: 'ok' };
+      },
+    },
+    ledger,
+    caps,
+    clock,
+    timeZone,
+  });
+  expect(await agent.wake(wakeContext('macroNotices'))).toEqual({
+    kind: 'done',
+    reply: 'ok',
+  });
+  const refused = await agent.wake(wakeContext('conversations'));
+  expect(refused.kind === 'failed' && budgetRefused(refused.error)).toBe(true);
+  expect(woken).toEqual(['macroNotices']);
 });

@@ -35,6 +35,7 @@ agent_correlation = { path = "../../crates/agent_correlation", features = ["http
 clap = { workspace = true }
 computer_id = { workspace = true }
 computer_screen = { path = "../../crates/computer_screen" }
+teammate_broadcast = { path = "../../crates/teammate_broadcast" }
 genai_telemetry = { path = "../../crates/genai_telemetry" }
 universal_input = { path = "../../crates/universal_input" }
 # The global allocator (`src/main.rs`).

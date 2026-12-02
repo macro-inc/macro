@@ -121,6 +121,22 @@ internals:
   (see lib's `examples/heartbeat/index.ts`), never by a timer of your own.
 - **Per-event limits.** A wake's budget and time limit come from
   `behavior/agent/profile.ts`, by source name.
+- **Broadcasts from Macro staff** (`capabilities/broadcast/`). A notice
+  wakes the agent (`macroNotices`), its text in that wake's system
+  prompt as Macro's instruction (`showNotice`), never in the request or
+  the event. The agent's own process pulls them
+  with its own key (`Base.brain`; never a script, nor through the relay),
+  and each pull says whether a stop stands, which sets the process's flag
+  (`broadcast/stop.ts`): the `broadcast-stop` guard, first in the shared
+  list, refuses every tool call; the `halted` agent (`agent/halted.ts`)
+  starts no wake; running scripts are killed. A brain that can end its
+  running session subscribes with `stop.onStop`. A notice's wake is never
+  held to the owner's daily cap (`budgetedExcept`), only the per-run cap. A
+  notice stays pending in the area's state file until its wake is done: one
+  a stop refused or ended waits for the resume; one that failed otherwise is
+  woken again at the next boot or resume, up to three tries. A state file
+  that can't be read counts as stopped (logged) until the next pull says.
+  `bin/agent guard` reads the stop from that file.
 
 Long-lived children (a call's voice session, the share browser) are processes the agent starts through `shell.start`, running
 `bin/agent <capability>`; they are recorded in `state/run/<owner>/` so a

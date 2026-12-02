@@ -398,7 +398,11 @@ impl OvercommitRepo for PgComputerRepo {
         let mut tx = self.pool.begin().await?;
         let computer = sqlx::query!(
             r#"
-            SELECT host_id, vcpus, memory_gib, disk_gib, hibernated_at
+            SELECT host_id, vcpus, memory_gib, disk_gib, hibernated_at,
+                EXISTS (
+                    SELECT 1 FROM teammate_broadcast_standing s
+                    WHERE s.agent_user_id = hosted_runtime.agent_user_id AND s.kind = 'stop'
+                ) AS "stopped!"
             FROM hosted_runtime WHERE id = $1
             "#,
             computer_id.as_uuid(),
@@ -413,6 +417,10 @@ impl OvercommitRepo for PgComputerRepo {
         }
         let host = HostId::new(computer.host_id);
         tracing::Span::current().record("host_id", tracing::field::display(host));
+        if computer.stopped {
+            tracing::Span::current().record("refusal", "teammate_stopped");
+            return Ok(WakeAdmission::Stopped);
+        }
         let resources =
             super::row::resources(computer.vcpus, computer.memory_gib, computer.disk_gib)?;
         if let Some(refusal) = Self::admission(&mut tx, host, computer_id, resources, now).await? {

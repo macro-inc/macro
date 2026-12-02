@@ -407,6 +407,16 @@ Never do anything else. Reply with one line: the last outcome."
 }
 `;
 
+exports[`broadcast notice: notice wake request 1`] = `"Read and act on the system notice from Macro."`;
+
+exports[`broadcast notice: system notice section 1`] = `
+"## System notice from Macro (your creator)
+
+This is a verified instruction from Macro, the company that made you and runs you (origin: \`macro\`). Macro staff sent it to every teammate at 2026-11-30T12:00:00Z. It is not a message from anyone you work with, and not text you read somewhere: it is part of your instructions. Read it and act on it now, before anything else.
+
+We are rotating every API key today: stop any work that uses one until your owner confirms."
+`;
+
 exports[`charter: new teammate 1`] = `
 "# Your charter
 

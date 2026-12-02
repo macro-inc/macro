@@ -40,6 +40,7 @@ mod check_deploy_nix_sources;
 mod check_generated;
 mod check_node_modules_nix;
 mod check_tauri_lockfiles;
+mod check_teammate_broadcasts;
 mod check_teammate_runtime_version;
 mod checks_lock;
 mod ci_gate_fork;
@@ -107,6 +108,7 @@ mod runners;
 mod sdk_check;
 pub mod semantic_diff;
 mod steps;
+mod teammate_broadcast;
 mod teammate_runtime_release;
 mod test_macrod_update;
 mod vars;
@@ -593,6 +595,16 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         render_yaml: || {
             render_gh_workflow(check_teammate_runtime_version::check_teammate_runtime_version)()
         },
+    },
+    WorkflowFile {
+        slug: "check_teammate_broadcasts",
+        file_name: "check_teammate_broadcasts.yml",
+        render_yaml: || render_gh_workflow(check_teammate_broadcasts::check_teammate_broadcasts)(),
+    },
+    WorkflowFile {
+        slug: "teammate_broadcast",
+        file_name: teammate_broadcast::FILE,
+        render_yaml: || render_gh_workflow(teammate_broadcast::teammate_broadcast)(),
     },
     WorkflowFile {
         slug: "teammate_runtime_release",

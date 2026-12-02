@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH stamped AS (\n                UPDATE teammate_broadcast_delivery\n                SET delivered_at = $2\n                WHERE agent_user_id = $1 AND acked_at IS NULL AND delivered_at IS NULL\n            )\n            SELECT b.id, b.seq, b.kind, b.text, b.sent_at, b.traceparent\n            FROM teammate_broadcast_delivery d\n            JOIN teammate_broadcast b ON b.id = d.broadcast_id\n            WHERE d.agent_user_id = $1 AND d.acked_at IS NULL\n            ORDER BY d.seq\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "seq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "text",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "sent_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "traceparent",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "956f66eb77bac1ec8605cd93988e7e387b8792894a0370e69b6ea30c1febbe9f"
+}

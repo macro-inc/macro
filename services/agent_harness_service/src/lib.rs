@@ -51,6 +51,7 @@ mod runtime_gauges;
 mod scheduling;
 mod solver_runs;
 mod speech_gateway;
+mod teammate_broadcasts;
 mod trigger;
 mod voice_gateway;
 
@@ -1562,12 +1563,24 @@ pub async fn run() -> anyhow::Result<()> {
             }
         });
     }
-    // Every /brain/* route authenticates through this one, held while a
-    // person drives the agent's computer.
+    // Emergency broadcasts from Macro staff to every agent teammate.
+    let teammate_broadcasts = Arc::new(teammate_broadcast::domain::service::Broadcasts::new(
+        teammate_broadcast::outbound::pg::PgBroadcastRepo::new(pool.clone()),
+    ));
+    let teammate_broadcast_sent = Arc::new(tokio::sync::Notify::new());
+    // The agent's key alone: the broadcast routes serve a stopped or held
+    // teammate too.
+    let brain_keys: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> = Arc::new(
+        anthropic_gateway::brain::PgBrainAuthenticator::new(pool.clone()),
+    );
+    // Every /brain/* route authenticates through this one: refused while a
+    // staff stop stands for the agent, held while a person drives its
+    // computer.
     let brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> =
         Arc::new(anthropic_gateway::brain::HeldBrains::new(
-            Arc::new(anthropic_gateway::brain::PgBrainAuthenticator::new(
-                pool.clone(),
+            Arc::new(anthropic_gateway::brain::StoppedBrains::new(
+                Arc::clone(&brain_keys),
+                teammate_broadcasts.clone(),
             )),
             Arc::clone(&screens),
             service_shutdown.clone(),
@@ -1607,6 +1620,15 @@ pub async fn run() -> anyhow::Result<()> {
     // CAPTCHA solves, Fireworks slot releases and brain answers still being
     // read for their usage outlive their requests; shutdown waits for them.
     let brain_tasks = tokio_util::task::TaskTracker::new();
+    brain_tasks.spawn(teammate_broadcasts::listen(
+        pool.clone(),
+        Arc::clone(&teammate_broadcast_sent),
+        service_shutdown.clone(),
+    ));
+    brain_tasks.spawn(teammate_broadcasts::count_unacked(
+        Arc::clone(&teammate_broadcasts),
+        service_shutdown.clone(),
+    ));
     let run_limits = solver_runs::RunLimits::default();
     let solver_runs = Arc::new(solver_runs::pg::PgSolverRuns::new(pool.clone(), run_limits));
     let captcha = captcha_gateway::CaptchaGateway::new(
@@ -1660,6 +1682,7 @@ pub async fn run() -> anyhow::Result<()> {
         config.firework_api_key.as_ref(),
         brain_tasks.clone(),
     )?;
+    let broadcast_rollout = brain_rollout.clone();
     let anthropic_gateway = anthropic_gateway::router(
         anthropic_gateway::GatewayState::new(
             Arc::new(session_repo.clone()),
@@ -1676,7 +1699,16 @@ pub async fn run() -> anyhow::Result<()> {
     .merge(captcha_gateway::router(captcha))
     .merge(fireworks_gateway::router(fireworks))
     .merge(openai_brain)
-    .merge(google_brain);
+    .merge(google_brain)
+    .merge(teammate_broadcasts::teammate_router(
+        teammate_broadcasts::TeammateBroadcasts::new(
+            brain_keys,
+            broadcast_rollout,
+            Arc::clone(&teammate_broadcasts),
+            teammate_broadcast_sent,
+            service_shutdown.clone(),
+        ),
+    ));
     let sign_in_ahead = Arc::new(std::sync::OnceLock::new());
     let runtimes = RuntimeRegistry::with_presence(
         Arc::new(computers::ComputerPresence::new(
@@ -2453,12 +2485,30 @@ pub async fn run() -> anyhow::Result<()> {
             .with_coding_agents(coding_agents)
             .with_claude_access(match &computer_operator {
                 Some(operator) => computer_claude
+                    .merge(teammate_broadcasts::owner_router(
+                        Arc::clone(&teammate_broadcasts),
+                        entity_access.clone(),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
+                    .merge(teammate_broadcasts::staff_router(
+                        Arc::clone(&teammate_broadcasts),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
                     .merge(computers::moves::router(
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
                     .merge(screen_router.unwrap_or_default()),
-                None => computer_claude,
+                None => computer_claude
+                    .merge(teammate_broadcasts::owner_router(
+                        Arc::clone(&teammate_broadcasts),
+                        entity_access.clone(),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
+                    .merge(teammate_broadcasts::staff_router(
+                        Arc::clone(&teammate_broadcasts),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    )),
             })
             .with_capabilities(capabilities)
             .with_voices(voices)

@@ -186,6 +186,7 @@ members = [
   "crates/soup_realtime",
   "crates/system_skills",
   "crates/system_status",
+  "crates/teammate_broadcast",
   "crates/task_dedup",
   "crates/task_templates",
   "crates/time_tracking",
