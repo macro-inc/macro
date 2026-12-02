@@ -102,13 +102,6 @@ pub fn subscribe_to_activity<S: ActivitySubscriptionService, A: EntityAccessServ
 
     Ok(async_stream::stream! {
         while let Some(update) = subscription.recv().await {
-            if let ActivitySubscriptionUpdate::Updated(record) = &update {
-                match record_visible(access.as_ref(), &user_id, record).await {
-                    Ok(true) => {},
-                    Ok(false) => continue,
-                    Err(error) => { yield Err(error); return; }
-                }
-            }
             let update = match update {
                 ActivitySubscriptionUpdate::Updated(record) => {
                     let mut records = match payloads.filter_payloads(Some(user_id.clone()), vec![record.as_ref().clone()]).await {
@@ -119,6 +112,11 @@ pub fn subscribe_to_activity<S: ActivitySubscriptionService, A: EntityAccessServ
                         }
                     };
                     let Some(record) = records.pop() else { continue; };
+                    match record_visible(access.as_ref(), &user_id, &record).await {
+                        Ok(true) => {},
+                        Ok(false) => continue,
+                        Err(error) => { yield Err(error); return; }
+                    }
                     ActivitySubscriptionUpdate::Updated(Arc::new(record))
                 }
                 invalidation => invalidation,

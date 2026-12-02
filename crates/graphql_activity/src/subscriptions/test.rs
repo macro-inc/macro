@@ -370,6 +370,12 @@ async fn authorization_errors_close_the_stream_without_waiting_for_forwarder_exi
                 exit_receiver,
             )])),
         };
+        let payloads: Arc<dyn activity::ActivityPayloadVisibility> =
+            if entity_type == EntityType::CrmCompany {
+                Arc::new(PassThroughActivityPayloads)
+            } else {
+                Arc::new(UnavailablePayloads)
+            };
         let schema = Schema::build(
             Query,
             EmptyMutation,
@@ -379,7 +385,7 @@ async fn authorization_errors_close_the_stream_without_waiting_for_forwarder_exi
                 Arc<entity_access::domain::ports::NoOpEntityAccessService>,
             >::new(service),
         )
-        .data(Arc::new(UnavailablePayloads) as Arc<dyn activity::ActivityPayloadVisibility>)
+        .data(payloads)
         .data(Arc::new(
             entity_access::domain::ports::NoOpEntityAccessService,
         ))

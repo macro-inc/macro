@@ -115,6 +115,67 @@ async fn open_graphql_subscription_rechecks_crm_access_after_revocation_and_regr
     }
 }
 
+struct RevokeDuringPayloadFiltering(Arc<CountingEntityAccessService>);
+
+impl activity::ActivityPayloadVisibility for RevokeDuringPayloadFiltering {
+    fn filter_payloads(
+        &self,
+        _: Option<MacroUserIdStr<'static>>,
+        records: Vec<ActivityRecord>,
+    ) -> activity::ActivityPayloadFuture<'_> {
+        set_access(&self.0, false, false);
+        Box::pin(async move { Ok(records) })
+    }
+}
+
+#[tokio::test]
+async fn open_graphql_subscription_rechecks_crm_access_after_payload_filtering() {
+    let access = Arc::new(CountingEntityAccessService::default());
+    set_access(&access, true, false);
+    let (sender, receiver) = tokio::sync::mpsc::channel(2);
+    let (exit_sender, exit_receiver) = tokio::sync::oneshot::channel();
+    exit_sender.send(ActivitySubscriptionExit::Closed).unwrap();
+    let service = SubscriptionService(Mutex::new(Some(ActivitySubscription::from_parts(
+        receiver,
+        exit_receiver,
+    ))));
+    let schema = Schema::build(
+        Query,
+        EmptyMutation,
+        graphql_activity::ActivitySubscriptionRoot::<
+            _,
+            CountingEntityAccessService,
+            Arc<CountingEntityAccessService>,
+        >::new(service),
+    )
+    .data(access.clone())
+    .data(Arc::new(RevokeDuringPayloadFiltering(access))
+        as Arc<dyn activity::ActivityPayloadVisibility>)
+    .finish();
+    let request = async_graphql::Request::new(
+        "subscription { activityUpdates { __typename ... on GraphqlActivityEvent { id } ... on GraphqlActivityInvalidation { refresh } } }",
+    )
+    .data(MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap());
+    let mut responses = Box::pin(schema.execute_stream(request));
+    sender
+        .send(ActivitySubscriptionUpdate::Updated(Arc::new(
+            crm_records().remove(0),
+        )))
+        .await
+        .unwrap();
+    sender
+        .send(ActivitySubscriptionUpdate::Invalidated { entity_ids: None })
+        .await
+        .unwrap();
+    let response = responses.next().await.unwrap();
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data.into_json().unwrap()["activityUpdates"]["refresh"],
+        true,
+        "a CRM record revoked during payload filtering must not be emitted"
+    );
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn open_session_subscription_rechecks_queued_crm_events(pool: sqlx::PgPool) {
     use activity::{ActivityTopicEvent, ActivityTopicEventConsumer, ActivityWireRow};
