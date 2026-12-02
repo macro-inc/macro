@@ -730,6 +730,60 @@ it('asks to keep one person per group when a group grows between reviews', async
   });
 });
 
+it('keeps a group’s choice to stop sharing when the group grows between reviews', async () => {
+  const pair = sharedPeopleReview('pat-kept').peopleMerges?.groups[0]?.people;
+  const people = [
+    ...(pair ?? []),
+    {
+      contactId: 'pat-new',
+      name: 'Pat New',
+      companyId: 'old',
+      addresses: ['pat@shared.example.com'],
+      archived: false,
+    },
+  ];
+  const reviewMerge = vi
+    .fn<MergeCommands['review']>()
+    .mockResolvedValueOnce({ ok: true, value: sharedPeopleReview('pat-kept') })
+    .mockResolvedValue({
+      ok: true,
+      value: sharedPeopleReview('pat-old', { people }),
+    });
+  const commit = vi.fn(async () => ({
+    ok: true as const,
+    value: { survivorId: 'kept', mergedIds: ['old'] },
+  }));
+  fixture.commands = { review: reviewMerge, commit };
+  open();
+  await reviewKeeping('Kept Co');
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Stop sharing it' }));
+  // Someone else was filed with the address meanwhile: the group grows.
+  fireEvent.click(screen.getByRole('radio', { name: /Pat Old in Old Co/ }));
+  await screen.findByRole('radio', { name: /Pat New in Old Co/ });
+  expect(screen.getByRole('radio', { name: 'Stop sharing it' })).toHaveProperty(
+    'checked',
+    true
+  );
+
+  const merge = screen.getByRole('button', { name: 'Merge 2 companies' });
+  await vi.waitFor(() => expect(merge).toHaveProperty('disabled', false));
+  fireEvent.click(merge);
+  await vi.waitFor(() => expect(commit).toHaveBeenCalled());
+  expect(commit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      people: [
+        {
+          survivorId: 'pat-old',
+          sourceIds: ['pat-kept', 'pat-new'],
+          sharingRules: 'stop',
+        },
+      ],
+    }),
+    expect.any(Function)
+  );
+});
+
 it('keeps the block for people who can’t be merged yet, and says why', async () => {
   fixture.commands = {
     review: vi.fn(async () => ({

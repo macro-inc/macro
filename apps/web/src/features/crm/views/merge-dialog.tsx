@@ -54,6 +54,7 @@ import {
   peopleChoices,
   peopleGroupKey,
   resolvingPeopleMerges,
+  sharingChoices,
 } from '../core/merge';
 
 export type MergeDialogProps = {
@@ -358,18 +359,20 @@ export function MergeDialog(props: MergeDialogProps) {
       return;
     }
     setAttempted(undefined);
-    setKeepPeople(
-      keptChoices(keepPeople(), answer.value.peopleMerges?.groups ?? [])
-    );
+    const groups = answer.value.peopleMerges?.groups ?? [];
+    setKeepPeople(keptChoices(keepPeople(), groups));
     if (answer.value.sharingRules && !answer.value.sharingRules.keepFits)
       setSharing('stop');
     // A group whose teammates' sharing can't be kept stops it.
     const stopped = Object.fromEntries(
-      (answer.value.peopleMerges?.groups ?? [])
+      groups
         .filter((group) => group.review?.sharingRules?.keepFits === false)
         .map((group) => [peopleGroupKey(group), 'stop' as const])
     );
-    setPeopleSharing({ ...peopleSharing(), ...stopped });
+    setPeopleSharing({
+      ...sharingChoices(peopleSharing(), groups),
+      ...stopped,
+    });
     setReview({
       t: 'ready',
       review: answer.value,

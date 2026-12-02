@@ -172,6 +172,35 @@ export function keptChoices(
 }
 
 /**
+ * What each group's merge does with teammates' sharing, by group key, carried
+ * to the group now holding its people, so a group that gained or lost someone
+ * between reviews keeps its choice. A group formed from several stops sharing
+ * when any of them did. Choices for people no group holds drop out.
+ */
+export function sharingChoices(
+  chosen: Record<string, MergeSharingChoice>,
+  groups: MergePeopleGroup[]
+): Record<string, MergeSharingChoice> {
+  const earlier = Object.entries(chosen).map(([key, choice]) => ({
+    members: key.split(','),
+    choice,
+  }));
+  return Object.fromEntries(
+    groups.flatMap((group) => {
+      const ids = group.people.map((person) => person.contactId);
+      const carried = earlier
+        .filter(({ members }) => members.some((id) => ids.includes(id)))
+        .map(({ choice }) => choice);
+      if (carried.length === 0) return [];
+      const choice: MergeSharingChoice = carried.includes('stop')
+        ? 'stop'
+        : 'keep';
+      return [[peopleGroupKey(group), choice]];
+    })
+  );
+}
+
+/**
  * A new choice of whom a group keeps, replacing any earlier choice of
  * someone in it, whatever group that choice was made under.
  */

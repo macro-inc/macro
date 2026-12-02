@@ -127,7 +127,7 @@ function reviewKey(revision: string): string {
  *
  * ## People who share an address
  *
- * When people under different companies share an email address, the review's `blocked` says `same_address_people` and its `peopleMerges` lists them in groups, each with the person kept (`keep`) and what that people merge does. That block is resolved by passing `people` to `mergeCompanies`, one entry per group (`crm.merges.peopleMerges(review)` builds them), which merges each group into one person in the same merge. Show the user the groups with the review. To keep someone else, review again with `keepPeople`. Never delete or edit anyone's addresses to get past the block. A group with an archived person, or more groups than one merge takes, stays blocked: restore the person first, or merge fewer companies at a time.
+ * When people under different companies share an email address, the review's `blocked` says `same_address_people` and its `peopleMerges` lists them in groups, each with the person kept (`keep`) and what that people merge does. That block is resolved by passing `people` to `mergeCompanies`, one entry per group (`crm.merges.peopleMerges(review)` builds them), which merges each group into one person in the same merge. Show the user the groups with the review. To keep someone else, review again with `keepPeople`. Never delete or edit anyone's addresses to get past the block. A group with an archived person or more than 11 people, or more groups than one merge takes (`tooManyGroups`, which lists no groups), stays blocked: restore the person first; merging fewer companies at a time may bring a merge within the limits.
  *
  * ## Merging people
  *

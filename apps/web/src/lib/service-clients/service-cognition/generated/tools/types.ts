@@ -13557,7 +13557,7 @@ export interface MarkNotificationsSeen {
   notificationIds: string[];
 }
 /**
- * Merge duplicate CRM companies, or duplicate people (contacts), into the one that stays, exactly as a PreviewMerge review showed: for companies, people, domains and lists move to it; for contacts, addresses and mailbox sources; for both, pipeline entries, references, discussions and favorites. The merged records are deleted. It can't be undone; merge only after the user confirmed that review. Old ids keep opening the record that stays. When the company review listed peopleMerges (blocked: same_address_people), pass people with one entry per group, its keep as survivorId and everyone else in the group as sourceIds: each group becomes one person in the same merge, and without them the merge is refused. Don't delete or edit addresses to get past that block. Refused with merge_preview_stale when anything changed since the review: preview again.
+ * Merge duplicate CRM companies, or duplicate people (contacts), into the one that stays, exactly as a PreviewMerge review showed: for companies, people, domains and lists move to it; for contacts, addresses and mailbox sources; for both, pipeline entries, references, discussions and favorites. The merged records are deleted. It can't be undone; merge only after the user confirmed that review. Old ids keep opening the record that stays. When the company review listed peopleMerges (blocked: same_address_people) and none of its groups is blocked, pass people with one entry per group, its keep as survivorId and everyone else in the group as sourceIds: each group becomes one person in the same merge, and without them the merge is refused. A review with a blocked group or tooManyGroups can't be merged as it is. Don't delete or edit addresses to get past that block. Refused with merge_preview_stale when anything changed since the review: preview again.
  */
 export interface MergeRecords {
   recordType: ToolMergeRecordType;
@@ -13579,7 +13579,7 @@ export interface MergeRecords {
   requestKey: string;
   sharingRules?: ToolSharingRules & string;
   /**
-   * For a company merge whose review listed peopleMerges: one entry per group, as reviewed. This is how its same_address_people block is resolved.
+   * For a company merge whose review listed peopleMerges with no blocked group and no tooManyGroups: one entry per group, as reviewed. This is how its same_address_people block is resolved.
    */
   people?: ToolPeopleMerge[];
 }
@@ -13769,7 +13769,7 @@ export interface OpenDirectMessageResponse {
   summary: string;
 }
 /**
- * Review merging duplicate CRM companies, or duplicate people (contacts), into the one that stays, without changing anything. Returns what moves (people, addresses, pipeline entries, references, discussion), the values that differ and which are kept, what email sync does, how many teammates' email sharing names a merged record, anything that blocks the merge, and the revision MergeRecords needs. When companies have people who share an email address, the review lists them in peopleMerges, in groups of people linked by the addresses they share, each with the person kept and what that people merge would do, and blocked says same_address_people: that block is resolved by passing people to MergeRecords, one entry per group, which merges each group into one person in the same merge. Never delete or edit anyone's addresses to get past it. Only team admins and owners can merge. Show the user the review, people groups included, before merging.
+ * Review merging duplicate CRM companies, or duplicate people (contacts), into the one that stays, without changing anything. Returns what moves (people, addresses, pipeline entries, references, discussion), the values that differ and which are kept, what email sync does, how many teammates' email sharing names a merged record, anything that blocks the merge, and the revision MergeRecords needs. When companies have people who share an email address, the review lists them in peopleMerges, in groups of people linked by the addresses they share, each with the person kept and what that people merge would do, and blocked says same_address_people. When every group has a review and none is blocked, passing people to MergeRecords, one entry per group, resolves that block and merges each group into one person in the same merge. A group with a blocked reason (archived_people: restore them first; too_many_people) stays refused, and so does a review with tooManyGroups, which lists no groups; merging fewer companies at a time may bring a merge within the limits. Never delete or edit anyone's addresses to get past it. Only team admins and owners can merge. Show the user the review, people groups included, before merging.
  */
 export interface PreviewMerge {
   recordType: ToolMergeRecordType;

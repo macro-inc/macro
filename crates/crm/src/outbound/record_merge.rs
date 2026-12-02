@@ -1174,8 +1174,8 @@ where
     /// Move what the owners hold for the merged records to the one that
     /// stays, whichever kind they are: property values the value plan moves
     /// or drops, references, pipeline and database cells, discussions and
-    /// favorites. Returns the changed rows as they were, and the properties
-    /// written.
+    /// favorites. Returns the changed rows as they were, the properties
+    /// written, and the property rows deleted.
     async fn move_owned_rows(
         &self,
         tx: &mut Transaction<'static, Postgres>,
@@ -1184,7 +1184,7 @@ where
         targets: &MergeTargets,
         owned: &OwnedFacts,
         plan: &ValuePlan,
-    ) -> Result<(Vec<MergeChange>, Vec<ChangedEntityProperty>), MergeError> {
+    ) -> Result<(Vec<MergeChange>, Vec<ChangedEntityProperty>, Vec<Uuid>), MergeError> {
         let property = property_type(record_type);
         let survivor = targets.survivor();
         let sources: Vec<String> = targets.sources().iter().map(Uuid::to_string).collect();
@@ -1275,6 +1275,7 @@ where
             previous_value: stored(&row.previous),
             updated_at: row.updated_at,
         }));
+        let deleted: Vec<Uuid> = values.deleted.iter().map(|value| value.id).collect();
 
         // Pipelines, trashed ones too so a restore names the survivor, and
         // record columns of ordinary databases, through one write path.
@@ -1379,7 +1380,7 @@ where
                 json!({ "event_item_id": refiled.previous }),
             ));
         }
-        Ok((changes, written))
+        Ok((changes, written, deleted))
     }
 
     /// Write the merge's activity entry on the record that stays and its log,
@@ -1527,7 +1528,7 @@ where
         // Each group first, so the company merge files one person per
         // address under the company that stays.
         let mut people_merges = Vec::with_capacity(people.len());
-        let mut written = Vec::new();
+        let mut written: Vec<ChangedEntityProperty> = Vec::new();
         let mut sharing_owners = Vec::new();
         for (group_targets, group_facts, reviewed, choice) in &people {
             let people_merge_id = Uuid::now_v7();
@@ -1600,6 +1601,7 @@ where
                 survivor_id: group_targets.survivor(),
                 merged_ids: group_targets.sources().to_vec(),
             });
+            drop_superseded(&mut written, group_targets.sources(), &folded.deleted);
             written.extend(folded.written);
             sharing_owners.extend(folded.sharing_owners);
         }
@@ -1644,7 +1646,7 @@ where
             )
             .await?,
         );
-        let (moved, company_written) = self
+        let (moved, company_written, company_deleted) = self
             .move_owned_rows(
                 tx,
                 scope,
@@ -1655,6 +1657,7 @@ where
             )
             .await?;
         changes.extend(moved);
+        drop_superseded(&mut written, targets.sources(), &company_deleted);
         written.extend(company_written);
 
         let members = sqlx::query_scalar!(
@@ -1695,6 +1698,7 @@ where
         Ok(Folded {
             outcome,
             written,
+            deleted: company_deleted,
             sharing_owners,
         })
     }
@@ -1774,7 +1778,7 @@ where
             )
             .await?,
         );
-        let (owned, written) = self
+        let (owned, written, deleted) = self
             .move_owned_rows(
                 tx,
                 scope,
@@ -1798,6 +1802,7 @@ where
         Ok(Folded {
             outcome,
             written,
+            deleted,
             sharing_owners: rewrites
                 .iter()
                 .map(|(member, _)| SharingOwner {
@@ -1931,9 +1936,23 @@ where
 }
 
 /// What a merge's fold committed, for the commit to report.
+/// A row an earlier fold of the same commit wrote can belong to a record a
+/// later fold merged away: moved to the one kept, which the later fold
+/// reports again, or deleted. Publish no update naming the record merged
+/// away, nor any for a row that is gone.
+fn drop_superseded(written: &mut Vec<ChangedEntityProperty>, merged: &[Uuid], deleted: &[Uuid]) {
+    let merged: Vec<String> = merged.iter().map(Uuid::to_string).collect();
+    written.retain(|row| {
+        !deleted.contains(&row.entity_property_id) && !merged.contains(&row.entity_id)
+    });
+}
+
 struct Folded {
     outcome: MergeOutcome,
     written: Vec<ChangedEntityProperty>,
+    /// Property rows the fold deleted, which a merge folding several records
+    /// in one commit must not report as written.
+    deleted: Vec<Uuid>,
     sharing_owners: Vec<SharingOwner>,
 }
 
