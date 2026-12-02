@@ -625,8 +625,6 @@ where
                 .map_err(provider_error)?;
             pages += 1;
             message_count += list.messages.len();
-            span.record("agent_mailbox.page_count", pages);
-            span.record("agent_mailbox.message_count", message_count);
             self.backfill(agent, &list.messages).await?;
             match list.next_cursor {
                 Some(next) if pages < most_pages => cursor = Some(next),
@@ -646,6 +644,8 @@ where
                 .await
                 .map_err(internal)?;
         }
+        span.record("agent_mailbox.page_count", pages);
+        span.record("agent_mailbox.message_count", message_count);
         span.record("agent_mailbox.refresh", "refreshed");
         Ok(IndexRefresh::Refreshed {
             depth: claim.depth,
