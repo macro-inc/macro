@@ -508,6 +508,7 @@ test('a code field waits for the code in the agent’s mailbox and types it key 
     act: { operation: 'TYPE_TEXT', text: '123456', keys: true },
   });
   expect(JSON.stringify(outcome.steps)).not.toContain('123456');
+  expect(steps.at(-1)).toEqual({ kind: 'snapshot', hidden: ['123456'] });
   const late = scripted({
     pages: [codePage],
     answers: [{ 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 }],

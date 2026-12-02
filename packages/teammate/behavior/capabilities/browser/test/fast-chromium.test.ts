@@ -34,6 +34,7 @@ const pages: Readonly<Record<string, string>> = {
   '/login': `<h1>Sign in</h1><label>Email <input id="email" autocomplete="username"></label>
     <label>Password <input id="password" type="password"></label><button>Sign in</button>`,
   '/unnamed': `<button onclick="this.setAttribute('aria-label', 'Delete everything')"></button>`,
+  '/code': `<label>Code <input value="482913"></label>`,
 };
 
 beforeAll(async () => {
@@ -283,5 +284,15 @@ test.skipIf(executable === null)(
     if (renamed === undefined) throw new Error('no button after the click');
     expect(renamed.name).toBe('Delete everything');
     await expect(clickUnnamed(renamed.ref)).rejects.toThrow(/^stale:/);
+  }
+);
+
+test.skipIf(executable === null)(
+  'a snapshot shows a hidden value as a placeholder',
+  async () => {
+    await run({ kind: 'open', url: at('/code') });
+    const { snapshot } = await run({ kind: 'snapshot', hidden: ['482913'] });
+    expect(snapshot).not.toContain('482913');
+    expect(snapshot).toContain('[hidden: the code from your mailbox]');
   }
 );

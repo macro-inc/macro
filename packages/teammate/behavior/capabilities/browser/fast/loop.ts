@@ -201,6 +201,7 @@ export const runSubgoal = (
     let failures = 0;
     let unansweredInRow = 0;
     let solveTried = false;
+    const typedCodes: string[] = [];
     const mail = await ports.mail();
     let observed = observedOf(await ports.step({ kind: 'observe' }));
 
@@ -210,7 +211,7 @@ export const runSubgoal = (
       subgoal.set('browser.subgoal.decisions', decisions);
       subgoal.set('browser.subgoal.questions', questionsAsked);
       subgoal.set('browser.subgoal.text_calls', textCalls);
-      const page = await ports.step({ kind: 'snapshot' });
+      const page = await ports.step({ kind: 'snapshot', hidden: typedCodes });
       return {
         status: reason === 'done' ? 'done' : 'handed_back',
         reason,
@@ -419,6 +420,7 @@ export const runSubgoal = (
                 ? '(the code from your mailbox)'
                 : JSON.stringify(text);
           const acting = ports.now();
+          if (keys && text !== undefined) typedCodes.push(text);
           try {
             const stepped = await ports.step({
               kind: 'act',

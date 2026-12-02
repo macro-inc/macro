@@ -129,6 +129,9 @@ const unlessNavigated = (error: unknown): void => {
     throw error;
 };
 
+/** What a snapshot shows in place of a hidden value: the code the fast loop typed. */
+const hiddenValue = '…[hidden: the code from your mailbox]';
+
 /** What a field takes, from its `type`, `autocomplete` and `inputmode`: never typed by a model when a password. */
 const fieldKind = async (field: Locator): Promise<FieldKind | undefined> => {
   const [type, autocomplete, inputMode] = await Promise.all([
@@ -362,10 +365,13 @@ export const browserSession = ({
     {
       snapshot = true,
       from = live.page,
+      hidden = [],
     }: {
       readonly snapshot?: boolean;
       /** The tab the result describes: the one its data came from. */
       readonly from?: Page;
+      /** Values the snapshot shows as `hiddenValue`. */
+      readonly hidden?: readonly string[];
     } = {}
   ): Promise<Seen> => {
     const page = from;
@@ -392,7 +398,11 @@ export const browserSession = ({
       return seen(live, more, { snapshot: false, from: page });
     // Masked before it is cut or written: a cut can't split a token, and the
     // file the agent reads has none either. `step` counts them on its span.
-    const { value: full, count: snapshotMasked } = maskSecrets(taken);
+    const { value: masked, count: snapshotMasked } = maskSecrets(taken);
+    const full = hidden.reduce(
+      (text, value) => text.replaceAll(value, hiddenValue),
+      masked
+    );
     live.snapshots++;
     if (full.length <= mostSnapshot)
       return { ...base, ...events(), snapshot: full, snapshotMasked };
@@ -698,7 +708,7 @@ export const browserSession = ({
           page.goto(action.url, { timeout: navigationTimeoutMs })
         );
       case 'snapshot':
-        return seen(live);
+        return seen(live, {}, { hidden: action.hidden ?? [] });
       case 'click':
         return act(live, (page) =>
           action.double === true
