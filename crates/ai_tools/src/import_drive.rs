@@ -225,6 +225,13 @@ impl DriveImportWriter for DriveDocumentWriter {
         Ok(())
     }
 
+    fn copy_name(&self, name: &str, file_type: Option<FileType>) -> String {
+        match file_type {
+            Some(file_type) => without_extension(name, file_type.as_str()).to_owned(),
+            None => name.to_owned(),
+        }
+    }
+
     fn file_type(&self, name: &str) -> Option<FileType> {
         let (_, extension) = name.rsplit_once('.')?;
         let file_type = FileType::from_str(extension).ok()?;
@@ -341,7 +348,7 @@ impl DriveImportWriter for DriveDocumentWriter {
         let metadata = self
             .metadata(
                 user,
-                without_extension(name, file_type.as_str()),
+                &self.copy_name(name, Some(file_type)),
                 id,
                 folder,
                 dates,

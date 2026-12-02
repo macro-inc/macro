@@ -19,8 +19,8 @@ use crate::domain::models::{
 use documents::import_copies;
 
 use crate::domain::ports::{
-    DriveCopy, DriveReservation, DriveRowFailure, ImportError, NotionRunRepo, Result, RunAttempt,
-    WrittenObjects,
+    CopyFingerprint, DriveCopy, DriveReservation, DriveRowFailure, ImportError, NotionRunRepo,
+    Result, RunAttempt, StaleCopy, StaleCopyOutcome, WrittenObjects,
 };
 
 mod outage;
@@ -497,7 +497,10 @@ impl NotionRunRepo for PgImportRepo {
         row: Uuid,
         generation: &str,
         document: Uuid,
+        fingerprint: &CopyFingerprint,
+        ours: bool,
     ) -> Result<DriveReservation> {
+        let fingerprint = serde_json::to_value(fingerprint)?;
         let mut tx = self.pool.begin().await?;
         let outcome = if !lock_attempt(&mut tx, user, attempt).await? {
             DriveReservation::Superseded
@@ -515,16 +518,33 @@ impl NotionRunRepo for PgImportRepo {
         .is_none()
         {
             DriveReservation::NotImporting
+        } else if ours {
+            // This write's own reservation, filed again (a private twin):
+            // the fingerprint follows the copy it now creates.
+            sqlx::query!(
+                r#"
+                UPDATE import_entity_written SET fingerprint = $4
+                WHERE import_id = $1 AND kind = 'document' AND object = $2 AND macro_id = $3
+                "#,
+                row,
+                generation,
+                document,
+                fingerprint,
+            )
+            .execute(&mut *tx)
+            .await?;
+            DriveReservation::Reserved
         } else if sqlx::query_scalar!(
             r#"
-            INSERT INTO import_entity_written (import_id, kind, object, macro_id)
-            VALUES ($1, 'document', $2, $3)
+            INSERT INTO import_entity_written (import_id, kind, object, macro_id, fingerprint)
+            VALUES ($1, 'document', $2, $3, $4)
             ON CONFLICT DO NOTHING
             RETURNING import_id
             "#,
             row,
             generation,
             document,
+            fingerprint,
         )
         .fetch_optional(&mut *tx)
         .await?
@@ -535,6 +555,14 @@ impl NotionRunRepo for PgImportRepo {
             DriveReservation::Taken
         };
         if outcome == DriveReservation::Reserved {
+            // The run row is locked above: the reaper looks at this owner
+            // again until no stale copy is left.
+            sqlx::query!(
+                "UPDATE import_run SET stale_sweep = TRUE WHERE user_id = $1 AND source = 'google_drive'",
+                user.as_ref(),
+            )
+            .execute(&mut *tx)
+            .await?;
             tx.commit().await?;
         }
         tracing::Span::current().record("outcome", tracing::field::debug(outcome));
@@ -583,62 +611,104 @@ impl NotionRunRepo for PgImportRepo {
         Ok(settled)
     }
 
-    #[tracing::instrument(skip_all, fields(import_id = %row, document_id = %document, removed = tracing::field::Empty), err)]
+    #[tracing::instrument(skip_all, fields(import_id = %row, document_id = %document, outcome = tracing::field::Empty), err)]
     async fn remove_superseded_drive_copy(
         &self,
         user: &MacroUserIdStr<'static>,
         attempt: RunAttempt,
         row: Uuid,
         document: Uuid,
-    ) -> Result<bool> {
+    ) -> Result<StaleCopyOutcome> {
         let mut tx = self.pool.begin().await?;
         if !lock_attempt(&mut tx, user, attempt).await? {
-            return Ok(false);
+            return Ok(StaleCopyOutcome::Waiting);
         }
-        let (removed, gone) = discard_copy_in(&mut tx, user, row, document).await?;
+        let outcome = resolve_stale_copy_in(&mut tx, user, row, document).await?;
         tx.commit().await?;
-        tracing::Span::current().record("removed", removed);
-        Ok(gone)
+        tracing::Span::current().record("outcome", tracing::field::debug(outcome));
+        Ok(outcome)
     }
 
-    #[tracing::instrument(skip_all, fields(import_id = %row, document_id = %document, removed = tracing::field::Empty), err)]
+    #[tracing::instrument(skip_all, fields(import_id = %row, document_id = %document, outcome = tracing::field::Empty), err)]
     async fn discard_stale_drive_copy(
         &self,
         user: &MacroUserIdStr<'static>,
         row: Uuid,
         document: Uuid,
-    ) -> Result<bool> {
+    ) -> Result<StaleCopyOutcome> {
         let mut tx = self.pool.begin().await?;
-        let (removed, gone) = discard_copy_in(&mut tx, user, row, document).await?;
+        let outcome = resolve_stale_copy_in(&mut tx, user, row, document).await?;
         tx.commit().await?;
-        tracing::Span::current().record("removed", removed);
-        Ok(gone)
+        tracing::Span::current().record("outcome", tracing::field::debug(outcome));
+        Ok(outcome)
+    }
+
+    async fn finish_stale_sweep(&self, user: &MacroUserIdStr<'static>) -> Result<bool> {
+        // Cleared only when no copy is left to resolve: no marker of the
+        // owner's Drive rows keeps a fingerprint (in flight or stale).
+        let cleared = sqlx::query!(
+            r#"
+            UPDATE import_run SET stale_sweep = NULL
+            WHERE user_id = $1 AND source = 'google_drive' AND stale_sweep
+              AND NOT EXISTS (
+                  SELECT 1 FROM import_entity AS entity
+                  JOIN import_entity_written AS written ON written.import_id = entity.id
+                  WHERE entity.user_id = $1 AND entity.source = 'google_drive'
+                    AND written.fingerprint IS NOT NULL
+              )
+            "#,
+            user.as_ref(),
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(cleared.rows_affected() == 1)
     }
 
     async fn stale_drive_copies(
         &self,
-        user: &MacroUserIdStr<'static>,
-        review: Uuid,
-    ) -> Result<Vec<(Uuid, Uuid)>> {
+        user: Option<&MacroUserIdStr<'static>>,
+        limit: u16,
+    ) -> Result<Vec<StaleCopy>> {
+        // Earlier generations of rows settled on another copy, and copies a
+        // renewal carried over, still unresolved (fingerprint kept). Without
+        // a user: only owners flagged for a sweep (`stale_sweep`) with no
+        // Drive write running, for the reaper.
         let rows = sqlx::query!(
             r#"
-            SELECT written.import_id, written.macro_id
+            SELECT entity.user_id, written.import_id, written.macro_id
             FROM import_entity AS entity
-            JOIN import_entity_written AS written
-              ON written.import_id = entity.id AND written.kind = 'document'
-            WHERE entity.user_id = $1 AND entity.source = 'google_drive'
-              AND entity.review_id = $2 AND entity.status = 'imported'
+            JOIN import_entity_written AS written ON written.import_id = entity.id
+            WHERE entity.source = 'google_drive'
+              AND entity.user_id IN (
+                  SELECT run.user_id FROM import_run AS run
+                  WHERE run.source = 'google_drive'
+                    AND (($1::text IS NOT NULL AND run.user_id = $1)
+                         OR ($1::text IS NULL AND run.stale_sweep
+                             AND run.status NOT IN ('running', 'importing')))
+              )
+              AND entity.status = 'imported'
               AND entity.entity_id IS DISTINCT FROM written.macro_id::text
+              AND written.fingerprint IS NOT NULL
+              AND written.kind IN ('document', 'stale_copy')
+            ORDER BY entity.user_id
+            LIMIT $2
             "#,
-            user.as_ref(),
-            review,
+            user.map(|user| user.as_ref().to_string()) as Option<String>,
+            i64::from(limit),
         )
         .fetch_all(&self.pool)
         .await?;
-        Ok(rows
-            .into_iter()
-            .map(|row| (row.import_id, row.macro_id))
-            .collect())
+        rows.into_iter()
+            .map(|row| {
+                Ok(StaleCopy {
+                    user: MacroUserIdStr::parse_from_str(&row.user_id)
+                        .map_err(|error| anyhow::anyhow!("unparseable import user: {error:?}"))?
+                        .into_owned(),
+                    row: row.import_id,
+                    document: row.macro_id,
+                })
+            })
+            .collect()
     }
 
     async fn record_personal_relocation(
@@ -1316,44 +1386,59 @@ impl PgImportRepo {
         )
         .execute(&mut **tx)
         .await?;
+        // The linked copy is never a stale one: its fingerprint goes.
+        sqlx::query!(
+            r#"
+            UPDATE import_entity_written SET fingerprint = NULL
+            WHERE import_id = $1 AND kind = 'document' AND macro_id = $2
+            "#,
+            copy.row,
+            copy.document,
+        )
+        .execute(&mut **tx)
+        .await?;
         Ok(true)
     }
 }
 
-/// Remove Drive copy `document` of row `row` when it is a stale generation:
-/// with the ledger row locked, only while no ledger row points at it and it
-/// is not the row's latest generation, and only the user's own, untrashed
-/// document, whether Pending or Ready (an upload finalizer may have made it
-/// Ready). Returns whether it was removed and whether no document holds the
-/// id now.
-async fn discard_copy_in(
+/// Resolve Drive copy `document` of row `row` as a stale copy, with the
+/// ledger row locked. Only once the row is `imported` on a different copy
+/// (a committed replacement), the copy is linked by no row, and it is one of
+/// the row's earlier generations (not the latest) or a copy a renewal carried
+/// over (`stale_copy`), with the fingerprint recorded when it was reserved.
+/// The document goes only while it is as the import made it
+/// (`import_copies::delete_copy`: same name and folder, a Doc still Pending);
+/// a copy the owner touched is kept for good (`stale_copy_kept`). A copy not
+/// created (yet) stays a candidate. Any other case waits.
+async fn resolve_stale_copy_in(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     user: &MacroUserIdStr<'static>,
     row: Uuid,
     document: Uuid,
-) -> Result<(bool, bool)> {
-    let stale = sqlx::query_scalar!(
+) -> Result<StaleCopyOutcome> {
+    let candidate = sqlx::query!(
         r#"
-        SELECT (
-            NOT EXISTS (
-                SELECT 1 FROM import_entity WHERE user_id = $1 AND entity_id = $3
-            )
-            AND EXISTS (
-                SELECT 1 FROM import_entity_written AS written
-                WHERE written.import_id = entity.id AND written.kind = 'document'
-                  AND written.macro_id = $4
-            )
-            AND (
-                SELECT written.macro_id FROM import_entity_written AS written
-                WHERE written.import_id = entity.id AND written.kind = 'document'
-                ORDER BY CASE WHEN written.object = '' THEN 0
-                              ELSE substring(written.object FROM 12)::int END DESC
-                LIMIT 1
-            ) IS DISTINCT FROM $4
-        ) AS "stale!"
+        SELECT written.kind, written.object, written.fingerprint AS "fingerprint!"
         FROM import_entity AS entity
-        WHERE entity.id = $2 AND entity.user_id = $1
-        FOR UPDATE OF entity
+        JOIN import_entity_written AS written ON written.import_id = entity.id
+        WHERE entity.id = $2 AND entity.user_id = $1 AND entity.source = 'google_drive'
+          AND entity.status = 'imported' AND entity.entity_id IS NOT NULL
+          AND entity.entity_id <> $3
+          AND written.macro_id = $4 AND written.fingerprint IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM import_entity AS other WHERE other.user_id = $1 AND other.entity_id = $3
+          )
+          AND (
+              written.kind = 'stale_copy'
+              OR (written.kind = 'document' AND (
+                  SELECT latest.macro_id FROM import_entity_written AS latest
+                  WHERE latest.import_id = entity.id AND latest.kind = 'document'
+                  ORDER BY CASE WHEN latest.object = '' THEN 0
+                                ELSE substring(latest.object FROM 12)::int END DESC
+                  LIMIT 1
+              ) IS DISTINCT FROM $4)
+          )
+        FOR UPDATE OF entity, written
         "#,
         user.as_ref(),
         row,
@@ -1361,14 +1446,121 @@ async fn discard_copy_in(
         document,
     )
     .fetch_optional(&mut **tx)
-    .await?
-    .unwrap_or(false);
-    let removed = stale
-        && import_copies::delete_copy(tx, document, user.as_ref())
-            .await
-            .map_err(anyhow::Error::from)?;
-    let held = import_copies::exists(tx, document)
-        .await
-        .map_err(anyhow::Error::from)?;
-    Ok((removed, !held))
+    .await?;
+    let Some(candidate) = candidate else {
+        // Not a candidate (now). When no document has the id, content stored
+        // under it is nobody's (no generation reuses an id).
+        return Ok(
+            if import_copies::exists(tx, document)
+                .await
+                .map_err(anyhow::Error::from)?
+            {
+                StaleCopyOutcome::Waiting
+            } else {
+                StaleCopyOutcome::Absent
+            },
+        );
+    };
+    let fingerprint: CopyFingerprint = serde_json::from_value(candidate.fingerprint)?;
+    let removal = import_copies::delete_copy(
+        tx,
+        document,
+        user.as_ref(),
+        &fingerprint.name,
+        fingerprint.folder,
+    )
+    .await
+    .map_err(anyhow::Error::from)?;
+    Ok(match removal {
+        import_copies::CopyRemoval::Deleted => {
+            settle_stale_marker(tx, row, &candidate.kind, &candidate.object, document, false)
+                .await?;
+            StaleCopyOutcome::Removed
+        }
+        import_copies::CopyRemoval::Touched => {
+            settle_stale_marker(tx, row, &candidate.kind, &candidate.object, document, true)
+                .await?;
+            StaleCopyOutcome::Kept
+        }
+        // Not created (yet): a writer that reserved it may still, so it
+        // stays a candidate until the reservation is an hour old (no writer
+        // outlives its lease that long); content under the id is nobody's.
+        import_copies::CopyRemoval::Missing => {
+            sqlx::query!(
+                r#"
+                UPDATE import_entity_written SET fingerprint = NULL
+                WHERE import_id = $1 AND kind = $2 AND object = $3
+                  AND created_at < NOW() - interval '1 hour'
+                "#,
+                row,
+                candidate.kind,
+                candidate.object,
+            )
+            .execute(&mut **tx)
+            .await?;
+            StaleCopyOutcome::Absent
+        }
+    })
+}
+
+/// Mark a stale copy resolved: removed, or `kept` as the owner's. A
+/// generation marker stays (its generation stays taken) with its
+/// fingerprint cleared, plus a `stale_copy_kept` marker when kept; a
+/// carried-over `stale_copy` marker goes, or becomes `stale_copy_kept`.
+async fn settle_stale_marker(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    row: Uuid,
+    kind: &str,
+    object: &str,
+    document: Uuid,
+    kept: bool,
+) -> Result<()> {
+    if kind == "stale_copy" {
+        if kept {
+            sqlx::query!(
+                r#"
+                UPDATE import_entity_written SET kind = 'stale_copy_kept', fingerprint = NULL
+                WHERE import_id = $1 AND kind = 'stale_copy' AND object = $2
+                "#,
+                row,
+                object,
+            )
+            .execute(&mut **tx)
+            .await?;
+        } else {
+            sqlx::query!(
+                "DELETE FROM import_entity_written WHERE import_id = $1 AND kind = 'stale_copy' AND object = $2",
+                row,
+                object,
+            )
+            .execute(&mut **tx)
+            .await?;
+        }
+        return Ok(());
+    }
+    sqlx::query!(
+        r#"
+        UPDATE import_entity_written SET fingerprint = NULL
+        WHERE import_id = $1 AND kind = 'document' AND object = $2
+        "#,
+        row,
+        object,
+    )
+    .execute(&mut **tx)
+    .await?;
+    if kept {
+        sqlx::query!(
+            r#"
+            INSERT INTO import_entity_written (import_id, kind, object, macro_id)
+            VALUES ($1, 'stale_copy_kept', $2, $3)
+            ON CONFLICT DO NOTHING
+            "#,
+            row,
+            document.to_string(),
+            document,
+        )
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
 }

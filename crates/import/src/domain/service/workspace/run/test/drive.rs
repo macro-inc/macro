@@ -561,7 +561,15 @@ impl Macro {
         if self.documents.lock().unwrap().contains_key(&id) {
             anyhow::bail!("conflict: a document already has this id");
         }
-        copies::insert_pending(self.pool(), id, &made.name, user.as_ref(), &made.file_type).await?;
+        copies::insert_pending(
+            self.pool(),
+            id,
+            &made.name,
+            user.as_ref(),
+            &made.file_type,
+            made.folder,
+        )
+        .await?;
         if self.finalized_on_upload.lock().unwrap().contains(&name) {
             copies::finalize_upload(self.pool(), id).await?;
         }
@@ -656,6 +664,10 @@ impl DriveImportWriter for Macro {
     fn name_limit(&self, folder: bool) -> usize {
         if folder { 100 } else { 200 }
     }
+    fn copy_name(&self, name: &str, _: Option<FileType>) -> String {
+        name.to_owned()
+    }
+
     fn file_type(&self, name: &str) -> Option<FileType> {
         let extension = name.rsplit_once('.')?.1.to_lowercase();
         ["pdf", "png", "xlsx", "pptx", "docx", "mp4"]

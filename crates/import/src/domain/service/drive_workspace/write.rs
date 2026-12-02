@@ -2,7 +2,9 @@
 //! resumable Docs and files, and settlement.
 
 use super::*;
-use crate::domain::ports::{DriveCopy, DriveReservation, DriveRowFailure, RunAttempt};
+use crate::domain::ports::{
+    CopyFingerprint, DriveCopy, DriveReservation, DriveRowFailure, RunAttempt, StaleCopyOutcome,
+};
 use documents::domain::content::DocumentContentLocation;
 
 /// Kinds in write order: folders before what is filed in them.
@@ -50,6 +52,9 @@ where
             control.superseded();
             return Ok(0);
         };
+        // Stale copies an earlier write left (a writer that lost its run
+        // and created its copy late) are resolved first.
+        self.sweep_stale(user, attempt, &drive).await;
         let todo = parent_first(todo, &by_id);
         let ids: Vec<Uuid> = todo.iter().map(|row| row.id).collect();
         let mut state = WriteState {
@@ -173,7 +178,7 @@ where
             }
         }
         if !control.handed_over() {
-            self.sweep_stale(user, review, attempt, &drive).await;
+            self.sweep_stale(user, attempt, &drive).await;
         }
         let span = tracing::Span::current();
         span.record("written", written);
@@ -340,14 +345,7 @@ where
                 .remove_superseded_drive_copy(user, state.attempt, row.id, *old)
                 .await
             {
-                // No document holds the id now: content left under it is
-                // the removed copy's (a new generation never reuses an id).
-                Ok(true) => {
-                    if let Err(error) = drive.writer.delete_orphaned_content(*old).await {
-                        tracing::warn!(error = %error, document_id = %old, "a superseded Drive copy's content was left in place");
-                    }
-                }
-                Ok(false) => {}
+                Ok(outcome) => self.after_stale(*old, outcome, drive).await,
                 Err(error) => {
                     tracing::warn!(error = %error, document_id = %old, "a superseded Drive copy was left in place");
                 }
@@ -357,9 +355,10 @@ where
     }
 
     /// Right after creating copy `id`: when another attempt holds the run
-    /// now, remove the copy unless it is still the row's latest generation
-    /// or linked (an adopter may already have published another, and an
-    /// upload finalizer may have made this one Ready), and stop the write.
+    /// now, stop the write, resolving the copy as stale first. It goes only
+    /// once the adopter has published a different copy for the row and the
+    /// owner has not touched it; otherwise it stays (it may be the only
+    /// durable copy) and the sweeps resolve it later.
     async fn check_created(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -375,27 +374,74 @@ where
         {
             return Ok(());
         }
-        if self.repo.discard_stale_drive_copy(user, row.id, id).await?
-            && let Err(error) = drive.writer.delete_orphaned_content(id).await
-        {
-            tracing::warn!(error = %error, document_id = %id, "a superseded Drive copy's content was left in place");
-        }
+        let outcome = self.repo.discard_stale_drive_copy(user, row.id, id).await?;
+        self.after_stale(id, outcome, drive).await;
         state.control.superseded();
         Err(ImportError::NotReady(SUPERSEDED))
     }
 
-    /// Remove this review's stale Drive copies: generations of its imported
-    /// rows that the row does not point at and that still exist (a writer
-    /// that lost the run and stopped between creating a copy and checking
-    /// its attempt), fenced on this write's attempt. Best effort.
+    /// Content stored under `document` belongs to no document once the
+    /// stale copy is removed or was never created (no generation reuses an
+    /// id), so it goes too. Best effort.
+    async fn after_stale(
+        &self,
+        document: Uuid,
+        outcome: StaleCopyOutcome,
+        drive: &super::super::DriveImport,
+    ) {
+        tracing::debug!(document_id = %document, outcome = ?outcome, "stale Drive copy");
+        if matches!(
+            outcome,
+            StaleCopyOutcome::Removed | StaleCopyOutcome::Absent
+        ) && let Err(error) = drive.writer.delete_orphaned_content(document).await
+        {
+            tracing::warn!(error = %error, document_id = %document, "a stale Drive copy's content was left in place");
+        }
+    }
+
+    /// Resolve `user`'s stale Drive copies (earlier generations of rows
+    /// settled on another copy, and copies a renewal carried over), fenced
+    /// on this write's attempt. Run when a write starts and when it ends.
+    /// Best effort.
     async fn sweep_stale(
         &self,
         user: &MacroUserIdStr<'static>,
-        review: Uuid,
         attempt: RunAttempt,
         drive: &super::super::DriveImport,
     ) {
-        let stale = match self.repo.stale_drive_copies(user, review).await {
+        let stale = match self.repo.stale_drive_copies(Some(user), SWEEP_LIMIT).await {
+            Ok(stale) => stale,
+            Err(error) => {
+                tracing::warn!(error = %error, "stale Drive copies could not be listed");
+                return;
+            }
+        };
+        for copy in stale {
+            match self
+                .repo
+                .remove_superseded_drive_copy(user, attempt, copy.row, copy.document)
+                .await
+            {
+                Ok(outcome) => self.after_stale(copy.document, outcome, drive).await,
+                Err(error) => {
+                    tracing::warn!(error = %error, document_id = %copy.document, "a stale Drive copy was left in place");
+                }
+            }
+        }
+        if let Err(error) = self.repo.finish_stale_sweep(user).await {
+            tracing::warn!(error = %error, "the stale Drive copy sweep could not be marked done");
+        }
+    }
+
+    /// The reaper's pass: resolve stale Drive copies of users with no Drive
+    /// write running, so a late copy is resolved even when its owner never
+    /// imports again. Best effort.
+    #[tracing::instrument(name = "import.drive.sweep_stale", skip_all, fields(stale))]
+    pub(in crate::domain::service) async fn sweep_stale_drive_copies(&self) {
+        let Some(drive) = self.drive.clone() else {
+            return;
+        };
+        let stale = match self.repo.stale_drive_copies(None, SWEEP_LIMIT).await {
             Ok(stale) => stale,
             Err(error) => {
                 tracing::warn!(error = %error, "stale Drive copies could not be listed");
@@ -403,21 +449,25 @@ where
             }
         };
         tracing::Span::current().record("stale", stale.len());
-        for (row, document) in stale {
+        let mut owners: Vec<MacroUserIdStr<'static>> = Vec::new();
+        for copy in stale {
             match self
                 .repo
-                .remove_superseded_drive_copy(user, attempt, row, document)
+                .discard_stale_drive_copy(&copy.user, copy.row, copy.document)
                 .await
             {
-                Ok(true) => {
-                    if let Err(error) = drive.writer.delete_orphaned_content(document).await {
-                        tracing::warn!(error = %error, document_id = %document, "a stale Drive copy's content was left in place");
-                    }
-                }
-                Ok(false) => {}
+                Ok(outcome) => self.after_stale(copy.document, outcome, &drive).await,
                 Err(error) => {
-                    tracing::warn!(error = %error, document_id = %document, "a stale Drive copy was left in place");
+                    tracing::warn!(error = %error, document_id = %copy.document, "a stale Drive copy was left in place");
                 }
+            }
+            if !owners.contains(&copy.user) {
+                owners.push(copy.user);
+            }
+        }
+        for owner in owners {
+            if let Err(error) = self.repo.finish_stale_sweep(&owner).await {
+                tracing::warn!(error = %error, "the stale Drive copy sweep could not be marked done");
             }
         }
     }
@@ -444,19 +494,18 @@ where
     /// generation reserved before belongs to an earlier attempt, which may
     /// still create it, so this write takes the next one and removes the
     /// earlier one once its own copy is published. A generation this write
-    /// already reserved (a filing retried in a private twin) is kept.
+    /// already reserved (a filing retried in a private twin) is kept, with
+    /// the fingerprint of where it is filed now.
     async fn reserve_copy(
         &self,
         user: &MacroUserIdStr<'static>,
         row: &ImportEntity,
         copy: &Copy,
+        fingerprint: &CopyFingerprint,
         state: &mut WriteState<'_>,
     ) -> Result<Copy> {
         let mut copy = copy.clone();
         for _ in 0..MAX_RESERVATIONS {
-            if state.reserved.contains(&copy.id) {
-                return Ok(copy);
-            }
             match self
                 .repo
                 .reserve_drive_copy(
@@ -465,6 +514,8 @@ where
                     row.id,
                     &copy_key(copy.generation),
                     copy.id,
+                    fingerprint,
+                    state.reserved.contains(&copy.id),
                 )
                 .await?
             {
@@ -640,11 +691,16 @@ where
                 let exported = String::from_utf8(exported)
                     .map_err(|_| DriveError::Decode("a Doc's markdown export is not UTF-8"))?;
                 let markdown = without_embedded_images(&exported);
+                let fingerprint = CopyFingerprint {
+                    name: drive.writer.copy_name(&meta.title, None),
+                    folder,
+                };
                 let copy = self
                     .reserve_copy(
                         user,
                         row,
                         copy.ok_or(ImportError::NotReady(NO_TARGET))?,
+                        &fingerprint,
                         state,
                     )
                     .await?;
@@ -667,11 +723,16 @@ where
                     }
                     None => drive.reader.download(user, &file, FILE_LIMIT).await?,
                 };
+                let fingerprint = CopyFingerprint {
+                    name: drive.writer.copy_name(&meta.title, Some(*file_type)),
+                    folder,
+                };
                 let copy = self
                     .reserve_copy(
                         user,
                         row,
                         copy.ok_or(ImportError::NotReady(NO_TARGET))?,
+                        &fingerprint,
                         state,
                     )
                     .await?;
@@ -864,6 +925,9 @@ pub(super) fn copy_generation(key: &str) -> Option<u32> {
     }
     key.strip_prefix("generation:")?.parse().ok()
 }
+
+/// Stale copies one sweep resolves at most.
+const SWEEP_LIMIT: u16 = 200;
 
 /// Generations one copy tries to reserve before giving up for this run.
 const MAX_RESERVATIONS: usize = 8;

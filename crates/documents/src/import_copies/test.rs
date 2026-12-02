@@ -117,49 +117,109 @@ async fn a_pending_copy_is_published_once_and_only_for_its_owner(pool: PgPool) {
     );
 }
 
+/// A folder from the fixture.
+const FOLDER: &str = "d0000000-0000-0000-0000-100000000002";
+
+async fn set(pool: &PgPool, id: Uuid, change: &str) {
+    let id = id.to_string();
+    match change {
+        "rename" => sqlx::query!(
+            r#"UPDATE "Document" SET name = 'My plan' WHERE id = $1"#,
+            id
+        ),
+        "move" => sqlx::query!(
+            r#"UPDATE "Document" SET "projectId" = $2 WHERE id = $1"#,
+            id,
+            FOLDER
+        ),
+        "pdf" => sqlx::query!(
+            r#"UPDATE "Document" SET "fileType" = 'pdf' WHERE id = $1"#,
+            id
+        ),
+        _ => unreachable!("{change}"),
+    }
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("documents_test_data"))
 )]
-async fn only_the_owners_untrashed_copy_is_deleted_ready_or_not(pool: PgPool) {
+async fn only_a_copy_as_the_import_made_it_is_deleted(pool: PgPool) {
     let (owner, other) = (user(&pool, OWNER_ID).await, user(&pool, OTHER_ID).await);
-    let unfinished = pending(&pool, &owner, false).await;
+    let untouched = pending(&pool, &owner, false).await;
+    let theirs = pending(&pool, &other, false).await;
     let trashed = pending(&pool, &owner, true).await;
-    let ready = pending(&pool, &owner, false).await;
+    let renamed = pending(&pool, &owner, false).await;
+    set(&pool, renamed, "rename").await;
+    let moved = pending(&pool, &owner, false).await;
+    set(&pool, moved, "move").await;
+    let published_doc = pending(&pool, &owner, false).await;
+    let finalized_file = pending(&pool, &owner, false).await;
+    set(&pool, finalized_file, "pdf").await;
+    let missing = Uuid::now_v7();
     let mut transaction = begin(&pool).await;
-    assert!(
-        publish_pending(
+    for (copy, location) in [
+        (published_doc, DocumentContentLocation::SyncService),
+        (finalized_file, DocumentContentLocation::ObjectStorage),
+    ] {
+        assert!(
+            publish_pending(&mut transaction, copy, &owner, location)
+                .await
+                .unwrap()
+        );
+    }
+    let delete = async |transaction: &mut Transaction<'static, Postgres>, copy, owner: &str| {
+        delete_copy(transaction, copy, owner, "Launch plan", None)
+            .await
+            .unwrap()
+    };
+    // Kept: another owner's, trashed, renamed, moved, and a Doc made Ready.
+    for copy in [trashed, renamed, moved, published_doc] {
+        assert_eq!(
+            delete(&mut transaction, copy, &owner).await,
+            CopyRemoval::Touched
+        );
+    }
+    assert_eq!(
+        delete(&mut transaction, theirs, &owner).await,
+        CopyRemoval::Touched
+    );
+    // Removed: a Pending Doc as made, and a file the finalizer made Ready.
+    assert_eq!(
+        delete(&mut transaction, untouched, &owner).await,
+        CopyRemoval::Deleted
+    );
+    assert_eq!(
+        delete(&mut transaction, finalized_file, &owner).await,
+        CopyRemoval::Deleted
+    );
+    assert_eq!(
+        delete(&mut transaction, missing, &owner).await,
+        CopyRemoval::Missing
+    );
+    // A copy filed in a folder is removed against that folder.
+    assert_eq!(
+        delete_copy(
             &mut transaction,
-            ready,
+            moved,
             &owner,
-            DocumentContentLocation::SyncService
+            "Launch plan",
+            Some(FOLDER.parse().unwrap())
         )
         .await
-        .unwrap()
+        .unwrap(),
+        CopyRemoval::Deleted
     );
-    assert!(
-        !delete_copy(&mut transaction, unfinished, &other)
-            .await
-            .unwrap()
-    );
-    assert!(
-        !delete_copy(&mut transaction, trashed, &owner)
-            .await
-            .unwrap()
-    );
-    assert!(
-        delete_copy(&mut transaction, unfinished, &owner)
-            .await
-            .unwrap()
-    );
-    // A copy the upload finalizer made Ready goes the same way.
-    assert!(delete_copy(&mut transaction, ready, &owner).await.unwrap());
-    assert!(!exists(&mut transaction, unfinished).await.unwrap());
-    assert!(!exists(&mut transaction, ready).await.unwrap());
-    assert!(exists(&mut transaction, trashed).await.unwrap());
     transaction.commit().await.unwrap();
-    assert_eq!(state(&pool, unfinished).await, None);
-    assert_eq!(state(&pool, ready).await, None);
+    for gone in [untouched, finalized_file, moved] {
+        assert_eq!(state(&pool, gone).await, None);
+    }
+    for kept in [theirs, trashed, renamed, published_doc] {
+        assert!(state(&pool, kept).await.is_some());
+    }
 }
 
 #[sqlx::test(
@@ -181,7 +241,12 @@ async fn nothing_changes_when_the_callers_transaction_rolls_back(pool: PgPool) {
         .await
         .unwrap()
     );
-    assert!(delete_copy(&mut transaction, doomed, &owner).await.unwrap());
+    assert_eq!(
+        delete_copy(&mut transaction, doomed, &owner, "Launch plan", None)
+            .await
+            .unwrap(),
+        CopyRemoval::Deleted
+    );
     transaction.rollback().await.unwrap();
     assert_eq!(
         state(&pool, copy).await.unwrap().0.as_deref(),

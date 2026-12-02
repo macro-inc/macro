@@ -266,11 +266,9 @@ where
                         }
                     }
                     if self.drive.is_some() {
-                        adopted += self
-                            .scoped(ImportSource::GoogleDrive)
-                            .adopt_stalled(None)
-                            .instrument(span.clone())
-                            .await;
+                        let drive = self.scoped(ImportSource::GoogleDrive);
+                        adopted += drive.adopt_stalled(None).instrument(span.clone()).await;
+                        drive.sweep_stale_drive_copies().instrument(span.clone()).await;
                     }
                     span.record("adopted", adopted);
                 }

@@ -163,6 +163,12 @@ pub enum WrittenKind {
     /// The CRM company, contact, pipeline or pipeline entry a HubSpot object
     /// became; recorded as soon as CRM returns its id.
     CrmRecord,
+    /// A Drive copy of an earlier ledger generation that a renewal carried
+    /// over (object: the copy's id), until stale-copy cleanup resolves it.
+    StaleCopy,
+    /// A stale Drive copy the owner had renamed, moved or otherwise taken
+    /// into use (object: the copy's id): theirs, never removed.
+    StaleCopyKept,
 }
 
 /// One durable identity or planning fact: `kind` for ledger row `import_id` (and, for

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM \"Document\"\n        WHERE id = $1 AND owner = $2 AND \"deletedAt\" IS NULL\n          AND name = $3 AND \"projectId\" IS NOT DISTINCT FROM $4\n          AND (\"fileType\" IS DISTINCT FROM 'md' OR \"contentState\" IS DISTINCT FROM 'ready')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "690cd73e8d80be3cab8e55a93b5765ecb92320e74dc36f7c439002248d1cb538"
+}

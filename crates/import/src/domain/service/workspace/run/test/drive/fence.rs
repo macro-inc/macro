@@ -295,11 +295,11 @@ async fn adoption_never_overtakes_an_in_flight_publish_and_then_fences_the_old_a
             .await
             .unwrap()
     );
-    assert!(
-        !repo
-            .remove_superseded_drive_copy(&owner, attempt, row, copy)
+    assert_eq!(
+        repo.remove_superseded_drive_copy(&owner, attempt, row, copy)
             .await
-            .unwrap()
+            .unwrap(),
+        crate::domain::ports::StaleCopyOutcome::Waiting
     );
     let stale = attempt;
     assert!(
@@ -754,4 +754,231 @@ async fn a_copy_left_by_a_writer_that_died_after_creating_it_is_swept(pool: PgPo
     assert_eq!(entity, Some(second.to_string()));
     assert_eq!(document_rows(&pool, first).await, 0);
     assert_eq!(copies_named(&writer, "Launch plan"), vec![(second, true)]);
+}
+
+/// How a late stale copy is found again after the review that wrote it.
+#[derive(Debug, Clone, Copy)]
+enum LateCleanup {
+    /// A later review's write (its sweep when it starts).
+    LaterReview,
+    /// The stalled-import reaper, with no further import.
+    Reaper,
+    /// A replan that renews the row (its copy was deleted) and writes it again.
+    Renewal,
+}
+
+/// A, holding a reserved first generation of the PDF, creates it only after
+/// B adopted and finished the whole review, then dies before checking its
+/// attempt: a copy nothing in that review will look at again.
+async fn leave_a_late_copy(
+    pool: &PgPool,
+    label: &str,
+) -> (MacroUserIdStr<'static>, Arc<Reader>, Arc<Macro>, Service) {
+    let owner = teammate(pool, label, Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let writer = Arc::new(Macro::default());
+    writer.attach(pool);
+    let a_create = Pause::before_row(&writer, "Brief.pdf");
+    let a_shutdown = CancellationToken::new();
+    let a_jobs = TaskTracker::new();
+    let a = service(pool, Writer::default(), a_shutdown.clone(), a_jobs.clone())
+        .with_drive(reader.clone(), writer.clone())
+        .with_import_rollout(Rollout::on());
+    begin_write(pool, &a, &owner).await;
+    a_create.reached.notified().await;
+
+    expire_lease(pool, &owner).await;
+    let b_jobs = TaskTracker::new();
+    let b = drive_service(pool, reader.clone(), writer.clone(), b_jobs.clone());
+    b.workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    b_jobs.close();
+    b_jobs.wait().await;
+
+    *writer.stop_after_create.lock().unwrap() = Some(("Brief.pdf".into(), a_shutdown));
+    a_create.release.notify_one();
+    a_jobs.close();
+    a_jobs.wait().await;
+    (owner, reader, writer, b)
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_late_copy_after_its_review_finished_is_removed_later(pool: PgPool) {
+    for cleanup in [
+        LateCleanup::LaterReview,
+        LateCleanup::Reaper,
+        LateCleanup::Renewal,
+    ] {
+        let (owner, drive_reader, writer, b) =
+            leave_a_late_copy(&pool, &format!("drive-late-{cleanup:?}")).await;
+        let (row, status, entity) = ledger_row(&pool, &owner, BRIEF).await;
+        let late = generation(&pool, row, "").await;
+        let settled = generation(&pool, row, "generation:1").await;
+        assert_eq!(status, "imported", "{cleanup:?}");
+        assert_eq!(entity, Some(settled.to_string()), "{cleanup:?}");
+        assert_eq!(
+            document_rows(&pool, late).await,
+            1,
+            "{cleanup:?}: A's copy is there"
+        );
+
+        match cleanup {
+            LateCleanup::LaterReview => {
+                // Drive gained a Doc since; the next review writes only it.
+                let mut later = reader();
+                later.inventory.items.push(item(
+                    "1DocNotes000000001",
+                    "Notes",
+                    ItemKind::Document,
+                    "application/vnd.google-apps.document",
+                    None,
+                ));
+                later.exports.insert(
+                    ("1DocNotes000000001".to_owned(), ExportFormat::Markdown),
+                    b"# Notes\n".to_vec(),
+                );
+                let report = import(&pool, Arc::new(later), writer.clone(), &owner).await;
+                assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+            }
+            LateCleanup::Reaper => {
+                b.scoped(ImportSource::GoogleDrive)
+                    .sweep_stale_drive_copies()
+                    .await;
+            }
+            LateCleanup::Renewal => {
+                // The owner deletes the settled copy and imports again: the
+                // row is renewed, and A's copy is carried over for cleanup.
+                documents::import_copies::test_support::remove_row(&pool, settled)
+                    .await
+                    .unwrap();
+                // A planner that checks its copies against the documents
+                // table, so the deleted one renews its row.
+                let jobs = TaskTracker::new();
+                let replan = service(
+                    &pool,
+                    Writer {
+                        target_pool: Some(pool.clone()),
+                        ..Writer::default()
+                    },
+                    CancellationToken::new(),
+                    jobs.clone(),
+                )
+                .with_drive(drive_reader.clone(), writer.clone())
+                .with_import_rollout(Rollout::on());
+                begin_write(&pool, &replan, &owner).await;
+                jobs.close();
+                jobs.wait().await;
+                let report = replan
+                    .workspace_import_report(&owner, ImportSource::GoogleDrive)
+                    .await
+                    .unwrap();
+                assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+                let (renewed, _, _) = ledger_row(&pool, &owner, BRIEF).await;
+                assert_ne!(renewed, row, "the row was renewed");
+            }
+        }
+        writer.refresh().await;
+
+        assert_eq!(
+            document_rows(&pool, late).await,
+            0,
+            "{cleanup:?}: A's copy is gone"
+        );
+        let (_, status, entity) = ledger_row(&pool, &owner, BRIEF).await;
+        assert_eq!(status, "imported", "{cleanup:?}");
+        let live = copies_named(&writer, "Brief.pdf");
+        assert_eq!(live.len(), 1, "{cleanup:?}: {live:?}");
+        assert_eq!(entity, Some(live[0].0.to_string()), "{cleanup:?}");
+        assert!(live[0].1, "{cleanup:?}: the linked copy is Ready");
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_copy_the_owner_renamed_or_moved_is_never_removed(pool: PgPool) {
+    let (owner, _reader, writer, b) = leave_a_late_copy(&pool, "drive-late-touched").await;
+    let (row, _, _) = ledger_row(&pool, &owner, BRIEF).await;
+    let late = generation(&pool, row, "").await;
+    // The owner renames A's copy and moves it to the top.
+    documents::import_copies::test_support::rename_and_move(&pool, late, "Brief (mine)", None)
+        .await
+        .unwrap();
+
+    b.scoped(ImportSource::GoogleDrive)
+        .sweep_stale_drive_copies()
+        .await;
+
+    assert_eq!(
+        document_rows(&pool, late).await,
+        1,
+        "the owner's copy stays"
+    );
+    let kept = sqlx::query_scalar!(
+        "SELECT COUNT(*) AS \"count!\" FROM import_entity_written WHERE import_id = $1 AND kind = 'stale_copy_kept' AND macro_id = $2",
+        row,
+        late
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, 1, "it is recorded as the owner's");
+    // No further sweep looks at it again.
+    let again = PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::GoogleDrive)
+        .stale_drive_copies(Some(&owner), 50)
+        .await
+        .unwrap();
+    assert!(again.iter().all(|copy| copy.document != late), "{again:?}");
+    let _ = writer;
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_writer_keeps_its_copy_while_the_adopter_has_only_reserved(pool: PgPool) {
+    let owner = teammate(&pool, "drive-reserved-only", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let writer = Arc::new(Macro::default());
+    // A creates the Doc and is held mid-upload (its row made, content not
+    // stored yet).
+    let a_upload = Pause::on(&writer, "Launch plan");
+    let a_jobs = TaskTracker::new();
+    let a = drive_service(&pool, reader.clone(), writer.clone(), a_jobs.clone());
+    begin_write(&pool, &a, &owner).await;
+    a_upload.reached.notified().await;
+
+    // B adopts, reserves the next generation, then fails to create it, and
+    // its write ends.
+    writer
+        .failing_creates
+        .lock()
+        .unwrap()
+        .insert("Launch plan".to_owned());
+    expire_lease(&pool, &owner).await;
+    let b_jobs = TaskTracker::new();
+    let b = drive_service(&pool, reader.clone(), writer.clone(), b_jobs.clone());
+    b.workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    b_jobs.close();
+    b_jobs.wait().await;
+    let (row, status, _) = plan_row(&pool, &owner).await;
+    assert_ne!(status, "imported", "B never settled the Doc");
+    generation(&pool, row, "generation:1").await;
+
+    // A's upload lands and A finds the run taken: B has no settled copy, so
+    // A's copy, the only durable one, stays.
+    a_upload.release.notify_one();
+    a_jobs.close();
+    a_jobs.wait().await;
+    let first = generation(&pool, row, "").await;
+    assert_eq!(document_rows(&pool, first).await, 1, "A's copy stays");
+
+    // A later approval publishes a copy; only then does A's go.
+    let report = import(&pool, reader.clone(), writer.clone(), &owner).await;
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    writer.refresh().await;
+    let (_, status, entity) = plan_row(&pool, &owner).await;
+    assert_eq!(status, "imported");
+    let live = copies_named(&writer, "Launch plan");
+    assert_eq!(live.len(), 1, "{live:?}");
+    assert_eq!(entity, Some(live[0].0.to_string()));
 }

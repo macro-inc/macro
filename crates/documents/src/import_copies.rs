@@ -81,23 +81,44 @@ pub async fn hold_ready(
     Ok(ready)
 }
 
-/// Delete `owner`'s copy `id`, and its entity registry row, while it is
-/// theirs and not trashed, whether Pending or Ready (an upload finalizer can
-/// make a stale copy Ready). The caller decides it is a stale copy. Returns
-/// whether it was deleted.
-#[tracing::instrument(skip(transaction, owner), fields(document_id = %id), err)]
+/// What [`delete_copy`] did with a copy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopyRemoval {
+    /// The copy was as the import made it, and is gone.
+    Deleted,
+    /// The copy is there but not as the import made it (renamed, moved,
+    /// trashed, another owner's, or a markdown copy made Ready): kept.
+    Touched,
+    /// No document has the id.
+    Missing,
+}
+
+/// Delete `owner`'s copy `id`, and its entity registry row, only while it is
+/// as the import made it: still named `name` and filed in `folder` (`None`:
+/// at the top), not trashed, and for markdown still Pending (a published or
+/// opened Doc may have been edited). A binary may be Ready: the upload
+/// finalizer makes it so. Binaries keep their first stored version, so a
+/// version check would add nothing. The caller decides the copy is stale.
+#[tracing::instrument(skip(transaction, owner, name), fields(document_id = %id), err)]
 pub async fn delete_copy(
     transaction: &mut Transaction<'_, Postgres>,
     id: Uuid,
     owner: &str,
-) -> Result<bool, ImportCopyError> {
+    name: &str,
+    folder: Option<Uuid>,
+) -> Result<CopyRemoval, ImportCopyError> {
+    let key = id.to_string();
     let deleted = sqlx::query!(
         r#"
         DELETE FROM "Document"
         WHERE id = $1 AND owner = $2 AND "deletedAt" IS NULL
+          AND name = $3 AND "projectId" IS NOT DISTINCT FROM $4
+          AND ("fileType" IS DISTINCT FROM 'md' OR "contentState" IS DISTINCT FROM 'ready')
         "#,
-        id.to_string(),
+        key,
         owner,
+        name,
+        folder.map(|folder| folder.to_string()) as Option<String>,
     )
     .execute(&mut **transaction)
     .await?
@@ -107,8 +128,13 @@ pub async fn delete_copy(
         entity_registry_db_utils::delete_entity(transaction, id)
             .await
             .map_err(|error| ImportCopyError::Registry(error.to_string()))?;
+        return Ok(CopyRemoval::Deleted);
     }
-    Ok(deleted)
+    Ok(if exists(transaction, id).await? {
+        CopyRemoval::Touched
+    } else {
+        CopyRemoval::Missing
+    })
 }
 
 /// Whether any document has id `id`.

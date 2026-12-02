@@ -16,20 +16,52 @@ pub struct CopyRow {
     pub ready: bool,
 }
 
-/// Insert `owner`'s Pending document `id`, as an import's pending create does.
+/// Insert `owner`'s Pending document `id`, as an import's pending create
+/// does, filed in `folder` (a stand-in folder row is made for it when the
+/// test has none).
 pub async fn insert_pending(
     pool: &PgPool,
     id: Uuid,
     name: &str,
     owner: &str,
     file_type: &str,
+    folder: Option<Uuid>,
 ) -> Result<(), sqlx::Error> {
+    let folder = folder.map(|folder| folder.to_string());
+    if let Some(folder) = &folder {
+        sqlx::query!(
+            r#"INSERT INTO "Project" (id, name, "userId") VALUES ($1, 'Imported folder', $2) ON CONFLICT (id) DO NOTHING"#,
+            folder,
+            owner,
+        )
+        .execute(pool)
+        .await?;
+    }
     sqlx::query!(
-        r#"INSERT INTO "Document" (id, name, owner, "fileType", "contentState") VALUES ($1, $2, $3, $4, 'pending')"#,
+        r#"INSERT INTO "Document" (id, name, owner, "fileType", "contentState", "projectId") VALUES ($1, $2, $3, $4, 'pending', $5)"#,
         id.to_string(),
         name,
         owner,
         file_type,
+        folder,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Rename document `id` and file it in `folder`, as its owner would.
+pub async fn rename_and_move(
+    pool: &PgPool,
+    id: Uuid,
+    name: &str,
+    folder: Option<Uuid>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"UPDATE "Document" SET name = $2, "projectId" = $3, "updatedAt" = NOW() WHERE id = $1"#,
+        id.to_string(),
+        name,
+        folder.map(|folder| folder.to_string()) as Option<String>,
     )
     .execute(pool)
     .await?;

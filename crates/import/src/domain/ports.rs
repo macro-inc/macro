@@ -1553,25 +1553,31 @@ pub trait NotionRunRepo: Send + Sync + 'static {
 
     /// [`remove_superseded_drive_copy`](Self::remove_superseded_drive_copy)
     /// without the attempt fence, for a writer that found itself superseded
-    /// right after creating `document`, or a sweep: the copy goes only when
-    /// it is a generation of `row` that is neither linked nor latest, so it
-    /// can be nobody's current copy. Returns whether no document holds
-    /// `document` now.
+    /// right after creating `document`, a sweep, or the reaper. The rules
+    /// are the same: see [`StaleCopyOutcome`].
     fn discard_stale_drive_copy(
         &self,
         user: &MacroUserIdStr<'static>,
         row: Uuid,
         document: Uuid,
-    ) -> impl Future<Output = Result<bool>> + Send;
+    ) -> impl Future<Output = Result<StaleCopyOutcome>> + Send;
 
-    /// Every `(row, document)` generation of `review`'s imported Drive rows
-    /// that the row does not point at: candidates for
-    /// [`discard_stale_drive_copy`](Self::discard_stale_drive_copy).
-    fn stale_drive_copies(
+    /// Clear `user`'s Drive run's `stale_sweep` flag when no copy of theirs
+    /// is left to resolve. Returns whether it was cleared.
+    fn finish_stale_sweep(
         &self,
         user: &MacroUserIdStr<'static>,
-        review: Uuid,
-    ) -> impl Future<Output = Result<Vec<(Uuid, Uuid)>>> + Send;
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Unresolved stale Drive copies: earlier generations of imported rows
+    /// settled on another copy, and copies a renewal carried over, for
+    /// `user`, or (without one) for owners flagged for a sweep with no Drive
+    /// write running, at most `limit`.
+    fn stale_drive_copies(
+        &self,
+        user: Option<&MacroUserIdStr<'static>>,
+        limit: u16,
+    ) -> impl Future<Output = Result<Vec<StaleCopy>>> + Send;
 
     /// Reserve generation `generation` (a `WrittenKind::Document` marker
     /// with that object, naming `document`) of Drive row `row` for `attempt`
@@ -1579,7 +1585,14 @@ pub trait NotionRunRepo: Send + Sync + 'static {
     /// [`publish_drive_copy`](Self::publish_drive_copy) (run, then ledger
     /// row). [`DriveReservation::Taken`] when that generation was reserved
     /// before (by an earlier attempt, which may still create it): the caller
-    /// takes the next one.
+    /// takes the next one. The marker keeps `fingerprint`, what the copy is
+    /// created as, which a stale copy must still match to be removed. With
+    /// `ours` (this write reserved it before, and files it again elsewhere)
+    /// only the fingerprint is updated.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one fenced reservation of one generation"
+    )]
     fn reserve_drive_copy(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1587,6 +1600,8 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         row: Uuid,
         generation: &str,
         document: Uuid,
+        fingerprint: &CopyFingerprint,
+        ours: bool,
     ) -> impl Future<Output = Result<DriveReservation>> + Send;
 
     /// Publish a Drive copy and settle its row in one transaction, fenced on
@@ -1604,20 +1619,16 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         copy: &DriveCopy,
     ) -> impl Future<Output = Result<bool>> + Send;
 
-    /// Remove a Drive copy row `row` no longer points at, fenced like
-    /// [`publish_drive_copy`](Self::publish_drive_copy): only while the run
-    /// is `importing` under `attempt`, and only the user's own, untrashed
-    /// document that no ledger row points at and that is one of the row's
-    /// generations but not its latest, whether Pending or Ready. Returns whether the item
-    /// is still this attempt's and no document holds `document` now (so a
-    /// snapshot left under it may go); `false` touched nothing.
+    /// Resolve stale Drive copy `document` of row `row` (see
+    /// [`StaleCopyOutcome`]) while the run is `importing` under `attempt`
+    /// (else [`StaleCopyOutcome::Waiting`], nothing changed).
     fn remove_superseded_drive_copy(
         &self,
         user: &MacroUserIdStr<'static>,
         attempt: RunAttempt,
         row: Uuid,
         document: Uuid,
-    ) -> impl Future<Output = Result<bool>> + Send;
+    ) -> impl Future<Output = Result<StaleCopyOutcome>> + Send;
 
     /// Record a destination relocation for the item's import report.
     fn record_personal_relocation(
@@ -1803,6 +1814,46 @@ pub struct PrivateFilingRefused;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RunAttempt(pub Uuid);
 
+/// What a Drive copy is created as, recorded with its generation's
+/// reservation: a stale copy is removed only while it still is.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CopyFingerprint {
+    /// The document's name, exactly as created.
+    pub name: String,
+    /// The folder it is filed in; `None` at the top.
+    pub folder: Option<Uuid>,
+}
+
+/// A stale Drive copy to resolve.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaleCopy {
+    /// Whose import it is.
+    pub user: MacroUserIdStr<'static>,
+    /// The ledger row.
+    pub row: Uuid,
+    /// The copy.
+    pub document: Uuid,
+}
+
+/// What resolving a stale Drive copy did. A copy is resolved only once its
+/// row is `imported` on a different copy (a committed replacement), no row
+/// links it, and it is an earlier generation of the row (or a copy a
+/// renewal carried over), with a recorded fingerprint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StaleCopyOutcome {
+    /// The copy was as the import made it and is removed.
+    Removed,
+    /// The owner renamed, moved or trashed it (or a Doc was published): it
+    /// is theirs now and is kept for good.
+    Kept,
+    /// No document has the id (not created, or not yet): content stored
+    /// under it is nobody's, and the copy stays a candidate.
+    Absent,
+    /// Not resolvable now (no committed replacement yet, or the run is
+    /// another attempt's): left as it is.
+    Waiting,
+}
+
 /// What reserving a Drive copy's generation did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DriveReservation {
@@ -1886,6 +1937,11 @@ pub trait DriveImportWriter: Send + Sync + 'static {
     /// longer exists. Called only once the import's fenced cleanup confirmed
     /// that no document holds `id` and the item is still this attempt's.
     async fn delete_orphaned_content(&self, id: Uuid) -> anyhow::Result<()>;
+
+    /// The name a copy of Drive item `name` is created with: as it is for a
+    /// Doc (`file_type` `None`), without the file type's extension for a
+    /// file. Recorded in the copy's fingerprint.
+    fn copy_name(&self, name: &str, file_type: Option<model_file_type::FileType>) -> String;
 
     /// The Macro file type a Drive file with this name is stored as, or
     /// `None` when Macro cannot store it (markdown included: Docs are the

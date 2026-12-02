@@ -43,3 +43,11 @@ ALTER TABLE import_run ADD COLUMN plan_summary JSONB;
 -- is admitted to retry it, so a writer that lost the run can tell, however
 -- the run came back. Nullable, no default: a catalog-only change.
 ALTER TABLE import_run ADD COLUMN attempt_id UUID;
+-- What a Drive copy was created as (its name and folder), recorded with its
+-- generation's reservation: a stale copy is removed only while it still
+-- is. Nullable, no default: a catalog-only change.
+ALTER TABLE import_entity_written ADD COLUMN fingerprint JSONB;
+-- Whether the owner's Drive run may have stale copies left to resolve: set
+-- when a copy is reserved or carried over, cleared once none is left, so
+-- the reaper visits only those owners. Nullable, no default: catalog-only.
+ALTER TABLE import_run ADD COLUMN stale_sweep BOOLEAN;
