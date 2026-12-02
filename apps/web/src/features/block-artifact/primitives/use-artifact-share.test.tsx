@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 const settled = (data: () => unknown) => ({
+  isPending: false,
   isSuccess: true,
   get data() {
     return data();

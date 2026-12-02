@@ -47,7 +47,9 @@ export function useViewerConsent(documentId: Accessor<string>) {
     () => queryClient
   );
   return {
-    granted: () => consent.isSuccess && consent.data !== null,
+    /** Whether the consent has been read; until then neither state shows. */
+    known: () => !consent.isPending,
+    granted: () => !consent.isPending && consent.data != null,
     withdraw: async () => {
       await withdraw.mutateAsync();
     },

@@ -1,7 +1,7 @@
 /**
  * The artifact block: the standard document chrome (header, title menu,
- * Share, side panel with what the page uses) around the page, which runs in Macro's frame on the
- * artifact's own origin. Nested in a document card, it is only the page,
+ * Share, side panel with what the page uses) around the page, which runs in
+ * Macro's frame on the artifact's own origin. Nested in a document card, it is only the page,
  * with the scene and props the card's embed settings set.
  */
 
@@ -27,9 +27,9 @@ import {
 import { createArtifactPresentation } from './primitives/create-artifact-presentation';
 import { createArtifactSelection } from './primitives/create-artifact-selection';
 import { useArtifact } from './queries/artifact';
+import { ArtifactAccessPanel } from './views/artifact-access-panel';
 import { ArtifactEmbed } from './views/artifact-embed';
 import { ArtifactHeader } from './views/artifact-header';
-import { ArtifactAccessPanel } from './views/artifact-access-panel';
 import { ArtifactView } from './views/artifact-view';
 import { MobileArtifactEmbed } from './views/mobile/artifact-embed';
 import { MobileArtifactHeader } from './views/mobile/artifact-header';

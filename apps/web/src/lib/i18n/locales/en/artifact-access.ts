@@ -12,7 +12,8 @@ export default {
   allowConsent: 'Allow',
   dataHeading: 'Data',
   ownDatabase: 'Its database',
-  ownDatabaseLine: 'Belongs to this artifact; routines that feed it write there.',
+  ownDatabaseLine:
+    'Belongs to this artifact; routines that feed it write there.',
   routinesHeading: 'Routines',
   galleryHeading: 'Team gallery',
   galleryListed: 'List in your team’s gallery',

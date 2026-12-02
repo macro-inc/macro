@@ -17,8 +17,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 const settled = (data: () => unknown) => ({
-  get isSuccess() {
-    return data() !== undefined;
+  get isPending() {
+    return data() === undefined;
   },
   get data() {
     return data();
@@ -43,8 +43,8 @@ vi.mock('../queries/refresh', () => ({
 }));
 vi.mock('../queries/artifact', () => ({
   useArtifact: () => ({
-    get isSuccess() {
-      return mocks.databaseId !== undefined;
+    get isPending() {
+      return mocks.databaseId === undefined;
     },
     get data() {
       return {
@@ -56,6 +56,7 @@ vi.mock('../queries/artifact', () => ({
 }));
 vi.mock('../queries/consent', () => ({
   useViewerConsent: () => ({
+    known: () => true,
     granted: () => true,
     allow: async () => undefined,
     withdraw: mocks.withdraw,
@@ -167,9 +168,7 @@ describe('artifact access sections', () => {
     render(() => <Lists />);
 
     expect(
-      screen.getByText(
-        'Runs Fetch issues on open · at most every minute'
-      )
+      screen.getByText('Runs Fetch issues on open · at most every minute')
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Revoke' })).toBeTruthy();
   });

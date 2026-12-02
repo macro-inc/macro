@@ -85,39 +85,41 @@ export function ArtifactConsentRow(props: { documentId: string }) {
   const consent = useViewerConsent(() => props.documentId);
 
   return (
-    <Show
-      when={consent.granted()}
-      fallback={
+    <Show when={consent.known()}>
+      <Show
+        when={consent.granted()}
+        fallback={
+          <AccessRow
+            name={t('artifactAccess.consentOff')}
+            line={t('artifactAccess.consentOffLine')}
+          >
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                fireAndForget(consent.allow(), 'artifact-viewer-consent')
+              }
+            >
+              {t('artifactAccess.allowConsent')}
+            </Button>
+          </AccessRow>
+        }
+      >
         <AccessRow
-          name={t('artifactAccess.consentOff')}
-          line={t('artifactAccess.consentOffLine')}
+          name={t('artifactAccess.consentOn')}
+          line={t('artifactAccess.consentOnLine')}
         >
           <Button
             variant="secondary"
             size="sm"
             onClick={() =>
-              fireAndForget(consent.allow(), 'artifact-viewer-consent')
+              fireAndForget(consent.withdraw(), 'artifact-viewer-consent')
             }
           >
-            {t('artifactAccess.allowConsent')}
+            {t('artifactAccess.withdrawConsent')}
           </Button>
         </AccessRow>
-      }
-    >
-      <AccessRow
-        name={t('artifactAccess.consentOn')}
-        line={t('artifactAccess.consentOnLine')}
-      >
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() =>
-            fireAndForget(consent.withdraw(), 'artifact-viewer-consent')
-          }
-        >
-          {t('artifactAccess.withdrawConsent')}
-        </Button>
-      </AccessRow>
+      </Show>
     </Show>
   );
 }
@@ -198,11 +200,15 @@ function SharedReadRow(props: {
   const hasActions = () =>
     props.overview.callerIsOwner && (pending() || !!props.read.grantedQueryId);
 
+  const settle = async (action: Promise<unknown>) => {
+    try {
+      await action;
+    } catch {
+      props.onFailed();
+    }
+  };
   const run = (action: Promise<unknown>) =>
-    fireAndForget(
-      action.catch(() => props.onFailed()),
-      'artifact-shared-read'
-    );
+    fireAndForget(settle(action), 'artifact-shared-read');
 
   return (
     <AccessRow
@@ -263,9 +269,9 @@ export function ArtifactDataList(props: {
   const overview = useSharedReads(() => props.documentId);
   const artifact = useArtifact(() => props.documentId);
   const [failed, setFailed] = createSignal(false);
-  const data = () => (overview.isSuccess ? overview.data : undefined);
+  const data = () => (overview.isPending ? undefined : overview.data);
   const databaseId = () =>
-    artifact.isSuccess ? (artifact.data.databaseId ?? undefined) : undefined;
+    artifact.isPending ? undefined : (artifact.data?.databaseId ?? undefined);
 
   return (
     <div class="flex flex-col">
@@ -473,7 +479,7 @@ export function ArtifactRoutineList(props: {
   return (
     <div class="flex flex-col">
       <FailedNote failed={failed()} />
-      <Show when={refreshes.isSuccess ? refreshes.data : undefined}>
+      <Show when={refreshes.isPending ? undefined : refreshes.data}>
         {(current) => (
           <For each={current().refreshes}>
             {(refresh) => (
@@ -510,10 +516,11 @@ export function ArtifactAccessSections(props: {
   const refreshes = useRefreshes(() => props.documentId);
   const artifact = useArtifact(() => props.documentId);
 
-  const reads = () => (overview.isSuccess ? overview.data : undefined);
-  const routines = () => (refreshes.isSuccess ? refreshes.data : undefined);
+  // Gate on pending, not success, so a failed refetch keeps what was shown.
+  const reads = () => (overview.isPending ? undefined : overview.data);
+  const routines = () => (refreshes.isPending ? undefined : refreshes.data);
   const hasData = () =>
-    (artifact.isSuccess && artifact.data.databaseId != null) ||
+    (!artifact.isPending && artifact.data?.databaseId != null) ||
     (reads()?.reads.length ?? 0) > 0;
   const hasRoutines = () => (routines()?.refreshes.length ?? 0) > 0;
 

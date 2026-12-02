@@ -19,7 +19,7 @@ export function ArtifactGallerySwitch(props: {
   const listed = () =>
     setListing.isPending
       ? (setListing.variables?.listed ?? false)
-      : listing.isSuccess && listing.data;
+      : !listing.isPending && listing.data === true;
 
   return (
     <div class="flex flex-col gap-1 p-4 text-sm text-ink">
@@ -27,7 +27,7 @@ export function ArtifactGallerySwitch(props: {
         label={t('artifactAccess.galleryListed')}
         size="md"
         checked={listed()}
-        disabled={!listing.isSuccess || setListing.isPending}
+        disabled={listing.isPending || setListing.isPending}
         onChange={(checked) =>
           setListing.mutate({ documentId: props.documentId, listed: checked })
         }

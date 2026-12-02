@@ -22,11 +22,11 @@ export function useArtifactShare(documentId: string) {
   const artifact = useArtifact(() => documentId);
   const team = useCurrentTeamQuery(() => true);
 
-  const reads = () => (overview.isSuccess ? overview.data : undefined);
+  const reads = () => (overview.isPending ? undefined : overview.data);
   const galleryShown = () =>
-    reads()?.callerIsOwner === true && team.isSuccess && !!team.data;
+    reads()?.callerIsOwner === true && !team.isPending && !!team.data;
   const showsData = () =>
-    (artifact.isSuccess && !!artifact.data.current.declares.database) ||
+    (!artifact.isPending && !!artifact.data?.current.declares.database) ||
     sharesData(reads());
 
   return useShareModal(() => ({
