@@ -4189,6 +4189,51 @@ impl From<CallCodeCheckCloudStorage> for CallJob {
     }
 }
 
+/// Calls `./.github/workflows/cloud_storage_tests.yml` (Cloud Storage Tests), defined in `workflows/cloud_storage_tests.rs`.
+#[must_use]
+pub struct CallCloudStorageTests(CallJob);
+
+impl CallCloudStorageTests {
+    /// A job calling the workflow, with its required inputs set.
+    pub fn new() -> Self {
+        Self(CallJob::new("./.github/workflows/cloud_storage_tests.yml"))
+    }
+
+    /// The commit main last passed at; empty runs every test
+    ///
+    /// Default: ``.
+    pub fn base(self, value: impl Into<Value>) -> Self {
+        self.with("base", value)
+    }
+
+    /// true when the caller runs on main itself: use main's caches
+    ///
+    /// Default: `false`.
+    pub fn main_caches(self, value: impl Into<Value>) -> Self {
+        self.with("main_caches", value)
+    }
+
+    /// Passes every secret the caller can read (`secrets: inherit`).
+    pub fn inherit_secrets(self) -> Self {
+        Self(self.0.inherit_secrets())
+    }
+
+    /// The job, to set its name, `needs`, condition or permissions.
+    pub fn job(self) -> CallJob {
+        self.0
+    }
+
+    fn with(self, name: &str, value: impl Into<Value>) -> Self {
+        Self(self.0.add_with(name, value))
+    }
+}
+
+impl From<CallCloudStorageTests> for CallJob {
+    fn from(call: CallCloudStorageTests) -> Self {
+        call.0
+    }
+}
+
 /// Calls `./.github/workflows/code_check_conventions.yml` (conventions code check), defined in `workflows/code_check_conventions.rs`.
 #[must_use]
 pub struct CallCodeCheckConventions(CallJob);
@@ -4910,6 +4955,51 @@ impl CallWebAppCheckMain {
 
 impl From<CallWebAppCheckMain> for CallJob {
     fn from(call: CallWebAppCheckMain) -> Self {
+        call.0
+    }
+}
+
+/// Calls `./.github/workflows/web-app-tests.yml` (Web App Tests), defined in `workflows/web_app_tests.rs`.
+#[must_use]
+pub struct CallWebAppTests(CallJob);
+
+impl CallWebAppTests {
+    /// A job calling the workflow, with its required inputs set.
+    pub fn new() -> Self {
+        Self(CallJob::new("./.github/workflows/web-app-tests.yml"))
+    }
+
+    /// The commit main last passed at; empty runs every suite
+    ///
+    /// Default: ``.
+    pub fn base(self, value: impl Into<Value>) -> Self {
+        self.with("base", value)
+    }
+
+    /// true when the caller runs on main itself: use main's caches
+    ///
+    /// Default: `false`.
+    pub fn main_caches(self, value: impl Into<Value>) -> Self {
+        self.with("main_caches", value)
+    }
+
+    /// Passes every secret the caller can read (`secrets: inherit`).
+    pub fn inherit_secrets(self) -> Self {
+        Self(self.0.inherit_secrets())
+    }
+
+    /// The job, to set its name, `needs`, condition or permissions.
+    pub fn job(self) -> CallJob {
+        self.0
+    }
+
+    fn with(self, name: &str, value: impl Into<Value>) -> Self {
+        Self(self.0.add_with(name, value))
+    }
+}
+
+impl From<CallWebAppTests> for CallJob {
+    fn from(call: CallWebAppTests) -> Self {
         call.0
     }
 }

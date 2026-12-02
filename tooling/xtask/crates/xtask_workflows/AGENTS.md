@@ -29,6 +29,10 @@ to YAML, plus the files derived from them (`checks.lock`,
   commit and publishes an immutable bundle from the selected `main` commit on
   Namespace. The in-VPC migrator verifies the CLI's SHA-256 and submits one dev
   computer request using the image rollout's bucket and database credentials.
+- `main_tests.rs` runs the test suites after pushes to `main`: it calls
+  `web_app_tests.rs` and `cloud_storage_tests.rs`, which reuse the jobs of the
+  PR checks `web_app_check_main.rs` and `code_check_cloud_storage.rs`, over
+  the changes since `main` last passed (`scripts/main_tests_base.sh`).
 - `teammate_runtime_release.rs` publishes the teammate runtime release catalog
   from `main`, numbering patches itself; it embeds
   `scripts/agent_runtime_bundle.sh`, which the rollout shares, ahead of its

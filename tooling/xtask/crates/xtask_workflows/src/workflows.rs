@@ -47,6 +47,7 @@ mod ci_gate_label;
 mod ci_gate_reminder;
 mod cla;
 mod cleanup_preview;
+mod cloud_storage_tests;
 mod code_check_analytics_proxy;
 mod code_check_cloud_storage;
 mod code_check_conventions;
@@ -88,6 +89,7 @@ mod ios_app_store_release;
 mod ios_preview;
 mod ios_release_drift;
 mod ios_release_watch;
+mod main_tests;
 mod migrate_macro_db;
 mod native_check_label;
 mod observability_aws;
@@ -113,6 +115,7 @@ mod teammate_runtime_release;
 mod test_macrod_update;
 mod vars;
 mod web_app_check_main;
+mod web_app_tests;
 mod web_artifact_paths;
 mod web_preview;
 
@@ -322,6 +325,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "code_check_cloud_storage",
         file_name: "code_check_cloud_storage.yml",
         render_yaml: || render_gh_workflow(code_check_cloud_storage::code_check_cloud_storage)(),
+    },
+    WorkflowFile {
+        slug: "cloud_storage_tests",
+        file_name: "cloud_storage_tests.yml",
+        render_yaml: || render_gh_workflow(cloud_storage_tests::cloud_storage_tests)(),
     },
     WorkflowFile {
         slug: "code_check_conventions",
@@ -551,9 +559,19 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         render_yaml: || render_gh_workflow(check_generated::check_generated_workflows)(),
     },
     WorkflowFile {
+        slug: "main_tests",
+        file_name: "main_tests.yml",
+        render_yaml: || render_gh_workflow(main_tests::main_tests)(),
+    },
+    WorkflowFile {
         slug: "web_app_check_main",
         file_name: "web-app-check-main.yml",
         render_yaml: || render_gh_workflow(web_app_check_main::web_app_check_main)(),
+    },
+    WorkflowFile {
+        slug: "web_app_tests",
+        file_name: "web-app-tests.yml",
+        render_yaml: || render_gh_workflow(web_app_tests::web_app_tests)(),
     },
     WorkflowFile {
         slug: "web_preview",
