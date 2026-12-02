@@ -21,7 +21,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   hands its `Connectors` to every consumer: chat tool loading, code mode,
   routines' required apps, the egress proxy and sandbox listing, imports,
   Granola sync, onboarding, agent app pins and the connector tools.
-  `cognition/api.rs` mounts the `/connectors` routes and the public
+  `cognition/api.rs` mounts the `/connectors` routes (with the internal-only
+  `DELETE /internal/connectors/user/{id}`, which authentication_service calls
+  to revoke a removed agent teammate's connections) and the public
   callbacks (MCP OAuth, Connect consent, Pipedream webhook). Nothing here
   reads the `macro-connect` flag or picks a source.
 - `src/api.rs`: the full agent-session HTTP API (durable metadata/log reads
@@ -30,6 +32,23 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `agent_harness`).
 - `src/model_providers/`: per-harness runtime adapters — `cursor.rs`,
   `macrod.rs`, `in_memory.rs`.
+- The paid Macro Gemini 4 catalog is off by default. Its startup inputs are
+  `ENABLE_GEMINI_4_MODELS` and `GOOGLE_GEMINI_FRONTIER_API_KEY`. Stage
+  `agent-harness-service/dev` before considering `agent-harness-service/prd`.
+  The service evaluates Carbon's December 1, 2026 UTC cutoff at startup.
+  A process started before the cutoff needs a restart afterward to offer
+  Carbon. Keep both models gated until persisted signature replay,
+  entitlement, and effective Developer API billing are verified in that
+  environment. Neon and Carbon refuse inference while `rig::streaming` TRACE
+  would log requests. Every Gemini model keeps native signatures outside the
+  ACP log, in the replay store the service always wires.
+- Gemini 4 uses the existing per-attempt `ai_usage_observation` journal and
+  session-level `ai_usage` recorder. The offline authorization fixture
+  injects activated mode for its test run. The pricing
+  seed is visible to the existing recorder through `ai_effective_pricing` on
+  subsequent writes after the migration commits. Verify each model, owner,
+  and prompt, candidate, and thought token evidence in the existing recorder
+  in dev first and then in production before enabling customer access.
 - `src/containers.rs`: Daytona sandbox lifecycle; local Docker opt-in.
 - `src/runtime_gauges.rs`: one task recording, every minute, what the process
   holds per session as OTel gauges (`ahs.harness.workers`,
@@ -72,7 +91,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   or the JSON body) goes to the process's settling recorder, which charges
   only under `ENABLE_AI_USAGE_BILLING`. A caller that hangs up mid-stream does
   not stop the read: the rest is drained (up to ten minutes) so its usage is
-  still recorded. Span: `anthropic_gateway.messages`.
+  still recorded. Span: `anthropic_gateway.messages`, a child of the caller's
+  `traceparent` when it sends one (an agent teammate's wake does); the header
+  is never forwarded upstream.
   `/brain/anthropic/*` serves agent teammates' brains the same way, but
   authenticates the agent's own Macro API key (`anthropic_gateway/brain.rs`)
   and counts usage against the agent account, with no session entity. It
@@ -129,20 +150,42 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`POST /brain/captcha/runs`, ended early by `POST /brain/captcha/runs/{id}/end` or when its last solve finishes; expiry is the backstop) lives 6 minutes and allows 16 Fireworks calls,
   2 of them in flight, and 2 solves; an agent has at most 1 unexpired run and
   starts at most 20 an hour and 100 a day (`budgetExceeded`), so the per-run
-  call cap is also the calls-per-hour bound (20 × 16), and the in-flight cap
+  call cap is also the calls-per-hour bound (20 × 16), and 6 image
+  recognitions (`RunLimits::recognitions`, counted in `recognitions_used`), and the in-flight cap
   on the run row is a per-agent cap. Every model call and solve sends the run
   as `x-macro-solver-run`: missing, unknown or another agent's run is a 403
   `solver_run_required`, expired 403 `solver_run_expired`, ended early 403 `solver_run_ended`, used up 429
   `solver_run_exhausted`, two calls running 429 `solver_run_busy`. A call is
   taken by one conditional `UPDATE`; starting a run and claiming a solve
-  hold a per-agent advisory lock. `track` delivers `ai_usage` tracking
+  hold a per-agent advisory lock. The end's body `{"observed": {"outcome",
+  "evidence"?}}` (`ObservedOutcome`: what the agent saw the page do; `{}` or
+  no body from older agents) is kept in `observed_outcome` /
+  `observed_evidence`, the first one sent, even on a run its last solve
+  ended; a kind it can't read (newer agent, malformed body) still ends the
+  run, kept as `unknown` with the sent kind (letters, digits, `_`, at most
+  64) as its evidence; another agent's run changes nothing. `track` delivers `ai_usage` tracking
   observations (begin + finalize, three tries) under the run id.
+- `src/teammates.rs` + `src/teammates/`: agent teammates' wakes
+  (`crates/teammate_billing`) and their work log (`crates/teammate_work_log`).
+  The Anthropic gateway stamps each `/brain/anthropic` message on the wake its
+  `x-macro-agent-session-id` names (`wakes.rs` `named_wake`, at its start and
+  its answer's end, the end on `brain_tasks`); a message naming none is on no
+  wake, and a header naming no wake is a 400. The runtime calls `POST
+  /brain/teammate/wakes/{id}/finish` and `/brain/teammate/work-log` with its
+  key (`work_log.rs`; a row's `detail` must be its kind's), and polls `GET
+  /brain/teammate/work-log/revert-requests` (pages, `nextCursor`). People on
+  the team read `GET /teammates/{agent}/work-log` and ask for a self
+  change's revert with `POST /teammates/{agent}/work-log/{log_id}/revert`
+  (202; a teammate asking is a 403). Teams and roles come from
+  their owners (`teams.rs`: `team_agents`, entity access), never raw SQL
+  here. One worker on `computer_tasks` (`take_overs.rs`), every minute, logs
+  take-overs of agents' computers from the screen audit.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
   teammates' `captcha` MCP. Same brain key, `enable-agent-teammates` check and
   admission as the speech gateway (`brain::BrainAccess`). `/runs` answers
-  `started` (`runId`, `expiresAt`, `modelCalls`, `solves`), `budgetExceeded`
-  or `notConfigured` (either key missing). `solves.rs` owns the
+  `started` (`runId`, `expiresAt`, `modelCalls`, `solves`) or
+  `budgetExceeded`. `solves.rs` owns the
   `CaptchaSolver` port, the challenge (`recaptchaV2`/`recaptchaV3`/`turnstile`;
   the page URL loses its query, fragment and credentials; non-http(s) is a
   400), idempotency through the solves ledger (a finished `solveId` replays
@@ -150,45 +193,104 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   409 `solve_id_taken`; refusals are not recorded; an unfinished solve older
   than 3 minutes died with its process and replays `vendorError`), the
   per-agent caps counted from the solve rows (1 concurrent, 20 an hour, 100 a
-  day: `budgetExceeded`) and polling (every 2 s, 120 s in all; a rate limit
-  or outage while polling is waited out). The solve runs on its own task, so
-  a caller that hangs up neither cancels it nor skips its usage. `capsolver.rs`
+  day: `budgetExceeded`) and polling (every 1 s, 120 s in all, so at most
+  119 polls, under CapSolver's 120 results per task; a rate limit or outage
+  while polling is waited out). The solve runs on its own task, so a caller
+  that hangs up neither cancels it nor skips its usage. `capsolver.rs`
   is the only adapter (`CapsolverApiUrl`, `OVERRIDE_CAPSOLVER_API_URL` for
   `crates/capsolver_emulator`); a `keyBlocked` answer stops tasks from this
-  process for five minutes. `CAPSOLVER_API_KEY` is optional: unset or empty
-  answers `notConfigured` (no run needed). Only `solved` costs anything: a
+  process for five minutes. `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are
+  required and non-blank (`Config::validate_captcha_keys`, run at startup and
+  by `doppler_config`): solving is never off, and there is no
+  `notConfigured` answer. The no-Doppler local stack runs
+  `capsolver_emulator` in CapSolver's place. Only `solved` costs anything: a
   tracking observation with CapSolver's `taskId` as `provider_request_id` and
   `UnsupportedDimensions` usage, which never bills, and, only with
   `SolveLimits::charge_users` on, one `ProviderCredits` against the agent at
   `capsolver-<task>` pricing on the legacy `UsageRecorder` (which settles it).
   It is off: CapSolver's terms forbid reselling without written approval, so
   Macro absorbs the cost until then. Span `captcha_gateway.solve` /
-  `captcha_gateway.start_run`; never record the token, site key, page path or
-  query, or vendor error text. No traceparent goes to CapSolver.
+  `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
+  `captcha.observed_outcome` and `captcha.observed_evidence`), with a child
+  span per vendor call, `capsolver.create_task` / `capsolver.get_task_result`
+  (`captcha.task_id`, `capsolver.status`, `capsolver.error_id`,
+  `capsolver.error_code`, `http.response.status_code`); never record the
+  token, key, site key, page path or query, or vendor error text. No
+  traceparent goes to CapSolver.
+  `POST /brain/captcha/recognize` (`recognitions.rs`) serves the agent's
+  fallback solver, which clicks or drags on the page itself: one image read
+  per `recognizeId` (`recaptchaTiles` → `ReCaptchaV2Classification`,
+  `vision` → `VisionEngine`, `imageToText` → `ImageToTextTask`), same auth,
+  run header and refusals as `/solve`, bodies up to 2 MiB (base64 images; `/solve`
+  stays at 64 KiB). Answers `recognized` (`taskId`, `answer`), `unrecognized`,
+  `vendorError` or `budgetExceeded` (1 running per agent). It takes one of
+  the run's 6 recognitions and never ends the run (but a run its last solve
+  ended refuses it: `solver_run_ended`). Rows in
+  `agent_captcha_recognitions`; a repeated id on the same run replays the
+  whole answer, one running is a 409 `recognize_in_progress`, another
+  agent's or run's a 409 `recognize_id_taken`. CapSolver usually answers from `createTask`; else
+  it is polled, 30 s in all. Every answered task is billed like a solve, even one the gateway can't use
+  (`capsolver-recaptcha-classification` / `-vision-engine` /
+  `-image-to-text`). Span `captcha_gateway.recognize` (`captcha.kind`,
+  `captcha.image_bytes`, never the image or question).
+- `src/brain_status.rs` + `src/brain_status/`: `POST /brain/status` on the
+  egress listener, an agent teammate's live status line
+  (`team_agents::domain::activity`). The brain key through its own
+  `PgBrainAuthenticator`, never the shared `HeldBrains`: a report goes
+  through while a person drives. `enable-agent-teammates` for the creator
+  is checked (`BrainRollout`, 403); admission is not, since a report spends
+  nothing. `{line: string | null, kind: working | idle}` (a trimmed line of
+  1-80 characters without control characters, else 400; `null` writes
+  nothing) answers `{watched, screen, dm}`. An unchanged report within 3 s
+  of one that looked reuses its answer, and an agent's 1:1 DMs are read at
+  most once a minute. `audience.rs` reads `screen` from the agent's
+  computer's fresh sockets or drive (`computers_in_use`), and `dm` from the
+  connection gateway's trackers of its 1:1 DMs (channels' `OneToOneDms`,
+  at most 64, the agent left out), and pushes a changed line to all of them
+  in one `batch_send_unique` as `team_agent_activity`. Span
+  `brain_status.report`: ids, counts and outcomes, never the line.
 - `src/fireworks_gateway.rs` + `src/fireworks_gateway/`:
   `POST /brain/fireworks/v1/chat/completions` (any other path is a 404), the
   OpenAI-compatible passthrough the CAPTCHA run's Kimi K3 calls, on
-  `FIREWORK_API_KEY` (Doppler `shared_ai`, optional: unset or empty answers
-  503 `{"error":{"type":"not_configured"}}`). Same brain check; each call takes
+  `FIREWORK_API_KEY` (Doppler `shared_ai`, required). Same brain check; each call takes
   one model call from its solver run (refusals in the OpenAI shape with
   `error.code`); only `accounts/fireworks/models/kimi-k3`, output cap at most
-  2048 (also when unset or null), and a stream gets `stream_options.include_usage`.
+  2048 (also when unset or null), reasoning always off
+  (`reasoning_effort: none`, whatever the caller sends: with reasoning on,
+  Fireworks took 7-38 s to the first byte against ~1 s), and a stream gets
+  `stream_options.include_usage`.
   Usage (cached prompt tokens as `cache_read`) is billed against the agent at
   `kimi-k3` pricing on the legacy recorder, draining a stream whose caller
   hung up (the shared `anthropic_gateway::pump`), and observed in the
   tracking journal under the run with Fireworks' response id as
   `provider_request_id` (the journal never bills, so each call bills once).
   No local double: `model_emulator` speaks only Gemini. Span
-  `brain_fireworks.chat` (`gen_ai.response.id` is Fireworks' id). No
+  `brain_fireworks.chat` (`gen_ai.response.id` is Fireworks' id,
+  `brain_fireworks.reasoning_effort` the effort sent). No
   traceparent goes to Fireworks.
+- `src/brain_gateways.rs`: hosts `crates/brain_gateway`'s
+  `/brain/openai/v1/responses` (OpenAI Responses on `OPENAI_API_KEY`,
+  required) and `/brain/google/v1beta/models/{model}:generateContent` /
+  `:streamGenerateContent` (Gemini 4 Hydrogen on
+  `GOOGLE_GENERATIVE_AI_API_KEY`, required; Gemini 4 Neon only where
+  `gemini_4_api_key` is set) for agent teammates' brains. Agents go through the same
+  `BrainAccess` (key, `enable-agent-teammates`, admission, `HeldBrains`) as
+  every `/brain/*` route, and a request marked `x-macro-agent-loop: main`
+  that offers tools takes the agent's screen notices (framed by
+  `anthropic_gateway/screen_notices.rs`) as one more user message. Policy,
+  metering and the error shapes live in the crate (its `AGENTS.md`).
+  Spans `brain.openai.responses`, `brain.google.generate_content`.
 - `src/brain_bench.rs` (feature `brain-bench`, bin `brain_bench`): a dev
   server with just those brain routes, built by their real router
   constructors: one bearer key `BRAIN_BENCH_KEY` mapped to `--agent` (a
   `"User"` id, default a fixed fake agent), rollout and admission always on,
   solver runs in the migrated MacroDB at `--database-url` (required), usage
   printed as JSON lines and served at `GET /_bench/usage`. `FIREWORK_API_KEY`
-  and `CAPSOLVER_API_KEY` optional (`OVERRIDE_CAPSOLVER_API_URL` for the
-  emulator); `--listen` defaults to loopback `127.0.0.1:8490`, since it
+  and `CAPSOLVER_API_KEY` required (`OVERRIDE_CAPSOLVER_API_URL` for the
+  emulator); `OPENAI_API_KEY` optional, mounting `/brain/openai`, and
+  `GOOGLE_GENERATIVE_AI_API_KEY` (plus `GOOGLE_GEMINI_FRONTIER_API_KEY` for
+  Neon) optional, mounting `/brain/google` (no screen notices); `--listen`
+  defaults to loopback `127.0.0.1:8490`, since it
   holds real keys behind one bench key. Never deployed.
   `capsolver_live_contract` (ignored) solves the Turnstile and reCAPTCHA v2
   test keys once each through the real adapter, and fails when
@@ -302,6 +404,13 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `handBack` may name its `leaseId`: a tab that missed a newer drive of the
   same person's gets `staleHandBack` and a fresh `state`, and nothing is
   handed back (an idle socket's hand-back names its own drive too).
+  `state.activity` is the agent's status line (`{line, kind, at}` or null),
+  sent again whenever `team_agent_activity_changed` says it changed; a
+  lagging socket, or one told to resync after the listener reconnected,
+  reads it again (keeping the shown line if that read fails), and a change
+  older than the shown line is ignored. Each re-send runs in span
+  `team_agent_activity.show`, under the relay of the report that changed
+  the line.
   `state.driver` is `{name, isYou}`, never a user id; `state.leaseId` is an
   opaque id per drive. A socket with no `visibility` `visible: true` (the
   viewer repeats it) and no input for 10 minutes, or 2 minutes after
@@ -327,14 +436,21 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   32-bit true-colour pixels only (any other SetPixelFormat closes it),
   and fails closed on anything it can't parse; `RfbServerFilter` frames
   Xvnc's side without decoding pixels and drops ServerCutText unless this
-  socket drives (Xvnc runs with `-SendPrimary=0`); typed `input` goes through
+  socket drives (Xvnc runs with `-SendPrimary=0`); a driver's is held whole
+  (at most 1 MiB, longer ones dropped) and passes only once
+  `clipboard_secrets.rs` asked the guest whether a vault secret is on its
+  clipboard (a mark under `/home/macro/agent/state/shared/clipboard-secrets`
+  whose Unix time is still to come, which the teammate's secrets capability
+  writes for the whole time it serves one; a check that fails or takes 3 s,
+  or a mark that isn't a number, counts as a secret), the frames behind it
+  waiting meanwhile (span `computer.screen.clipboard`); typed `input` goes through
   `RfbInjector`'s own RFB connection (handshake and each input bounded to
   10 s; its tunnel opens in a task of its own, bounded by the tunnel's 20 s
   ready timeout, so a connect given up never drops a guest program before
   its reaper exists; a connect is bounded by the lease's end and
   followed by one read of the lease, so input goes in only while it is still
-  this socket's unexpired drive; each send is bounded by the lease's end). A drive that ends in the middle of the guest's
-  clipboard ends the socket rather than pass the rest. Xvnc is reached only by a `socat`
+  this socket's unexpired drive; each send is bounded by the lease's end). A drive that ends while the guest's
+  clipboard is held drops it. Xvnc is reached only by a `socat`
   tunnel over `tunnel.rs` `GuestExec` (the operator's `Fleet::exec`,
   implemented in `computers.rs`). The Bash wrapper marks the helper pid
   before it starts, and maps a refused loopback connection to a reserved
@@ -427,7 +543,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `src/cognition/service/integration_analytics.rs` sends PostHog
   `integration_connected` / `integration_disconnected` (`connection_type`
   `app` or `mcp_server`) from the `/connectors` routes' and callbacks' hooks
-  wired in `src/cognition/server.rs`.
+  wired in `src/cognition/server.rs`; removing an agent's connections sends
+  one `integration_disconnected` per connection removed, also when another
+  one fails to go.
   `src/cognition/api/confirmed_actions.rs` runs a confirmed tool as the
   caller: `POST /cognition/email/send-confirmed` (`SendConfirmedEmail`, the
   SDK's `email.sendConfirmed` and `EmailMessage.forwardConfirmed`) and
@@ -529,8 +647,18 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   consumer (group `suggestions-runs`, both `crates/suggestions`) beside the
   event intake, under the same readiness gate and shutdown.
   A routine's code steps are checked together, one file each; the owner's
-  time zone for `run.timezone` comes from their primary calendar
+  time zone for `run.timezone` comes from `calendar_events`' resolver, their
+  calendar settings' default, else their primary calendar's
   (`CalendarTimeZones`).
+  `start_task_dates` runs the task date timer (`crates/task_date_firings`,
+  adapters in `src/scheduling/task_dates.rs`) beside event intake and under
+  its gate: its
+  consumer (group `task-date-firings`) on `stop_consumers`, its sweep on every
+  instance on `workers`, both after the listener is ready. It reads a task
+  through the document repository and the properties repository by id
+  (`PgCurrentTasks`) and an owner's zone through the same `OwnerTimeZones`
+  port as code steps (`owner_zones` in `lib.rs`, one place to swap the
+  resolver), and hands arriving dates to `RoutineTaskDates`.
   A step waits up to five minutes for one of `ROUTINE_CODE_SLOTS` before its
   credential is minted, so its token and 30-second limit start when it runs;
   a step that never gets one fails with "Macro was busy running other
@@ -576,9 +704,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 ## Tool contracts
 
 - Internal session tools require explicit `acting_as`, resolved by the shared gate, plus existing owner/edit authorization. SDK executions choose one account for the whole program; review decisions use the saved acting account. Keep their restricted prompt/stop route separate from human approval controls.
-- An import review's draft is `{source, excluded, shared, personal}` (`source` is `notion`, `linear`, `jira`, or `hubspot`): the rows the owner left out and the rows whose sharing they flipped, passed to `start_workspace_write` as `NotionWriteChoices`.
-- One `ai_tools::ImportJobs` serves the whole process: session tools, public MCP, and `cognition::build` (the `/import/*` routes and the only stalled workspace-import sweeper, which adopts Notion, Linear and Jira runs) share it, and `run()` in `lib.rs` hands running imports over on shutdown (`ImportJobs::hand_over`).
-- The import service registers read-only Notion, Linear, Jira and HubSpot readers over the connectors' API connections, and HubSpot's CRM writer, wherever it is built (`cognition/server.rs` and `ai_tools::build_context`, which public MCP reuses). Authenticated `/import/workspaces/{source}` report and `/cancel` routes serve the shared review card; `/import/notion` remains for existing clients. Workspace tools stage reviewed plans; they never write upstream.
+- An import review's draft is `{source, excluded, shared, personal}` (`source` is `notion`, `linear`, `jira`, `hubspot`, `attio`, or `asana`): the rows the owner left out and the rows whose sharing they flipped, passed to `start_workspace_write` as `NotionWriteChoices`.
+- One `ai_tools::ImportJobs` serves the whole process: session tools, public MCP, and `cognition::build` (the `/import/*` routes and the only stalled workspace-import sweeper, which adopts Notion, Linear, Jira and Asana runs) share it, and `run()` in `lib.rs` hands running imports over on shutdown (`ImportJobs::hand_over`).
+- The import service registers read-only Notion, Linear, Jira, Asana, HubSpot and Attio readers over the connectors' API connections, and the CRM writer both CRM imports share, wherever it is built (`cognition/server.rs` and `ai_tools::build_context`, which public MCP reuses). Authenticated `/import/workspaces/{source}` report and `/cancel` routes serve the shared review card; `/import/notion` remains for existing clients. Workspace tools stage reviewed plans; they never write upstream.
 - The agent approves a presented review after its account holder says yes in chat by submitting it with `DecideReview`: `Actions::session` reports the turn's prompter from `agent_session.turn_prompter`, and `approvable` refuses an import whose plan is not `ready` for that review.
 - Presenting an import review ties its plan to the review and the session (`attach_workspace_review`); the import then produces `import.planned` and `review.settled` for that session itself, in the run's transaction (`crates/import`). A run that is not planning or ready is refused before the review is saved (`ReviewActions::presentable`, from the run's report) and again when it is attached (`ImportError::RunNotReviewable`, answered as `CodeModeError::Unpresentable`, which dismisses the saved review); the agent is told why instead of an empty card being shown. `start_import` maps the write fence's refusal (`start_reviewed_write`) and a start that failed before anything changed (`ImportError::NotStarted`) to `CodeModeError::NotApprovable`; any later failure may have started the write, so it stays an unknown outcome.
 - The owner connecting an app a session asked for produces an `app.connected` event (`agent_harness::domain::app_connections`).

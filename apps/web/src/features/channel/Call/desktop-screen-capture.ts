@@ -66,13 +66,14 @@ function desktopCaptureConstraints(sourceId: string): MediaStreamConstraints {
       mandatory: {
         chromeMediaSource: 'desktop',
         chromeMediaSourceId: sourceId,
-        // Without a cap Chromium captures well above the 1080p the screen
-        // share is encoded at, spending its bitrate and CPU on pixels that get
-        // scaled away. Capping the long side, not a 16:9 box, keeps portrait
-        // displays and tall windows at full height.
-        maxWidth: 1920,
-        maxHeight: 1920,
         maxFrameRate: 30,
+        // A Retina or 5K display captures at its native size, which costs
+        // the sharer's CPU to encode at 30 fps. Chromium scales the capture
+        // down within these bounds, keeping its aspect ratio; text at 2560
+        // stays sharp. Capping the long side, not a landscape box, keeps
+        // portrait displays and tall windows at full height.
+        maxWidth: 2560,
+        maxHeight: 2560,
       },
     },
   };

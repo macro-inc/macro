@@ -203,7 +203,7 @@ where
         }
     }
 
-    /// Adopt and resume the stalled Notion runs, only `user`'s when given.
+    /// Adopt and resume this source's stalled runs, only `user`'s when given.
     /// Best-effort: a failure is logged and adopts nothing. Returns how many
     /// runs were adopted.
     pub(in crate::domain::service) async fn adopt_stalled(
@@ -229,8 +229,9 @@ where
         count
     }
 
-    /// Adopt stalled Notion imports every [`SWEEP_EVERY`] until `shutdown`,
-    /// so an import whose process died finishes even if nobody looks at it.
+    /// Adopt stalled Notion and issue tracker imports every [`SWEEP_EVERY`]
+    /// until `shutdown`, so an import whose process died finishes even if
+    /// nobody looks at it. The function keeps its Notion name for callers.
     pub async fn sweep_stalled_notion_imports(&self, shutdown: CancellationToken) {
         let mut sweep = tokio::time::interval(SWEEP_EVERY);
         loop {
@@ -239,7 +240,7 @@ where
                 _ = sweep.tick() => {
                     let span = tracing::info_span!("workspace_import.sweep", adopted = tracing::field::Empty);
                     let mut adopted = self.adopt_stalled(None).instrument(span.clone()).await;
-                    for source in [ImportSource::Linear, ImportSource::Jira] {
+                    for source in [ImportSource::Linear, ImportSource::Jira, ImportSource::Asana, ImportSource::Clickup] {
                         if self.trackers.contains_key(&source) {
                             adopted += self.scoped(source).adopt_stalled(None).instrument(span.clone()).await;
                         }

@@ -68,7 +68,7 @@ describe('scrollToRenderedTarget', () => {
     expect(onSettled).toHaveBeenCalledOnce();
   });
 
-  it('gives up after the timeout', async () => {
+  it('still scrolls to a target that renders long after the timeout', async () => {
     const onSettled = vi.fn();
     const root = document.body.appendChild(document.createElement('div'));
     scrollToRenderedTarget(root, 'm1', {
@@ -76,12 +76,39 @@ describe('scrollToRenderedTarget', () => {
       onSettled,
     });
 
-    vi.advanceTimersByTime(100);
-    renderTarget(root, 'm1');
+    vi.advanceTimersByTime(30_000);
+    expect(onSettled).not.toHaveBeenCalled();
+    const target = renderTarget(root, 'm1');
     await flushMutations();
 
-    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(scrollIntoView.mock.contexts).toEqual([target]);
     expect(onSettled).toHaveBeenCalledOnce();
+  });
+
+  it('gives a rendered target the timeout to land, then leaves it', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
+    const onSettled = vi.fn();
+    const viewport = document.body.appendChild(document.createElement('div'));
+    viewport.style.overflowY = 'auto';
+    viewport.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
+    const target = renderTarget(viewport, 'm1');
+    let top = 2000;
+    target.getBoundingClientRect = () => new DOMRect(0, top, 600, 100);
+
+    scrollToRenderedTarget(viewport, 'm1', { timeoutMs: 100, onSettled });
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(100);
+    expect(onSettled).toHaveBeenCalledOnce();
+
+    top = 1200;
+    viewport.dispatchEvent(new Event('scrollend'));
+    expect(scrollIntoView).toHaveBeenCalledOnce();
   });
 
   it('matches an id with selector metacharacters literally', () => {

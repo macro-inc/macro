@@ -452,3 +452,41 @@ async fn siblings_staged_in_one_transaction_keep_their_order_across_phases(pool:
         "the staged IDs cross a millisecond boundary"
     );
 }
+
+/// A refused write gives its fence connection back before reading why, so
+/// on a one-connection pool the caller still gets the typed refusal, from
+/// the standalone fence and from the approval transaction alike.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_refused_write_returns_its_connection_before_explaining(pool: PgPool) {
+    let small = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(Duration::from_secs(2))
+        .connect_with((*pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let repo = PgImportRepo::new(small);
+    let user = MacroUserIdStr::parse_from_str("macro|refused@example.com")
+        .unwrap()
+        .into_owned();
+    let refused = repo
+        .start_reviewed_write(&user, ImportSource::Asana, Uuid::now_v7())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(refused, ImportError::RunNotReviewable(_)),
+        "{refused:?}"
+    );
+    let refused = repo
+        .approve_reviewed_write(
+            &user,
+            ImportSource::Asana,
+            Uuid::now_v7(),
+            &crate::domain::ports::ReviewedApproval::default(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(refused, ImportError::RunNotReviewable(_)),
+        "{refused:?}"
+    );
+}

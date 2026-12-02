@@ -8,9 +8,6 @@ const mocks = vi.hoisted(() => ({
   makeAction: vi.fn(),
   activeCommand: vi.fn(),
 }));
-vi.mock('@app/lib/analytics/posthog', () => ({
-  useFeatureFlag: () => () => ({ enabled: true }),
-}));
 vi.mock('@queries/reminders/email-followup', () => ({
   useEmailFollowupQuery: () => ({ isSuccess: true, data: null }),
 }));

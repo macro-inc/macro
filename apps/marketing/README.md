@@ -6,7 +6,7 @@ package manifest, Vite entry points, TypeScript aliases, styles, assets, and UI
 components. Application UI changes must not alter the website.
 
 The website has two palettes: dark, the default, and a light cream palette
-(`cream`: page `#f5f1e8`, ink `#1d1c1a`). The theme toggle beside the sidebar
+(`cream`: page `#f3efe8`, ink `#1d1c1a`). The theme toggle beside the sidebar
 search (`ThemeToggle`, also in the phone menu) switches between them and keeps
 the choice in `localStorage` under `macro-site-palette`. `?theme=cream` or
 `?theme=dark` pins a palette for one URL. The site does not follow the
@@ -22,7 +22,14 @@ never off a component flag. Components draw from tokens, the shared
 `--color-*` set or a few local ones declared beside the component, and
 `cream-preview.css` overrides those tokens for the cream palette. Add a token
 and its cream value rather than a hardcoded hex or a per-component override,
-and keep text at 4.5:1 on both palettes.
+and keep text at 4.5:1 on both palettes. The page's color wash
+(`--page-aura-strength`) and the homepage's section ovals (`--section-oval-*`)
+are tuned for black; cream keeps only a trace of them so the page stays a
+neutral `#f3efe8` instead of drifting toward each module's hue.
+Controls that sit on wallpaper, video or the hero (the homepage tour's tab
+strip and next button, Book a demo, the Email hero's provider buttons, the
+pricing video's play pill and the tutorial video dialog) take the shared light
+glass from the `--light-control-*` tokens on the light palette.
 
 An app capture that has a light counterpart renders both images, classed
 `palette-dark-only` and `palette-light-only`; CSS shows the one for the
@@ -54,7 +61,7 @@ then introduces Macro in the 640px reading column with a short founder note and 
 then gives each product one
 `FeaturePageSection` in the feature pages' 640px reading column with a centered
 graphic up to 720px wide and 16:9 on desktop. Use the product page's hero heading (tightened where needed for a single mobile line) and one simple sentence that fills nearly two lines on desktop above
-the capture. Place two frosted dark glass pills on the bottom right of each capture: a “Watch · [length]” button that opens `TutorialVideoDialog` (auto-playing the Block's walkthrough video) and a “Learn about [feature] →” link to that Block's page.
+the capture. Place two frosted glass pills on the bottom right of each capture, dark glass with white text on the dark palette and light glass with ink text on the light one (the `--screen-action-*` tokens in `homepage-screen.css`, overridden in `cream-preview.css`): a “Watch · [length]” button that opens `TutorialVideoDialog` (auto-playing the Block's walkthrough video) and a “Learn about [feature] →” link to that Block's page.
 Scale mobile section headings with `clamp(22px, 6.2vw, 27px)` so short headings fit on one line while longer ones wrap naturally. Follow each capture with one or two short
 sentences in the same type as the introduction that reference other Blocks with `ProductCopy` icon links and explain how they integrate. Below 768px, pricing lists the included modules with an icon and a link to each page. Follow the feature sections with `HomepageTestimonials`, `HomepageBlog` (a horizontal strip on desktop and a vertical post list on phones), and `HomepageClosing`. The captures
 in `src/assets/homepage/`
@@ -303,22 +310,22 @@ is unchanged; run `apps/web` separately when testing local signup changes.
 
 `/download` is headed “Download Macro Alpha” and says “Available for macOS and
 Linux”. A Mac or Linux visitor gets one primary button for their own installer
-(Apple silicon DMG or x86_64 AppImage) with its requirement caption, and the
+(the DMG for its Mac's chip, or the x86_64 AppImage) with its requirement caption, and the
 other platforms as quiet “Also available for …” links. Windows, ChromeOS,
 tablets (an iPad's Mac user agent is told apart by its touch screen) and
 undetected computers (and the prerendered HTML) get every installer as equal
 secondary buttons and a note pointing to the web app; Windows's note says a
 native Windows app is on the way. Platforms come from `DESKTOP_PLATFORMS` in
-`desktopDownloads.ts`. The Intel Mac installer is offered only once
-`seo/download-redirects.json` has `/download/mac-intel` (added after the first
-release that publishes it). Then a Mac's button is for the chip Chromium's
+`desktopDownloads.ts`. The Intel Mac installer is offered only while
+`seo/download-redirects.json` has `/download/mac-intel`, as it does since the
+first release that published it. A Mac's button is for the chip Chromium's
 architecture hint (`navigator.userAgentData`) reports, Apple silicon when the
 browser can't say, the other chip is the first “Also available for” link, and a
 browser that can't say adds "Not sure? Apple menu → About This Mac shows your
 chip." Off a Mac both read “Mac (Apple silicon)” and “Mac (Intel)”. Intel clicks
 send `platform: 'macos-intel'`.
 The buttons and links send `desktop_download_clicked` and link to
-`/download/mac` and `/download/linux`, which redirect to the current release's
+`/download/mac`, `/download/mac-intel` and `/download/linux`, which redirect to the current release's
 installers (`seo/download-redirects.json`), so the page never names a version
 or calls GitHub. The separate “All releases” link opens GitHub. Below the
 installers, a Mobile app section shows the phone apps' QR codes behind an
@@ -396,12 +403,29 @@ meta-ads repository's tutorial sets, taken at about 1000×600 in dark mode at 2x
 and stored as WebP in `src/features/marketing/assets/screens/`. Register each
 capture in `core/feature-screens.ts` with its alt text and an optional `focus`
 rectangle (capture pixels) that `FeatureScreenshot` outlines in the app accent.
-These screens have no light counterpart yet: the tutorial sets they come from
-build against older app revisions, so they stay dark on the light palette, on
-their wallpaper stage or, on pages without one, a solid dark mat
-(`--feature-screenshot-stage`). Recapture them in the app's light theme from
-those sets, at the same sizes so each `focus` rectangle still lines up, then
-render both with the `palette-dark-only` / `palette-light-only` classes.
+Each frame has a Macro Light twin (`lightSrc`, `<name>-light.webp`) taken
+from the same page state, so its `focus` lines up; `FeatureScreenshot` and
+`FeaturePhoneScreens` render both with the `palette-dark-only` /
+`palette-light-only` classes, and on the cream palette a screen with a light
+frame (`data-light`) gets a light stage and phone screen. A screen without one
+stays dark on a solid dark mat (`--feature-screenshot-stage`). The build loads
+each product page on `?theme=cream` at desktop and phone widths and fails if a
+screen with a light frame shows its dark one.
+
+To recapture a screen, run `scripts/capture-app-screens.mjs` with the set's
+scene file from meta-ads `site-screens/` (its README lists the sets and
+shots). It needs an app checkout at the revision the sets build against
+(`54058bdb8`) with dependencies installed:
+
+```sh
+MACRO=../../../macro-at-54058bdb8 ADS=../../../meta-ads node scripts/capture-app-screens.mjs chat ../../../meta-ads/site-screens/chat.mjs p-thread
+```
+
+If Playwright's browser for this repo isn't installed, set `CHROMIUM` to a
+Chromium binary. It writes `<set>-<shot>-dark.png` and `-light.png` (plus `-narrow-*` for
+shots with a `focus`) at 2x; convert them to WebP (quality 80) under the
+names in `core/feature-screens.ts`. The Docs history screen has no scene and
+no light frame: the set does not mock the sync service's edit history.
 On feature pages with their own hero palette, the screen sits on a toned `TutorialWallpaper` stage (varied per section with a subtle dark atmospheric scrim and grain); pages without a dedicated feature palette keep the flat 50% `#101010` stage.
 On phones the canvas is up to 640px wide, sized so the focus fits, and scrolls sideways starting on it.
 When the focus is too wide for that (about 580 capture pixels or more), add a
@@ -572,11 +596,12 @@ Retain FAQ class markers so prerendering emits matching FAQPage structured data.
 ## Tutorial videos
 
 Product heroes put **Watch demo** beside Get started (`ProductHero`'s
-`tutorial`, and the Email hero); the Agents page's Bring your own agent
-section also has one for MacroD. It opens `TutorialVideoDialog`: the app's
+`tutorial`, and the Email hero). It opens `TutorialVideoDialog`: the app's
 Block tutorial, paused behind the app's play pill (play disc, presenter, "Watch
 demo · m:ss") until the visitor presses it. Escape and the backdrop close it,
-and focus returns to the button. Titles and lengths in
+and focus returns to the button. On the light palette the dialog, its backdrop and the play
+pill are light (the `--light-control-*` tokens in `cream-preview.css`); the
+video itself stays as filmed. Titles and lengths in
 `core/tutorial-videos.ts` copy the app's `tutorials` messages; change both
 together.
 
@@ -1184,7 +1209,7 @@ The build also runs `scripts/verify-docs-redirects.ts` against the permanent
 records in `apps/docs/docs.json`, the captured old-host sitemap, every current
 guide, Markdown export, and media file. Preserve the published URL baseline
 when adding redirects. `--origin=<static-preview-origin>` additionally checks
-HTTP responses. `seo/page-redirects.json` is the single map for retired website routes: local servers and CloudFront return 308 responses preserving queries and fragments, with static fallback pages for other hosts. Deploy the website stack with the site to activate edge records. `seo/download-redirects.json` holds the stable desktop installer links (`/download/mac`, `/download/linux`): temporary 302s to the fixed-name assets on the `desktop-stable` GitHub release, served the same three ways. Link to these paths, never to a versioned installer. The guides retain scoped styles for previews restored from the
+HTTP responses. `seo/page-redirects.json` is the single map for retired website routes: local servers and CloudFront return 308 responses preserving queries and fragments, with static fallback pages for other hosts. Deploy the website stack with the site to activate edge records. `seo/download-redirects.json` holds the stable desktop installer links (`/download/mac`, `/download/mac-intel`, `/download/linux`): temporary 302s to the fixed-name assets on the `desktop-stable` GitHub release, served the same three ways. Link to these paths, never to a versioned installer. The guides retain scoped styles for previews restored from the
 live docs; these do not change the visual feature pages.
 
 ### Product comparison links
@@ -1210,7 +1235,7 @@ remain unchanged. Keep the player borderless, with 44px squircle corners
 `corner-shape` support retain rounded corners.
 `ProductHero` keys the player by tutorial ID so switching tutorials resets playback
 and the presenter pill before the next video starts.
-Spreadsheets, Databases, and Canvas use their tutorials in the feature hero. The MacroD tutorial sits in the Agents page’s “Your agent, inside Macro” section.
+Spreadsheets, Databases, and Canvas use their tutorials in the feature hero.
 Company graph, AI tagging, Automatic permissions, Workspace events, and Unified search use `BenefitVideoPoster` (`preview: 'benefit'`): floating product diagrams on black with a soft neutral glow, faint dot texture, and precise callouts. Keep color in the small product accents rather than a surrounding frame. Keep benefit page backgrounds black, with only a faint, localized neutral glow behind diagrams (4% at the hero glow center). Keep the play control below the focal artwork, with a separate control lane on narrow screens. The decorative poster disappears when playback starts. Routines, Skills, and Forms use the shared app-window preview and their own feature wallpaper. Extract Routines at 8s, and Skills and Forms at 3.8s, using the same 1920×1080 frame and window crop as the other features.
 Pages without an app tutorial keep a text hero until a video is available. Keep the titles and durations in `core/tutorial-videos.ts`
 in sync with the app; the Docs tutorial is the 1:15 version focused on @mentions.
@@ -1231,7 +1256,10 @@ previews, already cropped to the app window, and the homepage's
 `src/assets/homepage/*-light.webp` windows. A tutorial listed in
 `LIGHT_PREVIEWS` (`core/tutorial-videos.ts`) shows its light preview; the
 others, whose module the sample workspace does not have, keep their dark
-frame. Do not invert screenshots or portraits. Keep the per-feature
+frame. A light preview shows the whole window, with wallpaper margins as
+wide as the stage's corner radius (`--tutorial-video-radius`) and the window
+running off the bottom; the play pill is light glass on the light palette.
+Do not invert screenshots or portraits. Keep the per-feature
 wallpaper and original playback in both themes. The documentation compiler routes
 known tutorial embeds through this player; external videos stay native.
 

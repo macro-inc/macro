@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createSteadyFlag } from '@core/util/steady-flag';
+import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { CommandMenuEmptyState } from '@ui';
 import { createEffect, createSelector, createSignal, on, Show } from 'solid-js';
 import { type VirtualizerHandle, VList } from 'virtua/solid';
@@ -89,16 +90,22 @@ function VirtualizedCommandList(props: {
 }) {
   const [virtualizerHandle, setVirtualizerHandle] =
     createSignal<VirtualizerHandle>();
+  const [viewport, setViewport] = createSignal<HTMLDivElement>();
 
   const loadMoreNearEnd = () => {
     const pagination = props.pagination;
     const handle = virtualizerHandle();
     if (!handle || !pagination?.hasMore() || pagination.isLoadingMore()) return;
-    const remaining =
-      handle.scrollSize - handle.scrollOffset - handle.viewportSize;
+    // The list grows with its rows, and virtua measures its viewport a frame
+    // or more later: read the element's own height, and again as it grows.
+    const height = viewport()?.clientHeight ?? handle.viewportSize;
+    const remaining = handle.scrollSize - handle.scrollOffset - height;
     if (remaining <= LOAD_MORE_THRESHOLD)
       fireAndForget(pagination.loadMore(), 'command-menu');
   };
+  // A page that lands while the list is still growing is checked again once
+  // it has grown, so an underfilled list keeps loading without a scroll.
+  createResizeObserver(viewport, loadMoreNearEnd);
 
   createEffect(
     on(
@@ -139,22 +146,24 @@ function VirtualizedCommandList(props: {
   );
 
   return (
-    <VList
-      ref={setVirtualizerHandle}
-      data={props.items}
-      style={{ height: '100%' }}
-      class="scrollbar-hidden"
-      onScroll={loadMoreNearEnd}
-    >
-      {(item, index) => (
-        <CommandItem
-          item={item}
-          index={index()}
-          selected={selector(index())}
-          onSelect={props.onSelect}
-          onMouseMove={props.onItemMouseMove}
-        />
-      )}
-    </VList>
+    <div ref={setViewport} class="h-full">
+      <VList
+        ref={setVirtualizerHandle}
+        data={props.items}
+        style={{ height: '100%' }}
+        class="scrollbar-hidden"
+        onScroll={loadMoreNearEnd}
+      >
+        {(item, index) => (
+          <CommandItem
+            item={item}
+            index={index()}
+            selected={selector(index())}
+            onSelect={props.onSelect}
+            onMouseMove={props.onItemMouseMove}
+          />
+        )}
+      </VList>
+    </div>
   );
 }

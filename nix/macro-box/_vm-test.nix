@@ -50,6 +50,10 @@ let
       MACRO_AGENT_USER_ID="macro|ada@example.com"
       MACRO_AGENT_NAME="Ada"
     '';
+  # What the service would send an agent's computer, sent to a person's.
+  refusedAgentEnvironment = pkgs.writeText "agent-environment.json" (
+    builtins.toJSON { MACRO_AGENT_NAME = "Refused"; }
+  );
   goodAgentEnvironment = agentEnvironment "http://127.0.0.1:8080/repo.git";
   credentialedAgentEnvironment = agentEnvironment "http://agent:test-token@127.0.0.1:8080/repo.git";
   # The repo agent_git renders: the starter agent without its packages.
@@ -111,7 +115,7 @@ pkgs.testers.runNixOSTest {
       harnessd.package = harnessd;
       agentMode = true;
       dataDisk = null;
-      # Prints the environment the `claude` wrapper hands it.
+      # The guest's interactive tools are incidental to this node's checks.
       claudeCode = pkgs.writeShellScriptBin "claude" "env";
       # It has no first run to seed from.
       claudeCodeFirstRunSeed = false;
@@ -156,7 +160,9 @@ pkgs.testers.runNixOSTest {
     };
     systemd.services.fake-macro = {
       wantedBy = [ "multi-user.target" ];
-      serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-fake-macro.py} 41009";
+      # It hands this person's computer an agent environment, which macrod
+      # must refuse.
+      serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-fake-macro.py} 41009 ${refusedAgentEnvironment}";
     };
     # network-online.target is never reached.
     systemd.services.systemd-networkd-wait-online.serviceConfig = {
@@ -177,6 +183,10 @@ pkgs.testers.runNixOSTest {
       with subtest("enrollment fails with a reason when the enrollment is missing"):
           machine.wait_until_fails("systemctl is-active --quiet macrod-enroll.service")
           machine.succeed("journalctl -u macrod-enroll.service | grep -F 'enrollment file /run/macro/enrollment.json is missing'")
+
+      with subtest("a person's image has no agent inbox"):
+          machine.fail("test -e /run/macro-agent-inbox")
+          machine.fail("systemctl cat macro-agent-apply.service")
 
       with subtest("macrod runs as macro after enrollment"):
           after = machine.succeed("systemctl show macrod.service --property=After --value")
@@ -234,9 +244,20 @@ pkgs.testers.runNixOSTest {
           server = json.loads(machine.succeed("cat /home/macro/.claude.json"))["mcpServers"]["chrome-devtools"]
           connector = shlex.join([server["command"], *server["args"]])
           initialize = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}})
-          probe = f"(echo {shlex.quote(initialize)}; sleep 10) | timeout 15 {connector} | head -n 1"
+          # The first session starts the server on demand, which on a loaded
+          # machine takes longer than the 10 s a fixed window allowed (seen on
+          # a builder running three VM tests at once): wait up to 60 s for the
+          # answer, and return as soon as it comes.
+          probe = (
+              "coproc MCP { timeout 70 " + connector + "; }; "
+              + f"echo {shlex.quote(initialize)} >&\"''${{MCP[1]}}\"; "
+              + "IFS= read -r -t 60 answer <&\"''${MCP[0]}\"; "
+              + "kill \"$MCP_PID\" 2>/dev/null; printf '%s\\n' \"$answer\""
+          )
           for _ in range(2):
-              answer = json.loads(machine.succeed(f"su - macro -c {shlex.quote(probe)}"))
+              line = machine.succeed(f"su - macro -c {shlex.quote(probe)}")
+              assert line.strip(), "the chrome-devtools MCP server didn't answer initialize in 60 s"
+              answer = json.loads(line)
               assert answer["result"]["serverInfo"]["name"], answer
           machine.succeed(f"{user_systemctl} is-active macro-chrome-devtools-mcp.service")
 
@@ -250,11 +271,13 @@ pkgs.testers.runNixOSTest {
               {"jsonrpc": "2.0", "method": "notifications/initialized"},
               {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_pages", "arguments": {}}},
           ])
-          call = f"(echo {shlex.quote(calls)}; sleep 20) | timeout 25 {connector} > /tmp/browser-call.out"
+          # A window long enough for a loaded machine (the server's and
+          # Chromium's cold starts); the wait below returns at the answer.
+          call = f"(echo {shlex.quote(calls)}; sleep 60) | timeout 70 {connector} > /tmp/browser-call.out"
           machine.succeed(f"su - macro -c {shlex.quote(call)} >&2 &")
           machine.sleep(2)
           machine.succeed(f"{user_systemctl} start macro-chromium.service")
-          answer = json.loads(machine.wait_until_succeeds("grep '\"id\":2' /tmp/browser-call.out", timeout=20))
+          answer = json.loads(machine.wait_until_succeeds("grep '\"id\":2' /tmp/browser-call.out", timeout=60))
           assert not answer["result"].get("isError"), answer
 
       with subtest("an image update keeps homes, credentials and enrollment"):
@@ -283,6 +306,14 @@ pkgs.testers.runNixOSTest {
           assert "docker" not in groups and "wheel" not in groups, groups
           agent.fail("su - macro -c 'sudo -n true'")
           agent.fail("su - macro -c 'docker info'")
+
+      with subtest("an agent image has the agent's inbox from boot"):
+          # Its role is the image's, as on a Docker computer: no restore
+          # decides it.
+          agent.succeed("stat -c '%U %G %a' /run/macro-agent-inbox | grep -x 'macro macro 700'")
+          # One unit per call: with several, is-active succeeds when any is active.
+          agent.succeed("systemctl is-active --quiet macro-agent.target")
+          agent.succeed("systemctl is-active --quiet macro-agent-apply.path")
 
       with subtest("the agent does not run without an agent environment"):
           agent.succeed("systemctl is-active --quiet macro-agent.path")
@@ -352,10 +383,17 @@ pkgs.testers.runNixOSTest {
           # Rejected before git sends any request.
           agent.fail("test -e /srv/git/traceparents")
 
-      with subtest("a rewritten agent environment restarts the agent, which clones and runs"):
-          agent.succeed("install -m 0600 -o macro -g macro ${goodAgentEnvironment} /var/lib/macrod/agent.env")
+      with subtest("an environment staged in the inbox restarts the agent, which clones and runs"):
+          # What macrod does with ApplyAgent, as macro: written aside, renamed in whole.
+          agent.succeed("runuser -u macro -- sh -c 'umask 077 && cat ${goodAgentEnvironment} > /run/macro-agent-inbox/agent.partial && mv /run/macro-agent-inbox/agent.partial /run/macro-agent-inbox/agent.env'")
+          # The previous environment had the credentialed URL.
+          agent.wait_until_succeeds("grep -Fx 'MACRO_REPO_URL=\"http://127.0.0.1:8080/repo.git\"' /var/lib/macrod/agent.env")
+          agent.succeed("stat -c '%U %a' /var/lib/macrod/agent.env | grep -x 'macro 600'")
+          # Removed just after the install.
+          agent.wait_until_succeeds("test ! -e /run/macro-agent-inbox/agent.env")
           agent.wait_until_succeeds("journalctl -u macro-agent.service | grep -F 'starting the runtime at'")
-          agent.wait_until_succeeds("pgrep -u macro -f 'bun /home/macro/agent/workspace/cli.ts run'")
+          # With muppet's maintenance hooks preloaded.
+          agent.wait_until_succeeds("pgrep -u macro -f 'bun --preload [^ ]+/node_modules/@macro-inc/muppet/host/maintenance.ts /home/macro/agent/workspace/cli.ts run'")
           agent.succeed("[ $(systemctl show macro-agent.service --property=User --value) = macro ]")
           agent.succeed("[ $(stat -c %U /home/macro/agent/workspace) = macro ]")
           # The image's packages, with muppet and the SDK beside them.
@@ -378,25 +416,15 @@ pkgs.testers.runNixOSTest {
           agent.succeed(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -Fx MUPPET_CREDENTIALS_FILE=/run/credentials/macro-agent.service/agent.env")
           agent.succeed(f"nsenter -t {pid} -m -- test -r /run/credentials/macro-agent.service/agent.env")
 
-      with subtest("claude in the agent's unit uses harnessd's sign-in when there is one"):
+      with subtest("the teammate unit has no Claude sign-in setup"):
+          agent.fail(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -F HARNESSD_STATE_DIRECTORY")
+          agent.fail("test -e /home/macro/agent/.claude.json")
           sign_in = "${nodes.agent.macro.box.harnessd.stateDirectory}/claude"
-          agent.succeed(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -Fx HARNESSD_STATE_DIRECTORY={sign_in}")
-          # As the runtime starts it: as macro, in the unit's view of the files.
+          agent.succeed(f"install -d -o macro -g macro -m 0700 {sign_in}")
+          agent.succeed(f"runuser -u macro -- touch {sign_in}/credential.json")
           as_agent = f"nsenter -t {pid} -m -- setpriv --reuid=macro --regid=macro-agent --clear-groups"
-          claude = f"{as_agent} env ANTHROPIC_BASE_URL=http://gateway.invalid /run/current-system/sw/bin/claude"
-          # No sign-in: the gateway environment passes through.
-          env = agent.succeed(claude)
-          assert "ANTHROPIC_BASE_URL=http://gateway.invalid" in env, env
-          assert "CLAUDE_CODE_OAUTH_TOKEN" not in env, env
-          # The directory the unit binds is harnessd's: it (as macro) writes
-          # the sign-in there, atomically.
-          agent.succeed(f"[ \"$(stat -c '%U:%G %a' {sign_in})\" = 'macro:macro 700' ]")
-          agent.succeed(f"su macro -s /bin/sh -c 'umask 077 && echo {{\\\"token\\\":\\\"test-oauth-token\\\"}} > {sign_in}/.credential.json.tmp && mv {sign_in}/.credential.json.tmp {sign_in}/credential.json'")
-          env = agent.succeed(claude)
-          assert "CLAUDE_CODE_OAUTH_TOKEN=test-oauth-token" in env, env
-          assert "ANTHROPIC_BASE_URL" not in env, env
-          # Bound read-only: the agent can't replace the sign-in.
-          agent.fail(f"{as_agent} touch {sign_in}/credential.json")
+          agent.succeed(f"{as_agent} test -d /home/macro/agent/workspace")
+          agent.fail(f"{as_agent} test -r {sign_in}/credential.json")
           agent.succeed(f"rm {sign_in}/credential.json")
 
       with subtest("the agent and its desktop can't reach macro's session, desktop or files"):
@@ -431,6 +459,13 @@ pkgs.testers.runNixOSTest {
           assert "Browser" in agent.succeed(f"{browse} http://127.0.0.1:9223/json/version")
 
       with subtest("repeated failed boots roll the workspace back to last-good"):
+          # Stopped while the test edits its workspace: a running agent commits
+          # there itself (its paced committer), and the two raced for git's
+          # index lock.
+          agent.succeed("systemctl stop macro-agent.service")
+          # KillMode=process leaves the agent's children running: wait out a
+          # git its committer had already started.
+          agent.wait_until_fails("pgrep -u macro -x git", timeout=60)
           good = agent.succeed(f"{git} rev-parse HEAD").strip()
           agent.succeed(f"echo {good} > /home/macro/agent/state/last-good && chown macro:macro /home/macro/agent/state/last-good")
           # A broken self-edit: it records what the agent can reach from inside
@@ -442,7 +477,7 @@ pkgs.testers.runNixOSTest {
           )
           bad = agent.succeed(f"{git} rev-parse HEAD").strip()
           assert bad != good
-          agent.succeed("systemctl restart macro-agent.service")
+          agent.succeed("systemctl start macro-agent.service")
           # last-good's tree, committed on top of the broken head.
           agent.wait_until_succeeds(f"[ $({git} rev-parse HEAD^{{tree}}) = $({git} rev-parse {good}^{{tree}}) ]", timeout=180)
           agent.succeed(f"[ $({git} rev-parse HEAD^) = {bad} ]")
@@ -478,6 +513,12 @@ pkgs.testers.runNixOSTest {
               ordering = enrolled.succeed(f"systemctl show {unit} --property=After,Wants --value")
               assert "network-online.target" not in ordering, f"{unit}: {ordering}"
           enrolled.succeed("[ \"$(sed -n 2p /var/lib/macrod/enrolled)\" = 1 ]")
+
+      with subtest("a person's computer refuses an agent environment"):
+          enrolled.wait_until_succeeds("journalctl -u fake-macro -o cat | grep -F 'sent applyAgent'")
+          enrolled.wait_until_succeeds("journalctl -u macrod.service -o cat | grep -F '/run/macro-agent-inbox is absent: this computer runs no agent'")
+          enrolled.fail("test -e /run/macro-agent-inbox")
+          enrolled.fail("test -e /var/lib/macrod/agent.env")
           print(enrolled.succeed("journalctl -b -o short-monotonic -u fake-macro"))
     '';
 }

@@ -6,7 +6,7 @@ import { ConnectedTeamBillingBreakdown } from './team-billing-breakdown';
 
 const mocks = vi.hoisted(() => ({
   inventoryEnabled: (): boolean => false,
-  offersRequest: vi.fn(),
+  offerRequest: vi.fn(),
 }));
 vi.mock('@queries/computers/computers', () => ({
   useMacroComputersRollout: () => macroFlag,
@@ -14,11 +14,11 @@ vi.mock('@queries/computers/computers', () => ({
     mocks.inventoryEnabled = enabled;
     return { isPending: false, data: [] };
   },
-  useComputerOffersQuery: (enabled: () => boolean) => {
+  useComputerOfferQuery: (enabled: () => boolean) => {
     createEffect(() => {
-      if (enabled()) mocks.offersRequest();
+      if (enabled()) mocks.offerRequest();
     });
-    return { isPending: false, data: [] };
+    return { isPending: true, data: undefined };
   },
 }));
 vi.mock('../computers/views/BillingComputers', () => ({
@@ -39,7 +39,6 @@ const billing: SubscriptionBilling = {
     {
       kind: 'computer',
       name: 'Build box',
-      size: 'standard',
       status: 'ready',
       quantity: 1,
       amount: 3000,
@@ -49,7 +48,7 @@ const billing: SubscriptionBilling = {
 };
 beforeEach(() => {
   setMacroFlag({ enabled: false, loading: true });
-  mocks.offersRequest.mockClear();
+  mocks.offerRequest.mockClear();
 });
 afterEach(cleanup);
 
@@ -60,18 +59,18 @@ it('waits for the rollout before choosing the existing view or the breakdown', (
   expect(screen.getByRole('status')).toBeTruthy();
   expect(screen.queryByText('Existing computers view')).toBeNull();
   expect(mocks.inventoryEnabled()).toBe(false);
-  expect(mocks.offersRequest).not.toHaveBeenCalled();
+  expect(mocks.offerRequest).not.toHaveBeenCalled();
 
   setMacroFlag({ enabled: false, loading: false });
   expect(screen.getByText('Existing computers view')).toBeTruthy();
-  expect(screen.queryByText('Build box · Standard')).toBeNull();
+  expect(screen.queryByText('Build box')).toBeNull();
   expect(mocks.inventoryEnabled()).toBe(false);
-  expect(mocks.offersRequest).not.toHaveBeenCalled();
+  expect(mocks.offerRequest).not.toHaveBeenCalled();
 
   setMacroFlag({ enabled: true, loading: false });
   expect(screen.queryByText('Existing computers view')).toBeNull();
   expect(screen.getByText('Human seats')).toBeTruthy();
-  expect(screen.getByText('Build box · Standard')).toBeTruthy();
+  expect(screen.getByText('Build box')).toBeTruthy();
   expect(mocks.inventoryEnabled()).toBe(true);
-  expect(mocks.offersRequest).toHaveBeenCalledTimes(1);
+  expect(mocks.offerRequest).toHaveBeenCalledTimes(1);
 });

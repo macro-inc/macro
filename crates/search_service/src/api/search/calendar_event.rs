@@ -21,7 +21,7 @@ use crate::api::context::SearchHandlerState;
 
 /// Enriches calendar event search results with metadata and the instance each
 /// row points at.
-#[tracing::instrument(skip(ctx, results), fields(channel_shared_count), err)]
+#[tracing::instrument(skip(ctx, user_id, results), fields(channel_shared_count), err)]
 pub(in crate::api::search) async fn enrich_calendar_events(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -67,8 +67,8 @@ pub(in crate::api::search) async fn enrich_calendar_events(
         .collect();
     // Scope tags to the viewer so another user's personal tags never leak into
     // the response. System properties still ride along via the key list.
-    let viewer_user_id = MacroUserIdStr::parse_from_str(user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_id.to_string()))?;
+    let viewer_user_id =
+        MacroUserIdStr::parse_from_str(user_id).map_err(|_| SearchError::InvalidUserId)?;
     let properties_map: HashMap<String, Vec<SoupProperty>> =
         properties::outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered(
             &ctx.db,

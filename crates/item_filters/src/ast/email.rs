@@ -70,6 +70,48 @@ pub enum AttachmentKind {
     Document,
 }
 
+impl AttachmentKind {
+    /// Every kind, in declaration order.
+    pub const ALL: [Self; 3] = [Self::Pdf, Self::Image, Self::Document];
+
+    /// The MIME type prefixes an attachment of this kind starts with. The
+    /// server's thread attachment flags and the local Mail index both read
+    /// this list, so they agree on which threads a kind matches.
+    #[must_use]
+    pub const fn mime_prefixes(self) -> &'static [&'static str] {
+        match self {
+            Self::Pdf => &["application/pdf"],
+            Self::Image => &[
+                "image/png",
+                "image/jpeg",
+                "image/gif",
+                "image/webp",
+                "image/svg+xml",
+            ],
+            Self::Document => &[
+                "application/msword",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.ms-excel",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.ms-powerpoint",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "text/plain",
+                "text/csv",
+            ],
+        }
+    }
+
+    /// Whether an attachment with this MIME type is of this kind: the type
+    /// starts with one of [`Self::mime_prefixes`], case-sensitively, as the
+    /// server's `LIKE` patterns match.
+    #[must_use]
+    pub fn matches_mime_type(self, mime_type: &str) -> bool {
+        self.mime_prefixes()
+            .iter()
+            .any(|prefix| mime_type.starts_with(prefix))
+    }
+}
+
 /// Returns true if `s` looks like a bare domain: no `@`, at least two
 /// dot-separated segments, each made of alphanumeric or `-` characters.
 fn looks_like_domain(s: &str) -> bool {
@@ -302,10 +344,11 @@ fn any_direction(e: Email) -> Expr<EmailLiteral> {
 ///   * domains — must pass [`looks_like_domain`].
 ///   * addresses — must parse as a fully-qualified [`EmailStr`].
 ///
-/// Used by both [`EmailFilters::expand_ast`] (typed POST path, scope
-/// discarded — see [`crate::ast::EntityFilterAst::new_from_filters`])
-/// and the raw AST endpoint's `into_entity_ast` (typed fields alongside
-/// the freeform AST).
+/// Used by [`EmailFilters::expand_ast`] (typed POST path, scope
+/// discarded — see [`crate::ast::EntityFilterAst::new_from_filters`]), the
+/// raw AST endpoint's `into_entity_ast` (typed fields alongside the freeform
+/// AST), the GraphQL `crmScope` input (tree discarded) and
+/// [`require_crm_scope`], which the email service applies to every scoped read.
 pub fn expand_crm_scope(
     crm_domains: Vec<String>,
     crm_addresses: Vec<String>,
@@ -349,5 +392,58 @@ pub fn expand_crm_scope(
         Ok(Some((tree, crate::ast::CrmScope::Addresses(lowercased))))
     } else {
         Ok(None)
+    }
+}
+
+/// `tree` restricted to the records `scope` names: the scope's any-direction
+/// tree ANDed in, unless `tree` already has it as a conjunct, as the typed
+/// filters build it.
+///
+/// A read with the scope tag must match the scope's records whatever tree
+/// came with the tag: a GraphQL filter and a continuation cursor carry the tag
+/// and the tree separately.
+pub fn require_crm_scope(
+    tree: crate::ast::LiteralTree<EmailLiteral>,
+    scope: &crate::ast::CrmScope,
+) -> Result<crate::ast::LiteralTree<EmailLiteral>, ExpandErr> {
+    let (domains, addresses) = match scope {
+        crate::ast::CrmScope::Domains(domains) => (domains.clone(), Vec::new()),
+        crate::ast::CrmScope::Addresses(addresses) => (Vec::new(), addresses.clone()),
+    };
+    let Some((scope_tree, _)) = expand_crm_scope(domains, addresses)? else {
+        return Ok(tree);
+    };
+    Ok(Some(std::sync::Arc::new(match tree {
+        Some(tree) if has_conjunct(&tree, &scope_tree) => return Ok(Some(tree)),
+        Some(tree) => Expr::and(std::sync::Arc::unwrap_or_clone(tree), scope_tree),
+        None => scope_tree,
+    })))
+}
+
+/// Whether `needle` is `tree` or one of the operands of its top-level ANDs.
+fn has_conjunct(tree: &Expr<EmailLiteral>, needle: &Expr<EmailLiteral>) -> bool {
+    same_scope_tree(tree, needle)
+        || matches!(tree, Expr::And(left, right)
+            if has_conjunct(left, needle) || has_conjunct(right, needle))
+}
+
+/// Structural equality over the shapes [`expand_crm_scope`] builds: ORs of
+/// direction literals on a domain or a complete address.
+fn same_scope_tree(a: &Expr<EmailLiteral>, b: &Expr<EmailLiteral>) -> bool {
+    use EmailLiteral::{Bcc, Cc, Recipient, Sender};
+    match (a, b) {
+        (Expr::Or(a1, a2), Expr::Or(b1, b2)) => same_scope_tree(a1, b1) && same_scope_tree(a2, b2),
+        (Expr::Literal(a), Expr::Literal(b)) => match (a, b) {
+            (Sender(a), Sender(b))
+            | (Cc(a), Cc(b))
+            | (Bcc(a), Bcc(b))
+            | (Recipient(a), Recipient(b)) => match (a, b) {
+                (Email::Domain(a), Email::Domain(b)) => a == b,
+                (Email::Complete(a), Email::Complete(b)) => a.0.as_ref() == b.0.as_ref(),
+                _ => false,
+            },
+            _ => false,
+        },
+        _ => false,
     }
 }

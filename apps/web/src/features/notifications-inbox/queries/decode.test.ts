@@ -14,6 +14,7 @@ import {
   encodeInboxScope,
   toInboxClear,
   toInboxGroup,
+  toRowType,
 } from './decode';
 
 // Row mapping imports allBlocks, which loads every block module; one of them
@@ -380,6 +381,22 @@ describe('encodeInboxScope', () => {
     });
   });
 
+  it('reads the CRM email sharing row by its own kind, and asks for it as email', () => {
+    expect(toRowType('CRM_EMAIL_SHARING_CHANGED')).toBe(
+      'email_sharing_changed'
+    );
+    // A server without the newer kind would refuse a page or clear naming it.
+    expect(
+      encodeInboxScope({ rowTypes: ['email', 'email_sharing_changed'] })
+    ).toEqual({ rowTypes: ['EMAIL'] });
+    expect(
+      encodeClearScope({
+        rowTypes: ['email_sharing_changed'],
+        unreadOnly: false,
+      })
+    ).toEqual({ rowTypes: ['EMAIL'] });
+  });
+
   it('reads every row, new types included, only with no category selection', () => {
     expect(
       encodeInboxScope({ rowTypes: ALL_INBOX_ROW_TYPES, allKinds: true })
@@ -388,9 +405,11 @@ describe('encodeInboxScope', () => {
 
   it('keeps every known kind explicit when every category is selected', () => {
     const scope = encodeInboxScope({ rowTypes: ALL_INBOX_ROW_TYPES });
-    expect(scope.rowTypes).toHaveLength(ALL_INBOX_ROW_TYPES.length + 1);
+    // Passwords requests add a kind; CRM email sharing is asked for as email.
+    expect(scope.rowTypes).toHaveLength(ALL_INBOX_ROW_TYPES.length);
     expect(scope.rowTypes).toContain('EMAIL');
     expect(scope.rowTypes).toContain('PASSWORD_ACCESS_REQUESTED');
+    expect(scope.rowTypes).not.toContain('CRM_EMAIL_SHARING_CHANGED');
   });
 
   it('narrows the inbox to the chosen rows', () => {
@@ -436,7 +455,8 @@ describe('encodeClearScope', () => {
 
   it('names every kind it takes, never an empty or missing list', () => {
     const every = encodeClearScope({ rowTypes: ALL_INBOX_ROW_TYPES });
-    expect(every.rowTypes).toHaveLength(ALL_INBOX_ROW_TYPES.length + 1);
+    expect(every.rowTypes).toHaveLength(ALL_INBOX_ROW_TYPES.length);
+    expect(every.rowTypes).not.toContain('CRM_EMAIL_SHARING_CHANGED');
     expect(
       encodeClearScope({ rowTypes: ALL_INBOX_ROW_TYPES, unreadOnly: true })
     ).toEqual({ rowTypes: every.rowTypes, unreadOnly: true });

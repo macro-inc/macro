@@ -1956,4 +1956,38 @@ fn a_crm_email_sharing_notice_names_no_company_count_or_person() {
         serde_json::to_value(&notice).unwrap(),
         serde_json::json!({"teamId": "00000000-0000-0000-0000-000000000000", "reason": "companies_merged"})
     );
+
+    let people = CrmEmailSharingChangedMetadata {
+        team_id: uuid::Uuid::nil(),
+        reason: CrmEmailSharingChangeReason::ContactsMerged,
+    };
+    assert_eq!(
+        people.format_title(None).unwrap(),
+        "Your CRM email sharing changed"
+    );
+    assert_eq!(
+        people.format_body(None).unwrap(),
+        "People your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+    );
+    assert_eq!(
+        serde_json::to_value(&people).unwrap()["reason"],
+        "contacts_merged"
+    );
+}
+
+#[test]
+fn whatsapp_messages_follow_the_whatsapp_on_mobile_setting() {
+    let message = ExternalChatMessageMetadata {
+        provider: model_entity::ExternalChatProvider::WhatsApp,
+        chat_name: "Family".into(),
+        message_id: Uuid::nil(),
+    };
+    assert_eq!(
+        message.mobile_push_preference(),
+        Some(MobilePushPreference::WhatsappMobileNotification)
+    );
+    assert_eq!(
+        MobilePushPreference::WhatsappMobileNotification.type_name(),
+        "whatsapp-mobile-notification"
+    );
 }
