@@ -73,6 +73,7 @@ async fn mark_done(engine: &mut Engine<InMemoryStorage>, n: u128, uuid: &str) ->
                 variables: &archive_variables(n),
                 data: &archived(n),
                 link_patches: &[],
+                task_dependency_recipe: None,
                 revalidations: &[],
                 created_at_ms: 0,
             },

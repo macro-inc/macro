@@ -774,6 +774,7 @@ fn a_window_read_under_optimism_is_never_proven_unchanged() {
             query: "mutation Read($input: MarkEmailThreadSeenInput!) { markEmailThreadSeen(input: $input) { id isRead } }",
             operation_name: None, variables: &variables, data: &json!({"markEmailThreadSeen":{"id":"c","isRead":true}}),
             link_patches: &[], revalidations: &[], identity_bindings: &[], created_at_ms: 0,
+            task_dependency_recipe: None,
         }, vec![OptimisticProjectionMutation::Replace(projection("c", true, 3))]).await.unwrap();
         let shown = engine.read_live_query("view", spec(), None).await.unwrap();
         assert!(shown.optimistic);
