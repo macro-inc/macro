@@ -22,6 +22,7 @@ describe('a job as a file', () => {
       label: 'a',
       request: '\nstarts blank\n\n',
       now: Temporal.Instant.from('2026-12-01T10:00:00Z'),
+      role: 'quick',
     });
     expect(fromFile(toFile(fresh), 'j2')).toEqual({
       kind: 'ok',

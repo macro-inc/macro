@@ -81,6 +81,10 @@ export const Blocker = z.object({
 });
 export type Blocker = z.infer<typeof Blocker>;
 
+/** The model roles a job may ask for: never `decide`, which runs no wake. */
+export const Role = z.enum(['brain', 'quick', 'vision', 'deep']);
+export type Role = z.infer<typeof Role>;
+
 /** How soon a job should run: the queue goes by this first, then by age. */
 export const Priority = z.enum(['urgent', 'high', 'normal', 'low']);
 export type Priority = z.infer<typeof Priority>;
@@ -114,6 +118,11 @@ export const Digest = z.object({
   request: z.string(),
   asker: Asker.optional(),
   macroTaskId: z.string().optional(),
+  /**
+   * The model role to run it on (`roles.json` maps roles to models; a job
+   * never names a model). Its wake's lane carries it to the runtime.
+   */
+  role: Role.optional(),
   /** How soon it should run. */
   priority: Priority,
   /** Whether it needs the computer (the browser or the desktop): one such job runs at a time. */
@@ -166,6 +175,7 @@ export const created = ({
   queuedAt,
   priority = 'normal',
   computer = false,
+  role,
 }: {
   readonly id: string;
   readonly label: string;
@@ -173,6 +183,7 @@ export const created = ({
   readonly asker?: Asker;
   readonly priority?: Priority;
   readonly computer?: boolean;
+  readonly role?: Role;
   readonly now: Temporal.Instant;
   readonly notBefore?: Temporal.Instant;
   readonly traceparent?: string;
@@ -188,6 +199,7 @@ export const created = ({
     label: label.trim(),
     request,
     ...(asker === undefined ? {} : { asker }),
+    ...(role === undefined ? {} : { role }),
     priority,
     computer,
     status: 'queued',
