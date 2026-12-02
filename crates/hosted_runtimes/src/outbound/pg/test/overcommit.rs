@@ -250,3 +250,57 @@ async fn a_new_host_takes_the_measured_defaults_and_an_edited_row_keeps_its_sett
         (16, 48)
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_standing_staff_stop_keeps_a_teammate_asleep_until_resumed(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let host = live_host(&pool, &repo).await;
+    repo.record_memory_report(host.id, resident(4, now()))
+        .await
+        .unwrap();
+    let computer = bought(&repo, 1).await;
+    sqlx::raw_sql(&format!(
+        r#"
+        INSERT INTO "User" (id, email, macro_user_id, "isAgent") VALUES
+            ('macro|sam@agents.macro.invalid', 'sam@agents.macro.invalid',
+                '00000000-0000-7000-8000-000000000011', TRUE);
+        UPDATE hosted_runtime SET agent_user_id = 'macro|sam@agents.macro.invalid'
+        WHERE id = '{}';
+        INSERT INTO teammate_broadcast (id, kind, text, sent_by, content_sha256)
+        VALUES ('00000000-0000-7000-8000-0000000005a1', 'stop', '', 'macro|ops@macro.com',
+            decode(repeat('00', 32), 'hex'));
+        "#,
+        computer.id.as_uuid()
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    repo.mark_hibernated(computer.id, now()).await.unwrap();
+
+    assert!(repo.request_wake(computer.id, now()).await.unwrap());
+    assert_eq!(
+        repo.admit_wake(computer.id, now()).await.unwrap(),
+        WakeAdmission::Stopped
+    );
+    // Its wake stays asked for, so the overcommit pass wakes it once resumed.
+    assert_eq!(
+        repo.wakes_requested(host.id).await.unwrap(),
+        vec![computer.id]
+    );
+
+    sqlx::raw_sql(
+        r#"
+        INSERT INTO teammate_broadcast (id, kind, text, sent_by, content_sha256)
+        VALUES ('00000000-0000-7000-8000-0000000005a2', 'resume', '', 'macro|ops@macro.com',
+            decode(repeat('00', 32), 'hex'));
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        repo.admit_wake(computer.id, now()).await.unwrap(),
+        WakeAdmission::Admitted
+    );
+}

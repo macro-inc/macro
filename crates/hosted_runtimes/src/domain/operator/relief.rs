@@ -561,6 +561,7 @@ where
             let (wake, outcome) = match admission {
                 WakeAdmission::NotHibernated => return Ok(Wake::Awake),
                 WakeAdmission::Refused(_) => (Wake::Waiting, WakeOutcome::Refused),
+                WakeAdmission::Stopped => (Wake::Waiting, WakeOutcome::Stopped),
                 WakeAdmission::Admitted => {
                     let width = record.max_concurrent_starts.max(1);
                     let queue = self.relief.wake_queue(record.id, width);

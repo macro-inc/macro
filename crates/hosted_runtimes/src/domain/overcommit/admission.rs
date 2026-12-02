@@ -50,6 +50,10 @@ pub enum WakeAdmission {
     Admitted,
     /// The host has no room; it stays hibernated.
     Refused(Refusal),
+    /// A Macro staff stop stands for its agent teammate
+    /// (`teammate_broadcast_standing`); it stays hibernated, and its wake
+    /// stays asked for, so a resume lets it wake.
+    Stopped,
     /// It is not hibernated; nothing to wake.
     NotHibernated,
 }
