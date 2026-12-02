@@ -4,6 +4,7 @@ import type { Fired } from '@macro-inc/muppet/utilities/schedules';
 import { instant } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import { budgetNotice, budgetRefused } from '../../agent/budget.ts';
+import { longestWakeMs } from '../../agent/profile.ts';
 import type { Wakes } from '../../agent/wakes.ts';
 import type { Chat } from '../../capabilities/chat/macro.ts';
 import { deliveryIn, type Receipts } from '../../capabilities/chat/receipts.ts';
@@ -34,6 +35,8 @@ import { millisecondsSince, recordOutcome } from './outcome.ts';
 
 /** A schedule that wakes the agent. */
 const scheduledWakeSpan = 'agent.scheduled_wake';
+/** The fixed DM to the owner, sent when every try of a wake that owed one sent none. */
+const ownerFallbackSpan = 'agent.schedule.owner_fallback';
 /** A heartbeat's decision on a check of stale work. */
 const stuckCheckSpan = 'agent.heartbeat.stuck_check';
 /** The check's own wake. */
@@ -55,44 +58,57 @@ type HeartbeatNeeds = Needs &
 
 /** How long a wake that owed the owner a DM and sent none waits before its next try. */
 const retryAfter = Temporal.Duration.from({ minutes: 1 });
-
 /**
- * After a wake that owed the owner a DM: whether it posted one there, by its
- * own receipts. One that didn't is not done: it is set to wake again, or,
- * after its last try, the owner is sent the fallback with no model. Returns
- * what the span records as the delivery.
+ * When the next try is set for as a wake that owes the owner a DM starts:
+ * after any wake could have ended, so it fires only if this one's end was
+ * never settled (the process restarted, or the check after it failed).
  */
-const settleOwedDm = async (
-  context: Pick<
-    HeartbeatNeeds,
-    'chat' | 'receipts' | 'wakes' | 'schedules' | 'config' | 'clock'
-  >,
+const unsettledAfter = Temporal.Duration.from({
+  milliseconds: longestWakeMs,
+}).add(retryAfter);
+
+type OwedDm = NonNullable<Act['owesOwnerDm']>;
+
+/** Sets the schedule to fire again at `after` from now, as try `attempt`; past `tries`, that firing sends the fallback. */
+const armTry = async (
+  { schedules, clock }: Pick<HeartbeatNeeds, 'schedules' | 'clock'>,
   fired: Fired,
-  owed: NonNullable<Act['owesOwnerDm']>
-): Promise<'posted' | 'retrying' | 'fallback'> => {
-  const { chat, receipts, wakes, schedules, config, clock } = context;
-  const wakeId = wakes.of(fired);
-  const sent = wakeId === undefined ? [] : await receipts.of(wakeId);
-  if (wakeId !== undefined) await receipts.clear(wakeId);
+  owed: OwedDm,
+  attempt: number,
+  after: Temporal.Duration
+): Promise<void> => {
+  const { traceparent, ...act } = Act.parse(fired.data);
+  const set = await schedules.set(fired.name, {
+    at: clock.now().add(after).toString(),
+    why:
+      attempt > owed.tries
+        ? 'every wake owed the owner a DM and sent none: send the fallback'
+        : `try ${attempt} of ${owed.tries}: a wake that owes the owner a DM`,
+    data: {
+      ...act,
+      ...(traceparent === undefined ? {} : { traceparent }),
+      owesOwnerDm: { ...owed, attempt },
+    },
+  });
+  if (set.kind === 'invalid') throw new Error(set.error);
+};
+
+/** Whether the wake that ran for `fired` posted in the owner's DM, by its own receipts. */
+const postedToOwner = async (
+  {
+    chat,
+    receipts,
+    wakes,
+    config,
+  }: Pick<HeartbeatNeeds, 'chat' | 'receipts' | 'wakes' | 'config'>,
+  fired: Fired
+): Promise<boolean> => {
   const dm = await chat.dmChannel(config.owner);
-  if (deliveryIn(sent, dm) === 'posted') return 'posted';
-  if (owed.attempt < owed.tries) {
-    // The same schedule again, one try on, as a one-shot a minute out.
-    const { traceparent, ...act } = Act.parse(fired.data);
-    const set = await schedules.set(fired.name, {
-      at: clock.now().add(retryAfter).toString(),
-      why: `try ${owed.attempt + 1} of ${owed.tries}: the last wake owed the owner a DM and sent none`,
-      data: {
-        ...act,
-        ...(traceparent === undefined ? {} : { traceparent }),
-        owesOwnerDm: { ...owed, attempt: owed.attempt + 1 },
-      },
-    });
-    if (set.kind === 'invalid') throw new Error(set.error);
-    return 'retrying';
-  }
-  await chat.dm(config.owner, owed.fallback);
-  return 'fallback';
+  const wakeId = wakes.of(fired);
+  if (wakeId === undefined) return false;
+  const posted = deliveryIn(await receipts.of(wakeId), dm) === 'posted';
+  await receipts.clear(wakeId);
+  return posted;
 };
 
 /**
@@ -244,6 +260,28 @@ export const heartbeatHandlers = (
           await finish();
           return;
         }
+        const owed = action.owesOwnerDm;
+        if (owed !== undefined && owed.attempt > owed.tries) {
+          // Every try's wake ended without the DM: the fallback, with no
+          // model. One that can't be sent fires again in a minute.
+          await context.trace(ownerFallbackSpan, async (span) => {
+            span.set('agent.schedule.attempt', owed.attempt);
+            try {
+              await chat.dm(config.owner, owed.fallback);
+            } catch (error) {
+              span.fail?.('owner_fallback_send');
+              await armTry(context, fired, owed, owed.attempt, retryAfter);
+              throw error;
+            }
+            await finish();
+          });
+          return;
+        }
+        // Before the wake runs, its next try is set for after any wake
+        // could have ended: a restart, or a failed check, mid-wake still
+        // leaves one.
+        if (owed !== undefined)
+          await armTry(context, fired, owed, owed.attempt + 1, unsettledAfter);
         // A wake's run is one span, in the trace of whatever set it.
         void trackMaintenanceTask(() =>
           context
@@ -259,7 +297,6 @@ export const heartbeatHandlers = (
                 if (fired.late === true) span.set('agent.schedule.late', true);
                 const woke = await context.wake(text);
                 recordOutcome(span, 'agent.schedule', woke);
-                const owed = action.owesOwnerDm;
                 if (owed === undefined) {
                   if (woke.kind === 'done') await finish();
                   return;
@@ -267,13 +304,27 @@ export const heartbeatHandlers = (
                 // Done only once the owner has their DM, whatever the wake
                 // said of itself.
                 span.set('agent.schedule.attempt', owed.attempt);
-                const settled = await settleOwedDm(context, fired, owed);
-                span.set('agent.schedule.owner_dm', settled);
-                if (settled !== 'posted') {
-                  span.set('agent.schedule.outcome', 'not_posted');
-                  span.fail?.('not_posted');
+                // A check that fails leaves the try set before the wake.
+                let posted: boolean;
+                try {
+                  posted = await postedToOwner(context, fired);
+                } catch (error) {
+                  span.fail?.('owner_dm_check');
+                  throw error;
                 }
-                if (settled !== 'retrying') await finish();
+                span.set('agent.schedule.owner_dm', posted ? 'posted' : 'none');
+                if (posted) {
+                  await finish();
+                  return;
+                }
+                // The next try, or after the last the fallback, in a minute.
+                await armTry(
+                  context,
+                  fired,
+                  owed,
+                  owed.attempt + 1,
+                  retryAfter
+                );
               },
               action.traceparent
             )

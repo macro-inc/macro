@@ -167,6 +167,8 @@ const setup = (trace: Trace = passthrough) => {
       }),
   };
   const sent: string[] = [];
+  /** Macro's chat, which a test can take down. */
+  const macro = { down: false };
   const schedules = scheduler({
     store: memoryStore(),
     clock,
@@ -190,10 +192,12 @@ const setup = (trace: Trace = passthrough) => {
     .decorate({
       chat: {
         dm: async (userId: string, text: string) => {
+          if (macro.down) throw new Error('Macro is unreachable');
           sent.push(`${userId}: ${text}`);
           return { channelId: ownerDm, messageId: 'm' };
         },
         dmChannel: async (userId: string) => {
+          if (macro.down) throw new Error('Macro is unreachable');
           if (userId !== owner) throw new Error(`no DM with ${userId}`);
           return ownerDm;
         },
@@ -267,6 +271,7 @@ const setup = (trace: Trace = passthrough) => {
     schedules,
     wakes,
     sent,
+    macro,
     fire,
     settle,
     logged,
@@ -520,7 +525,29 @@ test('a failed scheduled wake marks its span failed with the category only', asy
 
 const hello = { fallback: 'Hi, I am your new agent.', tries: 2 } as const;
 
-test('a wake that owes the owner a DM and posts it is done, and its one-shot leaves', async () => {
+/** A trace that records each span, and the category of each failed one. */
+const failingTrace = () => {
+  const failed: string[] = [];
+  const recording = recordingTrace();
+  const trace: Trace = (name, run, parent) =>
+    recording.trace(
+      name,
+      (span) => run({ ...span, fail: (category) => failed.push(category) }),
+      parent
+    );
+  return { trace, spans: recording.spans, failed };
+};
+
+/** The schedule's next firing as the scheduler holds it: when, and which try. */
+const pending = async (box: ReturnType<typeof setup>) =>
+  (await box.schedules.list()).map(({ name, schedule }) => ({
+    name,
+    at: 'at' in schedule ? schedule.at : undefined,
+    attempt: (schedule.data as { owesOwnerDm?: { attempt: number } })
+      .owesOwnerDm?.attempt,
+  }));
+
+test('a wake that owes the owner a DM and posts it is done, and its schedule leaves', async () => {
   const recording = recordingTrace();
   const box = setup(recording.trace);
   await box.schedules.set('introduce', { at: '2026-11-09T15:00:00Z' });
@@ -546,16 +573,28 @@ test('a wake that owes the owner a DM and posts it is done, and its one-shot lea
   await box.stop();
 });
 
-test('a wake that owes the owner a DM and ends without one is not done: it is tried again, then the owner gets the fallback', async () => {
-  const failed: string[] = [];
-  const recording = recordingTrace();
-  const trace: Trace = (name, run, parent) =>
-    recording.trace(
-      name,
-      (span) => run({ ...span, fail: (category) => failed.push(category) }),
-      parent
-    );
-  const box = setup(trace);
+test('a wake that owes the owner a DM has its next try set before it runs, so a restart mid-wake still leaves one', async () => {
+  const box = setup();
+  await box.schedules.set('introduce', { at: '2026-11-09T15:00:00Z' });
+  await box.fire('introduce', {
+    wake: 'say hello',
+    owesOwnerDm: { ...hello, attempt: 1 },
+  });
+  await box.settle();
+  // Still running: the next try waits until after any wake could have ended.
+  expect(await pending(box)).toEqual([
+    { name: 'introduce', at: '2026-11-09T17:01:00Z', attempt: 2 },
+  ]);
+  box.wakes[0]?.dmOwner();
+  box.wakes[0]?.end({ kind: 'done', reply: '' });
+  await box.settle();
+  expect(await pending(box)).toEqual([]);
+  await box.stop();
+});
+
+test('a wake that owes the owner a DM and ends without one is not done: it is tried again, then the owner gets the fallback with no model', async () => {
+  const traced = failingTrace();
+  const box = setup(traced.trace);
   await box.schedules.set('introduce', { at: '2026-11-09T15:00:00Z' });
   await box.fire('introduce', {
     wake: 'say hello',
@@ -565,44 +604,85 @@ test('a wake that owes the owner a DM and ends without one is not done: it is tr
   // The wake says it is done, but nothing reached the owner.
   box.wakes[0]?.end({ kind: 'done', reply: '' });
   await box.settle();
-
-  const [retry] = await box.schedules.list();
-  expect(retry?.name).toBe('introduce');
-  expect(retry?.schedule).toMatchObject({
-    at: '2026-11-09T15:01:00Z',
-    data: { wake: 'say hello', owesOwnerDm: { ...hello, attempt: 2 } },
-  });
-  expect(box.sent).toEqual([]);
-
-  // The last try fails outright: the owner is sent the fallback, and it leaves.
-  await box.fire('introduce', retry?.schedule.data);
-  await box.settle();
-  expect(box.wakes.map(({ request }) => request)).toEqual([
-    'say hello',
-    'say hello',
+  expect(await pending(box)).toEqual([
+    { name: 'introduce', at: '2026-11-09T15:01:00Z', attempt: 2 },
   ]);
+
+  // The last try fails outright: the fallback is next, in a minute.
+  const [second] = await box.schedules.list();
+  await box.fire('introduce', second?.schedule.data);
+  await box.settle();
   box.wakes[1]?.end({ kind: 'failed', error: 'the model was unreachable' });
   await box.settle();
+  expect(await pending(box)).toEqual([
+    { name: 'introduce', at: '2026-11-09T15:01:00Z', attempt: 3 },
+  ]);
+  expect(box.sent.filter((line) => line.startsWith(owner))).toEqual([]);
+
+  const [last] = await box.schedules.list();
+  await box.fire('introduce', last?.schedule.data);
+  await box.settle();
+  expect(box.wakes).toHaveLength(2);
   expect(box.sent.filter((line) => line.startsWith(owner))).toEqual([
     `${owner}: ${hello.fallback}`,
   ]);
   expect(await box.schedules.list()).toEqual([]);
 
-  const spans = recording.spans.filter(
-    ({ name }) => name === 'agent.scheduled_wake'
-  );
-  expect(spans.map(({ attributes }) => attributes)).toEqual([
+  expect(
+    traced.spans
+      .filter(({ name }) => name === 'agent.scheduled_wake')
+      .map(({ attributes }) => attributes)
+  ).toEqual([
     expect.objectContaining({
-      'agent.schedule.outcome': 'not_posted',
-      'agent.schedule.owner_dm': 'retrying',
+      'agent.schedule.outcome': 'done',
+      'agent.schedule.owner_dm': 'none',
       'agent.schedule.attempt': 1,
     }),
     expect.objectContaining({
-      'agent.schedule.outcome': 'not_posted',
-      'agent.schedule.owner_dm': 'fallback',
+      'agent.schedule.outcome': 'failed',
+      'agent.schedule.owner_dm': 'none',
       'agent.schedule.attempt': 2,
     }),
   ]);
-  expect(failed).toEqual(['not_posted', 'error', 'not_posted']);
+  expect(
+    traced.spans.filter(({ name }) => name === 'agent.schedule.owner_fallback')
+  ).toHaveLength(1);
+  expect(traced.failed).toEqual(['error']);
+  await box.stop();
+});
+
+test('when Macro fails the check after the wake, the try set before it stands, and a fallback that cannot be sent is tried again', async () => {
+  const traced = failingTrace();
+  const box = setup(traced.trace);
+  await box.schedules.set('introduce', { at: '2026-11-09T15:00:00Z' });
+  await box.fire('introduce', {
+    wake: 'say hello',
+    owesOwnerDm: { ...hello, attempt: 2 },
+  });
+  await box.settle();
+  box.macro.down = true;
+  box.wakes[0]?.end({ kind: 'done', reply: '' });
+  await box.settle();
+  expect(await pending(box)).toEqual([
+    { name: 'introduce', at: '2026-11-09T17:01:00Z', attempt: 3 },
+  ]);
+  expect(traced.failed).toEqual(['owner_dm_check']);
+
+  const [fallback] = await box.schedules.list();
+  await box.fire('introduce', fallback?.schedule.data);
+  await box.settle();
+  expect(await pending(box)).toEqual([
+    { name: 'introduce', at: '2026-11-09T15:01:00Z', attempt: 3 },
+  ]);
+  expect(traced.failed).toEqual(['owner_dm_check', 'owner_fallback_send']);
+
+  box.macro.down = false;
+  const [again] = await box.schedules.list();
+  await box.fire('introduce', again?.schedule.data);
+  await box.settle();
+  expect(box.sent.filter((line) => line.startsWith(owner))).toEqual([
+    `${owner}: ${hello.fallback}`,
+  ]);
+  expect(await box.schedules.list()).toEqual([]);
   await box.stop();
 });
