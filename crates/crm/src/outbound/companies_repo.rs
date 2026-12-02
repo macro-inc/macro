@@ -2593,7 +2593,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         let updated = sqlx::query_scalar!(
             r#"
             UPDATE crm_contacts ct
-            SET name = $3
+            SET name = $3, manually_created = TRUE
             WHERE ct.id = $1
               AND ct.team_id = $2
               AND ($4 OR (ct.hidden = FALSE AND NOT EXISTS (

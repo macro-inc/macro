@@ -660,7 +660,9 @@ pub trait CompaniesRepository:
     /// callers can't reach a hidden contact or a contact under a
     /// hidden company. Returns [`CrmError::ContactNotFoundForTeam`]
     /// when the contact doesn't exist, belongs to another team, or is
-    /// hidden from the caller.
+    /// hidden from the caller. A renamed contact is marked
+    /// `manually_created`, as every other edit marks it: someone worked on
+    /// it, so removing a mailbox's records keeps it.
     ///
     /// [`get_contact_for_team`]: CompaniesRepository::get_contact_for_team
     fn set_contact_name(

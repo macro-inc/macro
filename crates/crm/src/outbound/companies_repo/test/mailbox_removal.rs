@@ -552,3 +552,15 @@ async fn the_trash_deletes_a_removal_for_good_once_its_time_is_over(pool: PgPool
         Err(RemovalError::RemovalUnavailable)
     ));
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+async fn a_renamed_person_is_kept(pool: PgPool) {
+    use crate::domain::companies_repo::CompaniesRepository as _;
+    let repo = CompaniesRepositoryImpl::new(pool);
+    repo.set_contact_name(&TEAM, &friend(1), "Ada", false)
+        .await
+        .unwrap();
+    let found = repo.qualify(TEAM, SAM_MAILBOX).await.unwrap();
+    assert!(!found.contacts.contains(&friend(1)));
+    assert_eq!(found.contacts.len(), 7);
+}
