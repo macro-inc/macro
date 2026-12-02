@@ -58,8 +58,7 @@ function readLine(read: SharedReadResponse, overview: SharedReadsResponse) {
 
 /**
  * One shared read: what it shows, when it was updated and how many people
- * see it, with the owner's Approve, Refresh and Revoke and, for everyone
- * else, who it waits for.
+ * see it, with the owner's Approve, Refresh and Revoke.
  */
 function SharedReadRow(props: {
   documentId: string;
@@ -106,16 +105,7 @@ function SharedReadRow(props: {
           </Match>
         </Switch>
       </div>
-      <Show
-        when={props.overview.callerIsOwner}
-        fallback={
-          <Show when={props.read.status === 'waiting'}>
-            <span class="text-xs text-ink-muted">
-              {t('artifactAccess.waitingFor', { name: ownerName() })}
-            </span>
-          </Show>
-        }
-      >
+      <Show when={props.overview.callerIsOwner}>
         <Show when={pending()}>
           <Button
             size="sm"
@@ -221,8 +211,7 @@ function refreshNote(
 
 /**
  * One routine the page may run: which routine, how often at most and when it
- * last ran, with the owner's Approve and Revoke and, for everyone else, who
- * it waits for.
+ * last ran, with the owner's Approve and Revoke.
  */
 function RefreshRow(props: {
   documentId: string;
@@ -254,18 +243,7 @@ function RefreshRow(props: {
           {(note) => <div class="text-xs text-ink-muted">{note()}</div>}
         </Show>
       </div>
-      <Show
-        when={props.overview.callerIsOwner}
-        fallback={
-          <Show when={props.refresh.status === 'waiting'}>
-            <span class="text-xs text-ink-muted">
-              {t('artifactAccess.waitingFor', {
-                name: props.overview.owner?.name ?? '',
-              })}
-            </span>
-          </Show>
-        }
-      >
+      <Show when={props.overview.callerIsOwner}>
         <Show when={pending()}>
           <Button
             size="sm"

@@ -885,7 +885,8 @@ advance.
 
 - The owner sees an Approve button on each pending shared read and a Revoke
   menu on each approved one.
-- Everyone else sees a pending item as "Waiting for Ava".
+- Everyone else sees a pending item with its owner named ("Not shared yet.
+  The page asks Ava to show rows from one of their databases").
 - A viewer who has allowed the artifact to act as them can withdraw that
   here.
 - Each shared read shows how many people see it now, not the count taken

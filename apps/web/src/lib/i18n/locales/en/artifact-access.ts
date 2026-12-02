@@ -30,7 +30,6 @@ export default {
     one: 'Seen by {{count}} person',
     other: 'Seen by {{count}} people',
   },
-  waitingFor: 'Waiting for {{name}}',
   changedWaiting: 'A change waits for {{name}}; the approved read still shows.',
   changedReview: 'Changed: review the new query',
   undeclared: 'No longer used by the page',
