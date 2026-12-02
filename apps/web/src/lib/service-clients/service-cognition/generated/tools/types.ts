@@ -16348,6 +16348,7 @@ export interface SendEmail {
  * - Parent Task (00000001-0000-0000-0000-000000000005): entity, single. Use entity_ref with entity_type='task'.
  * - Subtasks (00000001-0000-0000-0000-000000000006): entity, multi. Use entity_refs with entity_type='task'.
  * - Story Points (00000001-0000-0000-0000-000000000009): number, single. Use number_value.
+ * - Blocked by (00000001-0000-0000-0000-000000000007) and Blocking (00000001-0000-0000-0000-000000000017): entity, multi. Use entity_refs with entity_type='task'. A link requires edit access to the blocked task and view access to the blocker; only added and removed endpoints are checked. Links grant no access.
  * - Time logged (00000001-0000-0000-0000-000000000016) is the sum of the task's time entries in minutes, absent until time is logged, and cannot be set here: log time with LogTime.
  *
  * A task can belong to one project:
