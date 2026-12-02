@@ -4,6 +4,7 @@
  * Every tool call of a wake is held to them before it runs (Pi's `tool_call`
  * hook), by the names and inputs the model sees.
  */
+import type { Origin } from './origin.ts';
 export type ToolCall = {
   /** The tool's name as the model sees it: `bash`, `write`, `RunCapabilityScript`, or a desktop tool's `mcp__<server>__<tool>`. */
   readonly tool: string;
@@ -17,6 +18,8 @@ export type ToolCall = {
     readonly name: string;
     readonly payload: unknown;
   };
+  /** Who and what woke the run, as the runtime recorded it. Absent for a session outside the agent's process. */
+  readonly origin?: Origin;
 };
 
 export type Guard = {

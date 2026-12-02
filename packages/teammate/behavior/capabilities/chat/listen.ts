@@ -46,7 +46,7 @@ export const inThread = (
   );
 
 /** Why a message is never judged: the agent's own post, a bot's, or one with no sender. */
-export type IgnoredBecause = 'own' | 'bot' | 'no_sender';
+export type IgnoredBecause = 'own' | 'bot' | 'agent' | 'no_sender';
 
 /**
  * How a judged message was decided: `dm` or `mention` (addressed, no screen
@@ -115,8 +115,8 @@ const addressed: Probabilities = { addressed: 1 };
 
 /**
  * Decides whether a message is for the agent. Never its own posts or a
- * bot's. A DM always is, and so is an @mention; the screen only judges the
- * rest. When the screen fails it is asked again with less history, and
+ * bot's. A DM always is, and so is an @mention; another agent account's
+ * post is for it only then. The screen only judges the rest. When the screen fails it is asked again with less history, and
  * failing that, a reply in a thread the agent is in is for it, so the
  * message isn't lost.
  */
@@ -129,6 +129,7 @@ export const judge = async (
     screen,
     decide,
     failed,
+    isAgent,
   }: {
     /** The agent's Macro id. */
     readonly me: string;
@@ -144,6 +145,8 @@ export const judge = async (
     ) => Promise<Probabilities>;
     /** Told when the screen fails, for the log. */
     readonly failed: (error: unknown) => Promise<void>;
+    /** Whether Macro says this sender is an agent account; asked only for a message that isn't a DM or a mention. */
+    readonly isAgent: (senderId: string) => Promise<boolean>;
   }
 ): Promise<Verdict> => {
   const sender = entry.sender_id;
@@ -159,6 +162,9 @@ export const judge = async (
       p: addressed,
       by: mentioned ? 'mention' : 'dm',
     };
+  // Another agent's post is only for the agent when it is addressed to it:
+  // the screen never turns an agent's chatter into work.
+  if (await isAgent(sender)) return { kind: 'ignored', because: 'agent' };
   const screenFailed = (): Verdict => {
     const fallback = { fallback: 1 };
     return inThread(history, me, entry.thread ?? entry.root)

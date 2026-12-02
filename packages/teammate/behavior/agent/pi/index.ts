@@ -33,6 +33,7 @@ import {
   type ScreenDriver,
 } from '../computer.ts';
 import type { Guard } from '../guard.ts';
+import type { Origin, WakeOrigins } from '../origin.ts';
 import { type Roles, wakeRole } from '../roles.ts';
 import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
 import {
@@ -249,6 +250,8 @@ export const agentPi = ({
   record,
   wakeId,
   started: wakeStarted,
+  origin: originOf,
+  origins,
   shownInRequest = [],
   trace = passthrough,
   screenDriver,
@@ -295,6 +298,10 @@ export const agentPi = ({
   readonly wakeId: () => string;
   /** Told each wake's id as it starts, with its event (`wakes.ts`). */
   readonly started?: (event: EventContext, id: string) => void;
+  /** Who and what woke it, from the event as Macro and the runtime recorded it, never from the request's text. */
+  readonly origin: (event: EventContext) => Promise<Origin>;
+  /** Where each running wake's origin is kept, by wake id, for its scripts' processes, and those told ahead. */
+  readonly origins: WakeOrigins;
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
   readonly shownInRequest?: readonly string[];
   readonly trace?: Trace;
@@ -307,7 +314,9 @@ export const agentPi = ({
     trace,
     wakeId,
     started: wakeStarted,
-    run: async ({ request, systemPrompt, event, state }, id, span) => {
+    origin: originOf,
+    origins,
+    run: async ({ request, systemPrompt, event, state }, id, span, origin) => {
       const started = clock.now();
       const { budgetUsd, timeoutMs, cwd, maxTurns } = profile(event);
       span.set('agent.brain', 'pi');
@@ -328,6 +337,7 @@ export const agentPi = ({
         guards,
         environment: env,
         event,
+        origin,
         trace,
         driver: screenDriver,
         stopped: processStopped,
@@ -539,7 +549,9 @@ export const agentPi = ({
         await record(startedEntry(event, where.id));
         // A limit reached while the session opened ends the wake before its prompt.
         if (stopped === undefined)
-          await session.prompt(wakePrompt(request, event, shownInRequest));
+          await session.prompt(
+            wakePrompt(origin, request, event, shownInRequest)
+          );
         const last = lastAssistant(session);
         const outcome: Outcome =
           stopped !== undefined

@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test';
+import type { HandedBy } from '../../../agent/origin.ts';
 import { noIdentity } from '../../../context/identity.ts';
 import type { WorkRequest } from '../../../contracts.ts';
 import {
   askContent,
   brainEnvironment,
   briefing,
+  callAsker,
   firstMessage,
   handOff,
   postInChat,
@@ -166,11 +168,14 @@ test('the briefing loads the shared notes and asks, and recent commits', async (
 
 test("hand_off hands the agent a task that outlives the call, reporting back in the call's channel", async () => {
   const started: WorkRequest[] = [];
+  const askers: (HandedBy | undefined)[] = [];
   const events: (readonly [string, unknown])[] = [];
+  const asker = callAsker('call-1', { id: 'macro|ada', alone: true }, 'x');
   const ports = {
     work: {
-      start: async (request: WorkRequest) => {
+      start: async (request: WorkRequest, handedBy?: HandedBy) => {
         started.push(request);
+        askers.push(handedBy);
         return { id: `w${started.length}`, ack: 'none' as const };
       },
     },
@@ -180,9 +185,11 @@ test("hand_off hands the agent a task that outlives the call, reporting back in 
     await handOff(ports, {
       task: "draft the notes (Ada asked: 'send them')",
       channelId: 'ch-1',
+      asker,
     })
   ).toBe('w1');
-  await handOff(ports, { task: 'build the thing' });
+  await handOff(ports, { task: 'build the thing', asker });
+  expect(askers).toEqual([asker, asker]);
   expect(started).toEqual([
     {
       task: "draft the notes (Ada asked: 'send them')",
@@ -198,6 +205,25 @@ test("hand_off hands the agent a task that outlives the call, reporting back in 
   expect(workLabel('  ')).toBe('from a call');
 });
 
+test("a call's asker is the owner only when they were alone with the agent", () => {
+  const owner = 'macro|owner@example.com';
+  expect(callAsker('c', { id: owner, alone: true }, owner).principal).toEqual({
+    kind: 'owner',
+    userId: owner,
+  });
+  expect(callAsker('c', { id: owner, alone: false }, owner).principal).toEqual({
+    kind: 'unverified',
+    claimed: owner,
+  });
+  expect(
+    callAsker('c', { id: 'macro|ana', alone: true }, owner).principal
+  ).toEqual({ kind: 'member', userId: 'macro|ana' });
+  expect(callAsker('c', undefined, owner)).toEqual({
+    principal: { kind: 'unverified' },
+    source: { kind: 'call', callId: 'c' },
+  });
+});
+
 test('a hand-off that fails is logged and thrown, so the brain can say so', async () => {
   const events: unknown[] = [];
   const failure = await handOff(
@@ -205,7 +231,7 @@ test('a hand-off that fails is logged and thrown, so the brain can say so', asyn
       work: { start: () => Promise.reject(new Error('no runner')) },
       emit: (_type, data) => events.push(data),
     },
-    { task: 'deploy' }
+    { task: 'deploy', asker: callAsker('call-1', undefined, 'x') }
   ).catch((error: unknown) => error);
   expect(String(failure)).toContain('no runner');
   expect(events).toEqual([{ task: 'deploy', error: 'Error: no runner' }]);

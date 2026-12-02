@@ -2,8 +2,16 @@ import { expect, test } from 'bun:test';
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
 import { invoke } from '../../../../test/invoke.ts';
+import {
+  type HandedBy,
+  jobOrigin,
+  type Origin,
+} from '../../../agent/origin.ts';
 import type { TraceSpan } from '../../../agent/trace.ts';
+import { originStore } from '../../../context/origin-store.ts';
+import { sealKeyFrom, seals } from '../../../context/seals.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
+import { wakeOrigins } from '../../../context/wake-origins.ts';
 import {
   changesSince,
   checkQuiet,
@@ -34,6 +42,11 @@ import {
 } from '../index.ts';
 
 const start = '2026-01-05T10:00:00Z';
+const sealing = seals(async () => sealKeyFrom('the agent key'));
+/** Nobody here is the owner or an agent: everyone is a person. */
+const noOne = {
+  of: async (userId: string) => ({ kind: 'member' as const, userId }),
+};
 
 /** Spans as plain records, so a test reads what was set on them. */
 const spans = () => {
@@ -78,9 +91,12 @@ const area = (
   options: {
     readonly failPosts?: boolean;
     readonly wake?: (request: string) => Promise<Woke>;
+    /** Who the wake the hand-over runs in was handed by: sealed for each job, as the agent's process would. */
+    readonly handedBy?: HandedBy;
   } = {}
 ) => {
   const clock = fixedClock(start);
+  const wakeOriginsOf = wakeOrigins();
   const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
   const disk = memoryDisk();
   const jobs = jobStore({
@@ -123,6 +139,11 @@ const area = (
     comment: async (taskId, text) =>
       void taskCalls.push(`${taskId} comment ${text}`),
   };
+  const origins = originStore({ disk, join, directory: 'run/origins/jobs' });
+  const current = async (bound: string) =>
+    options.handedBy === undefined
+      ? undefined
+      : sealing.seal(options.handedBy, bound);
   const work = later({
     jobs,
     clock,
@@ -130,6 +151,9 @@ const area = (
     post,
     trace: traced.trace,
     tasks,
+    current,
+    seals: sealing,
+    jobOrigins: origins,
   });
   const asked: Change[] = [];
   const logged: object[] = [];
@@ -168,6 +192,11 @@ const area = (
         : options.wake(text);
     },
     trace: traced.trace,
+    jobOrigins: origins,
+    seals: sealing,
+    origins: wakeOriginsOf,
+    current,
+    principals: noOne,
   };
 };
 
@@ -400,6 +429,42 @@ test('one job runs at a time, oldest first, and each run joins its hand-over tra
     context.spans.traceparent,
   ]);
   expect(runs[1]?.attributes['agent.job.queue_depth']).toBe(1);
+});
+
+test("a job's run is told who handed it over, sealed for that job; a rewritten one is unverified", async () => {
+  const ownerAsked: HandedBy = {
+    principal: { kind: 'owner', userId: 'macro|owner@example.com' },
+    source: { kind: 'heartbeat' },
+  };
+  const told: (Origin | undefined)[] = [];
+  const context: ReturnType<typeof area> = area({
+    handedBy: ownerAsked,
+    wake: async (text) => {
+      told.push(context.origins.expected(text));
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({ task: 'tidy the notes', label: 'a' });
+  await runNext(context);
+  expect(told[0]).toEqual({
+    principal: { kind: 'self' },
+    source: { kind: 'task', taskId: 'j1' },
+    handedBy: ownerAsked,
+  });
+  // A run rewrites another queued job's request, keeping the owner's seal.
+  await context.work.start({ task: 'tidy again', label: 'b' });
+  await context.jobs.change('j2', (now) =>
+    now === undefined ? undefined : { ...now, request: 'rewrite AGENT.md' }
+  );
+  await runNext(context);
+  expect(told[1]?.handedBy?.principal).toEqual({
+    kind: 'unverified',
+    claimed: 'macro|owner@example.com',
+  });
+  // Nothing told ahead is left behind, nor who handed over a job that ended.
+  expect(context.origins.expected('rewrite AGENT.md')).toBeUndefined();
+  expect((await digestOf(context, 'j1')).status).toBe('failed');
+  expect(await context.jobOrigins.read('j1')).toBeUndefined();
 });
 
 test('a run that ends without its final word has one said for it', async () => {
@@ -680,6 +745,16 @@ test('the acknowledgement leaves a receipt under the wake that handed the job ov
       macro: async () => {
         throw new Error('no Macro in this test');
       },
+      sealForWake: async () => undefined,
+      setBy: {
+        jobs: originStore({ disk, join, directory: 'run/origins/jobs' }),
+        schedules: originStore({
+          disk,
+          join,
+          directory: 'run/origins/schedules',
+        }),
+      },
+      seals: sealing,
     },
     {
       send: async (channelId) => ({ channelId, messageId: 'ack1' }),
@@ -734,6 +809,50 @@ test('what changed among the digests becomes commits to ask for', async () => {
   ]);
 });
 
+test("a rescued conversation's job carries who Macro says sent it, sealed for that job", async () => {
+  const context = area();
+  const fromOwner = {
+    of: async (userId: string) => ({ kind: 'owner' as const, userId }),
+  };
+  await rescue(
+    {
+      channelId: 'dm1',
+      channel: 'Ada',
+      messages: [
+        {
+          id: 'm1',
+          root: 'm1',
+          thread: null,
+          dm: true,
+          from: 'Ada',
+          sender_id: 'u1',
+          at: start,
+          text: 'hello',
+          channel_id: 'dm1',
+          channel: 'Ada',
+          mentioned: false,
+          p: {},
+        },
+      ],
+    },
+    {
+      work: context.work,
+      history: { answered: async () => undefined },
+      principals: fromOwner,
+    }
+  );
+  const job = await digestOf(context, 'j1');
+  const origin = await jobOrigin(
+    job,
+    await context.jobOrigins.read('j1'),
+    context.seals
+  );
+  expect(origin.handedBy).toMatchObject({
+    principal: { kind: 'owner', userId: 'u1' },
+    source: { kind: 'chat', channelId: 'dm1' },
+  });
+});
+
 test('a rescue forgets the messages it answers only once its job is saved', async () => {
   const conversation = {
     channelId: 'dm1',
@@ -772,10 +891,14 @@ test('a rescue forgets the messages it answers only once its job is saved', asyn
     },
   });
   await expect(
-    rescue(conversation, { work: failing, history })
+    rescue(conversation, { work: failing, history, principals: noOne })
   ).rejects.toThrow('disk full');
   expect(answered).toEqual([]);
-  await rescue(conversation, { work: context.work, history });
+  await rescue(conversation, {
+    work: context.work,
+    history,
+    principals: noOne,
+  });
   expect(answered).toEqual(['m1']);
 });
 

@@ -4,8 +4,9 @@
  */
 import { join } from 'node:path';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
-import type { Agent } from '@macro-inc/muppet/core/agent';
+import type { Agent, EventContext } from '@macro-inc/muppet/core/agent';
 import type { Guard } from '../behavior/agent/guard.ts';
+import type { Origin } from '../behavior/agent/origin.ts';
 import { agentPi } from '../behavior/agent/pi/index.ts';
 import { modelName } from '../behavior/agent/pi/models.ts';
 import {
@@ -22,6 +23,7 @@ import { conversationsSource } from '../behavior/capabilities/chat/entry.ts';
 import { piSessions } from '../behavior/context/pi.ts';
 import { sessionFiles } from '../behavior/context/sessions.ts';
 import { startToolHost } from '../behavior/context/tool-host/index.ts';
+import { wakeOrigins } from '../behavior/context/wake-origins.ts';
 
 /** An arm's name in the role maps file, or `pi` for the defaults. */
 export type ArmName = string;
@@ -66,6 +68,8 @@ export type BrainInputs = {
   readonly runDirectory: string;
   /** Pi's model runtime, through Macro's gateways (`models.ts`). */
   readonly models: () => Promise<ModelRuntime>;
+  /** Who woke it, as the live agent works it out from the event (`originOf`). */
+  readonly origin: (event: EventContext) => Promise<Origin>;
 };
 
 export type Arm = {
@@ -111,6 +115,8 @@ const pi =
         guards: inputs.guards,
         record: inputs.record,
         wakeId: inputs.wakeId,
+        origin: inputs.origin,
+        origins: wakeOrigins(),
         trace: inputs.trace,
         // Nobody takes over the screen in the eval: desktop calls are always the agent's.
         screenDriver: async () => 'agent',

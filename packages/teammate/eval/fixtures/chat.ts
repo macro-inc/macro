@@ -15,12 +15,13 @@ import {
   said,
   sam,
   seed,
+  senders,
 } from './common.ts';
 
 /** A rescue: the handler hands the unanswered conversation over as a task of its own, as `laterHandlers` does. */
 const rescue = (unanswered: Conversation, root: string | undefined) =>
   handedOver('answer a conversation a reply run left unanswered', () => ({
-    task: rescueTask(unanswered, 'failed'),
+    task: rescueTask(unanswered, 'failed', senders),
     channelId: unanswered.channelId,
     ...(root === undefined ? {} : { root }),
   }));

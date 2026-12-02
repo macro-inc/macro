@@ -25,6 +25,7 @@ import {
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
+import { wakeOrigins } from '../../../context/wake-origins.ts';
 import type { Guard } from '../../guard.ts';
 import type { Trace } from '../../trace.ts';
 import { wakeHeader } from '../../wake.ts';
@@ -193,6 +194,11 @@ const rig = async ({
       recorded.push(entry);
     },
     wakeId: () => wakeId,
+    origin: async () => ({
+      principal: { kind: 'self' as const },
+      source: { kind: 'heartbeat' as const },
+    }),
+    origins: wakeOrigins(),
     trace,
   });
   return {
@@ -327,8 +333,10 @@ test("the model gets the composer's system prompt, the wake's prompt and its too
     'write',
     'edit',
   ]);
-  expect(seen.user).toStartWith(
-    'say hello\n\nThis was prompted by a "conversations" event:'
+  // Who woke it first, in the runtime's words; the event's data only as data.
+  expect(seen.user).toStartWith('## Who woke you');
+  expect(seen.user).toContain(
+    'say hello\n\nThis was prompted by a "conversations" event:\n\n<data kind="event">'
   );
   expect(recorded).toEqual([
     { event: 'conversations', phase: 'start', session_id: wakeId },
@@ -426,7 +434,9 @@ test('a script runs in the parent with the wake id', async () => {
   expect(ran).toEqual([wakeId]);
   expect(woke).toEqual({
     kind: 'done',
-    reply: 'got {"kind":"succeeded","output":42,"logs":""}',
+    // What a script returns comes back to the model as a data block.
+    reply:
+      'got <data kind="program">\n{"kind":"succeeded","output":42,"logs":""}\n</data>',
   });
 });
 

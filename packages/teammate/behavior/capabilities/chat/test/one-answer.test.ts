@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { originStore } from '../../../context/origin-store.ts';
+import { seals } from '../../../context/seals.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { jobStore } from '../../jobs/store.ts';
 import { answeringPost } from '../../later/context.ts';
@@ -142,6 +144,9 @@ const handOver = (options: { readonly answeredFirst: boolean }) => async () => {
     clock,
     id: () => 'j1',
     post: answeringPost(chat, store('w1')),
+    current: async () => undefined,
+    seals: seals(undefined),
+    jobOrigins: originStore({ disk, join, directory: 'run/origins/jobs' }),
   });
   if (options.answeredFirst) {
     await postMessage(script('w1'), {

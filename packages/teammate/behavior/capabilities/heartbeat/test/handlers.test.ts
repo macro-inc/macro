@@ -17,10 +17,13 @@ import { memoryCredentials } from '../../../context/credentials.ts';
 import { unrecorded } from '../../../context/effects.ts';
 import type { Base } from '../../../context/index.ts';
 import { log as makeLog } from '../../../context/log.ts';
+import { originStore } from '../../../context/origin-store.ts';
+import { seals } from '../../../context/seals.ts';
 import type { Ran, Shell } from '../../../context/shell.ts';
 import { state as makeState } from '../../../context/state.ts';
 import { watchedRing } from '../../../context/telemetry.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
+import { wakeOrigins } from '../../../context/wake-origins.ts';
 import { heartbeatHandlers } from '../../../events/handlers/heartbeat.ts';
 import { logs, paths } from '../config.ts';
 import type { HeartbeatContext } from '../context.ts';
@@ -82,6 +85,23 @@ const setup = (trace: Trace = passthrough) => {
   const base: Base = {
     config,
     authority: { owner: () => config.owner, refresh: async () => {} },
+    principals: {
+      of: async (id) =>
+        id === config.owner
+          ? { kind: 'owner', userId: id }
+          : { kind: 'member', userId: id },
+    },
+    sealForWake: async () => undefined,
+    seals: seals(undefined),
+    origins: wakeOrigins(),
+    setBy: {
+      jobs: originStore({ disk, join, directory: 'run/origins/jobs' }),
+      schedules: originStore({
+        disk,
+        join,
+        directory: 'run/origins/schedules',
+      }),
+    },
     state,
     disk,
     files: disk,

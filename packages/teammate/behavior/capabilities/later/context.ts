@@ -86,7 +86,20 @@ export const laterContext = (
     join,
     state,
     macro,
-  }: Pick<Base, 'clock' | 'trace' | 'disk' | 'join' | 'macro'> & {
+    sealForWake,
+    seals,
+    setBy,
+  }: Pick<
+    Base,
+    | 'clock'
+    | 'trace'
+    | 'disk'
+    | 'join'
+    | 'macro'
+    | 'sealForWake'
+    | 'seals'
+    | 'setBy'
+  > & {
     readonly state: Pick<Base['state'], 'run' | 'jobs' | 'jobFiles'>;
   },
   chat: Pick<Chat, 'send' | 'reply'>,
@@ -120,6 +133,8 @@ export const laterContext = (
       .decorate({
         jobs,
         post,
+        /** Who handed each job over, for its run. */
+        jobOrigins: setBy.jobs,
         agentBoot: async () =>
           (await readJson(disk, bootRecord, BootRecord))?.bootId,
         tasks,
@@ -137,6 +152,9 @@ export const laterContext = (
           post,
           trace,
           tasks,
+          current: sealForWake,
+          seals,
+          jobOrigins: setBy.jobs,
         }),
       })
       // Read only by the agent's own process (sources are lazy): a script's

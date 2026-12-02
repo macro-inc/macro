@@ -5,6 +5,9 @@ import { source } from '@macro-inc/muppet/core/event';
 import { simple } from '@macro-inc/muppet/runtimes/simple';
 import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
 import { invoke } from '../../../../test/invoke.ts';
+import { scheduleBound } from '../../../context/bounds.ts';
+import { originStore } from '../../../context/origin-store.ts';
+import { sealKeyFrom, seals } from '../../../context/seals.ts';
 import {
   ensureIntroduction,
   introduction,
@@ -17,6 +20,8 @@ import { introduce, known } from '../prompt.ts';
 const now = Temporal.Instant.from('2026-01-05T10:00:00Z');
 const clock = { now: () => now, sleep: async () => {} };
 
+const introSeals = seals(async () => sealKeyFrom('the agent key'));
+
 const fake = () => {
   const files = new Map<string, string>();
   const join = (...parts: readonly string[]) => parts.join('/');
@@ -24,6 +29,22 @@ const fake = () => {
     files,
     clock,
     join,
+    seals: introSeals,
+    setBy: {
+      schedules: originStore({
+        disk: {
+          read: async (path: string) => files.get(path),
+          write: async (path: string, text: string) => {
+            files.set(path, text);
+          },
+          remove: async (path: string) => {
+            files.delete(path);
+          },
+        },
+        join,
+        directory: '/state/run/origins/schedules',
+      }),
+    },
     state: { memory: (owner: string) => `/state/memory/${owner}` },
     config: { root: '/repo', identity: { name: 'Sam' } },
     disk: {
@@ -162,6 +183,13 @@ test('a new agent is woken once to introduce itself, and never again', async () 
   expect(
     (await schedules.list()).map(({ name, schedule }) => [name, schedule.data])
   ).toEqual([[introduction, { wake: introduce }]]);
+  // Macro's, sealed for this schedule and its request, kept apart.
+  expect(await context.setBy.schedules.read(introduction)).toEqual(
+    await introSeals.seal(
+      { principal: { kind: 'macro' }, source: { kind: 'introduce' } },
+      scheduleBound(introduction, { wake: introduce })
+    )
+  );
   await schedules.remove(introduction);
   await ensureIntroduction(context, schedules);
   expect(await schedules.list()).toEqual([]);

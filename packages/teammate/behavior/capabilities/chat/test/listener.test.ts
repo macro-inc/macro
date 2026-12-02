@@ -58,6 +58,9 @@ const listening = () => {
     relevanceScreen: async () => screen,
     trace: passthrough,
     config: { identity: { name: 'Pip' } },
+    principals: {
+      of: async (id) => ({ kind: 'member', userId: id }),
+    },
   };
   return { context, history, writes, pushed };
 };

@@ -11,7 +11,9 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
+import type { OriginStore, Seals, WakeSealer } from '../../agent/origin.ts';
 import { passthrough, type Trace } from '../../agent/trace.ts';
+import { jobBound } from '../../context/bounds.ts';
 import type { Acknowledged, Work, WorkRequest } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
 import { AlreadyAnswered } from '../chat/receipts.ts';
@@ -104,6 +106,9 @@ export const later = ({
   trace = passthrough,
   queued = () => {},
   tasks,
+  current,
+  seals,
+  jobOrigins,
 }: {
   readonly jobs: Pick<JobStore, 'change' | 'list'>;
   readonly clock: Clock;
@@ -116,13 +121,34 @@ export const later = ({
   readonly queued?: () => void;
   /** Makes the Macro task a job someone asked for is tracked by. */
   readonly tasks?: Pick<JobTasks, 'create'>;
+  /** Seals the origin of the wake this process runs in for a job: see `Base.sealForWake`. */
+  readonly current: WakeSealer;
+  /** Seals an origin a caller gives: see `Base.seals`. */
+  readonly seals: Pick<Seals, 'seal'>;
+  /** Where who handed each job over is kept, for its run. */
+  readonly jobOrigins: Pick<OriginStore, 'save'>;
 }): Work => ({
   // In the trace of whatever handed it over (a reply run's script, a call),
   // which the run that does it joins through the digest's traceparent.
-  start: (asked) =>
+  start: (asked, given) =>
     trace(queueSpan, async (span) => {
       const jobId = id();
       span.set('agent.task_id', jobId);
+      // Who asked: the runtime's record, sealed for this job and request,
+      // kept for the run that does it. A job nobody recorded runs as the
+      // agent's own, with nobody behind it; one whose seal doesn't hold, as
+      // unverified.
+      const asks = request(asked, jobId);
+      const bound = jobBound(jobId, asks);
+      const sealed =
+        given === undefined
+          ? await current(bound)
+          : await seals.seal(given, bound);
+      span.set(
+        'agent.task.handed_by',
+        sealed?.origin.principal.kind ?? 'unknown'
+      );
+      span.set('agent.task.sealed', sealed?.seal !== undefined);
       span.set('agent.task.reports_back', asked.channelId !== undefined);
       if (asked.channelId !== undefined)
         span.set('chat.channel_id', asked.channelId);
@@ -130,7 +156,7 @@ export const later = ({
       const digest = created({
         id: jobId,
         label: asked.label,
-        request: request(asked, jobId),
+        request: asks,
         ...(asked.channelId === undefined
           ? {}
           : {
@@ -142,7 +168,9 @@ export const later = ({
         now: clock.now(),
         ...(traceparent === undefined ? {} : { traceparent }),
       });
-      // Saved first: only then may anyone be told the agent is on it.
+      // Saved first, who asked before the job: only then may anyone be told
+      // the agent is on it, and its run finds who asked.
+      if (sealed !== undefined) await jobOrigins.save(jobId, sealed);
       await jobs.change(jobId, () => digest);
       queued();
       const ack: Delivery =
@@ -207,7 +235,7 @@ export const later = ({
  * Use it for anything longer than a few quick reads, first, before looking
  * anything up, and for anything on your computer (the browser, a CAPTCHA,
  * the desktop): a reply run or a call only talks, and is ended after a few
- * minutes. `task` must stand alone (what was asked, by whom, the facts you
+ * minutes. `task` must stand alone (what was asked, the facts you
  * already have, what done looks like), because the run that does it won't
  * remember this one. `label` is a few words
  * naming it. With `channelId`, and `root` for a thread, the run reports back

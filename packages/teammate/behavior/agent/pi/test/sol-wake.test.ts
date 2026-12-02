@@ -12,6 +12,7 @@ import { piSessions, relayedRuntime } from '../../../context/pi.ts';
 import { startRelay } from '../../../context/relay.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
+import { wakeOrigins } from '../../../context/wake-origins.ts';
 import { roles } from '../../roles.ts';
 import type { Trace } from '../../trace.ts';
 import { agentPi } from '../index.ts';
@@ -154,6 +155,11 @@ test('a wake on the shipped brain role runs on GPT-6.2 Sol at low effort through
       guards: [],
       record: async () => undefined,
       wakeId: () => wakeId,
+      origin: async () => ({
+        principal: { kind: 'self' as const },
+        source: { kind: 'heartbeat' as const },
+      }),
+      origins: wakeOrigins(),
       trace,
     });
 

@@ -178,8 +178,12 @@ export const heartbeatHandlers = (
         const once = (await schedules.list()).some(
           ({ name, schedule }) => name === fired.name && 'at' in schedule
         );
+        // Who set it goes with it: it names a person, and a schedule set
+        // again by that name has only its new setter behind it.
         const finish = async (): Promise<void> => {
-          if (action.thenRemove || once) await schedules.remove(fired.name);
+          if (!action.thenRemove && !once) return;
+          await schedules.remove(fired.name);
+          await context.setBy.schedules.remove(fired.name);
         };
         // Past its grace, e.g. slept through: it says so, and how late.
         const now = context.clock.now();

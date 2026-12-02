@@ -31,6 +31,8 @@ const incoming = (over: Partial<Entry> = {}, more: Partial<Incoming> = {}) => ({
   ...more,
 });
 
+const otherAgent = 'macro|agent-bob@example.com';
+
 const never = async (): Promise<Probabilities> => {
   throw new Error('the screen must not be asked');
 };
@@ -51,6 +53,7 @@ const facts = (
   screen: async () => screen,
   decide,
   failed: async () => undefined,
+  isAgent: async (id: string) => id === otherAgent,
 });
 
 test('its own posts and bots are ignored', async () => {
@@ -60,6 +63,24 @@ test('its own posts and bots are ignored', async () => {
   expect(
     (await judge(incoming({ sender_id: 'bot|x' }), facts(never))).kind
   ).toBe('ignored');
+});
+
+test("another agent's post reaches the agent only when addressed to it", async () => {
+  expect(
+    await judge(
+      incoming({ sender_id: otherAgent, text: 'hi all' }),
+      facts(never)
+    )
+  ).toEqual({ kind: 'ignored', because: 'agent' });
+  expect(
+    await judge(incoming({ sender_id: otherAgent, dm: true }), facts(never))
+  ).toMatchObject({ kind: 'relevant', by: 'dm' });
+  expect(
+    await judge(
+      incoming({ sender_id: otherAgent }, { mentions: [me] }),
+      facts(never)
+    )
+  ).toMatchObject({ kind: 'relevant', by: 'mention' });
 });
 
 test('a DM always reaches the agent, without the screen', async () => {

@@ -137,6 +137,7 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
       {
         ...needs.sessions,
         config,
+        owner: () => base.authority.owner(),
         charter: async () =>
           charter({
             principles: await readPrinciples(base),
