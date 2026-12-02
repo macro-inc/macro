@@ -9,6 +9,7 @@ import type {
   RoutineKnobEntityType,
   RoutineModelId,
   RoutineStep,
+  RoutineSubRoutine,
   RoutineTask,
   RoutineTemplate as RoutineTemplateRecord,
   RoutineTrigger,
@@ -136,7 +137,7 @@ function triggerDetail(
     : singleTriggerDetail(client, trigger);
 }
 
-function triggerBody(trigger: RoutineTriggerOptions): ActionTrigger {
+export function triggerBody(trigger: RoutineTriggerOptions): ActionTrigger {
   return match(trigger)
     .with({ type: 'multiple' }, (value) => ({
       type: 'multiple' as const,
@@ -206,6 +207,25 @@ export interface RoutineApp {
   name: string;
 }
 
+/**
+ * A sub-routine a routine defines: a routine its runs spawn, with its own
+ * name, look, trigger, steps and knobs, kept on the routine so its owner
+ * reads and edits it there, and its code type-checked with the routine's.
+ * `inputs` are the values each spawn passes (the thread, the person), read
+ * as `inputs.<name>`; a `value` makes one optional with that default. A
+ * code step of the routine spawns one with
+ * `subRoutines.<id>.spawn({ inputs, at, key })`.
+ */
+export type SubRoutineOptions = Omit<
+  RoutineSubRoutine,
+  'steps' | 'mcp_servers'
+> & {
+  /** Its steps, run in order, as a routine's. */
+  steps: readonly RoutineStepOptions[];
+  /** Apps its Ask AI step uses, as a routine's {@link RoutineCommonOptions.apps}. */
+  apps?: readonly RoutineApp[];
+};
+
 /** What every routine has, whatever it runs. */
 interface RoutineCommonOptions {
   /** Display name. */
@@ -263,6 +283,7 @@ export interface AgentRoutineOptions extends RoutineCommonOptions {
   agent?: Agent;
   steps?: never;
   dangerouslyOperateAsUser?: never;
+  subRoutines?: never;
 }
 
 /** A routine that runs code and Ask AI steps in order. */
@@ -277,6 +298,11 @@ export interface StepsRoutineOptions extends RoutineCommonOptions {
    * for the owner, and an update that omits it turns it off.
    */
   dangerouslyOperateAsUser?: boolean;
+  /**
+   * Routines its runs spawn, defined once here instead of written as
+   * `macro.routines.create` calls inside code: see {@link SubRoutineOptions}.
+   */
+  subRoutines?: readonly SubRoutineOptions[];
   prompt?: never;
   userPrompt?: never;
   model?: never;
@@ -694,6 +720,18 @@ function stepBody(step: RoutineStepOptions): RoutineStep {
     .exhaustive();
 }
 
+function subRoutineBody({
+  steps,
+  apps,
+  ...definition
+}: SubRoutineOptions): RoutineSubRoutine {
+  return {
+    ...definition,
+    steps: steps.map(stepBody),
+    mcp_servers: appsBody(apps),
+  };
+}
+
 /** The apps a routine requires, as its task stores them; absent when not given. */
 export function appsBody(
   apps: readonly RoutineApp[] | undefined,
@@ -709,6 +747,9 @@ function taskBody(options: RoutineOptions): RoutineTask {
       steps: program.steps.map(stepBody),
       dangerously_operate_as_user: program.dangerouslyOperateAsUser,
       mcp_servers: mcpServers,
+      ...(program.subRoutines?.length
+        ? { sub_routines: program.subRoutines.map(subRoutineBody) }
+        : {}),
     }))
     .with(
       { prompt: P.string },

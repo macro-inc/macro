@@ -46,6 +46,7 @@ import type {
   ScheduledActionResponse,
   SetScheduledActionEnabled,
   ShareRoutineTemplate,
+  SpawnSubRoutine,
   StartDraftJobRequest,
   StartSuggestionGenerationParams,
   SuggestionChanged,
@@ -747,6 +748,97 @@ export const draftRoutine = async (
     status: res.status,
     headers: res.headers,
   } as draftRoutineResponse;
+};
+
+/**
+ * @summary Spawn one of the sub-routines the running routine defines. Only a
+routine's run may, proven by its credential as a create is; the new
+routine is that routine's sub-routine.
+ */
+export type spawnSubRoutineResponse200 = {
+  data: ScheduledActionResponse;
+  status: 200;
+};
+
+export type spawnSubRoutineResponse201 = {
+  data: ScheduledActionResponse;
+  status: 201;
+};
+
+export type spawnSubRoutineResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type spawnSubRoutineResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type spawnSubRoutineResponse402 = {
+  data: RoutineLimitErrorBody;
+  status: 402;
+};
+
+export type spawnSubRoutineResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type spawnSubRoutineResponse409 = {
+  data: string;
+  status: 409;
+};
+
+export type spawnSubRoutineResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type spawnSubRoutineResponseSuccess = (
+  | spawnSubRoutineResponse200
+  | spawnSubRoutineResponse201
+) & {
+  headers: Headers;
+};
+export type spawnSubRoutineResponseError = (
+  | spawnSubRoutineResponse400
+  | spawnSubRoutineResponse401
+  | spawnSubRoutineResponse402
+  | spawnSubRoutineResponse403
+  | spawnSubRoutineResponse409
+  | spawnSubRoutineResponse500
+) & {
+  headers: Headers;
+};
+
+export type spawnSubRoutineResponse =
+  | spawnSubRoutineResponseSuccess
+  | spawnSubRoutineResponseError;
+
+export const getSpawnSubRoutineUrl = () => {
+  return `/scheduled-actions/spawn`;
+};
+
+export const spawnSubRoutine = async (
+  spawnSubRoutine: SpawnSubRoutine,
+  options?: RequestInit
+): Promise<spawnSubRoutineResponse> => {
+  const res = await fetch(getSpawnSubRoutineUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(spawnSubRoutine),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: spawnSubRoutineResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as spawnSubRoutineResponse;
 };
 
 export type listRoutineSuggestionsResponse200 = {
