@@ -41,8 +41,12 @@ export default {
   runs: 'Runs',
   actedFailed: '{{acted}} acted · {{failed}} failed',
   skippedCount: { one: '{{count}} skipped', other: '{{count}} skipped' },
-  perActedRun: 'Per acted run',
-  acrossAllRuns: '{{amount}} across all runs',
+  /**
+   * The window's whole total, the routines it created included, over its
+   * acted runs: not what one acted run spent on its own.
+   */
+  totalPerActedRun: 'Total per acted run',
+  totalPerRun: '{{amount}} over all its runs',
   createdRoutines: 'Routines it created',
   countedInTotal: '{{amount}}, counted in the total',
   chartTitle: 'Daily usage and runs',

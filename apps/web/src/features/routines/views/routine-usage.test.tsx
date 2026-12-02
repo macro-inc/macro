@@ -364,6 +364,13 @@ describe('routine usage', () => {
     fireEvent.click(pinned);
     expect(pinned.getAttribute('aria-current')).toBe('true');
     expect(screen.getByText('Total usage')).toBeTruthy();
+    // The whole total over the acted runs, said as such: one acted run of
+    // three, which spent far less on its own.
+    const perActed = screen
+      .getByText('Total per acted run')
+      .closest('div') as HTMLElement;
+    expect(perActed.textContent).toContain('6.4%');
+    expect(perActed.textContent).toContain('2.1% over all its runs');
     fireEvent.click(screen.getByText('7d', { exact: true }));
     expect(
       screen.getByRole('radio', { name: '7d', checked: true })

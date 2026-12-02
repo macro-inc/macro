@@ -261,7 +261,7 @@ function SummaryBody(
           {t('routineUsage.skippedCount', { count: runs().skipped })}
         </UsageStat>
         <UsageStat
-          label={t('routineUsage.perActedRun')}
+          label={t('routineUsage.totalPerActedRun')}
           value={(() => {
             const each = perRun(total(), runs().acted);
             return each ? short(each) : '–';
@@ -269,7 +269,7 @@ function SummaryBody(
         >
           <Show when={perRun(total(), runs().all)}>
             {(each) =>
-              t('routineUsage.acrossAllRuns', { amount: short(each()) })
+              t('routineUsage.totalPerRun', { amount: short(each()) })
             }
           </Show>
         </UsageStat>
