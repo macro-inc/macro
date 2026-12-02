@@ -140,6 +140,7 @@ import type {
   TrialEligibility,
   UpdateAutoReloadRequest,
   UpdateOverageRequest,
+  UpdateTeamAgent,
   UpstreamErrorResponse,
   UsageSnapshot,
   UserLanguage,
@@ -7016,6 +7017,92 @@ export const deleteTeamAgent = async (
     status: res.status,
     headers: res.headers,
   } as deleteTeamAgentResponse;
+};
+
+/**
+ * @summary Change an agent teammate's name, picture or job description, at least
+one; each is checked as at invite. The name and picture show wherever
+Macro shows the agent; the name and job description are also committed to
+its workspace repository, where the agent reads them. Requires a team
+admin or owner. Answers with the agent as the list shows it.
+ */
+export type updateTeamAgentResponse200 = {
+  data: TeamAgent;
+  status: 200;
+};
+
+export type updateTeamAgentResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type updateTeamAgentResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type updateTeamAgentResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type updateTeamAgentResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type updateTeamAgentResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type updateTeamAgentResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type updateTeamAgentResponseSuccess = updateTeamAgentResponse200 & {
+  headers: Headers;
+};
+export type updateTeamAgentResponseError = (
+  | updateTeamAgentResponse400
+  | updateTeamAgentResponse401
+  | updateTeamAgentResponse403
+  | updateTeamAgentResponse404
+  | updateTeamAgentResponse500
+  | updateTeamAgentResponse502
+) & {
+  headers: Headers;
+};
+
+export type updateTeamAgentResponse =
+  | updateTeamAgentResponseSuccess
+  | updateTeamAgentResponseError;
+
+export const getUpdateTeamAgentUrl = (agentUserId: string) => {
+  return `/team_agents/${agentUserId}`;
+};
+
+export const updateTeamAgent = async (
+  agentUserId: string,
+  updateTeamAgent: UpdateTeamAgent,
+  options?: RequestInit
+): Promise<updateTeamAgentResponse> => {
+  const res = await fetch(getUpdateTeamAgentUrl(agentUserId), {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateTeamAgent),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateTeamAgentResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as updateTeamAgentResponse;
 };
 
 /**
