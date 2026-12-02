@@ -21,7 +21,7 @@ Reusable task and project template presentation and calendar-date rules. Feature
 - Keep fixed and relative choices equally available; null means no date.
 - Resolve start offsets from apply day and due offsets from current start; resolve both project-starter offsets from project start.
 - Use calendar-day arithmetic rather than adding elapsed milliseconds across daylight-saving changes.
-- Preserve the apply anchor and active rules in draft snapshots; never mutate saved template objects during draft edits.
+- Preserve the apply anchor and active rules separately in task and template-editor draft snapshots; never restart the anchor on resume or mutate saved templates during draft edits.
 - Keep legacy property dates fixed when no tagged date configuration exists.
 - Keep template-kind labels in the feature host; shared picker defaults preserve task-template copy.
 

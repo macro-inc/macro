@@ -2,6 +2,7 @@ import {
   fillTemplate,
   type TemplateContents,
 } from '@app/features/templates/core/contents';
+import type { TemplateDateSnapshot } from '@app/features/templates/core/dates';
 import type { PropertyApiValues } from '@property/types';
 
 export type SavedTaskTemplate = {
@@ -35,6 +36,7 @@ export type TaskTemplateSelection =
 export type TaskTemplateEditorDraft = {
   selection: Extract<TaskTemplateSelection, { kind: 'new' | 'editing' }>;
   contents: TemplateContents;
+  templateDateState?: TemplateDateSnapshot;
   request?: TemplateCreationRequest;
 };
 

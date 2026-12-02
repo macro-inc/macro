@@ -35,6 +35,7 @@ import {
 } from '@app/features/templates/core/contents';
 import {
   captureTemplateDates,
+  type ResolvedTemplateDates,
   resolveTemplateDates,
 } from '@app/features/templates/core/dates';
 import { createTemplateDateDefaults } from '@app/features/templates/primitives/date-defaults';
@@ -390,7 +391,8 @@ it('restores the template baseline independently of edited draft values', () => 
 // The injected ports keep workflow tests independent of the app shell and editor UI.
 function createTemplateSession(
   initialEditor?: TaskTemplateEditorDraft,
-  initialEnabled = true
+  initialEnabled = true,
+  dateDefaults?: ReturnType<typeof createTemplateDateDefaults>
 ) {
   return createRoot((dispose) => {
     const [selection, setSelection] = createSignal<TaskTemplateSelection>({
@@ -432,6 +434,7 @@ function createTemplateSession(
         propertyDefaults: draft.propertyValues,
         descriptionMarkdown: draft.content,
       });
+      dateDefaults?.restore(draft.templateDateState);
     });
     const apply = vi.fn((saved: SavedTaskTemplate) => {
       if (workflow.pending()) return;
@@ -466,6 +469,7 @@ function createTemplateSession(
       selection,
       setSelection,
       captureTask: () => ({
+        ...(dateDefaults ? { templateDateState: dateDefaults.snapshot() } : {}),
         title: 'Keep this task title',
         shareWithTeam: contents().shareWithTeam,
         content: contents().descriptionMarkdown,
@@ -491,9 +495,16 @@ function createTemplateSession(
           },
         },
       }),
+      captureDateState: () => dateDefaults?.snapshot(),
+      restoreDateState: (state) => {
+        if (state) dateDefaults?.apply(state.dates, state.appliedAt);
+      },
       restoreTask: restore,
       contents,
-      replaceContents: setContents,
+      replaceContents: (value) => {
+        setContents(value);
+        dateDefaults?.apply(value.dates);
+      },
       stripAttachments: () => {},
       applyTemplate: apply,
       persist: () => saveTaskComposerDraft(workflow.snapshot()),
@@ -1584,4 +1595,71 @@ it('round-trips legacy absolute template dates without losing time precision', (
     value: '2026-12-10T15:45:00.000Z',
     has_time: true,
   });
+});
+
+it('preserves a template editor calendar anchor through suspension and reload after local midnight', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-02T07:59:00Z'));
+  let firstValues: ResolvedTemplateDates = { start: null, due: null };
+  const firstDates = createTemplateDateDefaults({
+    read: () => firstValues,
+    write: (field, value) => {
+      firstValues = { ...firstValues, [field]: value };
+    },
+    timeZone: () => 'America/Los_Angeles',
+  });
+  firstDates.restore({ appliedAt: '2026-11-30T12:00:00.000Z' });
+  const first = createTemplateSession(undefined, true, firstDates);
+  let second: ReturnType<typeof createTemplateSession> | undefined;
+  try {
+    first.workflow.open(
+      {
+        kind: 'new',
+        name: 'Calendar template',
+        teamId: null,
+        creationId: '0195dbd0-7b5d-7000-8000-000000000003',
+      },
+      {
+        ...first.contents(),
+        dates: {
+          start: { type: 'relative', days: 0 },
+          due: { type: 'relative', days: 2 },
+        },
+      }
+    );
+    expect(firstValues.due?.toISOString()).toBe('2026-12-03T08:00:00.000Z');
+    saveTaskComposerDraft(first.workflow.snapshot());
+    const stored = loadTaskComposerDraft();
+    expect(stored?.templateEditor?.templateDateState?.appliedAt).toBe(
+      '2026-12-02T07:59:00.000Z'
+    );
+    expect(stored?.templateDateState?.appliedAt).toBe(
+      '2026-11-30T12:00:00.000Z'
+    );
+    first.workflow.suspend();
+    expect(firstDates.snapshot().appliedAt).toBe('2026-11-30T12:00:00.000Z');
+    vi.setSystemTime(new Date('2026-12-02T08:01:00Z'));
+    first.workflow.resume();
+    expect(firstDates.snapshot().appliedAt).toBe('2026-12-02T07:59:00.000Z');
+    expect(firstValues.due?.toISOString()).toBe('2026-12-03T08:00:00.000Z');
+    let secondValues: ResolvedTemplateDates = { start: null, due: null };
+    const secondDates = createTemplateDateDefaults({
+      read: () => secondValues,
+      write: (field, value) => {
+        secondValues = { ...secondValues, [field]: value };
+      },
+      timeZone: () => 'America/Los_Angeles',
+    });
+    secondDates.restore(stored?.templateDateState);
+    second = createTemplateSession(undefined, true, secondDates);
+    second.workflow.resume(stored?.templateEditor);
+    expect(secondDates.snapshot()).toEqual(firstDates.snapshot());
+    expect(secondValues).toEqual(firstValues);
+    second.workflow.cancelTemplateEdit();
+    expect(secondDates.snapshot().appliedAt).toBe('2026-11-30T12:00:00.000Z');
+  } finally {
+    first.dispose();
+    second?.dispose();
+    vi.useRealTimers();
+  }
 });

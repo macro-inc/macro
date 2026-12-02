@@ -42,7 +42,8 @@ Relative start dates count from the apply day, and relative due dates count from
 the current draft start (or apply day when start is absent). Whole-day arithmetic
 uses the applying device's time zone, including daylight-saving transitions.
 A direct due edit detaches only that draft's due date. Saved template rules remain
-unchanged. Draft recovery retains the apply anchor and active rules.
+unchanged. Task and template-editor draft recovery retain their own apply anchors
+and active rules; resuming an editor after local midnight does not shift its dates.
 
 The additive `dates` configuration has `start` and `due` values, each null,
 `{ "type": "fixed", "date": "2026-12-01" }`, or

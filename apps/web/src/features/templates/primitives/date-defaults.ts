@@ -6,10 +6,11 @@ import {
   fixedTemplateDate,
   type ResolvedTemplateDates,
   resolveTemplateDates,
+  type TemplateDateSnapshot,
 } from '../core/dates';
 
 export type TemplateDateField = 'start' | 'due';
-export type TemplateDateSnapshot = { dates?: TemplateDates; appliedAt: string };
+export type { TemplateDateSnapshot } from '../core/dates';
 
 /** Shared calendar rules for template editors and their live creation drafts. */
 export function createTemplateDateDefaults(options: {

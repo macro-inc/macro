@@ -72,6 +72,10 @@ const templateDates = z.object({
   start: templateDate.nullable().optional(),
   due: templateDate.nullable().optional(),
 });
+const templateDateState = z.object({
+  dates: templateDates.optional(),
+  appliedAt: z.iso.datetime(),
+});
 const templateContents = z.object({
   title: z.string().optional(),
   shareWithTeam: z.boolean().optional(),
@@ -116,6 +120,7 @@ export const taskComposerDraftSchema = z.object({
         templateSelection.options[3],
       ]),
       contents: templateContents,
+      templateDateState: templateDateState.optional(),
       request: z
         .object({
           creationId: z.uuid(),
@@ -127,9 +132,7 @@ export const taskComposerDraftSchema = z.object({
     })
     .optional(),
   templateBaseline: templateContents.optional(),
-  templateDateState: z
-    .object({ dates: templateDates.optional(), appliedAt: z.iso.datetime() })
-    .optional(),
+  templateDateState: templateDateState.optional(),
   content: z.string(),
   editorState: editorState.optional().catch(undefined),
   propertyValues: z.record(z.string(), propertyValue),

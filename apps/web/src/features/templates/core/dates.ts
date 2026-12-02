@@ -2,6 +2,8 @@ import { TZDate } from '@date-fns/tz';
 import type { TemplateDate } from '@service-storage/generated/schemas/templateDate';
 import type { TemplateDates } from '@service-storage/generated/schemas/templateDates';
 
+/** Draft-local rules and their original calendar-day anchor. */
+export type TemplateDateSnapshot = { dates?: TemplateDates; appliedAt: string };
 export type ResolvedTemplateDates = {
   start: Date | null;
   due: Date | null;

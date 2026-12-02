@@ -831,6 +831,9 @@ export function createTaskComposer(
     selection: templateSelection,
     setSelection: setTemplateSelection,
     captureTask: liveDraftSnapshot,
+    captureDateState: dateDefaults.snapshot,
+    restoreDateState: (state) =>
+      dateDefaults.apply(state.dates, state.appliedAt),
     restoreTask,
     contents: currentTemplateState,
     replaceContents: replaceTemplateState,

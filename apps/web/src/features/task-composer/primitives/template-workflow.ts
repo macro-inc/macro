@@ -2,6 +2,7 @@ import {
   captureTemplate,
   type TemplateContents,
 } from '@app/features/templates/core/contents';
+import type { TemplateDateSnapshot } from '@app/features/templates/core/dates';
 import { t } from '@app/lib/i18n';
 import type { TaskComposerDraft } from '@block-md/util/taskComposerStorage';
 import { thrownResultErrorHasCode } from '@core/util/result';
@@ -34,6 +35,8 @@ type TemplateWorkflowOptions = {
   selection: Accessor<TaskTemplateSelection>;
   setSelection(selection: TaskTemplateSelection): void;
   captureTask(): TaskDraft;
+  captureDateState(): TemplateDateSnapshot | undefined;
+  restoreDateState(state: TemplateDateSnapshot): void;
   restoreTask(draft: TaskDraft): void;
   contents(): TemplateContents;
   replaceContents(contents: TemplateContents): void;
@@ -92,6 +95,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
     return {
       selection: structuredClone(selection),
       contents: options.contents(),
+      templateDateState: options.captureDateState(),
       request: request && structuredClone(request),
     };
   };
@@ -138,11 +142,16 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       setSuspendedEditor(structuredClone(editor));
       return;
     }
-    open(editor.selection, editor.contents);
-    if (isTemplateMode()) {
-      request = editor.request && structuredClone(editor.request);
-      setSuspendedEditor(undefined);
-    }
+    batch(() => {
+      open(editor.selection, editor.contents);
+      if (isTemplateMode()) {
+        // Reopening is not a new application, even after local midnight.
+        if (editor.templateDateState)
+          options.restoreDateState(editor.templateDateState);
+        request = editor.request && structuredClone(editor.request);
+        setSuspendedEditor(undefined);
+      }
+    });
   };
   const discardSuspendedEditor = () => {
     setSuspendedEditor(undefined);
