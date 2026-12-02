@@ -205,6 +205,7 @@ async fn position_and_cached_watermarks_show_records_not_yet_received() {
                 inner: DefaultConsumerContext,
                 observer: None,
                 offset_resets: statistics::offset_resets_counter(),
+                revoked: Revoked::default(),
             })
             .expect("consumer");
     let mut assignment = TopicPartitionList::new();
@@ -303,6 +304,7 @@ async fn a_position_past_the_log_is_reset_and_counted() {
                     .meter("test")
                     .u64_counter("kafka.consumer.offset_resets")
                     .build(),
+                revoked: Revoked::default(),
             })
             .expect("consumer");
     let mut assignment = TopicPartitionList::new();
@@ -474,6 +476,7 @@ async fn assigning_since_a_time_or_at_positions_reads_on_from_there() {
                     inner: DefaultConsumerContext,
                     observer: None,
                     offset_resets: statistics::offset_resets_counter(),
+                    revoked: Revoked::default(),
                 })
                 .expect("consumer"),
         )),
@@ -563,6 +566,7 @@ fn group_member(
             inner: DefaultConsumerContext,
             observer: None,
             offset_resets: statistics::offset_resets_counter(),
+            revoked: Revoked::default(),
         })
         .expect("consumer");
     KafkaEventConsumer {
@@ -697,5 +701,35 @@ async fn dropping_the_consumer_commits_its_marks_and_nothing_unmarked() {
         next(&next_member).await.offset(),
         2,
         "the record received but not marked is read again"
+    );
+}
+
+#[tokio::test]
+async fn a_lost_partition_is_reported_once() {
+    let cluster = MockCluster::new(1).expect("mock cluster");
+    cluster.create_topic("revoke", 2, 1).expect("topic");
+    publish(&cluster, "revoke", 2, 1).await;
+    let brokers = cluster.bootstrap_servers();
+    let consumer = group_member(&brokers, "revoke-group", "3600000");
+    consumer.subscribe(&["revoke"]).expect("subscribe");
+    drop(next(&consumer).await);
+    assert!(consumer.take_revoked().is_empty());
+
+    either::for_both!(&consumer.consumer.0, inner => inner.unsubscribe());
+    // The revocation runs inside a receive, once no record is left to return.
+    while tokio::time::timeout(Duration::from_secs(2), consumer.recv())
+        .await
+        .is_ok()
+    {}
+
+    let mut revoked = consumer.take_revoked();
+    revoked.sort();
+    assert_eq!(
+        revoked,
+        [("revoke".to_owned(), 0), ("revoke".to_owned(), 1)]
+    );
+    assert!(
+        consumer.take_revoked().is_empty(),
+        "each loss is reported once"
     );
 }
