@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Trace } from '../../../agent/claude.ts';
-import { hostOf, type Seen, type Step, step } from '../browse.ts';
+import { hostOf, type Seen, type Step, step, untrusted } from '../browse.ts';
 import type { Driver } from '../driver.ts';
 
 /** A session that records each step and answers with `seen`. */
@@ -114,6 +114,37 @@ test('what a page says comes back wrapped as untrusted data: its snapshot, text,
   expect(spans[0]?.fields['browser.dialog_open']).toBe(true);
   expect(spans[0]?.fields['browser.events']).toBe(1);
   expect(JSON.stringify(spans)).not.toContain('evil.example');
+});
+
+test('a token a page shows is masked wherever the step returns its words, its ref kept, and the span counts it without it', async () => {
+  // Fake tokens of real shapes, joined so the repository's secret scan passes them.
+  const bot = `${'xoxb-'}1234567890-0987654321-AbCdEfGhIjKlMnOpQrStUv`;
+  const app = `${'xapp-'}1-A0123456789-0123456789012-abcdef`;
+  const { session } = fakeSession({
+    url: `https://api.example.com/apps/A0123?token=${app}`,
+    title: `Tokens: ${bot}`,
+    // The session masked one in the snapshot already, before it cut it.
+    snapshot:
+      '- textbox "Bot User OAuth Token" [ref=e12]: xoxb-…[redacted 44 chars]',
+    snapshotMasked: 1,
+    text: `App-Level Token ${app}`,
+    events: [`a dialog said ${bot}`],
+  });
+  const { spans, trace } = recording();
+  const stepped = await step(ports(session, trace), { kind: 'snapshot' });
+  expect(stepped).toEqual({
+    url: 'https://api.example.com/apps/A0123?token=xapp-…[redacted 34 chars]',
+    title: untrusted('Tokens: xoxb-…[redacted 44 chars]'),
+    snapshot: untrusted(
+      '- textbox "Bot User OAuth Token" [ref=e12]: xoxb-…[redacted 44 chars]'
+    ),
+    text: untrusted('App-Level Token xapp-…[redacted 34 chars]'),
+    events: untrusted('a dialog said xoxb-…[redacted 44 chars]'),
+  });
+  expect(spans[0]?.fields['browser.secrets_masked']).toBe(5);
+  const recorded = JSON.stringify(spans);
+  expect(recorded).not.toContain('AbCdEfGhIjKlMnOpQrStUv');
+  expect(recorded).not.toContain('0123456789012-abcdef');
 });
 
 test('a step with nothing new has no events at all', async () => {
