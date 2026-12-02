@@ -25,9 +25,10 @@ import {
 } from './compose.ts';
 import type { Board } from './signals.ts';
 
+/** Copied from the harness's `TeamAgentActivityKind`. */
 export type LineKind = 'working' | 'idle';
 
-/** What the harness says of who watches (`POST /brain/status`). */
+/** What the harness says of who watches: copied from its `POST /brain/status` reply. */
 export type Watching = {
   readonly watched: boolean;
   readonly screen: boolean;
