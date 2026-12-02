@@ -5,7 +5,6 @@ import {
   isCurrentQueryAccount,
 } from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
-import { notifyPullRequestSoupUpdated } from '@queries/soup/graphql/pr-update';
 import type {
   ForeignEntity,
   StoredGithubPullRequest,
@@ -136,7 +135,6 @@ export async function handlePullRequestUpdated(
     });
   }
   if (!published) return;
-  notifyPullRequestSoupUpdated();
   await Promise.all([
     ...[...detailIds].map((id) => invalidateActivePrDetail(queryClient, id)),
     ...mergeabilityQueries.map((query) =>

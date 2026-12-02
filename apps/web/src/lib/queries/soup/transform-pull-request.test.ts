@@ -62,3 +62,44 @@ it('retains review requests, latest reviews, and closing details on Reviews rows
     },
   });
 });
+
+// Null review collections mean unknown, not a confirmed empty review state.
+it.each([undefined, null])('preserves unknown PR details (%s)', (unknown) => {
+  const item: GraphqlSoupItem = {
+    __typename: 'GraphqlSoupForeignEntity',
+    id: 'unknown-pr',
+    foreignEntityId: 'owner/repo/pull/8',
+    foreignEntitySource: 'github_pull_request',
+    storedForId: 'viewer',
+    storedForAuthEntity: 'user',
+    createdAt: '2026-11-01T10:00:00Z',
+    updatedAt: '2026-11-01T12:00:00Z',
+    sourceMetadata: {
+      draft: unknown,
+      requestedReviewerGithubUserIds: unknown,
+      reviews: unknown,
+      reviewDecision: unknown,
+      mergedBy: unknown,
+      closedBy: unknown,
+      mergedAt: unknown,
+      closedAt: unknown,
+    },
+    cacheProjection: null,
+    frecencyScore: 0,
+    entityType: 'FOREIGN_ENTITY',
+    displayName: 'PR',
+    isFavorited: false,
+  };
+  expect(graphqlSoupEntity(item)).toMatchObject({
+    metadata: {
+      draft: undefined,
+      requestedReviewerGithubUserIds: undefined,
+      reviews: undefined,
+      reviewDecision: undefined,
+      mergedBy: undefined,
+      closedBy: undefined,
+      mergedAt: undefined,
+      closedAt: undefined,
+    },
+  });
+});

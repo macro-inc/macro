@@ -2,7 +2,7 @@ import { changesKeys } from '@app/features/changes/queries/keys';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { QueryObserver } from '@tanstack/query-core';
-import { createMemo, createRoot } from 'solid-js';
+import { createMemo, createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@core/constant/allBlocks', () => ({
@@ -31,6 +31,7 @@ vi.mock('@queries/client', async () => {
 });
 
 import { queryClient } from '@queries/client';
+import { createKeyedProjection } from '@queries/soup/create-keyed-projection';
 import { applyCachedPullRequestUpdate } from '@queries/soup/graphql/pr-update';
 import { graphqlSoupEntity } from '@queries/soup/graphql/soup-entity';
 import {
@@ -137,6 +138,48 @@ it('fences a late GraphQL page when the updated PR was not previously loaded', a
   expect(applyCachedPullRequestUpdate(newer)).toBe(newer);
 });
 
+it('observes direct cache writes and releases the row subscription on disposal', () => {
+  const cache = queryClient.getQueryCache();
+  const originalSubscribe = cache.subscribe.bind(cache);
+  let active = 0;
+  const subscribe = vi
+    .spyOn(cache, 'subscribe')
+    .mockImplementation((listener) => {
+      active += 1;
+      const stop = originalSubscribe(listener);
+      return () => {
+        active -= 1;
+        stop();
+      };
+    });
+  const [rows, setRows] = createSignal([record]);
+  let dispose!: () => void;
+  const projected = createRoot((stop) => {
+    dispose = stop;
+    return createKeyedProjection(rows, (row) => row.id, graphqlSoupEntity);
+  });
+  try {
+    expect(active).toBe(1);
+    queryClient.setQueryData(byId, {
+      ...entity,
+      metadata: { ...record.sourceMetadata, status: 'merged' },
+      updatedAt: '2026-09-14T00:01:00Z',
+    });
+    expect(projected()[0]).toMatchObject({ metadata: { status: 'merged' } });
+    expect(active).toBe(1);
+    queryClient.removeQueries({ queryKey: byId, exact: true });
+    expect(projected()[0]).toMatchObject({ metadata: { status: 'open' } });
+    expect(active).toBe(1);
+    setRows([]);
+    expect(projected()).toEqual([]);
+    expect(active).toBe(0);
+  } finally {
+    dispose();
+    subscribe.mockRestore();
+  }
+  expect(active).toBe(0);
+});
+
 it('does not restore cleared closing details from an older GraphQL page', async () => {
   const closed = {
     ...record,
@@ -154,8 +197,8 @@ it('does not restore cleared closing details from an older GraphQL page', async 
   });
   const projected = graphqlSoupEntity(closed);
   expect(projected).toMatchObject({ metadata: { status: 'open' } });
-  expect(projected).not.toHaveProperty('metadata.closedAt');
-  expect(projected).not.toHaveProperty('metadata.closedBy');
+  expect(projected).toHaveProperty('metadata.closedAt', undefined);
+  expect(projected).toHaveProperty('metadata.closedBy', undefined);
 });
 
 describe('PR gateway updates', () => {
@@ -469,11 +512,13 @@ describe('PR gateway updates', () => {
       let projections = 0;
       const visible = createRoot((dispose) => {
         releases.push(dispose);
-        return createMemo(() =>
-          rows.slice(0, 10).map((row) => {
+        return createKeyedProjection(
+          () => rows.slice(0, 10),
+          (row) => row.id,
+          (row) => {
             projections += 1;
             return graphqlSoupEntity(row);
-          })
+          }
         );
       });
       const reads = vi.spyOn(queryClient, 'getQueryData');
@@ -506,9 +551,9 @@ describe('PR gateway updates', () => {
           );
           expect(conflicts).toHaveBeenCalledTimes(target ? 1 : 0);
           expect(statistics).toHaveBeenCalledTimes(target ? 2 : 0);
-          expect(projectedRows).toBe(10);
+          expect(projectedRows).toBe(target ? 1 : 0);
           expect(renderedRows).toBe(10);
-          expect(cachedReads).toBe(14);
+          expect(cachedReads).toBe(target ? 7 : 4);
           console.info(
             'COPY_UPDATE_FANOUT',
             JSON.stringify({
@@ -532,3 +577,71 @@ describe('PR gateway updates', () => {
     }
   );
 });
+
+it.each([100, 200])(
+  'reprojects only the changed PR among %i loaded rows',
+  async (size) => {
+    const rows = Array.from({ length: size }, (_, index) => ({
+      ...record,
+      id: index === 0 ? entity.id : `loaded-${index}`,
+    }));
+    const calls = new Map<string, number>();
+    const reads = vi.spyOn(queryClient, 'getQueryData');
+    let dispose!: () => void;
+    const projected = createRoot((stop) => {
+      dispose = stop;
+      return createKeyedProjection(
+        () => rows,
+        (row) => row.id,
+        (row) => {
+          calls.set(row.id, (calls.get(row.id) ?? 0) + 1);
+          return graphqlSoupEntity(row);
+        }
+      );
+    });
+    try {
+      expect(projected()).toHaveLength(size);
+      const initialProjections = [...calls.values()].reduce((a, b) => a + b, 0);
+      expect(initialProjections).toBe(size);
+      calls.clear();
+      reads.mockClear();
+      await handlePullRequestUpdated({ ...entity, id: 'not-loaded' });
+      const unrelatedWrite = [...calls.values()].reduce((a, b) => a + b, 0);
+      const unrelatedReads = reads.mock.calls.filter(
+        ([key]) => key[0] === 'pullRequestMention' && key[1] === 'foreignEntity'
+      ).length;
+      reads.mockClear();
+      calls.clear();
+      await handlePullRequestUpdated({
+        ...entity,
+        metadata: { ...record.sourceMetadata, status: 'merged' },
+        updatedAt: '2026-09-14T00:01:00Z',
+      });
+      const affectedRow = calls.get(entity.id) ?? 0;
+      const unrelatedRows = [...calls.entries()]
+        .filter(([id]) => id !== entity.id)
+        .reduce((total, [, count]) => total + count, 0);
+      const updatedRowReads = reads.mock.calls.filter(
+        ([key]) => key[0] === 'pullRequestMention' && key[1] === 'foreignEntity'
+      ).length;
+      console.info('PR projection cost', {
+        loadedRows: size,
+        initialProjections,
+        unrelatedWrite,
+        unrelatedReads,
+        updatedRowReads,
+        affectedRow,
+        unrelatedRows,
+      });
+      expect(unrelatedWrite).toBe(0);
+      expect(unrelatedReads).toBe(0);
+      expect(updatedRowReads).toBe(6);
+      expect(affectedRow).toBe(1);
+      expect(unrelatedRows).toBe(0);
+      expect(projected()[0]).toMatchObject({ metadata: { status: 'merged' } });
+    } finally {
+      dispose();
+      reads.mockRestore();
+    }
+  }
+);
