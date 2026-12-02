@@ -209,7 +209,7 @@ describe('thread navigation in the reading pane', () => {
     });
   });
 
-  it('keeps its split active when a step reaches a thread another split shows', async () => {
+  it('steps with keepActive, so its split keeps its keys if another split shows the thread', async () => {
     const { navigation } = setup(['a', 'b', 'c'], 'b', { inPane: true });
     navigation.previous();
     await vi.waitFor(() =>
