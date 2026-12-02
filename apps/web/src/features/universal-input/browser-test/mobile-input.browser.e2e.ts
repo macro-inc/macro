@@ -98,11 +98,14 @@ test('replaces the normal results and search starters with the card until the in
   await input.fill('John');
   await expect(starters).toBeVisible();
   await expect(results).toBeVisible();
+  // A search checks no spelling; a draft does.
+  await expect(input).toHaveAttribute('spellcheck', 'false');
   const original = await input.elementHandle();
   await input.fill('notification clicks are broken on iOS');
   await expect(
     page.getByRole('button', { name: 'Create task', exact: true })
   ).toBeEnabled();
+  await expect(input).not.toHaveAttribute('spellcheck', 'false');
   await expect(starters).not.toBeVisible();
   await expect(results).not.toBeVisible();
   await input.fill('short');
