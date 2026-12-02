@@ -55,6 +55,22 @@ test('reopens on All after another category was chosen', async ({ page }) => {
   await expect(dialog.getByRole('option', { name: 'sales' })).toBeVisible();
 });
 
+test('typing after a category is clicked goes on in the field', async ({
+  page,
+}) => {
+  await page.goto('/?command-menu&eligible&no-universal&cache-search');
+  const { dialog, input } = await openCommandK(page);
+  await input.pressSequentially('sal');
+  await dialog.getByText('Channels', { exact: true }).click();
+  await expect(
+    dialog.getByRole('radio', { checked: true })
+  ).toHaveAccessibleName(/^Channels/);
+  await expect(input).toBeFocused();
+  await page.keyboard.type('es');
+  await expect(input).toHaveValue('sales');
+  await expect(dialog.getByRole('option', { name: 'sales' })).toBeVisible();
+});
+
 test('never adds a line to the field, with or without rows', async ({
   page,
 }) => {

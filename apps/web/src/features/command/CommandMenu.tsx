@@ -970,7 +970,11 @@ function CommandSearchMenu(
                 size="sm"
                 options={categoryTabs()}
                 value={categoryFilter()}
-                onChange={CommandState.setCategoryFilter}
+                onChange={(category) => {
+                  CommandState.setCategoryFilter(category);
+                  // A click focuses the category; typing goes on in the field.
+                  searchInput?.focus();
+                }}
               />
             }
           >
