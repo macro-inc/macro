@@ -112,8 +112,8 @@ impl AgentRepos for AgentGitRepos {
         })
     }
 
-    // No `err`: the invite's `team_agents.invite.repo_seed` records a
-    // failure once, with its `warn!`.
+    // No `err`: the invite's `team_agents.invite.repo_seed` records the
+    // outcome, with its `warn!`, and the client's span the error.
     #[tracing::instrument(name = "team_agents.repo.seed", skip_all)]
     async fn seed(
         &self,
