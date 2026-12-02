@@ -121,6 +121,9 @@ function fakeSource(
       queueMicrotask(listed);
       return typeof page === 'string' ? err(page) : ok(page);
     },
+    async forAgent() {
+      return ok([]);
+    },
     async resolve(itemId, requestId, body) {
       expect(itemId).toBe(ITEM);
       calls.resolves.push({ requestId, body });

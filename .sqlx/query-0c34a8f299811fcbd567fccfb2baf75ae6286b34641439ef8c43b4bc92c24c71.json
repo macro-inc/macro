@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- One user's provider cost per UTC day: every row (`usd`) and the\n-- `count_usage = TRUE` rows billing charges (`counted_usd`). The cost\n-- expression and fallback prices are usage.sql's; change the two together.\n-- Index: ai_usage_user_id_created_at_idx (user_id, created_at DESC), not the\n-- partial ai_usage_counted_user_created_at_idx, since uncounted rows count too.\n-- Once ai_usage carries agent_user_id, an agent's read becomes\n-- `agent_user_id = $1` UNION ALL `user_id = $1 AND agent_user_id IS NULL`.\nSELECT (usage.created_at AT TIME ZONE 'UTC')::date AS \"day!\",\n       COALESCE(SUM(usage.usd), 0)::float8 AS \"usd!\",\n       COALESCE(SUM(usage.usd) FILTER (WHERE usage.count_usage), 0)::float8 AS \"counted_usd!\"\nFROM (\n    SELECT created_at, count_usage,\n           COALESCE(\n               total::float8,\n               input_tokens::float8 / 1000000.0 * $4\n                   + output_tokens::float8 / 1000000.0 * $5\n                   + cache_read_input_tokens::float8 / 1000000.0 * $6\n                   + cache_write_input_tokens::float8 / 1000000.0 * $7\n           ) AS usd\n    FROM ai_usage\n    WHERE user_id = $1 AND created_at >= $2 AND created_at < $3\n) AS usage\nGROUP BY 1\nORDER BY 1\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 1,
+        "name": "usd!",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 2,
+        "name": "counted_usd!",
+        "type_info": "Float8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Float8",
+        "Float8",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "0c34a8f299811fcbd567fccfb2baf75ae6286b34641439ef8c43b4bc92c24c71"
+}

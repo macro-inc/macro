@@ -76,15 +76,19 @@ impl IntoResponse for TeamAgentError {
             | Self::InvalidAvatar
             | Self::InvalidPurchaseKey
             | Self::InvalidAgentId => StatusCode::BAD_REQUEST,
-            Self::UnknownVoice => StatusCode::BAD_REQUEST,
-            Self::NotFound | Self::NoVoice => StatusCode::NOT_FOUND,
+            Self::UnknownVoice | Self::InvalidMonth | Self::InvalidMailPage => {
+                StatusCode::BAD_REQUEST
+            }
+            Self::NotFound | Self::NoVoice | Self::MessageNotFound => StatusCode::NOT_FOUND,
             Self::NotEnabled | Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::ComputerUnavailable(_)
             | Self::NoRoom
             | Self::PurchaseConfirming
             | Self::InviteInProgress => StatusCode::CONFLICT,
             Self::PaymentDeclined => StatusCode::PAYMENT_REQUIRED,
-            Self::RepoUnavailable(_) | Self::VoiceUnavailable(_) => StatusCode::BAD_GATEWAY,
+            Self::RepoUnavailable(_) | Self::VoiceUnavailable(_) | Self::MailUnavailable(_) => {
+                StatusCode::BAD_GATEWAY
+            }
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         let message = match &self {
@@ -98,6 +102,10 @@ impl IntoResponse for TeamAgentError {
             }
             Self::VoiceUnavailable(error) => {
                 tracing::error!(error = ?error, "a voice request failed");
+                self.to_string()
+            }
+            Self::MailUnavailable(error) => {
+                tracing::error!(error = ?error, "an agent mailbox read failed");
                 self.to_string()
             }
             other => other.to_string(),

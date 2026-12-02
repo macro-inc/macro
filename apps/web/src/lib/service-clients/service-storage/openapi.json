@@ -25793,6 +25793,15 @@
             }
           },
           {
+            "name": "agentAccountId",
+            "in": "query",
+            "description": "Agent account: list its pending requests and current access on every\nitem the caller may manage instead of the pending queue. Not with\n`itemId`; the cursor is then an item id.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Page size, 1 to 100; default 50.",

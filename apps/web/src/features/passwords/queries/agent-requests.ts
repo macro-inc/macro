@@ -32,6 +32,10 @@ export type AgentRequestSource = {
   forItem(
     itemId: string
   ): AgentRequestResult<PasswordAgentAccessRequestState[]>;
+  /** One agent's requests and access on every item the viewer may manage. */
+  forAgent(
+    agentAccountId: string
+  ): AgentRequestResult<PasswordAgentAccessRequestState[]>;
   resolve(
     itemId: string,
     requestId: string,
@@ -55,6 +59,24 @@ export function agentRequestsQueryOptions(
     queryFn: async () => {
       const result = await source.forItem(itemId);
       // Off, gone or not reviewable: nothing to show.
+      if (result.isErr())
+        return result.error === 'failed' ? Promise.reject(result.error) : [];
+      return result.value;
+    },
+  });
+}
+
+/** One agent's states across the team's items, for its teammate sidebar. */
+export function agentAccessQueryOptions(
+  scopeKey: string,
+  source: AgentRequestSource,
+  agentAccountId: string
+) {
+  return queryOptions({
+    queryKey: passwordKeys.agentAccess(scopeKey, agentAccountId).queryKey,
+    queryFn: async () => {
+      const result = await source.forAgent(agentAccountId);
+      // Off or not reviewable: nothing to show.
       if (result.isErr())
         return result.error === 'failed' ? Promise.reject(result.error) : [];
       return result.value;
@@ -132,29 +154,43 @@ export function createAgentRequestSource(
       );
     }
   }
+  async function listPages(
+    filter: Record<string, string>
+  ): AgentRequestResult<PasswordAgentAccessRequestState[]> {
+    const states: PasswordAgentAccessRequestState[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const query = new URLSearchParams({
+        ...filter,
+        limit: String(PAGE_LIMIT),
+      });
+      if (cursor) query.set('cursor', cursor);
+      const result = await request<PasswordAgentAccessRequestPage>(
+        `/agent-access-requests?${query}`,
+        'GET'
+      );
+      if (result.isErr()) return err(result.error);
+      states.push(...result.value.requests);
+      cursor = result.value.nextCursor ?? null;
+      if (!cursor) return ok(states);
+    }
+    return ok(states);
+  }
   return {
     forItem(itemId) {
       return Telemetry.span('passwords.agent_requests.list', async (span) => {
         span.setAttr('passwords.item_id', itemId);
-        const states: PasswordAgentAccessRequestState[] = [];
-        let cursor: string | null = null;
-        for (let page = 0; page < MAX_PAGES; page++) {
-          const query = new URLSearchParams({
-            itemId,
-            limit: String(PAGE_LIMIT),
-          });
-          if (cursor) query.set('cursor', cursor);
-          const result = await request<PasswordAgentAccessRequestPage>(
-            `/agent-access-requests?${query}`,
-            'GET'
-          );
-          if (result.isErr()) return err(result.error);
-          states.push(...result.value.requests);
-          cursor = result.value.nextCursor ?? null;
-          if (!cursor) return ok(states);
-        }
-        return ok(states);
+        return listPages({ itemId });
       });
+    },
+    forAgent(agentAccountId) {
+      return Telemetry.span(
+        'passwords.agent_requests.list_agent',
+        async (span) => {
+          span.setAttr('passwords.agent_account_id', agentAccountId);
+          return listPages({ agentAccountId });
+        }
+      );
     },
     resolve(itemId, requestId, decision) {
       return Telemetry.span(

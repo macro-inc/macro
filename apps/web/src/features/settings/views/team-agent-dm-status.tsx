@@ -3,10 +3,8 @@ import {
   useRegisterPriorityCollapseItem,
 } from '@app/components/priority-collapse/createPriorityCollapser';
 import { t } from '@app/lib/i18n';
-import { useChannelParticipants } from '@channel/use-channel-participants';
 import { toast } from '@core/component/Toast/Toast';
-import { useUserId } from '@core/context/user';
-import { isAgentAccount, isDeactivatedAccount, tryMacroId } from '@core/user';
+import { isDeactivatedAccount, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { useComputersQuery } from '@queries/computers/computers';
@@ -28,22 +26,10 @@ import {
 } from '../core/team-agent-setup';
 import type { CloneBrainAgent } from '../primitives/clone-brain';
 import {
+  useDmAgentAccount,
   useRetryTeamAgentSetup,
   useTeamAgentStatus,
 } from '../primitives/team-agent-status';
-
-/** The agent account on the other side of a DM, if it is one. */
-export function useDmAgentAccount(channelId: () => string) {
-  const userId = useUserId();
-  const participants = useChannelParticipants(channelId);
-  return () => {
-    const ids = participants.ids();
-    const other = ids.find((id) => id !== userId());
-    // A DM has two people; only an agent account can be a team agent.
-    if (!other || ids.length !== 2) return undefined;
-    return isAgentAccount(tryMacroId(other)) ? other : undefined;
-  };
-}
 
 /**
  * The agent teammate `userId` names, when the viewer is an admin or owner of
