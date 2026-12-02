@@ -141,15 +141,18 @@ a collection's list (`CollectionPanes`) or an aside docked beside Main. The
 pane's own floating header places the parts, so the list scrolls beneath them:
 `ViewShell.PaneTitle` after Show sidebar, holding the name of what the pane
 shows (the current view, folder, or mailbox, as the desktop header names it),
-and `ViewShell.HidePaneButton` as the row's last island. Both render nothing
-elsewhere; `useLeftPaneTitled` says when they show. Collapsing gives the right
+and `ViewShell.HidePaneButton` as the row's last island. `useLeftPaneTitled`
+says when the pane is titled. `ViewShell.PaneTitle` also renders on narrow
+touch, beside the Show sidebar of any shell whose navigation can open as a
+sheet, so every touch list with that button names its view; HidePaneButton
+renders nothing there or elsewhere. Collapsing gives the right
 pane the width, and that pane's first top bar leads with **Show side pane**
 (`ViewShell.TopBar` adds it before its navigation, so hosted headers get it
 too). The choice is saved per view (`asidePreferenceKey`): a list's in its own
 preference, an aside's in the shared navigation preference. A list stays while
 nothing is selected, and an aside while the shell's `mainEmpty` is true, since
 each then holds the only next step; Hide side pane is absent then. Narrow
-layouts and desktop are unchanged, and the list's Show sidebar sheet stays.
+layouts keep their Show sidebar sheet and desktop is unchanged.
 
 Use `<ViewShell.TopBar touch>` to display an explicit touch composition without
 caller-owned responsive visibility classes. It retains the same measured islands

@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import SidebarIcon from '@icon/system/regular/sidebar-simple.svg';
 import { Button } from '@ui';
 import {
@@ -28,18 +29,25 @@ export function useLeftPaneTitled(): Accessor<boolean> {
 }
 
 /**
- * The name of what a wide-touch left pane shows (the current view, folder,
- * or mailbox), placed in the pane's floating header after its Show sidebar
- * control. Renders nothing outside a titled wide-touch left pane.
+ * The name of what a touch list shows (the current view, folder, or mailbox),
+ * placed in its floating header after Show sidebar: in a titled wide-touch
+ * left pane, and on a narrow touch shell whose navigation opens as a sheet.
+ * Renders nothing elsewhere.
  */
 export function LeftPaneTitle(props: { children: JSX.Element }) {
+  const ws = useContext(ViewShellContext);
   const titled = useLeftPaneTitled();
+  const shown = () =>
+    titled() ||
+    (isTouchDevice() &&
+      !!ws?.atLayoutBreakpoint() &&
+      !!ws?.aside.canCollapse());
   return (
-    <Show when={titled()}>
+    <Show when={shown()}>
       <ViewSidebar.Title
         caret={false}
         class="flex-initial px-1 text-base"
-        data-view-shell-left-pane-title=""
+        data-view-shell-pane-title=""
       >
         {props.children}
       </ViewSidebar.Title>

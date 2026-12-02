@@ -481,8 +481,12 @@ pane's floating header row, after Show sidebar where the row has it; the row
 ends with **Hide side pane** (Tasks' My week and Team views have it beside the
 week stepper, under their own title; Chat's row holds only that button). Hiding it gives the open item the width; **Show side pane**, the
 first island of that item's top bar, brings it back. The choice is saved per
-view, and the pane stays while nothing is open beside it. Narrow touch and
-desktop have neither control.
+view, and the pane stays while nothing is open beside it. Desktop has neither
+control. At 720px or narrower on touch, a view whose list opens its navigation
+from **Show sidebar** (Email, Files, Tasks) names what it shows after
+that button the same way, with no Hide side pane; views that lead with tabs or
+their own heading (Reviews, CRM, Settings, Scheduling, Calendar, Routines,
+My week) keep them, and Agents shows its list headings alone.
 
 At 720px or narrower, touch navigation keeps its existing single-pane behavior.
 Chat shows its full-frame conversation feed without a sidebar or expand button;

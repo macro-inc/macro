@@ -49,8 +49,12 @@ vi.mock('@app/components/list', () => ({
 vi.mock('@app/components/view-shell', () => {
   const Pass = (props: ParentProps) => <>{props.children}</>;
   return {
-    useLeftPaneTitled: () => () => false,
-    ViewShell: { PaneTitle: () => null, HidePaneButton: () => null },
+    ViewShell: {
+      PaneTitle: (props: ParentProps) => (
+        <h1 data-view-shell-pane-title>{props.children}</h1>
+      ),
+      HidePaneButton: () => null,
+    },
     useViewControlHotkeys: () => {},
     useViewTabHotkeys: () => {},
     ViewBreadcrumbs: {},
@@ -61,9 +65,6 @@ vi.mock('@app/components/view-shell', () => {
       Nav: Pass,
       Icon: () => null,
       Toggle: () => null,
-      Title: (props: ParentProps) => (
-        <h1 data-email-mobile-title>{props.children}</h1>
-      ),
       Item: (
         props: ParentProps<{
           active?: boolean;
@@ -491,7 +492,7 @@ describe('phone tab strip', () => {
   const pills = () =>
     screen.queryAllByRole('tab').map((pill) => pill.textContent);
   const stripTitle = () =>
-    document.querySelector('[data-email-mobile-title]')?.textContent;
+    document.querySelector('[data-view-shell-pane-title]')?.textContent;
 
   it.each([
     ...INBOX_SEARCHES,

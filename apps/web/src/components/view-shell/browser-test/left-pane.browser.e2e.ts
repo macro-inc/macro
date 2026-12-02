@@ -27,7 +27,7 @@ test('a collection list collapses beside an open item and comes back', async ({
   const listFrame = page.locator('[data-view-shell-list]');
   const detail = page.locator('[data-view-shell-detail]');
   const header = listFrame.locator('[data-mobile-list-header]');
-  const title = header.locator('[data-view-shell-left-pane-title]');
+  const title = header.locator('[data-view-shell-pane-title]');
   await expect(title).toHaveText('All items');
   // The view's name follows Show sidebar in the list's own floating row.
   const toggle = (await header
@@ -134,9 +134,7 @@ test('a docked list aside collapses beside an open conversation and comes back',
   const header = aside.locator('[data-mobile-list-header]');
   // Chat names no view: its row holds only Hide side pane.
   await expect(header).toBeVisible();
-  await expect(header.locator('[data-view-shell-left-pane-title]')).toHaveCount(
-    0
-  );
+  await expect(header.locator('[data-view-shell-pane-title]')).toHaveCount(0);
   // The feed starts below the row and scrolls beneath it.
   const headerBox = (await header.boundingBox())!;
   const headerBottom = headerBox.y + headerBox.height;
@@ -183,15 +181,21 @@ test('a docked list aside collapses beside an open conversation and comes back',
   await expect(preview).toHaveText('Conversation 2 preview');
 });
 
-test('folded, the left pane has no title row or collapse control', async ({
+test('folded, the list names its view beside Show sidebar and has no collapse control', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 466, height: 678 });
   await page.goto(`${FIXTURE}?workspace`);
   await expect(page.locator('[data-workspace-row="0"]')).toBeVisible();
-  await expect(page.locator('[data-view-shell-left-pane-title]')).toHaveCount(
-    0
-  );
+  const header = page.locator('[data-mobile-list-header]');
+  const title = header.locator('[data-view-shell-pane-title]');
+  await expect(title).toHaveText('All items');
+  const toggle = (await header
+    .getByRole('button', { name: 'Show sidebar' })
+    .boundingBox())!;
+  const titleBox = (await title.boundingBox())!;
+  expect(titleBox.x).toBeGreaterThanOrEqual(toggle.x + toggle.width);
+  await expect(hide(page)).toHaveCount(0);
   await page.locator('[data-workspace-row="0"]').tap();
   await expect(hide(page)).toHaveCount(0);
   await expect(show(page)).toHaveCount(0);

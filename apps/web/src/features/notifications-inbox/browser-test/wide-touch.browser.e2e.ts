@@ -33,7 +33,7 @@ test.describe('wide touch', () => {
     test.setTimeout(240_000);
     const row = await openInbox(page);
     const list = page.locator('[data-view-shell-aside]');
-    await expect(list.locator('[data-view-shell-left-pane-title]')).toHaveText(
+    await expect(list.locator('[data-view-shell-pane-title]')).toHaveText(
       'Notifications'
     );
     // Nothing is shown yet, so the list holds the only next step.
