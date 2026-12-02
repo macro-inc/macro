@@ -20,21 +20,22 @@ immediately. Touch replies keep their existing drawer behavior.
 
 An open thread keeps the layout it opened with: each message's default
 expansion is decided the first time the thread shows it (expanded if it was the
-newest or unread then), so later reads never fold a card the reader already
-sees. Mail that lands in it (its `new_email` notification reads the thread
-again) joins below without collapsing the message being read, folding it into
-the hidden run or changing the hidden count; unread mail and the newest message
-join expanded, and mail already read on another device joins collapsed. A reply
-sent from the thread joins the same way. A reply box open at the bottom stays
-on the message it answers, keeping its focus and text, and the new message gets
-its own Reply buttons. Opening a thread marks it read, and the messages that
-were unread when it opened stay expanded and keep the hidden run open. To check
-on a local stack, open a long thread, scroll into its newest message, and
-deliver a reply into it through the Gmail or Outlook emulator (`POST
-/_emulator/mailboxes/{email}/messages` with `in_reply_to`): the new card
-appears below and nothing above it moves. Deliver two more while on the list,
-then open the thread: the cards its cached copy first shows stay as they are,
-and the two new messages appear below them, expanded.
+newest or unread then, or arrived after the thread opened), so later reads
+never fold a card the reader already sees. Opening a thread marks its mail read
+before a cached copy's missing messages load, so arrivals are expanded whatever
+their read state. Mail that lands in it (its `new_email` notification reads the
+thread again) joins below, expanded, without collapsing the message being read,
+folding it into the hidden run or changing the hidden count. A reply sent from
+the thread joins the same way. A reply box open at the bottom stays on the
+message it answers, keeping its focus and text, and the new message gets its
+own Reply buttons. The messages that were unread when the thread opened stay
+expanded and keep the hidden run open. To check on a local stack, open a long
+thread, scroll into its newest message, and deliver a reply into it through the
+Gmail or Outlook emulator (`POST /_emulator/mailboxes/{email}/messages` with
+`in_reply_to`): the new card appears below and nothing above it moves. Deliver
+two more while on the list, then open the thread: the cards its cached copy
+first shows stay as they are, and the two new messages appear below them,
+expanded.
 
 For an isolated check without account data, open
 `/src/features/email-message/browser-test/motion.html` on the Vite server. It

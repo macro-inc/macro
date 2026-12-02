@@ -27,10 +27,9 @@ import { createThreadSnapshot } from './thread-snapshot';
 type FirstShown = {
   threadId: string;
   openedNewestId: string | undefined;
-  openedUnread: boolean;
   seen: readonly string[];
   unread: readonly string[];
-  newest: readonly string[];
+  expanded: readonly string[];
 };
 
 type NavigationTarget = {
@@ -66,8 +65,9 @@ export type EmailThreadState = {
     /** Unread now, or when the open thread first showed it. Opening the
      *  thread marks it read; what it showed expanded stays expanded. */
     shownUnread: (message: OpenTargetMessage) => boolean;
-    /** The thread's newest message when the open thread first showed it. */
-    shownNewest: (message: OpenTargetMessage) => boolean;
+    /** The thread's newest message when the open thread first showed it, or
+     *  mail that arrived after the thread opened. */
+    shownExpanded: (message: OpenTargetMessage) => boolean;
     targetMessageId: Accessor<string | undefined>;
     clearTargetMessage: () => void;
     focusedId: Accessor<string | undefined>;
@@ -163,10 +163,12 @@ export function createEmailThreadState(
     return thread ? selectThreadMessages(thread) : undefined;
   });
   // A message's default expansion is decided the first time the open thread
-  // shows it: expanded if it was the newest or unread then. Mail that lands
-  // later, the read mark on open, or mail read on another device then never
-  // fold a card the reader already sees, and the hidden run keeps the
-  // messages the thread opened with.
+  // shows it: expanded if it was the newest or unread then, or arrived after
+  // the thread opened. Opening a thread marks its mail read before a cached
+  // copy's missing messages load, so arrivals can't be told apart by their
+  // read state. Mail that lands later, the read mark, or mail read on another
+  // device then never fold a card the reader already sees, and the hidden run
+  // keeps the messages the thread opened with.
   const firstShown = createMemo<FirstShown | undefined>((previous) => {
     const thread = selected();
     if (!thread) return previous;
@@ -178,29 +180,23 @@ export function createEmailThreadState(
     if (same && fresh.length === 0) return previous;
     const newestId = thread.filtered.at(-1)?.db_id;
     const openedNewestId = (same && previous.openedNewestId) || newestId;
-    const openedUnread = same ? previous.openedUnread : !thread.is_read;
     const openedIndex = thread.filtered.findIndex(
       (message) => message.db_id === openedNewestId
     );
-    // Opening an unread thread marks it read, which can reach new mail before
-    // this view shows it: mail newer than what it opened with counts as unread.
-    const unreadWhenShown = (message: EmailMessage) =>
-      isUnreadMessage(message) ||
-      (openedUnread && thread.filtered.indexOf(message) > openedIndex);
+    const expandedWhenShown = (message: EmailMessage) =>
+      message.db_id === newestId ||
+      (openedIndex >= 0 && thread.filtered.indexOf(message) > openedIndex);
     return {
       threadId: thread.db_id,
       openedNewestId,
-      openedUnread,
       seen: [...seen, ...fresh.map((message) => message.db_id)],
       unread: [
         ...(same ? previous.unread : []),
-        ...fresh.filter(unreadWhenShown).map((message) => message.db_id),
+        ...fresh.filter(isUnreadMessage).map((message) => message.db_id),
       ],
-      newest: [
-        ...(same ? previous.newest : []),
-        ...(newestId && fresh.some((message) => message.db_id === newestId)
-          ? [newestId]
-          : []),
+      expanded: [
+        ...(same ? previous.expanded : []),
+        ...fresh.filter(expandedWhenShown).map((message) => message.db_id),
       ],
     };
   });
@@ -394,8 +390,8 @@ export function createEmailThreadState(
       shownUnread: (message) =>
         isUnreadMessage(message) ||
         (!!message.db_id && !!firstShown()?.unread.includes(message.db_id)),
-      shownNewest: (message) =>
-        !!message.db_id && !!firstShown()?.newest.includes(message.db_id),
+      shownExpanded: (message) =>
+        !!message.db_id && !!firstShown()?.expanded.includes(message.db_id),
       unfiltered: createMemo(() => selected()?.messages ?? []),
       // Google's CATEGORY_PERSONAL classification is inconsistent across
       // identical messages, so promote it per-sender across the thread

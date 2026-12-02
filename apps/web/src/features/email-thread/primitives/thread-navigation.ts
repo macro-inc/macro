@@ -482,7 +482,7 @@ export function createThreadNavigation(
       return false;
 
     return threadMessageIsExpanded({
-      shownNewest: context.messages.shownNewest(target.message),
+      shownExpanded: context.messages.shownExpanded(target.message),
       expansionOverride: context.messages.expandedBodyIds[messageId],
       isUnread: context.messages.shownUnread(target.message),
       hasDraft:

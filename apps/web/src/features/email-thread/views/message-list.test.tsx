@@ -112,18 +112,13 @@ it('keeps the cards the reader sees when new mail arrives in the open thread', (
   expect(shownCards()).toEqual(['a…', 'e…', 'f', 'g', 'sent', 'h']);
 });
 
-it('keeps an out-of-date cached copy in place and folds mail already read elsewhere', () => {
+it('keeps an out-of-date cached copy in place and opens the mail it was missing', () => {
   const setSnapshot = renderList(thread(READ));
-  // The network answer brings three messages read on another device.
+  // The network answer brings three messages that opening the thread has
+  // already marked read.
   setSnapshot(thread([...READ, message('g'), message('h'), message('i')]));
-  expect(shownCards()).toEqual(['a…', 'e…', 'f', 'g…', 'h…', 'i']);
+  expect(shownCards()).toEqual(['a…', 'e…', 'f', 'g', 'h', 'i']);
   expect(screen.getByText('Show 3 hidden messages')).toBeTruthy();
-});
-
-it('keeps new mail open when opening the thread marked it read before it loaded', () => {
-  const setSnapshot = renderList(thread(READ, { is_read: false }));
-  setSnapshot(thread([...READ, message('g'), message('h')]));
-  expect(shownCards()).toEqual(['a…', 'e…', 'f', 'g', 'h']);
 });
 
 it('folds the thread again after Mark unread and then Mark read', () => {

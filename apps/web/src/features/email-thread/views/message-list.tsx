@@ -191,7 +191,7 @@ export function MessageList(props: MessageListProps) {
                 const messageId = message().db_id;
                 if (!messageId) return false;
                 return threadMessageIsExpanded({
-                  shownNewest: context.messages.shownNewest(message()),
+                  shownExpanded: context.messages.shownExpanded(message()),
                   expansionOverride:
                     context.messages.expandedBodyIds[messageId],
                   isUnread: context.messages.shownUnread(message()),
