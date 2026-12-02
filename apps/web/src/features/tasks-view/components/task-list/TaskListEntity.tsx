@@ -23,6 +23,7 @@ import {
 } from '@entity/composed/list-entity/shared';
 import type { EntityRowConfig } from '@entity/extractors-notification';
 import { EntityReferenceProperties } from '@entity/extractors-property/entity-reference-properties';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import { enqueueDocumentWakeup, isWakeableDocument } from '@queries/preview';
 import {
   getStreamState,
@@ -46,6 +47,7 @@ import { TaskGridLayout } from './TaskGridLayout';
 type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
   entity: TaskEntityWithProperties;
   calendar: Accessor<DateBucketBoundaries>;
+  statusCategories?: TaskStatusCategories;
   rowId?: string;
   showUnrollNotifications?: boolean;
   /** Show the Project column (Projects enabled). */
@@ -117,6 +119,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
   const layoutProps = () => ({
     entity: props.entity,
     calendar: props.calendar,
+    statusCategories: props.statusCategories,
     checked: props.checked,
     hideCheckbox: props.hideCheckbox,
     onChecked: props.onChecked,

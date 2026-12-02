@@ -1937,9 +1937,15 @@ Canceled. Status group headers, property pills, filters, and pickers use the sam
 `TaskStatusIcon` renderer. Task @mention pills and @mention menu rows use the
 same live status and update when a task changes. Pills show status only in their
 leading icon; the trailing badges carry priority and the first assignee.
-Lightweight previews fall back to the task completion flag until status
-properties arrive; missing or unknown status without completion stays empty.
-Navigation and creation keep the custom generic checked-square task icon.
+Lightweight previews fall back to the task completion flag only before a Status
+selection arrives. An unrecognized selected status shows a question glyph and
+`Unavailable status`; it never borrows a stale completion flag. A retained hidden
+selection keeps its category glyph and adds `(Hidden)` to its status label.
+Completed categories count as finished; Canceled is closed but does not count as
+completed progress. Navigation and creation keep the generic checked-square task icon.
+List due dates stop showing overdue warnings for either closed category. Linked
+tasks on pull requests use the same categories when ordering open work and
+choosing the pull request's priority.
 
 The backend-free browser fixture exercises the real row icon, document
 mention, and mention menu row, including completing and reopening without a reload:

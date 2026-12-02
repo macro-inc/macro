@@ -3,12 +3,15 @@ import {
   type EntityData,
   getTaskReferencedEntityIds,
   isTaskEntity,
+  type TaskEntityWithProperties,
 } from '@entity';
 import {
   getTaskPriorityOptionId,
   isTaskClosed,
 } from '@entity/utils/task-properties';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { useSystemTaskStatusCategories } from '@property/hooks/useSystemTaskStatusCategories';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import { agentSessionPullRequestKeys } from '@queries/agent-session/keys';
 import type { SoupEntityRef } from '@queries/soup/graphql/entity-input';
 import { fetchGraphqlSoupEntities } from '@queries/soup/graphql/fetch-page';
@@ -97,14 +100,17 @@ async function fetchSoupEntitiesById(
   });
 }
 
-const toLinkTask = (entity: EntityData): PrLinkTask | undefined => {
+const toLinkTask = (
+  entity: EntityData,
+  categories?: TaskStatusCategories
+): PrLinkTask | undefined => {
   if (!isTaskEntity(entity)) return undefined;
   const optionId = getTaskPriorityOptionId(entity);
   return {
     id: entity.id,
     name: entity.name,
     priority: (optionId && PRIORITY_BY_OPTION_ID[optionId]) || 'none',
-    closed: isTaskClosed(entity),
+    closed: isTaskClosed(entity, categories),
     companyIds: getTaskReferencedEntityIds(
       entity,
       SYSTEM_PROPERTY_IDS.COMPANIES
@@ -121,13 +127,22 @@ export type PrLinksPage = {
   companies: Map<string, PrLinkCompany>;
 };
 
+type PrLinksSnapshot = {
+  entries: {
+    target: PrLinksTarget;
+    sessions: PrLinkSession[];
+    tasks: TaskEntityWithProperties[];
+  }[];
+  companies: Map<string, PrLinkCompany>;
+};
+
 /**
  * Agent sessions, tasks, channels, and customers linked to up to 100 pull
  * requests, with each pull request's priority.
  */
 export async function fetchPrLinks(
   pullRequests: readonly PrLinksTarget[]
-): Promise<PrLinksPage> {
+): Promise<PrLinksSnapshot> {
   const [sessionsResponse, tasksResponse] = await Promise.all([
     throwOnErr(() =>
       agentHarnessServiceClient.sessionsForPullRequests(
@@ -185,8 +200,7 @@ export async function fetchPrLinks(
   ]);
   const tasks = new Map(
     taskEntities.flatMap((entity) => {
-      const task = toLinkTask(entity);
-      return task ? [[task.id, task] as const] : [];
+      return isTaskEntity(entity) ? [[entity.id, entity] as const] : [];
     })
   );
   const harnesses = new Map(
@@ -197,25 +211,26 @@ export async function fetchPrLinks(
     )
   );
 
-  const links = new Map(
-    pullRequests.map((pullRequest) => [
-      pullRequest.url,
-      buildPrLinks({
-        sessions: (sessionsByUrl.get(pullRequest.url) ?? []).map((session) => ({
-          ...session,
-          harness: harnesses.get(session.id),
-        })),
-        tasks: taskIdsFor(pullRequest).flatMap((id) => tasks.get(id) ?? []),
-        labels: pullRequest.labels,
-        description: pullRequest.description,
-        headBranch: pullRequest.headBranch,
-        authorLogin: pullRequest.authorLogin,
-      }),
-    ])
-  );
+  const entries = pullRequests.map((target) => ({
+    target,
+    sessions: (sessionsByUrl.get(target.url) ?? []).map((session) => ({
+      ...session,
+      harness: harnesses.get(session.id),
+    })),
+    tasks: taskIdsFor(target).flatMap((id) => tasks.get(id) ?? []),
+  }));
 
   const companyIds = [
-    ...new Set([...links.values()].flatMap((link) => link.companyIds)),
+    ...new Set(
+      entries.flatMap(({ tasks, sessions }) => [
+        ...tasks.flatMap((task) =>
+          getTaskReferencedEntityIds(task, SYSTEM_PROPERTY_IDS.COMPANIES)
+        ),
+        ...sessions.flatMap((session) =>
+          session.parent?.type === 'crm_company' ? [session.parent.id] : []
+        ),
+      ])
+    ),
   ];
   const companies = new Map(
     (await fetchSoupEntitiesById('COMPANY', companyIds)).map((entity) => [
@@ -223,11 +238,28 @@ export async function fetchPrLinks(
       { id: entity.id, name: entity.name },
     ])
   );
-  // Customers the viewer cannot see are not shown.
-  for (const link of links.values())
-    link.companyIds = link.companyIds.filter((id) => companies.has(id));
+  return { entries, companies };
+}
 
-  return { links, companies };
+/** Recompute category-dependent ordering and priority without refetching linked entities. */
+export function projectPrLinksPage(
+  snapshot: PrLinksSnapshot,
+  categories?: TaskStatusCategories
+): PrLinksPage {
+  const links = new Map(
+    snapshot.entries.map(({ target, sessions, tasks }) => {
+      const link = buildPrLinks({
+        ...target,
+        sessions,
+        tasks: tasks.flatMap((task) => toLinkTask(task, categories) ?? []),
+      });
+      link.companyIds = link.companyIds.filter((id) =>
+        snapshot.companies.has(id)
+      );
+      return [target.url, link] as const;
+    })
+  );
+  return { links, companies: snapshot.companies };
 }
 
 const chunk = <T>(items: readonly T[], size: number): T[][] =>
@@ -253,6 +285,7 @@ export function usePrLinksQuery(
   pullRequests: Accessor<readonly PrLinksTarget[]>
 ) {
   const chunks = createMemo(() => chunk(pullRequests(), LINKS_CHUNK_SIZE));
+  const statusCategories = useSystemTaskStatusCategories();
   const queries = useQueries(() => ({
     queries: chunks().map((pullRequests) => prLinksQueryOptions(pullRequests)),
   }));
@@ -262,8 +295,9 @@ export function usePrLinksQuery(
     const companies = new Map<string, PrLinkCompany>();
     for (const query of queries) {
       if (!query.isSuccess) continue;
-      for (const [url, link] of query.data.links) links.set(url, link);
-      for (const [id, company] of query.data.companies)
+      const projected = projectPrLinksPage(query.data, statusCategories());
+      for (const [url, link] of projected.links) links.set(url, link);
+      for (const [id, company] of projected.companies)
         companies.set(id, company);
     }
     return { links, companies };

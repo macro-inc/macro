@@ -64,6 +64,59 @@ describe('board query projection', () => {
     });
   });
 
+  it('keeps unresolved status assignments separate from No status', () => {
+    const unknownStatus = '00000000-0000-0000-0000-000000000099';
+    const columns = taskBoardColumns(
+      [
+        createSoupEntityRow(
+          boardEntity('unresolved', [
+            boardProperty(SYSTEM_PROPERTY_IDS.STATUS, {
+              type: 'SelectOption',
+              value: [unknownStatus],
+            }),
+          ])
+        ),
+        createSoupEntityRow(boardEntity('unset')),
+      ],
+      'status',
+      true
+    );
+
+    expect(columns.find((column) => column.id === unknownStatus)).toMatchObject(
+      {
+        label: 'Unavailable status',
+        tasks: [{ id: 'unresolved', statusId: unknownStatus }],
+      }
+    );
+    expect(columns.find((column) => column.id === '')).toMatchObject({
+      label: 'No status',
+      tasks: [{ id: 'unset' }],
+    });
+  });
+
+  it('keeps an unresolved exact status filter from widening the board', () => {
+    const id = 'retained-status';
+    const columns = taskBoardColumns(
+      [
+        createSoupGroupHeaderRow({ id, label: 'Retained', count: 1 }),
+        createSoupEntityRow(boardEntity('retained'), { groupId: id }),
+        createSoupEntityRow(boardEntity('unfiltered')),
+      ],
+      'status',
+      false
+    );
+    expect(
+      filterTaskBoardColumns(columns, 'status', { status: [id] }).map(
+        (column) => column.id
+      )
+    ).toEqual([id]);
+    expect(
+      filterTaskBoardColumns(columns, 'status', {
+        status: ['unavailable-selection'],
+      })
+    ).toEqual([]);
+  });
+
   it('places the undated column first even when grouped rows arrive later', () => {
     const columns = taskBoardColumns(
       [

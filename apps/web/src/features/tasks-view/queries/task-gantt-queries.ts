@@ -6,7 +6,9 @@ import {
   soupPropertyToProperty,
 } from '@entity/extractors-property/property-helpers';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import { selectablePropertyOptions } from '@property/utils/select-options';
 import { rescheduledStartDue } from '@property/utils/start-due';
+import { taskStatusCategories } from '@property/utils/task-status';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
@@ -39,10 +41,23 @@ export function createTaskGanttQueries(options: {
     }
     return result;
   });
-  const definitions = useListPropertiesQuery(
-    () => ({ scope: 'system', includeOptions: true }),
-    () => !!grouping()
-  );
+  const definitions = useListPropertiesQuery(() => ({
+    scope: 'system',
+    includeOptions: true,
+  }));
+  const statusOptions = createMemo(() => {
+    const status = definitions.isSuccess
+      ? definitions.data?.find(
+          (item) =>
+            ('definition' in item ? item.definition.id : item.id) ===
+            SYSTEM_PROPERTY_IDS.STATUS
+        )
+      : undefined;
+    return status && 'property_options' in status
+      ? status.property_options
+      : [];
+  });
+  const categories = createMemo(() => taskStatusCategories(statusOptions()));
   const groupProperty = createMemo(() => {
     const group = grouping();
     if (!group || !definitions.isSuccess) return;
@@ -91,7 +106,7 @@ export function createTaskGanttQueries(options: {
       !destinations().includes(move.toGroup)
     )
       return;
-    const boardTask = toBoardTask(task);
+    const boardTask = toBoardTask(task, undefined, categories());
     const boardMove = {
       id: move.id,
       fromLane: move.fromGroup,
@@ -108,7 +123,10 @@ export function createTaskGanttQueries(options: {
       (group === 'status' || group === 'priority') &&
       !(
         (!move.toGroup && group === 'priority') ||
-        property.options?.some((option) => option.id === move.toGroup)
+        selectablePropertyOptions({
+          propertyDefinitionId: property.id,
+          options: property.options,
+        }).some((option) => option.id === move.toGroup)
       )
     )
       return;
@@ -123,6 +141,8 @@ export function createTaskGanttQueries(options: {
   };
 
   return {
+    statusOptions,
+    statusCategories: categories,
     canDrag,
     canReschedule,
     /** Saves the dates a timeline bar was dropped at, the ends that moved only. */

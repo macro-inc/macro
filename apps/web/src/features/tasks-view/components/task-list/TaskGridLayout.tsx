@@ -36,6 +36,7 @@ import { EntityRowTags } from '@property/tags';
 import type { Property, PropertyApiValues } from '@property/types';
 import { isDateProperty } from '@property/utils';
 import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
@@ -94,6 +95,7 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   compact?: boolean;
   calendar: Accessor<DateBucketBoundaries>;
   referencePropertyIds?: readonly string[];
+  statusCategories?: TaskStatusCategories;
 };
 
 export function TaskGridLayout(props: TaskGridLayoutProps) {
@@ -173,7 +175,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
     const due = propertyMap().get(TASK_DUE_DATE_COLUMN.defId);
     const urgency = taskDueDateUrgency(
       getTaskDueDate(props.entity),
-      isTaskClosed(props.entity),
+      isTaskClosed(props.entity, props.statusCategories),
       props.calendar(),
       startDateEnabled() && due && isDateProperty(due) && due.hasTime
         ? { now: Date.now() }

@@ -84,6 +84,7 @@ export function TaskBoardView(props: {
     scope,
     columns: props.data.columns,
     task: props.data.task,
+    statusCategory: (id) => props.data.statusCategory?.(id),
     actions: props.data.actions,
     compareTasks: props.data.compareTasks,
     prepareMove: deadlineMove.prepare,

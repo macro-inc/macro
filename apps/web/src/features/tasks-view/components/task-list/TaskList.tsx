@@ -30,7 +30,7 @@ import EmptyStateTasksGraphic from '@design/empty-state-tasks.svg';
 import {
   type EntityData,
   EntitySelectionToolbar,
-  getTaskStatusOptionId,
+  isTaskCompleted,
   ListLayoutProvider,
   type TaskEntityWithProperties,
 } from '@entity';
@@ -39,6 +39,7 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
+import { useSystemTaskStatusCategories } from '@property/hooks/useSystemTaskStatusCategories';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { Button, EmptyStatePanel } from '@ui';
@@ -241,11 +242,12 @@ export function TaskList(props: TaskListProps) {
     return tasks;
   });
   const saveProperties = useBulkSaveEntityPropertiesMutation();
+  const statusCategories = useSystemTaskStatusCategories();
   const canCompleteTask = (taskId: string) => {
     const task = tasksById().get(taskId);
     if (!task || saveProperties.isPending) return false;
     return (
-      getTaskStatusOptionId(task) !== PROPERTY_OPTION_IDS.STATUS.COMPLETED &&
+      !isTaskCompleted(task, statusCategories()) &&
       getStatusProperty(task) !== undefined
     );
   };
@@ -657,6 +659,7 @@ export function TaskList(props: TaskListProps) {
                                 }
                                 showProject={showTaskProject()}
                                 calendar={calendar}
+                                statusCategories={statusCategories()}
                                 rowId={entityRow().id}
                                 entity={entityRow().entity}
                                 highlighted={list.focus.isFocused(

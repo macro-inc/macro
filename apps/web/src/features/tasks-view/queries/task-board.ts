@@ -7,12 +7,14 @@ import {
   getTaskReferencedEntityIds,
   getTaskStatusOptionId,
   isTaskClosed,
+  isTaskCompleted,
   TASK_PRIORITY_OPTIONS,
   TASK_STATUS_OPTIONS,
 } from '@entity/utils/task-properties';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { PropertyApiValues } from '@property/types';
 import type { DateField } from '@property/utils/start-due';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import {
   moveTaskAssignees,
   type TaskBoardColumn,
@@ -49,15 +51,15 @@ export function taskBoardPropertyId(grouping: TaskBoardGrouping): string {
 
 export function toBoardTask(
   task: TaskEntityWithProperties,
-  calendar?: DateBucketBoundaries
+  calendar?: DateBucketBoundaries,
+  categories?: TaskStatusCategories
 ): TaskBoardTask {
   return {
     id: task.id,
     name: task.name,
     dueDate: getTaskDueDate(task),
-    closed: isTaskClosed(task),
-    subtypeCompleted:
-      task.subType?.type === 'task' && task.subType.is_completed,
+    closed: isTaskClosed(task, categories),
+    subtypeCompleted: isTaskCompleted(task, categories),
     deadline: calendar
       ? taskDueDateBucket(getTaskDueDate(task), calendar)
       : undefined,
@@ -90,7 +92,7 @@ function allowedBoardColumns(
     const option = getTaskFacetOption(facetId, id, EMPTY_TASK_FACET_CONTEXT);
 
     if (!option) {
-      return [];
+      return grouping === 'status' ? [id] : [];
     }
 
     if (grouping === 'assignee') {
@@ -126,7 +128,8 @@ export function taskBoardColumns(
   rows: readonly TasksDataSourceItem[],
   grouping: TaskBoardGrouping,
   searching: boolean,
-  calendar?: DateBucketBoundaries
+  calendar?: DateBucketBoundaries,
+  categories?: TaskStatusCategories
 ): TaskBoardColumn[] {
   const columns = new Map<
     string,
@@ -209,14 +212,16 @@ export function taskBoardColumns(
       continue;
     }
 
-    const task = toBoardTask(row.entity, calendar);
+    const task = toBoardTask(row.entity, calendar, categories);
     const keys =
       searching || row.groupId === undefined
         ? taskBoardGroupKeys(task, grouping)
         : [row.groupId];
 
     for (const key of keys) {
-      const column = addColumn(key, key || 'Not set');
+      const label =
+        grouping === 'status' && key ? 'Unavailable status' : key || 'Not set';
+      const column = addColumn(key, label);
 
       const ids = seen.get(key) ?? new Set<string>();
       seen.set(key, ids);

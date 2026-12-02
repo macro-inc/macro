@@ -8,6 +8,10 @@ import type { TaskEntityWithProperties } from '@entity/types/entity';
 import { Telemetry } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property, PropertyApiValues } from '@property/types';
+import {
+  builtinTaskStatusCategory,
+  taskStatusCategories,
+} from '@property/utils/task-status';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
@@ -86,6 +90,12 @@ export function createTaskBoardQueries(options: {
     );
   });
 
+  const categories = createMemo(() =>
+    taskStatusCategories(
+      properties().get(SYSTEM_PROPERTY_IDS.STATUS)?.options ?? []
+    )
+  );
+
   const ranks = createMemo(() => {
     const values = [...entities().values()];
     const ordered = options.searching()
@@ -103,7 +113,8 @@ export function createTaskBoardQueries(options: {
       options.rows(),
       options.grouping(),
       options.searching(),
-      options.calendar?.()
+      options.calendar?.(),
+      categories()
     )
   );
   const rawColumns = createMemo(() =>
@@ -325,6 +336,8 @@ export function createTaskBoardQueries(options: {
 
   return {
     actions,
+    statusCategory: (id: string) =>
+      categories().get(id) ?? builtinTaskStatusCategory(id),
     columns,
     compareTasks: (left: TaskBoardTask, right: TaskBoardTask) => {
       return (
@@ -335,7 +348,9 @@ export function createTaskBoardQueries(options: {
     task: (id: string) => {
       const entity = entities().get(id);
 
-      return entity ? toBoardTask(entity, options.calendar?.()) : undefined;
+      return entity
+        ? toBoardTask(entity, options.calendar?.(), categories())
+        : undefined;
     },
     entity: (id: string) => entities().get(id),
     property,

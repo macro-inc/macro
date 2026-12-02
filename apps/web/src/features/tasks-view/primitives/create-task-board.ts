@@ -1,10 +1,15 @@
 import {
+  builtinTaskStatusCategory,
+  isClosedCategory,
+  isCompletedCategory,
+} from '@property/utils/task-status';
+import {
   type Accessor,
   createEffect,
   createMemo,
   createSignal,
 } from 'solid-js';
-import type { TaskBoardActions } from '../context/task-board';
+import type { TaskBoardActions, TaskBoardData } from '../context/task-board';
 import {
   isTaskBoardMove,
   type TaskBoardColumn,
@@ -29,6 +34,7 @@ export function createTaskBoard(options: {
   scope: Accessor<string>;
   columns: Accessor<readonly TaskBoardColumn[]>;
   task(id: string): TaskBoardTask | undefined;
+  statusCategory?: TaskBoardData['statusCategory'];
   actions: TaskBoardActions;
   compareTasks?: (left: TaskBoardTask, right: TaskBoardTask) => number;
   /** Resolve a restricted date picker before changing placement or writing. */
@@ -140,8 +146,14 @@ export function createTaskBoard(options: {
         !options.actions.canMoveTo(grouping, resolved.toLane)
       )
         return false;
+      const category =
+        options.statusCategory?.(resolved.toLane) ??
+        builtinTaskStatusCategory(resolved.toLane);
       placement = {
-        task: movedTask(task, grouping, resolved),
+        task: movedTask(task, grouping, resolved, {
+          closed: isClosedCategory(category),
+          completed: isCompletedCategory(category),
+        }),
         previousGroupKeys: taskBoardGroupKeys(task, grouping),
         grouping,
         scope,

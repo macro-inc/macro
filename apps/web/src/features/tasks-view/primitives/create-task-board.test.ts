@@ -1,3 +1,4 @@
+import { PROPERTY_OPTION_IDS } from '@property/identifiers';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
@@ -66,6 +67,52 @@ afterEach(() => {
   }
   disposers.length = 0;
 });
+
+it.each([
+  [PROPERTY_OPTION_IDS.STATUS.NOT_STARTED, false, false],
+  [PROPERTY_OPTION_IDS.STATUS.CANCELED, true, false],
+  [PROPERTY_OPTION_IDS.STATUS.COMPLETED, true, true],
+])(
+  'projects category semantics when moving to %s',
+  async (statusId, closed, completed) => {
+    const board = createRoot((dispose) => {
+      disposers.push(dispose);
+      return createTaskBoard({
+        grouping: () => 'status',
+        scope: () => 'status',
+        columns: () => [
+          {
+            id: 'todo',
+            label: 'Todo',
+            tasks: [task],
+            hasMore: false,
+            loadingMore: false,
+          },
+          {
+            id: statusId,
+            label: 'Destination',
+            tasks: [],
+            hasMore: false,
+            loadingMore: false,
+          },
+        ],
+        task: () => ({ ...task, closed: true, subtypeCompleted: true }),
+        actions: {
+          canEditTask: () => true,
+          canMoveTo: () => true,
+          save: async () => {},
+        },
+      });
+    });
+    expect(
+      await board.move({ id: task.id, fromLane: 'todo', toLane: statusId })
+    ).toBe(true);
+    expect(board.columns()[1].tasks[0]).toMatchObject({
+      closed,
+      subtypeCompleted: completed,
+    });
+  }
+);
 
 it('blocks concurrent moves and restores the previous placement after a failed second move', async () => {
   const { board, save } = setup();

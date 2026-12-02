@@ -11,13 +11,16 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { getTaskStatusOptionId, type TaskEntityWithProperties } from '@entity';
+import {
+  getTaskStatusOptionId,
+  isTaskClosed,
+  type TaskEntityWithProperties,
+} from '@entity';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
-import { PROPERTY_OPTION_IDS } from '@property/identifiers';
 import type { Accessor, JSX } from 'solid-js';
 import { TASK_SORT_DEFINITIONS } from './constants';
 import {
@@ -82,15 +85,8 @@ export function TasksGantt(props: { ref?: (element: HTMLDivElement) => void }) {
     label: JSX.Element
   ) => {
     const list = toSingleEntityActionListState(task);
-    const deadlineWarning = () => {
-      const entity = task();
-      const status = getTaskStatusOptionId(entity);
-      return (
-        !(entity.subType?.type === 'task' && entity.subType.is_completed) &&
-        status !== PROPERTY_OPTION_IDS.STATUS.COMPLETED &&
-        status !== PROPERTY_OPTION_IDS.STATUS.CANCELED
-      );
-    };
+    const deadlineWarning = () =>
+      !isTaskClosed(task(), queries.statusCategories());
     return (
       <SoupEntityContextMenu
         as="div"
@@ -116,6 +112,12 @@ export function TasksGantt(props: { ref?: (element: HTMLDivElement) => void }) {
         >
           <PropertyValueIcon
             optionId={getTaskStatusOptionId(task()) ?? ''}
+            statusMetadata={
+              queries
+                .statusOptions()
+                .find((option) => option.id === getTaskStatusOptionId(task()))
+                ?.status_metadata ?? undefined
+            }
             class="size-3.5 shrink-0"
           />
           <Gantt.BarTitle>{task().name}</Gantt.BarTitle>

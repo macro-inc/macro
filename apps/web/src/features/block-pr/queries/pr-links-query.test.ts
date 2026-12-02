@@ -1,12 +1,28 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import type { TaskStatusCategories } from '@property/utils/task-status';
+import { agentSessionPullRequestKeys } from '@queries/agent-session/keys';
 import { buildGraphqlEntitiesSoupInput } from '@queries/soup/graphql/entity-input';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { ok } from 'neverthrow';
+import { createComponent, createRoot, createSignal } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fetchPrLinks } from './pr-links-query';
+import {
+  fetchPrLinks,
+  projectPrLinksPage,
+  usePrLinksQuery,
+} from './pr-links-query';
 
 const soup = vi.hoisted(() => ({
   requests: [] as { variables: { input: unknown }; options: unknown }[],
   rows: [] as { id: string }[],
+  taskIds: [] as string[][],
+}));
+
+const catalog = vi.hoisted(() => ({
+  read: undefined as (() => TaskStatusCategories) | undefined,
+}));
+vi.mock('@property/hooks/useSystemTaskStatusCategories', () => ({
+  useSystemTaskStatusCategories: () => () => catalog.read?.() ?? new Map(),
 }));
 
 // The transport answers with the rows a request names; mapping runs for real.
@@ -67,7 +83,7 @@ vi.mock('@service-storage/client', async (importOriginal) => {
         ok({
           pullRequests: args.githubKeys.map((githubKey, n) => ({
             githubKey,
-            taskIds: [TASK(n)],
+            taskIds: soup.taskIds[n] ?? [TASK(n)],
           })),
         }),
     },
@@ -201,12 +217,16 @@ const pullRequest = (n: number) => ({
 beforeEach(() => {
   soup.requests.length = 0;
   soup.rows = [];
+  soup.taskIds = [];
+  catalog.read = undefined;
 });
 
 it('reads tasks, opening sessions and companies by id, once per kind', async () => {
   soup.rows = [task(0), task(1), session(0), session(1), company(0)];
 
-  const page = await fetchPrLinks([pullRequest(0), pullRequest(1)]);
+  const page = projectPrLinksPage(
+    await fetchPrLinks([pullRequest(0), pullRequest(1)])
+  );
 
   expect(soup.requests.map((request) => request.variables.input)).toEqual([
     buildGraphqlEntitiesSoupInput([
@@ -244,6 +264,127 @@ it('reads tasks, opening sessions and companies by id, once per kind', async () 
   expect(page.links.get(pullRequest(1).url)?.companyIds).toEqual([]);
 });
 
+it('reprojects retained task statuses without refetching links or exposing hidden companies', async () => {
+  const finished = task(0);
+  const active = task(1);
+  const unknown = task(2);
+  finished.properties.push(
+    property(
+      SYSTEM_PROPERTY_IDS.STATUS,
+      {
+        __typename: 'GraphqlSelectOptionPropertyValue',
+        optionIds: ['custom-finished'],
+      },
+      'SELECT_STRING'
+    )
+  );
+  active.properties.push(
+    property(
+      SYSTEM_PROPERTY_IDS.STATUS,
+      {
+        __typename: 'GraphqlSelectOptionPropertyValue',
+        optionIds: ['custom-active'],
+      },
+      'SELECT_STRING'
+    )
+  );
+  active.properties[0] = property(
+    SYSTEM_PROPERTY_IDS.PRIORITY,
+    {
+      __typename: 'GraphqlSelectOptionPropertyValue',
+      optionIds: [PROPERTY_OPTION_IDS.PRIORITY.LOW],
+    },
+    'SELECT_STRING'
+  );
+  unknown.properties.push(
+    property(
+      SYSTEM_PROPERTY_IDS.STATUS,
+      {
+        __typename: 'GraphqlSelectOptionPropertyValue',
+        optionIds: ['unavailable'],
+      },
+      'SELECT_STRING'
+    )
+  );
+  unknown.subType.isCompleted = true;
+  soup.rows = [finished, active, unknown, company(0)];
+  soup.taskIds = [[TASK(0), TASK(1)], [TASK(2)]];
+  const snapshot = await fetchPrLinks([pullRequest(0), pullRequest(1)]);
+  const reads = soup.requests.length;
+  const unresolved = projectPrLinksPage(snapshot, new Map());
+  expect(unresolved.links.get(pullRequest(0).url)?.priority.id).toBe('high');
+
+  const categorized = projectPrLinksPage(
+    snapshot,
+    new Map([
+      ['custom-finished', 'completed'],
+      ['custom-active', 'started'],
+    ])
+  );
+  const link = categorized.links.get(pullRequest(0).url);
+  expect(link?.tasks.map(({ id, closed }) => ({ id, closed }))).toEqual([
+    { id: TASK(1), closed: false },
+    { id: TASK(0), closed: true },
+  ]);
+  expect(link?.priority.id).toBe('low');
+  expect(link?.companyIds).toEqual([COMPANY(0)]);
+  expect(categorized.links.get(pullRequest(1).url)?.tasks[0].closed).toBe(
+    false
+  );
+
+  const changed = projectPrLinksPage(
+    snapshot,
+    new Map([
+      ['custom-finished', 'started'],
+      ['custom-active', 'canceled'],
+    ])
+  );
+  expect(changed.links.get(pullRequest(0).url)?.priority.id).toBe('high');
+  expect(changed.links.get(pullRequest(0).url)?.tasks[0].id).toBe(TASK(0));
+  expect(link?.tasks[1].closed).toBe(true);
+  expect(
+    projectPrLinksPage(snapshot, new Map())
+      .links.get(pullRequest(0).url)
+      ?.tasks.every((task) => !task.closed)
+  ).toBe(true);
+  expect(soup.requests).toHaveLength(reads);
+
+  createRoot((dispose) => {
+    const client = new QueryClient();
+    const targets = [pullRequest(0), pullRequest(1)];
+    client.setQueryData(
+      agentSessionPullRequestKeys.linksForPullRequests(
+        targets.map((target) => target.url)
+      ).queryKey,
+      snapshot
+    );
+    const [categories, setCategories] = createSignal<TaskStatusCategories>(
+      new Map()
+    );
+    catalog.read = categories;
+    let query: ReturnType<typeof usePrLinksQuery> | undefined;
+    createComponent(QueryClientProvider, {
+      client,
+      get children() {
+        query = usePrLinksQuery(() => targets);
+        return null;
+      },
+    });
+    expect(query?.linksFor(targets[0].url)?.priority.id).toBe('high');
+    setCategories(
+      new Map([
+        ['custom-finished', 'completed'],
+        ['custom-active', 'started'],
+      ])
+    );
+    expect(query?.linksFor(targets[0].url)?.priority.id).toBe('low');
+    setCategories(new Map());
+    expect(query?.linksFor(targets[0].url)?.priority.id).toBe('high');
+    expect(soup.requests).toHaveLength(reads);
+    dispose();
+    client.clear();
+  });
+});
 it('sends no Soup request for a kind with no ids', async () => {
   vi.doMock('@service-agent-harness/client', () => ({
     agentHarnessServiceClient: {
