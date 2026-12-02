@@ -1,5 +1,8 @@
 import { t } from '@app/lib/i18n';
-import type { RoutineSubRoutine } from '@service-scheduled-action/generated/schemas';
+import type {
+  RoutineSubRoutine,
+  StepProblem,
+} from '@service-scheduled-action/generated/schemas';
 import { createMemo, For, Show } from 'solid-js';
 import type { StepDraft } from '../core/routine-steps';
 import type { RoutineTriggerDraft } from '../core/routine-triggers';
@@ -56,6 +59,8 @@ export function RoutineSteps(
   props: RoutineStepsProps & {
     /** The sub-routines its program defines, as stored. */
     subRoutines?: RoutineSubRoutine[];
+    /** Drafting's type-checker problems on sub-routines' steps. */
+    subRoutineProblems?: StepProblem[];
     onSubRoutinesChange?(subRoutines: RoutineSubRoutine[]): void;
   }
 ) {
@@ -68,13 +73,25 @@ export function RoutineSteps(
       {(found) => (
         <SubRoutineDefinition
           definition={found()}
+          problems={(props.subRoutineProblems ?? []).filter(
+            (item) => item.sub_routine === definition.id
+          )}
           slots={props.slots}
           defaultTarget={props.defaultTarget}
-          onChange={(next) =>
+          onPatch={(patch) => {
+            // By id, onto the definition as it is now: an icon picked after
+            // a rename keeps the new name.
+            const current = definitions().find(
+              (item) => item.id === definition.id
+            );
+            if (!current) return;
             props.onSubRoutinesChange?.(
-              withSubRoutine(definitions(), definition.id, next)
-            )
-          }
+              withSubRoutine(definitions(), definition.id, {
+                ...current,
+                ...patch,
+              })
+            );
+          }}
         />
       )}
     </Show>

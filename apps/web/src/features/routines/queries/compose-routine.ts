@@ -140,6 +140,10 @@ export function draftFromRoutine(
       ? { ...step, problems }
       : step;
   });
+  // Shown on each sub-routine's own steps, by definition id and index.
+  const subRoutineProblems = routine.problems.filter(
+    (item) => item.sub_routine && item.problems.length
+  );
   const base = {
     ...createEmptyDraft(defaultModel),
     created: routine.created,
@@ -153,6 +157,7 @@ export function draftFromRoutine(
     ...(routine.subRoutines?.length
       ? { subRoutines: routine.subRoutines }
       : {}),
+    ...(subRoutineProblems.length ? { subRoutineProblems } : {}),
   };
   const [only] = drafted;
   // A single agent step stays the simple form, edited like any agent routine;

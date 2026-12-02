@@ -2,7 +2,10 @@ import { useUserId } from '@core/context/user';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { openDialog } from '@ui/components/ImperativeDialog';
 import { ok } from 'neverthrow';
-import type { SubRoutineIconRequest } from './context/routine-slots';
+import type {
+  SubRoutineIconPicker,
+  SubRoutineIconRequest,
+} from './context/routine-slots';
 
 const AppearanceEditor = lazyNamed(
   () => import('../entity-appearance/views/appearance-editor'),
@@ -16,13 +19,13 @@ const AppearanceEditor = lazyNamed(
  */
 export function useChangeSubRoutineIcon(): (
   request: SubRoutineIconRequest
-) => void {
+) => SubRoutineIconPicker {
   const userId = useUserId();
   return (request) => {
     const actor = userId();
-    if (!actor) return;
+    if (!actor) return { close: () => {} };
     const rect = request.anchor?.getBoundingClientRect();
-    openDialog(AppearanceEditor, {
+    return openDialog(AppearanceEditor, {
       entity: {
         type: 'routine',
         id: `sub-routine:${request.name}`,

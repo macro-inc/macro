@@ -1,11 +1,26 @@
 import { t } from '@app/lib/i18n';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
-import type { RoutineSubRoutine } from '@service-scheduled-action/generated/schemas';
-import { Badge, cn, Tooltip } from '@ui';
-import { createSignal, For, type JSX, Show, untrack } from 'solid-js';
+import type {
+  RoutineSubRoutine,
+  StepProblem,
+} from '@service-scheduled-action/generated/schemas';
+import { Badge, Button, cn, Tooltip } from '@ui';
+import {
+  createSignal,
+  For,
+  type JSX,
+  onCleanup,
+  Show,
+  untrack,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import type { EntityAppearance } from '../../entity-appearance/core/appearance';
-import { stepsFromWire, stepsToWire } from '../core/routine-steps';
+import type { SubRoutineIconPicker } from '../context/routine-slots';
+import {
+  type StepDraft,
+  stepsFromWire,
+  stepsToWire,
+} from '../core/routine-steps';
 import type { RoutineTarget } from '../core/routine-target';
 import { describeCronExpression } from '../core/routine-triggers';
 import {
@@ -19,6 +34,19 @@ import {
   StepList,
   StepsProvider,
 } from './routine-steps';
+
+/** Its steps with the problems drafting found on each code step. */
+function withProblems(
+  steps: StepDraft[] | undefined,
+  problems: readonly StepProblem[]
+): StepDraft[] | undefined {
+  return steps?.map((step, index) => {
+    const found = problems.find((item) => item.index === index)?.problems;
+    return step.kind === 'code' && found?.length
+      ? { ...step, problems: found }
+      : step;
+  });
+}
 
 /** What starts it, in a pill: "Once · dynamic time". */
 function startLabel(start: SubRoutineStart): string {
@@ -98,18 +126,26 @@ function SubRoutineFrame(props: {
  */
 export function SubRoutineDefinition(props: {
   definition: RoutineSubRoutine;
-  onChange(definition: RoutineSubRoutine): void;
+  /** Drafting's type-checker problems on its steps, by index. */
+  problems?: StepProblem[];
+  /** Applies a change to this definition as it stands when the change lands. */
+  onPatch(patch: Partial<RoutineSubRoutine>): void;
   slots: RoutineStepSlots;
   defaultTarget: RoutineTarget;
 }) {
   // Read once: edits made here flow out, and a reload remounts the page.
-  const initial = untrack(() => stepsFromWire(props.definition.steps));
+  const initial = untrack(() =>
+    withProblems(stepsFromWire(props.definition.steps), props.problems ?? [])
+  );
   const [steps, setSteps] = createSignal(initial ?? []);
   const start = () => subRoutineStart(props.definition);
   const inputs = () => props.definition.inputs ?? [];
   const appearance = () =>
     props.definition.appearance as EntityAppearance | undefined;
   let tile: HTMLButtonElement | undefined;
+  // A picker left open would change a definition no longer on the page.
+  let picker: SubRoutineIconPicker | undefined;
+  onCleanup(() => picker?.close());
   const icon = () => (
     <RoutineIcon
       appearance={appearance()}
@@ -127,23 +163,24 @@ export function SubRoutineDefinition(props: {
             fallback={<IconTile>{icon()}</IconTile>}
           >
             {(change) => (
-              <button
+              <Button
                 ref={tile}
-                type="button"
+                variant="ghost"
+                size="icon-sm"
                 aria-label={t('subRoutines.changeIcon')}
-                class="flex size-6.5 shrink-0 items-center justify-center rounded-[7px] bg-ink/5 text-ink-muted outline-none not-touch:hover:bg-ink/10 focus-visible:ring-2 focus-visible:ring-edge-muted"
-                onClick={() =>
-                  change()({
+                tooltip={t('subRoutines.changeIcon')}
+                onClick={() => {
+                  picker?.close();
+                  picker = change()({
                     appearance: appearance() ?? null,
                     name: props.definition.name,
                     anchor: tile,
-                    onChange: (next) =>
-                      props.onChange({ ...props.definition, appearance: next }),
-                  })
-                }
+                    onChange: (next) => props.onPatch({ appearance: next }),
+                  });
+                }}
               >
                 {icon()}
-              </button>
+              </Button>
             )}
           </Show>
           <div class="min-w-0 max-w-full flex-1 basis-40">
@@ -152,7 +189,7 @@ export function SubRoutineDefinition(props: {
               placeholder={t('subRoutines.namePlaceholder')}
               ariaLabel={t('subRoutines.nameLabel')}
               class="text-sm font-medium"
-              onRename={(name) => props.onChange({ ...props.definition, name })}
+              onRename={(name) => props.onPatch({ name })}
             />
           </div>
           <StartPill
@@ -203,7 +240,7 @@ export function SubRoutineDefinition(props: {
             addable={false}
             onChange={(next) => {
               setSteps(next);
-              props.onChange({ ...props.definition, steps: stepsToWire(next) });
+              props.onPatch({ steps: stepsToWire(next) });
             }}
           />
         </StepsProvider>

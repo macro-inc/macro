@@ -644,9 +644,9 @@ describe('routines with steps', () => {
       task: { ...program.task, inputs },
     };
     const parsed = draftFromSchedule(spawned)!;
-    expect(isUnchangedUpdate(draftToUpdateBody(parsed, spawned)!, spawned)).toBe(
-      true
-    );
+    expect(
+      isUnchangedUpdate(draftToUpdateBody(parsed, spawned)!, spawned)
+    ).toBe(true);
     const edited = draftToUpdateBody(
       { ...parsed, steps: parsed.steps!.slice(0, 1) },
       spawned

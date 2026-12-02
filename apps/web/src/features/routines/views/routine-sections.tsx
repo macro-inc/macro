@@ -113,6 +113,7 @@ export function routineSections(props: {
                 slots={props.slots}
                 unusableItems={props.unusableItems?.()}
                 subRoutines={draft().subRoutines}
+                subRoutineProblems={draft().subRoutineProblems}
                 onSubRoutinesChange={(subRoutines) =>
                   props.onChange((current) => ({ ...current, subRoutines }))
                 }

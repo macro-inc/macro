@@ -1,6 +1,7 @@
 import type {
   RoutineStep,
   RoutineSubRoutine,
+  StepProblem,
 } from '@service-scheduled-action/generated/schemas';
 import {
   cleanup,
@@ -67,6 +68,7 @@ const nightly: RoutineSubRoutine = {
 function renderRoutine(options: {
   steps: RoutineStep[];
   subRoutines?: RoutineSubRoutine[];
+  subRoutineProblems?: StepProblem[];
 }) {
   const [steps, setSteps] = createSignal<StepDraft[]>(
     stepsFromWire(options.steps)!
@@ -80,6 +82,7 @@ function renderRoutine(options: {
       defaultTarget={{ kind: 'model', model: 'm' }}
       slots={slots}
       subRoutines={subRoutines()}
+      subRoutineProblems={options.subRoutineProblems}
       onSubRoutinesChange={setSubRoutines}
     />
   ));
@@ -175,6 +178,42 @@ describe('a routine’s sub-routines', () => {
         { type: 'agent', instructions: 'Nudge them once.' },
       ],
     });
+  });
+
+  it('shows drafting’s problems on the sub-routine step they belong to', () => {
+    renderRoutine({
+      steps: [spawnStep],
+      subRoutines: [checkReplies],
+      subRoutineProblems: [
+        { index: 0, sub_routine: 'check_replies', problems: ['TS2339 here'] },
+      ],
+    });
+    const check = definition('Check for replies');
+    expect(check.getByRole('alert').textContent).toContain('TS2339 here');
+  });
+
+  it('keeps a sub-routine’s last step and its one Ask AI step', () => {
+    const subRoutines = renderRoutine({
+      steps: [spawnStep],
+      subRoutines: [checkReplies],
+    });
+    const openStepMenu = (index: number) => {
+      const trigger = definition('Check for replies').getAllByRole('button', {
+        name: 'Step actions',
+        hidden: true,
+      })[index]!;
+      trigger.focus();
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+    };
+    const item = (name: string) =>
+      screen.getByRole('menuitem', { name, hidden: true });
+    openStepMenu(1);
+    expect(item('Duplicate').getAttribute('aria-disabled')).toBe('true');
+    fireEvent.keyDown(item('Delete step'), { key: 'Enter' });
+    expect(subRoutines()?.[0]?.steps).toHaveLength(1);
+
+    openStepMenu(0);
+    expect(item('Delete step').getAttribute('aria-disabled')).toBe('true');
   });
 
   it('reads a routine a step creates inline, to read only', () => {

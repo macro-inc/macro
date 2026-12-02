@@ -24,6 +24,16 @@ const draftFields = {
     )
     .max(32)
     .optional(),
+  subRoutineProblems: z
+    .array(
+      z.object({
+        index: z.number(),
+        problems: z.array(z.string()),
+        sub_routine: z.string().optional(),
+      })
+    )
+    .max(64)
+    .optional(),
   name: z.string(),
   prompt: z.string(),
   frequency: z.enum(['week', 'month', 'once']),

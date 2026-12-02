@@ -25,6 +25,7 @@ import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
 import type {
   StepAuthor,
+  SubRoutineIconPicker,
   SubRoutineIconRequest,
 } from '../context/routine-slots';
 import type { UnusableItem } from '../core/knobs';
@@ -54,7 +55,7 @@ export type RoutineStepSlots = {
   /** AI that adds and changes steps; without it, steps are added by hand. */
   createStepAuthor?(routine: Accessor<RoutineSoFar>): StepAuthor;
   /** Opens the icon picker for a sub-routine; without it its icon stays. */
-  changeSubRoutineIcon?(request: SubRoutineIconRequest): void;
+  changeSubRoutineIcon?(request: SubRoutineIconRequest): SubRoutineIconPicker;
 };
 
 type StepsContextValue = {
@@ -147,6 +148,10 @@ export function StepList(props: {
                     number={index() + 1}
                     first={index() === 0}
                     last={index() === props.steps.length - 1}
+                    // A sub-routine keeps at least one step: nothing adds one.
+                    removable={
+                      (props.addable ?? true) || props.steps.length > 1
+                    }
                     onChange={(next) => replace(id, next)}
                     onMove={(delta) => move(id, delta)}
                     onDuplicate={(copy) => {
@@ -215,6 +220,8 @@ type StepCardProps = {
   number: number;
   first: boolean;
   last: boolean;
+  /** Whether Delete step is offered. */
+  removable: boolean;
   onChange(step: StepDraft): void;
   onMove(delta: number): void;
   onDuplicate(copy: StepDraft): void;
@@ -425,7 +432,9 @@ function StepMenu(
             Move down
             <MenuShortcut>{ALT}↓</MenuShortcut>
           </Dropdown.Item>
+          {/* A routine runs at most one Ask AI step. */}
           <Dropdown.Item
+            disabled={props.step.kind === 'agent'}
             onSelect={() => props.onDuplicate(copyStep(props.step))}
           >
             <CopyIcon class="size-4" />
@@ -433,7 +442,11 @@ function StepMenu(
           </Dropdown.Item>
         </Dropdown.Group>
         <Dropdown.Group>
-          <Dropdown.Item class="text-failure-ink" onSelect={props.onRemove}>
+          <Dropdown.Item
+            class="text-failure-ink"
+            disabled={!props.removable}
+            onSelect={props.onRemove}
+          >
             <TrashIcon class="size-4" />
             Delete step
           </Dropdown.Item>

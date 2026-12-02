@@ -1365,9 +1365,15 @@ that opens the icon picker when routine appearance is on), its name (edited in
 place), a pill for what starts it (**Once · dynamic time**, **Once · N min
 later**, **Repeats · <schedule>**), **Started with** and the inputs each spawn
 gives it, then its own step cards, whose knobs, Ask AI instructions, order and
-**Show code** work as the routine's own, with no **Add step**. Definitions no
-step starts follow the steps under **Sub-routines no step starts yet**. Edits
-save with the routine. A step whose code still creates a routine inline with
+**Show code** work as the routine's own, with no **Add step**; its last step
+can't be deleted, and an Ask AI step can't be duplicated (here or in the
+routine). A step that starts a sibling with `macro.routines.spawn('<id>', ...)`
+places that definition too. Definitions no step starts follow the steps under
+**Sub-routines no step starts yet**. Edits save with the routine; removing the
+last definition sends `sub_routines: []`, and a spawned routine's `inputs` are
+sent back as stored. A drafted routine whose sub-routine code fails the type
+check shows the problems on that sub-routine's step and can't be saved until it
+is drafted again. A step whose code still creates a routine inline with
 `macro.routines.create({...})` shows that routine read-only under it (name,
 **Once** / **Repeats**, its prompt) with a note to ask AI to define it as a
 sub-routine.

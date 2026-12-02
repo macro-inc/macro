@@ -44,12 +44,10 @@ function codeSteps(
   return [
     ...own,
     ...definitions.flatMap((definition) =>
-      codeStepsOf(stepsFromWire(definition.steps) ?? []).map(
-        (step) => ({
-          title: `${definition.name} · ${step.title}`,
-          source: step.source,
-        })
-      )
+      codeStepsOf(stepsFromWire(definition.steps) ?? []).map((step) => ({
+        title: `${definition.name} · ${step.title}`,
+        source: step.source,
+      }))
     ),
   ];
 }
