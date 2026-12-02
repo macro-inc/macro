@@ -165,11 +165,41 @@ describe('activity pushes', () => {
     await revalidateActivityQueries(graphql.client, new Set(['doc-1']), [
       pushed('other', OTHER),
     ]);
-    // A write or an access change names entities but no events of the viewer.
-    await revalidateActivityQueries(graphql.client, new Set(['doc-1']));
     await settle();
     expect(reads(graphql, 'MyActivity')).toBe(1);
     expect(feed.data?.map((event) => event.id)).toEqual(['100', '99']);
+  });
+
+  it('reads the feed again for a change that names no events, such as lost access', async () => {
+    const { graphql, feed } = mountFeed('mine');
+    await settle();
+    const refresh = revalidateActivityQueries(
+      graphql.client,
+      new Set(['doc-1'])
+    );
+    await settle();
+    expect(reads(graphql, 'MyActivity')).toBe(2);
+    graphql.latest('MyActivity').resolve(feedPage([row('99')]));
+    await refresh;
+    expect(feed.data?.map((event) => event.id)).toEqual(['99']);
+  });
+
+  it('keeps pushed events on top when the read after them fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { graphql, feed } = mountFeed('mine');
+      await settle();
+      await revalidateActivityQueries(graphql.client, new Set(['doc-1']), [
+        pushed('101'),
+      ]);
+      const reconnect = revalidateActivityQueries(graphql.client, null);
+      await settle();
+      graphql.latest('MyActivity').fail('unavailable');
+      await reconnect;
+      expect(feed.data?.map((event) => event.id)).toEqual(['101', '100', '99']);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('keeps a pushed event once, after a full read includes it', async () => {
@@ -224,7 +254,6 @@ describe('activity pushes', () => {
       await revalidateActivityQueries(graphql.client, new Set(['doc-1']), [
         pushed('other', OTHER),
       ]);
-      await revalidateActivityQueries(graphql.client, new Set(['doc-1']));
       await vi.advanceTimersByTimeAsync(OVERVIEW_PUSH_THROTTLE_MS);
       expect(reads(graphql, 'MyActivityOverview')).toBe(1);
 
@@ -238,5 +267,24 @@ describe('activity pushes', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('reads the overview again at once for a change that names no events', async () => {
+    const graphql = createMockGraphql();
+    createRoot((dispose) => {
+      disposals.push(dispose);
+      createMyActivityOverviewQuery(
+        { graphql: () => graphql.client, currentUserId: () => VIEWER },
+        { enabled: () => true }
+      );
+    });
+    graphql.latest('MyActivityOverview').resolve(overviewPage());
+    const refresh = revalidateActivityQueries(
+      graphql.client,
+      new Set(['doc-1'])
+    );
+    expect(reads(graphql, 'MyActivityOverview')).toBe(2);
+    graphql.latest('MyActivityOverview').resolve(overviewPage());
+    await refresh;
   });
 });

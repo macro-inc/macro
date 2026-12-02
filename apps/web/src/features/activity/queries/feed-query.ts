@@ -60,7 +60,8 @@ function newestFirst(a: ActivityEvent, b: ActivityEvent) {
  * Pushes: the viewer's own feed shows each pushed event of theirs on top
  * without a read; the team feed, whose membership only the server knows,
  * reads again for pushes about someone else. Both read again in full for a
- * reconnect or an invalidation that names no events.
+ * reconnect or an invalidation that names no events (a write, an access
+ * change).
  */
 export function createMyActivityQuery(
   context: Pick<ActivityContext, 'graphql' | 'currentUserId'>,
@@ -91,7 +92,8 @@ export function createMyActivityQuery(
   const readAgain = async () => {
     if (!options.enabled()) return;
     const before = new Set(pushed().map(({ id }) => id));
-    await result.refetch({ requestPolicy: 'network-only' });
+    // A failed read keeps what is on top: it rejects before the filter.
+    await result.refetch({ requestPolicy: 'network-only', throwOnError: true });
     // The read has every event shown on top before it, or the server
     // dropped it; an event pushed during the read stays on top.
     setPushed((current) => current.filter(({ id }) => !before.has(id)));
@@ -109,14 +111,16 @@ export function createMyActivityQuery(
     entities: ActivityInvalidation,
     events: PushedActivityEvents | undefined
   ) => {
-    if (entities === null) return readAgain();
+    // A reconnect, or a change that names entities but no events (an access
+    // change can hide rows already shown), reads the server again.
+    if (entities === null || !events) return readAgain();
     const viewerId = context.currentUserId();
     if (options.scope === 'mine') {
       // Nothing but the viewer's own events enters their feed.
-      if (events) show(events.filter((event) => inOwnFeed(event, viewerId)));
+      show(events.filter((event) => inOwnFeed(event, viewerId)));
       return;
     }
-    if (!events || events.some((event) => event.subjectId !== viewerId))
+    if (events.some((event) => event.subjectId !== viewerId))
       return readAgain();
   };
   onCleanup(registerActivityRevalidator({ client, refresh }));

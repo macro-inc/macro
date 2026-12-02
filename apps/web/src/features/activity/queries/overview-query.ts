@@ -21,9 +21,9 @@ export const OVERVIEW_PUSH_THROTTLE_MS = 10_000;
 
 /**
  * The viewer's activity overview: day counts and top entities of their own
- * activity. Only the viewer's own pushed events change it, and a run of them
- * reads it again once; a reconnect or an invalidation naming no events reads
- * it again at once.
+ * activity. Of pushes, only the viewer's own events change it, and a run of
+ * them reads it again once; a reconnect or an invalidation naming no events
+ * (a write, an access change) reads it again at once.
  */
 export function createMyActivityOverviewQuery(
   context: Pick<ActivityContext, 'graphql' | 'currentUserId'>,
@@ -57,9 +57,9 @@ export function createMyActivityOverviewQuery(
     registerActivityRevalidator({
       client,
       refresh: (entities, events) => {
-        if (entities === null) return readAgain();
+        if (entities === null || !events) return readAgain();
         const viewerId = context.currentUserId();
-        if (events?.some((event) => event.subjectId === viewerId))
+        if (events.some((event) => event.subjectId === viewerId))
           readAgainSoon();
       },
     })
