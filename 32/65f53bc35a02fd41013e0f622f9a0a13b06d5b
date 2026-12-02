@@ -1,0 +1,45 @@
+apps/web/src/macrocn/families/calendar-navigation.tsx
+  s_36e3230dc64a3f::t_40f91872feacf1 1-96
+apps/web/src/macrocn/families/calendar-view.tsx
+  s_36e3230dc64a3f::t_40f91872feacf1 1-62
+apps/web/src/macrocn/families/calendar-workspace.tsx
+  s_36e3230dc64a3f::t_40f91872feacf1 1-40
+apps/web/src/macrocn/fixtures/calendar.ts
+  s_a63d7b7f6fb5f3::t_6c92bcfbd4f923 10,12,367-418
+apps/web/src/macrocn/stories/curated/calendar-view/workspace.story.tsx
+  s_36e3230dc64a3f::t_de11692ccdf5d1 1-355
+apps/web/src/macrocn/stories/curated/calendar/composer-phone.story.tsx
+  s_5765fc8bb40a85::t_2d4d898e4fafab 135-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3265f53bc35a02fd41013e0f622f9a0a13b06d5b",
+  "prompts": {},
+  "sessions": {
+    "s_36e3230dc64a3f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eac5f779-9f51-4607-87f5-d3ccd2d609de",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5765fc8bb40a85": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103fe21d-ae58-4638-8e3d-3a02cd5163ea",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_a63d7b7f6fb5f3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "76bf7da1-6863-4f5b-bb26-74498b1dc267",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

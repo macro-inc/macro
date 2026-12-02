@@ -1,0 +1,26 @@
+crates/agent_harness/src/domain/service.rs
+  s_95009923e76bdb::t_70aeaaa5a083c8 679-680
+crates/agent_api_keys/AGENTS.md
+  s_95009923e76bdb::t_d8bd8587806b79 45-49
+crates/agent_harness/src/domain/service/admission.rs
+  s_95009923e76bdb::t_1014513da939f7 187,191-206,210-218,223,346-348,350
+crates/agent_harness/src/domain/service/test/quota.rs
+  s_95009923e76bdb::t_70aeaaa5a083c8 30-52,842-844,846-854,862-879,886-897,899-946
+  s_95009923e76bdb::t_769679ed31d3eb 845,855-861,880-885,898
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6c82dcf835e2a8c659fb11ad5e3da382b1dd8e09",
+  "prompts": {},
+  "sessions": {
+    "s_95009923e76bdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6829df14-ccca-4331-ac4a-7487be79f327",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

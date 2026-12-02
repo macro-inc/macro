@@ -1,0 +1,19 @@
+apps/web/src/features/block-pr/queries/pr-links-query.test.ts
+  s_f4a6cab8ee6726::t_532e88bc446c9b 247-248,277
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e3666af2b0d46789eb415d11bf42adc60e542901",
+  "prompts": {},
+  "sessions": {
+    "s_f4a6cab8ee6726": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df84bf4e-4950-4aca-ba7b-b932895ce9f8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

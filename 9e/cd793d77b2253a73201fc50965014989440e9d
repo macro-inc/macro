@@ -1,0 +1,43 @@
+apps/web/src/features/dynamic-ui/browser-test/views.html
+  s_e87f320bdf3bbc::t_a73f483e9747d5 1-2
+apps/web/src/features/dynamic-ui/browser-test/views.tsx
+  s_e87f320bdf3bbc::t_a73f483e9747d5 1-3,6-37,43-109,111-116
+  s_e87f320bdf3bbc::t_d95ebc1a21ec79 5
+  s_e87f320bdf3bbc::t_7e44b027d951dd 4
+  s_e87f320bdf3bbc::t_1ee5c220bee19b 41-42
+  s_e87f320bdf3bbc::t_d8df91539df253 38-40,110
+apps/web/src/features/dynamic-ui/browser-test/README.md
+  s_e87f320bdf3bbc::t_95eaa3c8e11ce5 36-38
+  s_0d22bad3818b04::t_f424c397cd68ed 1-35,39-46
+apps/web/src/features/dynamic-ui/browser-test/views.browser.e2e.ts
+  s_e87f320bdf3bbc::t_d8df91539df253 77-102
+  s_e87f320bdf3bbc::t_57d5dced8f9f40 1-76,103-172
+apps/web/AGENTS.md
+  s_0d22bad3818b04::t_49e867da34ab21 391-398
+apps/web/src/features/dynamic-ui/browser-test/vite.config.ts
+  s_0d22bad3818b04::t_98ec739349f120 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9ecd793d77b2253a73201fc50965014989440e9d",
+  "prompts": {},
+  "sessions": {
+    "s_0d22bad3818b04": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e379f16-06e5-4b38-9411-a3163cf56fbd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e87f320bdf3bbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79ca911d-d631-4ce2-b3f1-6f1fe64d05fd",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
