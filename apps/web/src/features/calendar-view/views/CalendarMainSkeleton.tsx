@@ -4,10 +4,12 @@ import { CALENDAR_PERIODS } from '@app/features/calendar/core/periods';
 import { useCalendarSearchUiFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import type { CalendarPeriodView } from '@app/features/calendar/types';
 import {
-  calendarMonthLabel,
+  type CalendarTitleSize,
   calendarPeriodLabel,
+  calendarTitleLabel,
 } from '@app/features/calendar/utils/calendar-label';
 import { t } from '@app/lib/i18n';
+import { cn } from '@ui/utils/classname';
 import { For, type ParentProps, Show } from 'solid-js';
 import {
   MonthTitleWidth,
@@ -52,15 +54,21 @@ export function CalendarHeaderSkeleton(props: {
             class="@min-[840px]/split-header:hidden"
           />
           <h1 class="grid min-w-0 grid-cols-[minmax(0,max-content)] overflow-hidden">
-            <MonthTitleWidth
-              labels={monthTitlesOfYear(
-                props.month.getFullYear(),
-                calendarMonthLabel
-              )}
+            <TitleSkeleton
+              month={props.month}
+              size="full"
+              class="hidden @min-[400px]/split-header:grid"
             />
-            <span class="col-start-1 row-start-1 min-w-0 truncate px-2 text-xl font-semibold tabular-nums">
-              {calendarMonthLabel(props.month)}
-            </span>
+            <TitleSkeleton
+              month={props.month}
+              size="short"
+              class="hidden @min-[320px]/split-header:grid @min-[400px]/split-header:hidden"
+            />
+            <TitleSkeleton
+              month={props.month}
+              size="month"
+              class="grid @min-[320px]/split-header:hidden"
+            />
           </h1>
         </div>
         <div class="ml-auto flex shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1">
@@ -103,5 +111,32 @@ export function CalendarHeaderSkeleton(props: {
         </Show>
       </div>
     </ViewShell.TopBar>
+  );
+}
+
+/** The title in one of the header's sizes, as wide as the year's widest. */
+function TitleSkeleton(props: {
+  month: Date;
+  size: CalendarTitleSize;
+  class: string;
+}) {
+  const label = (date: Date) => calendarTitleLabel(date, props.size);
+  return (
+    <span
+      class={cn(
+        'col-start-1 row-start-1 min-w-0 grid-cols-[minmax(0,max-content)]',
+        props.class
+      )}
+    >
+      <MonthTitleWidth
+        labels={monthTitlesOfYear(props.month.getFullYear(), label)}
+      />
+      <span
+        data-title-label=""
+        class="col-start-1 row-start-1 min-w-0 truncate px-2 text-xl font-semibold tabular-nums"
+      >
+        {label(props.month)}
+      </span>
+    </span>
   );
 }

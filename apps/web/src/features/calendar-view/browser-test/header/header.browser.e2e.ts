@@ -59,9 +59,13 @@ function measure(setups: Setup[]): Promise<Measured[]> {
       const root = document.querySelector(`[data-fixture-pane="${pane}"]`);
       const bar = root?.querySelector<HTMLElement>('[data-view-shell-top-bar]');
       const wrap = bar?.querySelector<HTMLElement>('.flex-wrap');
-      const title = bar?.querySelector<HTMLElement>(
-        pane === 'header' ? 'h1 button span' : 'h1 > span:last-child'
-      );
+      const title =
+        pane === 'header'
+          ? bar?.querySelector<HTMLElement>('h1 button span')
+          : [
+              ...(bar?.querySelectorAll<HTMLElement>('[data-title-label]') ??
+                []),
+            ].find((label) => label.getClientRects().length > 0);
       if (!bar || !wrap || !title) throw new Error(`No ${pane} bar`);
       const box = bar.getBoundingClientRect();
       const row = wrap.getBoundingClientRect();
@@ -187,12 +191,14 @@ test('pages from January into the next year without moving the grid', async () =
   }
 });
 
-// Within 8px of where the header wraps, subpixel rounding decides, so those
-// widths are skipped. Below 760px the view menu shows the current view's name,
-// so each view is checked there.
+// The skeleton shows the header's title at every width: the full month and
+// year, then from 420px down "Sep 2026", and from 340px down "Sep". Within 8px
+// of where the header wraps, subpixel rounding decides the rows, so the row
+// count is skipped there. Below 760px the view menu shows the current view's
+// name, so each view is checked there.
 const SKELETON_PANES = CALENDAR_PERIODS.flatMap((view) =>
   (view === 'dayGridMonth'
-    ? [...widths(380, 1300, 4), 1599, 1855]
+    ? [...widths(300, 1300, 4), 339, 419, 1599, 1855]
     : widths(380, 860, 4)
   ).map((width) => ({ width, view }))
 );
@@ -207,6 +213,10 @@ test('the loading skeleton takes as many rows as the header', async () => {
         const near = measured
           .slice(Math.max(0, index - 2), index + 3)
           .filter((other) => other.view === view);
+        expect(
+          skeleton.title,
+          `${view} at ${width}px, sidebar ${sidebar}, search ${search}`
+        ).toBe(header.title);
         if (near.some((other) => other.header.rows !== header.rows)) return;
         expect(
           skeleton.rows,

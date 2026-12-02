@@ -49,3 +49,18 @@ export function calendarMonthLabel(date: Date): string {
     year: 'numeric',
   }).format(date);
 }
+
+/** How much of the month and year a calendar header's title has room for. */
+export type CalendarTitleSize = 'full' | 'short' | 'month';
+
+/** The desktop header's title: "September 2026", "Sep 2026" or "Sep". */
+export function calendarTitleLabel(
+  date: Date,
+  size: CalendarTitleSize
+): string {
+  if (size === 'full') return calendarMonthLabel(date);
+  return new Intl.DateTimeFormat(formatLocale(), {
+    month: 'short',
+    ...(size === 'short' ? { year: 'numeric' as const } : {}),
+  }).format(date);
+}

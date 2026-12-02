@@ -18,11 +18,12 @@ import { useCalendarHotkeys } from '@app/features/calendar/hooks/use-calendar-ho
 import { useCalendarSearchUiFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { createLocalToday } from '@app/features/calendar/primitives/create-local-today';
 import {
-  calendarMonthLabel,
+  type CalendarTitleSize,
   calendarPeriodLabel,
+  calendarTitleLabel,
 } from '@app/features/calendar/utils/calendar-label';
 import { CalendarSchedulingActions } from '@app/features/scheduling/calendar-actions';
-import { formatLocale, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
 import { beginInteraction } from '@app/observability/flow';
 import { calendarSearchRoute } from '@app/routes/routes';
@@ -200,13 +201,12 @@ export function Header(props: {
     ).toLowerCase();
   });
   const isNarrow = () => shell?.aside.isCollapsed() ?? true;
-  const formatTitle = (date: Date) => {
-    if (breakpoints.fullTitle()) return calendarMonthLabel(date);
-    return new Intl.DateTimeFormat(formatLocale(), {
-      month: 'short',
-      ...(breakpoints.titleWithYear() ? { year: 'numeric' as const } : {}),
-    }).format(date);
+  const titleSize = (): CalendarTitleSize => {
+    if (breakpoints.fullTitle()) return 'full';
+    if (breakpoints.titleWithYear()) return 'short';
+    return 'month';
   };
+  const formatTitle = (date: Date) => calendarTitleLabel(date, titleSize());
   const title = () => formatTitle(currentDate());
   const titleYear = createMemo(() => currentDate().getFullYear());
   const titleWidthLabels = createMemo(() =>
