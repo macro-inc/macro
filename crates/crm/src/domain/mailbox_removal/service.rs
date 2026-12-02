@@ -347,10 +347,7 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
             }
         }
         let scope = self.scope(access).await?;
-        let outcome = self
-            .repository
-            .restore(&scope, removal_id, records)
-            .await?;
+        let outcome = self.repository.restore(&scope, removal_id, records).await?;
         let span = tracing::Span::current();
         span.record("companies", outcome.restored_companies.len());
         span.record("contacts", outcome.restored_contacts.len());

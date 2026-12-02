@@ -308,7 +308,9 @@ async fn an_admin_stops_a_sharing_mailbox_first_and_tells_its_owner() {
 async fn a_member_without_crm_access_is_refused() {
     let (repo, _, service) = service(Some(mailbox(OTHER, false)));
     assert!(matches!(
-        service.preview(&receipt(OTHER, TeamRole::Member), id(7)).await,
+        service
+            .preview(&receipt(OTHER, TeamRole::Member), id(7))
+            .await,
         Err(RemovalError::Crm(CrmError::AccessDenied))
     ));
     assert!(repo.calls().is_empty());

@@ -18,8 +18,8 @@ use crate::domain::{
     email_rules::{EmailPolicyActorKind, EmailPolicyAuditAction},
     mailbox_removal::{
         QualifiedRecords, RecordRemoval, RecordRemovalDetail, RemovalCommand, RemovalCommitted,
-        RemovalError, RemovalScope, RemovedCompany, RemovedContact, RemovedRecord,
-        RestoreOutcome, SharedMailbox, TRASH_DAYS, TRASH_DETAIL_LIMIT, TRASH_LIST_LIMIT,
+        RemovalError, RemovalScope, RemovedCompany, RemovedContact, RemovedRecord, RestoreOutcome,
+        SharedMailbox, TRASH_DAYS, TRASH_DETAIL_LIMIT, TRASH_LIST_LIMIT,
         service::MailboxRemovalRepository,
     },
     model::CrmError,
@@ -263,11 +263,8 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(db)?;
         let chosen_companies: Vec<Uuid> = companies.iter().map(|c| c.id).collect();
-        let skipped_companies: Vec<Uuid> = companies
-            .iter()
-            .filter(|c| c.taken)
-            .map(|c| c.id)
-            .collect();
+        let skipped_companies: Vec<Uuid> =
+            companies.iter().filter(|c| c.taken).map(|c| c.id).collect();
         let excluded_domains = companies
             .iter()
             .filter(|c| !c.taken && c.excludes)
@@ -427,7 +424,11 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team_id, link_id = %link_id), err)]
-    async fn qualify(&self, team_id: Uuid, link_id: Uuid) -> Result<QualifiedRecords, RemovalError> {
+    async fn qualify(
+        &self,
+        team_id: Uuid,
+        link_id: Uuid,
+    ) -> Result<QualifiedRecords, RemovalError> {
         let mut tx = self.pool.begin().await.map_err(db)?;
         sqlx::query!("SET LOCAL statement_timeout = '60s'")
             .execute(&mut *tx)
@@ -830,7 +831,9 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         }
         tx.commit().await.map_err(db)?;
         Ok(RestoreOutcome {
-            skipped_companies: count(i64::try_from(plan.skipped_companies.len()).unwrap_or(i64::MAX)),
+            skipped_companies: count(
+                i64::try_from(plan.skipped_companies.len()).unwrap_or(i64::MAX),
+            ),
             skipped_contacts: count(i64::try_from(plan.skipped_contacts.len()).unwrap_or(i64::MAX)),
             restored_companies: plan.companies,
             restored_contacts: plan.contacts,

@@ -113,7 +113,10 @@ async fn existing(pool: &PgPool, ids: &[Uuid]) -> i64 {
     .unwrap()
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
 async fn qualifies_what_only_the_mailbox_added_and_nobody_worked_on(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool);
     let found = repo.qualify(TEAM, SAM_MAILBOX).await.unwrap();
@@ -123,10 +126,11 @@ async fn qualifies_what_only_the_mailbox_added_and_nobody_worked_on(pool: PgPool
     assert!(repo.qualify(TEAM, KIM_MAILBOX).await.unwrap().is_empty());
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
-async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_were(
-    pool: PgPool,
-) {
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_were(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let before = records(&pool).await;
     let removed = repo
@@ -155,7 +159,11 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
     let trash = repo.removals(TEAM, Some(SAM)).await.unwrap();
     assert_eq!(trash.len(), 1);
     assert_eq!(
-        (trash[0].companies, trash[0].contacts, trash[0].removed_by.as_str()),
+        (
+            trash[0].companies,
+            trash[0].contacts,
+            trash[0].removed_by.as_str()
+        ),
         (2, 8, SAM)
     );
     assert_eq!(trash[0].mailbox, "sam@removal.example");
@@ -213,10 +221,11 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
     assert!(repo.removals(TEAM, None).await.unwrap().is_empty());
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
-async fn a_restore_brings_a_company_with_its_people_and_a_person_with_their_company(
-    pool: PgPool,
-) {
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_restore_brings_a_company_with_its_people_and_a_person_with_their_company(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let removal_id = repo
         .remove(
@@ -239,7 +248,10 @@ async fn a_restore_brings_a_company_with_its_people_and_a_person_with_their_comp
         .unwrap();
     assert_eq!(alpha.restored_companies, [company(1)]);
     assert_eq!(alpha.restored_contacts, [person(1, 1), person(1, 2)]);
-    assert_eq!((alpha.remaining_companies, alpha.remaining_contacts), (1, 6));
+    assert_eq!(
+        (alpha.remaining_companies, alpha.remaining_contacts),
+        (1, 6)
+    );
 
     let beta = repo
         .restore(
@@ -256,7 +268,10 @@ async fn a_restore_brings_a_company_with_its_people_and_a_person_with_their_comp
     assert_eq!((trash[0].companies, trash[0].contacts), (0, 4));
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
 async fn a_restore_leaves_out_what_the_crm_holds_again(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let removal_id = repo
@@ -342,7 +357,10 @@ async fn a_restore_leaves_out_what_the_crm_holds_again(pool: PgPool) {
     assert!(alpha.hidden && !alpha.email_sync);
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
 async fn a_removal_refuses_a_changed_set_and_replays_a_repeated_request(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let stale = command(&repo, SAM_MAILBOX).await;
@@ -392,7 +410,10 @@ async fn a_removal_refuses_a_changed_set_and_replays_a_repeated_request(pool: Pg
     ));
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
 async fn only_the_owner_once_stopped_or_an_admin_removes_and_restores(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let request = command(&repo, SAM_MAILBOX).await;
@@ -456,7 +477,10 @@ async fn only_the_owner_once_stopped_or_an_admin_removes_and_restores(pool: PgPo
     ));
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
 async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     sqlx::query!(
@@ -511,7 +535,10 @@ async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
 async fn the_trash_deletes_a_removal_for_good_once_its_time_is_over(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let removal_id = repo
@@ -553,7 +580,10 @@ async fn the_trash_deletes_a_removal_for_good_once_its_time_is_over(pool: PgPool
     ));
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
 async fn a_renamed_person_is_kept(pool: PgPool) {
     use crate::domain::companies_repo::CompaniesRepository as _;
     let repo = CompaniesRepositoryImpl::new(pool);

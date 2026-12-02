@@ -64,9 +64,7 @@ impl<Removals, Eas, Auth> FromRef<RemovalRouterState<Removals, Eas, Auth>>
 }
 
 /// Mount at `/crm`.
-pub fn router<Removals, Eas, Auth, S>(
-    state: RemovalRouterState<Removals, Eas, Auth>,
-) -> Router<S>
+pub fn router<Removals, Eas, Auth, S>(state: RemovalRouterState<Removals, Eas, Auth>) -> Router<S>
 where
     Removals: MailboxRemovals,
     Eas: EntityAccessService,
