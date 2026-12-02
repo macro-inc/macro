@@ -546,14 +546,16 @@ where
 
 /// Logs a failed proxy call in the current span.
 ///
-/// Unlike `#[instrument(err)]`, whose level is fixed, this keeps a closed
-/// session at INFO: ending a session revokes its egress, and the session's MCP
-/// clients still make a last reconnect or `DELETE` after it closes. Every other
-/// refusal or failure stays at ERROR.
-fn log_proxy_error(error: &EgressError) {
-    match error {
-        EgressError::SessionClosed => tracing::info!(error = %error),
-        _ => tracing::error!(error = %error),
+/// A refusal ([`EgressError::is_refusal`]) is INFO with a message and no
+/// `error` field: an event carrying `error` and no message marks the span as
+/// an error whatever its level, and refusals such as a closed session's last
+/// reconnect are answers, not faults. A failure is an ERROR, which marks the
+/// span.
+pub(crate) fn log_proxy_error(error: &EgressError) {
+    if error.is_refusal() {
+        tracing::info!(reason = %error, "egress refused the request");
+    } else {
+        tracing::error!(error = %error);
     }
 }
 

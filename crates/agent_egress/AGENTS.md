@@ -130,6 +130,13 @@ scope, `dry_run` for a routine's dry run).
   results. A new upstream session's handshake is its own
   `connected_app.mcp_connect` child, and a `tools/call`'s pacing is its
   `mcp.call_budget` child (`wait_ms`, `attempts`, `rate_limited`).
+- The sandbox proxy's routes never mark a refusal as an error. A closed
+  session, a missing token, an unknown server or a disallowed method
+  (`EgressError::is_refusal`) is logged at `info` and leaves its spans unset,
+  so error spans and error logs stay about faults (upstream, internal, an
+  unreachable repository). Log a new refusal through `log_proxy_error`, and
+  never put `err` on a route's `#[tracing::instrument]`: an event carrying
+  the error marks the span at any level.
 
 ## Gotchas
 
