@@ -13,6 +13,12 @@ use crate::domain::ports::{DatabasesRepo, DatabasesService};
 /// later attempt through; how many attempts there were is the sequence's
 /// value.
 async fn deadlock_first_delete_of(pool: &PgPool, table: &str) {
+    deadlock_first(pool, "DELETE", table).await;
+}
+
+/// Abort the first `event` (`DELETE`, `INSERT`) on `table` as a deadlock
+/// victim, counting attempts in the `delete_attempts` sequence.
+async fn deadlock_first(pool: &PgPool, event: &str, table: &str) {
     sqlx::raw_sql(&format!(
         r#"
         CREATE SEQUENCE delete_attempts;
@@ -21,10 +27,10 @@ async fn deadlock_first_delete_of(pool: &PgPool, table: &str) {
             IF nextval('delete_attempts') = 1 THEN
                 RAISE EXCEPTION 'chosen as a deadlock victim' USING ERRCODE = '40P01';
             END IF;
-            RETURN OLD;
+            RETURN COALESCE(NEW, OLD);
         END;
         $$;
-        CREATE TRIGGER deadlock_once BEFORE DELETE ON {table}
+        CREATE TRIGGER deadlock_once BEFORE {event} ON {table}
             FOR EACH ROW EXECUTE FUNCTION deadlock_once();
         "#
     ))
@@ -108,4 +114,64 @@ async fn a_database_delete_chosen_as_a_deadlock_victim_is_retried(pool: PgPool) 
     .await
     .unwrap();
     assert_eq!(storage, 0);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_table_delete_whose_option_write_is_chosen_as_a_deadlock_victim_is_retried(pool: PgPool) {
+    let guests = guests(&pool).await;
+    let service = service(&pool);
+    let spare = TableId::from_uuid(Uuid::now_v7());
+    service
+        .apply_ops(
+            edit(guests.database_id),
+            viewer(),
+            OpBatch::from(vec![DatabaseOp::Table {
+                table: spare,
+                change: TableChange::Create {
+                    name: "Spare".to_string(),
+                },
+            }]),
+        )
+        .await
+        .unwrap();
+    // The properties side's first option write is the victim: its error
+    // reaches the store wrapped by the properties adapter.
+    deadlock_first(&pool, "INSERT", "property_options").await;
+    let maybe = models_databases::OptionId::new();
+
+    service
+        .apply_ops(
+            edit(guests.database_id),
+            viewer(),
+            OpBatch::from(vec![
+                DatabaseOp::Table {
+                    table: spare,
+                    change: TableChange::Delete,
+                },
+                DatabaseOp::Column {
+                    table: guests.table_id,
+                    column: guests.status,
+                    change: models_databases::ColumnChange::AddOptions {
+                        options: vec![models_databases::NewOption {
+                            id: maybe,
+                            label: "Maybe".into(),
+                        }],
+                    },
+                },
+            ]),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(attempts(&pool).await, 2);
+    let committed = sqlx::query!(
+        r#"SELECT (SELECT COUNT(*) FROM database_tables WHERE id = $1) AS "tables!",
+            (SELECT COUNT(*) FROM property_options WHERE id = $2) AS "options!""#,
+        spare.into_uuid(),
+        maybe.into_uuid(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((committed.tables, committed.options), (0, 1));
 }
