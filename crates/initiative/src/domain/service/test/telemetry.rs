@@ -41,6 +41,12 @@ impl InitiativeResources for CheckedTasks {
     fn purge(&self, _receipt: EntityAccessReceipt<EditAccessLevel>) -> ResourceFuture<'_, ()> {
         Box::pin(async { Ok(()) })
     }
+    fn audience(
+        &self,
+        _id: InitiativeId,
+    ) -> ResourceFuture<'_, Vec<macro_user_id::user_id::MacroUserIdStr<'static>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
     fn project_tasks(&self, _id: InitiativeId) -> ResourceFuture<'_, Vec<String>> {
         Box::pin(async { Ok(TASKS.map(String::from).to_vec()) })
     }

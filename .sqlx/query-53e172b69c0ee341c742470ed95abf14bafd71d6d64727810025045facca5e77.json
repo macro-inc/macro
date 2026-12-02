@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_mailbox_messages\n            SET attempts = attempts + 1,\n                retry_after = now() + make_interval(secs => LEAST($3, power(2, LEAST(attempts + 1, 12))))\n            WHERE provider_mailbox_id = $1 AND message_id = $2 AND relayed_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "53e172b69c0ee341c742470ed95abf14bafd71d6d64727810025045facca5e77"
+}

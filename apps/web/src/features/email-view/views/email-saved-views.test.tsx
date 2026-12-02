@@ -16,6 +16,7 @@ import { EmailSavedViewsSection } from './email-saved-views';
 const mocks = vi.hoisted(() => ({
   split: undefined as HTMLElement | undefined,
   focusAtStart: undefined as Element | null | undefined,
+  listError: undefined as unknown,
 }));
 
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
@@ -59,7 +60,7 @@ vi.mock('../email-view-context', () => ({
     savedViewsList: {
       items: () => [],
       loading: () => false,
-      error: () => undefined,
+      error: () => mocks.listError,
       refresh: async () => {},
       hasMore: () => false,
       loadingMore: () => false,
@@ -85,6 +86,7 @@ beforeEach(() => {
 afterEach(() => {
   setActiveScope('global');
   mocks.focusAtStart = undefined;
+  mocks.listError = undefined;
   vi.unstubAllGlobals();
 });
 
@@ -150,4 +152,17 @@ it('opens the Save view dialog from the split when Create view goes away', () =>
   expect(mocks.focusAtStart).toBe(mocks.split);
   press('j');
   expect(onMove).toHaveBeenCalledTimes(1);
+});
+
+// Offline, the list fails to load: that is not a claim there are no views,
+// so only Retry shows, not the empty card.
+it('shows only Retry, not the empty card, when the views fail to load', () => {
+  mocks.listError = new Error('offline');
+  render(() => <Harness onMove={() => {}} />);
+
+  expect(
+    screen.getByRole('button', { name: 'Retry loading views' })
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Create view' })).toBeNull();
+  expect(screen.queryByText('Your go-to views')).toBeNull();
 });

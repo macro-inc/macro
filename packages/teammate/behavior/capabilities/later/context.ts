@@ -2,9 +2,11 @@ import { mkdirSync, watch } from 'node:fs';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { source } from '@macro-inc/muppet/core/event';
 import { BootRecord } from '@macro-inc/muppet/utilities/boot';
+import { agentLedger, capHold } from '../../agent/budget.ts';
 import { readJson } from '../../context/disk.ts';
 import type { Base } from '../../context/index.ts';
 import { maintenanceSource } from '../../context/runtime-maintenance.ts';
+import { pool } from '../../events/handlers/later.ts';
 import type { Chat } from '../chat/macro.ts';
 import { answerOnce, type Receipts } from '../chat/receipts.ts';
 import type { Lock } from '../jobs/store.ts';
@@ -86,7 +88,9 @@ export const laterContext = (
     join,
     state,
     macro,
+    config,
   }: Pick<Base, 'clock' | 'trace' | 'disk' | 'join' | 'macro'> & {
+    readonly config: Pick<Base['config'], 'jobPool' | 'budget' | 'timeZone'>;
     readonly state: Pick<Base['state'], 'run' | 'jobs' | 'jobFiles'>;
   },
   chat: Pick<Chat, 'send' | 'reply'>,
@@ -110,6 +114,9 @@ export const laterContext = (
       (await (await macro()).tasks.create({ name, markdown })).id,
     setStatus: async (taskId, status) =>
       (await macro()).tasks.byId(taskId).setStatus(status),
+    setPriority: async (taskId, priority) =>
+      (await macro()).tasks.byId(taskId).setPriority(priority),
+    priority: async (taskId) => (await macro()).tasks.byId(taskId).priority(),
     comment: async (taskId, text) => {
       await (await macro()).tasks.byId(taskId).comment(text);
     },
@@ -125,7 +132,15 @@ export const laterContext = (
         tasks,
         /** What was done to each job's Macro task, so it follows the job once per change. */
         synced: new Map<string, Synced>(),
-        slot: { busy: false },
+        pool: pool(config.jobPool),
+        /** Why no new job may start: the day's spending cap. Running jobs go on. */
+        holds: () =>
+          capHold({
+            ledger: agentLedger({ disk, join, state }),
+            caps: config.budget,
+            clock,
+            timeZone: config.timeZone,
+          }),
         /** A boot whose start-up work hasn't all worked yet: the scan tries again. */
         startup,
         /** Each digest's last change as the runner saw it, to tell what changed. */
