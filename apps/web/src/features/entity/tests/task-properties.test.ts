@@ -188,15 +188,12 @@ describe('task property helpers', () => {
   });
 
   describe('getTaskStatusOptionId', () => {
-    it('returns first selected status option id', () => {
+    it('returns the single selected status option id', () => {
       const entity = createTask({
         properties: [
           createSoupProperty(SYSTEM_PROPERTY_IDS.STATUS, {
             type: 'SelectOption',
-            value: [
-              PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
-              PROPERTY_OPTION_IDS.STATUS.IN_REVIEW,
-            ],
+            value: [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS],
           }),
         ],
       });
@@ -209,6 +206,25 @@ describe('task property helpers', () => {
     it('returns undefined when status property is missing', () => {
       const entity = createTask();
       expect(getTaskStatusOptionId(entity)).toBeUndefined();
+    });
+
+    it('does not render the first status from an invalid multiple selection', () => {
+      const entity = createTask({
+        isCompleted: true,
+        properties: [
+          createSoupProperty(SYSTEM_PROPERTY_IDS.STATUS, {
+            type: 'SelectOption',
+            value: [
+              PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+              PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+            ],
+          }),
+        ],
+      });
+
+      expect(getTaskStatusOptionId(entity)).toBeUndefined();
+      expect(getTaskStatusCategory(entity)).toBeUndefined();
+      expect(isTaskCompleted(entity)).toBe(false);
     });
   });
 

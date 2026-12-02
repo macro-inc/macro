@@ -218,7 +218,11 @@ export const getTaskStatusOptionId = (
   }
 
   const value = statusProperty.value;
-  if (value.type !== 'SelectOption' || !isStringArray(value.value)) {
+  if (
+    value.type !== 'SelectOption' ||
+    !isStringArray(value.value) ||
+    value.value.length !== 1
+  ) {
     return undefined;
   }
 
