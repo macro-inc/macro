@@ -65,6 +65,11 @@ vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'current-user',
 }));
 
+// An agent's tag names its owner from the team, which this test doesn't load.
+vi.mock('@queries/team-agents/agent-owner', () => ({
+  useAgentOwnerId: () => () => undefined,
+}));
+
 vi.mock('@core/signal/profilePicture', () => ({
   useProfilePictureUrl: mocks.profilePictures,
 }));
