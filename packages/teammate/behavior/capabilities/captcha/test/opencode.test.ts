@@ -102,7 +102,6 @@ test.skipIf(!available)(
           disk: memoryDisk(),
           join,
           directory: '.jobs',
-          legacy: 'state/jobs',
           locks: 'run/jobs',
           lock: async () => ({ release: () => {} }),
         }),

@@ -28,7 +28,7 @@ export type State = StatePaths & {
   readonly log: (owner: string) => string;
   /** A file in the shared memory, e.g. `notes.md`. */
   readonly sharedFile: (name: string) => string;
-  /** The library's records about jobs (`state/jobs`): the wakes digest, and where jobs were before `.jobs/`. */
+  /** The library's records about jobs (`state/jobs`): the wakes digest. */
   readonly jobs: string;
   /** The jobs, one file each: `.jobs/` at the top of the repository. */
   readonly jobFiles: string;

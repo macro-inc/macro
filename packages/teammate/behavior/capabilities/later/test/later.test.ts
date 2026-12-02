@@ -88,7 +88,6 @@ const area = (
     disk,
     join,
     directory: '.jobs',
-    legacy: 'state/jobs',
     locks: 'run/jobs',
     lock: freeLock,
   });
@@ -707,13 +706,11 @@ test('what a wake is shown says where each job stands, in line', async () => {
   });
   await context.work.start({ task: 't', label: 'b' });
   await context.disk.write('.jobs/broken.md', '---\nid: [\n---\n');
-  await context.disk.write('state/jobs/old.json', '{}');
   expect(await context.work.inFlight()).toBe(
     [
       '- j1 "a" (for channel dm1): queued, 1st in line; no update yet',
       '- j2 "b" (nobody waiting): queued, 2nd in line; no update yet',
       "- job file .jobs/broken.md can't be read, so it isn't run: the header isn't YAML: YAML Parse error: Unexpected token. Fix the file so it is a job again.",
-      "- 1 job(s) still in state/jobs/ wait for brain migration 01 and aren't run: old",
     ].join('\n')
   );
 });

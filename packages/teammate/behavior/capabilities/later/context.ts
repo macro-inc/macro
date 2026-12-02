@@ -72,7 +72,6 @@ export const laterContext = (
     disk,
     join,
     directory: state.jobFiles,
-    legacy: state.jobs,
     locks: state.run(locksOwner),
     lock,
   });

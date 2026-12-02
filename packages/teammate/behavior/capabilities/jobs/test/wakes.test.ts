@@ -71,7 +71,6 @@ describe('wakes.ended', () => {
       disk,
       join,
       directory: '.jobs',
-      legacy: 'state/jobs',
       locks: 'run/jobs',
       lock: freeLock,
     });

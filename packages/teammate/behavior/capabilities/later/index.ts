@@ -184,7 +184,7 @@ export const later = ({
       return { id: jobId, ack: result };
     }),
   inFlight: async () => {
-    const { digests, invalid, unmigrated } = await jobs.list();
+    const { digests, invalid } = await jobs.list();
     return [
       statusText(digests, clock.now()),
       // Someone's record: shown with why, never run, never overwritten.
@@ -192,11 +192,6 @@ export const later = ({
         ({ id, error }) =>
           `- job file .jobs/${id}.md can't be read, so it isn't run: ${error}. Fix the file so it is a job again.`
       ),
-      ...(unmigrated.length === 0
-        ? []
-        : [
-            `- ${unmigrated.length} job(s) still in state/jobs/ wait for brain migration 01 and aren't run: ${unmigrated.join(', ')}`,
-          ]),
     ].join('\n');
   },
 });

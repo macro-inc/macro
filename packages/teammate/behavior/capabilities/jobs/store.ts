@@ -16,8 +16,6 @@ import { fromFile, toFile } from './file.ts';
 export type Lock = (file: string, waitMs: number) => Promise<Held | undefined>;
 
 const extension = '.md';
-/** What jobs were before `.jobs/`: `state/jobs/<id>.json`, which brain migration 01 moves. */
-const legacyExtension = '.json';
 const lockExtension = '.lock';
 /** How long a change waits for a job's lock before giving up. */
 export const lockWaitMs = 30_000;
@@ -29,8 +27,6 @@ export type Listing = {
   readonly digests: readonly Digest[];
   /** Files that aren't jobs this version can read. */
   readonly invalid: readonly Invalid[];
-  /** Jobs still in the old place, waiting for brain migration 01: never read. */
-  readonly unmigrated: readonly string[];
 };
 
 export type JobStore = ReturnType<typeof jobStore>;
@@ -39,7 +35,6 @@ export const jobStore = ({
   disk,
   join,
   directory,
-  legacy,
   locks,
   lock,
 }: {
@@ -47,8 +42,6 @@ export const jobStore = ({
   readonly join: (...parts: readonly string[]) => string;
   /** Where the jobs are: `.jobs/`, committed. */
   readonly directory: string;
-  /** Where they were before (`state/jobs/`), to say which wait for migration. */
-  readonly legacy: string;
   /** Where their locks are: never committed. */
   readonly locks: string;
   readonly lock: Lock;
@@ -83,7 +76,7 @@ export const jobStore = ({
 
   return {
     read,
-    /** Every job, the files that hold none (and why), and the jobs still waiting for migration. */
+    /** Every job, and the files that hold none (and why). */
     list: async (): Promise<Listing> => {
       const loaded = await Promise.all(
         (await ids(directory, extension)).map(async (id) => ({
@@ -98,7 +91,6 @@ export const jobStore = ({
         invalid: loaded.flatMap(({ id, loaded }) =>
           loaded.kind === 'invalid' ? [{ id, error: loaded.error }] : []
         ),
-        unmigrated: await ids(legacy, legacyExtension),
       };
     },
     /**
