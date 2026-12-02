@@ -18,6 +18,14 @@ apps/web/src/features/calendar-view/components/Header.tsx
         "model": "claude-opus-5-5"
       },
       "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_494881ec275d78": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "071c9269-3369-4d19-87b1-5876f5dcb62a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
     }
   }
 }
