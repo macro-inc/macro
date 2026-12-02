@@ -5,11 +5,32 @@ import type { StepDraft } from './routine-steps';
 const SPAWN_REFERENCE =
   /\bsubRoutines\s*(?:\??\.\s*([A-Za-z_$][\w$]*)|\[\s*(['"`])([^'"`]+)\2\s*\])/g;
 
-/** The definitions a code step's source names, each once, in order. */
+/** Where a sub-routine's step spawns a sibling: `macro.routines.spawn('<id>'`. */
+const SPAWN_CALL =
+  /\bmacro\s*\.\s*routines\s*\.\s*spawn\s*\(\s*(['"`])([A-Za-z_][\w]*)\1/g;
+
+/**
+ * The definitions a code step's source names, each once, in order: through
+ * `subRoutines.<id>` or `macro.routines.spawn('<id>', ...)`, never in a
+ * comment or inside a string.
+ */
 export function spawnedIds(source: string): string[] {
+  const code = withoutComments(source);
+  const bare = withoutStrings(code);
+  const found = [
+    ...[...code.matchAll(SPAWN_REFERENCE)].map((match) => ({
+      at: match.index,
+      id: match[1] ?? match[3],
+    })),
+    ...[...code.matchAll(SPAWN_CALL)].map((match) => ({
+      at: match.index,
+      id: match[2],
+    })),
+  ].sort((a, b) => a.at - b.at);
   const ids: string[] = [];
-  for (const found of withoutComments(source).matchAll(SPAWN_REFERENCE)) {
-    const id = found[1] ?? found[3];
+  for (const { at, id } of found) {
+    // Blanked here means the name sits inside a string.
+    if (bare[at] === ' ') continue;
     if (id && !ids.includes(id)) ids.push(id);
   }
   return ids;
@@ -117,6 +138,62 @@ function withoutComments(source: string): string {
 }
 
 /**
+ * The source (comments already blanked) with what is inside each string
+ * blanked to spaces, its quotes kept, so offsets stay where they were.
+ */
+function withoutStrings(source: string): string {
+  let out = '';
+  let quote: string | undefined;
+  for (let at = 0; at < source.length; at++) {
+    const char = source[at];
+    if (!quote) {
+      if (char === '"' || char === "'" || char === '`') quote = char;
+      out += char;
+      continue;
+    }
+    if (char === quote) {
+      quote = undefined;
+      out += char;
+      continue;
+    }
+    out += char === '\n' ? '\n' : ' ';
+    if (char === '\\' && at + 1 < source.length) {
+      at++;
+      out += source[at] === '\n' ? '\n' : ' ';
+    }
+  }
+  return out;
+}
+
+/**
+ * An object literal (from `{` to `}`) with everything nested inside it (in
+ * an inner object, array or call) blanked to spaces, strings at its own
+ * level kept, so only its own fields can be read.
+ */
+function ownFields(literal: string): string {
+  let out = '';
+  let depth = 0;
+  let quote: string | undefined;
+  for (let at = 0; at < literal.length; at++) {
+    const char = literal[at];
+    const own = depth <= 1;
+    if (quote) {
+      out += own ? char : ' ';
+      if (char === '\\' && at + 1 < literal.length) {
+        at++;
+        out += own ? literal[at] : ' ';
+      } else if (char === quote) quote = undefined;
+      continue;
+    }
+    if (char === '"' || char === "'" || char === '`') quote = char;
+    else if (char === '{' || char === '[' || char === '(') depth++;
+    else if (char === '}' || char === ']' || char === ')') depth--;
+    out += own || depth <= 1 ? char : ' ';
+  }
+  return out;
+}
+
+/**
  * The object literal that starts at `open` (a `{`), up to its matching `}`,
  * skipping strings; undefined when it never closes. Comments are already
  * blanked.
@@ -159,14 +236,21 @@ export function inlineSubRoutines(code: string): InlineSubRoutine[] {
   for (const call of source.matchAll(CREATE_CALL)) {
     const literal = objectLiteral(source, call.index + call[0].length - 1);
     if (!literal) continue;
-    const trigger = /\btrigger\s*:\s*\{[^}]*?\btype\s*:\s*['"`](\w+)['"`]/.exec(
-      literal
-    )?.[1];
-    const name = stringField(literal, 'name');
+    // Only the create's own fields: a step or knob inside it has a `name`
+    // of its own.
+    const own = ownFields(literal);
+    const triggerAt = /\btrigger\s*:\s*\{/.exec(own);
+    const triggerLiteral =
+      triggerAt &&
+      objectLiteral(literal, triggerAt.index + triggerAt[0].length - 1);
+    const trigger =
+      triggerLiteral &&
+      /\btype\s*:\s*['"`](\w+)['"`]/.exec(ownFields(triggerLiteral))?.[1];
+    const name = stringField(own, 'name');
     const instructions =
-      stringField(literal, 'userPrompt') ??
-      stringField(literal, 'instructions') ??
-      stringField(literal, 'prompt');
+      stringField(own, 'userPrompt') ??
+      stringField(own, 'instructions') ??
+      stringField(own, 'prompt');
     found.push({
       ...(name ? { name } : {}),
       ...(trigger ? { trigger } : {}),

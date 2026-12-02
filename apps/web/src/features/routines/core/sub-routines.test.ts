@@ -34,6 +34,15 @@ describe('spawnedIds', () => {
     expect(spawnedIds(source)).toEqual(['check_replies', 'follow_up']);
   });
 
+  it('reads a sibling spawn, and skips names inside strings', () => {
+    const source = `
+      const note = "subRoutines.quoted.spawn() is text";
+      await macro.routines.spawn('nudge', { inputs: {} });
+      await subRoutines.check_replies.spawn({ name: \`about subRoutines.inner\` });
+    `;
+    expect(spawnedIds(source)).toEqual(['nudge', 'check_replies']);
+  });
+
   it('finds none in code that spawns nothing', () => {
     expect(spawnedIds('export async function main() {}')).toEqual([]);
   });
@@ -123,6 +132,19 @@ describe('inlineSubRoutines', () => {
         instructions: 'See whether "they" replied.\nThen nudge.',
       },
       { trigger: 'cron' },
+    ]);
+  });
+
+  it('reads only the create’s own fields, not its steps’ or knobs’', () => {
+    const source = `
+      await macro.routines.create({
+        steps: [{ type: 'code', name: 'inner step', knobs: [{ name: 'k' }] }],
+        trigger: { schedule: { type: 'nested' }, type: 'cron' },
+        name: 'Outer',
+      });
+    `;
+    expect(inlineSubRoutines(source)).toEqual([
+      { name: 'Outer', trigger: 'cron' },
     ]);
   });
 
