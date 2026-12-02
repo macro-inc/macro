@@ -1,32 +1,18 @@
 /**
  * The agent harness's routes for the teammate's connected apps, reached as
  * the teammate: in a script's process through the relay, which swaps its
- * capability for the agent's key; and the relay's own route to the stdio
- * servers the agent's process hosts. One function sends a request and says
+ * capability for the agent's key. One function sends a request and says
  * what came back; `failure` maps a refusal's status to a value. Nothing here
  * throws for a refusal, and a failure never quotes what the harness or the
  * app sent.
  */
+import { match, P } from 'ts-pattern';
 import { z } from 'zod';
-import { relayRefusalHeader } from '../../context/relay.ts';
+import { keyHeader, relayRefusalHeader } from '../../context/relay.ts';
 import { defaultRetryAfterMs } from './config.ts';
 
 /** Where the harness is (the relay's `agent-harness` address, or the real one), and the key to present. */
 export type Endpoint = { readonly origin: string; readonly key: string };
-
-/** Who answers: the agent harness, or the relay itself (its hosted stdio servers). */
-export type Target = 'harness' | 'relay';
-
-/** The code the relay's 403 carries when the owner hasn't turned a stdio server on. */
-export const notEnabledCode = 'not_enabled';
-
-/** The stdio servers the relay can reach: in the image's catalog and turned on by the owner. */
-export const StdioServers = z.array(
-  z.object({ name: z.string(), description: z.string() })
-);
-
-/** The header a Macro user key travels in. */
-export const keyHeader = 'x-macro-user-api-key';
 
 /** The header a script names its wake in, so the relay counts its calls against that wake. */
 export const wakeHeader = 'x-muppet-wake-id';
@@ -59,8 +45,6 @@ export const CallAnswer = z.object({
 
 /** Why a request didn't give an answer: every way it can fail, as a value. */
 export type Failure =
-  /** The server isn't turned on for you: ask your owner to turn it on in your Connections settings. */
-  | { readonly kind: 'not_connected' }
   /** Macro refused the request: `reason` says why, in a sentence for you. */
   | { readonly kind: 'refused'; readonly reason: string }
   /** No such app or server, or no such tool on it. */
@@ -84,14 +68,17 @@ export type Sent =
       /** Set when the agent's relay answered itself, not the service. */
       readonly byRelay: boolean;
     }
-  | { readonly kind: 'unreachable' }
+  /** No answer: `reason` is this process's own error, never the far side's words. */
+  | { readonly kind: 'unreachable'; readonly reason: string }
+  /** The agent's address or key for the target isn't available: `reason` says why. */
+  | { readonly kind: 'no_endpoint'; readonly reason: string }
   /** The answer was longer than `answerBytes`, and wasn't read. */
   | { readonly kind: 'too_large' }
   | { readonly kind: 'timed_out' };
 
 export type HarnessPorts = {
   readonly fetch: (request: Request) => Promise<Response>;
-  readonly endpoint: (target: Target) => Promise<Endpoint>;
+  readonly endpoint: () => Promise<Endpoint>;
   /** A signal that aborts after `ms`: the call's deadline. */
   readonly deadline: (ms: number) => AbortSignal;
   /** The most of an answer that is read: past it, the answer is given up. */
@@ -100,8 +87,6 @@ export type HarnessPorts = {
 
 export type Harness = {
   readonly send: (request: {
-    /** The harness (the default), or the relay's stdio servers. */
-    readonly target?: Target;
     /** The wake this process runs in, if any. */
     readonly wake?: string;
     readonly method: 'GET' | 'POST';
@@ -141,6 +126,10 @@ const bounded = async (
   return new TextDecoder().decode(whole);
 };
 
+/** An error thrown here, as a short reason: its message, or its kind. */
+const reasonOf = (error: unknown): string =>
+  error instanceof Error && error.message !== '' ? error.message : 'an error';
+
 /** The reason the agent's relay gave for refusing, if it gave one. */
 const relayReason = (json: unknown): string =>
   typeof json === 'object' &&
@@ -151,18 +140,13 @@ const relayReason = (json: unknown): string =>
     : "the agent's relay refused the request";
 
 export const harness = (ports: HarnessPorts): Harness => ({
-  send: async ({
-    target = 'harness',
-    wake,
-    method,
-    path,
-    query,
-    body,
-    timeoutMs,
-    traceparent,
-  }) => {
-    const where = await ports.endpoint(target).catch(() => undefined);
-    if (where === undefined) return { kind: 'unreachable' };
+  send: async ({ wake, method, path, query, body, timeoutMs, traceparent }) => {
+    let where: Endpoint;
+    try {
+      where = await ports.endpoint();
+    } catch (error) {
+      return { kind: 'no_endpoint', reason: reasonOf(error) };
+    }
     const { origin, key } = where;
     const headers = new Headers({ [keyHeader]: key });
     if (wake !== undefined) headers.set(wakeHeader, wake);
@@ -194,8 +178,10 @@ export const harness = (ports: HarnessPorts): Harness => ({
         retryAfter: response.headers.get('retry-after'),
         byRelay: response.headers.has(relayRefusalHeader),
       };
-    } catch {
-      return signal.aborted ? { kind: 'timed_out' } : { kind: 'unreachable' };
+    } catch (error) {
+      return signal.aborted
+        ? { kind: 'timed_out' }
+        : { kind: 'unreachable', reason: reasonOf(error) };
     }
   },
 });
@@ -211,57 +197,90 @@ const retryAfterMs = (header: string | null): number => {
     : defaultRetryAfterMs;
 };
 
+/** What the relay's own refusal means: a guard or a cap said no, or it couldn't check. */
+const relayFailure = (status: number, json: unknown): Failure =>
+  match(status)
+    .with(404, (): Failure => ({ kind: 'not_found' }))
+    .when(
+      (code) => code >= 500,
+      (): Failure => ({ kind: 'upstream_failed', reason: relayReason(json) })
+    )
+    .otherwise((): Failure => ({ kind: 'refused', reason: relayReason(json) }));
+
+/** What the harness's answer of `status` means. */
+const harnessFailure = (status: number, retryAfter: string | null): Failure =>
+  match(status)
+    .with(404, (): Failure => ({ kind: 'not_found' }))
+    .with(
+      429,
+      (): Failure => ({
+        kind: 'rate_limited',
+        retryAfterMs: retryAfterMs(retryAfter),
+      })
+    )
+    .with(
+      400,
+      (): Failure => ({
+        kind: 'refused',
+        reason: 'Macro refused the request as malformed',
+      })
+    )
+    .with(
+      P.union(401, 403),
+      (): Failure => ({
+        kind: 'refused',
+        reason: "Macro refused: this account can't use connected apps",
+      })
+    )
+    .when(
+      (code) => code >= 500,
+      (): Failure => ({
+        kind: 'upstream_failed',
+        reason: "the app or Macro didn't answer",
+      })
+    )
+    .otherwise(
+      (): Failure => ({
+        kind: 'upstream_failed',
+        reason: 'Macro answered unexpectedly',
+      })
+    );
+
 /** What a request that didn't succeed means. */
-export const failure = (sent: Sent): Failure => {
-  if (sent.kind === 'unreachable')
-    return { kind: 'upstream_failed', reason: "Macro couldn't be reached" };
-  if (sent.kind === 'timed_out')
-    return { kind: 'upstream_failed', reason: 'no answer in time' };
-  if (sent.kind === 'too_large')
-    return {
-      kind: 'upstream_failed',
-      reason: 'the answer was too large to read',
-    };
-  const { status } = sent;
-  // The relay's own answer: a guard or a cap said no, or it couldn't check.
-  if (sent.byRelay)
-    return status === 404
-      ? { kind: 'not_found' }
-      : status >= 500
-        ? { kind: 'upstream_failed', reason: relayReason(sent.json) }
-        : { kind: 'refused', reason: relayReason(sent.json) };
-  if (status === 404) return { kind: 'not_found' };
-  if (status === 429)
-    return {
-      kind: 'rate_limited',
-      retryAfterMs: retryAfterMs(sent.retryAfter),
-    };
-  if (status === 400)
-    return {
-      kind: 'refused',
-      reason: 'Macro refused the request as malformed',
-    };
-  const json = sent.json;
-  if (
-    status === 403 &&
-    typeof json === 'object' &&
-    json !== null &&
-    'code' in json &&
-    json.code === notEnabledCode
-  )
-    return { kind: 'not_connected' };
-  if (status === 401 || status === 403)
-    return {
-      kind: 'refused',
-      reason: "Macro refused: this account can't use connected apps",
-    };
-  if (status >= 500)
-    return {
-      kind: 'upstream_failed',
-      reason: "the app or Macro didn't answer",
-    };
-  return { kind: 'upstream_failed', reason: 'Macro answered unexpectedly' };
-};
+export const failure = (sent: Sent): Failure =>
+  match(sent)
+    .with(
+      { kind: 'unreachable' },
+      ({ reason }): Failure => ({
+        kind: 'upstream_failed',
+        reason: `Macro couldn't be reached (${reason})`,
+      })
+    )
+    .with(
+      { kind: 'no_endpoint' },
+      ({ reason }): Failure => ({
+        kind: 'upstream_failed',
+        reason: `the agent can't reach Macro: ${reason}`,
+      })
+    )
+    .with(
+      { kind: 'timed_out' },
+      (): Failure => ({ kind: 'upstream_failed', reason: 'no answer in time' })
+    )
+    .with(
+      { kind: 'too_large' },
+      (): Failure => ({
+        kind: 'upstream_failed',
+        reason: 'the answer was too large to read',
+      })
+    )
+    .with({ kind: 'answered', byRelay: true }, ({ status, json }) =>
+      relayFailure(status, json)
+    )
+    .with({ kind: 'answered', byRelay: false }, ({ status, retryAfter }) =>
+      harnessFailure(status, retryAfter)
+    )
+    .exhaustive();
 
 /** The parsed answer of a request that succeeded, or why there is none. */
 export const answer = <Value>(

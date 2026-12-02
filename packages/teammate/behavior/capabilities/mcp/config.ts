@@ -2,6 +2,7 @@
  * The mcp area's names, routes and limits, in one place. Nothing else in
  * the area holds one.
  */
+import type { ServerKind } from './guarded.ts';
 
 /** The owner of the area's state directories. */
 export const owner = 'mcp';
@@ -19,24 +20,11 @@ export const outsideWake = 'outside-a-wake';
 export const routes = {
   apps: 'teammates/me/connected-apps',
   search: 'teammates/me/connected-apps/tools',
-  tools: (kind: string, key: string) =>
+  tools: (kind: ServerKind, key: string) =>
     `teammates/me/connected-apps/${encodeURIComponent(kind)}/${encodeURIComponent(key)}/tools`,
-  calls: (kind: string, key: string) =>
+  calls: (kind: ServerKind, key: string) =>
     `teammates/me/connected-apps/${encodeURIComponent(kind)}/${encodeURIComponent(key)}/calls`,
-  /** The image's stdio servers, and which the owner turned on. */
-  stdioServers: 'teammates/me/stdio-servers',
 } as const;
-
-/** The relay's own routes to the stdio servers the agent's process hosts (`context/relay.ts`). */
-export const stdioRoutes = {
-  /** The servers in the image's catalog that the owner turned on. */
-  list: 'local/mcp-stdio',
-  tools: (name: string) => `local/mcp-stdio/${encodeURIComponent(name)}/tools`,
-  calls: (name: string) => `local/mcp-stdio/${encodeURIComponent(name)}/calls`,
-} as const;
-
-/** The name the stdio host serves under among the relay's local routes (`/local/<name>/...`). */
-export const stdioLocalRoute = 'mcp-stdio';
 
 /** How many calls a wake, and an owner's day, may make. */
 export type McpCaps = {

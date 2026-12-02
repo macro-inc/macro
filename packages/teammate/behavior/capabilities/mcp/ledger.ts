@@ -93,11 +93,20 @@ export const heldCallLedger = ({
     const key = day.toString();
     const found = days.get(key);
     if (found !== undefined) return found;
-    const loaded = disk
-      .read(join(directory, dayFile(day)))
-      .then((text) => [...parseLines(Counted, text)]);
-    // A failed read is tried again next time, not kept.
-    loaded.catch(() => days.delete(key));
+    const loaded = (async () => {
+      try {
+        return [
+          ...parseLines(
+            Counted,
+            await disk.read(join(directory, dayFile(day)))
+          ),
+        ];
+      } catch (error) {
+        // A failed read is tried again next time, not kept; the caller sees it.
+        days.delete(key);
+        throw error;
+      }
+    })();
     days.set(key, loaded);
     return loaded;
   };

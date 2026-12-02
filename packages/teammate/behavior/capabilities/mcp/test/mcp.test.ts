@@ -2,9 +2,10 @@ import { expect, test } from 'bun:test';
 import { invoke } from '../../../../test/invoke.ts';
 import type { TraceSpan } from '../../../agent/claude.ts';
 import { guards } from '../../../agent/guards/index.ts';
+import { keyHeader } from '../../../context/relay.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { defaultMcpCaps, limits, type McpCaps } from '../config.ts';
-import { harness, keyHeader } from '../harness.ts';
+import { harness } from '../harness.ts';
 import {
   call,
   type McpContext,
@@ -55,15 +56,17 @@ const rig = ({
   const requests: { request: Request; body: string }[] = [];
   const spans: Span[] = [];
   const deadlines: { ms: number; controller: AbortController }[] = [];
+  // Resolved once a request hangs: it is in flight, past the ledger.
+  let hung: () => void = () => undefined;
+  const hanging = new Promise<void>((resolve) => {
+    hung = resolve;
+  });
   const disk = memoryDisk();
   const clock = fixedClock('2026-12-01T15:00:00Z');
   const context: McpContext = {
     mcp: {
       harness: harness({
-        endpoint: async (target) => ({
-          origin: target === 'relay' ? relayOrigin : origin,
-          key: relayToken,
-        }),
+        endpoint: async () => ({ origin, key: relayToken }),
         answerBytes,
         deadline: (ms) => {
           const controller = new AbortController();
@@ -74,12 +77,14 @@ const rig = ({
           requests.push({ request, body: await request.clone().text() });
           const answer = answers(request);
           if (answer === 'throw') throw new Error('connection refused');
-          if (answer === 'hang')
+          if (answer === 'hang') {
+            hung();
             return new Promise((_, reject) =>
               request.signal.addEventListener('abort', () =>
                 reject(new DOMException('aborted', 'AbortError'))
               )
             );
+          }
           return new Response(
             answer.body === undefined ? '' : JSON.stringify(answer.body),
             { status: answer.status, headers: answer.headers }
@@ -110,7 +115,7 @@ const rig = ({
       cwd: '/work/agent',
     },
   };
-  return { context, requests, spans, deadlines, disk, clock };
+  return { context, requests, spans, deadlines, hanging, disk, clock };
 };
 
 const ok = (body: unknown): Answer => ({ status: 200, body });
@@ -193,7 +198,13 @@ test('every refusal is a value, by status', async () => {
     [{ status: 403 }, { kind: 'refused' }],
     [{ status: 400 }, { kind: 'refused' }],
     [{ status: 502 }, { kind: 'upstream_failed' }],
-    ['throw', { kind: 'upstream_failed' }],
+    [
+      'throw',
+      {
+        kind: 'upstream_failed',
+        reason: "Macro couldn't be reached (connection refused)",
+      },
+    ],
     // An answer that isn't the expected shape.
     [ok({ surprise: true }), { kind: 'upstream_failed' }],
   ];
@@ -420,10 +431,9 @@ test('many small items stay under the limit with their separators counted', asyn
 });
 
 test('a call that outlives its deadline is given up, as upstream_failed', async () => {
-  const { context, deadlines } = rig({ answers: () => 'hang' });
+  const { context, deadlines, hanging } = rig({ answers: () => 'hang' });
   const pending = call(context, { server: linear, tool: 'slow' });
-  // The request is in flight once the ledger has counted it.
-  while (deadlines.length === 0) await Bun.sleep(0);
+  await hanging;
   expect(deadlines[0]?.ms).toBe(60_000);
   deadlines[0]?.controller.abort();
   expect(await pending).toEqual({
@@ -473,52 +483,26 @@ test('the command line refuses input the functions do not take', async () => {
   ).toBe('invalid');
 });
 
-test('stdio servers the relay can reach are listed, and called through it in this wake', async () => {
-  const { context, requests } = rig({
-    answers: (request) => {
-      const { pathname } = new URL(request.url);
-      if (pathname.endsWith('/teammates/me/connected-apps'))
-        return ok([linear]);
-      if (pathname === '/local/mcp-stdio')
-        return ok([{ name: 'sqlite', description: 'Query a database.' }]);
-      if (pathname === '/local/mcp-stdio/files/calls')
-        return { status: 403, body: { code: 'not_enabled' } };
-      return ok({ isError: false, content: [] });
+test("an address or key the agent can't get is upstream_failed, saying why", async () => {
+  const { context } = rig();
+  const without: McpContext = {
+    mcp: {
+      ...context.mcp,
+      harness: harness({
+        endpoint: async () => {
+          throw new Error("connected apps take the agent's user API key");
+        },
+        answerBytes: limits.answerBytes,
+        deadline: () => new AbortController().signal,
+        fetch: async () => {
+          throw new Error('never sent');
+        },
+      }),
     },
+  };
+  expect(await servers(without)).toEqual({
+    kind: 'upstream_failed',
+    reason:
+      "the agent can't reach Macro: connected apps take the agent's user API key",
   });
-  expect(await servers(context)).toEqual({
-    kind: 'ok',
-    servers: [linear, { kind: 'stdio', key: 'sqlite', name: 'sqlite' }],
-  });
-  const sqlite = { kind: 'stdio', key: 'sqlite' } as const;
-  expect(
-    (
-      await call(context, {
-        server: sqlite,
-        tool: 'query',
-        arguments: { sql: 'select 1' },
-      })
-    ).kind
-  ).toBe('ok');
-  const sent = requests.at(-1)?.request;
-  expect(sent?.url).toBe(`${relayOrigin}/local/mcp-stdio/sqlite/calls`);
-  expect(sent?.headers.get('x-muppet-wake-id')).toBe('wake-1');
-  expect(sent?.headers.get(keyHeader)).toBe(relayToken);
-  // One the owner turned off since.
-  expect(
-    await call(context, {
-      server: { kind: 'stdio', key: 'files' },
-      tool: 'read',
-    })
-  ).toEqual({ kind: 'not_connected' });
-});
-
-test('a relay that cannot list stdio servers leaves them out, not the apps', async () => {
-  const { context } = rig({
-    answers: (request) =>
-      new URL(request.url).pathname === '/local/mcp-stdio'
-        ? { status: 503, body: { code: 'enabled_unknown' } }
-        : ok([linear]),
-  });
-  expect(await servers(context)).toEqual({ kind: 'ok', servers: [linear] });
 });

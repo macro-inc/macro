@@ -114,7 +114,7 @@ export const agentClaude = ({
   processStopped = () => 0,
   started,
   shownInRequest = [],
-  ended = async () => undefined,
+  ended,
 }: {
   /** The SDK's `query`, injected. */
   readonly query: Query;
@@ -155,7 +155,7 @@ export const agentClaude = ({
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
   readonly shownInRequest?: readonly string[];
   /** Told when a wake is over, however it ended. */
-  readonly ended?: (wakeId: string) => Promise<void>;
+  readonly ended?: (wakeId: string) => void;
 }): Agent => {
   const wakeOnce = async (
     { request, systemPrompt, event, state }: WakeContext,
@@ -365,7 +365,7 @@ export const agentClaude = ({
           span.set('agent.outcome', woke.kind);
           return woke;
         } finally {
-          await ended(id).catch(() => undefined);
+          ended?.(id);
         }
       }),
   };

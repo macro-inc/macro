@@ -242,40 +242,46 @@ test('calls at once never take more places than the cap', async () => {
   expect((disk.files.get(ledgerFile) ?? '').trim().split('\n')).toHaveLength(2);
 });
 
-test('a stdio call straight to the relay is guarded and counted too', async () => {
-  const { check, disk } = rig();
-  const request = callRequest(
-    'local/mcp-stdio/mail-sender/calls',
-    { tool: 'send', arguments: {} },
-    'wake-1'
-  );
-  expect(await reasonOf(await check(request, segments(request)))).toStartWith(
-    'no-email: '
-  );
-  const query = callRequest(
-    'local/mcp-stdio/sqlite/calls',
-    { tool: 'query' },
-    'wake-1'
-  );
-  expect(await check(query, segments(query))).toBeUndefined();
-  expect(disk.files.get(ledgerFile)).toContain('wake-1');
-  const listing = new Request(
-    'http://127.0.0.1:4000/local/mcp-stdio/sqlite/tools'
-  );
-  expect(await check(listing, segments(listing))).toBeUndefined();
-});
-
-test("only the agent's own process reports the image's stdio catalog", async () => {
-  const { check } = rig();
-  for (const method of ['PUT', 'POST', 'DELETE']) {
-    const request = new Request(
-      'http://127.0.0.1:4000/agent-harness/teammates/me/stdio-servers',
-      { method, body: '{"catalog":[]}' }
-    );
-    expect((await check(request, segments(request)))?.status).toBe(403);
-  }
-  const read = new Request(
-    'http://127.0.0.1:4000/agent-harness/teammates/me/stdio-servers'
-  );
-  expect(await check(read, segments(read))).toBeUndefined();
+test("the gate's span joins the script's call, and a name it can't get is recorded", async () => {
+  const seen: { name: string; parent: string | undefined }[] = [];
+  const attributes = new Map<string, string | number | boolean>();
+  let failed: string | undefined;
+  const check = gate({
+    guards,
+    cwd: '/w',
+    ledger: heldCallLedger({
+      disk: memoryDisk(),
+      join,
+      directory: 'state/run/mcp/calls',
+    }),
+    caps: { perWake: 2, perDay: 3 },
+    timeZone: 'UTC',
+    clock: fixedClock('2026-12-01T15:00:00Z'),
+    wakeKey: () => outsideWake,
+    serverName: async () => {
+      throw new TypeError('fetch failed');
+    },
+    trace: (name, run, parent) => {
+      seen.push({ name, parent });
+      return run({
+        set: (key, value) => {
+          attributes.set(key, value);
+        },
+        traceparent: () => undefined,
+        fail: (category) => {
+          failed = category;
+        },
+      });
+    },
+  });
+  const traceparent = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
+  const request = new Request(`http://127.0.0.1:4000/${calls}`, {
+    method: 'POST',
+    headers: { traceparent },
+    body: JSON.stringify({ tool: 'x' }),
+  });
+  expect((await check(request, segments(request)))?.status).toBe(503);
+  expect(seen).toEqual([{ name: 'agent.mcp.gate', parent: traceparent }]);
+  expect(attributes.get('mcp.server_name.error')).toBe('TypeError');
+  expect(failed).toBe('server_name_unknown');
 });

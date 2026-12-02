@@ -184,8 +184,6 @@ let
     # Bound read-only below; the runtime binds it into Claude's sandbox.
     HARNESSD_STATE_DIRECTORY = claudeSignIn;
     MUPPET_MCP_SERVERS_JSON = builtins.toJSON mcpServers;
-    # Local stdio MCP servers the owner may turn on; the runtime hosts the enabled ones.
-    MUPPET_MCP_STDIO_CATALOG_JSON = builtins.toJSON cfg.mcpStdioCatalog;
     # The agent's Chromium on its desktop, for muppet's browser utility.
     MUPPET_BROWSER_CDP_URL = browserCdpUrl;
     LIVEKIT_FFMPEG_PATH = lib.getExe pkgs.ffmpeg-headless;
@@ -425,23 +423,6 @@ in
       readOnly = true;
       default = mcpServers;
       description = "The stdio MCP servers the runtime adds to its Claude Code query (MUPPET_MCP_SERVERS_JSON).";
-    };
-    mcpStdioCatalog = lib.mkOption {
-      type = lib.types.attrsOf json.type;
-      default = { };
-      example = {
-        sqlite = {
-          command = "/run/current-system/sw/bin/mcp-server-sqlite";
-          args = [ "--db" "/home/macro/data.db" ];
-          description = "Query a local SQLite database.";
-        };
-      };
-      description = ''
-        Local stdio MCP servers the agent's owner may turn on, by name (a-z, 0-9 and -, at most 40):
-        `{ command, args?, env?, description }` each (MUPPET_MCP_STDIO_CATALOG_JSON). The runtime
-        reports the names and descriptions to the harness at boot, and hosts the ones the owner
-        enabled, under the agent's sandbox.
-      '';
     };
   };
 

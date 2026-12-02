@@ -14,7 +14,6 @@ const harnessService = 'agent-harness';
 
 export const mcpContext = ({
   macro,
-  relay,
   clock,
   disk,
   join,
@@ -23,7 +22,7 @@ export const mcpContext = ({
   trace,
 }: Pick<
   Base,
-  'macro' | 'relay' | 'clock' | 'disk' | 'join' | 'state' | 'config' | 'trace'
+  'macro' | 'clock' | 'disk' | 'join' | 'state' | 'config' | 'trace'
 >) => {
   // A script's process is given the wake it runs in by the running agent;
   // anything else (`bin/agent` from a shell) runs outside one.
@@ -32,12 +31,7 @@ export const mcpContext = ({
     harness: harness({
       fetch: (request) => fetch(request),
       // In a script's process this is the relay, which swaps its capability for the agent's key.
-      endpoint: async (target) => {
-        // The stdio servers are the relay's own: the agent's process hosts them.
-        if (target === 'relay') {
-          const { url, token } = await relay();
-          return { origin: url, key: token };
-        }
+      endpoint: async () => {
         const client = (await macro())._client;
         const auth = client.authConfig;
         const origin = client.hosts[harnessService];

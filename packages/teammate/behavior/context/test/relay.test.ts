@@ -66,7 +66,7 @@ describe('relayHandler: the gate', () => {
     expect(
       (
         await relay(
-          new Request('http://127.0.0.1:1/local/mcp-stdio/x/calls', {
+          new Request('http://127.0.0.1:1/local/served/x/calls', {
             method: 'POST',
             headers,
             body: '{}',
@@ -87,7 +87,7 @@ describe('relayHandler: the gate', () => {
     ).toBe(403);
     expect(seen).toEqual([
       ['agent-harness', 'teammates', 'me'],
-      ['local', 'mcp-stdio', 'x', 'calls'],
+      ['local', 'served', 'x', 'calls'],
       ['agent-harness', 'x', 'calls'],
     ]);
     expect(macro.seen).toHaveLength(1);

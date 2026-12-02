@@ -36,17 +36,11 @@ import {
   owner as mcpOwner,
   routes as mcpRoutes,
   outsideWake,
-  stdioLocalRoute,
 } from '../capabilities/mcp/config.ts';
 import { gate } from '../capabilities/mcp/gate.ts';
+import type { ServerKind } from '../capabilities/mcp/guarded.ts';
 import { Apps } from '../capabilities/mcp/harness.ts';
 import { heldCallLedger } from '../capabilities/mcp/ledger.ts';
-import {
-  type Enabled,
-  enabledNames,
-  type StdioHost,
-  stdioHost,
-} from '../capabilities/mcp/stdio.ts';
 import {
   type Addresses,
   addresses as addressesFrom,
@@ -69,14 +63,8 @@ import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
 import { timedOut } from './shell.ts';
 import { sopsCredentials } from './sops.ts';
-import {
-  type Configured,
-  type Startup,
-  type StdioEntry,
-  variables,
-} from './startup.ts';
+import { type Configured, type Startup, variables } from './startup.ts';
 import { state as makeState, type State } from './state.ts';
-import { startStdio } from './stdio.ts';
 import { trace } from './telemetry.ts';
 
 /** The credential holding the key of the agent's own Macro account. */
@@ -146,10 +134,8 @@ export type Wiring = {
   readonly claudeAccess: () => Promise<Readonly<Record<string, string>>>;
   /** A wake began: its scripts' connected-app calls count as its own. */
   readonly wakeStarted: (wakeId: string) => void;
-  /** A wake is over: what it started stops, and its id counts as no wake's. */
-  readonly wakeEnded: (wakeId: string) => Promise<void>;
-  /** The image's stdio MCP servers, which the agent reports to the harness at boot. */
-  readonly stdioCatalog: Readonly<Record<string, StdioEntry>>;
+  /** A wake is over: its id counts as no wake's. */
+  readonly wakeEnded: (wakeId: string) => void;
 };
 
 // A path is missing when it isn't there, or when it runs through a file
@@ -268,9 +254,6 @@ const logOwner = 'agent';
 
 /** How long the harness has to name a connected server for the relay's gate. */
 const serverNameTimeoutMs = 10_000;
-
-/** How long the harness has to say which stdio servers are on. */
-const stdioEnabledTimeoutMs = 10_000;
 
 /** Every service the SDK knows, so a script's client sends none of them past the relay. */
 const allServices: readonly ServiceName[] = [
@@ -436,59 +419,45 @@ export const base = (
   const served = new Map<string, (request: Request) => Promise<Response>>();
   // The wakes running now: only their ids count as a wake's for the caps.
   const live = new Set<string>();
-  let hosted: StdioHost | undefined;
-  // Whether a stdio server is on is asked of the harness on every request, as the agent.
-  const enabled =
-    (harness: string | undefined, apiKey: string) =>
-    async (): Promise<Enabled> => {
-      if (harness === undefined) return { kind: 'failed' };
-      try {
-        const response = await fetch(`${harness}/${mcpRoutes.stdioServers}`, {
-          headers: { [keyHeader]: apiKey },
-          signal: AbortSignal.timeout(stdioEnabledTimeoutMs),
-        });
-        return response.ok
-          ? enabledNames(await response.json())
-          : { kind: 'failed' };
-      } catch {
-        return { kind: 'failed' };
-      }
-    };
   // The connected server's name, as the harness lists it, for the guards.
   const serverName =
     (harness: string | undefined, apiKey: string) =>
-    async (kind: string, key: string): Promise<string | undefined> => {
-      // Not knowing is a throw: the gate refuses rather than guess.
-      if (harness === undefined) throw new Error('no agent harness address');
-      const response = await fetch(`${harness}/${mcpRoutes.apps}`, {
-        headers: { [keyHeader]: apiKey },
-        signal: AbortSignal.timeout(serverNameTimeoutMs),
+    (kind: ServerKind, key: string): Promise<string | undefined> =>
+      // A child of the gate's span, which joined the script's call.
+      trace('agent.mcp.server_name', async (span) => {
+        // Not knowing is a throw: the gate refuses rather than guess.
+        if (harness === undefined) {
+          span.fail?.('no_harness');
+          throw new Error('no agent harness address');
+        }
+        const headers: Record<string, string> = { [keyHeader]: apiKey };
+        const traceparent = span.traceparent();
+        if (traceparent !== undefined) headers.traceparent = traceparent;
+        const response = await fetch(`${harness}/${mcpRoutes.apps}`, {
+          headers,
+          signal: AbortSignal.timeout(serverNameTimeoutMs),
+        });
+        span.set('http.response.status_code', response.status);
+        if (!response.ok) {
+          span.fail?.('refused');
+          throw new Error(`the harness answered ${response.status}`);
+        }
+        const apps = Apps.safeParse(await response.json());
+        if (!apps.success) {
+          span.fail?.('unreadable');
+          throw new Error('the harness listed apps unreadably');
+        }
+        const found = apps.data.find(
+          (app) => app.kind === kind && app.key === key
+        );
+        span.set('mcp.server.listed', found !== undefined);
+        return found?.name;
       });
-      if (!response.ok)
-        throw new Error(`the harness answered ${response.status}`);
-      const apps = Apps.parse(await response.json());
-      return apps.find((app) => app.kind === kind && app.key === key)?.name;
-    };
   const ownRelay = () => {
     relay ??= Promise.all([addresses(), credentials.get(macroKey)]).then(
       ([{ hosts, speech, brain }, apiKey]) =>
-        held(credentials, claudeKeys).then((claude) => {
-          const host = stdioHost({
-            catalog: startup.stdioCatalog,
-            enabled: enabled(hosts['agent-harness'], apiKey),
-            start: startStdio(startup.sandbox),
-            trace,
-          });
-          for (const wake of live) host.startWake(wake);
-          hosted = host;
-          // Scripts reach the hosted stdio servers at /local/mcp-stdio/<name>/<rest>.
-          served.set(stdioLocalRoute, (request) => {
-            const [, , name = '', ...rest] = new URL(request.url).pathname
-              .split('/')
-              .filter((segment) => segment !== '');
-            return host.handle(request, name, rest.join('/'));
-          });
-          return startRelay({
+        held(credentials, claudeKeys).then((claude) =>
+          startRelay({
             targets: hosts,
             speech,
             brain,
@@ -512,8 +481,8 @@ export const base = (
               serverName: serverName(hosts['agent-harness'], apiKey),
               trace,
             }),
-          });
-        })
+          })
+        )
     );
     return relay;
   };
@@ -618,13 +587,10 @@ export const base = (
       claudeAccess: claude,
       wakeStarted: (wakeId) => {
         live.add(wakeId);
-        hosted?.startWake(wakeId);
       },
-      wakeEnded: async (wakeId) => {
+      wakeEnded: (wakeId) => {
         live.delete(wakeId);
-        await hosted?.endWake(wakeId);
       },
-      stdioCatalog: startup.stdioCatalog,
     },
   });
 };

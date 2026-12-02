@@ -14,8 +14,12 @@ import {
   ownersDay,
 } from './ledger.ts';
 
-/** The kinds of server there are. */
-export const serverKinds = ['app', 'custom', 'stdio'] as const;
+/**
+ * The kinds of server there are: `app`, an app Macro knows, and `custom`, an
+ * MCP server the owner added by URL. A new kind is one more member here; the
+ * guards see each as `mcp:<kind>/<key>/<tool>`.
+ */
+export const serverKinds = ['app', 'custom'] as const;
 export type ServerKind = (typeof serverKinds)[number];
 
 export const isServerKind = (kind: string): kind is ServerKind =>
@@ -36,7 +40,7 @@ export const badKey = (key: string): string | undefined => {
  */
 export const guardedTool = (
   server: {
-    readonly kind: string;
+    readonly kind: ServerKind;
     readonly key: string;
     readonly name?: string;
   },
@@ -62,7 +66,7 @@ export const admit = async (
   check: Check,
   call: {
     readonly server: {
-      readonly kind: string;
+      readonly kind: ServerKind;
       readonly key: string;
       readonly name?: string;
     };
