@@ -152,6 +152,21 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
     })
   );
 
+  // A presented page takes the person's keys at once (its own slides step
+  // with the arrows): focus the frame document, which passes focus on.
+  let frameHost: HTMLElement | undefined;
+  createEffect(
+    on(
+      () => props.presenting === true,
+      (presenting) => {
+        if (!presenting) return;
+        frameHost?.querySelector('iframe')?.focus();
+        frame.focusPage();
+      },
+      { defer: true }
+    )
+  );
+
   createEffect(
     on(frame.version, (version) => {
       if (version !== undefined) props.onVersion?.(version);
@@ -168,6 +183,7 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
           <div
             ref={(element) => {
               // Computed styles are empty until the element is attached.
+              frameHost = element;
               onElementConnect(element, () => {
                 tokenSource = element;
                 readThemeTokens();

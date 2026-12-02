@@ -12,17 +12,15 @@ function setFullscreen(element: Element | null) {
   document.dispatchEvent(new Event('fullscreenchange'));
 }
 
-/** The element around the frame, holding the frame's iframe. */
+/** The element around the frame. */
 function frameHost(refuse = false) {
   const host = document.createElement('div');
-  const iframe = document.createElement('iframe');
-  host.append(iframe);
   document.body.append(host);
   host.requestFullscreen = vi.fn(async () => {
     if (refuse) throw new TypeError('Permissions check failed');
     setFullscreen(host);
   });
-  return { host, iframe };
+  return { host };
 }
 
 describe('createArtifactPresentation', () => {
@@ -45,14 +43,13 @@ describe('createArtifactPresentation', () => {
   it('presents the frame on request and follows the browser leaving', async () => {
     await createRoot(async (dispose) => {
       const presentation = createArtifactPresentation(() => DOCUMENT);
-      const { host, iframe } = frameHost();
+      const { host } = frameHost();
       expect(presentation.available()).toBe(false);
 
       presentation.attach(host);
       expect(presentation.available()).toBe(true);
       presentation.present();
       await vi.waitFor(() => expect(presentation.presenting()).toBe(true));
-      expect(document.activeElement).toBe(iframe);
 
       // Pressed again while presenting: the browser is not asked twice.
       presentation.present();

@@ -12,6 +12,7 @@ import {
   type FrameTheme,
   type FrameThemeTokens,
   frameOrigin,
+  focusMessage,
   frameSrc,
   type PageMessage,
   readFrameMessage,
@@ -185,6 +186,13 @@ export function createArtifactFrame(options: {
      * artifact's shared reads; it stays in the app.
      */
     token,
+    /**
+     * Give the page the person's keys. Call after focusing the iframe: the
+     * frame document passes focus on.
+     */
+    focusPage() {
+      post(focusMessage());
+    },
     /** Pass `message` to the page through the frame document. */
     relay(message: object) {
       post(relayMessage(message));

@@ -286,8 +286,9 @@ Macro app ──iframe──▶ frame.<content host>/<id>  ──iframe──▶
   itself.
 - The page URL, with its token, reaches the frame document in its fragment,
   which no server or log sees; the frame drops it from its own URL once read.
-- Focus given to the frame document goes on to the page, so the app can hand
-  the page the person's keys (see [Presenting](#presenting)).
+- When the app asks (`macro:frame:focus`), the frame document focuses the
+  page, so the app can hand the page the person's keys (see
+  [Presenting](#presenting)); otherwise it leaves focus alone.
 
 Gaps: WebRTC can reach other hosts (no browser lets a Content-Security-Policy
 stop it), and a page can navigate itself within its own origin, which reaches
@@ -495,6 +496,7 @@ All checked by source window and origin:
 | frame → app | `macro:frame:page` (`message`, `gesture`) | Any page message, with the frame's gesture stamp. |
 | app → frame | `macro:frame:token`, `macro:frame:theme` (`theme`, `tokens`) | A renewed token; light or dark, with the viewer's theme tokens. |
 | app → frame | `macro:frame:relay` (`message`) | A message for the page, passed on unchanged. |
+| app → frame | `macro:frame:focus` | The app focused the frame document; focus the page. |
 | app → page | `macro:init` (`viewer`, `props`, `presenting`) | Who is looking, the props, and whether the page is presented; sent again on any change. |
 | app → page | `macro:answer` (`id`, …) | An HTTP answer (`status`, `headers`, `body`), a `refusal`, a `shared` result or `done`. |
 
@@ -516,9 +518,12 @@ with none of Macro's chrome; the browser's Esc leaves.
   there is no stepping between scenes. A page that runs its own slides reads
   `macro.presenting` (runtime 2, sent in `macro:init`) to fill the screen
   and hide its own controls. Runtime 1 pages are not told.
-- **Keys.** Once full screen, the app focuses the frame, and the frame
-  document passes focus to the page, so the page's own arrow keys work at
-  once.
+- **Keys.** Once full screen, the app focuses the frame and sends
+  `macro:frame:focus`, and the frame document focuses the page, so the
+  page's own arrow keys work at once.
+- **Listeners.** `macro:init` is sent again when presenting changes, and
+  runtime 2 calls `onViewerChange` and `onPropsChange` only when their own
+  values changed, so a page keeps its place when presenting starts.
 - **Dialogs.** Nothing outside the full-screen element shows, so Macro's
   dialogs for a page's asks (consent, `openUrl`, `requestAccess`) leave full
   screen before they open.

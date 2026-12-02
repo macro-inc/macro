@@ -149,6 +149,15 @@ fn the_runtimes_put_the_viewers_tokens_in_macros_layer() {
 }
 
 #[test]
+fn only_the_app_takes_a_page_full_screen() {
+    // Presenting is the app taking the element around the frame full screen;
+    // the frame grants its page nothing more and never asks for it itself.
+    assert!(FRAME_SCRIPT.contains("frame.setAttribute('allow', '')"));
+    assert!(!FRAME_SCRIPT.contains("requestFullscreen"));
+    assert!(!FRAME_SCRIPT.contains("fullscreen"));
+}
+
+#[test]
 fn the_frame_relays_theme_tokens() {
     assert!(FRAME_SCRIPT.contains("tokens: data.tokens"));
     let runtime_1 = runtime_script(RuntimeVersion::V1);

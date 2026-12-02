@@ -52,9 +52,6 @@ export function createArtifactPresentation(
     try {
       await target.requestFullscreen();
       interaction.span.setAttr('artifact.presented', true);
-      // The page takes the person's keys at once (its own slides step with
-      // the arrows); the frame document passes focus on to it.
-      target.querySelector('iframe')?.focus();
     } catch {
       // The browser refused: no gesture, or full screen is blocked here.
       interaction.span.setAttr('artifact.presented', false);

@@ -35,9 +35,6 @@
   frame.style.cssText = 'display:block;width:100%;height:100%;border:0;';
   frame.src = pageUrl.href;
   document.body.append(frame);
-  // The app focuses this document when the person presents the page; pass
-  // focus on, so the page takes their keys (a slide's arrows) at once.
-  window.addEventListener('focus', () => frame.focus());
 
   // The app's origin is learned from its first message: only Macro's app
   // origins may embed this document (frame-ancestors).
@@ -70,6 +67,9 @@
       }
       // Runtime 2: the app's answers and the viewer's details for the page.
       if (data.type === 'macro:frame:relay') toPage(data.message);
+      // The person presents the page: the app has focused this document, and
+      // the page takes their keys (a slide's arrows) at once.
+      if (data.type === 'macro:frame:focus') frame.focus();
       return;
     }
     if (event.source === frame.contentWindow && event.origin === pageOrigin) {
